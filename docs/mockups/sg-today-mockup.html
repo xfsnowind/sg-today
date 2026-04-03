@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SG Today — What's Happening in Singapore</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #0a0a12;
+    --bg-secondary: #12121e;
+    --bg-card: #181828;
+    --bg-card-hover: #1e1e32;
+    --bg-pill: #1a1a2e;
+    --bg-pill-active: linear-gradient(135deg, #FF6B35, #FF8F4A);
+    --text-primary: #f0ece4;
+    --text-secondary: #8a8697;
+    --text-muted: #5a5670;
+    --accent-warm: #FF6B35;
+    --accent-coral: #FF8F4A;
+    --accent-gold: #f5c542;
+    --accent-teal: #38d9a9;
+    --accent-blue: #4dabf7;
+    --accent-purple: #b47aea;
+    --border-subtle: rgba(255,255,255,0.06);
+    --shadow-glow: 0 0 40px rgba(255, 107, 53, 0.1);
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --radius-xl: 28px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Atmospheric background */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -40%;
+    right: -20%;
+    width: 80%;
+    height: 80%;
+    background: radial-gradient(ellipse, rgba(255,107,53,0.07) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    bottom: -30%;
+    left: -15%;
+    width: 60%;
+    height: 60%;
+    background: radial-gradient(ellipse, rgba(56,217,169,0.04) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; max-width: 480px; margin: 0 auto; }
+
+  /* ===== HEADER ===== */
+  .header {
+    padding: 16px 20px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .logo {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent-warm) 0%, var(--accent-coral) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .logo span {
+    font-weight: 400;
+    -webkit-text-fill-color: var(--text-secondary);
+  }
+  .header-actions {
+    display: flex; gap: 8px; align-items: center;
+  }
+  .lang-toggle {
+    font-size: 12px;
+    padding: 5px 10px;
+    background: var(--bg-pill);
+    border: 1px solid var(--border-subtle);
+    border-radius: 20px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .lang-toggle:hover { color: var(--text-primary); border-color: rgba(255,255,255,0.12); }
+  .lang-active { color: var(--text-primary); background: var(--bg-card); }
+
+  /* ===== SEARCH BAR ===== */
+  .search-wrap {
+    padding: 14px 20px;
+  }
+  .search-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 11px 16px;
+    transition: all 0.3s;
+  }
+  .search-bar:focus-within {
+    border-color: rgba(255,107,53,0.3);
+    box-shadow: 0 0 0 3px rgba(255,107,53,0.08);
+  }
+  .search-icon { color: var(--text-muted); font-size: 16px; flex-shrink: 0; }
+  .search-bar input {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text-primary);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+  }
+  .search-bar input::placeholder { color: var(--text-muted); }
+
+  /* ===== DATE PILLS ===== */
+  .date-row {
+    padding: 0 20px 6px;
+    display: flex; gap: 8px;
+  }
+  .date-pill {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.25s;
+    font-family: 'DM Sans', sans-serif;
+    white-space: nowrap;
+  }
+  .date-pill.active {
+    background: var(--bg-pill-active);
+    color: white;
+    box-shadow: 0 2px 12px rgba(255,107,53,0.3);
+  }
+  .date-pill:not(.active) {
+    background: var(--bg-pill);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-subtle);
+  }
+  .date-pill:not(.active):hover {
+    color: var(--text-primary);
+    background: var(--bg-card);
+  }
+
+  /* ===== CATEGORY TABS ===== */
+  .tabs-wrap {
+    padding: 10px 0 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .tabs-wrap::-webkit-scrollbar { display: none; }
+  .tabs-inner {
+    display: flex; gap: 6px;
+    padding: 0 20px;
+    width: max-content;
+  }
+  .tab {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 20px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.25s;
+    font-family: 'DM Sans', sans-serif;
+    white-space: nowrap;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .tab.active {
+    background: var(--text-primary);
+    color: var(--bg-primary);
+    font-weight: 600;
+  }
+  .tab:not(.active) {
+    background: var(--bg-pill);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-subtle);
+  }
+  .tab:not(.active):hover {
+    color: var(--text-primary);
+    border-color: rgba(255,255,255,0.1);
+  }
+  .tab-icon { font-size: 13px; }
+
+  /* ===== HIGHLIGHTS SECTION ===== */
+  .section-header {
+    padding: 18px 20px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .section-title {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent-warm);
+    box-shadow: 0 0 8px rgba(255,107,53,0.5);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.8); }
+  }
+  .see-all {
+    font-size: 12px;
+    color: var(--accent-warm);
+    text-decoration: none;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* Highlights carousel */
+  .highlights-scroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 0 16px;
+  }
+  .highlights-scroll::-webkit-scrollbar { display: none; }
+  .highlights-inner {
+    display: flex;
+    gap: 14px;
+    padding: 0 20px;
+    width: max-content;
+  }
+
+  .highlight-card {
+    width: 260px;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    transition: all 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
+    flex-shrink: 0;
+  }
+  .highlight-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(255,255,255,0.1);
+    box-shadow: var(--shadow-glow);
+  }
+  .highlight-img {
+    height: 140px;
+    position: relative;
+    overflow: hidden;
+  }
+  .highlight-img img {
+    width: 100%; height: 100%; object-fit: cover;
+    transition: transform 0.5s;
+  }
+  .highlight-card:hover .highlight-img img { transform: scale(1.05); }
+  .highlight-img::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 60%;
+    background: linear-gradient(transparent, rgba(0,0,0,0.7));
+  }
+  .highlight-badge {
+    position: absolute;
+    top: 10px; left: 10px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 20px;
+    z-index: 2;
+    backdrop-filter: blur(8px);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .badge-free { background: rgba(56,217,169,0.2); color: var(--accent-teal); border: 1px solid rgba(56,217,169,0.3); }
+  .badge-hot { background: rgba(255,107,53,0.15); color: var(--accent-warm); border: 1px solid rgba(255,107,53,0.3); }
+  .badge-new { background: rgba(180,122,234,0.2); color: var(--accent-purple); border: 1px solid rgba(180,122,234,0.3); }
+  .highlight-price {
+    position: absolute;
+    top: 10px; right: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 20px;
+    z-index: 2;
+    background: rgba(0,0,0,0.55);
+    backdrop-filter: blur(8px);
+    color: var(--accent-gold);
+    border: 1px solid rgba(245,197,66,0.2);
+  }
+  .highlight-body {
+    padding: 14px 16px;
+  }
+  .highlight-title {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    line-height: 1.3;
+    margin-bottom: 6px;
+    color: var(--text-primary);
+  }
+  .highlight-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .highlight-meta-item {
+    display: flex; align-items: center; gap: 4px;
+  }
+  .highlight-tags {
+    display: flex; gap: 5px; margin-top: 8px;
+  }
+  .tag {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 6px;
+    letter-spacing: 0.3px;
+  }
+  .tag-music { background: rgba(180,122,234,0.12); color: var(--accent-purple); }
+  .tag-food { background: rgba(245,197,66,0.12); color: var(--accent-gold); }
+  .tag-arts { background: rgba(77,171,247,0.12); color: var(--accent-blue); }
+  .tag-sports { background: rgba(56,217,169,0.12); color: var(--accent-teal); }
+  .tag-free { background: rgba(56,217,169,0.12); color: var(--accent-teal); }
+  .tag-family { background: rgba(255,143,74,0.12); color: var(--accent-coral); }
+  .tag-workshop { background: rgba(255,107,53,0.12); color: var(--accent-warm); }
+
+  /* ===== COMPACT LIST ===== */
+  .list-section {
+    padding: 0 20px;
+  }
+  .day-label {
+    font-family: 'Outfit', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    padding: 14px 0 8px;
+    border-top: 1px solid var(--border-subtle);
+    margin-top: 4px;
+  }
+
+  .event-row {
+    display: flex;
+    gap: 12px;
+    padding: 10px 0;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: all 0.2s;
+    position: relative;
+  }
+  .event-row:hover {
+    background: rgba(255,255,255,0.02);
+    margin: 0 -8px;
+    padding: 10px 8px;
+  }
+  .event-row + .event-row {
+    border-top: 1px solid var(--border-subtle);
+  }
+  .event-row:hover + .event-row { border-top-color: transparent; }
+
+  .event-time-col {
+    width: 52px;
+    flex-shrink: 0;
+    text-align: right;
+    padding-top: 2px;
+  }
+  .event-time {
+    font-family: 'Outfit', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.2;
+  }
+  .event-ampm {
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .event-indicator {
+    width: 3px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    align-self: stretch;
+    min-height: 36px;
+  }
+  .ind-music { background: var(--accent-purple); }
+  .ind-food { background: var(--accent-gold); }
+  .ind-arts { background: var(--accent-blue); }
+  .ind-sports { background: var(--accent-teal); }
+  .ind-free { background: var(--accent-teal); }
+  .ind-family { background: var(--accent-coral); }
+  .ind-workshop { background: var(--accent-warm); }
+
+  .event-info { flex: 1; min-width: 0; }
+  .event-name {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-primary);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .event-venue {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .event-tags-row {
+    display: flex; gap: 4px; margin-top: 5px;
+    align-items: center;
+  }
+
+  .event-price {
+    flex-shrink: 0;
+    align-self: center;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+  .price-free { background: rgba(56,217,169,0.1); color: var(--accent-teal); }
+  .price-paid { background: rgba(245,197,66,0.08); color: var(--accent-gold); }
+  .price-soldout {
+    background: rgba(255,143,74,0.08);
+    color: #ff6b8a;
+    text-decoration: line-through;
+    opacity: 0.7;
+  }
+
+  /* Sold-out row */
+  .event-row.sold-out .event-name { color: var(--text-muted); }
+  .event-row.sold-out .event-venue { color: var(--text-muted); opacity: 0.7; }
+  .event-row.sold-out .event-time { color: var(--text-muted); }
+
+  /* ===== LOAD MORE ===== */
+  .load-more-wrap {
+    padding: 20px;
+    text-align: center;
+  }
+  .load-more {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-warm);
+    background: rgba(255,107,53,0.08);
+    border: 1px solid rgba(255,107,53,0.2);
+    padding: 10px 28px;
+    border-radius: var(--radius-xl);
+    cursor: pointer;
+    transition: all 0.25s;
+  }
+  .load-more:hover {
+    background: rgba(255,107,53,0.14);
+    box-shadow: 0 0 20px rgba(255,107,53,0.12);
+  }
+
+  /* ===== BOTTOM NAV ===== */
+  .bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 480px;
+    background: rgba(10,10,18,0.85);
+    backdrop-filter: blur(20px) saturate(180%);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: space-around;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px));
+    z-index: 100;
+  }
+  .nav-item {
+    display: flex; flex-direction: column;
+    align-items: center; gap: 3px;
+    cursor: pointer;
+    padding: 4px 16px;
+    transition: all 0.2s;
+  }
+  .nav-icon { font-size: 20px; }
+  .nav-label { font-size: 10px; font-weight: 500; color: var(--text-muted); }
+  .nav-item.active .nav-label { color: var(--accent-warm); }
+  .nav-item.active .nav-icon { filter: drop-shadow(0 0 6px rgba(255,107,53,0.4)); }
+
+  /* ===== SPACER FOR BOTTOM NAV ===== */
+  .nav-spacer { height: 72px; }
+
+  /* ===== SCROLL FADE ===== */
+  .highlights-scroll { position: relative; }
+
+  /* ===== SKELETON ANIMATION ===== */
+  @keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo">SG<span>today</span></div>
+    <div class="header-actions">
+      <span class="lang-toggle lang-active">EN</span>
+      <span class="lang-toggle">中文</span>
+    </div>
+  </div>
+
+  <!-- SEARCH -->
+  <div class="search-wrap">
+    <div class="search-bar">
+      <span class="search-icon">🔍</span>
+      <input type="text" placeholder="Search events, venues, artists...">
+    </div>
+  </div>
+
+  <!-- DATE PILLS -->
+  <div class="date-row">
+    <button class="date-pill active">Today</button>
+    <button class="date-pill">Tomorrow</button>
+    <button class="date-pill">This Weekend</button>
+    <button class="date-pill">This Week</button>
+  </div>
+
+  <!-- CATEGORY TABS -->
+  <div class="tabs-wrap">
+    <div class="tabs-inner">
+      <button class="tab active"><span class="tab-icon">✦</span> All</button>
+      <button class="tab"><span class="tab-icon">🎵</span> Music</button>
+      <button class="tab"><span class="tab-icon">🎨</span> Arts</button>
+      <button class="tab"><span class="tab-icon">🍜</span> Food</button>
+      <button class="tab"><span class="tab-icon">⚽</span> Sports</button>
+      <button class="tab"><span class="tab-icon">👨‍👩‍👧</span> Family</button>
+      <button class="tab"><span class="tab-icon">🆓</span> Free</button>
+      <button class="tab"><span class="tab-icon">🎓</span> Workshops</button>
+      <button class="tab" style="border-style: dashed;"><span class="tab-icon">⚙</span> Edit</button>
+    </div>
+  </div>
+
+  <!-- HIGHLIGHTS -->
+  <div class="section-header">
+    <div class="section-title"><span class="dot"></span> Highlights</div>
+    <a class="see-all">See all →</a>
+  </div>
+
+  <div class="highlights-scroll">
+    <div class="highlights-inner">
+
+      <!-- Card 1 -->
+      <div class="highlight-card">
+        <div class="highlight-img">
+          <img src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=520&h=280&fit=crop" alt="Jazz Night">
+          <span class="highlight-badge badge-free">Free</span>
+        </div>
+        <div class="highlight-body">
+          <div class="highlight-title">Jazz Under the Stars</div>
+          <div class="highlight-meta">
+            <span class="highlight-meta-item">🕖 7:00 PM</span>
+            <span class="highlight-meta-item">📍 Esplanade Outdoor</span>
+          </div>
+          <div class="highlight-tags">
+            <span class="tag tag-music">Music</span>
+            <span class="tag tag-free">Free</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2 -->
+      <div class="highlight-card">
+        <div class="highlight-img">
+          <img src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=520&h=280&fit=crop" alt="Hawker Fest">
+          <span class="highlight-badge badge-hot">Trending</span>
+          <span class="highlight-price">$5 – $15</span>
+        </div>
+        <div class="highlight-body">
+          <div class="highlight-title">Hawker Heroes Festival</div>
+          <div class="highlight-meta">
+            <span class="highlight-meta-item">🕚 11:00 AM</span>
+            <span class="highlight-meta-item">📍 Singapore Expo</span>
+          </div>
+          <div class="highlight-tags">
+            <span class="tag tag-food">Food</span>
+            <span class="tag tag-family">Family</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3 -->
+      <div class="highlight-card">
+        <div class="highlight-img">
+          <img src="https://images.unsplash.com/photo-1518998053901-5348d3961a04?w=520&h=280&fit=crop" alt="Art Exhibition">
+          <span class="highlight-badge badge-new">New</span>
+          <span class="highlight-price">$20</span>
+        </div>
+        <div class="highlight-body">
+          <div class="highlight-title">Infinite Horizons — Digital Art</div>
+          <div class="highlight-meta">
+            <span class="highlight-meta-item">🕙 10:00 AM</span>
+            <span class="highlight-meta-item">📍 ArtScience Museum</span>
+          </div>
+          <div class="highlight-tags">
+            <span class="tag tag-arts">Arts</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4 -->
+      <div class="highlight-card">
+        <div class="highlight-img">
+          <img src="https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=520&h=280&fit=crop" alt="Marina Bay Run">
+          <span class="highlight-badge badge-hot">Popular</span>
+          <span class="highlight-price">$25</span>
+        </div>
+        <div class="highlight-body">
+          <div class="highlight-title">Marina Bay Sunrise Run 10K</div>
+          <div class="highlight-meta">
+            <span class="highlight-meta-item">🕕 6:00 AM</span>
+            <span class="highlight-meta-item">📍 Marina Bay Sands</span>
+          </div>
+          <div class="highlight-tags">
+            <span class="tag tag-sports">Sports</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- COMPACT LIST -->
+  <div class="list-section">
+    <div class="section-header" style="padding: 10px 0;">
+      <div class="section-title">All Events</div>
+      <span style="font-size: 12px; color: var(--text-muted);">42 events today</span>
+    </div>
+
+    <!-- Morning -->
+    <div class="day-label">Morning</div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">6:00</div>
+        <div class="event-ampm">AM</div>
+      </div>
+      <div class="event-indicator ind-sports"></div>
+      <div class="event-info">
+        <div class="event-name">Marina Bay Sunrise Run 10K</div>
+        <div class="event-venue">Marina Bay Sands Promenade</div>
+        <div class="event-tags-row">
+          <span class="tag tag-sports">Sports</span>
+        </div>
+      </div>
+      <div class="event-price price-paid">$25</div>
+    </div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">8:30</div>
+        <div class="event-ampm">AM</div>
+      </div>
+      <div class="event-indicator ind-workshop"></div>
+      <div class="event-info">
+        <div class="event-name">Morning Yoga at Gardens by the Bay</div>
+        <div class="event-venue">Supertree Grove, GBTB</div>
+        <div class="event-tags-row">
+          <span class="tag tag-workshop">Workshop</span>
+          <span class="tag tag-free">Free</span>
+        </div>
+      </div>
+      <div class="event-price price-free">Free</div>
+    </div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">10:00</div>
+        <div class="event-ampm">AM</div>
+      </div>
+      <div class="event-indicator ind-arts"></div>
+      <div class="event-info">
+        <div class="event-name">Infinite Horizons — Digital Art Exhibition</div>
+        <div class="event-venue">ArtScience Museum, MBS</div>
+        <div class="event-tags-row">
+          <span class="tag tag-arts">Arts</span>
+        </div>
+      </div>
+      <div class="event-price price-paid">$20</div>
+    </div>
+
+    <!-- Afternoon -->
+    <div class="day-label">Afternoon</div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">11:00</div>
+        <div class="event-ampm">AM</div>
+      </div>
+      <div class="event-indicator ind-food"></div>
+      <div class="event-info">
+        <div class="event-name">Hawker Heroes Festival</div>
+        <div class="event-venue">Singapore Expo Hall 3</div>
+        <div class="event-tags-row">
+          <span class="tag tag-food">Food</span>
+          <span class="tag tag-family">Family</span>
+        </div>
+      </div>
+      <div class="event-price price-paid">$5–$15</div>
+    </div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">2:00</div>
+        <div class="event-ampm">PM</div>
+      </div>
+      <div class="event-indicator ind-family"></div>
+      <div class="event-info">
+        <div class="event-name">Storytelling Saturday at NLB</div>
+        <div class="event-venue">National Library, Victoria St</div>
+        <div class="event-tags-row">
+          <span class="tag tag-family">Family</span>
+          <span class="tag tag-free">Free</span>
+        </div>
+      </div>
+      <div class="event-price price-free">Free</div>
+    </div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">3:00</div>
+        <div class="event-ampm">PM</div>
+      </div>
+      <div class="event-indicator ind-workshop"></div>
+      <div class="event-info">
+        <div class="event-name">Pottery Workshop for Beginners</div>
+        <div class="event-venue">Goodman Arts Centre, Clementi</div>
+        <div class="event-tags-row">
+          <span class="tag tag-workshop">Workshop</span>
+        </div>
+      </div>
+      <div class="event-price price-paid">$45</div>
+    </div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">4:30</div>
+        <div class="event-ampm">PM</div>
+      </div>
+      <div class="event-indicator ind-sports"></div>
+      <div class="event-info">
+        <div class="event-name">Community Football @ Serangoon</div>
+        <div class="event-venue">Serangoon CC Futsal Court</div>
+        <div class="event-tags-row">
+          <span class="tag tag-sports">Sports</span>
+          <span class="tag tag-free">Free</span>
+        </div>
+      </div>
+      <div class="event-price price-free">Free</div>
+    </div>
+
+    <!-- Evening -->
+    <div class="day-label">Evening</div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">7:00</div>
+        <div class="event-ampm">PM</div>
+      </div>
+      <div class="event-indicator ind-music"></div>
+      <div class="event-info">
+        <div class="event-name">Jazz Under the Stars</div>
+        <div class="event-venue">Esplanade Outdoor Theatre</div>
+        <div class="event-tags-row">
+          <span class="tag tag-music">Music</span>
+          <span class="tag tag-free">Free</span>
+        </div>
+      </div>
+      <div class="event-price price-free">Free</div>
+    </div>
+
+    <div class="event-row sold-out">
+      <div class="event-time-col">
+        <div class="event-time">8:00</div>
+        <div class="event-ampm">PM</div>
+      </div>
+      <div class="event-indicator" style="background: var(--text-muted); opacity: 0.3;"></div>
+      <div class="event-info">
+        <div class="event-name">Hamilton — The Musical</div>
+        <div class="event-venue">Sands Theatre, MBS</div>
+        <div class="event-tags-row">
+          <span class="tag tag-arts" style="opacity: 0.5;">Arts</span>
+        </div>
+      </div>
+      <div class="event-price price-soldout">Sold Out</div>
+    </div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">9:00</div>
+        <div class="event-ampm">PM</div>
+      </div>
+      <div class="event-indicator ind-music"></div>
+      <div class="event-info">
+        <div class="event-name">Zouk Presents: Techno Therapy</div>
+        <div class="event-venue">Zouk, Clarke Quay</div>
+        <div class="event-tags-row">
+          <span class="tag tag-music">Music</span>
+        </div>
+      </div>
+      <div class="event-price price-paid">$30</div>
+    </div>
+
+    <div class="event-row">
+      <div class="event-time-col">
+        <div class="event-time">9:30</div>
+        <div class="event-ampm">PM</div>
+      </div>
+      <div class="event-indicator ind-food"></div>
+      <div class="event-info">
+        <div class="event-name">Late Night Supper Club — Geylang</div>
+        <div class="event-venue">Lor 9 Geylang Food Street</div>
+        <div class="event-tags-row">
+          <span class="tag tag-food">Food</span>
+        </div>
+      </div>
+      <div class="event-price price-paid">$8–$20</div>
+    </div>
+  </div>
+
+  <!-- LOAD MORE -->
+  <div class="load-more-wrap">
+    <button class="load-more">Show more events ↓</button>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <div class="nav-spacer"></div>
+  <div class="bottom-nav">
+    <div class="nav-item active">
+      <span class="nav-icon">🔥</span>
+      <span class="nav-label" style="color: var(--accent-warm);">Today</span>
+    </div>
+    <div class="nav-item">
+      <span class="nav-icon">🔍</span>
+      <span class="nav-label">Explore</span>
+    </div>
+    <div class="nav-item">
+      <span class="nav-icon">🗓</span>
+      <span class="nav-label">Calendar</span>
+    </div>
+    <div class="nav-item">
+      <span class="nav-icon">👤</span>
+      <span class="nav-label">Profile</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // Interactive tab selection
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+    });
+  });
+  // Interactive date pill selection
+  document.querySelectorAll('.date-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      document.querySelectorAll('.date-pill').forEach(p => p.classList.remove('active'));
+      pill.classList.add('active');
+    });
+  });
+</script>
+
+</body>
+</html>

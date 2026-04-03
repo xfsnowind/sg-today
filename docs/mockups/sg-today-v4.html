@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SG Today v4 — Compact Overlay Cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #08080f; --bg2: #101018; --card: #14141e;
+    --text: #f0ece4; --text2: #908c9e; --text3: #5c586a;
+    --orange: #FF6B35; --orange-lt: #FF8F4A;
+    --teal: #38d9a9; --gold: #f5c542; --blue: #4dabf7; --purple: #b47aea; --coral: #ff6b8a; --red: #ef4444;
+    --border: rgba(255,255,255,0.06); --border-h: rgba(255,255,255,0.1);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+  .atmo { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .atmo::before { content:''; position: absolute; top:-20%; right:-10%; width:50%; height:50%; background: radial-gradient(ellipse, rgba(255,107,53,0.04) 0%, transparent 65%); }
+
+  /* NAV */
+  .nav { position: sticky; top: 0; z-index: 100; background: rgba(8,8,15,0.85); backdrop-filter: blur(24px) saturate(180%); border-bottom: 1px solid var(--border); }
+  .nav-in { max-width: 1280px; margin: 0 auto; padding: 0 32px; height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .logo { font-family: 'Outfit'; font-weight: 900; font-size: 24px; letter-spacing: -1px; cursor: pointer; }
+  .logo b { background: linear-gradient(135deg, var(--orange), var(--orange-lt)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .logo span { font-weight: 400; color: var(--text2); }
+  .nav-search { flex: 1; max-width: 460px; position: relative; }
+  .nav-search input { width: 100%; padding: 8px 16px 8px 36px; background: var(--bg2); border: 1px solid var(--border); border-radius: 24px; color: var(--text); font-family: 'DM Sans'; font-size: 13px; outline: none; transition: all 0.3s; }
+  .nav-search input::placeholder { color: var(--text3); }
+  .nav-search input:focus { border-color: rgba(255,107,53,0.25); box-shadow: 0 0 0 3px rgba(255,107,53,0.06); }
+  .nav-search .si { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--text3); pointer-events: none; }
+  .nav-r { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  .lang { font-size: 11px; font-family: 'DM Sans'; padding: 4px 10px; border-radius: 16px; border: 1px solid var(--border); background: 0; color: var(--text2); cursor: pointer; }
+  .lang.on { background: var(--bg2); color: var(--text); border-color: var(--border-h); }
+
+  /* HERO */
+  .hero { max-width: 1280px; margin: 0 auto; padding: 28px 32px 0; }
+  .hero h1 { font-family: 'Outfit'; font-weight: 900; font-size: 42px; line-height: 1.05; letter-spacing: -1.5px; }
+  .hero h1 b { background: linear-gradient(135deg, var(--orange), var(--orange-lt)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .hero-sub { font-size: 15px; color: var(--text2); margin-top: 5px; }
+
+  /* CONTROLS */
+  .controls { max-width: 1280px; margin: 0 auto; padding: 18px 32px 0; }
+  .date-bar { display: flex; gap: 7px; margin-bottom: 10px; flex-wrap: wrap; }
+  .dp { font-size: 12px; font-weight: 500; font-family: 'DM Sans'; padding: 6px 16px; border-radius: 20px; border: none; cursor: pointer; transition: all 0.25s; white-space: nowrap; }
+  .dp.on { background: linear-gradient(135deg, var(--orange), var(--orange-lt)); color: white; box-shadow: 0 2px 12px rgba(255,107,53,0.25); }
+  .dp:not(.on) { background: var(--bg2); color: var(--text2); border: 1px solid var(--border); }
+  .dp:not(.on):hover { color: var(--text); border-color: var(--border-h); }
+  .tabs-scroll { overflow-x: auto; scrollbar-width: none; }
+  .tabs-scroll::-webkit-scrollbar { display: none; }
+  .tabs-row { display: flex; gap: 5px; width: max-content; }
+  .ct { font-size: 12px; font-weight: 500; font-family: 'DM Sans'; padding: 6px 14px; border-radius: 20px; border: none; cursor: pointer; transition: all 0.25s; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+  .ct.on { background: var(--text); color: var(--bg); font-weight: 600; }
+  .ct:not(.on) { background: var(--bg2); color: var(--text2); border: 1px solid var(--border); }
+  .ct:not(.on):hover { color: var(--text); border-color: var(--border-h); }
+
+  /* SECTION */
+  .sec-head { max-width: 1280px; margin: 0 auto; padding: 20px 32px 12px; display: flex; align-items: center; justify-content: space-between; }
+  .sec-title { font-family: 'Outfit'; font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+  .sec-count { font-size: 12px; color: var(--text3); }
+
+  /* ===== COMPACT OVERLAY GRID ===== */
+  .grid-wrap { max-width: 1280px; margin: 0 auto; padding: 0 32px; }
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+  }
+
+  .card {
+    border-radius: 12px; overflow: hidden; cursor: pointer; position: relative;
+    height: 200px;
+    transition: all 0.3s cubic-bezier(0.22,0.61,0.36,1);
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 10px 36px rgba(0,0,0,0.4); }
+  .card img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s; }
+  .card:hover img { transform: scale(1.06); }
+  .card::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.35) 45%, rgba(0,0,0,0.08) 100%);
+  }
+
+  /* Gradient placeholder for no-image events */
+  .card-ph { display: flex; align-items: center; justify-content: center; }
+  .card-ph .ph-icon { font-size: 40px; opacity: 0.2; z-index: 1; }
+  .ph-music { background: linear-gradient(135deg, #1a1030, #0f1a2a); }
+  .ph-food { background: linear-gradient(135deg, #1a1508, #1a0f08); }
+  .ph-sports { background: linear-gradient(135deg, #081a14, #081018); }
+  .ph-arts { background: linear-gradient(135deg, #0f1028, #081a1a); }
+  .ph-workshop { background: linear-gradient(135deg, #1a1008, #180810); }
+  .ph-family { background: linear-gradient(135deg, #1a0818, #180818); }
+  .card-ph::after {
+    content: ''; position: absolute; inset: 0; opacity: 0.03;
+    background-image: repeating-linear-gradient(45deg, white 0px, white 1px, transparent 1px, transparent 14px);
+  }
+
+  /* Overlay content */
+  .card-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0; padding: 14px; z-index: 2;
+  }
+  .card-time {
+    font-family: 'Outfit'; font-size: 11px; font-weight: 700; color: var(--orange);
+    margin-bottom: 3px; letter-spacing: 0.3px;
+  }
+  .card-title {
+    font-family: 'Outfit'; font-weight: 700; font-size: 15px; line-height: 1.2;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    margin-bottom: 3px;
+  }
+  .card-venue { font-size: 11px; color: rgba(255,255,255,0.6); margin-bottom: 6px; }
+  .card-tags { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .t { font-size: 9px; font-weight: 600; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.2px; }
+  .t-music { background: rgba(180,122,234,0.15); color: var(--purple); }
+  .t-food { background: rgba(245,197,66,0.15); color: var(--gold); }
+  .t-arts { background: rgba(77,171,247,0.15); color: var(--blue); }
+  .t-sports { background: rgba(56,217,169,0.15); color: var(--teal); }
+  .t-free { background: rgba(56,217,169,0.15); color: var(--teal); }
+  .t-family { background: rgba(255,107,138,0.15); color: var(--coral); }
+  .t-workshop { background: rgba(255,107,53,0.12); color: var(--orange); }
+
+  /* Badges */
+  .card-badge {
+    position: absolute; top: 8px; left: 8px; z-index: 3;
+    font-size: 9px; font-weight: 700; padding: 3px 8px; border-radius: 12px;
+    backdrop-filter: blur(10px); text-transform: uppercase; letter-spacing: 0.3px;
+  }
+  .cb-hot { background: rgba(255,107,53,0.25); color: var(--orange); border: 1px solid rgba(255,107,53,0.3); }
+  .cb-free { background: rgba(56,217,169,0.2); color: var(--teal); border: 1px solid rgba(56,217,169,0.25); }
+  .cb-new { background: rgba(180,122,234,0.2); color: var(--purple); border: 1px solid rgba(180,122,234,0.25); }
+  .cb-ending { background: rgba(245,197,66,0.2); color: var(--gold); border: 1px solid rgba(245,197,66,0.25); }
+  .cb-sold { background: rgba(239,68,68,0.25); color: var(--red); border: 1px solid rgba(239,68,68,0.25); }
+
+  .card-price {
+    position: absolute; top: 8px; right: 8px; z-index: 3;
+    font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 12px;
+    background: rgba(0,0,0,0.5); backdrop-filter: blur(8px);
+  }
+  .cp-free { color: var(--teal); }
+  .cp-paid { color: var(--gold); }
+  .cp-sold { color: var(--red); text-decoration: line-through; opacity: 0.6; }
+
+  /* Sold out */
+  .card.sold-out { opacity: 0.5; }
+  .card.sold-out:hover { opacity: 0.65; transform: none; }
+
+  /* Load more */
+  .load-row { max-width: 1280px; margin: 0 auto; padding: 28px 32px; text-align: center; }
+  .load-btn {
+    font-family: 'DM Sans'; font-size: 13px; font-weight: 600; color: var(--orange);
+    background: rgba(255,107,53,0.06); border: 1px solid rgba(255,107,53,0.18);
+    padding: 10px 32px; border-radius: 24px; cursor: pointer; transition: all 0.25s;
+  }
+  .load-btn:hover { background: rgba(255,107,53,0.12); box-shadow: 0 0 20px rgba(255,107,53,0.1); }
+
+  /* Footer */
+  .footer { max-width: 1280px; margin: 0 auto; padding: 32px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
+  .footer-l { font-size: 12px; color: var(--text3); }
+  .footer-links { display: flex; gap: 16px; }
+  .footer-links a { font-size: 12px; color: var(--text2); text-decoration: none; transition: color 0.2s; }
+  .footer-links a:hover { color: var(--orange); }
+
+  /* Responsive */
+  @media (max-width: 960px) { .card-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; } }
+  @media (max-width: 640px) {
+    .nav-in { padding: 0 16px; height: 50px; }
+    .nav-search { display: none; }
+    .hero { padding: 20px 16px 0; }
+    .hero h1 { font-size: 30px; }
+    .controls { padding: 14px 16px 0; }
+    .sec-head { padding: 16px 16px 10px; }
+    .grid-wrap { padding: 0 16px; }
+    .card-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .card { height: 180px; border-radius: 10px; }
+    .card-overlay { padding: 10px; }
+    .card-title { font-size: 13px; }
+    .card-venue { font-size: 10px; }
+    .load-row { padding: 20px 16px; }
+    .footer { padding: 24px 16px; flex-direction: column; align-items: flex-start; }
+  }
+  @media (max-width: 380px) {
+    .card { height: 160px; }
+    .card-title { font-size: 12px; -webkit-line-clamp: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="atmo"></div>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-in">
+    <div class="logo"><b>SG</b><span>today</span></div>
+    <div class="nav-search"><span class="si">🔍</span><input type="text" placeholder="Search events, venues, artists..."></div>
+    <div class="nav-r"><button class="lang on">EN</button><button class="lang">中文</button></div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <h1>What's on <b>today</b></h1>
+  <p class="hero-sub">42 events happening across Singapore</p>
+</div>
+
+<!-- CONTROLS -->
+<div class="controls">
+  <div class="date-bar">
+    <button class="dp on">Today</button>
+    <button class="dp">Tomorrow</button>
+    <button class="dp">This Weekend</button>
+    <button class="dp">This Week</button>
+  </div>
+  <div class="tabs-scroll">
+    <div class="tabs-row">
+      <button class="ct on"><span>✦</span> All</button>
+      <button class="ct"><span>🎵</span> Music</button>
+      <button class="ct"><span>🎨</span> Arts</button>
+      <button class="ct"><span>🍜</span> Food</button>
+      <button class="ct"><span>⚽</span> Sports</button>
+      <button class="ct"><span>👨‍👩‍👧</span> Family</button>
+      <button class="ct"><span>🆓</span> Free</button>
+      <button class="ct"><span>🎓</span> Workshops</button>
+      <button class="ct" style="border-style: dashed !important;"><span>⚙</span> Edit</button>
+    </div>
+  </div>
+</div>
+
+<!-- EARLY BIRDS -->
+<div class="sec-head">
+  <div class="sec-title"><span>🌅</span> Early Birds</div>
+  <span class="sec-count">3 events</span>
+</div>
+<div class="grid-wrap">
+  <div class="card-grid">
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-hot">🔥 Selling Fast</span>
+      <span class="card-price cp-paid">$25</span>
+      <div class="card-overlay">
+        <div class="card-time">6:00 AM</div>
+        <div class="card-title">Marina Bay Sunrise Run 10K</div>
+        <div class="card-venue">📍 MBS Promenade</div>
+        <div class="card-tags"><span class="t t-sports">Sports</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-free">Free</span>
+      <span class="card-price cp-free">Free</span>
+      <div class="card-overlay">
+        <div class="card-time">8:30 AM</div>
+        <div class="card-title">Morning Yoga at Gardens by the Bay</div>
+        <div class="card-venue">📍 Supertree Grove</div>
+        <div class="card-tags"><span class="t t-workshop">Workshop</span><span class="t t-free">Free</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1518998053901-5348d3961a04?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-new">New</span>
+      <span class="card-price cp-paid">$20</span>
+      <div class="card-overlay">
+        <div class="card-time">10:00 AM</div>
+        <div class="card-title">Infinite Horizons — Digital Art</div>
+        <div class="card-venue">📍 ArtScience Museum</div>
+        <div class="card-tags"><span class="t t-arts">Arts</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- AFTERNOON -->
+<div class="sec-head">
+  <div class="sec-title"><span>☀️</span> Afternoon Plans</div>
+  <span class="sec-count">4 events</span>
+</div>
+<div class="grid-wrap">
+  <div class="card-grid">
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-hot">🔥 Almost Full</span>
+      <span class="card-price cp-paid">$5–$15</span>
+      <div class="card-overlay">
+        <div class="card-time">11:00 AM</div>
+        <div class="card-title">Hawker Heroes Festival</div>
+        <div class="card-venue">📍 Singapore Expo</div>
+        <div class="card-tags"><span class="t t-food">Food</span><span class="t t-family">Family</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1481627834876-b7833e8f5570?w=440&h=400&fit=crop" alt="">
+      <span class="card-price cp-free">Free</span>
+      <div class="card-overlay">
+        <div class="card-time">2:00 PM</div>
+        <div class="card-title">Storytelling Saturday at NLB</div>
+        <div class="card-venue">📍 National Library</div>
+        <div class="card-tags"><span class="t t-family">Family</span><span class="t t-free">Free</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-ending">⏰ Ends Today</span>
+      <span class="card-price cp-paid">$45</span>
+      <div class="card-overlay">
+        <div class="card-time">3:00 PM</div>
+        <div class="card-title">Pottery Workshop</div>
+        <div class="card-venue">📍 Goodman Arts Centre</div>
+        <div class="card-tags"><span class="t t-workshop">Workshop</span></div>
+      </div>
+    </div>
+
+    <!-- No-image placeholder -->
+    <div class="card card-ph ph-sports">
+      <span class="ph-icon">⚽</span>
+      <span class="card-price cp-free">Free</span>
+      <div class="card-overlay">
+        <div class="card-time">4:30 PM</div>
+        <div class="card-title">Community Football @ Serangoon</div>
+        <div class="card-venue">📍 Serangoon CC</div>
+        <div class="card-tags"><span class="t t-sports">Sports</span><span class="t t-free">Free</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- AFTER DARK -->
+<div class="sec-head">
+  <div class="sec-title"><span>🌙</span> After Dark</div>
+  <span class="sec-count">4 events</span>
+</div>
+<div class="grid-wrap">
+  <div class="card-grid">
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-hot">🔥 2.4k interested</span>
+      <span class="card-price cp-free">Free</span>
+      <div class="card-overlay">
+        <div class="card-time">7:00 PM</div>
+        <div class="card-title">Jazz Under the Stars</div>
+        <div class="card-venue">📍 Esplanade Outdoor</div>
+        <div class="card-tags"><span class="t t-music">Music</span><span class="t t-free">Free</span></div>
+      </div>
+    </div>
+
+    <div class="card sold-out">
+      <img src="https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-sold">Sold Out</span>
+      <span class="card-price cp-sold">Sold Out</span>
+      <div class="card-overlay">
+        <div class="card-time" style="color: var(--text3);">8:00 PM</div>
+        <div class="card-title" style="color: var(--text3);">Hamilton — The Musical</div>
+        <div class="card-venue">📍 Sands Theatre</div>
+        <div class="card-tags"><span class="t t-arts" style="opacity:0.5;">Arts</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1571266028243-3716f02d2d75?w=440&h=400&fit=crop" alt="">
+      <span class="card-badge cb-hot">🎟 Last 20</span>
+      <span class="card-price cp-paid">$30</span>
+      <div class="card-overlay">
+        <div class="card-time">9:00 PM</div>
+        <div class="card-title">Zouk: Techno Therapy</div>
+        <div class="card-venue">📍 Zouk, Clarke Quay</div>
+        <div class="card-tags"><span class="t t-music">Music</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <img src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=440&h=400&fit=crop" alt="">
+      <span class="card-price cp-paid">$8–$20</span>
+      <div class="card-overlay">
+        <div class="card-time">9:30 PM</div>
+        <div class="card-title">Late Night Supper Club</div>
+        <div class="card-venue">📍 Geylang Food Street</div>
+        <div class="card-tags"><span class="t t-food">Food</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="load-row"><button class="load-btn">Show more events ↓</button></div>
+
+<footer class="footer">
+  <div class="footer-l">© 2026 SG Today</div>
+  <div class="footer-links"><a href="#">About</a><a href="#">Submit Event</a><a href="#">API</a><a href="#">Privacy</a></div>
+</footer>
+
+<script>
+  document.querySelectorAll('.ct').forEach(t => t.addEventListener('click', () => { document.querySelectorAll('.ct').forEach(x => x.classList.remove('on')); t.classList.add('on'); }));
+  document.querySelectorAll('.dp').forEach(p => p.addEventListener('click', () => { document.querySelectorAll('.dp').forEach(x => x.classList.remove('on')); p.classList.add('on'); }));
+</script>
+</body>
+</html>
