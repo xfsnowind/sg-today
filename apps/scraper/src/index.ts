@@ -1,6 +1,6 @@
 import { runScraper } from "./runner.js";
 import { scrapeEventbrite } from "./sources/eventbrite.js";
-import { scrapeSTB } from "./sources/stb.js";
+import { scrapeVisitSG } from "./sources/stb.js";
 import { scrapeReddit } from "./sources/reddit.js";
 import { scrapeMeetup } from "./sources/meetup.js";
 
@@ -10,7 +10,7 @@ async function main() {
 
   await Promise.allSettled([
     runScraper("eventbrite", scrapeEventbrite),
-    runScraper("stb", scrapeSTB),
+    runScraper("visitsg", scrapeVisitSG),
     runScraper("reddit", scrapeReddit),
     runScraper("meetup", scrapeMeetup),
   ]);
