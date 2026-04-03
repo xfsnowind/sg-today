@@ -1,0 +1,118 @@
+export interface Event {
+  id: string;
+  title: string;
+  description: string | null;
+  language: string;
+  start_time: string;
+  end_time: string | null;
+  venue_id: string | null;
+  category: string[];
+  price_min: number | null;
+  price_max: number | null;
+  currency: string;
+  is_free: boolean;
+  is_sold_out: boolean;
+  ticket_url: string | null;
+  image_url: string | null;
+  source: string;
+  source_id: string;
+  source_url: string | null;
+  status: "active" | "cancelled" | "postponed";
+  created_at: string;
+  updated_at: string;
+  venue?: Venue | null;
+}
+
+export interface Venue {
+  id: string;
+  name: string;
+  address: string | null;
+  area: string | null;
+  location: unknown | null;
+  website: string | null;
+}
+
+export interface Category {
+  id: string;
+  label: string;
+  icon: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface ScraperRun {
+  id: string;
+  source: string;
+  started_at: string;
+  finished_at: string | null;
+  events_found: number;
+  events_created: number;
+  events_updated: number;
+  status: "success" | "failed" | "partial";
+  error_message: string | null;
+}
+
+export type DateFilter = "today" | "tomorrow" | "weekend" | "week";
+
+export interface EventFilters {
+  category?: string;
+  date?: DateFilter;
+  search?: string;
+  offset?: number;
+  limit?: number;
+}
+
+export interface EventInsert {
+  title: string;
+  description?: string | null;
+  language?: string;
+  start_time: string;
+  end_time?: string | null;
+  venue_id?: string | null;
+  category: string[];
+  price_min?: number | null;
+  price_max?: number | null;
+  currency?: string;
+  is_free: boolean;
+  is_sold_out?: boolean;
+  ticket_url?: string | null;
+  image_url?: string | null;
+  source: string;
+  source_id: string;
+  source_url?: string | null;
+  status?: string;
+}
+
+export interface VenueInsert {
+  name: string;
+  address?: string | null;
+  area?: string | null;
+  website?: string | null;
+}
+
+export const CATEGORIES = [
+  { id: "all", label: "All", icon: "✦" },
+  { id: "music", label: "Music & Nightlife", icon: "🎵" },
+  { id: "arts", label: "Arts & Culture", icon: "🎨" },
+  { id: "food", label: "Food & Drink", icon: "🍜" },
+  { id: "sports", label: "Sports & Fitness", icon: "⚽" },
+  { id: "family", label: "Family & Kids", icon: "👨‍👩‍👧" },
+  { id: "free", label: "Free Events", icon: "🆓" },
+  { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
+] as const;
+
+export const TIME_SECTIONS = [
+  { id: "morning", label: "Early Birds", icon: "🌅", startHour: 0, endHour: 12 },
+  { id: "afternoon", label: "Afternoon Plans", icon: "☀️", startHour: 12, endHour: 18 },
+  { id: "evening", label: "After Dark", icon: "🌙", startHour: 18, endHour: 24 },
+] as const;
+
+export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
+  music: ["#f0e8ff", "#e8f0ff"],
+  food: ["#fff5e0", "#fff0e0"],
+  sports: ["#e0fff5", "#e0f5ff"],
+  arts: ["#e0f0ff", "#ece0ff"],
+  workshops: ["#fff0e0", "#fff5e0"],
+  family: ["#ffe8f0", "#ffe0e8"],
+  free: ["#e0fff5", "#e8fff0"],
+};
