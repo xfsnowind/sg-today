@@ -1,11 +1,21 @@
+import { runScraper } from "./runner.js";
+import { scrapeEventbrite } from "./sources/eventbrite.js";
+import { scrapeSTB } from "./sources/stb.js";
+import { scrapeReddit } from "./sources/reddit.js";
+import { scrapeMeetup } from "./sources/meetup.js";
+
 async function main() {
   console.log("=== SG Today Scraper ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
 
-  // Scrapers will be added in Tasks 12-15
-  console.log("No scrapers configured yet.");
+  await Promise.allSettled([
+    runScraper("eventbrite", scrapeEventbrite),
+    runScraper("stb", scrapeSTB),
+    runScraper("reddit", scrapeReddit),
+    runScraper("meetup", scrapeMeetup),
+  ]);
 
-  console.log(`\nDone at ${new Date().toISOString()}`);
+  console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
 }
 
 main().catch(console.error);
