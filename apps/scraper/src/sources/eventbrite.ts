@@ -3,39 +3,75 @@ import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
-const BASE_URL = "https://www.eventbriteapi.com/v3";
+const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
+
+function toISOTimestamp(date: string, time: string): string {
+  // date is "YYYY-MM-DD", time is "HH:MM" (local Singapore time)
+  // Treat as Singapore time (UTC+8) and convert to ISO UTC string
+  const localISO = `${date}T${time}:00+08:00`;
+  return new Date(localISO).toISOString();
+}
 
 export async function scrapeEventbrite(): Promise<{ found: number; created: number; updated: number }> {
   if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
 
   const allEvents: EventInsert[] = [];
-  let page = 1;
-  let hasMore = true;
+  let continuation: string | null = null;
+  let page = 0;
+  const MAX_PAGES = 3;
 
-  while (hasMore && page <= 5) {
-    const url = `${BASE_URL}/events/search/?location.address=Singapore&location.within=30km&start_date.keyword=today&expand=venue&page=${page}`;
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${API_KEY}` } });
+  while (page < MAX_PAGES) {
+    const body: Record<string, unknown> = {
+      event_search: {
+        dates: "current_future",
+        page_size: 50,
+        q: "Singapore",
+        ...(continuation ? { continuation } : {}),
+      },
+    };
+
+    const res = await fetch(`${SEARCH_URL}?token=${API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
     if (!res.ok) throw new Error(`Eventbrite API error: ${res.status}`);
 
     const data = await res.json();
-    for (const eb of data.events ?? []) {
+    const results: any[] = data.events?.results ?? [];
+    const pagination = data.events?.pagination ?? {};
+
+    for (const eb of results) {
+      const startTime = toISOTimestamp(
+        eb.start_date ?? "",
+        eb.start_time ?? "00:00",
+      );
+      const endTime =
+        eb.end_date
+          ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00")
+          : null;
+
       allEvents.push({
-        title: eb.name?.text ?? "Untitled",
-        description: eb.description?.text?.slice(0, 500) ?? null,
-        start_time: eb.start?.utc,
-        end_time: eb.end?.utc ?? null,
-        category: categorizeEvent(eb.name?.text ?? "", eb.description?.text),
+        title: eb.name ?? "Untitled",
+        description: eb.summary?.slice(0, 500) ?? null,
+        start_time: startTime,
+        end_time: endTime,
+        category: categorizeEvent(eb.name ?? "", eb.summary ?? ""),
         is_free: eb.is_free ?? false,
-        is_sold_out: eb.status === "completed",
-        ticket_url: eb.url,
-        image_url: eb.logo?.url ?? null,
+        is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
+        ticket_url: eb.url ?? null,
+        image_url: eb.image?.url ?? null,
         source: "eventbrite",
         source_id: String(eb.id),
-        source_url: eb.url,
+        source_url: eb.url ?? null,
       });
     }
-    hasMore = data.pagination?.has_more_items ?? false;
+
+    continuation = pagination.continuation ?? null;
     page++;
+
+    if (!continuation || results.length === 0) break;
   }
 
   const { created, updated } = await upsertEvents(allEvents);
