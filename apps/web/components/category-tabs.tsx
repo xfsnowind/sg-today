@@ -9,6 +9,7 @@ interface CategoryTabsProps {
 
 export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
   return (
+    <div className="relative">
     <div className="flex flex-row gap-2 overflow-x-auto scrollbar-none pb-1">
       {CATEGORIES.map((cat) => {
         const isActive = active === cat.id;
@@ -33,6 +34,8 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
         <span className="text-base">✏️</span>
         <span>Edit</span>
       </button>
+    </div>
+    <div className="absolute right-0 top-0 bottom-0 w-12 bg-gradient-to-l from-white to-transparent pointer-events-none" />
     </div>
   );
 }
