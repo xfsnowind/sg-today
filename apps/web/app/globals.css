@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --color-orange: #FF6B35;
+  --color-orange-light: #FF8F4A;
+  --color-surface: #F5F5F7;
+  --color-text-primary: #1a1a1a;
+  --color-text-secondary: #6b7280;
+  --color-text-muted: #9ca3af;
+  --color-border: rgba(0, 0, 0, 0.08);
+  --font-display: "Outfit", sans-serif;
+  --font-body: "DM Sans", sans-serif;
+}
