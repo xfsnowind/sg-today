@@ -1,7 +1,6 @@
 {
   "name": "sg-today",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",
@@ -9,8 +8,9 @@
     "test": "turbo test"
   },
   "devDependencies": {
+    "oxlint": "^0.16",
     "turbo": "^2",
     "typescript": "^5"
   },
-  "packageManager": "npm@10.0.0"
+  "packageManager": "pnpm@10.0.0"
 }
