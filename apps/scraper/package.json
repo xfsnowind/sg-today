@@ -1,0 +1,22 @@
+{
+  "name": "@sg-today/scraper",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "test": "vitest run",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2",
+    "@sg-today/types": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4",
+    "typescript": "^5",
+    "vitest": "^2",
+    "@types/node": "^22"
+  }
+}
