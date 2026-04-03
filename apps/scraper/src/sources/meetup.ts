@@ -2,80 +2,76 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
-// Public REST endpoint — no auth required
-const MEETUP_REST_URL =
-  "https://api.meetup.com/find/upcoming_events?lon=103.8198&lat=1.3521&radius=30&page=50&fields=featured_photo";
+const MEETUP_CITY_PAGE = "https://www.meetup.com/cities/sg/singapore/";
 
-// Fallback: scrape __NEXT_DATA__ from the public city events page
-const MEETUP_CITY_PAGE = "https://www.meetup.com/cities/sg/singapore/events/";
+const EVENT_ARRAYS = [
+  "todayEvents",
+  "eventsInLocation",
+  "thisWeekendEvents",
+  "topicalEventsMusic",
+  "topicalEventsSocial",
+  "topicalEventsOutdoor",
+  "topicalEventsSports",
+] as const;
 
-async function fetchViaRestApi(): Promise<any[]> {
-  const res = await fetch(MEETUP_REST_URL, {
-    headers: { Accept: "application/json" },
-  });
-  if (!res.ok) throw new Error(`Meetup REST API error: ${res.status}`);
-  const data = await res.json();
-  // Response is { events: [...], meta: {...} }
-  return data.events ?? [];
-}
-
-async function fetchViaPageScrape(): Promise<any[]> {
+async function fetchPageEvents(): Promise<any[]> {
   const res = await fetch(MEETUP_CITY_PAGE, {
     headers: {
-      Accept: "text/html",
       "User-Agent":
-        "Mozilla/5.0 (compatible; sg-today-scraper/1.0; +https://sg.today)",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      Accept:
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
     },
   });
+
   if (!res.ok) throw new Error(`Meetup page fetch error: ${res.status}`);
 
   const html = await res.text();
-  const match = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  const match = html.match(
+    /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/
+  );
   if (!match) throw new Error("Meetup: __NEXT_DATA__ not found in page HTML");
 
   const nextData = JSON.parse(match[1]);
-  // Attempt to locate an events array anywhere in the page props
-  const pageProps = nextData?.props?.pageProps ?? {};
-  const events: any[] =
-    pageProps.events ??
-    pageProps.initialEvents ??
-    pageProps.upcomingEvents ??
-    [];
-  return events;
+  const pageProps: Record<string, any> = nextData?.props?.pageProps ?? {};
+
+  // Merge all event arrays and deduplicate by id
+  const seen = new Set<string>();
+  const merged: any[] = [];
+
+  for (const key of EVENT_ARRAYS) {
+    const arr: any[] = Array.isArray(pageProps[key]) ? pageProps[key] : [];
+    for (const event of arr) {
+      const id = String(event?.id ?? "");
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        merged.push(event);
+      }
+    }
+  }
+
+  return merged;
 }
 
-function normalizeRestEvent(e: any): EventInsert {
-  const isFree = e.fee == null || e.fee.amount === 0;
-  return {
-    title: e.name ?? "Untitled",
-    description: e.description?.slice(0, 500) ?? null,
-    start_time: e.time
-      ? new Date(e.time).toISOString()
-      : new Date().toISOString(),
-    end_time: e.duration
-      ? new Date((e.time ?? Date.now()) + e.duration).toISOString()
-      : null,
-    category: categorizeEvent(e.name ?? "", e.description ?? ""),
-    price_min: e.fee?.amount ?? null,
-    price_max: e.fee?.amount ?? null,
-    currency: e.fee?.currency ?? "SGD",
-    is_free: isFree,
-    is_sold_out: e.yes_rsvp_count != null && e.rsvp_limit != null
-      ? e.yes_rsvp_count >= e.rsvp_limit
-      : false,
-    ticket_url: e.link ?? null,
-    image_url: e.featured_photo?.photo_link ?? null,
-    source: "meetup",
-    source_id: String(e.id),
-    source_url: e.link ?? null,
-  };
+function buildImageUrl(photo: any): string | null {
+  if (!photo) return null;
+  const base: string = photo.baseUrl ?? "";
+  const id: string = photo.id ?? "";
+  if (!base || !id) return null;
+  // Construct: baseUrl + id + /676x380.webp
+  return `${base.replace(/\/$/, "")}/${id}/676x380.webp`;
 }
 
-function normalizePageEvent(e: any): EventInsert {
-  const isFree = !e.feeSettings || e.feeSettings.amount === 0;
+function normalizeEvent(e: any): EventInsert {
+  const isFree =
+    e.feeSettings == null ||
+    e.feeSettings.amount == null ||
+    e.feeSettings.amount === 0;
+
   return {
     title: e.title ?? e.name ?? "Untitled",
-    description: e.description?.slice(0, 500) ?? null,
+    description: e.description ? String(e.description).slice(0, 500) : null,
     start_time: e.dateTime ?? e.startTime ?? new Date().toISOString(),
     end_time: e.endTime ?? null,
     category: categorizeEvent(e.title ?? e.name ?? "", e.description ?? ""),
@@ -84,28 +80,23 @@ function normalizePageEvent(e: any): EventInsert {
     currency: e.feeSettings?.currency ?? "SGD",
     is_free: isFree,
     is_sold_out: false,
-    ticket_url: e.eventUrl ?? e.link ?? null,
-    image_url: e.imageUrl ?? null,
+    ticket_url: e.eventUrl ?? null,
+    image_url: buildImageUrl(e.featuredEventPhoto),
     source: "meetup",
     source_id: String(e.id),
-    source_url: e.eventUrl ?? e.link ?? null,
+    source_url: e.eventUrl ?? null,
   };
 }
 
-export async function scrapeMeetup(): Promise<{ found: number; created: number; updated: number }> {
-  let rawEvents: any[];
-  let normalize: (e: any) => EventInsert;
+export async function scrapeMeetup(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
+  const rawEvents = await fetchPageEvents();
+  console.log(`[meetup] Found ${rawEvents.length} events from page scrape`);
 
-  try {
-    rawEvents = await fetchViaRestApi();
-    normalize = normalizeRestEvent;
-  } catch (restErr) {
-    console.warn(`Meetup REST API failed (${(restErr as Error).message}), falling back to page scrape`);
-    rawEvents = await fetchViaPageScrape();
-    normalize = normalizePageEvent;
-  }
-
-  const allEvents: EventInsert[] = rawEvents.map(normalize);
+  const allEvents: EventInsert[] = rawEvents.map(normalizeEvent);
 
   const { created, updated } = await upsertEvents(allEvents);
   return { found: allEvents.length, created, updated };
