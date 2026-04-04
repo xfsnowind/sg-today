@@ -11,26 +11,15 @@ const CATEGORY_ICONS: Record<string, string> = {
   workshops: "🎓",
 };
 
-function formatTime(dateStr: string): string {
+function hasSpecificTime(dateStr: string): boolean {
   const date = new Date(dateStr);
-  const hours = date.getUTCHours();
-  const minutes = date.getUTCMinutes();
+  return !(date.getUTCHours() === 0 && date.getUTCMinutes() === 0);
+}
 
-  // If stored as midnight UTC (00:00), it means no specific time was provided
-  // Show date instead of misleading "8:00 AM" SGT
-  if (hours === 0 && minutes === 0) {
-    return date.toLocaleDateString("en-SG", {
-      day: "numeric",
-      month: "short",
-      timeZone: "Asia/Singapore",
-    });
-  }
-
-  return date.toLocaleTimeString("en-SG", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: "Asia/Singapore",
+function formatTime(dateStr: string): string | null {
+  if (!hasSpecificTime(dateStr)) return null;
+  return new Date(dateStr).toLocaleTimeString("en-SG", {
+    hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
   });
 }
 
@@ -106,9 +95,13 @@ export function EventCard({ event }: { event: Event }) {
       <div className="flex-1 min-w-0 flex flex-col justify-center">
         {/* Time + Price row */}
         <div className="flex items-center justify-between gap-2 mb-1">
-          <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
-            {formatTime(event.start_time)}
-          </span>
+          {formatTime(event.start_time) ? (
+            <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
+              {formatTime(event.start_time)}
+            </span>
+          ) : (
+            <span />
+          )}
           {priceText && (
             <span
               className={`text-xs font-semibold px-2 py-0.5 rounded-full ${

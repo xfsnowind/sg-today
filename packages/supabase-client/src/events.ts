@@ -62,16 +62,9 @@ export async function getEvents(
     .range(offset, offset + limit - 1);
 
   if (isPast) {
-    // Past: events whose end_time (or start_time if no end_time) is before today
     query = query.lt("start_time", end);
-    // Only show events that have actually ended
-    query = query.or(`end_time.lt.${end},and(end_time.is.null,start_time.lt.${end})`);
   } else {
-    // Current/future: start_time within range
     query = query.gte("start_time", start).lt("start_time", end);
-    // Exclude events whose end_time has already passed (stale long-running events)
-    const now = new Date().toISOString();
-    query = query.or(`end_time.is.null,end_time.gte.${now}`);
   }
 
   if (category && category !== "all") {
@@ -84,5 +77,23 @@ export async function getEvents(
 
   const { data, error, count } = await query;
   if (error) throw error;
-  return { data: (data ?? []) as Event[], count: count ?? 0 };
+
+  let filtered = (data ?? []) as Event[];
+  const now = new Date().toISOString();
+
+  if (isPast) {
+    // Past: only show events that have actually ended
+    filtered = filtered.filter((e) => {
+      if (e.end_time) return e.end_time < now;
+      return e.start_time < now;
+    });
+  } else {
+    // Current: exclude events whose end_time has already passed
+    filtered = filtered.filter((e) => {
+      if (e.end_time) return e.end_time >= now;
+      return true; // no end_time = still valid
+    });
+  }
+
+  return { data: filtered, count: filtered.length };
 }
