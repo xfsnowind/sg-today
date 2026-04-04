@@ -24,6 +24,7 @@ const MONTH_MAP: Record<string, number> = {
 interface GBTBItem {
   title?: string;
   detail?: string;
+  info?: string; // HTML with date, hours, location spans
   imagePath16x9?: string;
   imagePath1x1?: string;
   image?: string;
@@ -133,9 +134,46 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       const title = item.title;
       const description = item.note?.slice(0, 500) ?? null;
 
-      // Parse date from detail field (first segment before ";")
-      const detailPart = item.detail?.split(";")[0]?.trim() ?? "";
-      const [startTime, endTime] = parseDateRange(detailPart);
+      // Parse date and time from `info` HTML field
+      // info format: <span class="gbb-event">Fri, 13 Mar - Wed, 15 Apr 2026</span>
+      //              <span class="gbb-hours">9.00am - 9.00pm</span>
+      //              <span class="gbb-location">Flower Dome</span>
+      const infoText = (item.info ?? "").replace(/<[^>]+>/g, " ").trim();
+      const [startTime, endTime] = parseDateRange(infoText);
+
+      // Extract opening hours from info (e.g. "9.00am" or "10:00am")
+      const hoursMatch = infoText.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
+      let resolvedStartTime = startTime;
+      if (hoursMatch) {
+        let hours = parseInt(hoursMatch[1], 10);
+        const minutes = parseInt(hoursMatch[2], 10);
+        const meridiem = hoursMatch[3].toLowerCase();
+        if (meridiem === "pm" && hours !== 12) hours += 12;
+        if (meridiem === "am" && hours === 12) hours = 0;
+        const d = new Date(startTime);
+        const yyyy = d.getUTCFullYear();
+        const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+        const dd = String(d.getUTCDate()).padStart(2, "0");
+        resolvedStartTime = `${yyyy}-${mm}-${dd}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
+      }
+
+      // Extract closing time for end_time (e.g. "9.00pm" from "9.00am - 9.00pm")
+      const closingMatch = infoText.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)\s*[-–]\s*(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
+      let resolvedEndTime = endTime;
+      if (closingMatch) {
+        let closeHours = parseInt(closingMatch[4], 10);
+        const closeMinutes = parseInt(closingMatch[5], 10);
+        const closeMeridiem = closingMatch[6].toLowerCase();
+        if (closeMeridiem === "pm" && closeHours !== 12) closeHours += 12;
+        if (closeMeridiem === "am" && closeHours === 12) closeHours = 0;
+        // Use today's date for the closing time
+        const now = new Date();
+        const sg = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
+        const yyyy = sg.getFullYear();
+        const mm = String(sg.getMonth() + 1).padStart(2, "0");
+        const dd = String(sg.getDate()).padStart(2, "0");
+        resolvedEndTime = `${yyyy}-${mm}-${dd}T${String(closeHours).padStart(2, "0")}:${String(closeMinutes).padStart(2, "0")}:00+08:00`;
+      }
 
       const imageUrl = item.imagePath16x9
         ? `${BASE_URL}${item.imagePath16x9}`
@@ -158,8 +196,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       inserts.push({
         title,
         description,
-        start_time: startTime,
-        end_time: endTime,
+        start_time: resolvedStartTime,
+        end_time: resolvedEndTime,
         category: categorizeEvent(title, description),
         is_free: false,
         is_sold_out: false,
