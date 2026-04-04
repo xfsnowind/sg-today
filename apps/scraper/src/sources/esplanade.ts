@@ -28,7 +28,9 @@ const MONTH_MAP: Record<string, number> = {
  *   "January 1, 2026", "Jan 1 - Feb 28, 2026"
  */
 function parseDateString(raw: string): [string, string | null] {
-  const now = new Date().toISOString();
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const now = today.toISOString();
   const normalised = raw
     .replace(/[–—]/g, "-")
     .replace(/\s+/g, " ")
@@ -140,9 +142,11 @@ function extractFromJson(html: string): EventInsert[] {
           (ev["eventDate"] as string) ||
           (ev["performanceDate"] as string) ||
           "";
+        const todayFallback = new Date();
+        todayFallback.setUTCHours(0, 0, 0, 0);
         const [startTime, endTime] = rawDate
           ? parseDateString(rawDate)
-          : [new Date().toISOString(), null];
+          : [todayFallback.toISOString(), null];
 
         const rawImage =
           (ev["image"] as string) ||
@@ -270,9 +274,11 @@ function extractFromHtml(html: string): EventInsert[] {
 
     // Date
     const dateMatch = card.match(/\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s+[A-Za-z]{3,9}\s+\d{4}/);
+    const dateToday = new Date();
+    dateToday.setUTCHours(0, 0, 0, 0);
     const [startTime, endTime] = dateMatch
       ? parseDateString(dateMatch[0])
-      : [new Date().toISOString(), null];
+      : [dateToday.toISOString(), null];
 
     // Genre / category tag
     const tagMatch = card.match(
@@ -332,9 +338,11 @@ function extractFromAnchors(html: string): EventInsert[] {
     const anchorPos = m.index;
     const windowHtml = html.slice(Math.max(0, anchorPos - 300), anchorPos + 800);
     const dateMatch = windowHtml.match(/\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s+[A-Za-z]{3,9}\s+\d{4}/);
+    const dateToday = new Date();
+    dateToday.setUTCHours(0, 0, 0, 0);
     const [startTime, endTime] = dateMatch
       ? parseDateString(dateMatch[0])
-      : [new Date().toISOString(), null];
+      : [dateToday.toISOString(), null];
 
     const imgMatch = windowHtml.match(/<img[^>]+src="([^"]+)"/i);
     const imageUrl = imgMatch ? resolveUrl(imgMatch[1]) : null;

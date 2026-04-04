@@ -46,7 +46,9 @@ interface GBTBResponse {
  * Returns [startIso, endIso]. Falls back to current date on failure.
  */
 function parseDateRange(raw: string): [string, string | null] {
-  const now = new Date().toISOString();
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const now = today.toISOString();
 
   // Normalise: "Fri, 13 Mar - Wed, 15 Apr 2026"
   const rangeMatch = raw.match(

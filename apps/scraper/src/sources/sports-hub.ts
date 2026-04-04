@@ -28,7 +28,9 @@ const MONTH_MAP: Record<string, number> = {
  * or "24 Jan 2026" into [startIso, endIso | null].
  */
 function parseDateString(raw: string): [string, string | null] {
-  const now = new Date().toISOString();
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const now = today.toISOString();
   const normalised = raw
     .replace(/[–—]/g, "-")
     .replace(/\s+/g, " ")
@@ -146,9 +148,11 @@ function parseEventCards(html: string): EventInsert[] {
       /<div[^>]+class="[^"]*event-card__time[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
     );
     const rawTime = timeMatch ? stripTags(timeMatch[1]) : "";
+    const cardToday = new Date();
+    cardToday.setUTCHours(0, 0, 0, 0);
     const [startTime, endTime] = rawTime
       ? parseDateString(rawTime)
-      : [new Date().toISOString(), null];
+      : [cardToday.toISOString(), null];
 
     // Venue / location
     const locMatch = card.match(

@@ -47,8 +47,9 @@ interface NGSResponse {
  *   "23 Aug – 25 Aug 2026"          → start = 23 Aug 2026, end = 25 Aug 2026
  */
 function parseDateString(raw: string): [string, string | null] {
-  const now = new Date();
-  const nowIso = now.toISOString();
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const nowIso = today.toISOString();
 
   const normalised = raw.replace(/–/g, "-").trim();
 
@@ -159,9 +160,11 @@ export async function scrapeNatGallery(): Promise<{
       const title = item.title;
       const description = item.description?.slice(0, 500) ?? null;
 
+      const missingDateFallback = new Date();
+      missingDateFallback.setUTCHours(0, 0, 0, 0);
       const [startTime, endTime] = item.date
         ? parseDateString(item.date)
-        : [new Date().toISOString(), null];
+        : [missingDateFallback.toISOString(), null];
 
       const imageUrl = item.imgUrl
         ? item.imgUrl.startsWith("http")

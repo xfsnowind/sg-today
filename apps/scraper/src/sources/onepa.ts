@@ -155,7 +155,9 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
             ? combineDateAndTime(startDateObj, item.sessionTime)
             : startDateObj.toISOString();
         } else {
-          startTime = new Date().toISOString();
+          const fallbackDay = new Date();
+          fallbackDay.setUTCHours(0, 0, 0, 0);
+          startTime = fallbackDay.toISOString();
         }
 
         // end_time: derive from session time end portion if available
