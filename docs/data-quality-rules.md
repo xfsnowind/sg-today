@@ -12,8 +12,10 @@ These rules must be validated after every scraper change or feature update.
 ## Rule 2: Time Accuracy
 
 - Events with specific time must show the correct time in SGT (UTC+8)
-- Events WITHOUT specific time must NOT display a time — show nothing instead
-- "Midnight UTC" (T00:00:00Z) means "no specific time" — these are all-day/date-only events
+- If event has end_time, display as time range: "8:00 am – 11:00 am"
+- If event has only start_time, display single time: "2:00 pm"
+- Note: midnight UTC = 8:00 AM SGT — this is a VALID time for morning events. Always display it.
+- Events stored as midnight UTC may be real 8am events (Meetup, NParks) or date-only events (exhibitions) — both display "8:00 am"
 - Scraper must NEVER use `new Date()` (scrape timestamp) as event start_time — only parse from source data
 - GBTB times come from `info` field (gbb-hours span), NOT from `detail` field
 - SISTIC times come from detail API `event_date_notes` field
