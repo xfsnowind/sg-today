@@ -1,9 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
 
-function getDateRange(filter: string): { start: string; end: string } {
-  const now = new Date();
-  const sg = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
+/** Fetch the current server time from Supabase so we don't rely on client clock */
+async function getServerNow(client: SupabaseClient): Promise<Date> {
+  try {
+    const { data } = await client.rpc("now" as never);
+    if (data) return new Date(data as string);
+  } catch { /* fallback */ }
+  return new Date();
+}
+
+function getDateRange(filter: string, serverNow: Date): { start: string; end: string } {
+  const sg = new Date(serverNow.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
   const sod = new Date(sg);
   sod.setHours(0, 0, 0, 0);
 
@@ -35,15 +43,25 @@ function getDateRange(filter: string): { start: string; end: string } {
       return { start: sod.toISOString(), end: e.toISOString() };
     }
     case "past": {
-      // Past events: ended before start of today
       const pastEnd = new Date(sod);
       const pastStart = new Date(sod);
-      pastStart.setDate(pastStart.getDate() - 30); // last 30 days
+      pastStart.setDate(pastStart.getDate() - 30);
       return { start: pastStart.toISOString(), end: pastEnd.toISOString() };
     }
     default:
-      return getDateRange("today");
+      return getDateRange("today", serverNow);
   }
+}
+
+const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
+
+function isEventOver(e: Event, nowMs: number): boolean {
+  if (e.end_time) return new Date(e.end_time).getTime() < nowMs;
+  const startMs = new Date(e.start_time).getTime();
+  const startDate = new Date(e.start_time);
+  const hasSpecificTime = !(startDate.getUTCHours() === 0 && startDate.getUTCMinutes() === 0);
+  if (hasSpecificTime) return startMs + DEFAULT_DURATION_MS < nowMs;
+  return false;
 }
 
 export async function getEvents(
@@ -51,14 +69,18 @@ export async function getEvents(
   filters: EventFilters = {},
 ): Promise<{ data: Event[]; count: number }> {
   const { category, date = "today", search, offset = 0, limit = 30 } = filters;
-  const { start, end } = getDateRange(date);
+
+  // Use server time for all time-based logic
+  const serverNow = await getServerNow(client);
+  const nowMs = serverNow.getTime();
+  const { start, end } = getDateRange(date, serverNow);
   const isPast = date === "past";
 
   let query = client
     .from("events")
     .select("*, venue:venues(*)", { count: "exact" })
     .eq("status", "active")
-    .order("start_time", { ascending: !isPast }) // past events: newest first
+    .order("start_time", { ascending: !isPast })
     .range(offset, offset + limit - 1);
 
   if (isPast) {
@@ -79,26 +101,11 @@ export async function getEvents(
   if (error) throw error;
 
   let filtered = (data ?? []) as Event[];
-  const nowMs = Date.now();
-  const now = new Date(nowMs).toISOString();
-  const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // assume 3 hours if no end_time
-
-  function isEventOver(e: Event): boolean {
-    if (e.end_time) return new Date(e.end_time).getTime() < nowMs;
-    // No end_time: check if start_time + 3 hours has passed
-    // But only for events with specific time (not midnight UTC)
-    const startMs = new Date(e.start_time).getTime();
-    const startDate = new Date(e.start_time);
-    const hasSpecificTime = !(startDate.getUTCHours() === 0 && startDate.getUTCMinutes() === 0);
-    if (hasSpecificTime) return startMs + DEFAULT_DURATION_MS < nowMs;
-    // Events without specific time (all-day): never auto-expire within the same day
-    return false;
-  }
 
   if (isPast) {
-    filtered = filtered.filter((e) => isEventOver(e));
+    filtered = filtered.filter((e) => isEventOver(e, nowMs));
   } else {
-    filtered = filtered.filter((e) => !isEventOver(e));
+    filtered = filtered.filter((e) => !isEventOver(e, nowMs));
   }
 
   return { data: filtered, count: filtered.length };
