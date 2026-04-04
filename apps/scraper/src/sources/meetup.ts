@@ -2,90 +2,146 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
-const MEETUP_CITY_PAGE = "https://www.meetup.com/cities/sg/singapore/";
+const GQL_ENDPOINT = "https://www.meetup.com/gql2";
+const MAX_PAGES = 5;
+const PAGE_SIZE = 20;
 
-const EVENT_ARRAYS = [
-  "todayEvents",
-  "eventsInLocation",
-  "thisWeekendEvents",
-  "topicalEventsMusic",
-  "topicalEventsSocial",
-  "topicalEventsOutdoor",
-  "topicalEventsSports",
-] as const;
-
-async function fetchPageEvents(): Promise<any[]> {
-  const res = await fetch(MEETUP_CITY_PAGE, {
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-      Accept:
-        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-      "Accept-Language": "en-US,en;q=0.9",
-    },
-  });
-
-  if (!res.ok) throw new Error(`Meetup page fetch error: ${res.status}`);
-
-  const html = await res.text();
-  const match = html.match(
-    /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/
-  );
-  if (!match) throw new Error("Meetup: __NEXT_DATA__ not found in page HTML");
-
-  const nextData = JSON.parse(match[1]);
-  const pageProps: Record<string, any> = nextData?.props?.pageProps ?? {};
-
-  // Merge all event arrays and deduplicate by id
-  const seen = new Set<string>();
-  const merged: any[] = [];
-
-  for (const key of EVENT_ARRAYS) {
-    const arr: any[] = Array.isArray(pageProps[key]) ? pageProps[key] : [];
-    for (const event of arr) {
-      const id = String(event?.id ?? "");
-      if (id && !seen.has(id)) {
-        seen.add(id);
-        merged.push(event);
+const RECOMMENDED_EVENTS_QUERY = `
+  query ($filter: RecommendedEventsFilter!, $first: Int, $after: String) {
+    recommendedEvents(filter: $filter, first: $first, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      edges {
+        node {
+          id
+          title
+          description
+          dateTime
+          endTime
+          eventUrl
+          eventType
+          going { totalCount }
+          group { name urlname }
+          venue { name address city country }
+          feeSettings { amount currency }
+          imageUrl
+          featuredEventPhoto {
+            id
+            baseUrl
+          }
+        }
       }
     }
   }
+`;
 
-  return merged;
+interface PageInfo {
+  hasNextPage: boolean;
+  endCursor: string | null;
 }
 
-function buildImageUrl(photo: any): string | null {
-  if (!photo) return null;
-  const base: string = photo.baseUrl ?? "";
-  const id: string = photo.id ?? "";
-  if (!base || !id) return null;
-  // Construct: baseUrl + id + /676x380.webp
-  return `${base.replace(/\/$/, "")}/${id}/676x380.webp`;
+interface MeetupEventNode {
+  id: string;
+  title: string;
+  description?: string | null;
+  dateTime: string;
+  endTime?: string | null;
+  eventUrl: string;
+  eventType?: string | null;
+  going?: { totalCount: number } | null;
+  group?: { name: string; urlname: string } | null;
+  venue?: { name?: string; address?: string; city?: string; country?: string } | null;
+  feeSettings?: { amount?: number | null; currency?: string | null } | null;
+  imageUrl?: string | null;
+  featuredEventPhoto?: { id: string; baseUrl: string } | null;
 }
 
-function normalizeEvent(e: any): EventInsert {
+interface GqlResponse {
+  data?: {
+    recommendedEvents?: {
+      pageInfo: PageInfo;
+      edges: Array<{ node: MeetupEventNode }>;
+    };
+  };
+  errors?: Array<{ message: string }>;
+}
+
+async function fetchPage(after: string | null): Promise<{ nodes: MeetupEventNode[]; pageInfo: PageInfo }> {
+  const body = JSON.stringify({
+    query: RECOMMENDED_EVENTS_QUERY,
+    variables: {
+      filter: { lat: 1.3521, lon: 103.8198, city: "Singapore", country: "sg" },
+      first: PAGE_SIZE,
+      after,
+    },
+  });
+
+  const res = await fetch(GQL_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  });
+
+  if (!res.ok) throw new Error(`Meetup gql2 fetch error: ${res.status}`);
+
+  const json: GqlResponse = await res.json();
+
+  if (json.errors?.length) {
+    throw new Error(`Meetup gql2 errors: ${json.errors.map((e) => e.message).join(", ")}`);
+  }
+
+  const payload = json.data?.recommendedEvents;
+  if (!payload) throw new Error("Meetup gql2: missing recommendedEvents in response");
+
+  const nodes = payload.edges.map((edge) => edge.node);
+  return { nodes, pageInfo: payload.pageInfo };
+}
+
+function buildImageUrl(node: MeetupEventNode): string | null {
+  if (node.imageUrl) return node.imageUrl;
+  const photo = node.featuredEventPhoto;
+  if (!photo?.baseUrl || !photo?.id) return null;
+  return `${photo.baseUrl.replace(/\/$/, "")}/${photo.id}/676x380.webp`;
+}
+
+function normalizeEvent(node: MeetupEventNode): EventInsert {
   const isFree =
-    e.feeSettings == null ||
-    e.feeSettings.amount == null ||
-    e.feeSettings.amount === 0;
+    node.feeSettings == null ||
+    node.feeSettings.amount == null ||
+    node.feeSettings.amount === 0;
 
   return {
-    title: e.title ?? e.name ?? "Untitled",
-    description: e.description ? String(e.description).slice(0, 500) : null,
-    start_time: e.dateTime ?? e.startTime ?? new Date().toISOString(),
-    end_time: e.endTime ?? null,
-    category: categorizeEvent(e.title ?? e.name ?? "", e.description ?? ""),
-    price_min: e.feeSettings?.amount ?? null,
-    price_max: e.feeSettings?.amount ?? null,
-    currency: e.feeSettings?.currency ?? "SGD",
+    title: node.title ?? "Untitled",
+    description: node.description ? String(node.description).slice(0, 500) : null,
+    start_time: node.dateTime ?? new Date().toISOString(),
+    end_time: node.endTime ?? null,
+    category: categorizeEvent(node.title ?? "", node.description ?? ""),
+    price_min: node.feeSettings?.amount ?? null,
+    price_max: node.feeSettings?.amount ?? null,
+    currency: node.feeSettings?.currency ?? "SGD",
     is_free: isFree,
     is_sold_out: false,
-    ticket_url: e.eventUrl ?? null,
-    image_url: buildImageUrl(e.featuredEventPhoto),
+    ticket_url: node.eventUrl ?? null,
+    image_url: buildImageUrl(node),
     source: "meetup",
-    source_id: String(e.id),
-    source_url: e.eventUrl ?? null,
+    source_id: String(node.id),
+    source_url: node.eventUrl ?? null,
   };
+}
+
+async function fetchAllEvents(): Promise<MeetupEventNode[]> {
+  const allNodes: MeetupEventNode[] = [];
+  let after: string | null = null;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { nodes, pageInfo } = await fetchPage(after);
+    allNodes.push(...nodes);
+    console.log(`[meetup] Page ${page + 1}: fetched ${nodes.length} events (total so far: ${allNodes.length})`);
+
+    if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
+    after = pageInfo.endCursor;
+  }
+
+  return allNodes;
 }
 
 export async function scrapeMeetup(): Promise<{
@@ -93,10 +149,10 @@ export async function scrapeMeetup(): Promise<{
   created: number;
   updated: number;
 }> {
-  const rawEvents = await fetchPageEvents();
-  console.log(`[meetup] Found ${rawEvents.length} events from page scrape`);
+  const rawNodes = await fetchAllEvents();
+  console.log(`[meetup] Found ${rawNodes.length} events from gql2 API`);
 
-  const allEvents: EventInsert[] = rawEvents.map(normalizeEvent);
+  const allEvents: EventInsert[] = rawNodes.map(normalizeEvent);
 
   const { created, updated } = await upsertEvents(allEvents);
   return { found: allEvents.length, created, updated };
