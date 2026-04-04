@@ -20,26 +20,32 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 
 ## 2. Phasing
 
-### Phase 1 — MVP
+### Phase 1 — MVP ✅ DONE
 
-- Event listing website (responsive web + mobile app)
-- Image-forward overlay card grid (5 per row desktop, 2 mobile)
-- 8 category tabs (scrollable pills): All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Free Events, Workshops & Classes
-- Quick date buttons: Today / Tomorrow / This Weekend / This Week
-- Full-text search
+- Event listing website (responsive, horizontal card layout — Plan B)
+- 2-column horizontal card grid (image left, info right) on desktop, 1-column on mobile
+- 8 category tabs (scrollable pills with fade indicator): All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Free Events, Workshops & Classes
+- 5 date pills: Today / Tomorrow / This Weekend / This Week / Past Events
+- Full-text search with debounce
 - Instant filtering (no page reloads)
-- Infinite scroll (load more button)
-- Urgency badges: "Selling Fast", "Almost Full", "Last X Tickets", "Ends Today", "Just Added"
-- Editorial time-of-day sections: "Early Birds", "Afternoon Plans", "After Dark"
-- Smart image handling: real images when available, branded gradient placeholders (category color + icon) when not
-- All data sources (Tier 1-4, progressively built over ~8 weeks; site launches with Week 1-6, Week 7-8 follows)
-- GA4 analytics with tracking abstraction layer (ready for PostHog swap)
-- English UI (event content displayed as-is from source, including Chinese events)
+- Collapsible time-of-day sections (10 events default, "View all" to expand)
+- Time-of-day section priority sorted by current SGT time (current/upcoming first, past last)
+- Past event filtering: events with end_time passed move to "Past Events" tab (uses Supabase server time)
+- Auto-expire: events without end_time expire 3 hours after start_time
+- Smart image handling: real images when available, branded gradient placeholders when not
+- Events without specific time show no time (not misleading "8:00 AM")
+- 15 data sources (11 automated + 4 agent-browser scraped), ~1000 events
+- GA4 analytics abstraction layer ready (needs measurement ID)
+- English UI (event content displayed as-is from source)
+- Data quality rules enforced (see `docs/data-quality-rules.md`)
+- Package manager: pnpm + oxlint
 
 ### Phase 1.5
 
 - Google Ads integration
 - Calendar export (Google Calendar / ICS)
+- GA4 measurement ID setup
+- Cloudflare Pages deployment
 
 ### Phase 2
 
@@ -48,10 +54,11 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - Personalized "For You" tab
 - Map view
 - Push notifications ("Events near you today")
-- Horizontal card layout (Plan B) as switchable list view
+- View mode toggle (horizontal list vs overlay grid)
 - Featured/promoted event placement (commercial)
 - Chinese UI translation (i18n)
-- More data sources (Tier 2-3 scrapers)
+- Expo mobile app (React Native)
+- Additional data sources (Ce La Vi, Bandwagon, Peatix SG filter)
 
 ### Phase 3
 
@@ -82,45 +89,59 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 
 ## 4. Data Sources
 
-All sources included in Phase 1, built progressively over ~8 weeks:
+~1,000 events from 11 automated + 4 agent-browser scraped sources.
 
-**Automated scrapers (11 sources, ~1,000 events) ✅ DONE:**
+**Automated scrapers (11 sources) ✅ DONE:**
 
-- SISTIC (CMS JSON API + detail time enrichment) — 311 events
-- NLB (REST API) — 194 events
-- Eventbrite (Destination Search API + Media API, eventbrite.sg/e/{id} URLs) — 157 events
-- Meetup (GraphQL gql2 API, 5-page pagination) — 129 events
-- OnePA (JSON API, multi-keyword search) — 53 events
-- NParks (POST HTML fragment + time extraction) — 45 events
-- Visit Singapore (page embedded JSON) — 34 events
-- Gardens by the Bay (AEM JSON API) — 24 events
-- Sports Hub / The Kallang (Drupal HTML scraping) — 22 events
-- Esplanade (HTML anchor scan) — 11 events
-- National Gallery (AEM JSON API) — 9 events
+| Source | Events | Method | Time Source |
+|--------|--------|--------|-------------|
+| SISTIC | ~308 | CMS JSON API + detail API time enrichment | `event_date_notes` (not `publish_end_date_time`) |
+| NLB | ~272 | REST API (`/main/api/Event/EventFilter`) | `eventDate.startDateTime` (real times) |
+| Eventbrite | ~140 | Destination Search API + Media API | `start_date` + `start_time` fields |
+| Meetup | ~93 | GraphQL gql2 API (5 pages) | `dateTime` (ISO with timezone) |
+| NParks | ~45 | POST HTML fragment + time from `event-card-particular` | `HH:MMAM` after `<br/>` in card |
+| OnePA | ~42 | JSON API (6 keywords) | `sessionTime` field |
+| Visit Singapore | ~34 | Page embedded JSON | Date only (no time — long-running events) |
+| GBTB | ~24 | AEM JSON API, time from `info` HTML field | `gbb-hours` span (e.g. "9.00am - 9.00pm") |
+| Sports Hub | ~22 | Drupal HTML, card regex `event-card col` | Date from `event-card__time` div |
+| Esplanade | ~11 | HTML anchor scan | Date only (midnight UTC fallback) |
+| National Gallery | ~9 | AEM JSON API | Date string only (midnight UTC fallback) |
 
-**Agent-browser scraped (4 sources) ✅ DONE:**
+**Agent-browser scraped (4 sources, manual trigger):**
 
-- ActiveSG (HubSpot API via page context) — 7 events
-- Mandai Wildlife (data-props JSON) — 7 events
-- Zouk (JSON-LD structured data) — 6 events
-- Sentosa (\_\_JSS\_STATE\_\_ JSON) — 5 events
+| Source | Events | Method |
+|--------|--------|--------|
+| Zouk | ~12 | JSON-LD from events page, individual URLs |
+| ActiveSG | ~7 | HubSpot API (`/_hcms/api/evnetsCalendarData`) from page context |
+| Mandai Wildlife | ~7 | `data-props` JSON attribute |
+| Sentosa | ~5 | `__JSS_STATE__` JSON (API returns 500, fallback to SSR) |
 
 **Not yet accessible:**
 
-- e27 (Cloudflare blocks)
-- Marquee Singapore (SSL broken)
+- e27 (Cloudflare blocks, API needs CF cookies)
+- Marquee Singapore (SSL certificate broken)
 - Resident Advisor (403 blocked)
+- Marina Bay Sands entertainment (Akamai WAF — events covered via SISTIC)
 - Ce La Vi, Atlas Bar, 1-Altitude, Jigger & Pony (Instagram-only)
 
-**Discontinued:**
+**Disabled:**
 
+- Reddit (low content quality — generic posts, not events)
 - STB TIH API (shut down July 2025, replaced by Visit Singapore scraper)
-- Reddit (disabled — low content quality)
+- Peatix (API doesn't filter by SG)
+
+### Data Quality
+
+- Data quality rules documented in `docs/data-quality-rules.md`
+- Upsert protection: never overwrite existing `image_url` with null
+- Time validation: no scrape timestamps allowed (midnight UTC for unknown times)
+- Link validation: all URLs must be individual event pages (not generic listings)
+- Eventbrite URLs use universal `eventbrite.sg/e/{id}` format
 
 ### Deduplication
 
 - `UNIQUE(source, source_id)` constraint prevents duplicate events per source
-- Cross-source deduplication (same event on Eventbrite + SISTIC) via fuzzy matching on title + date + venue
+- Cross-source deduplication (e.g. GBTB + Visit SG Sakura) — future improvement
 
 ---
 
@@ -208,8 +229,8 @@ Constraints: `UNIQUE(source, source_id)`
 
 ### 6.1 Design Direction
 
-**Aesthetic:** Light theme with warm orange accents, image-forward, minimal chrome.
-**Inspiration sources:** Eventbrite (urgency badges), SISTIC (ranking numbers), TimeOut (editorial sections), Visit Singapore (orange accent bars), Peatix (brand color in data).
+**Aesthetic:** Light theme, editorial calm with warm orange accents. Horizontal card layout (Plan B) with generous whitespace.
+**Inspiration sources:** Airbnb search results (horizontal cards), Eventbrite (urgency badges), TimeOut (editorial sections), Peatix (brand color in data).
 
 **Key design tokens:**
 | Token | Value |

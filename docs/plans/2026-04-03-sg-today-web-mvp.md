@@ -2,13 +2,16 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship a working event discovery website for Singapore with real data from 4 API sources (Eventbrite, STB, Reddit, Meetup), deployed on Cloudflare Pages.
+**Goal:** Ship a working event discovery website for Singapore with real data from 15 sources (~1000 events), deployed on Cloudflare Pages.
 
-**Architecture:** Turborepo monorepo with a Next.js web app, a Node.js scraper worker, and shared packages (types, api-client, analytics). Supabase provides PostgreSQL + PostGIS + REST API. Scrapers run on cron, writing events to Supabase. The web app reads from Supabase and renders an image-forward overlay card grid with category/date filtering and search.
+**Status:** ✅ Phase 1 MVP COMPLETE — Web app running with 11 automated scrapers + 4 agent-browser sources. Pending: Cloudflare deployment, GA4 setup, mobile app.
 
-**Tech Stack:** Next.js 15, TypeScript, Supabase, Turborepo, Tailwind CSS v4, GA4, Cloudflare Pages, Node.js scraper worker
+**Architecture:** Turborepo monorepo (pnpm) with a Next.js 15 web app, a Node.js scraper worker, and shared packages (types, supabase-client, analytics). Supabase provides PostgreSQL + PostGIS + REST API. Scrapers run on cron, writing events to Supabase. The web app reads from Supabase and renders a horizontal card layout with category/date filtering, search, and time-priority sections.
 
-**Design Spec:** `docs/superpowers/specs/2026-04-03-sg-today-design.md`
+**Tech Stack:** Next.js 15, TypeScript, Supabase, Turborepo, pnpm, Tailwind CSS v4, oxlint, GA4 (pending), Cloudflare Pages (pending)
+
+**Design Spec:** `docs/specs/2026-04-03-sg-today-design.md`
+**Data Quality Rules:** `docs/data-quality-rules.md`
 
 ---
 
