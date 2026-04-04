@@ -2,157 +2,112 @@ import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
 
 const CATEGORY_ICONS: Record<string, string> = {
-  music: "🎵",
-  food: "🍜",
-  arts: "🎨",
-  sports: "⚽",
-  family: "👨‍👩‍👧",
-  free: "🆓",
-  workshops: "🎓",
+  music: "🎵", food: "🍜", arts: "🎨", sports: "⚽",
+  family: "👨‍👩‍👧", free: "🆓", workshops: "🎓",
 };
 
 function formatTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleTimeString("en-SG", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: "Asia/Singapore",
+  return new Date(dateStr).toLocaleTimeString("en-SG", {
+    hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
   });
 }
 
-function isNewEvent(createdAt: string): boolean {
-  const created = new Date(createdAt).getTime();
-  const now = Date.now();
-  return now - created < 24 * 60 * 60 * 1000;
+function isNew(createdAt: string): boolean {
+  return Date.now() - new Date(createdAt).getTime() < 86400000;
 }
 
-function getUrgencyBadge(event: Event): { label: string; color: string } | null {
-  if (event.is_sold_out) return { label: "Sold Out", color: "bg-red-500" };
-  if (event.is_free) return { label: "Free", color: "bg-teal-500" };
-  if (isNewEvent(event.created_at)) return { label: "New", color: "bg-purple-500" };
-  return null;
-}
-
-function getPriceBadge(event: Event): { label: string; color: string; strikethrough?: boolean } | null {
-  if (event.is_sold_out) return { label: "Sold Out", color: "bg-red-500/80", strikethrough: true };
-  if (event.is_free) return { label: "Free", color: "bg-teal-500/80" };
-  if (event.price_min != null) {
-    const price =
-      event.price_max != null && event.price_max !== event.price_min
-        ? `$${event.price_min}–$${event.price_max}`
-        : `$${event.price_min}`;
-    return { label: price, color: "bg-amber-500/80" };
-  }
-  return null;
-}
-
-interface EventCardProps {
-  event: Event;
-}
-
-export function EventCard({ event }: EventCardProps) {
-  const isSoldOut = event.is_sold_out;
+export function EventCard({ event }: { event: Event }) {
+  const sold = event.is_sold_out;
   const href = event.source_url ?? event.ticket_url ?? "#";
-  const urgency = getUrgencyBadge(event);
-  const price = getPriceBadge(event);
-  const primaryCategory = event.category[0] ?? "music";
-  const gradient = CATEGORY_GRADIENTS[primaryCategory] ?? ["#f0e8ff", "#e8f0ff"];
-  const categoryIcon = CATEGORY_ICONS[primaryCategory] ?? "🎵";
+  const cat = event.category[0] ?? "arts";
+  const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
+  const icon = CATEGORY_ICONS[cat] ?? "📅";
+
+  // Price label
+  let priceText = "";
+  if (sold) priceText = "Sold Out";
+  else if (event.is_free) priceText = "Free";
+  else if (event.price_min != null) {
+    priceText = event.price_max && event.price_max !== event.price_min
+      ? `$${event.price_min}–$${event.price_max}`
+      : `$${event.price_min}`;
+  }
 
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`group relative block h-[200px] rounded-xl overflow-hidden transition-all duration-300 ${
-        isSoldOut
-          ? "opacity-50 cursor-default"
-          : "hover:-translate-y-[3px] hover:shadow-xl cursor-pointer"
+      className={`group relative block rounded-2xl overflow-hidden transition-all duration-300 ${
+        sold ? "opacity-45 cursor-default" : "hover:-translate-y-1 hover:shadow-2xl hover:shadow-black/10 cursor-pointer"
       }`}
+      style={{ aspectRatio: "4/3" }}
     >
-      {/* Image or placeholder layer */}
+      {/* Image or gradient placeholder */}
       {event.image_url ? (
         <img
           src={event.image_url}
-          alt={event.title}
-          className={`absolute inset-0 w-full h-full object-cover transition-transform duration-300 ${
-            isSoldOut ? "" : "group-hover:scale-[1.06]"
+          alt=""
+          loading="lazy"
+          className={`absolute inset-0 w-full h-full object-cover transition-transform duration-500 ${
+            sold ? "" : "group-hover:scale-105"
           }`}
         />
       ) : (
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})`,
-          }}
-        >
-          {/* Diagonal line pattern */}
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage:
-                "repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(0,0,0,0.03) 10px, rgba(0,0,0,0.03) 11px)",
-            }}
-          />
-          {/* Category emoji */}
+        <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}>
           <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-[40px] opacity-20">{categoryIcon}</span>
+            <span className="text-5xl opacity-15">{icon}</span>
           </div>
         </div>
       )}
 
-      {/* Gradient overlay */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/35 to-black/8" />
+      {/* Gradient overlay — softer, more refined */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
-      {/* Top-left badge (urgency) */}
-      {urgency && (
-        <div className={`absolute top-2.5 left-2.5 z-10 ${urgency.color} text-white text-[10px] font-bold px-2 py-0.5 rounded-full`}>
-          {urgency.label}
+      {/* Top badges */}
+      <div className="absolute top-3 left-3 right-3 z-10 flex justify-between items-start">
+        <div className="flex gap-1.5">
+          {event.is_free && (
+            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/90 text-white backdrop-blur-sm">
+              Free
+            </span>
+          )}
+          {isNew(event.created_at) && !sold && (
+            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-violet-500/90 text-white backdrop-blur-sm">
+              New
+            </span>
+          )}
+          {sold && (
+            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-red-500/90 text-white backdrop-blur-sm">
+              Sold Out
+            </span>
+          )}
         </div>
-      )}
+        {priceText && !event.is_free && !sold && (
+          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-black/40 text-white backdrop-blur-sm">
+            {priceText}
+          </span>
+        )}
+      </div>
 
-      {/* Top-right badge (price) */}
-      {price && (
-        <div className={`absolute top-2.5 right-2.5 z-10 ${price.color} text-white text-[10px] font-bold px-2 py-0.5 rounded-full ${price.strikethrough ? "line-through" : ""}`}>
-          {price.label}
-        </div>
-      )}
-
-      {/* Bottom content overlay */}
-      <div className="absolute bottom-0 left-0 right-0 p-3.5 z-10 flex flex-col gap-1">
+      {/* Bottom content — clean, breathable */}
+      <div className="absolute bottom-0 left-0 right-0 p-4 z-10">
         {/* Time */}
-        <span className="font-[family-name:var(--font-display)] font-bold text-[11px] text-[var(--color-orange)]">
+        <p className="font-[family-name:var(--font-display)] text-xs font-semibold text-[var(--color-orange)] mb-1 tracking-wide">
           {formatTime(event.start_time)}
-        </span>
+        </p>
 
-        {/* Title */}
-        <h3
-          className={`font-[family-name:var(--font-display)] font-bold text-[15px] leading-tight line-clamp-2 ${
-            isSoldOut ? "text-white/60" : "text-white"
-          }`}
-        >
+        {/* Title — larger, cleaner */}
+        <h3 className={`font-[family-name:var(--font-display)] font-bold text-base leading-snug line-clamp-2 mb-1.5 ${
+          sold ? "text-white/50" : "text-white"
+        }`}>
           {event.title}
         </h3>
 
-        {/* Venue */}
-        <span className="text-[11px] text-white/60">
-          📍 {event.venue?.name ?? "Singapore"}
-        </span>
-
-        {/* Category tags */}
-        {event.category.length > 0 && (
-          <div className="flex flex-wrap gap-1 mt-0.5">
-            {event.category.map((cat) => (
-              <span
-                key={cat}
-                className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/10 text-white/80"
-              >
-                {cat}
-              </span>
-            ))}
-          </div>
-        )}
+        {/* Venue — subtle */}
+        <p className="text-[11px] text-white/50 tracking-wide">
+          {event.venue?.name ?? "Singapore"}
+        </p>
       </div>
     </a>
   );

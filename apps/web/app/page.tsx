@@ -62,43 +62,44 @@ export default function Home() {
   }, [date, category, search]);
 
   return (
-    <>
+    <div className="min-h-screen bg-white">
       <Nav onSearch={setSearch} />
 
-      <div className="max-w-[1280px] mx-auto px-8 pt-7">
-        <h1 className="font-[family-name:var(--font-display)] text-[42px] font-black leading-tight tracking-tight">
+      {/* Hero — generous spacing, confident typography */}
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-2">
+        <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
           What&apos;s on{" "}
-          <span className="bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] bg-clip-text text-transparent">
-            today
-          </span>
+          <span className="text-[var(--color-orange)]">today</span>
         </h1>
-        <p className="text-[var(--color-text-secondary)] mt-1">
-          {totalCount > 0 ? `${totalCount} events happening across Singapore` : "Discover events across Singapore"}
+        <p className="text-[var(--color-text-muted)] mt-2 text-base">
+          {totalCount > 0 ? `${totalCount} events across Singapore` : "Discover events across Singapore"}
         </p>
       </div>
 
-      <div className="max-w-[1280px] mx-auto px-8 pt-5 space-y-3">
+      {/* Filters — clean separation */}
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-5 space-y-3 pb-8 border-b border-[var(--color-border)]">
         <DatePills active={date} onChange={setDate} />
         <CategoryTabs active={category} onChange={setCategory} />
       </div>
 
-      <div className="max-w-[1280px] mx-auto px-8 pt-6">
+      {/* Events — generous top padding */}
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-8">
         {events.length > 0 ? (
           <TimeSections events={events} />
         ) : loading ? (
-          <p className="text-center text-[var(--color-text-muted)] py-20">Loading events...</p>
+          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">Loading events...</p>
         ) : (
-          <p className="text-center text-[var(--color-text-muted)] py-20">No events found</p>
+          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">No events found</p>
         )}
       </div>
 
       {events.length < totalCount && (
-        <div className="max-w-[1280px] mx-auto px-8">
+        <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pb-12">
           <LoadMore onClick={() => fetchEvents(false)} loading={loading} />
         </div>
       )}
 
       <Footer />
-    </>
+    </div>
   );
 }

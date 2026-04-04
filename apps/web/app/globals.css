@@ -3,11 +3,19 @@
 @theme {
   --color-orange: #FF6B35;
   --color-orange-light: #FF8F4A;
-  --color-surface: #F5F5F7;
+  --color-surface: #F7F7F8;
+  --color-surface-warm: #FFF8F5;
   --color-text-primary: #1a1a1a;
-  --color-text-secondary: #6b7280;
-  --color-text-muted: #9ca3af;
-  --color-border: rgba(0, 0, 0, 0.08);
+  --color-text-secondary: #64646e;
+  --color-text-muted: #a0a0a8;
+  --color-border: rgba(0, 0, 0, 0.06);
   --font-display: "Outfit", sans-serif;
   --font-body: "DM Sans", sans-serif;
 }
+
+/* Smooth scrollbar */
+html { scroll-behavior: smooth; }
+
+/* Hide scrollbar on category tabs */
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { scrollbar-width: none; }

@@ -5,7 +5,7 @@ import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { EventGrid } from "./event-grid";
 
-const CARDS_PER_ROW = 15; // 3 rows of 5 cards
+const DEFAULT_VISIBLE = 8; // 2 rows of 4
 
 function getSingaporeHour(dateStr: string): number {
   const date = new Date(dateStr);
@@ -15,39 +15,33 @@ function getSingaporeHour(dateStr: string): number {
   );
 }
 
-function CollapsibleSection({
-  icon,
-  label,
-  events,
-}: {
-  icon: string;
-  label: string;
-  events: Event[];
-}) {
+function CollapsibleSection({ icon, label, events }: { icon: string; label: string; events: Event[] }) {
   const [expanded, setExpanded] = useState(false);
-  const visibleEvents = expanded ? events : events.slice(0, CARDS_PER_ROW);
-  const hasMore = events.length > CARDS_PER_ROW;
+  const visible = expanded ? events : events.slice(0, DEFAULT_VISIBLE);
+  const hasMore = events.length > DEFAULT_VISIBLE;
 
   return (
-    <div>
-      <h2 className="font-[family-name:var(--font-display)] font-bold text-lg mb-4 text-[var(--color-text-primary)]">
-        {icon} {label}
-        <span className="ml-2 text-sm font-normal text-[var(--color-text-muted)]">
-          {events.length} event{events.length !== 1 ? "s" : ""}
-        </span>
-      </h2>
-      <EventGrid events={visibleEvents} />
-      {hasMore && (
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="mt-3 text-sm font-medium text-[var(--color-orange)] hover:underline cursor-pointer"
-        >
-          {expanded
-            ? "Show less"
-            : `Show all ${events.length} events ↓`}
-        </button>
-      )}
-    </div>
+    <section>
+      {/* Section header — refined editorial style */}
+      <div className="flex items-baseline justify-between mb-5">
+        <h2 className="font-[family-name:var(--font-display)] font-bold text-xl tracking-tight text-[var(--color-text-primary)]">
+          <span className="mr-2">{icon}</span>
+          {label}
+          <span className="ml-2.5 text-sm font-normal text-[var(--color-text-muted)]">
+            {events.length}
+          </span>
+        </h2>
+        {hasMore && (
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
+          >
+            {expanded ? "Show less" : `View all ${events.length} →`}
+          </button>
+        )}
+      </div>
+      <EventGrid events={visible} />
+    </section>
   );
 }
 
@@ -63,7 +57,7 @@ export function TimeSections({ events }: { events: Event[] }) {
   if (sections.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-14">
       {sections.map((section) => (
         <CollapsibleSection
           key={section.id}
