@@ -23,11 +23,11 @@ function CollapsibleSection({ icon, label, events }: { icon: string; label: stri
   return (
     <section>
       {/* Section header — refined editorial style */}
-      <div className="flex items-baseline justify-between mb-5">
-        <h2 className="font-[family-name:var(--font-display)] font-bold text-xl tracking-tight text-[var(--color-text-primary)]">
+      <div className="flex items-baseline justify-between mb-6">
+        <h2 className="font-[family-name:var(--font-display)] font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--color-text-primary)]">
           <span className="mr-2">{icon}</span>
           {label}
-          <span className="ml-2.5 text-sm font-normal text-[var(--color-text-muted)]">
+          <span className="ml-3 text-base font-normal text-[var(--color-text-muted)]">
             {events.length}
           </span>
         </h2>
