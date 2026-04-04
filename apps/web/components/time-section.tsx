@@ -9,6 +9,10 @@ const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
 function getSingaporeHour(dateStr: string): number {
   const date = new Date(dateStr);
+  // If stored as midnight UTC, it means no specific time — treat as "all day" (put in morning)
+  if (date.getUTCHours() === 0 && date.getUTCMinutes() === 0) {
+    return 9; // Default to morning section for "all day" events
+  }
   return parseInt(
     date.toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }),
     10,

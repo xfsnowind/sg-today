@@ -7,7 +7,19 @@ const CATEGORY_ICONS: Record<string, string> = {
 };
 
 function formatTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleTimeString("en-SG", {
+  const date = new Date(dateStr);
+  const hours = date.getUTCHours();
+  const minutes = date.getUTCMinutes();
+
+  // If stored as midnight UTC (00:00), it means no specific time was provided
+  // Show date instead of misleading "8:00 AM" SGT
+  if (hours === 0 && minutes === 0) {
+    return date.toLocaleDateString("en-SG", {
+      day: "numeric", month: "short", timeZone: "Asia/Singapore",
+    });
+  }
+
+  return date.toLocaleTimeString("en-SG", {
     hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
   });
 }
