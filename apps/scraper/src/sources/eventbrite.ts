@@ -75,11 +75,11 @@ export async function scrapeEventbrite(): Promise<{ found: number; created: numb
           category: categorizeEvent(eb.name ?? "", eb.summary ?? ""),
           is_free: eb.is_free ?? false,
           is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
-          ticket_url: eb.url ?? null,
+          ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
           image_url: eb.image?.url ?? null,
           source: "eventbrite",
           source_id: String(eb.id),
-          source_url: eb.url ?? null,
+          source_url: `https://www.eventbrite.sg/e/${eb.id}`,
         },
       });
     }
