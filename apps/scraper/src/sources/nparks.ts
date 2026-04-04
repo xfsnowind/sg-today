@@ -150,7 +150,7 @@ function parseEventCards(html: string): EventInsert[] {
     if (idx === -1) break;
     searchFrom = idx + 20;
 
-    const start = Math.max(0, idx - 300);
+    const start = Math.max(0, idx - 1200); // image is ~913 chars before title in NParks cards
     const end = Math.min(cleanHtml.length, idx + 500);
     const context = cleanHtml.slice(start, end);
 
