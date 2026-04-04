@@ -23,7 +23,6 @@ const RECOMMENDED_EVENTS_QUERY = `
           group { name urlname }
           venue { name address city country }
           feeSettings { amount currency }
-          imageUrl
           featuredEventPhoto {
             id
             baseUrl
@@ -51,7 +50,7 @@ interface MeetupEventNode {
   group?: { name: string; urlname: string } | null;
   venue?: { name?: string; address?: string; city?: string; country?: string } | null;
   feeSettings?: { amount?: number | null; currency?: string | null } | null;
-  imageUrl?: string | null;
+  // imageUrl field removed - not in gql2 schema
   featuredEventPhoto?: { id: string; baseUrl: string } | null;
 }
 
@@ -97,7 +96,7 @@ async function fetchPage(after: string | null): Promise<{ nodes: MeetupEventNode
 }
 
 function buildImageUrl(node: MeetupEventNode): string | null {
-  if (node.imageUrl) return node.imageUrl;
+  // imageUrl field not available in gql2 schema, use featuredEventPhoto only
   const photo = node.featuredEventPhoto;
   if (!photo?.baseUrl || !photo?.id) return null;
   return `${photo.baseUrl.replace(/\/$/, "")}/${photo.id}/676x380.webp`;
