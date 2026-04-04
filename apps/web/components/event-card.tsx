@@ -37,14 +37,14 @@ export function EventCard({ event }: { event: Event }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`group flex gap-4 p-3 rounded-xl transition-all duration-200 ${
+      className={`group flex gap-5 p-4 rounded-xl transition-all duration-200 ${
         sold
           ? "opacity-40 cursor-default"
           : "hover:bg-[var(--color-surface)] cursor-pointer"
       }`}
     >
       {/* Image — left side */}
-      <div className="relative w-[140px] h-[100px] min-[640px]:w-[180px] min-[640px]:h-[120px] rounded-lg overflow-hidden flex-shrink-0">
+      <div className="relative w-[160px] h-[115px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0">
         {event.image_url ? (
           <img
             src={event.image_url}
@@ -85,7 +85,7 @@ export function EventCard({ event }: { event: Event }) {
       <div className="flex-1 min-w-0 flex flex-col justify-center">
         {/* Time + Price row */}
         <div className="flex items-center justify-between gap-2 mb-1">
-          <span className="font-[family-name:var(--font-display)] text-xs font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
+          <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
             {formatTime(event.start_time)}
           </span>
           {priceText && (
@@ -100,14 +100,14 @@ export function EventCard({ event }: { event: Event }) {
         </div>
 
         {/* Title */}
-        <h3 className={`font-[family-name:var(--font-display)] font-bold text-[15px] leading-snug line-clamp-2 ${
+        <h3 className={`font-[family-name:var(--font-display)] font-bold text-[17px] leading-snug line-clamp-2 ${
           sold ? "text-[var(--color-text-muted)]" : "text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)]"
         } transition-colors`}>
           {event.title}
         </h3>
 
         {/* Venue */}
-        <p className="text-[12px] text-[var(--color-text-muted)] mt-1 truncate">
+        <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
           📍 {event.venue?.name ?? "Singapore"}
         </p>
 
@@ -115,7 +115,7 @@ export function EventCard({ event }: { event: Event }) {
         {event.category.length > 0 && (
           <div className="flex gap-1.5 mt-1.5">
             {event.category.slice(0, 3).map((c) => (
-              <span key={c} className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
+              <span key={c} className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
                 {c}
               </span>
             ))}
