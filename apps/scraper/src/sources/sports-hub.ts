@@ -1,0 +1,220 @@
+import { categorizeEvent } from "../lib/categorize.js";
+import { upsertEvents } from "../lib/upsert.js";
+import type { EventInsert } from "@sg-today/types";
+
+const BASE_URL = "https://www.thekallang.com.sg";
+const EVENTS_URL = `${BASE_URL}/events`;
+const MAX_PAGES = 3;
+const UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+const MONTH_MAP: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+/**
+ * Parse date strings like "24 Jan 2026, Saturday - 12 Apr 2026, Sunday"
+ * or "24 Jan 2026" into [startIso, endIso | null].
+ */
+function parseDateString(raw: string): [string, string | null] {
+  const now = new Date().toISOString();
+  const normalised = raw.replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+
+  // Range: "DD Mon YYYY, Weekday - DD Mon YYYY, Weekday"
+  const rangeMatch = normalised.match(
+    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})(?:,\s*\w+)?\s*-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+  );
+  if (rangeMatch) {
+    const [, sDay, sMon, sYear, eDay, eMon, eYear] = rangeMatch;
+    const sMi = MONTH_MAP[sMon.toLowerCase()];
+    const eMi = MONTH_MAP[eMon.toLowerCase()];
+    if (sMi !== undefined && eMi !== undefined) {
+      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
+      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        return [start.toISOString(), end.toISOString()];
+      }
+    }
+  }
+
+  // Single: "DD Mon YYYY"
+  const singleMatch = normalised.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+  if (singleMatch) {
+    const [, day, mon, year] = singleMatch;
+    const mi = MONTH_MAP[mon.toLowerCase()];
+    if (mi !== undefined) {
+      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
+      if (!isNaN(d.getTime())) return [d.toISOString(), null];
+    }
+  }
+
+  return [now, null];
+}
+
+function resolveUrl(href: string): string {
+  if (!href) return "";
+  return href.startsWith("http") ? href : `${BASE_URL}${href.startsWith("/") ? "" : "/"}${href}`;
+}
+
+function slugFromHref(href: string, title: string): string {
+  try {
+    const u = new URL(resolveUrl(href));
+    const slug = u.pathname.split("/").filter(Boolean).pop();
+    if (slug) return slug.slice(0, 120);
+  } catch {
+    // ignore
+  }
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+}
+
+/** Extract text content from an HTML snippet, stripping all tags. */
+function stripTags(html: string): string {
+  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Parse all event cards from Kallang/Sports Hub HTML.
+ * Card structure:
+ *   <div class="event-card col-lg-4">
+ *     <div class="event-card__banner">
+ *       <span class="tags__item events">Category</span>
+ *       <a class="event-card__link" href="/events/slug">
+ *         <img class="event-card__img" src="..." alt="...">
+ *       </a>
+ *     </div>
+ *     <div class="event-card__body">
+ *       <a class="event-card__title" href="/events/...">TITLE</a>
+ *       <div class="event-card__location">Venue</div>
+ *       <div class="event-card__time">date range</div>
+ *       <div class="event-card__desc">Description</div>
+ *     </div>
+ *   </div>
+ */
+function parseEventCards(html: string): EventInsert[] {
+  const cards: EventInsert[] = [];
+
+  // Match each top-level event card div
+  const cardRegex = /<div[^>]+class="[^"]*event-card[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="[^"]*event-card[^"]*"|$)/gi;
+  let m: RegExpExecArray | null;
+
+  while ((m = cardRegex.exec(html)) !== null) {
+    const card = m[1];
+
+    // Title and link from event-card__title anchor
+    const titleAnchorMatch = card.match(
+      /<a[^>]+class="[^"]*event-card__title[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i,
+    );
+    // Fallback to event-card__link
+    const linkMatch =
+      titleAnchorMatch ||
+      card.match(/<a[^>]+class="[^"]*event-card__link[^"]*"[^>]+href="([^"]+)"[^>]*>/i);
+
+    const rawHref = linkMatch ? linkMatch[1] : "";
+    const rawTitle = titleAnchorMatch ? stripTags(titleAnchorMatch[2]) : "";
+
+    if (!rawTitle || rawTitle.length < 2) continue;
+
+    // Image
+    const imgMatch = card.match(/<img[^>]+class="[^"]*event-card__img[^"]*"[^>]+src="([^"]+)"/i) ||
+      card.match(/<img[^>]+src="([^"]+)"[^>]*class="[^"]*event-card__img[^"]*"/i);
+    const rawImg = imgMatch ? imgMatch[1] : "";
+    const imageUrl = rawImg ? resolveUrl(rawImg) : null;
+
+    // Date / time
+    const timeMatch = card.match(
+      /<div[^>]+class="[^"]*event-card__time[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
+    );
+    const rawTime = timeMatch ? stripTags(timeMatch[1]) : "";
+    const [startTime, endTime] = rawTime ? parseDateString(rawTime) : [new Date().toISOString(), null];
+
+    // Venue / location
+    const locMatch = card.match(
+      /<div[^>]+class="[^"]*event-card__location[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
+    );
+    const venue = locMatch ? stripTags(locMatch[1]) : "";
+
+    // Description
+    const descMatch = card.match(
+      /<div[^>]+class="[^"]*event-card__desc[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
+    );
+    const rawDesc = descMatch ? stripTags(descMatch[1]) : "";
+    const description = rawDesc
+      ? (venue ? `${rawDesc} (${venue})` : rawDesc).slice(0, 500)
+      : venue || null;
+
+    // Category tag
+    const tagMatch = card.match(
+      /<span[^>]+class="[^"]*tags__item[^"]*"[^>]*>([\s\S]*?)<\/span>/i,
+    );
+    const categoryHint = tagMatch ? stripTags(tagMatch[1]) : "";
+
+    const sourceUrl = rawHref ? resolveUrl(rawHref) : null;
+    const sourceId = slugFromHref(rawHref, rawTitle);
+
+    cards.push({
+      title: rawTitle,
+      description,
+      start_time: startTime,
+      end_time: endTime,
+      category: categorizeEvent(`${categoryHint} ${rawTitle}`, description),
+      is_free: false,
+      is_sold_out: false,
+      ticket_url: sourceUrl,
+      image_url: imageUrl,
+      source: "sportshub",
+      source_id: sourceId,
+      source_url: sourceUrl,
+    } satisfies EventInsert);
+  }
+
+  return cards;
+}
+
+export async function scrapeSportsHub(): Promise<{ found: number; created: number; updated: number }> {
+  const inserts: EventInsert[] = [];
+  const seen = new Set<string>();
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const url = page === 0 ? EVENTS_URL : `${EVENTS_URL}?page=${page}`;
+
+    let html: string;
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": UA,
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+      });
+      if (!res.ok) {
+        console.warn(`[sportshub] HTTP ${res.status} on page ${page}`);
+        break;
+      }
+      html = await res.text();
+    } catch (err) {
+      console.error(`[sportshub] Fetch error on page ${page}: ${err}`);
+      break;
+    }
+
+    const cards = parseEventCards(html);
+    console.log(`[sportshub] Page ${page}: ${cards.length} event cards`);
+
+    if (cards.length === 0) break;
+
+    for (const card of cards) {
+      if (seen.has(card.source_id)) continue;
+      seen.add(card.source_id);
+      inserts.push(card);
+    }
+  }
+
+  console.log(`[sportshub] Total events collected: ${inserts.length}`);
+
+  if (inserts.length === 0) {
+    return { found: 0, created: 0, updated: 0 };
+  }
+
+  const { created, updated } = await upsertEvents(inserts);
+  return { found: inserts.length, created, updated };
+}
