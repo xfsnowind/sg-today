@@ -15,17 +15,22 @@ async function main() {
   console.log("=== SG Today Scraper ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
 
+  // Batch 1: lighter scrapers
   await Promise.allSettled([
-    runScraper("eventbrite", scrapeEventbrite),
     runScraper("visitsg", scrapeVisitSG),
     runScraper("reddit", scrapeReddit),
-    runScraper("meetup", scrapeMeetup),
     runScraper("gbtb", scrapeGBTB),
     runScraper("natgallery", scrapeNatGallery),
-    runScraper("onepa", scrapeOnePA),
     runScraper("sentosa", scrapeSentosa),
     runScraper("sportshub", scrapeSportsHub),
     runScraper("esplanade", scrapeEsplanade),
+  ]);
+
+  // Batch 2: heavier scrapers (paginated APIs, avoid rate limits)
+  await Promise.allSettled([
+    runScraper("eventbrite", scrapeEventbrite),
+    runScraper("meetup", scrapeMeetup),
+    runScraper("onepa", scrapeOnePA),
     runScraper("sistic", scrapeSistic),
   ]);
 

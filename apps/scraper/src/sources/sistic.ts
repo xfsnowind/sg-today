@@ -3,8 +3,8 @@ import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
-const PAGE_SIZE = 50;
-const MAX_PAGES = 6;
+const PAGE_SIZE = 30; // SISTIC API max limit is 30, returns 422 for higher values
+const MAX_PAGES = 11; // ceil(314/30) = 11 pages to get all events
 
 const MONTH_MAP: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
@@ -110,7 +110,12 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
     let data: SisticResponse;
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, {
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        },
+      });
       if (!res.ok) {
         console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
         break;
