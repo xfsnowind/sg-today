@@ -47,7 +47,7 @@ Each scraper must extract time from the correct field:
 
 | Scraper | Time Source | Fallback |
 |---------|-----------|----------|
-| SISTIC | `event_date_notes` from detail API (NOT `publish_end_date_time`) | midnight UTC |
+| SISTIC | 1st: `event_date` from detail API (e.g. "Sun, 5 Apr 2026, 2pm"), 2nd: `event_date_notes` HTML. NOT `publish_end_date_time` (always 23:59) | midnight UTC |
 | NLB | `eventDate.startDateTime` from API response | — (always has time) |
 | Eventbrite | `start_date` + `start_time` from Destination Search API | midnight UTC |
 | Meetup | `dateTime` from gql2 response (ISO with timezone) | — (always has time) |
