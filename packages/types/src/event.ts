@@ -52,7 +52,7 @@ export interface ScraperRun {
   error_message: string | null;
 }
 
-export type DateFilter = "today" | "tomorrow" | "weekend" | "week";
+export type DateFilter = "today" | "tomorrow" | "weekend" | "week" | "past";
 
 export interface EventFilters {
   category?: string;

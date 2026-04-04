@@ -7,6 +7,7 @@ const DATE_OPTIONS: { value: DateFilter; label: string }[] = [
   { value: "tomorrow", label: "Tomorrow" },
   { value: "weekend", label: "This Weekend" },
   { value: "week", label: "This Week" },
+  { value: "past", label: "Past Events" },
 ];
 
 interface DatePillsProps {

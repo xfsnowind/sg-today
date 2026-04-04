@@ -68,7 +68,11 @@ export default function Home() {
       {/* Hero — generous spacing, confident typography */}
       <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-2">
         <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-          What&apos;s on <span className="text-[var(--color-orange)]">today</span>
+          {date === "past" ? (
+            <>Past <span className="text-[var(--color-text-muted)]">events</span></>
+          ) : (
+            <>What&apos;s on <span className="text-[var(--color-orange)]">{date === "today" ? "today" : date === "tomorrow" ? "tomorrow" : date === "weekend" ? "this weekend" : "this week"}</span></>
+          )}
         </h1>
         <p className="text-[var(--color-text-muted)] mt-2 text-base">
           {totalCount > 0
