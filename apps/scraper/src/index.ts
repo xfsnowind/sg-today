@@ -1,7 +1,7 @@
 import { runScraper } from "./runner.js";
 import { scrapeEventbrite } from "./sources/eventbrite.js";
 import { scrapeVisitSG } from "./sources/stb.js";
-import { scrapeReddit } from "./sources/reddit.js";
+// import { scrapeReddit } from "./sources/reddit.js"; // Temporarily disabled — low content quality
 import { scrapeMeetup } from "./sources/meetup.js";
 import { scrapeGBTB } from "./sources/gardens-by-the-bay.js";
 import { scrapeNatGallery } from "./sources/national-gallery.js";
@@ -19,7 +19,7 @@ async function main() {
   // Batch 1: lighter scrapers
   await Promise.allSettled([
     runScraper("visitsg", scrapeVisitSG),
-    runScraper("reddit", scrapeReddit),
+    // runScraper("reddit", scrapeReddit), // Temporarily disabled
     runScraper("gbtb", scrapeGBTB),
     runScraper("natgallery", scrapeNatGallery),
     runScraper("sentosa", scrapeSentosa),
