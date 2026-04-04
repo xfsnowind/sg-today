@@ -146,11 +146,7 @@ async function fetchDetailTime(alias: string): Promise<string | null> {
       }
     }
 
-    // 2. Fall back to publish_end_date_time — extract time component
-    if (detail.publish_end_date_time) {
-      const m = detail.publish_end_date_time.match(/T(\d{2}:\d{2})/);
-      if (m) return m[1];
-    }
+    // publish_end_date_time is always "23:59" (expiry, not event time) — skip it
   } catch {
     // swallow errors for individual detail fetches
   }
