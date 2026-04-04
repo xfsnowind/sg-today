@@ -84,36 +84,38 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 
 All sources included in Phase 1, built progressively over ~8 weeks:
 
-**Week 1-2 — API-based (live with real data) ✅ DONE:**
+**Automated scrapers (11 sources, ~1,000 events) ✅ DONE:**
 
-- Eventbrite (Destination Search API + Media API for images) — 141 events
-- Visit Singapore (page scraping, embedded JSON) — 34 events (STB TIH API discontinued July 2025)
-- Reddit r/singapore, r/askSingapore (JSON API search) — 19 events
-- Meetup (GraphQL gql2 API, paginated) — 94 events
+- SISTIC (CMS JSON API + detail time enrichment) — 311 events
+- NLB (REST API) — 194 events
+- Eventbrite (Destination Search API + Media API, eventbrite.sg/e/{id} URLs) — 157 events
+- Meetup (GraphQL gql2 API, 5-page pagination) — 129 events
+- OnePA (JSON API, multi-keyword search) — 53 events
+- NParks (POST HTML fragment + time extraction) — 45 events
+- Visit Singapore (page embedded JSON) — 34 events
+- Gardens by the Bay (AEM JSON API) — 24 events
+- Sports Hub / The Kallang (Drupal HTML scraping) — 22 events
+- Esplanade (HTML anchor scan) — 11 events
+- National Gallery (AEM JSON API) — 9 events
 
-**Week 3-4 — High-value scrapers:**
+**Agent-browser scraped (4 sources) ✅ DONE:**
 
-- SISTIC
-- Esplanade
-- NLB / GoLibrary
-- NParks
-- TimeOut Singapore
-- e27
-- Peatix
+- ActiveSG (HubSpot API via page context) — 7 events
+- Mandai Wildlife (data-props JSON) — 7 events
+- Zouk (JSON-LD structured data) — 6 events
+- Sentosa (\_\_JSS\_STATE\_\_ JSON) — 5 events
 
-**Week 5-6 — Neighborhood sources:**
+**Not yet accessible:**
 
-- OnePA / Community Clubs (Clementi CC, Serangoon CC, Jurong Green CC, etc.)
-- ActiveSG
-- University event boards (NUS, NTU, SMU, SUTD)
-- Major malls (VivoCity, Jewel Changi, ION, NEX, Jurong Point, Causeway Point)
+- e27 (Cloudflare blocks)
+- Marquee Singapore (SSL broken)
+- Resident Advisor (403 blocked)
+- Ce La Vi, Atlas Bar, 1-Altitude, Jigger & Pony (Instagram-only)
 
-**Week 7-8 — Difficult sources (built after initial launch):**
+**Discontinued:**
 
-- Klook (headless browser)
-- Straits Times / CNA roundups
-- Telegram SG event channels
-- Facebook public Pages (where Graph API allows)
+- STB TIH API (shut down July 2025, replaced by Visit Singapore scraper)
+- Reddit (disabled — low content quality)
 
 ### Deduplication
 
@@ -229,38 +231,39 @@ Constraints: `UNIQUE(source, source_id)`
 
 ### 6.2 Page Layout
 
-**Desktop (960px+):**
+**Desktop (768px+):**
 
 ```
 [Sticky Nav: Logo | Search]
-[Hero Headline: "What's on today" + subtitle]
+[Hero Headline: "What's on today" + event count]
 [Date pills: Today | Tomorrow | This Weekend | This Week]
-[Category tabs: scrollable pills]
-[Section: "🌅 Early Birds" — 5-column card grid]
-[Section: "☀️ Afternoon Plans" — 5-column card grid]
-[Section: "🌙 After Dark" — 5-column card grid]
+[Category tabs: scrollable pills with fade indicator]
+[---border---]
+[Section: Current time-of-day first — 2-column horizontal card list]
+[Section: Next time-of-day — 2-column horizontal card list]
+[Section: Past time-of-day — 2-column horizontal card list]
 [Load more button]
 [Footer]
 ```
 
-**Tablet (640-960px):** 3-column grid
-**Mobile (<640px):** 2-column grid, search bar moves below hero
+**Mobile (<768px):** Single-column horizontal card list
 
-### 6.3 Event Card Design — Overlay Style
+**Time-of-day section priority:** Sections are sorted by current SGT time — current/upcoming periods appear first, past periods move to the bottom. Example: at 3pm, order is Afternoon Plans → After Dark → Early Birds.
 
-Each card is a fixed-height (200px) image with all information overlaid:
+### 6.3 Event Card Design — Horizontal List Style (Plan B)
 
-- **Image fills entire card** (object-fit: cover)
-- **Gradient overlay** from bottom (0.88 opacity) to top (0.08 opacity) for text readability
-- **Top-left:** Urgency badge (if applicable)
-- **Top-right:** Price badge ($25 / Free / Sold Out)
-- **Bottom overlay (14px padding):**
-  - Time in orange (`#FF6B35`, Outfit 700, 11px)
-  - Title (Outfit 700, 15px, max 2 lines with ellipsis)
-  - Venue (11px, 60% white opacity — overlay text stays white on dark image gradient regardless of page theme)
-  - Category tags (9px pills)
+Each card is a horizontal row with image left, info right:
 
-**No-image fallback:** Branded gradient placeholder using category color palette + large category emoji icon (40px, 20% opacity) + diagonal line pattern (3% opacity).
+- **Image (left):** 220x150px on desktop, 160x115px on mobile. Rounded corners (12px). Gradient placeholder for events without images.
+- **Badges on image:** Free (emerald), New (violet), Sold Out (red) — top-left of image.
+- **Info (right):**
+  - Time in orange (`#FF6B35`, Outfit 600, 14px) with orange left-border accent. Events without specific time show date ("4 Apr") instead.
+  - Title (Outfit 700, 17px, max 2 lines) — hover changes to orange.
+  - Venue (13px, muted color, truncated)
+  - Category tags (11px pills, surface background)
+- **Price badge:** Top-right of info area. Free=emerald, paid=amber, sold out=red strikethrough.
+
+**No-image fallback:** Soft pastel gradient per category + emoji icon (30px, 20% opacity).
 
 Gradient palettes per category (light mode — soft pastels):
 
@@ -289,6 +292,12 @@ Gradient palettes per category (light mode — soft pastels):
 | Early Birds     | 🌅   | Before 12:00 PM    |
 | Afternoon Plans | ☀️   | 12:00 PM – 5:59 PM |
 | After Dark      | 🌙   | 6:00 PM onwards    |
+
+**Priority sorting:** Sections are dynamically sorted based on current Singapore time (SGT). Current/upcoming time periods appear first, past periods move to the bottom. Events without specific time default to the "Early Birds" section.
+
+**Collapsible:** Each section shows 10 events by default (5 rows × 2 columns). "View all X →" link expands to show all.
+
+**Time display:** Events with specific time show "7:30 pm". Events without time (midnight UTC) show date "4 Apr" instead.
 
 ### 6.6 Sold Out Events
 

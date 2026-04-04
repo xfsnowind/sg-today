@@ -57,7 +57,16 @@ function CollapsibleSection({
   );
 }
 
+function getCurrentSGTHour(): number {
+  return parseInt(
+    new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }),
+    10,
+  );
+}
+
 export function TimeSections({ events }: { events: Event[] }) {
+  const currentHour = getCurrentSGTHour();
+
   const sections = TIME_SECTIONS.map((section) => {
     const sectionEvents = events.filter((e) => {
       const hour = getSingaporeHour(e.start_time);
@@ -65,6 +74,16 @@ export function TimeSections({ events }: { events: Event[] }) {
     });
     return { ...section, events: sectionEvents };
   }).filter((s) => s.events.length > 0);
+
+  // Sort sections: current/upcoming time periods first, past periods last
+  sections.sort((a, b) => {
+    const aIsPast = a.endHour <= currentHour;
+    const bIsPast = b.endHour <= currentHour;
+    // Current/upcoming sections come first
+    if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
+    // Among same group, sort by start hour
+    return a.startHour - b.startHour;
+  });
 
   if (sections.length === 0) return null;
 
