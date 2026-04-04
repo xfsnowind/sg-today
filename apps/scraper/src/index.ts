@@ -7,6 +7,7 @@ import { scrapeGBTB } from "./sources/gardens-by-the-bay.js";
 import { scrapeNatGallery } from "./sources/national-gallery.js";
 import { scrapeOnePA } from "./sources/onepa.js";
 import { scrapeSentosa } from "./sources/sentosa.js";
+import { scrapeNParks } from "./sources/nparks.js";
 import { scrapeSportsHub } from "./sources/sports-hub.js";
 import { scrapeEsplanade } from "./sources/esplanade.js";
 import { scrapeSistic } from "./sources/sistic.js";
@@ -22,6 +23,7 @@ async function main() {
     runScraper("gbtb", scrapeGBTB),
     runScraper("natgallery", scrapeNatGallery),
     runScraper("sentosa", scrapeSentosa),
+    runScraper("nparks", scrapeNParks),
     runScraper("sportshub", scrapeSportsHub),
     runScraper("esplanade", scrapeEsplanade),
   ]);
