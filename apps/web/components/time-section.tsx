@@ -8,13 +8,9 @@ import { EventGrid } from "./event-grid";
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
 function getSingaporeHour(dateStr: string): number {
-  const date = new Date(dateStr);
-  // If stored as midnight UTC, it means no specific time — treat as "all day" (put in morning)
-  if (date.getUTCHours() === 0 && date.getUTCMinutes() === 0) {
-    return 9; // Default to morning section for "all day" events
-  }
+  // Convert to SGT hour (midnight UTC = 8am SGT, which is correct for real 8am events)
   return parseInt(
-    date.toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }),
+    new Date(dateStr).toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }),
     10,
   );
 }

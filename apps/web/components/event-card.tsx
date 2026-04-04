@@ -11,16 +11,16 @@ const CATEGORY_ICONS: Record<string, string> = {
   workshops: "🎓",
 };
 
-function hasSpecificTime(dateStr: string): boolean {
-  const date = new Date(dateStr);
-  return !(date.getUTCHours() === 0 && date.getUTCMinutes() === 0);
-}
-
-function formatTime(dateStr: string): string | null {
-  if (!hasSpecificTime(dateStr)) return null;
-  return new Date(dateStr).toLocaleTimeString("en-SG", {
+function formatTime(startStr: string, endStr?: string | null): string {
+  const fmt = (s: string) => new Date(s).toLocaleTimeString("en-SG", {
     hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
   });
+  const start = fmt(startStr);
+  if (endStr) {
+    const end = fmt(endStr);
+    if (end !== start) return `${start} – ${end}`;
+  }
+  return start;
 }
 
 function isNew(createdAt: string): boolean {
@@ -95,13 +95,9 @@ export function EventCard({ event }: { event: Event }) {
       <div className="flex-1 min-w-0 flex flex-col justify-center">
         {/* Time + Price row */}
         <div className="flex items-center justify-between gap-2 mb-1">
-          {formatTime(event.start_time) ? (
-            <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
-              {formatTime(event.start_time)}
-            </span>
-          ) : (
-            <span />
-          )}
+          <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
+            {formatTime(event.start_time, event.end_time)}
+          </span>
           {priceText && (
             <span
               className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
