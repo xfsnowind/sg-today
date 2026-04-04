@@ -16,15 +16,19 @@ interface GBTBItem {
   title?: string;
   detail?: string;
   imagePath16x9?: string;
+  imagePath1x1?: string;
+  image?: string;
   url?: string;
   note?: string;
   categoryLabel?: string;
 }
 
 interface GBTBResponse {
-  results?: GBTBItem[];
+  items?: GBTBItem[];
+  searchResults?: GBTBItem[];
   totalPages?: number;
   currentPageNum?: number;
+  resultTotal?: number;
 }
 
 /**
@@ -106,8 +110,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       break;
     }
 
-    const results = data.results ?? [];
-    console.log(`[gbtb] Page ${page}: ${results.length} items`);
+    // Prefer items (has detail/date) over searchResults (fallback)
+    const results = data.items?.length ? data.items : (data.searchResults ?? []);
+    console.log(`[gbtb] Page ${page}: ${results.length} items (source: ${data.items?.length ? "items" : "searchResults"})`);
 
     for (const item of results) {
       if (!item.title) continue;
@@ -121,7 +126,11 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
       const imageUrl = item.imagePath16x9
         ? `${BASE_URL}${item.imagePath16x9}`
-        : null;
+        : item.imagePath1x1
+          ? `${BASE_URL}${item.imagePath1x1}`
+          : item.image
+            ? (item.image.startsWith("http") ? item.image : `${BASE_URL}${item.image}`)
+            : null;
 
       const sourceUrl = item.url ? `${BASE_URL}${item.url}` : null;
       const sourceId = item.url ? slugFromUrl(item.url) : title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80);
@@ -145,7 +154,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     // Stop if we've reached the last page
     if (
       results.length === 0 ||
-      (data.totalPages !== undefined && page >= data.totalPages)
+      (data.totalPages !== undefined && page >= data.totalPages) ||
+      (data.currentPageNum !== undefined && data.totalPages !== undefined && data.currentPageNum >= data.totalPages)
     ) {
       break;
     }

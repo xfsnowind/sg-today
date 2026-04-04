@@ -39,13 +39,12 @@ interface OnePAResult {
 
 interface OnePAData {
   results?: OnePAResult[];
-  totalResults?: number;
 }
 
 interface OnePAResponse {
-  data?: {
-    data?: OnePAData;
-  };
+  success?: boolean;
+  message?: string | null;
+  data?: OnePAData;
 }
 
 /**
@@ -119,10 +118,9 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
         break;
       }
 
-      const results: OnePAResult[] = data?.data?.data?.results ?? [];
-      const totalResults = data?.data?.data?.totalResults ?? 0;
+      const results: OnePAResult[] = data?.data?.results ?? [];
 
-      console.log(`[onepa] keyword="${keyword}" page=${page}: ${results.length} results (total: ${totalResults})`);
+      console.log(`[onepa] keyword="${keyword}" page=${page}: ${results.length} results`);
 
       if (results.length === 0) break;
 
