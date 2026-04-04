@@ -9,6 +9,7 @@ import { scrapeOnePA } from "./sources/onepa.js";
 import { scrapeSentosa } from "./sources/sentosa.js";
 import { scrapeSportsHub } from "./sources/sports-hub.js";
 import { scrapeEsplanade } from "./sources/esplanade.js";
+import { scrapeSistic } from "./sources/sistic.js";
 
 async function main() {
   console.log("=== SG Today Scraper ===");
@@ -25,6 +26,7 @@ async function main() {
     runScraper("sentosa", scrapeSentosa),
     runScraper("sportshub", scrapeSportsHub),
     runScraper("esplanade", scrapeEsplanade),
+    runScraper("sistic", scrapeSistic),
   ]);
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
