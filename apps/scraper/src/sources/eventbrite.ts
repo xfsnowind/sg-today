@@ -25,7 +25,11 @@ function toISOTimestamp(date: string, time: string): string {
   return new Date(localISO).toISOString();
 }
 
-export async function scrapeEventbrite(): Promise<{ found: number; created: number; updated: number }> {
+export async function scrapeEventbrite(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
   if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
 
   const rawEvents: { eb: any; insert: EventInsert }[] = [];
@@ -56,14 +60,8 @@ export async function scrapeEventbrite(): Promise<{ found: number; created: numb
     const pagination = data.events?.pagination ?? {};
 
     for (const eb of results) {
-      const startTime = toISOTimestamp(
-        eb.start_date ?? "",
-        eb.start_time ?? "00:00",
-      );
-      const endTime =
-        eb.end_date
-          ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00")
-          : null;
+      const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00");
+      const endTime = eb.end_date ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00") : null;
 
       rawEvents.push({
         eb,
@@ -97,9 +95,7 @@ export async function scrapeEventbrite(): Promise<{ found: number; created: numb
     // Fetch in batches of 10 to avoid rate limits
     for (let i = 0; i < needsImage.length; i += 10) {
       const batch = needsImage.slice(i, i + 10);
-      const results = await Promise.allSettled(
-        batch.map(({ eb }) => fetchImageUrl(eb.image_id))
-      );
+      const results = await Promise.allSettled(batch.map(({ eb }) => fetchImageUrl(eb.image_id)));
       results.forEach((result, idx) => {
         if (result.status === "fulfilled" && result.value) {
           batch[idx].insert.image_url = result.value;
