@@ -64,7 +64,9 @@ interface GqlResponse {
   errors?: Array<{ message: string }>;
 }
 
-async function fetchPage(after: string | null): Promise<{ nodes: MeetupEventNode[]; pageInfo: PageInfo }> {
+async function fetchPage(
+  after: string | null,
+): Promise<{ nodes: MeetupEventNode[]; pageInfo: PageInfo }> {
   const body = JSON.stringify({
     query: RECOMMENDED_EVENTS_QUERY,
     variables: {
@@ -104,9 +106,7 @@ function buildImageUrl(node: MeetupEventNode): string | null {
 
 function normalizeEvent(node: MeetupEventNode): EventInsert {
   const isFree =
-    node.feeSettings == null ||
-    node.feeSettings.amount == null ||
-    node.feeSettings.amount === 0;
+    node.feeSettings == null || node.feeSettings.amount == null || node.feeSettings.amount === 0;
 
   return {
     title: node.title ?? "Untitled",
@@ -134,7 +134,9 @@ async function fetchAllEvents(): Promise<MeetupEventNode[]> {
   for (let page = 0; page < MAX_PAGES; page++) {
     const { nodes, pageInfo } = await fetchPage(after);
     allNodes.push(...nodes);
-    console.log(`[meetup] Page ${page + 1}: fetched ${nodes.length} events (total so far: ${allNodes.length})`);
+    console.log(
+      `[meetup] Page ${page + 1}: fetched ${nodes.length} events (total so far: ${allNodes.length})`,
+    );
 
     if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
     after = pageInfo.endCursor;

@@ -3,13 +3,22 @@ import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
-const API_URL =
-  `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
+const API_URL = `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
 const MAX_PAGES = 5;
 
 const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 interface GBTBItem {
@@ -78,11 +87,13 @@ function parseDateRange(raw: string): [string, string | null] {
  * "/en/things-to-do/calendar-of-events/sakura.html".
  */
 function slugFromUrl(url: string): string {
-  return url
-    .replace(/\.html$/, "")
-    .split("/")
-    .filter(Boolean)
-    .pop() ?? url.replace(/[^a-z0-9]+/gi, "-").slice(0, 80);
+  return (
+    url
+      .replace(/\.html$/, "")
+      .split("/")
+      .filter(Boolean)
+      .pop() ?? url.replace(/[^a-z0-9]+/gi, "-").slice(0, 80)
+  );
 }
 
 export async function scrapeGBTB(): Promise<{ found: number; created: number; updated: number }> {
@@ -112,7 +123,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
     // Prefer items (has detail/date) over searchResults (fallback)
     const results = data.items?.length ? data.items : (data.searchResults ?? []);
-    console.log(`[gbtb] Page ${page}: ${results.length} items (source: ${data.items?.length ? "items" : "searchResults"})`);
+    console.log(
+      `[gbtb] Page ${page}: ${results.length} items (source: ${data.items?.length ? "items" : "searchResults"})`,
+    );
 
     for (const item of results) {
       if (!item.title) continue;
@@ -129,11 +142,18 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         : item.imagePath1x1
           ? `${BASE_URL}${item.imagePath1x1}`
           : item.image
-            ? (item.image.startsWith("http") ? item.image : `${BASE_URL}${item.image}`)
+            ? item.image.startsWith("http")
+              ? item.image
+              : `${BASE_URL}${item.image}`
             : null;
 
       const sourceUrl = item.url ? `${BASE_URL}${item.url}` : null;
-      const sourceId = item.url ? slugFromUrl(item.url) : title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80);
+      const sourceId = item.url
+        ? slugFromUrl(item.url)
+        : title
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .slice(0, 80);
 
       inserts.push({
         title,
@@ -155,7 +175,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     if (
       results.length === 0 ||
       (data.totalPages !== undefined && page >= data.totalPages) ||
-      (data.currentPageNum !== undefined && data.totalPages !== undefined && data.currentPageNum >= data.totalPages)
+      (data.currentPageNum !== undefined &&
+        data.totalPages !== undefined &&
+        data.currentPageNum >= data.totalPages)
     ) {
       break;
     }

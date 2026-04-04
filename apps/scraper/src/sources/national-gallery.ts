@@ -3,13 +3,22 @@ import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.nationalgallery.sg";
-const API_URL =
-  `${BASE_URL}/content/nationalgallerysg/sg/en/whats-on/jcr:content/root/main/container/listing.ngs.json?category=all&page={PAGE}`;
+const API_URL = `${BASE_URL}/content/nationalgallerysg/sg/en/whats-on/jcr:content/root/main/container/listing.ngs.json?category=all&page={PAGE}`;
 const PAGE_SIZE = 20; // approximate — server decides actual count
 
 const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 interface NGSItem {
@@ -99,10 +108,18 @@ function slugFromRedirectUrl(url: string, fallback: string): string {
   } catch {
     // not a valid URL
   }
-  return fallback.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+  return fallback
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120);
 }
 
-export async function scrapeNatGallery(): Promise<{ found: number; created: number; updated: number }> {
+export async function scrapeNatGallery(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
   const inserts: EventInsert[] = [];
   const seen = new Set<string>();
   let page = 1;
@@ -130,7 +147,9 @@ export async function scrapeNatGallery(): Promise<{ found: number; created: numb
     }
 
     const items: NGSItem[] = [...(data.events ?? []), ...(data.activities ?? [])];
-    console.log(`[natgallery] Page ${page}: ${items.length} items (total reported: ${data.total ?? "?"})`);
+    console.log(
+      `[natgallery] Page ${page}: ${items.length} items (total reported: ${data.total ?? "?"})`,
+    );
 
     if (items.length === 0) break;
 
@@ -140,7 +159,9 @@ export async function scrapeNatGallery(): Promise<{ found: number; created: numb
       const title = item.title;
       const description = item.description?.slice(0, 500) ?? null;
 
-      const [startTime, endTime] = item.date ? parseDateString(item.date) : [new Date().toISOString(), null];
+      const [startTime, endTime] = item.date
+        ? parseDateString(item.date)
+        : [new Date().toISOString(), null];
 
       const imageUrl = item.imgUrl
         ? item.imgUrl.startsWith("http")

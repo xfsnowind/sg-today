@@ -7,8 +7,18 @@ const API_URL = `${BASE_URL}/visit/events/EventList/`;
 const MAX_PAGES = 5;
 
 const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 function parseDateRange(raw: string): [string, string | null] {
@@ -59,7 +69,11 @@ function slugFromPath(href: string, title: string): string {
   } catch {
     // ignore
   }
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120);
 }
 
 async function fetchPage(page: number): Promise<string> {
@@ -104,11 +118,13 @@ function parseEventCards(html: string): EventInsert[] {
   const inserts: EventInsert[] = [];
   const wrapperCount = (html.match(/card-wrapper/gi) || []).length;
   const titleCount = (html.match(/event-card-title/gi) || []).length;
-  console.log(`[nparks] HTML length: ${html.length}, wrappers: ${wrapperCount}, titles: ${titleCount}`);
+  console.log(
+    `[nparks] HTML length: ${html.length}, wrappers: ${wrapperCount}, titles: ${titleCount}`,
+  );
   // Debug: show first title match area
   const firstTitle = html.indexOf("event-card-title");
   if (firstTitle > -1) {
-    console.log(`[nparks] First title context: ${html.slice(firstTitle, firstTitle + 200)}`)
+    console.log(`[nparks] First title context: ${html.slice(firstTitle, firstTitle + 200)}`);
   }
 
   // Find all event-card-title links — each represents one event
@@ -122,7 +138,9 @@ function parseEventCards(html: string): EventInsert[] {
   console.log(`[nparks] Quote before event-card-title: charCode=${q.charCodeAt(0)} char='${q}'`);
 
   // Replace curly/special quotes with straight quotes
-  const cleanHtml = html.replace(/[\u201C\u201D\u201E\u201F\u2033\u2036]/g, '"').replace(/[\u2018\u2019\u201A\u201B\u2032\u2035]/g, "'");
+  const cleanHtml = html
+    .replace(/[\u201C\u201D\u201E\u201F\u2033\u2036]/g, '"')
+    .replace(/[\u2018\u2019\u201A\u201B\u2032\u2035]/g, "'");
 
   // Use indexOf to find all event cards
   const links: { href: string; title: string; context: string }[] = [];
@@ -154,7 +172,9 @@ function parseEventCards(html: string): EventInsert[] {
     const title = link.title.trim();
     if (!title) continue;
 
-    const sourceUrl = href.startsWith("http") ? href : `${BASE_URL}${href.startsWith("/") ? "" : "/"}${href}`;
+    const sourceUrl = href.startsWith("http")
+      ? href
+      : `${BASE_URL}${href.startsWith("/") ? "" : "/"}${href}`;
     const sourceId = slugFromPath(href, title);
 
     // Image
@@ -171,11 +191,16 @@ function parseEventCards(html: string): EventInsert[] {
     const dateBlockMatch = wrapper.match(/event-card-particular[^>]*>([\s\S]*?)(?:<\/|$)/i);
     const dateBlockRaw = dateBlockMatch ? dateBlockMatch[1] : "";
     // Strip inner tags and normalise whitespace to a single string we can search
-    const dateBlockText = dateBlockRaw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const dateBlockText = dateBlockRaw
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
     // Extract just the date portion (first part, before any time)
     const dateText = dateBlockText.split(/\s{2,}|\n/)[0].trim() || dateBlockText;
-    const [startTime, endTime] = dateText ? parseDateRange(dateText) : [new Date().toISOString(), null];
+    const [startTime, endTime] = dateText
+      ? parseDateRange(dateText)
+      : [new Date().toISOString(), null];
 
     // Attempt to extract a start time: e.g. "09:00AM" from "09:00AM - 10:00AM"
     const timeMatch = dateBlockText.match(/(\d{1,2}:\d{2})(AM|PM)/i);

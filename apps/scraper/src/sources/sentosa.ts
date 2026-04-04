@@ -88,7 +88,9 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
       return [];
     }
 
-    console.log(`[sentosa] Month ${month}: ${data.data.events.length} events (total: ${data.data.resultCount})`);
+    console.log(
+      `[sentosa] Month ${month}: ${data.data.events.length} events (total: ${data.data.resultCount})`,
+    );
     return data.data.events;
   } catch (err) {
     console.error(`[sentosa] Fetch error for month ${month}: ${err}`);
@@ -96,7 +98,11 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
   }
 }
 
-export async function scrapeSentosa(): Promise<{ found: number; created: number; updated: number }> {
+export async function scrapeSentosa(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
   const now = new Date();
   const currentMonth = now.getMonth() + 1; // 1-12
   const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;
@@ -124,8 +130,7 @@ export async function scrapeSentosa(): Promise<{ found: number; created: number;
   const inserts: EventInsert[] = allEvents.map((ev) => {
     const rawDescription = stripHtml(ev.description ?? "").slice(0, 500) || null;
     const descLower = (ev.description ?? "").toLowerCase();
-    const isFree =
-      descLower.includes("free") || descLower.includes("complimentary");
+    const isFree = descLower.includes("free") || descLower.includes("complimentary");
 
     const sourceUrl = ev.detailPageUrl
       ? `${BASE_URL}${ev.detailPageUrl.startsWith("/") ? "" : "/"}${ev.detailPageUrl}`

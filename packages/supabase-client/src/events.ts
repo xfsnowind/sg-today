@@ -41,7 +41,7 @@ function getDateRange(filter: string): { start: string; end: string } {
 
 export async function getEvents(
   client: SupabaseClient,
-  filters: EventFilters = {}
+  filters: EventFilters = {},
 ): Promise<{ data: Event[]; count: number }> {
   const { category, date = "today", search, offset = 0, limit = 30 } = filters;
   const { start, end } = getDateRange(date);

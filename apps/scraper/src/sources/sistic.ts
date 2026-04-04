@@ -10,8 +10,18 @@ const DETAIL_BATCH_SIZE = 5;
 const MAX_DETAIL_FETCHES = 100;
 
 const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 /**
@@ -151,7 +161,10 @@ async function fetchDetailTime(alias: string): Promise<string | null> {
  * Patch the start_time of events that currently have midnight UTC time by
  * fetching the SISTIC detail API.  Processes in batches of DETAIL_BATCH_SIZE.
  */
-async function enrichWithDetailTimes(inserts: EventInsert[], aliasMap: Map<string, number>): Promise<void> {
+async function enrichWithDetailTimes(
+  inserts: EventInsert[],
+  aliasMap: Map<string, number>,
+): Promise<void> {
   // Collect events that have midnight UTC time (i.e. no time info yet)
   const candidates: { idx: number; alias: string }[] = [];
   for (const [alias, idx] of aliasMap) {
@@ -201,7 +214,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     try {
       const res = await fetch(url, {
         headers: {
-          "Accept": "application/json",
+          Accept: "application/json",
           "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
         },
       });
@@ -234,17 +247,12 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       const [startTime, endTime] = parseDateField(ev.event_date, ev.start_date, ev.end_date);
 
       const priceMin =
-        ev.min_price != null && ev.min_price !== ""
-          ? parseFloat(ev.min_price) || null
-          : null;
+        ev.min_price != null && ev.min_price !== "" ? parseFloat(ev.min_price) || null : null;
       const priceMax =
-        ev.max_price != null && ev.max_price !== ""
-          ? parseFloat(ev.max_price) || null
-          : null;
+        ev.max_price != null && ev.max_price !== "" ? parseFloat(ev.max_price) || null : null;
 
       const isFree =
-        ev.min_price === "0" ||
-        (ev.price != null && ev.price.toLowerCase().includes("free"));
+        ev.min_price === "0" || (ev.price != null && ev.price.toLowerCase().includes("free"));
 
       const description = ev.venue_name ? ev.venue_name.trim() || null : null;
 
@@ -268,7 +276,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       } satisfies EventInsert);
     }
 
-    console.log(`[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`);
+    console.log(
+      `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`,
+    );
     page++;
   }
 

@@ -1,5 +1,7 @@
 <h2>Backend Stack Comparison</h2>
-<p class="subtitle">For a Next.js + Expo event aggregation platform. Click the one that fits best.</p>
+<p class="subtitle">
+  For a Next.js + Expo event aggregation platform. Click the one that fits best.
+</p>
 
 <!-- Option A -->
 <div class="options">
@@ -9,26 +11,85 @@
       <h3>Next.js API Routes + Serverless</h3>
       <p class="subtitle">Backend lives inside your Next.js app — no separate server</p>
 
-      <div style="margin: 12px 0;">
+      <div style="margin: 12px 0">
         <div class="label">Architecture</div>
         <div class="mockup">
-          <div class="mockup-body" style="padding: 16px; font-size: 13px;">
-            <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-              <div style="background: #1a2a3a; padding: 12px; border-radius: 8px; text-align: center; min-width: 200px;">
-                <div style="color: #60a5fa; font-weight: 600;">Next.js App</div>
-                <div style="color: #888; font-size: 11px; margin-top: 4px;">Frontend (SSR/SSG) + API Routes</div>
-                <div style="display: flex; gap: 6px; margin-top: 8px; justify-content: center; flex-wrap: wrap;">
-                  <span style="padding: 3px 8px; background: #2a2a4a; border-radius: 4px; font-size: 10px; color: #a78bfa;">/api/events</span>
-                  <span style="padding: 3px 8px; background: #2a2a4a; border-radius: 4px; font-size: 10px; color: #a78bfa;">/api/auth</span>
-                  <span style="padding: 3px 8px; background: #2a2a4a; border-radius: 4px; font-size: 10px; color: #a78bfa;">/api/scraper</span>
+          <div class="mockup-body" style="padding: 16px; font-size: 13px">
+            <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap">
+              <div
+                style="
+                  background: #1a2a3a;
+                  padding: 12px;
+                  border-radius: 8px;
+                  text-align: center;
+                  min-width: 200px;
+                "
+              >
+                <div style="color: #60a5fa; font-weight: 600">Next.js App</div>
+                <div style="color: #888; font-size: 11px; margin-top: 4px">
+                  Frontend (SSR/SSG) + API Routes
+                </div>
+                <div
+                  style="
+                    display: flex;
+                    gap: 6px;
+                    margin-top: 8px;
+                    justify-content: center;
+                    flex-wrap: wrap;
+                  "
+                >
+                  <span
+                    style="
+                      padding: 3px 8px;
+                      background: #2a2a4a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #a78bfa;
+                    "
+                    >/api/events</span
+                  >
+                  <span
+                    style="
+                      padding: 3px 8px;
+                      background: #2a2a4a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #a78bfa;
+                    "
+                    >/api/auth</span
+                  >
+                  <span
+                    style="
+                      padding: 3px 8px;
+                      background: #2a2a4a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #a78bfa;
+                    "
+                    >/api/scraper</span
+                  >
                 </div>
               </div>
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                <div style="background: #2a2a1a; padding: 8px 16px; border-radius: 8px; text-align: center;">
-                  <div style="color: #fbbf24; font-size: 12px;">PostgreSQL (Neon/Supabase DB)</div>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div
+                  style="
+                    background: #2a2a1a;
+                    padding: 8px 16px;
+                    border-radius: 8px;
+                    text-align: center;
+                  "
+                >
+                  <div style="color: #fbbf24; font-size: 12px">PostgreSQL (Neon/Supabase DB)</div>
                 </div>
-                <div style="background: #2a2a1a; padding: 8px 16px; border-radius: 8px; text-align: center;">
-                  <div style="color: #fbbf24; font-size: 12px;">Cron jobs (Vercel Cron)</div>
+                <div
+                  style="
+                    background: #2a2a1a;
+                    padding: 8px 16px;
+                    border-radius: 8px;
+                    text-align: center;
+                  "
+                >
+                  <div style="color: #fbbf24; font-size: 12px">Cron jobs (Vercel Cron)</div>
                 </div>
               </div>
             </div>
@@ -37,28 +98,47 @@
       </div>
 
       <div class="label">Deploy to</div>
-      <p style="font-size: 13px; color: #ccc;">Vercel (native) &bull; AWS Lambda &bull; Cloudflare Workers</p>
+      <p style="font-size: 13px; color: #ccc">
+        Vercel (native) &bull; AWS Lambda &bull; Cloudflare Workers
+      </p>
 
-      <div class="label" style="margin-top: 8px;">Cost</div>
-      <p style="font-size: 13px; color: #ccc;">Vercel free: 100GB bandwidth, 100K function invocations/month. Pro: $20/mo for more.</p>
+      <div class="label" style="margin-top: 8px">Cost</div>
+      <p style="font-size: 13px; color: #ccc">
+        Vercel free: 100GB bandwidth, 100K function invocations/month. Pro: $20/mo for more.
+      </p>
 
       <div class="pros-cons">
-        <div class="pros"><h4>Pros</h4><ul>
-          <li>Simplest architecture — one project, one deploy</li>
-          <li>Zero DevOps to start — Vercel handles everything</li>
-          <li>Server Actions + API Routes cover most needs</li>
-          <li>Great for small teams moving fast</li>
-        </ul></div>
-        <div class="cons"><h4>Cons</h4><ul>
-          <li>Serverless cold starts can be slow (200-500ms)</li>
-          <li>10-second execution limit on Vercel Hobby (scrapers need longer)</li>
-          <li>Hard to run long-running scraping jobs</li>
-          <li>Backend tightly coupled to frontend — can't scale independently</li>
-          <li>Expo mobile app needs a separate API URL (not just relative paths)</li>
-        </ul></div>
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li>Simplest architecture — one project, one deploy</li>
+            <li>Zero DevOps to start — Vercel handles everything</li>
+            <li>Server Actions + API Routes cover most needs</li>
+            <li>Great for small teams moving fast</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>Serverless cold starts can be slow (200-500ms)</li>
+            <li>10-second execution limit on Vercel Hobby (scrapers need longer)</li>
+            <li>Hard to run long-running scraping jobs</li>
+            <li>Backend tightly coupled to frontend — can't scale independently</li>
+            <li>Expo mobile app needs a separate API URL (not just relative paths)</li>
+          </ul>
+        </div>
       </div>
 
-      <div style="margin-top: 8px; padding: 8px 12px; background: rgba(251, 191, 36, 0.1); border-radius: 6px; font-size: 12px; color: #fbbf24;">
+      <div
+        style="
+          margin-top: 8px;
+          padding: 8px 12px;
+          background: rgba(251, 191, 36, 0.1);
+          border-radius: 6px;
+          font-size: 12px;
+          color: #fbbf24;
+        "
+      >
         Concern: Scrapers need long-running jobs (minutes). Serverless 10s timeout is a problem.
       </div>
     </div>
@@ -71,38 +151,139 @@
       <h3>Separate Node.js/Express Backend</h3>
       <p class="subtitle">Dedicated API server, independent from Next.js frontend</p>
 
-      <div style="margin: 12px 0;">
+      <div style="margin: 12px 0">
         <div class="label">Architecture</div>
         <div class="mockup">
-          <div class="mockup-body" style="padding: 16px; font-size: 13px;">
-            <div style="display: flex; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap;">
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                <div style="background: #1a2a3a; padding: 12px; border-radius: 8px; text-align: center; min-width: 120px;">
-                  <div style="color: #60a5fa; font-weight: 600;">Next.js</div>
-                  <div style="color: #888; font-size: 11px;">Web frontend</div>
+          <div class="mockup-body" style="padding: 16px; font-size: 13px">
+            <div
+              style="
+                display: flex;
+                gap: 12px;
+                justify-content: center;
+                align-items: flex-start;
+                flex-wrap: wrap;
+              "
+            >
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div
+                  style="
+                    background: #1a2a3a;
+                    padding: 12px;
+                    border-radius: 8px;
+                    text-align: center;
+                    min-width: 120px;
+                  "
+                >
+                  <div style="color: #60a5fa; font-weight: 600">Next.js</div>
+                  <div style="color: #888; font-size: 11px">Web frontend</div>
                 </div>
-                <div style="background: #1a2a3a; padding: 12px; border-radius: 8px; text-align: center; min-width: 120px;">
-                  <div style="color: #a78bfa; font-weight: 600;">Expo</div>
-                  <div style="color: #888; font-size: 11px;">Mobile app</div>
+                <div
+                  style="
+                    background: #1a2a3a;
+                    padding: 12px;
+                    border-radius: 8px;
+                    text-align: center;
+                    min-width: 120px;
+                  "
+                >
+                  <div style="color: #a78bfa; font-weight: 600">Expo</div>
+                  <div style="color: #888; font-size: 11px">Mobile app</div>
                 </div>
               </div>
-              <div style="display: flex; align-items: center; color: #666; font-size: 20px; padding-top: 30px;">&rarr;</div>
-              <div style="background: #1a3a2a; padding: 12px; border-radius: 8px; text-align: center; min-width: 150px;">
-                <div style="color: #4ade80; font-weight: 600;">Node.js / Express</div>
-                <div style="color: #888; font-size: 11px;">REST or tRPC API</div>
-                <div style="display: flex; gap: 6px; margin-top: 8px; justify-content: center; flex-wrap: wrap;">
-                  <span style="padding: 3px 8px; background: #2a2a4a; border-radius: 4px; font-size: 10px; color: #4ade80;">Events API</span>
-                  <span style="padding: 3px 8px; background: #2a2a4a; border-radius: 4px; font-size: 10px; color: #4ade80;">Auth</span>
-                  <span style="padding: 3px 8px; background: #2a2a4a; border-radius: 4px; font-size: 10px; color: #4ade80;">Scrapers</span>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  color: #666;
+                  font-size: 20px;
+                  padding-top: 30px;
+                "
+              >
+                &rarr;
+              </div>
+              <div
+                style="
+                  background: #1a3a2a;
+                  padding: 12px;
+                  border-radius: 8px;
+                  text-align: center;
+                  min-width: 150px;
+                "
+              >
+                <div style="color: #4ade80; font-weight: 600">Node.js / Express</div>
+                <div style="color: #888; font-size: 11px">REST or tRPC API</div>
+                <div
+                  style="
+                    display: flex;
+                    gap: 6px;
+                    margin-top: 8px;
+                    justify-content: center;
+                    flex-wrap: wrap;
+                  "
+                >
+                  <span
+                    style="
+                      padding: 3px 8px;
+                      background: #2a2a4a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #4ade80;
+                    "
+                    >Events API</span
+                  >
+                  <span
+                    style="
+                      padding: 3px 8px;
+                      background: #2a2a4a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #4ade80;
+                    "
+                    >Auth</span
+                  >
+                  <span
+                    style="
+                      padding: 3px 8px;
+                      background: #2a2a4a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #4ade80;
+                    "
+                    >Scrapers</span
+                  >
                 </div>
               </div>
-              <div style="display: flex; align-items: center; color: #666; font-size: 20px; padding-top: 30px;">&rarr;</div>
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                <div style="background: #2a2a1a; padding: 8px 16px; border-radius: 8px; text-align: center;">
-                  <div style="color: #fbbf24; font-size: 12px;">PostgreSQL</div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  color: #666;
+                  font-size: 20px;
+                  padding-top: 30px;
+                "
+              >
+                &rarr;
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div
+                  style="
+                    background: #2a2a1a;
+                    padding: 8px 16px;
+                    border-radius: 8px;
+                    text-align: center;
+                  "
+                >
+                  <div style="color: #fbbf24; font-size: 12px">PostgreSQL</div>
                 </div>
-                <div style="background: #2a2a1a; padding: 8px 16px; border-radius: 8px; text-align: center;">
-                  <div style="color: #fbbf24; font-size: 12px;">Redis (cache)</div>
+                <div
+                  style="
+                    background: #2a2a1a;
+                    padding: 8px 16px;
+                    border-radius: 8px;
+                    text-align: center;
+                  "
+                >
+                  <div style="color: #fbbf24; font-size: 12px">Redis (cache)</div>
                 </div>
               </div>
             </div>
@@ -111,28 +292,47 @@
       </div>
 
       <div class="label">Deploy to</div>
-      <p style="font-size: 13px; color: #ccc;">Railway &bull; Render &bull; AWS EC2/ECS &bull; DigitalOcean &bull; Fly.io</p>
+      <p style="font-size: 13px; color: #ccc">
+        Railway &bull; Render &bull; AWS EC2/ECS &bull; DigitalOcean &bull; Fly.io
+      </p>
 
-      <div class="label" style="margin-top: 8px;">Cost</div>
-      <p style="font-size: 13px; color: #ccc;">Railway/Render: ~$5-10/mo for small instance. Scales up as needed.</p>
+      <div class="label" style="margin-top: 8px">Cost</div>
+      <p style="font-size: 13px; color: #ccc">
+        Railway/Render: ~$5-10/mo for small instance. Scales up as needed.
+      </p>
 
       <div class="pros-cons">
-        <div class="pros"><h4>Pros</h4><ul>
-          <li>Full control over everything</li>
-          <li>No execution time limits — scrapers can run for minutes</li>
-          <li>Scale backend independently from frontend</li>
-          <li>Same API serves both web and mobile naturally</li>
-          <li>Can use tRPC for type-safe API between Next.js and backend</li>
-        </ul></div>
-        <div class="cons"><h4>Cons</h4><ul>
-          <li>More infrastructure to manage</li>
-          <li>Need to handle deployment, monitoring, scaling yourself</li>
-          <li>Two services to deploy and maintain</li>
-          <li>Auth needs to be implemented (or use a service like Clerk/Auth.js)</li>
-        </ul></div>
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li>Full control over everything</li>
+            <li>No execution time limits — scrapers can run for minutes</li>
+            <li>Scale backend independently from frontend</li>
+            <li>Same API serves both web and mobile naturally</li>
+            <li>Can use tRPC for type-safe API between Next.js and backend</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>More infrastructure to manage</li>
+            <li>Need to handle deployment, monitoring, scaling yourself</li>
+            <li>Two services to deploy and maintain</li>
+            <li>Auth needs to be implemented (or use a service like Clerk/Auth.js)</li>
+          </ul>
+        </div>
       </div>
 
-      <div style="margin-top: 8px; padding: 8px 12px; background: rgba(96, 165, 250, 0.1); border-radius: 6px; font-size: 12px; color: #60a5fa;">
+      <div
+        style="
+          margin-top: 8px;
+          padding: 8px 12px;
+          background: rgba(96, 165, 250, 0.1);
+          border-radius: 6px;
+          font-size: 12px;
+          color: #60a5fa;
+        "
+      >
         Best for: Full control, long-running scrapers, independent scaling
       </div>
     </div>
@@ -145,72 +345,190 @@
       <h3>Supabase (BaaS)</h3>
       <p class="subtitle">PostgreSQL + Auth + Realtime + Edge Functions out of the box</p>
 
-      <div style="margin: 12px 0;">
+      <div style="margin: 12px 0">
         <div class="label">Architecture</div>
         <div class="mockup">
-          <div class="mockup-body" style="padding: 16px; font-size: 13px;">
-            <div style="display: flex; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap;">
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                <div style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center;">
-                  <div style="color: #60a5fa; font-weight: 600; font-size: 13px;">Next.js</div>
+          <div class="mockup-body" style="padding: 16px; font-size: 13px">
+            <div
+              style="
+                display: flex;
+                gap: 12px;
+                justify-content: center;
+                align-items: flex-start;
+                flex-wrap: wrap;
+              "
+            >
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div
+                  style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center"
+                >
+                  <div style="color: #60a5fa; font-weight: 600; font-size: 13px">Next.js</div>
                 </div>
-                <div style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center;">
-                  <div style="color: #a78bfa; font-weight: 600; font-size: 13px;">Expo</div>
+                <div
+                  style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center"
+                >
+                  <div style="color: #a78bfa; font-weight: 600; font-size: 13px">Expo</div>
                 </div>
               </div>
-              <div style="display: flex; align-items: center; color: #666; font-size: 20px; padding-top: 20px;">&rarr;</div>
-              <div style="background: #1a3a1a; padding: 12px; border-radius: 8px; text-align: center; min-width: 220px; border: 1px solid #3a5a3a;">
-                <div style="color: #4ade80; font-weight: 600; font-size: 14px;">Supabase</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px;">
-                  <span style="padding: 4px 8px; background: #2a3a2a; border-radius: 4px; font-size: 10px; color: #86efac;">PostgreSQL</span>
-                  <span style="padding: 4px 8px; background: #2a3a2a; border-radius: 4px; font-size: 10px; color: #86efac;">Auth (built-in)</span>
-                  <span style="padding: 4px 8px; background: #2a3a2a; border-radius: 4px; font-size: 10px; color: #86efac;">Edge Functions</span>
-                  <span style="padding: 4px 8px; background: #2a3a2a; border-radius: 4px; font-size: 10px; color: #86efac;">Realtime</span>
-                  <span style="padding: 4px 8px; background: #2a3a2a; border-radius: 4px; font-size: 10px; color: #86efac;">Storage</span>
-                  <span style="padding: 4px 8px; background: #2a3a2a; border-radius: 4px; font-size: 10px; color: #86efac;">Row Level Security</span>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  color: #666;
+                  font-size: 20px;
+                  padding-top: 20px;
+                "
+              >
+                &rarr;
+              </div>
+              <div
+                style="
+                  background: #1a3a1a;
+                  padding: 12px;
+                  border-radius: 8px;
+                  text-align: center;
+                  min-width: 220px;
+                  border: 1px solid #3a5a3a;
+                "
+              >
+                <div style="color: #4ade80; font-weight: 600; font-size: 14px">Supabase</div>
+                <div
+                  style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px"
+                >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #2a3a2a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #86efac;
+                    "
+                    >PostgreSQL</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #2a3a2a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #86efac;
+                    "
+                    >Auth (built-in)</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #2a3a2a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #86efac;
+                    "
+                    >Edge Functions</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #2a3a2a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #86efac;
+                    "
+                    >Realtime</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #2a3a2a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #86efac;
+                    "
+                    >Storage</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #2a3a2a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #86efac;
+                    "
+                    >Row Level Security</span
+                  >
                 </div>
               </div>
             </div>
-            <div style="text-align: center; margin-top: 10px; color: #666; font-size: 11px;">+ Separate scraper service (cron worker) for long-running jobs</div>
+            <div style="text-align: center; margin-top: 10px; color: #666; font-size: 11px">
+              + Separate scraper service (cron worker) for long-running jobs
+            </div>
           </div>
         </div>
       </div>
 
       <div class="label">Free Tier</div>
-      <p style="font-size: 13px; color: #ccc;">500MB database &bull; 1GB storage &bull; 2GB bandwidth &bull; 500K Edge Function invocations &bull; 50K monthly active users auth &bull; Unlimited API requests</p>
+      <p style="font-size: 13px; color: #ccc">
+        500MB database &bull; 1GB storage &bull; 2GB bandwidth &bull; 500K Edge Function invocations
+        &bull; 50K monthly active users auth &bull; Unlimited API requests
+      </p>
 
-      <div class="label" style="margin-top: 8px;">Pro Plan</div>
-      <p style="font-size: 13px; color: #ccc;">$25/mo — 8GB database, 100GB storage, 250GB bandwidth, 2M Edge Functions</p>
+      <div class="label" style="margin-top: 8px">Pro Plan</div>
+      <p style="font-size: 13px; color: #ccc">
+        $25/mo — 8GB database, 100GB storage, 250GB bandwidth, 2M Edge Functions
+      </p>
 
-      <div class="label" style="margin-top: 8px;">What you get for free</div>
-      <ul style="font-size: 13px; color: #ccc; margin: 4px 0;">
-        <li><strong>Auth</strong> — email/password, Google, Apple, magic link, OTP. No Clerk/Auth0 needed.</li>
-        <li><strong>PostgreSQL</strong> — full Postgres with extensions (PostGIS for location queries!)</li>
-        <li><strong>Row Level Security</strong> — database-level access control, no middleware needed</li>
+      <div class="label" style="margin-top: 8px">What you get for free</div>
+      <ul style="font-size: 13px; color: #ccc; margin: 4px 0">
+        <li>
+          <strong>Auth</strong> — email/password, Google, Apple, magic link, OTP. No Clerk/Auth0
+          needed.
+        </li>
+        <li>
+          <strong>PostgreSQL</strong> — full Postgres with extensions (PostGIS for location
+          queries!)
+        </li>
+        <li>
+          <strong>Row Level Security</strong> — database-level access control, no middleware needed
+        </li>
         <li><strong>Realtime</strong> — live updates when new events are added</li>
         <li><strong>Auto-generated REST API</strong> — instant CRUD from your table schema</li>
         <li><strong>Edge Functions</strong> — Deno-based serverless functions for custom logic</li>
       </ul>
 
       <div class="pros-cons">
-        <div class="pros"><h4>Pros</h4><ul>
-          <li><strong>Massive time savings</strong> — auth, database, API, storage all done</li>
-          <li>PostGIS for "events near me" geospatial queries</li>
-          <li>Open source — can self-host later if costs grow</li>
-          <li>Excellent Next.js and React Native SDKs</li>
-          <li>Dashboard for managing data without building admin panel</li>
-          <li>Free tier is very generous for launch</li>
-        </ul></div>
-        <div class="cons"><h4>Cons</h4><ul>
-          <li>Edge Functions have 150s timeout — may not be enough for all scrapers</li>
-          <li>Still need a separate worker for heavy scraping jobs</li>
-          <li>Vendor lock-in (mitigated by being open-source/self-hostable)</li>
-          <li>Less flexibility than fully custom backend</li>
-        </ul></div>
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li><strong>Massive time savings</strong> — auth, database, API, storage all done</li>
+            <li>PostGIS for "events near me" geospatial queries</li>
+            <li>Open source — can self-host later if costs grow</li>
+            <li>Excellent Next.js and React Native SDKs</li>
+            <li>Dashboard for managing data without building admin panel</li>
+            <li>Free tier is very generous for launch</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>Edge Functions have 150s timeout — may not be enough for all scrapers</li>
+            <li>Still need a separate worker for heavy scraping jobs</li>
+            <li>Vendor lock-in (mitigated by being open-source/self-hostable)</li>
+            <li>Less flexibility than fully custom backend</li>
+          </ul>
+        </div>
       </div>
 
-      <div style="margin-top: 8px; padding: 8px 12px; background: rgba(74, 222, 128, 0.1); border-radius: 6px; font-size: 12px; color: #4ade80;">
-        Recommended: Gets you to launch fastest. Auth, DB, API, realtime all included. Self-hostable if you outgrow it.
+      <div
+        style="
+          margin-top: 8px;
+          padding: 8px 12px;
+          background: rgba(74, 222, 128, 0.1);
+          border-radius: 6px;
+          font-size: 12px;
+          color: #4ade80;
+        "
+      >
+        Recommended: Gets you to launch fastest. Auth, DB, API, realtime all included. Self-hostable
+        if you outgrow it.
       </div>
     </div>
   </div>
@@ -222,29 +540,116 @@
       <h3>Firebase (Google BaaS)</h3>
       <p class="subtitle">Google's backend-as-a-service with tight Google Ads / GA4 integration</p>
 
-      <div style="margin: 12px 0;">
+      <div style="margin: 12px 0">
         <div class="label">Architecture</div>
         <div class="mockup">
-          <div class="mockup-body" style="padding: 16px; font-size: 13px;">
-            <div style="display: flex; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap;">
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                <div style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center;">
-                  <div style="color: #60a5fa; font-weight: 600; font-size: 13px;">Next.js</div>
+          <div class="mockup-body" style="padding: 16px; font-size: 13px">
+            <div
+              style="
+                display: flex;
+                gap: 12px;
+                justify-content: center;
+                align-items: flex-start;
+                flex-wrap: wrap;
+              "
+            >
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div
+                  style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center"
+                >
+                  <div style="color: #60a5fa; font-weight: 600; font-size: 13px">Next.js</div>
                 </div>
-                <div style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center;">
-                  <div style="color: #a78bfa; font-weight: 600; font-size: 13px;">Expo</div>
+                <div
+                  style="background: #1a2a3a; padding: 10px; border-radius: 8px; text-align: center"
+                >
+                  <div style="color: #a78bfa; font-weight: 600; font-size: 13px">Expo</div>
                 </div>
               </div>
-              <div style="display: flex; align-items: center; color: #666; font-size: 20px; padding-top: 20px;">&rarr;</div>
-              <div style="background: #3a2a1a; padding: 12px; border-radius: 8px; text-align: center; min-width: 220px; border: 1px solid #5a4a2a;">
-                <div style="color: #fbbf24; font-weight: 600; font-size: 14px;">Firebase</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px;">
-                  <span style="padding: 4px 8px; background: #3a3a1a; border-radius: 4px; font-size: 10px; color: #fde68a;">Firestore (NoSQL)</span>
-                  <span style="padding: 4px 8px; background: #3a3a1a; border-radius: 4px; font-size: 10px; color: #fde68a;">Auth</span>
-                  <span style="padding: 4px 8px; background: #3a3a1a; border-radius: 4px; font-size: 10px; color: #fde68a;">Cloud Functions</span>
-                  <span style="padding: 4px 8px; background: #3a3a1a; border-radius: 4px; font-size: 10px; color: #fde68a;">Hosting</span>
-                  <span style="padding: 4px 8px; background: #3a3a1a; border-radius: 4px; font-size: 10px; color: #fde68a;">Storage</span>
-                  <span style="padding: 4px 8px; background: #3a3a1a; border-radius: 4px; font-size: 10px; color: #fde68a;">Messaging (FCM)</span>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  color: #666;
+                  font-size: 20px;
+                  padding-top: 20px;
+                "
+              >
+                &rarr;
+              </div>
+              <div
+                style="
+                  background: #3a2a1a;
+                  padding: 12px;
+                  border-radius: 8px;
+                  text-align: center;
+                  min-width: 220px;
+                  border: 1px solid #5a4a2a;
+                "
+              >
+                <div style="color: #fbbf24; font-weight: 600; font-size: 14px">Firebase</div>
+                <div
+                  style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px"
+                >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #3a3a1a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #fde68a;
+                    "
+                    >Firestore (NoSQL)</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #3a3a1a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #fde68a;
+                    "
+                    >Auth</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #3a3a1a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #fde68a;
+                    "
+                    >Cloud Functions</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #3a3a1a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #fde68a;
+                    "
+                    >Hosting</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #3a3a1a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #fde68a;
+                    "
+                    >Storage</span
+                  >
+                  <span
+                    style="
+                      padding: 4px 8px;
+                      background: #3a3a1a;
+                      border-radius: 4px;
+                      font-size: 10px;
+                      color: #fde68a;
+                    "
+                    >Messaging (FCM)</span
+                  >
                 </div>
               </div>
             </div>
@@ -253,45 +658,72 @@
       </div>
 
       <div class="label">Free Tier (Spark Plan)</div>
-      <p style="font-size: 13px; color: #ccc;">1GB Firestore storage &bull; 50K reads/day &bull; 20K writes/day &bull; 10GB hosting &bull; 2M Cloud Function invocations/mo</p>
+      <p style="font-size: 13px; color: #ccc">
+        1GB Firestore storage &bull; 50K reads/day &bull; 20K writes/day &bull; 10GB hosting &bull;
+        2M Cloud Function invocations/mo
+      </p>
 
-      <div class="label" style="margin-top: 8px;">Pay-as-you-go (Blaze Plan)</div>
-      <p style="font-size: 13px; color: #ccc;">$0.06/100K reads &bull; $0.18/100K writes &bull; Cloud Functions: $0.40/million invocations</p>
+      <div class="label" style="margin-top: 8px">Pay-as-you-go (Blaze Plan)</div>
+      <p style="font-size: 13px; color: #ccc">
+        $0.06/100K reads &bull; $0.18/100K writes &bull; Cloud Functions: $0.40/million invocations
+      </p>
 
       <div class="pros-cons">
-        <div class="pros"><h4>Pros</h4><ul>
-          <li>Native Google Ads + GA4 integration (same Google Cloud ecosystem)</li>
-          <li>Firebase Cloud Messaging (FCM) for push notifications</li>
-          <li>Excellent React Native / Expo support</li>
-          <li>Google-backed reliability and scale</li>
-          <li>Remote Config for A/B testing tab layouts</li>
-        </ul></div>
-        <div class="cons"><h4>Cons</h4><ul>
-          <li><strong>Firestore is NoSQL</strong> — complex event queries (filter by date + category + location + price) are painful</li>
-          <li>No PostGIS equivalent — geospatial queries are limited</li>
-          <li>Not open source — can't self-host</li>
-          <li>Costs can spike unpredictably with reads/writes</li>
-          <li>Vendor lock-in to Google with no escape hatch</li>
-          <li>Cloud Functions cold starts are notorious (3-10s)</li>
-        </ul></div>
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li>Native Google Ads + GA4 integration (same Google Cloud ecosystem)</li>
+            <li>Firebase Cloud Messaging (FCM) for push notifications</li>
+            <li>Excellent React Native / Expo support</li>
+            <li>Google-backed reliability and scale</li>
+            <li>Remote Config for A/B testing tab layouts</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>
+              <strong>Firestore is NoSQL</strong> — complex event queries (filter by date + category
+              + location + price) are painful
+            </li>
+            <li>No PostGIS equivalent — geospatial queries are limited</li>
+            <li>Not open source — can't self-host</li>
+            <li>Costs can spike unpredictably with reads/writes</li>
+            <li>Vendor lock-in to Google with no escape hatch</li>
+            <li>Cloud Functions cold starts are notorious (3-10s)</li>
+          </ul>
+        </div>
       </div>
 
-      <div style="margin-top: 8px; padding: 8px 12px; background: rgba(239, 68, 68, 0.15); border-radius: 6px; font-size: 12px; color: #f87171;">
-        Concern: NoSQL is a poor fit for event data that needs complex filtering, sorting, and geospatial queries
+      <div
+        style="
+          margin-top: 8px;
+          padding: 8px 12px;
+          background: rgba(239, 68, 68, 0.15);
+          border-radius: 6px;
+          font-size: 12px;
+          color: #f87171;
+        "
+      >
+        Concern: NoSQL is a poor fit for event data that needs complex filtering, sorting, and
+        geospatial queries
       </div>
     </div>
   </div>
 </div>
 
-<div class="section" style="margin-top: 24px; padding: 16px; background: rgba(74, 222, 128, 0.1); border-radius: 8px;">
+<div
+  class="section"
+  style="margin-top: 24px; padding: 16px; background: rgba(74, 222, 128, 0.1); border-radius: 8px"
+>
   <h3>Recommendation: C (Supabase) + separate scraper worker</h3>
-  <p style="font-size: 14px; color: #ccc; line-height: 1.6;">
-    <strong>Supabase</strong> is the best fit because:
-    (1) PostgreSQL with PostGIS gives you powerful event queries + "near me" location search,
-    (2) Built-in auth saves weeks of work (needed for user accounts / custom tabs),
-    (3) Open-source and self-hostable — same philosophy as your PostHog plan,
-    (4) Free tier is generous enough for launch.
-    <br><br>
-    For the scraping pipeline, pair it with a small <strong>Node.js worker</strong> on Railway/Render (~$5/mo) that runs cron jobs to fetch events from all your data sources and writes to Supabase.
+  <p style="font-size: 14px; color: #ccc; line-height: 1.6">
+    <strong>Supabase</strong> is the best fit because: (1) PostgreSQL with PostGIS gives you
+    powerful event queries + "near me" location search, (2) Built-in auth saves weeks of work
+    (needed for user accounts / custom tabs), (3) Open-source and self-hostable — same philosophy as
+    your PostHog plan, (4) Free tier is generous enough for launch. <br /><br />
+    For the scraping pipeline, pair it with a small <strong>Node.js worker</strong> on
+    Railway/Render (~$5/mo) that runs cron jobs to fetch events from all your data sources and
+    writes to Supabase.
   </p>
 </div>

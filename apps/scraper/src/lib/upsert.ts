@@ -2,7 +2,7 @@ import { supabase } from "./supabase.js";
 import type { EventInsert } from "@sg-today/types";
 
 export async function upsertEvents(
-  events: EventInsert[]
+  events: EventInsert[],
 ): Promise<{ created: number; updated: number }> {
   let created = 0;
   let updated = 0;

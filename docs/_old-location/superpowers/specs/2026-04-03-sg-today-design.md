@@ -21,6 +21,7 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 ## 2. Phasing
 
 ### Phase 1 — MVP
+
 - Event listing website (responsive web + mobile app)
 - Image-forward overlay card grid (5 per row desktop, 2 mobile)
 - 8 category tabs (scrollable pills): All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Free Events, Workshops & Classes
@@ -36,10 +37,12 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - English UI (event content displayed as-is from source, including Chinese events)
 
 ### Phase 1.5
+
 - Google Ads integration
 - Calendar export (Google Calendar / ICS)
 
 ### Phase 2
+
 - User accounts (required for custom tabs)
 - Custom tab ordering
 - Personalized "For You" tab
@@ -51,6 +54,7 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - More data sources (Tier 2-3 scrapers)
 
 ### Phase 3
+
 - User-submitted events
 - Paid tiers for event organizers to publish
 
@@ -58,17 +62,18 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 
 ## 3. Tech Stack
 
-| Layer | Technology | Notes |
-|-------|-----------|-------|
-| **Web frontend** | Next.js | SSR/SSG, Cloudflare Pages |
-| **Mobile app** | Expo + React Native | iOS + Android, EAS for builds/deploys |
-| **Backend / DB** | Supabase | PostgreSQL + PostGIS + Auth + REST API + Realtime |
-| **Deployment (web)** | Cloudflare Pages | Unlimited free bandwidth, SG edge node |
-| **Scraper worker** | Node.js | Separate service on Railway/Render (~$5/mo), cron every 15-30 min |
-| **Analytics** | GA4 | Via abstraction layer; future migration to self-hosted PostHog |
-| **Monorepo** | Turborepo | Shared packages: types, API client, analytics |
+| Layer                | Technology          | Notes                                                             |
+| -------------------- | ------------------- | ----------------------------------------------------------------- |
+| **Web frontend**     | Next.js             | SSR/SSG, Cloudflare Pages                                         |
+| **Mobile app**       | Expo + React Native | iOS + Android, EAS for builds/deploys                             |
+| **Backend / DB**     | Supabase            | PostgreSQL + PostGIS + Auth + REST API + Realtime                 |
+| **Deployment (web)** | Cloudflare Pages    | Unlimited free bandwidth, SG edge node                            |
+| **Scraper worker**   | Node.js             | Separate service on Railway/Render (~$5/mo), cron every 15-30 min |
+| **Analytics**        | GA4                 | Via abstraction layer; future migration to self-hosted PostHog    |
+| **Monorepo**         | Turborepo           | Shared packages: types, API client, analytics                     |
 
 ### Future migration paths
+
 - **Supabase** → self-hosted Supabase (Docker Compose) when costs exceed ~$100/mo
 - **GA4** → self-hosted PostHog when needing deeper product analytics
 - **Cloudflare** → AWS/other if Next.js compatibility becomes a blocker
@@ -80,12 +85,14 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 All sources included in Phase 1, built progressively over ~8 weeks:
 
 **Week 1-2 — API-based (ship site live with real data):**
+
 - Eventbrite (REST API)
 - Visit Singapore / STB TIH API
 - Reddit r/singapore, r/askSingapore (JSON API + RSS)
 - Meetup (GraphQL API)
 
 **Week 3-4 — High-value scrapers:**
+
 - SISTIC
 - Esplanade
 - NLB / GoLibrary
@@ -95,18 +102,21 @@ All sources included in Phase 1, built progressively over ~8 weeks:
 - Peatix
 
 **Week 5-6 — Neighborhood sources:**
+
 - OnePA / Community Clubs (Clementi CC, Serangoon CC, Jurong Green CC, etc.)
 - ActiveSG
 - University event boards (NUS, NTU, SMU, SUTD)
 - Major malls (VivoCity, Jewel Changi, ION, NEX, Jurong Point, Causeway Point)
 
 **Week 7-8 — Difficult sources (built after initial launch):**
+
 - Klook (headless browser)
 - Straits Times / CNA roundups
 - Telegram SG event channels
 - Facebook public Pages (where Graph API allows)
 
 ### Deduplication
+
 - `UNIQUE(source, source_id)` constraint prevents duplicate events per source
 - Cross-source deduplication (same event on Eventbrite + SISTIC) via fuzzy matching on title + date + venue
 
@@ -115,74 +125,79 @@ All sources included in Phase 1, built progressively over ~8 weeks:
 ## 5. Data Model
 
 ### events
-| Column | Type | Notes |
-|--------|------|-------|
-| id | uuid PK | |
-| title | text | Original language from source |
-| description | text | |
-| language | text DEFAULT 'en' | 'en', 'zh', 'ms', etc. |
-| start_time | timestamptz | |
-| end_time | timestamptz | |
-| venue_id | uuid FK → venues | |
-| category | text[] | Array: ["music", "free"] — multi-category |
-| price_min | decimal | null = not listed |
-| price_max | decimal | |
-| currency | text DEFAULT 'SGD' | |
-| is_free | boolean | |
-| is_sold_out | boolean | |
-| ticket_url | text | |
-| image_url | text | |
-| source | text | 'eventbrite', 'sistic', etc. |
-| source_id | text | Original ID from source |
-| source_url | text | Link back to original |
-| status | text | 'active', 'cancelled', 'postponed' |
-| created_at | timestamptz | |
-| updated_at | timestamptz | |
+
+| Column      | Type               | Notes                                     |
+| ----------- | ------------------ | ----------------------------------------- |
+| id          | uuid PK            |                                           |
+| title       | text               | Original language from source             |
+| description | text               |                                           |
+| language    | text DEFAULT 'en'  | 'en', 'zh', 'ms', etc.                    |
+| start_time  | timestamptz        |                                           |
+| end_time    | timestamptz        |                                           |
+| venue_id    | uuid FK → venues   |                                           |
+| category    | text[]             | Array: ["music", "free"] — multi-category |
+| price_min   | decimal            | null = not listed                         |
+| price_max   | decimal            |                                           |
+| currency    | text DEFAULT 'SGD' |                                           |
+| is_free     | boolean            |                                           |
+| is_sold_out | boolean            |                                           |
+| ticket_url  | text               |                                           |
+| image_url   | text               |                                           |
+| source      | text               | 'eventbrite', 'sistic', etc.              |
+| source_id   | text               | Original ID from source                   |
+| source_url  | text               | Link back to original                     |
+| status      | text               | 'active', 'cancelled', 'postponed'        |
+| created_at  | timestamptz        |                                           |
+| updated_at  | timestamptz        |                                           |
 
 Constraints: `UNIQUE(source, source_id)`
 
 ### venues
-| Column | Type | Notes |
-|--------|------|-------|
-| id | uuid PK | |
-| name | text | |
-| address | text | |
-| area | text | 'clementi', 'jurong_east', etc. |
+
+| Column   | Type             | Notes                                   |
+| -------- | ---------------- | --------------------------------------- |
+| id       | uuid PK          |                                         |
+| name     | text             |                                         |
+| address  | text             |                                         |
+| area     | text             | 'clementi', 'jurong_east', etc.         |
 | location | geography(Point) | PostGIS — for Phase 2 "near me" queries |
-| website | text | |
+| website  | text             |                                         |
 
 ### categories
-| Column | Type | Notes |
-|--------|------|-------|
-| id | text PK | 'music', 'arts', 'food', etc. |
-| label | text | 'Music & Nightlife' |
-| icon | text | Emoji or icon name |
-| sort_order | int | |
-| is_active | boolean | |
+
+| Column     | Type    | Notes                         |
+| ---------- | ------- | ----------------------------- |
+| id         | text PK | 'music', 'arts', 'food', etc. |
+| label      | text    | 'Music & Nightlife'           |
+| icon       | text    | Emoji or icon name            |
+| sort_order | int     |                               |
+| is_active  | boolean |                               |
 
 ### scraper_runs
-| Column | Type | Notes |
-|--------|------|-------|
-| id | uuid PK | |
-| source | text | |
-| started_at | timestamptz | |
-| finished_at | timestamptz | |
-| events_found | int | |
-| events_created | int | |
-| events_updated | int | |
-| status | text | 'success', 'failed', 'partial' |
-| error_message | text | |
+
+| Column         | Type        | Notes                          |
+| -------------- | ----------- | ------------------------------ |
+| id             | uuid PK     |                                |
+| source         | text        |                                |
+| started_at     | timestamptz |                                |
+| finished_at    | timestamptz |                                |
+| events_found   | int         |                                |
+| events_created | int         |                                |
+| events_updated | int         |                                |
+| status         | text        | 'success', 'failed', 'partial' |
+| error_message  | text        |                                |
 
 ### Category definitions
-| ID | Label |
-|----|-------|
-| all | All |
-| music | Music & Nightlife |
-| arts | Arts & Culture |
-| food | Food & Drink |
-| sports | Sports & Fitness |
-| family | Family & Kids |
-| free | Free Events |
+
+| ID        | Label               |
+| --------- | ------------------- |
+| all       | All                 |
+| music     | Music & Nightlife   |
+| arts      | Arts & Culture      |
+| food      | Food & Drink        |
+| sports    | Sports & Fitness    |
+| family    | Family & Kids       |
+| free      | Free Events         |
 | workshops | Workshops & Classes |
 
 ---
@@ -215,6 +230,7 @@ Constraints: `UNIQUE(source, source_id)`
 ### 6.2 Page Layout
 
 **Desktop (960px+):**
+
 ```
 [Sticky Nav: Logo | Search]
 [Hero Headline: "What's on today" + subtitle]
@@ -233,6 +249,7 @@ Constraints: `UNIQUE(source, source_id)`
 ### 6.3 Event Card Design — Overlay Style
 
 Each card is a fixed-height (200px) image with all information overlaid:
+
 - **Image fills entire card** (object-fit: cover)
 - **Gradient overlay** from bottom (0.88 opacity) to top (0.08 opacity) for text readability
 - **Top-left:** Urgency badge (if applicable)
@@ -246,6 +263,7 @@ Each card is a fixed-height (200px) image with all information overlaid:
 **No-image fallback:** Branded gradient placeholder using category color palette + large category emoji icon (40px, 20% opacity) + diagonal line pattern (3% opacity).
 
 Gradient palettes per category (light mode — soft pastels):
+
 - Music: light purple → light blue (`#f0e8ff` → `#e8f0ff`)
 - Food: light gold → light orange (`#fff5e0` → `#fff0e0`)
 - Sports: light teal → light blue (`#e0fff5` → `#e0f5ff`)
@@ -253,24 +271,27 @@ Gradient palettes per category (light mode — soft pastels):
 - Workshop: light orange → light gold (`#fff0e0` → `#fff5e0`)
 
 ### 6.4 Urgency Badges
-| Badge | Color | When to show |
-|-------|-------|-------------|
-| 🔥 Selling Fast | Orange | >70% capacity sold |
-| 🔥 Almost Full | Orange | >90% capacity sold |
-| 🎟 Last X Tickets | Red | <50 tickets remaining |
-| ⏰ Ends Today | Gold | Event ends today |
-| New | Purple | Added in last 24 hours |
-| Sold Out | Red | No tickets available |
-| Free | Teal | is_free = true |
+
+| Badge             | Color  | When to show           |
+| ----------------- | ------ | ---------------------- |
+| 🔥 Selling Fast   | Orange | >70% capacity sold     |
+| 🔥 Almost Full    | Orange | >90% capacity sold     |
+| 🎟 Last X Tickets | Red    | <50 tickets remaining  |
+| ⏰ Ends Today     | Gold   | Event ends today       |
+| New               | Purple | Added in last 24 hours |
+| Sold Out          | Red    | No tickets available   |
+| Free              | Teal   | is_free = true         |
 
 ### 6.5 Time-of-Day Sections
-| Section | Icon | Time Range |
-|---------|------|-----------|
-| Early Birds | 🌅 | Before 12:00 PM |
-| Afternoon Plans | ☀️ | 12:00 PM – 5:59 PM |
-| After Dark | 🌙 | 6:00 PM onwards |
+
+| Section         | Icon | Time Range         |
+| --------------- | ---- | ------------------ |
+| Early Birds     | 🌅   | Before 12:00 PM    |
+| Afternoon Plans | ☀️   | 12:00 PM – 5:59 PM |
+| After Dark      | 🌙   | 6:00 PM onwards    |
 
 ### 6.6 Sold Out Events
+
 - Card opacity: 0.5 (0.65 on hover)
 - No hover lift animation
 - Time and title text color: muted gray
@@ -281,30 +302,34 @@ Gradient palettes per category (light mode — soft pastels):
 ## 7. Analytics
 
 ### GA4 Implementation
+
 - Track via abstraction layer (`trackEvent(name, params)`) that wraps GA4, ready for PostHog
 - Set data retention to 14 months immediately
 
 ### Events to track
-| Event | Parameters |
-|-------|-----------|
-| `tab_click` | category, source_page |
-| `event_card_click` | event_id, category, position, source |
-| `date_pill_click` | date_value |
-| `search_query` | query, results_count |
-| `load_more_click` | section, offset |
-| `ticket_link_click` | event_id, ticket_url, source |
+
+| Event               | Parameters                           |
+| ------------------- | ------------------------------------ |
+| `tab_click`         | category, source_page                |
+| `event_card_click`  | event_id, category, position, source |
+| `date_pill_click`   | date_value                           |
+| `search_query`      | query, results_count                 |
+| `load_more_click`   | section, offset                      |
+| `ticket_link_click` | event_id, ticket_url, source         |
 
 ---
 
 ## 8. Build Approach
 
 **Solo developer, web-first:**
+
 1. Ship Next.js website first with Tier 1 data sources (weeks 1-2)
 2. Progressively add scraper sources (weeks 3-6, launch site; weeks 7-8 follow)
 3. Add Expo mobile app after web is stable
 4. Monorepo setup from day one (Turborepo) for shared packages
 
 **Scraper worker build order:**
+
 1. Eventbrite + STB APIs (site goes live)
 2. Reddit + Meetup APIs
 3. SISTIC + Esplanade + NLB scrapers
@@ -317,18 +342,18 @@ Gradient palettes per category (light mode — soft pastels):
 
 ## 9. Reference Sites Analyzed
 
-| Site | Key takeaway adopted |
-|------|---------------------|
-| hvaskjerioslo.net | Detailed event data (price, sold-out, ticket link) |
-| visitoslo.com | Multi-category URL filtering, quick date shortcuts |
-| visitbergen.com | Category landing pages, day-grouped events |
-| Eventbrite | Urgency badges, editorial section curation |
-| SISTIC | Ranking numbers, colored section backgrounds |
-| TimeOut Singapore | Typography hierarchy, size contrast for emphasis |
-| Esplanade | Cinematic photography, "FEATURED" editorial label |
-| Visit Singapore | Orange accent bars, split-panel layout, parallax cards |
-| Peatix | Brand color in functional data (dates in green → our orange) |
-| Meetup | Position-based hierarchy, community photography |
+| Site              | Key takeaway adopted                                         |
+| ----------------- | ------------------------------------------------------------ |
+| hvaskjerioslo.net | Detailed event data (price, sold-out, ticket link)           |
+| visitoslo.com     | Multi-category URL filtering, quick date shortcuts           |
+| visitbergen.com   | Category landing pages, day-grouped events                   |
+| Eventbrite        | Urgency badges, editorial section curation                   |
+| SISTIC            | Ranking numbers, colored section backgrounds                 |
+| TimeOut Singapore | Typography hierarchy, size contrast for emphasis             |
+| Esplanade         | Cinematic photography, "FEATURED" editorial label            |
+| Visit Singapore   | Orange accent bars, split-panel layout, parallax cards       |
+| Peatix            | Brand color in functional data (dates in green → our orange) |
+| Meetup            | Position-based hierarchy, community photography              |
 
 ---
 

@@ -44,7 +44,10 @@ interface NLBResponse {
 }
 
 function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Append +08:00 to a naive datetime string like "2026-04-04T11:10:00" */
@@ -116,9 +119,7 @@ async function scrapeMonth(
     if (!data || !Array.isArray(data.Results)) break;
 
     const results = data.Results;
-    console.log(
-      `[nlb] offset=${offset}: ${results.length} events (total=${data.Total ?? "?"})`,
-    );
+    console.log(`[nlb] offset=${offset}: ${results.length} events (total=${data.Total ?? "?"})`);
 
     for (const item of results) {
       const eventId = item.eventId;
@@ -138,9 +139,7 @@ async function scrapeMonth(
         ? toSGT(item.eventDate.startDateTime)
         : new Date().toISOString();
 
-      const endTime = item.eventDate?.endDateTime
-        ? toSGT(item.eventDate.endDateTime)
-        : null;
+      const endTime = item.eventDate?.endDateTime ? toSGT(item.eventDate.endDateTime) : null;
 
       const imageUrl = item.bannerImageUrl || null;
       const sourceUrl = item.link || null;

@@ -2,8 +2,13 @@ import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
 
 const CATEGORY_ICONS: Record<string, string> = {
-  music: "🎵", food: "🍜", arts: "🎨", sports: "⚽",
-  family: "👨‍👩‍👧", free: "🆓", workshops: "🎓",
+  music: "🎵",
+  food: "🍜",
+  arts: "🎨",
+  sports: "⚽",
+  family: "👨‍👩‍👧",
+  free: "🆓",
+  workshops: "🎓",
 };
 
 function formatTime(dateStr: string): string {
@@ -15,12 +20,17 @@ function formatTime(dateStr: string): string {
   // Show date instead of misleading "8:00 AM" SGT
   if (hours === 0 && minutes === 0) {
     return date.toLocaleDateString("en-SG", {
-      day: "numeric", month: "short", timeZone: "Asia/Singapore",
+      day: "numeric",
+      month: "short",
+      timeZone: "Asia/Singapore",
     });
   }
 
   return date.toLocaleTimeString("en-SG", {
-    hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Singapore",
   });
 }
 
@@ -39,9 +49,10 @@ export function EventCard({ event }: { event: Event }) {
   if (sold) priceText = "Sold Out";
   else if (event.is_free) priceText = "Free";
   else if (event.price_min != null) {
-    priceText = event.price_max && event.price_max !== event.price_min
-      ? `$${event.price_min}–$${event.price_max}`
-      : `$${event.price_min}`;
+    priceText =
+      event.price_max && event.price_max !== event.price_min
+        ? `$${event.price_min}–$${event.price_max}`
+        : `$${event.price_min}`;
   }
 
   return (
@@ -50,9 +61,7 @@ export function EventCard({ event }: { event: Event }) {
       target="_blank"
       rel="noopener noreferrer"
       className={`group flex gap-5 p-4 rounded-xl transition-all duration-200 ${
-        sold
-          ? "opacity-40 cursor-default"
-          : "hover:bg-[var(--color-surface)] cursor-pointer"
+        sold ? "opacity-40 cursor-default" : "hover:bg-[var(--color-surface)] cursor-pointer"
       }`}
     >
       {/* Image — left side */}
@@ -101,20 +110,28 @@ export function EventCard({ event }: { event: Event }) {
             {formatTime(event.start_time)}
           </span>
           {priceText && (
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-              sold ? "bg-red-50 text-red-400 line-through" :
-              event.is_free ? "bg-emerald-50 text-emerald-600" :
-              "bg-amber-50 text-amber-700"
-            }`}>
+            <span
+              className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                sold
+                  ? "bg-red-50 text-red-400 line-through"
+                  : event.is_free
+                    ? "bg-emerald-50 text-emerald-600"
+                    : "bg-amber-50 text-amber-700"
+              }`}
+            >
               {priceText}
             </span>
           )}
         </div>
 
         {/* Title */}
-        <h3 className={`font-[family-name:var(--font-display)] font-bold text-[17px] leading-snug line-clamp-2 ${
-          sold ? "text-[var(--color-text-muted)]" : "text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)]"
-        } transition-colors`}>
+        <h3
+          className={`font-[family-name:var(--font-display)] font-bold text-[17px] leading-snug line-clamp-2 ${
+            sold
+              ? "text-[var(--color-text-muted)]"
+              : "text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)]"
+          } transition-colors`}
+        >
           {event.title}
         </h3>
 
@@ -127,7 +144,10 @@ export function EventCard({ event }: { event: Event }) {
         {event.category.length > 0 && (
           <div className="flex gap-1.5 mt-1.5">
             {event.category.slice(0, 3).map((c) => (
-              <span key={c} className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
+              <span
+                key={c}
+                className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]"
+              >
                 {c}
               </span>
             ))}

@@ -19,7 +19,15 @@ function getSingaporeHour(dateStr: string): number {
   );
 }
 
-function CollapsibleSection({ icon, label, events }: { icon: string; label: string; events: Event[] }) {
+function CollapsibleSection({
+  icon,
+  label,
+  events,
+}: {
+  icon: string;
+  label: string;
+  events: Event[];
+}) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? events : events.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;

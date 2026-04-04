@@ -13,7 +13,7 @@ import { Footer } from "@/components/footer";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
 );
 
 const PAGE_SIZE = 200; // Load enough to cover all time-of-day sections
@@ -53,7 +53,7 @@ export default function Home() {
         setLoading(false);
       }
     },
-    [date, category, search, offset]
+    [date, category, search, offset],
   );
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,11 +68,12 @@ export default function Home() {
       {/* Hero — generous spacing, confident typography */}
       <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-2">
         <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-          What&apos;s on{" "}
-          <span className="text-[var(--color-orange)]">today</span>
+          What&apos;s on <span className="text-[var(--color-orange)]">today</span>
         </h1>
         <p className="text-[var(--color-text-muted)] mt-2 text-base">
-          {totalCount > 0 ? `${totalCount} events across Singapore` : "Discover events across Singapore"}
+          {totalCount > 0
+            ? `${totalCount} events across Singapore`
+            : "Discover events across Singapore"}
         </p>
       </div>
 
@@ -87,9 +88,13 @@ export default function Home() {
         {events.length > 0 ? (
           <TimeSections events={events} />
         ) : loading ? (
-          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">Loading events...</p>
+          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
+            Loading events...
+          </p>
         ) : (
-          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">No events found</p>
+          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
+            No events found
+          </p>
         )}
       </div>
 

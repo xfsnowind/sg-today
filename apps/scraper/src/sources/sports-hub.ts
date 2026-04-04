@@ -9,8 +9,18 @@ const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 /**
@@ -19,7 +29,10 @@ const MONTH_MAP: Record<string, number> = {
  */
 function parseDateString(raw: string): [string, string | null] {
   const now = new Date().toISOString();
-  const normalised = raw.replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+  const normalised = raw
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 
   // Range: "DD Mon YYYY, Weekday - DD Mon YYYY, Weekday"
   const rangeMatch = normalised.match(
@@ -65,12 +78,19 @@ function slugFromHref(href: string, title: string): string {
   } catch {
     // ignore
   }
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120);
 }
 
 /** Extract text content from an HTML snippet, stripping all tags. */
 function stripTags(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -95,7 +115,8 @@ function parseEventCards(html: string): EventInsert[] {
   const cards: EventInsert[] = [];
 
   // Match each top-level event card div
-  const cardRegex = /<div[^>]+class="[^"]*event-card[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="[^"]*event-card[^"]*"|$)/gi;
+  const cardRegex =
+    /<div[^>]+class="[^"]*event-card[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="[^"]*event-card[^"]*"|$)/gi;
   let m: RegExpExecArray | null;
 
   while ((m = cardRegex.exec(html)) !== null) {
@@ -116,7 +137,8 @@ function parseEventCards(html: string): EventInsert[] {
     if (!rawTitle || rawTitle.length < 2) continue;
 
     // Image
-    const imgMatch = card.match(/<img[^>]+class="[^"]*event-card__img[^"]*"[^>]+src="([^"]+)"/i) ||
+    const imgMatch =
+      card.match(/<img[^>]+class="[^"]*event-card__img[^"]*"[^>]+src="([^"]+)"/i) ||
       card.match(/<img[^>]+src="([^"]+)"[^>]*class="[^"]*event-card__img[^"]*"/i);
     const rawImg = imgMatch ? imgMatch[1] : "";
     const imageUrl = rawImg ? resolveUrl(rawImg) : null;
@@ -126,7 +148,9 @@ function parseEventCards(html: string): EventInsert[] {
       /<div[^>]+class="[^"]*event-card__time[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
     );
     const rawTime = timeMatch ? stripTags(timeMatch[1]) : "";
-    const [startTime, endTime] = rawTime ? parseDateString(rawTime) : [new Date().toISOString(), null];
+    const [startTime, endTime] = rawTime
+      ? parseDateString(rawTime)
+      : [new Date().toISOString(), null];
 
     // Venue / location
     const locMatch = card.match(
@@ -144,9 +168,7 @@ function parseEventCards(html: string): EventInsert[] {
       : venue || null;
 
     // Category tag
-    const tagMatch = card.match(
-      /<span[^>]+class="[^"]*tags__item[^"]*"[^>]*>([\s\S]*?)<\/span>/i,
-    );
+    const tagMatch = card.match(/<span[^>]+class="[^"]*tags__item[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
     const categoryHint = tagMatch ? stripTags(tagMatch[1]) : "";
 
     const sourceUrl = rawHref ? resolveUrl(rawHref) : null;
@@ -171,7 +193,11 @@ function parseEventCards(html: string): EventInsert[] {
   return cards;
 }
 
-export async function scrapeSportsHub(): Promise<{ found: number; created: number; updated: number }> {
+export async function scrapeSportsHub(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
   const inserts: EventInsert[] = [];
   const seen = new Set<string>();
 

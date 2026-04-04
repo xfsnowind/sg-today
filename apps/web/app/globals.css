@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --color-orange: #FF6B35;
-  --color-orange-light: #FF8F4A;
-  --color-surface: #F7F7F8;
-  --color-surface-warm: #FFF8F5;
+  --color-orange: #ff6b35;
+  --color-orange-light: #ff8f4a;
+  --color-surface: #f7f7f8;
+  --color-surface-warm: #fff8f5;
   --color-text-primary: #1a1a1a;
   --color-text-secondary: #64646e;
   --color-text-muted: #a0a0a8;
@@ -14,8 +14,14 @@
 }
 
 /* Smooth scrollbar */
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+}
 
 /* Hide scrollbar on category tabs */
-.scrollbar-hide::-webkit-scrollbar { display: none; }
-.scrollbar-hide { scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  scrollbar-width: none;
+}

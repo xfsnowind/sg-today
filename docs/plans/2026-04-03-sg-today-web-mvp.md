@@ -91,6 +91,7 @@ sg-today/
 ### Task 1: Initialize Monorepo
 
 **Files:**
+
 - Create: `sg-today/package.json`
 - Create: `sg-today/turbo.json`
 - Create: `sg-today/.gitignore`
@@ -177,6 +178,7 @@ git commit -m "chore: initialize turborepo monorepo"
 ### Task 2: Shared Types Package
 
 **Files:**
+
 - Create: `packages/types/package.json`
 - Create: `packages/types/tsconfig.json`
 - Create: `packages/types/src/event.ts`
@@ -201,8 +203,13 @@ git commit -m "chore: initialize turborepo monorepo"
 ```json
 {
   "compilerOptions": {
-    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
-    "declaration": true, "strict": true, "esModuleInterop": true, "skipLibCheck": true
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "declaration": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
   },
   "include": ["src"]
 }
@@ -349,6 +356,7 @@ git commit -m "feat: add shared types package"
 ### Task 3: Supabase Database Schema
 
 **Files:**
+
 - Create: `supabase/migrations/20260403000000_initial_schema.sql`
 
 - [ ] **Step 1: Create migration file**
@@ -469,6 +477,7 @@ git commit -m "feat: add database schema with events, venues, categories"
 ### Task 4: Supabase Client Package
 
 **Files:**
+
 - Create: `packages/supabase-client/package.json`
 - Create: `packages/supabase-client/tsconfig.json`
 - Create: `packages/supabase-client/src/client.ts`
@@ -512,24 +521,56 @@ import type { Event, EventFilters } from "@sg-today/types";
 function getDateRange(filter: string): { start: string; end: string } {
   const now = new Date();
   const sg = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  const sod = new Date(sg); sod.setHours(0, 0, 0, 0);
+  const sod = new Date(sg);
+  sod.setHours(0, 0, 0, 0);
 
   switch (filter) {
-    case "today": { const e = new Date(sod); e.setDate(e.getDate() + 1); return { start: sod.toISOString(), end: e.toISOString() }; }
-    case "tomorrow": { const s = new Date(sod); s.setDate(s.getDate() + 1); const e = new Date(s); e.setDate(e.getDate() + 1); return { start: s.toISOString(), end: e.toISOString() }; }
-    case "weekend": { const dow = sg.getDay(); const d = dow === 0 ? -1 : 6 - dow; const sat = new Date(sod); sat.setDate(sat.getDate() + d); const mon = new Date(sat); mon.setDate(mon.getDate() + 2); return { start: sat.toISOString(), end: mon.toISOString() }; }
-    case "week": { const e = new Date(sod); e.setDate(e.getDate() + 7); return { start: sod.toISOString(), end: e.toISOString() }; }
-    default: return getDateRange("today");
+    case "today": {
+      const e = new Date(sod);
+      e.setDate(e.getDate() + 1);
+      return { start: sod.toISOString(), end: e.toISOString() };
+    }
+    case "tomorrow": {
+      const s = new Date(sod);
+      s.setDate(s.getDate() + 1);
+      const e = new Date(s);
+      e.setDate(e.getDate() + 1);
+      return { start: s.toISOString(), end: e.toISOString() };
+    }
+    case "weekend": {
+      const dow = sg.getDay();
+      const d = dow === 0 ? -1 : 6 - dow;
+      const sat = new Date(sod);
+      sat.setDate(sat.getDate() + d);
+      const mon = new Date(sat);
+      mon.setDate(mon.getDate() + 2);
+      return { start: sat.toISOString(), end: mon.toISOString() };
+    }
+    case "week": {
+      const e = new Date(sod);
+      e.setDate(e.getDate() + 7);
+      return { start: sod.toISOString(), end: e.toISOString() };
+    }
+    default:
+      return getDateRange("today");
   }
 }
 
-export async function getEvents(client: SupabaseClient, filters: EventFilters = {}): Promise<{ data: Event[]; count: number }> {
+export async function getEvents(
+  client: SupabaseClient,
+  filters: EventFilters = {},
+): Promise<{ data: Event[]; count: number }> {
   const { category, date = "today", search, offset = 0, limit = 30 } = filters;
   const { start, end } = getDateRange(date);
 
-  let query = client.from("events").select("*, venue:venues(*)", { count: "exact" })
-    .eq("status", "active").gte("start_time", start).lt("start_time", end)
-    .order("start_time", { ascending: true }).range(offset, offset + limit - 1);
+  let query = client
+    .from("events")
+    .select("*, venue:venues(*)", { count: "exact" })
+    .eq("status", "active")
+    .gte("start_time", start)
+    .lt("start_time", end)
+    .order("start_time", { ascending: true })
+    .range(offset, offset + limit - 1);
 
   if (category && category !== "all") query = query.contains("category", [category]);
   if (search) query = query.textSearch("title", search, { type: "websearch" });
@@ -558,6 +599,7 @@ git commit -m "feat: add supabase client package with event queries"
 ### Task 5: Analytics Package
 
 **Files:**
+
 - Create: `packages/analytics/package.json`
 - Create: `packages/analytics/src/tracker.ts`
 - Create: `packages/analytics/src/ga4.ts`
@@ -573,9 +615,15 @@ export interface AnalyticsProvider {
 
 let provider: AnalyticsProvider | null = null;
 
-export function setProvider(p: AnalyticsProvider) { provider = p; }
-export function trackEvent(name: string, params?: Record<string, unknown>) { provider?.trackEvent(name, params); }
-export function trackPageView(url: string) { provider?.trackPageView(url); }
+export function setProvider(p: AnalyticsProvider) {
+  provider = p;
+}
+export function trackEvent(name: string, params?: Record<string, unknown>) {
+  provider?.trackEvent(name, params);
+}
+export function trackPageView(url: string) {
+  provider?.trackPageView(url);
+}
 ```
 
 - [ ] **Step 2: Create ga4.ts**
@@ -583,12 +631,20 @@ export function trackPageView(url: string) { provider?.trackPageView(url); }
 ```typescript
 import type { AnalyticsProvider } from "./tracker";
 
-declare global { interface Window { gtag?: (...args: unknown[]) => void; } }
+declare global {
+  interface Window {
+    gtag?: (...args: unknown[]) => void;
+  }
+}
 
 export function createGA4Provider(): AnalyticsProvider {
   return {
-    trackEvent(name, params) { window.gtag?.("event", name, params); },
-    trackPageView(url) { window.gtag?.("event", "page_view", { page_location: url }); },
+    trackEvent(name, params) {
+      window.gtag?.("event", name, params);
+    },
+    trackPageView(url) {
+      window.gtag?.("event", "page_view", { page_location: url });
+    },
   };
 }
 ```
@@ -605,6 +661,7 @@ git commit -m "feat: add analytics abstraction package with GA4 provider"
 ### Task 6: Next.js App Shell
 
 **Files:**
+
 - Create: `apps/web/package.json`, `next.config.ts`, `tsconfig.json`, `postcss.config.mjs`
 - Create: `apps/web/app/globals.css`, `app/layout.tsx`, `app/page.tsx`
 - Create: `apps/web/components/ga4-script.tsx`
@@ -618,13 +675,21 @@ git commit -m "feat: add analytics abstraction package with GA4 provider"
   "private": true,
   "scripts": { "dev": "next dev --turbopack", "build": "next build", "start": "next start" },
   "dependencies": {
-    "next": "^15", "react": "^19", "react-dom": "^19",
+    "next": "^15",
+    "react": "^19",
+    "react-dom": "^19",
     "@supabase/supabase-js": "^2",
-    "@sg-today/types": "*", "@sg-today/supabase-client": "*", "@sg-today/analytics": "*"
+    "@sg-today/types": "*",
+    "@sg-today/supabase-client": "*",
+    "@sg-today/analytics": "*"
   },
   "devDependencies": {
-    "@types/react": "^19", "@types/react-dom": "^19", "typescript": "^5",
-    "tailwindcss": "^4", "@tailwindcss/postcss": "^4", "postcss": "^8"
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5",
+    "tailwindcss": "^4",
+    "@tailwindcss/postcss": "^4",
+    "postcss": "^8"
   }
 }
 ```
@@ -635,9 +700,9 @@ git commit -m "feat: add analytics abstraction package with GA4 provider"
 @import "tailwindcss";
 
 @theme {
-  --color-orange: #FF6B35;
-  --color-orange-light: #FF8F4A;
-  --color-surface: #F5F5F7;
+  --color-orange: #ff6b35;
+  --color-orange-light: #ff8f4a;
+  --color-surface: #f5f5f7;
   --color-text-primary: #1a1a1a;
   --color-text-secondary: #6b7280;
   --color-text-muted: #9ca3af;
@@ -716,6 +781,7 @@ git commit -m "feat: add Next.js app shell with Tailwind and GA4"
 ### Task 7: UI Components — Nav, DatePills, CategoryTabs, SearchBar
 
 **Files:**
+
 - Create: `apps/web/components/nav.tsx`
 - Create: `apps/web/components/search-bar.tsx`
 - Create: `apps/web/components/date-pills.tsx`
@@ -732,7 +798,9 @@ export function Nav({ onSearch }: { onSearch: (q: string) => void }) {
     <nav className="sticky top-0 z-50 bg-white/85 backdrop-blur-xl border-b border-[var(--color-border)]">
       <div className="max-w-[1280px] mx-auto px-8 h-[58px] flex items-center justify-between gap-6">
         <div className="font-[family-name:var(--font-display)] font-black text-2xl tracking-tight cursor-pointer">
-          <span className="bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] bg-clip-text text-transparent">SG</span>
+          <span className="bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] bg-clip-text text-transparent">
+            SG
+          </span>
           <span className="font-normal text-[var(--color-text-secondary)]">today</span>
         </div>
         <SearchBar onSearch={onSearch} />
@@ -751,16 +819,25 @@ import { useRef, useCallback } from "react";
 export function SearchBar({ onSearch }: { onSearch: (q: string) => void }) {
   const timerRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => onSearch(e.target.value), 300);
-  }, [onSearch]);
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => onSearch(e.target.value), 300);
+    },
+    [onSearch],
+  );
 
   return (
     <div className="flex-1 max-w-[460px] relative hidden sm:block">
-      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[var(--color-text-muted)] pointer-events-none">🔍</span>
-      <input type="text" onChange={handleChange} placeholder="Search events, venues, artists..."
-        className="w-full py-2 px-4 pl-9 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-3xl text-sm outline-none focus:border-[var(--color-orange)]/25 focus:ring-2 focus:ring-[var(--color-orange)]/5 transition-all" />
+      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[var(--color-text-muted)] pointer-events-none">
+        🔍
+      </span>
+      <input
+        type="text"
+        onChange={handleChange}
+        placeholder="Search events, venues, artists..."
+        className="w-full py-2 px-4 pl-9 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-3xl text-sm outline-none focus:border-[var(--color-orange)]/25 focus:ring-2 focus:ring-[var(--color-orange)]/5 transition-all"
+      />
     </div>
   );
 }
@@ -773,20 +850,31 @@ export function SearchBar({ onSearch }: { onSearch: (q: string) => void }) {
 import type { DateFilter } from "@sg-today/types";
 
 const OPTS: { value: DateFilter; label: string }[] = [
-  { value: "today", label: "Today" }, { value: "tomorrow", label: "Tomorrow" },
-  { value: "weekend", label: "This Weekend" }, { value: "week", label: "This Week" },
+  { value: "today", label: "Today" },
+  { value: "tomorrow", label: "Tomorrow" },
+  { value: "weekend", label: "This Weekend" },
+  { value: "week", label: "This Week" },
 ];
 
-export function DatePills({ selected, onSelect }: { selected: DateFilter; onSelect: (d: DateFilter) => void }) {
+export function DatePills({
+  selected,
+  onSelect,
+}: {
+  selected: DateFilter;
+  onSelect: (d: DateFilter) => void;
+}) {
   return (
     <div className="flex gap-2 flex-wrap">
       {OPTS.map((o) => (
-        <button key={o.value} onClick={() => onSelect(o.value)}
+        <button
+          key={o.value}
+          onClick={() => onSelect(o.value)}
           className={`text-sm font-medium px-4 py-1.5 rounded-3xl transition-all ${
             selected === o.value
               ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-md shadow-[var(--color-orange)]/25"
               : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] border border-[var(--color-border)] hover:text-[var(--color-text-primary)]"
-          }`}>
+          }`}
+        >
           {o.label}
         </button>
       ))}
@@ -801,17 +889,26 @@ export function DatePills({ selected, onSelect }: { selected: DateFilter; onSele
 "use client";
 import { CATEGORIES } from "@sg-today/types";
 
-export function CategoryTabs({ selected, onSelect }: { selected: string; onSelect: (c: string) => void }) {
+export function CategoryTabs({
+  selected,
+  onSelect,
+}: {
+  selected: string;
+  onSelect: (c: string) => void;
+}) {
   return (
     <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <div className="flex gap-1.5 w-max">
         {CATEGORIES.map((c) => (
-          <button key={c.id} onClick={() => onSelect(c.id)}
+          <button
+            key={c.id}
+            onClick={() => onSelect(c.id)}
             className={`text-sm font-medium px-4 py-1.5 rounded-3xl transition-all whitespace-nowrap flex items-center gap-1.5 ${
               selected === c.id
                 ? "bg-[var(--color-text-primary)] text-white font-semibold"
                 : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] border border-[var(--color-border)] hover:text-[var(--color-text-primary)]"
-            }`}>
+            }`}
+          >
             <span>{c.icon}</span> {c.label}
           </button>
         ))}
@@ -833,6 +930,7 @@ git commit -m "feat: add nav, search, date pills, category tabs"
 ### Task 8: EventCard Component
 
 **Files:**
+
 - Create: `apps/web/components/event-card.tsx`
 
 - [ ] **Step 1: Create event-card.tsx**
@@ -840,6 +938,7 @@ git commit -m "feat: add nav, search, date pills, category tabs"
 Full overlay card with image/gradient fallback, urgency badges, price badges, orange times. See file structure above. Card is 200px fixed height, 12px border-radius, gradient overlay from bottom for text readability. No-image events get pastel gradient + emoji icon.
 
 Key implementation details:
+
 - Urgency badge logic: `is_sold_out` -> "Sold Out", `is_free` -> "Free", `created_at < 24h` -> "New"
 - Price display: free/paid/sold-out variants
 - Time formatted in SGT with `toLocaleTimeString`
@@ -858,6 +957,7 @@ git commit -m "feat: add EventCard overlay component"
 ### Task 9: EventGrid, TimeSections, LoadMore, Footer
 
 **Files:**
+
 - Create: `apps/web/components/event-grid.tsx`
 - Create: `apps/web/components/time-section.tsx`
 - Create: `apps/web/components/load-more.tsx`
@@ -879,6 +979,7 @@ git commit -m "feat: add EventGrid, TimeSections, LoadMore, Footer"
 ### Task 10: Wire Up Homepage
 
 **Files:**
+
 - Modify: `apps/web/app/page.tsx`
 
 - [ ] **Step 1: Create client-side homepage with state management**
@@ -900,6 +1001,7 @@ git commit -m "feat: wire up homepage with filters and Supabase queries"
 ### Task 11: Scraper Worker Setup
 
 **Files:**
+
 - Create: `apps/scraper/package.json`, `tsconfig.json`
 - Create: `apps/scraper/src/index.ts`, `src/runner.ts`
 - Create: `apps/scraper/src/lib/supabase.ts`, `src/lib/upsert.ts`, `src/lib/categorize.ts`
@@ -950,6 +1052,7 @@ One task per scraper source:
 - **Task 15: Meetup** — GraphQL API, ranked events near Singapore coordinates
 
 Each task:
+
 1. Create `apps/scraper/src/sources/{source}.ts`
 2. Add to `src/index.ts`
 3. Test manually: `npx tsx src/index.ts`

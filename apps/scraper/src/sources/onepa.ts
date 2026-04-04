@@ -3,15 +3,24 @@ import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.onepa.gov.sg";
-const API_URL =
-  `${BASE_URL}/pacesapi/eventsearch/searchjson?events={KEYWORD}&aoi=&sort=new&pageSize=20&page={PAGE}`;
+const API_URL = `${BASE_URL}/pacesapi/eventsearch/searchjson?events={KEYWORD}&aoi=&sort=new&pageSize=20&page={PAGE}`;
 
 const KEYWORDS = ["event", "workshop", "concert", "fitness", "kids", "art"];
 const MAX_PAGES_PER_KEYWORD = 3;
 
 const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 interface OnePAPrice {
@@ -95,9 +104,10 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
 
   for (const keyword of KEYWORDS) {
     for (let page = 1; page <= MAX_PAGES_PER_KEYWORD; page++) {
-      const url = API_URL
-        .replace("{KEYWORD}", encodeURIComponent(keyword))
-        .replace("{PAGE}", String(page));
+      const url = API_URL.replace("{KEYWORD}", encodeURIComponent(keyword)).replace(
+        "{PAGE}",
+        String(page),
+      );
 
       let data: OnePAResponse;
       try {

@@ -8,8 +8,18 @@ const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 /**
@@ -19,7 +29,10 @@ const MONTH_MAP: Record<string, number> = {
  */
 function parseDateString(raw: string): [string, string | null] {
   const now = new Date().toISOString();
-  const normalised = raw.replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+  const normalised = raw
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 
   // "DD Mon YYYY - DD Mon YYYY" or "DD - DD Mon YYYY" (same-month range)
   const rangeFullMatch = normalised.match(
@@ -41,9 +54,7 @@ function parseDateString(raw: string): [string, string | null] {
   }
 
   // Same-month range "DD - DD Mon YYYY"
-  const samMonthMatch = normalised.match(
-    /(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
-  );
+  const samMonthMatch = normalised.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
   if (samMonthMatch) {
     const [, sDay, eDay, mon, year] = samMonthMatch;
     const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
@@ -91,11 +102,18 @@ function slugFromHref(href: string, title: string): string {
   } catch {
     // ignore
   }
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120);
 }
 
 function stripTags(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Try to extract events from embedded JSON blobs (AEM sling model data, etc.) */
@@ -104,7 +122,8 @@ function extractFromJson(html: string): EventInsert[] {
   const seen = new Set<string>();
 
   // Look for JSON objects embedded in script tags or data attributes
-  const jsonScriptRegex = /<script[^>]+(?:type="application\/json"|data-component)[^>]*>([\s\S]*?)<\/script>/gi;
+  const jsonScriptRegex =
+    /<script[^>]+(?:type="application\/json"|data-component)[^>]*>([\s\S]*?)<\/script>/gi;
   let m: RegExpExecArray | null;
 
   while ((m = jsonScriptRegex.exec(html)) !== null) {
@@ -142,16 +161,15 @@ function extractFromJson(html: string): EventInsert[] {
         const sourceUrl = rawHref ? resolveUrl(rawHref) : null;
 
         const description =
-          ((ev["description"] as string) ||
+          (
+            (ev["description"] as string) ||
             (ev["excerpt"] as string) ||
             (ev["subtitle"] as string) ||
-            "").slice(0, 500) || null;
+            ""
+          ).slice(0, 500) || null;
 
         const genre =
-          (ev["genre"] as string) ||
-          (ev["category"] as string) ||
-          (ev["type"] as string) ||
-          "";
+          (ev["genre"] as string) || (ev["category"] as string) || (ev["type"] as string) || "";
 
         const sourceId = slugFromHref(rawHref, title);
         if (seen.has(sourceId)) continue;
@@ -193,7 +211,16 @@ function extractEventObjects(obj: unknown, depth = 0): Record<string, unknown>[]
     return (obj as unknown[]).flatMap((child) => extractEventObjects(child, depth + 1));
   }
   const record = obj as Record<string, unknown>;
-  for (const key of ["events", "performances", "items", "list", "data", "results", "shows", "programmes"]) {
+  for (const key of [
+    "events",
+    "performances",
+    "items",
+    "list",
+    "data",
+    "results",
+    "shows",
+    "programmes",
+  ]) {
     if (Array.isArray(record[key]) && (record[key] as unknown[]).length > 0) {
       const candidates = extractEventObjects(record[key], depth + 1);
       if (candidates.length > 0) return candidates;
@@ -216,14 +243,17 @@ function extractFromHtml(html: string): EventInsert[] {
     const card = m[1];
 
     // Look for a link to an event detail page
-    const linkMatch =
-      card.match(/href="([^"]*\/(?:whats-on|events?|performances?|shows?)[^"#?]*\/[^"#?]+)"/i);
+    const linkMatch = card.match(
+      /href="([^"]*\/(?:whats-on|events?|performances?|shows?)[^"#?]*\/[^"#?]+)"/i,
+    );
     const href = linkMatch ? linkMatch[1] : "";
     if (!href) continue;
 
     // Extract title from heading or link text
     const headingMatch = card.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i);
-    const linkTextMatch = card.match(/class="[^"]*(?:title|name|heading)[^"]*"[^>]*>([\s\S]*?)<\/[a-z]+>/i);
+    const linkTextMatch = card.match(
+      /class="[^"]*(?:title|name|heading)[^"]*"[^>]*>([\s\S]*?)<\/[a-z]+>/i,
+    );
     const altMatch = card.match(/alt="([^"]{3,})"/i);
     const rawTitle = headingMatch
       ? stripTags(headingMatch[1])
@@ -328,7 +358,11 @@ function extractFromAnchors(html: string): EventInsert[] {
   return results;
 }
 
-export async function scrapeEsplanade(): Promise<{ found: number; created: number; updated: number }> {
+export async function scrapeEsplanade(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
   let html: string;
 
   try {

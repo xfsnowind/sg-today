@@ -7,8 +7,7 @@ const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/
 const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent":
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-  Accept:
-    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
   "Accept-Language": "en-US,en;q=0.9",
   "Accept-Encoding": "gzip, deflate, br",
   "Cache-Control": "no-cache",
@@ -139,7 +138,11 @@ function extractCards(decoded: string): VisitSGCard[] {
   return cards;
 }
 
-export async function scrapeVisitSG(): Promise<{ found: number; created: number; updated: number }> {
+export async function scrapeVisitSG(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
   let html: string;
   try {
     const res = await fetch(PAGE_URL, { headers: BROWSER_HEADERS });

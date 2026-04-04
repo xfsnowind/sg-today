@@ -10,9 +10,7 @@ export function Footer() {
   return (
     <footer className="max-w-[1280px] mx-auto px-6 py-6 border-t border-[var(--color-border)]">
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <span className="text-sm text-[var(--color-text-muted)]">
-          &copy; 2026 SG Today
-        </span>
+        <span className="text-sm text-[var(--color-text-muted)]">&copy; 2026 SG Today</span>
         <div className="flex items-center gap-4">
           {LINKS.map((link) => (
             <a
