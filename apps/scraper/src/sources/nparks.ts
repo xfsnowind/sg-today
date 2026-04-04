@@ -67,7 +67,7 @@ async function fetchPage(page: number): Promise<string> {
     searchQuery: "",
     DateFrom: "",
     DateTo: "",
-    DateType: "upcoming",
+    DateType: "time-anytime",
     FreePrice: "false",
     SelectedOpenRegistration: "false",
     currentPage: String(page),
@@ -89,36 +89,76 @@ async function fetchPage(page: number): Promise<string> {
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
-  return res.text();
+  const raw = await res.text();
+  // Response may be JSON-encoded HTML string — unescape it
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed === "string") return parsed;
+    return raw;
+  } catch {
+    return raw;
+  }
 }
 
 function parseEventCards(html: string): EventInsert[] {
   const inserts: EventInsert[] = [];
+  const wrapperCount = (html.match(/card-wrapper/gi) || []).length;
+  const titleCount = (html.match(/event-card-title/gi) || []).length;
+  console.log(`[nparks] HTML length: ${html.length}, wrappers: ${wrapperCount}, titles: ${titleCount}`);
+  // Debug: show first title match area
+  const firstTitle = html.indexOf("event-card-title");
+  if (firstTitle > -1) {
+    console.log(`[nparks] First title context: ${html.slice(firstTitle, firstTitle + 200)}`)
+  }
 
-  // Match each event-card block
-  const cardRegex = /<div[^>]*class="[^"]*event-card[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]*class="[^"]*event-card[^"]*"|$)/gi;
-  let cardMatch: RegExpExecArray | null;
+  // Find all event-card-title links — each represents one event
+  const titleRegex = /event-card-title[^>]*href="([^"]+)"[^>]*title="([^"]*)"[^>]*>/gi;
+  const dateRegex = /event-card-particular[^>]*>([^<]+(?:<br\s*\/?>([^<]+))?)/gi;
+  const imgRegex = /event-card[^>]*>[\s\S]*?<img[^>]*src="([^"]+)"/gi;
+  const freeRegex = /<span[^>]*>Free<\/span>/gi;
 
-  while ((cardMatch = cardRegex.exec(html)) !== null) {
-    const card = cardMatch[1];
+  // Check for non-ASCII quotes
+  const q = html.charAt(html.indexOf("event-card-title") - 1);
+  console.log(`[nparks] Quote before event-card-title: charCode=${q.charCodeAt(0)} char='${q}'`);
 
-    // Title and link: <a ... class="event-card-title" ... href="..." title="...">Title</a>
-    const linkMatch = card.match(
-      /<a[^>]+class="[^"]*event-card-title[^"]*"[^>]+href="([^"]+)"[^>]*(?:title="([^"]*)")?[^>]*>([\s\S]*?)<\/a>/i,
-    );
-    if (!linkMatch) continue;
+  // Replace curly/special quotes with straight quotes
+  const cleanHtml = html.replace(/[\u201C\u201D\u201E\u201F\u2033\u2036]/g, '"').replace(/[\u2018\u2019\u201A\u201B\u2032\u2035]/g, "'");
 
-    const href = linkMatch[1];
-    const titleAttr = linkMatch[2] ?? "";
-    const titleInner = extractText(linkMatch[3]);
-    const title = (titleAttr || titleInner).trim();
+  // Use indexOf to find all event cards
+  const links: { href: string; title: string; context: string }[] = [];
+  let searchFrom = 0;
+  while (true) {
+    const idx = cleanHtml.indexOf("event-card-title", searchFrom);
+    if (idx === -1) break;
+    searchFrom = idx + 20;
+
+    const start = Math.max(0, idx - 300);
+    const end = Math.min(cleanHtml.length, idx + 500);
+    const context = cleanHtml.slice(start, end);
+
+    // Use a very loose match
+    const hrefMatch = context.match(/href=.([^"'\s>]+)/);
+    const titleMatch = context.match(/title=.([^"'>]+)/);
+    if (hrefMatch && titleMatch && titleMatch[1].length > 3) {
+      links.push({ href: hrefMatch[1], title: titleMatch[1], context });
+    } else {
+      console.log(`[nparks] Failed to match in context: href=${!!hrefMatch} title=${!!titleMatch}`);
+      if (!hrefMatch) console.log(`[nparks] No href near: ${context.slice(0, 100)}`);
+    }
+  }
+  console.log(`[nparks] Found ${links.length} events via indexOf`);
+
+  for (const link of links) {
+    const wrapper = link.context;
+    const href = link.href;
+    const title = link.title.trim();
     if (!title) continue;
 
     const sourceUrl = href.startsWith("http") ? href : `${BASE_URL}${href.startsWith("/") ? "" : "/"}${href}`;
     const sourceId = slugFromPath(href, title);
 
-    // Image: anywhere in card
-    const imgMatch = card.match(/<img[^>]+src="([^"]+)"/i);
+    // Image
+    const imgMatch = wrapper.match(/<img[^>]+src="([^"]+)"/i);
     const rawSrc = imgMatch ? imgMatch[1] : "";
     const imageUrl = rawSrc
       ? rawSrc.startsWith("http")
@@ -126,22 +166,16 @@ function parseEventCards(html: string): EventInsert[] {
         : `${BASE_URL}${rawSrc.startsWith("/") ? "" : "/"}${rawSrc}`
       : null;
 
-    // Date: event-card-particular div
-    const dateMatch = card.match(
-      /<div[^>]*class="[^"]*event-card-particular[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
-    );
-    const dateText = dateMatch ? extractText(dateMatch[1]) : "";
+    // Date: event-card-particular
+    const dateMatch = wrapper.match(/event-card-particular[^>]*>([^<]+)/i);
+    const dateText = dateMatch ? dateMatch[1].trim() : "";
     const [startTime, endTime] = dateText ? parseDateRange(dateText) : [new Date().toISOString(), null];
 
-    // Price: check for "Free" span in event-card-type-cost
-    const costMatch = card.match(
-      /<div[^>]*class="[^"]*event-card-type-cost[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
-    );
-    const costHtml = costMatch ? costMatch[1] : "";
-    const isFree = /<span[^>]*>\s*Free\s*<\/span>/i.test(costHtml);
+    // Free
+    const isFree = />\s*Free\s*</i.test(wrapper);
 
-    // Category hint: text before the span in event-card-type-cost
-    const costText = extractText(costHtml.replace(/<span[^>]*>[\s\S]*?<\/span>/gi, "")).trim();
+    // Category hint
+    const costText = "";
 
     inserts.push({
       title,
