@@ -16,7 +16,7 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 200; // Load enough to cover all time-of-day sections
 
 export default function Home() {
   const [events, setEvents] = useState<Event[]>([]);
