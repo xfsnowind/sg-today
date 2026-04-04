@@ -3,8 +3,11 @@ import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
+const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
 const PAGE_SIZE = 30; // SISTIC API max limit is 30, returns 422 for higher values
 const MAX_PAGES = 11; // ceil(314/30) = 11 pages to get all events
+const DETAIL_BATCH_SIZE = 5;
+const MAX_DETAIL_FETCHES = 100;
 
 const MONTH_MAP: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
@@ -97,9 +100,95 @@ interface SisticResponse {
   data: SisticEvent[];
 }
 
+interface SisticDetailResponse {
+  event_date_notes?: string | null;
+  publish_end_date_time?: string | null;
+}
+
+/**
+ * Fetch the SISTIC event detail for a given alias and return a parsed time
+ * string (HH:MM) if one can be found, otherwise null.
+ */
+async function fetchDetailTime(alias: string): Promise<string | null> {
+  try {
+    const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
+    const res = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+      },
+    });
+    if (!res.ok) return null;
+    const detail = (await res.json()) as SisticDetailResponse;
+
+    // 1. Try event_date_notes HTML — look for patterns like "10.00am" or "10:00am"
+    if (detail.event_date_notes) {
+      const stripped = detail.event_date_notes.replace(/<[^>]+>/g, " ");
+      // Match HH.MMam/pm or HH:MMam/pm
+      const m = stripped.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
+      if (m) {
+        let hours = parseInt(m[1], 10);
+        const minutes = parseInt(m[2], 10);
+        const meridiem = m[3].toLowerCase();
+        if (meridiem === "pm" && hours !== 12) hours += 12;
+        if (meridiem === "am" && hours === 12) hours = 0;
+        return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+      }
+    }
+
+    // 2. Fall back to publish_end_date_time — extract time component
+    if (detail.publish_end_date_time) {
+      const m = detail.publish_end_date_time.match(/T(\d{2}:\d{2})/);
+      if (m) return m[1];
+    }
+  } catch {
+    // swallow errors for individual detail fetches
+  }
+  return null;
+}
+
+/**
+ * Patch the start_time of events that currently have midnight UTC time by
+ * fetching the SISTIC detail API.  Processes in batches of DETAIL_BATCH_SIZE.
+ */
+async function enrichWithDetailTimes(inserts: EventInsert[], aliasMap: Map<string, number>): Promise<void> {
+  // Collect events that have midnight UTC time (i.e. no time info yet)
+  const candidates: { idx: number; alias: string }[] = [];
+  for (const [alias, idx] of aliasMap) {
+    if (candidates.length >= MAX_DETAIL_FETCHES) break;
+    const ev = inserts[idx];
+    // Midnight UTC → ends with "T00:00:00.000Z"
+    if (ev.start_time.endsWith("T00:00:00.000Z")) {
+      candidates.push({ idx, alias });
+    }
+  }
+
+  console.log(`[sistic] Fetching detail times for ${candidates.length} events (midnight-UTC)`);
+
+  for (let i = 0; i < candidates.length; i += DETAIL_BATCH_SIZE) {
+    const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
+    await Promise.all(
+      batch.map(async ({ idx, alias }) => {
+        const timeStr = await fetchDetailTime(alias);
+        if (!timeStr) return;
+        // Rebuild the start_time with SGT offset (+08:00)
+        const existing = inserts[idx].start_time;
+        const dateObj = new Date(existing);
+        const yyyy = dateObj.getUTCFullYear();
+        const mm = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
+        const dd = String(dateObj.getUTCDate()).padStart(2, "0");
+        inserts[idx].start_time = `${yyyy}-${mm}-${dd}T${timeStr}:00+08:00`;
+        console.log(`[sistic] Enriched "${inserts[idx].title}" → ${inserts[idx].start_time}`);
+      }),
+    );
+  }
+}
+
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
   const inserts: EventInsert[] = [];
   const seen = new Set<string>();
+  // Maps alias → index in inserts array, for use by enrichWithDetailTimes
+  const aliasMap = new Map<string, number>();
 
   let page = 0;
   let totalRecords = Infinity;
@@ -160,6 +249,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       const description = ev.venue_name ? ev.venue_name.trim() || null : null;
 
       const genre = ev.primary_genre ?? "";
+      aliasMap.set(sourceId, inserts.length);
       inserts.push({
         title,
         description,
@@ -185,6 +275,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
   }
+
+  // Enrich events that have midnight-UTC times by fetching the detail API
+  await enrichWithDetailTimes(inserts, aliasMap);
 
   const { created, updated } = await upsertEvents(inserts);
   return { found: inserts.length, created, updated };

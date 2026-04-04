@@ -166,10 +166,37 @@ function parseEventCards(html: string): EventInsert[] {
         : `${BASE_URL}${rawSrc.startsWith("/") ? "" : "/"}${rawSrc}`
       : null;
 
-    // Date: event-card-particular
-    const dateMatch = wrapper.match(/event-card-particular[^>]*>([^<]+)/i);
-    const dateText = dateMatch ? dateMatch[1].trim() : "";
+    // Date: event-card-particular — the element may contain date + time on separate lines:
+    //   "Sat, 04 Apr 2026\n09:00AM - 10:00AM"
+    const dateBlockMatch = wrapper.match(/event-card-particular[^>]*>([\s\S]*?)(?:<\/|$)/i);
+    const dateBlockRaw = dateBlockMatch ? dateBlockMatch[1] : "";
+    // Strip inner tags and normalise whitespace to a single string we can search
+    const dateBlockText = dateBlockRaw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+    // Extract just the date portion (first part, before any time)
+    const dateText = dateBlockText.split(/\s{2,}|\n/)[0].trim() || dateBlockText;
     const [startTime, endTime] = dateText ? parseDateRange(dateText) : [new Date().toISOString(), null];
+
+    // Attempt to extract a start time: e.g. "09:00AM" from "09:00AM - 10:00AM"
+    const timeMatch = dateBlockText.match(/(\d{1,2}:\d{2})(AM|PM)/i);
+    let resolvedStartTime = startTime;
+    if (timeMatch && startTime) {
+      // Build an SGT (UTC+8) ISO timestamp from the parsed date + extracted time
+      const [, hhmm, meridiem] = timeMatch;
+      const [hhStr, mmStr] = hhmm.split(":");
+      let hours = parseInt(hhStr, 10);
+      const minutes = parseInt(mmStr, 10);
+      if (meridiem.toUpperCase() === "PM" && hours !== 12) hours += 12;
+      if (meridiem.toUpperCase() === "AM" && hours === 12) hours = 0;
+      // startTime is a UTC ISO string for midnight UTC of that date — extract date parts
+      const dateObj = new Date(startTime);
+      const yyyy = dateObj.getUTCFullYear();
+      const mm = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
+      const dd = String(dateObj.getUTCDate()).padStart(2, "0");
+      const hh = String(hours).padStart(2, "0");
+      const min = String(minutes).padStart(2, "0");
+      resolvedStartTime = `${yyyy}-${mm}-${dd}T${hh}:${min}:00+08:00`;
+    }
 
     // Free
     const isFree = />\s*Free\s*</i.test(wrapper);
@@ -180,7 +207,7 @@ function parseEventCards(html: string): EventInsert[] {
     inserts.push({
       title,
       description: null,
-      start_time: startTime,
+      start_time: resolvedStartTime,
       end_time: endTime,
       category: categorizeEvent(title, costText),
       is_free: isFree,
