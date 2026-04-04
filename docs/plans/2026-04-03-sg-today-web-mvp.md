@@ -4,7 +4,7 @@
 
 **Goal:** Ship a working event discovery website for Singapore with real data from 15 sources (~1000 events), deployed on Cloudflare Pages.
 
-**Status:** ✅ Phase 1 MVP COMPLETE — Web app running with 11 automated scrapers + 4 agent-browser sources. Pending: Cloudflare deployment, GA4 setup, mobile app.
+**Status:** In progress — Web app running locally with 11 automated scrapers + 4 agent-browser sources (~1000 events). Remaining: Cloudflare deployment, GA4 setup, mobile app, additional data sources.
 
 **Architecture:** Turborepo monorepo (pnpm) with a Next.js 15 web app, a Node.js scraper worker, and shared packages (types, supabase-client, analytics). Supabase provides PostgreSQL + PostGIS + REST API. Scrapers run on cron, writing events to Supabase. The web app reads from Supabase and renders a horizontal card layout with category/date filtering, search, and time-priority sections.
 

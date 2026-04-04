@@ -20,7 +20,7 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 
 ## 2. Phasing
 
-### Phase 1 — MVP ✅ DONE
+### Phase 1 — MVP (in progress)
 
 - Event listing website (responsive, horizontal card layout — Plan B)
 - 2-column horizontal card grid (image left, info right) on desktop, 1-column on mobile
@@ -40,12 +40,16 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - Data quality rules enforced (see `docs/data-quality-rules.md`)
 - Package manager: pnpm + oxlint
 
+**Phase 1 remaining:**
+- GA4 measurement ID setup
+- Cloudflare Pages deployment
+- Expo mobile app (React Native)
+- Additional data sources (Ce La Vi, Bandwagon, Peatix SG filter)
+
 ### Phase 1.5
 
 - Google Ads integration
 - Calendar export (Google Calendar / ICS)
-- GA4 measurement ID setup
-- Cloudflare Pages deployment
 
 ### Phase 2
 
@@ -57,8 +61,6 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - View mode toggle (horizontal list vs overlay grid)
 - Featured/promoted event placement (commercial)
 - Chinese UI translation (i18n)
-- Expo mobile app (React Native)
-- Additional data sources (Ce La Vi, Bandwagon, Peatix SG filter)
 
 ### Phase 3
 
