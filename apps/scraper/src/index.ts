@@ -3,6 +3,9 @@ import { scrapeEventbrite } from "./sources/eventbrite.js";
 import { scrapeVisitSG } from "./sources/stb.js";
 import { scrapeReddit } from "./sources/reddit.js";
 import { scrapeMeetup } from "./sources/meetup.js";
+import { scrapeGBTB } from "./sources/gardens-by-the-bay.js";
+import { scrapeNatGallery } from "./sources/national-gallery.js";
+import { scrapeOnePA } from "./sources/onepa.js";
 
 async function main() {
   console.log("=== SG Today Scraper ===");
@@ -13,6 +16,9 @@ async function main() {
     runScraper("visitsg", scrapeVisitSG),
     runScraper("reddit", scrapeReddit),
     runScraper("meetup", scrapeMeetup),
+    runScraper("gbtb", scrapeGBTB),
+    runScraper("natgallery", scrapeNatGallery),
+    runScraper("onepa", scrapeOnePA),
   ]);
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);

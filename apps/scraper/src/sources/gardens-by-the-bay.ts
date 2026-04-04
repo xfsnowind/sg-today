@@ -1,0 +1,160 @@
+import { categorizeEvent } from "../lib/categorize.js";
+import { upsertEvents } from "../lib/upsert.js";
+import type { EventInsert } from "@sg-today/types";
+
+const BASE_URL = "https://www.gardensbythebay.com.sg";
+const API_URL =
+  `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
+const MAX_PAGES = 5;
+
+const MONTH_MAP: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+interface GBTBItem {
+  title?: string;
+  detail?: string;
+  imagePath16x9?: string;
+  url?: string;
+  note?: string;
+  categoryLabel?: string;
+}
+
+interface GBTBResponse {
+  results?: GBTBItem[];
+  totalPages?: number;
+  currentPageNum?: number;
+}
+
+/**
+ * Parse a GBTB date range string like "Fri, 13 Mar - Wed, 15 Apr 2026".
+ * Returns [startIso, endIso]. Falls back to current date on failure.
+ */
+function parseDateRange(raw: string): [string, string | null] {
+  const now = new Date().toISOString();
+
+  // Normalise: "Fri, 13 Mar - Wed, 15 Apr 2026"
+  const rangeMatch = raw.match(
+    /(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*[-–]\s*(?:\w+,\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+  );
+  if (rangeMatch) {
+    const [, startDay, startMonStr, startYearMaybe, endDay, endMonStr, endYear] = rangeMatch;
+    const endYearNum = parseInt(endYear, 10);
+    const startYearNum = startYearMaybe ? parseInt(startYearMaybe, 10) : endYearNum;
+    const startMon = MONTH_MAP[startMonStr.toLowerCase()];
+    const endMon = MONTH_MAP[endMonStr.toLowerCase()];
+    if (startMon !== undefined && endMon !== undefined) {
+      const start = new Date(Date.UTC(startYearNum, startMon, parseInt(startDay, 10)));
+      const end = new Date(Date.UTC(endYearNum, endMon, parseInt(endDay, 10)));
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        return [start.toISOString(), end.toISOString()];
+      }
+    }
+  }
+
+  // Single date: "13 Mar 2026" or "Fri, 13 Mar 2026"
+  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+  if (singleMatch) {
+    const [, day, monStr, year] = singleMatch;
+    const mon = MONTH_MAP[monStr.toLowerCase()];
+    if (mon !== undefined) {
+      const date = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
+      if (!isNaN(date.getTime())) {
+        return [date.toISOString(), null];
+      }
+    }
+  }
+
+  return [now, null];
+}
+
+/**
+ * Extract a URL slug from a GBTB page path like
+ * "/en/things-to-do/calendar-of-events/sakura.html".
+ */
+function slugFromUrl(url: string): string {
+  return url
+    .replace(/\.html$/, "")
+    .split("/")
+    .filter(Boolean)
+    .pop() ?? url.replace(/[^a-z0-9]+/gi, "-").slice(0, 80);
+}
+
+export async function scrapeGBTB(): Promise<{ found: number; created: number; updated: number }> {
+  const inserts: EventInsert[] = [];
+
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const url = API_URL.replace("{PAGE}", String(page));
+    let data: GBTBResponse;
+
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Accept: "application/json, */*",
+        },
+      });
+      if (!res.ok) {
+        console.warn(`[gbtb] HTTP ${res.status} on page ${page}`);
+        break;
+      }
+      data = (await res.json()) as GBTBResponse;
+    } catch (err) {
+      console.error(`[gbtb] Fetch error on page ${page}: ${err}`);
+      break;
+    }
+
+    const results = data.results ?? [];
+    console.log(`[gbtb] Page ${page}: ${results.length} items`);
+
+    for (const item of results) {
+      if (!item.title) continue;
+
+      const title = item.title;
+      const description = item.note?.slice(0, 500) ?? null;
+
+      // Parse date from detail field (first segment before ";")
+      const detailPart = item.detail?.split(";")[0]?.trim() ?? "";
+      const [startTime, endTime] = parseDateRange(detailPart);
+
+      const imageUrl = item.imagePath16x9
+        ? `${BASE_URL}${item.imagePath16x9}`
+        : null;
+
+      const sourceUrl = item.url ? `${BASE_URL}${item.url}` : null;
+      const sourceId = item.url ? slugFromUrl(item.url) : title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80);
+
+      inserts.push({
+        title,
+        description,
+        start_time: startTime,
+        end_time: endTime,
+        category: categorizeEvent(title, description),
+        is_free: false,
+        is_sold_out: false,
+        ticket_url: sourceUrl,
+        image_url: imageUrl,
+        source: "gbtb",
+        source_id: sourceId,
+        source_url: sourceUrl,
+      } satisfies EventInsert);
+    }
+
+    // Stop if we've reached the last page
+    if (
+      results.length === 0 ||
+      (data.totalPages !== undefined && page >= data.totalPages)
+    ) {
+      break;
+    }
+  }
+
+  if (inserts.length === 0) {
+    return { found: 0, created: 0, updated: 0 };
+  }
+
+  const { created, updated } = await upsertEvents(inserts);
+  return { found: inserts.length, created, updated };
+}

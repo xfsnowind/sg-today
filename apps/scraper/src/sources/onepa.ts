@@ -1,0 +1,206 @@
+import { categorizeEvent } from "../lib/categorize.js";
+import { upsertEvents } from "../lib/upsert.js";
+import type { EventInsert } from "@sg-today/types";
+
+const BASE_URL = "https://www.onepa.gov.sg";
+const API_URL =
+  `${BASE_URL}/pacesapi/eventsearch/searchjson?events={KEYWORD}&aoi=&sort=new&pageSize=20&page={PAGE}`;
+
+const KEYWORDS = ["event", "workshop", "concert", "fitness", "kids", "art"];
+const MAX_PAGES_PER_KEYWORD = 3;
+
+const MONTH_MAP: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+interface OnePAPrice {
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+interface OnePAShare {
+  image?: string;
+  description?: string;
+}
+
+interface OnePAResult {
+  eventId?: string;
+  title?: string;
+  outlet?: string;
+  startDate?: string;
+  sessionTime?: string;
+  price?: OnePAPrice;
+  productUrl?: string;
+  share?: OnePAShare;
+  totalVacancies?: number;
+  availableVacancies?: number;
+}
+
+interface OnePAData {
+  results?: OnePAResult[];
+  totalResults?: number;
+}
+
+interface OnePAResponse {
+  data?: {
+    data?: OnePAData;
+  };
+}
+
+/**
+ * Parse a OnePA date string "DD MMM YYYY" → ISO date string.
+ * Returns null on failure.
+ */
+function parseOnePADate(raw: string): Date | null {
+  const match = raw.trim().match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  if (!match) return null;
+  const [, day, monStr, year] = match;
+  const mon = MONTH_MAP[monStr.toLowerCase()];
+  if (mon === undefined) return null;
+  const d = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Combine a date (Date object) and a time string "H:MM AM/PM" into an ISO timestamp.
+ * Falls back to midnight UTC if parsing fails.
+ */
+function combineDateAndTime(date: Date, timeStr: string): string {
+  // Extract start time from "2:30 PM - 3:45 PM" or "2:30 PM"
+  const startPart = timeStr.split("-")[0].trim();
+  const timeMatch = startPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!timeMatch) return date.toISOString();
+
+  let [, hoursStr, minutesStr, meridiem] = timeMatch;
+  let hours = parseInt(hoursStr, 10);
+  const minutes = parseInt(minutesStr, 10);
+
+  if (meridiem.toUpperCase() === "AM") {
+    if (hours === 12) hours = 0;
+  } else {
+    if (hours !== 12) hours += 12;
+  }
+
+  // Build a Singapore-time ISO string (UTC+8)
+  const sgDate = new Date(date);
+  // date is midnight UTC; shift to midnight SGT, then add hours/minutes
+  const sgMidnightMs = sgDate.getTime() + 8 * 60 * 60 * 1000;
+  const eventMs = sgMidnightMs + (hours * 60 + minutes) * 60 * 1000 - 8 * 60 * 60 * 1000;
+  return new Date(eventMs).toISOString();
+}
+
+export async function scrapeOnePA(): Promise<{ found: number; created: number; updated: number }> {
+  const seen = new Set<string>();
+  const inserts: EventInsert[] = [];
+
+  for (const keyword of KEYWORDS) {
+    for (let page = 1; page <= MAX_PAGES_PER_KEYWORD; page++) {
+      const url = API_URL
+        .replace("{KEYWORD}", encodeURIComponent(keyword))
+        .replace("{PAGE}", String(page));
+
+      let data: OnePAResponse;
+      try {
+        const res = await fetch(url, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            Accept: "application/json, */*",
+          },
+        });
+        if (!res.ok) {
+          console.warn(`[onepa] HTTP ${res.status} for keyword="${keyword}" page=${page}`);
+          break;
+        }
+        data = (await res.json()) as OnePAResponse;
+      } catch (err) {
+        console.error(`[onepa] Fetch error for keyword="${keyword}" page=${page}: ${err}`);
+        break;
+      }
+
+      const results: OnePAResult[] = data?.data?.data?.results ?? [];
+      const totalResults = data?.data?.data?.totalResults ?? 0;
+
+      console.log(`[onepa] keyword="${keyword}" page=${page}: ${results.length} results (total: ${totalResults})`);
+
+      if (results.length === 0) break;
+
+      for (const item of results) {
+        const eventId = item.eventId;
+        if (!eventId || !item.title) continue;
+        if (seen.has(eventId)) continue;
+        seen.add(eventId);
+
+        const title = item.title;
+        const venueNote = item.outlet ? ` (${item.outlet})` : "";
+        const rawDescription = item.share?.description ?? null;
+        const description = rawDescription
+          ? (rawDescription + venueNote).slice(0, 500)
+          : venueNote || null;
+
+        // Parse start date and combine with session time
+        const startDateObj = item.startDate ? parseOnePADate(item.startDate) : null;
+        let startTime: string;
+        if (startDateObj) {
+          startTime = item.sessionTime
+            ? combineDateAndTime(startDateObj, item.sessionTime)
+            : startDateObj.toISOString();
+        } else {
+          startTime = new Date().toISOString();
+        }
+
+        // end_time: derive from session time end portion if available
+        let endTime: string | null = null;
+        if (startDateObj && item.sessionTime) {
+          const parts = item.sessionTime.split("-");
+          if (parts.length === 2) {
+            const endPart = parts[1].trim();
+            const endMatch = endPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+            if (endMatch) {
+              endTime = combineDateAndTime(startDateObj, endPart);
+            }
+          }
+        }
+
+        const imageUrl = item.share?.image ?? null;
+        const sourceUrl = item.productUrl
+          ? item.productUrl.startsWith("http")
+            ? item.productUrl
+            : `${BASE_URL}${item.productUrl}`
+          : null;
+
+        const minPrice = item.price?.minPrice ?? 0;
+        const maxPrice = item.price?.maxPrice ?? 0;
+        const isFree = minPrice === 0 && maxPrice === 0;
+
+        inserts.push({
+          title,
+          description,
+          start_time: startTime,
+          end_time: endTime,
+          category: categorizeEvent(title, description),
+          is_free: isFree,
+          is_sold_out: (item.availableVacancies ?? 1) === 0,
+          ticket_url: sourceUrl,
+          image_url: imageUrl,
+          source: "onepa",
+          source_id: eventId,
+          source_url: sourceUrl,
+          price_min: minPrice,
+          price_max: maxPrice,
+        } satisfies EventInsert);
+      }
+
+      // No more pages to fetch for this keyword
+      if (results.length < 20) break;
+    }
+  }
+
+  if (inserts.length === 0) {
+    return { found: 0, created: 0, updated: 0 };
+  }
+
+  const { created, updated } = await upsertEvents(inserts);
+  return { found: inserts.length, created, updated };
+}
