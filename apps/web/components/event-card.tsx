@@ -23,7 +23,6 @@ export function EventCard({ event }: { event: Event }) {
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
   const icon = CATEGORY_ICONS[cat] ?? "📅";
 
-  // Price label
   let priceText = "";
   if (sold) priceText = "Sold Out";
   else if (event.is_free) priceText = "Free";
@@ -38,76 +37,90 @@ export function EventCard({ event }: { event: Event }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`group relative block rounded-2xl overflow-hidden transition-all duration-300 ${
-        sold ? "opacity-45 cursor-default" : "hover:-translate-y-1 hover:shadow-2xl hover:shadow-black/10 cursor-pointer"
+      className={`group flex gap-4 p-3 rounded-xl transition-all duration-200 ${
+        sold
+          ? "opacity-40 cursor-default"
+          : "hover:bg-[var(--color-surface)] cursor-pointer"
       }`}
-      style={{ aspectRatio: "4/3" }}
     >
-      {/* Image or gradient placeholder */}
-      {event.image_url ? (
-        <img
-          src={event.image_url}
-          alt=""
-          loading="lazy"
-          className={`absolute inset-0 w-full h-full object-cover transition-transform duration-500 ${
-            sold ? "" : "group-hover:scale-105"
-          }`}
-        />
-      ) : (
-        <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-5xl opacity-15">{icon}</span>
+      {/* Image — left side */}
+      <div className="relative w-[140px] h-[100px] min-[640px]:w-[180px] min-[640px]:h-[120px] rounded-lg overflow-hidden flex-shrink-0">
+        {event.image_url ? (
+          <img
+            src={event.image_url}
+            alt=""
+            loading="lazy"
+            className={`w-full h-full object-cover transition-transform duration-300 ${
+              sold ? "" : "group-hover:scale-105"
+            }`}
+          />
+        ) : (
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}
+          >
+            <span className="text-3xl opacity-20">{icon}</span>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Gradient overlay — softer, more refined */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-
-      {/* Top badges */}
-      <div className="absolute top-3 left-3 right-3 z-10 flex justify-between items-start">
-        <div className="flex gap-1.5">
-          {event.is_free && (
-            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/90 text-white backdrop-blur-sm">
-              Free
-            </span>
-          )}
-          {isNew(event.created_at) && !sold && (
-            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-violet-500/90 text-white backdrop-blur-sm">
-              New
-            </span>
-          )}
-          {sold && (
-            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-red-500/90 text-white backdrop-blur-sm">
-              Sold Out
-            </span>
-          )}
-        </div>
-        {priceText && !event.is_free && !sold && (
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-black/40 text-white backdrop-blur-sm">
-            {priceText}
+        {/* Badge on image */}
+        {event.is_free && (
+          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/90 text-white">
+            Free
+          </span>
+        )}
+        {sold && (
+          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-red-500/90 text-white">
+            Sold Out
+          </span>
+        )}
+        {!event.is_free && !sold && isNew(event.created_at) && (
+          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
+            New
           </span>
         )}
       </div>
 
-      {/* Bottom content — clean, breathable */}
-      <div className="absolute bottom-0 left-0 right-0 p-4 z-10">
-        {/* Time */}
-        <p className="font-[family-name:var(--font-display)] text-xs font-semibold text-[var(--color-orange)] mb-1 tracking-wide">
-          {formatTime(event.start_time)}
-        </p>
+      {/* Info — right side */}
+      <div className="flex-1 min-w-0 flex flex-col justify-center">
+        {/* Time + Price row */}
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <span className="font-[family-name:var(--font-display)] text-xs font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
+            {formatTime(event.start_time)}
+          </span>
+          {priceText && (
+            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+              sold ? "bg-red-50 text-red-400 line-through" :
+              event.is_free ? "bg-emerald-50 text-emerald-600" :
+              "bg-amber-50 text-amber-700"
+            }`}>
+              {priceText}
+            </span>
+          )}
+        </div>
 
-        {/* Title — larger, cleaner */}
-        <h3 className={`font-[family-name:var(--font-display)] font-bold text-base leading-snug line-clamp-2 mb-1.5 ${
-          sold ? "text-white/50" : "text-white"
-        }`}>
+        {/* Title */}
+        <h3 className={`font-[family-name:var(--font-display)] font-bold text-[15px] leading-snug line-clamp-2 ${
+          sold ? "text-[var(--color-text-muted)]" : "text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)]"
+        } transition-colors`}>
           {event.title}
         </h3>
 
-        {/* Venue — subtle */}
-        <p className="text-[11px] text-white/50 tracking-wide">
-          {event.venue?.name ?? "Singapore"}
+        {/* Venue */}
+        <p className="text-[12px] text-[var(--color-text-muted)] mt-1 truncate">
+          📍 {event.venue?.name ?? "Singapore"}
         </p>
+
+        {/* Category tags */}
+        {event.category.length > 0 && (
+          <div className="flex gap-1.5 mt-1.5">
+            {event.category.slice(0, 3).map((c) => (
+              <span key={c} className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
+                {c}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </a>
   );

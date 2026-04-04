@@ -5,7 +5,7 @@ import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { EventGrid } from "./event-grid";
 
-const DEFAULT_VISIBLE = 8; // 2 rows of 4
+const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
 function getSingaporeHour(dateStr: string): number {
   const date = new Date(dateStr);
