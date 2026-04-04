@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Card Layout Comparison — A/B/C/D</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #08080f;
+        --bg2: #101018;
+        --card: #14141e;
+        --card-h: #1a1a28;
+        --text: #f0ece4;
+        --text2: #908c9e;
+        --text3: #5c586a;
+        --orange: #ff6b35;
+        --orange-lt: #ff8f4a;
+        --teal: #38d9a9;
+        --gold: #f5c542;
+        --blue: #4dabf7;
+        --purple: #b47aea;
+        --coral: #ff6b8a;
+        --red: #ef4444;
+        --border: rgba(255, 255, 255, 0.06);
+        --border-h: rgba(255, 255, 255, 0.1);
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: "DM Sans", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        overflow-x: hidden;
+        padding: 24px;
+      }
+
+      h1 {
+        font-family: "Outfit";
+        font-weight: 800;
+        font-size: 28px;
+        text-align: center;
+        margin-bottom: 8px;
+      }
+      .subtitle {
+        text-align: center;
+        color: var(--text2);
+        font-size: 14px;
+        margin-bottom: 32px;
+      }
+
+      /* Section dividers */
+      .option-section {
+        max-width: 900px;
+        margin: 0 auto 48px;
+        padding-bottom: 48px;
+        border-bottom: 1px solid var(--border);
+      }
+      .option-section:last-of-type {
+        border-bottom: none;
+      }
+      .option-label {
+        font-family: "Outfit";
+        font-weight: 800;
+        font-size: 20px;
+        margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .option-label .letter {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 800;
+        background: linear-gradient(135deg, var(--orange), var(--orange-lt));
+        color: white;
+      }
+      .option-desc {
+        font-size: 13px;
+        color: var(--text2);
+        margin-bottom: 20px;
+        line-height: 1.6;
+      }
+      .option-desc strong {
+        color: var(--text);
+      }
+
+      /* Tags */
+      .t {
+        font-size: 10px;
+        font-weight: 500;
+        padding: 3px 8px;
+        border-radius: 5px;
+      }
+      .t-music {
+        background: rgba(180, 122, 234, 0.12);
+        color: var(--purple);
+      }
+      .t-food {
+        background: rgba(245, 197, 66, 0.12);
+        color: var(--gold);
+      }
+      .t-arts {
+        background: rgba(77, 171, 247, 0.12);
+        color: var(--blue);
+      }
+      .t-sports {
+        background: rgba(56, 217, 169, 0.12);
+        color: var(--teal);
+      }
+      .t-free {
+        background: rgba(56, 217, 169, 0.12);
+        color: var(--teal);
+      }
+      .t-family {
+        background: rgba(255, 107, 138, 0.12);
+        color: var(--coral);
+      }
+      .t-workshop {
+        background: rgba(255, 107, 53, 0.1);
+        color: var(--orange);
+      }
+
+      .badge {
+        font-size: 9px;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+      }
+      .b-hot {
+        background: rgba(255, 107, 53, 0.12);
+        color: var(--orange);
+      }
+      .b-free {
+        background: rgba(56, 217, 169, 0.12);
+        color: var(--teal);
+      }
+
+      /* ========== OPTION A: Overlay ========== */
+      .a-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      .a-card {
+        border-radius: 14px;
+        overflow: hidden;
+        cursor: pointer;
+        position: relative;
+        height: 260px;
+        transition: all 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+      }
+      .a-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+      }
+      .a-card img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.5s;
+      }
+      .a-card:hover img {
+        transform: scale(1.05);
+      }
+      .a-card::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.85) 0%,
+          rgba(0, 0, 0, 0.3) 40%,
+          rgba(0, 0, 0, 0.1) 100%
+        );
+      }
+      .a-overlay {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        padding: 18px;
+        z-index: 2;
+      }
+      .a-time {
+        font-family: "Outfit";
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--orange);
+        margin-bottom: 4px;
+      }
+      .a-title {
+        font-family: "Outfit";
+        font-weight: 700;
+        font-size: 17px;
+        line-height: 1.2;
+        margin-bottom: 4px;
+      }
+      .a-venue {
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.7);
+        margin-bottom: 6px;
+      }
+      .a-tags {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+      }
+      .a-price {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        z-index: 2;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 12px;
+        border-radius: 20px;
+        background: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(8px);
+        color: var(--gold);
+      }
+      .a-badge {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        z-index: 2;
+        font-size: 9px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 20px;
+        backdrop-filter: blur(8px);
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        background: rgba(255, 107, 53, 0.25);
+        color: var(--orange);
+        border: 1px solid rgba(255, 107, 53, 0.3);
+      }
+
+      /* ========== OPTION B: Horizontal ========== */
+      .b-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .b-card {
+        display: flex;
+        gap: 16px;
+        padding: 12px;
+        border-radius: 14px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: all 0.25s;
+        overflow: hidden;
+      }
+      .b-card:hover {
+        background: var(--card-h);
+        border-color: var(--border-h);
+        transform: translateX(4px);
+      }
+      .b-img {
+        width: 160px;
+        height: 110px;
+        border-radius: 10px;
+        overflow: hidden;
+        flex-shrink: 0;
+        position: relative;
+      }
+      .b-img img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.4s;
+      }
+      .b-card:hover .b-img img {
+        transform: scale(1.06);
+      }
+      .b-img .b-badge-corner {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        font-size: 8px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 10px;
+        backdrop-filter: blur(8px);
+        text-transform: uppercase;
+        background: rgba(255, 107, 53, 0.25);
+        color: var(--orange);
+        border: 1px solid rgba(255, 107, 53, 0.3);
+      }
+      .b-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+      }
+      .b-time {
+        font-family: "Outfit";
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--orange);
+        margin-bottom: 4px;
+        border-left: 2px solid var(--orange);
+        padding-left: 8px;
+      }
+      .b-title {
+        font-family: "Outfit";
+        font-weight: 700;
+        font-size: 16px;
+        line-height: 1.25;
+        margin-bottom: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .b-venue {
+        font-size: 12px;
+        color: var(--text2);
+        margin-bottom: 6px;
+      }
+      .b-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .b-tags {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .b-price {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--gold);
+        white-space: nowrap;
+      }
+      .b-price-free {
+        color: var(--teal);
+      }
+
+      /* ========== OPTION C: Mixed ========== */
+      .c-featured {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      .c-feat-card {
+        border-radius: 14px;
+        overflow: hidden;
+        cursor: pointer;
+        position: relative;
+        height: 220px;
+        transition: all 0.3s;
+      }
+      .c-feat-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+      }
+      .c-feat-card img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.5s;
+      }
+      .c-feat-card:hover img {
+        transform: scale(1.05);
+      }
+      .c-feat-card::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.85) 0%,
+          rgba(0, 0, 0, 0.2) 50%,
+          transparent 100%
+        );
+      }
+      .c-feat-overlay {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        padding: 16px;
+        z-index: 2;
+      }
+      .c-feat-time {
+        font-family: "Outfit";
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--orange);
+        margin-bottom: 3px;
+      }
+      .c-feat-title {
+        font-family: "Outfit";
+        font-weight: 700;
+        font-size: 16px;
+        line-height: 1.2;
+        margin-bottom: 3px;
+      }
+      .c-feat-venue {
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.65);
+      }
+
+      .c-compact {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .c-row {
+        display: flex;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: all 0.2s;
+        align-items: center;
+      }
+      .c-row:hover {
+        background: var(--card-h);
+      }
+      .c-row-time {
+        font-family: "Outfit";
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--orange);
+        width: 65px;
+        flex-shrink: 0;
+        text-align: right;
+        border-right: 2px solid var(--orange);
+        padding-right: 10px;
+      }
+      .c-row-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .c-row-title {
+        font-weight: 600;
+        font-size: 14px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .c-row-venue {
+        font-size: 11px;
+        color: var(--text2);
+      }
+      .c-row-price {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--gold);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .c-row-price-free {
+        color: var(--teal);
+      }
+
+      /* ========== OPTION D: Smart Image ========== */
+      .d-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      /* Card WITH image */
+      .d-card {
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--card);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: all 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+      }
+      .d-card:hover {
+        transform: translateY(-3px);
+        border-color: var(--border-h);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      }
+      .d-img {
+        height: 150px;
+        overflow: hidden;
+        position: relative;
+      }
+      .d-img img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.5s;
+      }
+      .d-card:hover .d-img img {
+        transform: scale(1.05);
+      }
+      .d-body {
+        padding: 14px 16px;
+      }
+      .d-time {
+        font-family: "Outfit";
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--orange);
+        margin-bottom: 5px;
+        border-left: 2px solid var(--orange);
+        padding-left: 8px;
+      }
+      .d-title {
+        font-family: "Outfit";
+        font-weight: 700;
+        font-size: 16px;
+        line-height: 1.25;
+        margin-bottom: 4px;
+      }
+      .d-venue {
+        font-size: 12px;
+        color: var(--text2);
+        margin-bottom: 8px;
+      }
+      .d-tags {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+      }
+
+      /* Card WITHOUT image — gradient placeholder */
+      .d-placeholder {
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--card);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: all 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+      }
+      .d-placeholder:hover {
+        transform: translateY(-3px);
+        border-color: var(--border-h);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      }
+      .d-ph-top {
+        height: 150px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+      }
+      .d-ph-top .ph-icon {
+        font-size: 48px;
+        opacity: 0.3;
+        z-index: 1;
+      }
+      .d-ph-top::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+      }
+      .ph-music {
+        background: linear-gradient(135deg, rgba(180, 122, 234, 0.2), rgba(77, 171, 247, 0.15));
+      }
+      .ph-food {
+        background: linear-gradient(135deg, rgba(245, 197, 66, 0.2), rgba(255, 107, 53, 0.15));
+      }
+      .ph-sports {
+        background: linear-gradient(135deg, rgba(56, 217, 169, 0.2), rgba(77, 171, 247, 0.1));
+      }
+      .ph-arts {
+        background: linear-gradient(135deg, rgba(77, 171, 247, 0.2), rgba(180, 122, 234, 0.15));
+      }
+      .ph-workshop {
+        background: linear-gradient(135deg, rgba(255, 107, 53, 0.2), rgba(245, 197, 66, 0.1));
+      }
+      /* Pattern overlay */
+      .d-ph-top::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        opacity: 0.04;
+        background-image: repeating-linear-gradient(
+          45deg,
+          white 0px,
+          white 1px,
+          transparent 1px,
+          transparent 12px
+        );
+      }
+
+      .pros-cons {
+        display: flex;
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .pros-cons > div {
+        flex: 1;
+        padding: 12px;
+        border-radius: 10px;
+        font-size: 12px;
+      }
+      .pros-cons .pros {
+        background: rgba(56, 217, 169, 0.05);
+        border: 1px solid rgba(56, 217, 169, 0.1);
+      }
+      .pros-cons .cons {
+        background: rgba(239, 68, 68, 0.05);
+        border: 1px solid rgba(239, 68, 68, 0.1);
+      }
+      .pros-cons h4 {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-bottom: 6px;
+      }
+      .pros h4 {
+        color: var(--teal);
+      }
+      .cons h4 {
+        color: var(--red);
+      }
+      .pros-cons ul {
+        padding-left: 16px;
+        color: var(--text2);
+        line-height: 1.7;
+      }
+      .pros-cons li {
+        margin-bottom: 2px;
+      }
+
+      .recommend {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 24px;
+        background: linear-gradient(135deg, rgba(255, 107, 53, 0.06), rgba(180, 122, 234, 0.03));
+        border: 1px solid rgba(255, 107, 53, 0.12);
+        border-radius: 16px;
+        text-align: center;
+      }
+      .recommend h3 {
+        font-family: "Outfit";
+        font-weight: 700;
+        font-size: 18px;
+        color: var(--orange);
+        margin-bottom: 8px;
+      }
+      .recommend p {
+        font-size: 14px;
+        color: var(--text2);
+        line-height: 1.6;
+        max-width: 600px;
+        margin: 0 auto;
+      }
+
+      @media (max-width: 700px) {
+        .a-grid,
+        .d-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+        .c-featured {
+          grid-template-columns: 1fr;
+        }
+        .b-img {
+          width: 120px;
+          height: 90px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>卡片布局对比</h1>
+    <p class="subtitle">四种方案 — 视觉吸引力 vs 信息获取效率</p>
+
+    <!-- ===== OPTION A: Overlay ===== -->
+    <div class="option-section">
+      <div class="option-label"><span class="letter">A</span> 图片 + 文字叠加（Overlay）</div>
+      <p class="option-desc">
+        关键信息（时间、标题、地点、价格）直接叠在图片上。<strong>一眼获取所有信息</strong>，不需要滚动到图片下方。像
+        Instagram Stories / Airbnb Experiences 的风格。
+      </p>
+
+      <div class="a-grid">
+        <div class="a-card">
+          <img
+            src="https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=560&h=520&fit=crop"
+            alt=""
+          />
+          <span class="a-badge">🔥 Selling Fast</span>
+          <span class="a-price">$25</span>
+          <div class="a-overlay">
+            <div class="a-time">6:00 AM</div>
+            <div class="a-title">Marina Bay Sunrise Run 10K</div>
+            <div class="a-venue">📍 MBS Promenade</div>
+            <div class="a-tags"><span class="t t-sports">Sports</span></div>
+          </div>
+        </div>
+        <div class="a-card">
+          <img
+            src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=560&h=520&fit=crop"
+            alt=""
+          />
+          <span class="a-price" style="color: var(--teal)">Free</span>
+          <div class="a-overlay">
+            <div class="a-time">7:00 PM</div>
+            <div class="a-title">Jazz Under the Stars</div>
+            <div class="a-venue">📍 Esplanade Outdoor</div>
+            <div class="a-tags">
+              <span class="t t-music">Music</span><span class="t t-free">Free</span>
+            </div>
+          </div>
+        </div>
+        <div class="a-card">
+          <img
+            src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=560&h=520&fit=crop"
+            alt=""
+          />
+          <span class="a-badge">🔥 Almost Full</span>
+          <span class="a-price">$5–$15</span>
+          <div class="a-overlay">
+            <div class="a-time">11:00 AM</div>
+            <div class="a-title">Hawker Heroes Festival</div>
+            <div class="a-venue">📍 Singapore Expo</div>
+            <div class="a-tags">
+              <span class="t t-food">Food</span><span class="t t-family">Family</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>优点</h4>
+          <ul>
+            <li>视觉效果最好，沉浸感强</li>
+            <li>信息和图片同时获取</li>
+            <li>适合高质量图片</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>缺点</h4>
+          <ul>
+            <li>图片暗的话文字难读</li>
+            <li>没图片时无法使用</li>
+            <li>小屏幕上文字可能太小</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== OPTION B: Horizontal ===== -->
+    <div class="option-section">
+      <div class="option-label"><span class="letter">B</span> 横向卡片（水平布局）</div>
+      <p class="option-desc">
+        图片在左（小），文字在右（大）。像
+        <strong>Airbnb 搜索结果 / Google News</strong>。图片提供视觉，文字提供效率。信息密度最高。
+      </p>
+
+      <div class="b-list">
+        <div class="b-card">
+          <div class="b-img">
+            <img
+              src="https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=320&h=220&fit=crop"
+              alt=""
+            />
+            <span class="b-badge-corner">🔥 Hot</span>
+          </div>
+          <div class="b-body">
+            <div class="b-time">6:00 AM</div>
+            <div class="b-title">Marina Bay Sunrise Run 10K</div>
+            <div class="b-venue">📍 Marina Bay Sands Promenade</div>
+            <div class="b-bottom">
+              <div class="b-tags">
+                <span class="t t-sports">Sports</span><span class="badge b-hot">Selling Fast</span>
+              </div>
+              <span class="b-price">$25</span>
+            </div>
+          </div>
+        </div>
+        <div class="b-card">
+          <div class="b-img">
+            <img
+              src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=320&h=220&fit=crop"
+              alt=""
+            />
+          </div>
+          <div class="b-body">
+            <div class="b-time">7:00 PM</div>
+            <div class="b-title">Jazz Under the Stars</div>
+            <div class="b-venue">📍 Esplanade Outdoor Theatre</div>
+            <div class="b-bottom">
+              <div class="b-tags">
+                <span class="t t-music">Music</span><span class="t t-free">Free</span>
+              </div>
+              <span class="b-price b-price-free">Free</span>
+            </div>
+          </div>
+        </div>
+        <div class="b-card">
+          <div class="b-img">
+            <img
+              src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=320&h=220&fit=crop"
+              alt=""
+            />
+            <span class="b-badge-corner">🔥 Hot</span>
+          </div>
+          <div class="b-body">
+            <div class="b-time">11:00 AM</div>
+            <div class="b-title">Hawker Heroes Festival</div>
+            <div class="b-venue">📍 Singapore Expo Hall 3</div>
+            <div class="b-bottom">
+              <div class="b-tags">
+                <span class="t t-food">Food</span><span class="t t-family">Family</span>
+              </div>
+              <span class="b-price">$5–$15</span>
+            </div>
+          </div>
+        </div>
+        <div class="b-card">
+          <div class="b-img">
+            <img
+              src="https://images.unsplash.com/photo-1518998053901-5348d3961a04?w=320&h=220&fit=crop"
+              alt=""
+            />
+          </div>
+          <div class="b-body">
+            <div class="b-time">10:00 AM</div>
+            <div class="b-title">Infinite Horizons — Digital Art Exhibition</div>
+            <div class="b-venue">📍 ArtScience Museum, MBS</div>
+            <div class="b-bottom">
+              <div class="b-tags"><span class="t t-arts">Arts</span></div>
+              <span class="b-price">$20</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>优点</h4>
+          <ul>
+            <li>信息获取效率最高</li>
+            <li>一屏看到更多活动</li>
+            <li>图片+文字同时可见</li>
+            <li>在手机上很好用</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>缺点</h4>
+          <ul>
+            <li>图片比较小，视觉冲击力弱</li>
+            <li>页面可能看起来单调（全是横条）</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== OPTION C: Mixed ===== -->
+    <div class="option-section">
+      <div class="option-label"><span class="letter">C</span> 混合布局（大图 + 紧凑列表）</div>
+      <p class="option-desc">
+        前几个活动用<strong>大图卡片</strong>（视觉吸引），后面的用<strong>紧凑行</strong>（信息效率）。像
+        <strong>Google News / Apple News</strong> 的方式。
+      </p>
+
+      <div class="c-featured">
+        <div class="c-feat-card">
+          <img
+            src="https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=560&h=440&fit=crop"
+            alt=""
+          />
+          <div class="c-feat-overlay">
+            <div class="c-feat-time">6:00 AM · $25</div>
+            <div class="c-feat-title">Marina Bay Sunrise Run 10K</div>
+            <div class="c-feat-venue">📍 MBS Promenade</div>
+          </div>
+        </div>
+        <div class="c-feat-card">
+          <img
+            src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=560&h=440&fit=crop"
+            alt=""
+          />
+          <div class="c-feat-overlay">
+            <div class="c-feat-time">7:00 PM · Free</div>
+            <div class="c-feat-title">Jazz Under the Stars</div>
+            <div class="c-feat-venue">📍 Esplanade Outdoor</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="c-compact">
+        <div class="c-row">
+          <div class="c-row-time">11:00 AM</div>
+          <div class="c-row-body">
+            <div class="c-row-title">Hawker Heroes Festival</div>
+            <div class="c-row-venue">
+              📍 Singapore Expo · <span style="color: var(--gold)">$5–$15</span>
+            </div>
+          </div>
+          <span class="t t-food">Food</span>
+        </div>
+        <div class="c-row">
+          <div class="c-row-time">2:00 PM</div>
+          <div class="c-row-body">
+            <div class="c-row-title">Storytelling Saturday at NLB</div>
+            <div class="c-row-venue">
+              📍 National Library · <span style="color: var(--teal)">Free</span>
+            </div>
+          </div>
+          <span class="t t-family">Family</span>
+        </div>
+        <div class="c-row">
+          <div class="c-row-time">9:00 PM</div>
+          <div class="c-row-body">
+            <div class="c-row-title">Zouk Presents: Techno Therapy</div>
+            <div class="c-row-venue">
+              📍 Zouk, Clarke Quay · <span style="color: var(--gold)">$30</span>
+            </div>
+          </div>
+          <span class="t t-music">Music</span>
+        </div>
+        <div class="c-row">
+          <div class="c-row-time">9:30 PM</div>
+          <div class="c-row-body">
+            <div class="c-row-title">Late Night Supper Club — Geylang</div>
+            <div class="c-row-venue">
+              📍 Lor 9 Geylang · <span style="color: var(--gold)">$8–$20</span>
+            </div>
+          </div>
+          <span class="t t-food">Food</span>
+        </div>
+      </div>
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>优点</h4>
+          <ul>
+            <li>两全其美 — 有视觉也有效率</li>
+            <li>最重要的活动突出显示</li>
+            <li>信息密度高</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>缺点</h4>
+          <ul>
+            <li>但你说了 Phase 1 不想强调任何活动</li>
+            <li>大图部分的选择逻辑需要设计</li>
+            <li>两种卡片风格增加开发复杂度</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== OPTION D: Smart Image ===== -->
+    <div class="option-section">
+      <div class="option-label"><span class="letter">D</span> 智能图片处理</div>
+      <p class="option-desc">
+        有图的活动显示真实图片，<strong>没图的活动生成品牌渐变占位图</strong>（类别颜色 + 图标 +
+        斜线纹理）。视觉统一，不会因为缺图而破坏布局。
+      </p>
+
+      <div class="d-grid">
+        <!-- Has image -->
+        <div class="d-card">
+          <div class="d-img">
+            <img
+              src="https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=560&h=300&fit=crop"
+              alt=""
+            />
+          </div>
+          <div class="d-body">
+            <div class="d-time">6:00 AM</div>
+            <div class="d-title">Marina Bay Sunrise Run 10K</div>
+            <div class="d-venue">📍 MBS Promenade</div>
+            <div class="d-tags"><span class="t t-sports">Sports</span></div>
+          </div>
+        </div>
+        <!-- NO image — gradient placeholder -->
+        <div class="d-placeholder">
+          <div class="d-ph-top ph-music"><span class="ph-icon">🎵</span></div>
+          <div class="d-body">
+            <div class="d-time">4:00 PM</div>
+            <div class="d-title">Open Mic Night @ Holland V</div>
+            <div class="d-venue">📍 Holland Village CC</div>
+            <div class="d-tags">
+              <span class="t t-music">Music</span><span class="t t-free">Free</span>
+            </div>
+          </div>
+        </div>
+        <!-- Has image -->
+        <div class="d-card">
+          <div class="d-img">
+            <img
+              src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=560&h=300&fit=crop"
+              alt=""
+            />
+          </div>
+          <div class="d-body">
+            <div class="d-time">11:00 AM</div>
+            <div class="d-title">Hawker Heroes Festival</div>
+            <div class="d-venue">📍 Singapore Expo</div>
+            <div class="d-tags"><span class="t t-food">Food</span></div>
+          </div>
+        </div>
+        <!-- NO image — gradient placeholder -->
+        <div class="d-placeholder">
+          <div class="d-ph-top ph-sports"><span class="ph-icon">⚽</span></div>
+          <div class="d-body">
+            <div class="d-time">4:30 PM</div>
+            <div class="d-title">Community Football @ Serangoon</div>
+            <div class="d-venue">📍 Serangoon CC Futsal</div>
+            <div class="d-tags">
+              <span class="t t-sports">Sports</span><span class="t t-free">Free</span>
+            </div>
+          </div>
+        </div>
+        <!-- NO image — gradient placeholder -->
+        <div class="d-placeholder">
+          <div class="d-ph-top ph-workshop"><span class="ph-icon">🎓</span></div>
+          <div class="d-body">
+            <div class="d-time">3:00 PM</div>
+            <div class="d-title">Python 入门工作坊</div>
+            <div class="d-venue">📍 NUS Computing</div>
+            <div class="d-tags"><span class="t t-workshop">Workshop</span></div>
+          </div>
+        </div>
+        <!-- Has image -->
+        <div class="d-card">
+          <div class="d-img">
+            <img
+              src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=560&h=300&fit=crop"
+              alt=""
+            />
+          </div>
+          <div class="d-body">
+            <div class="d-time">7:00 PM</div>
+            <div class="d-title">Jazz Under the Stars</div>
+            <div class="d-venue">📍 Esplanade Outdoor</div>
+            <div class="d-tags"><span class="t t-music">Music</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>优点</h4>
+          <ul>
+            <li>解决了"没图片"的问题</li>
+            <li>渐变占位图有品牌感，不会丑</li>
+            <li>布局始终统一</li>
+            <li>类别颜色帮助快速识别</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>缺点</h4>
+          <ul>
+            <li>渐变占位始终不如真实图片有吸引力</li>
+            <li>需要为每个类别设计配色</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- RECOMMENDATION -->
+    <div class="recommend">
+      <h3>推荐：B + D 结合</h3>
+      <p>
+        用<strong>方案 B（横向卡片）</strong>作为默认布局 —
+        信息效率最高，一眼看到图片+标题+时间+价格。结合<strong>方案 D（智能图片）</strong
+        >的渐变占位处理 — 确保没有图片的活动也有视觉吸引力。这样每张卡片都好看，每条信息都高效。
+      </p>
+    </div>
+  </body>
+</html>

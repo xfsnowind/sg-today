@@ -1,0 +1,501 @@
+<h2>Deployment Platform Comparison</h2>
+<p class="subtitle">
+  Where to host the Next.js web frontend. Latency for Singapore users matters. Click the best fit.
+</p>
+
+<div class="options">
+  <!-- Option A: Vercel -->
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Vercel</h3>
+      <p class="subtitle">The company that builds Next.js — native, zero-config deployment</p>
+
+      <div style="margin: 12px 0">
+        <div class="label">How it works</div>
+        <div class="mockup">
+          <div class="mockup-body" style="padding: 16px; font-size: 13px">
+            <div
+              style="
+                display: flex;
+                gap: 12px;
+                justify-content: center;
+                align-items: center;
+                flex-wrap: wrap;
+              "
+            >
+              <div
+                style="
+                  background: #2a2a4a;
+                  padding: 10px 16px;
+                  border-radius: 8px;
+                  text-align: center;
+                "
+              >
+                <div style="color: #ccc; font-size: 12px">git push</div>
+              </div>
+              <div style="color: #666">&rarr;</div>
+              <div
+                style="
+                  background: #1a1a2e;
+                  padding: 10px 16px;
+                  border-radius: 8px;
+                  text-align: center;
+                  border: 1px solid #333;
+                "
+              >
+                <div style="color: #fff; font-weight: 600">Vercel</div>
+                <div style="color: #888; font-size: 11px">Auto-build & deploy</div>
+              </div>
+              <div style="color: #666">&rarr;</div>
+              <div
+                style="
+                  background: #2a2a4a;
+                  padding: 10px 16px;
+                  border-radius: 8px;
+                  text-align: center;
+                "
+              >
+                <div style="color: #ccc; font-size: 12px">Global Edge Network</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="label">Free Tier (Hobby)</div>
+      <table
+        style="width: 100%; font-size: 12px; color: #ccc; border-collapse: collapse; margin: 4px 0"
+      >
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Bandwidth</td>
+          <td style="padding: 4px 0; text-align: right">100GB/month</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Serverless Functions</td>
+          <td style="padding: 4px 0; text-align: right">100K invocations/month</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Function timeout</td>
+          <td style="padding: 4px 0; text-align: right">10 seconds (Hobby) / 60s (Pro)</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Build minutes</td>
+          <td style="padding: 4px 0; text-align: right">6,000/month</td>
+        </tr>
+        <tr>
+          <td style="padding: 4px 0">Custom domains</td>
+          <td style="padding: 4px 0; text-align: right">Yes, free SSL</td>
+        </tr>
+      </table>
+
+      <div class="label" style="margin-top: 8px">Pro Plan: $20/mo</div>
+      <p style="font-size: 12px; color: #ccc">
+        1TB bandwidth, 1M function invocations, 60s timeout, team features
+      </p>
+
+      <div class="label" style="margin-top: 8px">Singapore Latency</div>
+      <div style="padding: 8px 12px; background: #2a2a1a; border-radius: 6px; margin: 4px 0">
+        <p style="font-size: 12px; color: #fbbf24; margin: 0">
+          Static/cached pages: <strong>~20-40ms</strong> (served from Singapore edge node)
+        </p>
+        <p style="font-size: 12px; color: #fbbf24; margin: 4px 0 0">
+          SSR/API routes: <strong>~150-300ms</strong> (Serverless functions run in closest region,
+          typically Hong Kong or Tokyo. No Singapore function region.)
+        </p>
+      </div>
+
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li>Zero config — push to git, it deploys</li>
+            <li>Best Next.js support (they build it)</li>
+            <li>Preview deployments for every PR</li>
+            <li>Built-in analytics, speed insights</li>
+            <li>ISR (Incremental Static Regeneration) works perfectly</li>
+            <li>Generous free tier for launch</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>
+              <strong>No serverless function region in Singapore</strong> — SSR hits HK/Tokyo
+              (~150-300ms)
+            </li>
+            <li>10s function timeout on free tier (not great for API routes)</li>
+            <li>Can get expensive at scale ($20/mo base + usage)</li>
+            <li>Vendor lock-in to Vercel's infra layer</li>
+          </ul>
+        </div>
+      </div>
+
+      <div
+        style="
+          margin-top: 8px;
+          padding: 8px 12px;
+          background: rgba(74, 222, 128, 0.1);
+          border-radius: 6px;
+          font-size: 12px;
+          color: #4ade80;
+        "
+      >
+        Best for: Fastest time-to-launch, least DevOps. SSR latency is acceptable if you cache
+        aggressively with ISR.
+      </div>
+    </div>
+  </div>
+
+  <!-- Option B: AWS -->
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>AWS (Amplify or ECS)</h3>
+      <p class="subtitle">Full control, Singapore region (ap-southeast-1) for lowest latency</p>
+
+      <div style="margin: 12px 0">
+        <div class="label">Two sub-options</div>
+        <div class="mockup">
+          <div class="mockup-body" style="padding: 16px; font-size: 13px">
+            <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap">
+              <div
+                style="
+                  background: #1a2a3a;
+                  padding: 12px;
+                  border-radius: 8px;
+                  text-align: center;
+                  min-width: 150px;
+                  flex: 1;
+                "
+              >
+                <div style="color: #60a5fa; font-weight: 600">AWS Amplify</div>
+                <div style="color: #888; font-size: 11px; margin-top: 4px">Managed hosting</div>
+                <div style="color: #aaa; font-size: 11px; margin-top: 4px">
+                  Like Vercel but on AWS. Git push deploys. Less config.
+                </div>
+              </div>
+              <div
+                style="
+                  background: #1a2a3a;
+                  padding: 12px;
+                  border-radius: 8px;
+                  text-align: center;
+                  min-width: 150px;
+                  flex: 1;
+                "
+              >
+                <div style="color: #60a5fa; font-weight: 600">AWS ECS / App Runner</div>
+                <div style="color: #888; font-size: 11px; margin-top: 4px">Container-based</div>
+                <div style="color: #aaa; font-size: 11px; margin-top: 4px">
+                  Docker container running in Singapore. Full control.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="label">Cost</div>
+      <table
+        style="width: 100%; font-size: 12px; color: #ccc; border-collapse: collapse; margin: 4px 0"
+      >
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Amplify free tier</td>
+          <td style="padding: 4px 0; text-align: right">
+            5GB storage, 15GB bandwidth/mo, 1000 build min/mo
+          </td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Amplify after free tier</td>
+          <td style="padding: 4px 0; text-align: right">$0.15/GB bandwidth, $0.01/build min</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">ECS Fargate (small)</td>
+          <td style="padding: 4px 0; text-align: right">~$15-30/mo for 0.25 vCPU + 512MB</td>
+        </tr>
+        <tr>
+          <td style="padding: 4px 0">App Runner</td>
+          <td style="padding: 4px 0; text-align: right">~$5-15/mo (auto-scales to zero)</td>
+        </tr>
+      </table>
+
+      <div class="label" style="margin-top: 8px">Singapore Latency</div>
+      <div style="padding: 8px 12px; background: #1a3a1a; border-radius: 6px; margin: 4px 0">
+        <p style="font-size: 12px; color: #4ade80; margin: 0">
+          Static: <strong>~10-20ms</strong> (CloudFront CDN, SG edge)
+        </p>
+        <p style="font-size: 12px; color: #4ade80; margin: 4px 0 0">
+          SSR/API: <strong>~5-20ms</strong> (server runs IN Singapore region)
+        </p>
+      </div>
+
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li><strong>Lowest latency</strong> — server runs in Singapore (ap-southeast-1)</li>
+            <li>No function timeout limits (ECS/App Runner)</li>
+            <li>Can host scraper worker on the same infra</li>
+            <li>Scales to any size</li>
+            <li>12-month AWS free tier for new accounts</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>More complex to set up and manage</li>
+            <li>AWS console is notoriously confusing</li>
+            <li>Amplify's Next.js support lags behind Vercel</li>
+            <li>Costs less predictable — many billable dimensions</li>
+            <li>Need to manage CloudFront CDN config separately</li>
+          </ul>
+        </div>
+      </div>
+
+      <div
+        style="
+          margin-top: 8px;
+          padding: 8px 12px;
+          background: rgba(96, 165, 250, 0.1);
+          border-radius: 6px;
+          font-size: 12px;
+          color: #60a5fa;
+        "
+      >
+        Best for: Lowest latency in Singapore, full control, teams comfortable with AWS
+      </div>
+    </div>
+  </div>
+
+  <!-- Option C: Cloudflare Pages -->
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Cloudflare Pages</h3>
+      <p class="subtitle">
+        Edge-first deployment with a massive global CDN (Singapore POP included)
+      </p>
+
+      <div style="margin: 12px 0">
+        <div class="label">How it works</div>
+        <div class="mockup">
+          <div class="mockup-body" style="padding: 16px; font-size: 13px">
+            <div
+              style="
+                display: flex;
+                gap: 12px;
+                justify-content: center;
+                align-items: center;
+                flex-wrap: wrap;
+              "
+            >
+              <div
+                style="
+                  background: #2a2a4a;
+                  padding: 10px 16px;
+                  border-radius: 8px;
+                  text-align: center;
+                "
+              >
+                <div style="color: #ccc; font-size: 12px">git push</div>
+              </div>
+              <div style="color: #666">&rarr;</div>
+              <div
+                style="
+                  background: #1a2a3a;
+                  padding: 10px 16px;
+                  border-radius: 8px;
+                  text-align: center;
+                  border: 1px solid #f97316;
+                "
+              >
+                <div style="color: #f97316; font-weight: 600">Cloudflare Pages</div>
+                <div style="color: #888; font-size: 11px">Build + deploy to edge</div>
+              </div>
+              <div style="color: #666">&rarr;</div>
+              <div
+                style="
+                  background: #2a2a4a;
+                  padding: 10px 16px;
+                  border-radius: 8px;
+                  text-align: center;
+                "
+              >
+                <div style="color: #ccc; font-size: 12px">
+                  310+ edge locations<br /><span style="font-size: 10px; color: #4ade80"
+                    >including Singapore</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="label">Free Tier</div>
+      <table
+        style="width: 100%; font-size: 12px; color: #ccc; border-collapse: collapse; margin: 4px 0"
+      >
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Bandwidth</td>
+          <td style="padding: 4px 0; text-align: right"><strong>Unlimited</strong></td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Requests</td>
+          <td style="padding: 4px 0; text-align: right"><strong>Unlimited</strong></td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Workers (edge functions)</td>
+          <td style="padding: 4px 0; text-align: right">100K requests/day</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 4px 0">Build minutes</td>
+          <td style="padding: 4px 0; text-align: right">500/month</td>
+        </tr>
+        <tr>
+          <td style="padding: 4px 0">Custom domains</td>
+          <td style="padding: 4px 0; text-align: right">Yes, free SSL</td>
+        </tr>
+      </table>
+
+      <div class="label" style="margin-top: 8px">Pro Plan: $5/mo (Workers Paid)</div>
+      <p style="font-size: 12px; color: #ccc">
+        10M Worker requests/month, more KV storage, Durable Objects
+      </p>
+
+      <div class="label" style="margin-top: 8px">Singapore Latency</div>
+      <div style="padding: 8px 12px; background: #1a3a1a; border-radius: 6px; margin: 4px 0">
+        <p style="font-size: 12px; color: #4ade80; margin: 0">
+          Static: <strong>~5-15ms</strong> (Singapore edge node)
+        </p>
+        <p style="font-size: 12px; color: #4ade80; margin: 4px 0 0">
+          SSR (Workers): <strong>~10-30ms</strong> (runs at Singapore edge!)
+        </p>
+      </div>
+
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li><strong>Unlimited bandwidth for free</strong> — unbeatable</li>
+            <li>SSR runs at edge including Singapore — excellent latency</li>
+            <li>Cheapest paid plan ($5/mo vs $20/mo Vercel)</li>
+            <li>DDoS protection included</li>
+            <li>Git push deploys, preview per PR</li>
+            <li>Cloudflare KV / D1 for edge caching</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>
+              <strong>Next.js support via @opennextjs/cloudflare — not all features work</strong>
+            </li>
+            <li>No native ISR support (workarounds exist)</li>
+            <li>
+              Workers have 10ms CPU time limit (free) / 30ms (paid) — complex SSR can hit this
+            </li>
+            <li>Some Next.js middleware features may break</li>
+            <li>Smaller community for Next.js on Cloudflare vs Vercel</li>
+            <li>Debugging edge functions is harder</li>
+          </ul>
+        </div>
+      </div>
+
+      <div
+        style="
+          margin-top: 8px;
+          padding: 8px 12px;
+          background: rgba(251, 191, 36, 0.1);
+          border-radius: 6px;
+          font-size: 12px;
+          color: #fbbf24;
+        "
+      >
+        Trade-off: Best price + latency, but Next.js compatibility gaps may cause friction
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Comparison table -->
+<div class="section" style="margin-top: 24px">
+  <h3>Side-by-Side Comparison</h3>
+  <div style="overflow-x: auto">
+    <table style="width: 100%; font-size: 12px; color: #ccc; border-collapse: collapse">
+      <thead>
+        <tr style="border-bottom: 2px solid #444">
+          <th style="padding: 8px; text-align: left"></th>
+          <th style="padding: 8px; text-align: center">Vercel</th>
+          <th style="padding: 8px; text-align: center">AWS</th>
+          <th style="padding: 8px; text-align: center">Cloudflare</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 6px 8px">SSR latency (SG)</td>
+          <td style="padding: 6px 8px; text-align: center; color: #fbbf24">150-300ms</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">5-20ms</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">10-30ms</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 6px 8px">Next.js compatibility</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">100%</td>
+          <td style="padding: 6px 8px; text-align: center; color: #fbbf24">~90%</td>
+          <td style="padding: 6px 8px; text-align: center; color: #f87171">~75-80%</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 6px 8px">Setup difficulty</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">Very easy</td>
+          <td style="padding: 6px 8px; text-align: center; color: #f87171">Complex</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">Easy</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 6px 8px">Free bandwidth</td>
+          <td style="padding: 6px 8px; text-align: center">100GB</td>
+          <td style="padding: 6px 8px; text-align: center">15GB</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">Unlimited</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 6px 8px">Paid plan</td>
+          <td style="padding: 6px 8px; text-align: center">$20/mo</td>
+          <td style="padding: 6px 8px; text-align: center">~$15-30/mo</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">$5/mo</td>
+        </tr>
+        <tr style="border-bottom: 1px solid #333">
+          <td style="padding: 6px 8px">DevOps effort</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">Minimal</td>
+          <td style="padding: 6px 8px; text-align: center; color: #f87171">Significant</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">Minimal</td>
+        </tr>
+        <tr>
+          <td style="padding: 6px 8px">Scraper hosting</td>
+          <td style="padding: 6px 8px; text-align: center; color: #f87171">Needs separate</td>
+          <td style="padding: 6px 8px; text-align: center; color: #4ade80">Same infra</td>
+          <td style="padding: 6px 8px; text-align: center; color: #f87171">Needs separate</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div
+  class="section"
+  style="margin-top: 24px; padding: 16px; background: rgba(74, 222, 128, 0.1); border-radius: 8px"
+>
+  <h3>Recommendation depends on your priority</h3>
+  <p style="font-size: 13px; color: #ccc; line-height: 1.6">
+    <strong>If speed-to-launch matters most:</strong> Vercel — zero friction, 100% Next.js
+    compatibility. SSR latency (150-300ms) is acceptable since event listings can be cached with ISR
+    (rebuild every 5-15 min, serve static). <br /><br />
+    <strong>If latency matters most:</strong> AWS — server in Singapore, but more setup work.
+    <br /><br />
+    <strong>If cost matters most:</strong> Cloudflare — unlimited free bandwidth, but Next.js
+    compatibility gaps may slow you down. <br /><br />
+    <strong>Practical suggestion:</strong> Start on <strong>Vercel</strong> (fastest to ship), use
+    ISR to cache event pages so most users get static speed (~20-40ms). If SSR latency becomes a
+    real problem later, migrate to AWS or Cloudflare — Next.js makes this straightforward since it's
+    just a hosting change.
+  </p>
+</div>
