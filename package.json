@@ -8,6 +8,7 @@
     "test": "turbo test"
   },
   "devDependencies": {
+    "oxfmt": "^0.43.0",
     "oxlint": "^0.16",
     "turbo": "^2",
     "typescript": "^5"
