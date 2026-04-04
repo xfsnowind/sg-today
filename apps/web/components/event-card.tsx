@@ -12,15 +12,30 @@ const CATEGORY_ICONS: Record<string, string> = {
 };
 
 function formatTime(startStr: string, endStr?: string | null): string {
-  const fmt = (s: string) => new Date(s).toLocaleTimeString("en-SG", {
+  const startDate = new Date(startStr);
+  const now = new Date();
+
+  const timeFmt = (s: string) => new Date(s).toLocaleTimeString("en-SG", {
     hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
   });
-  const start = fmt(startStr);
+
+  const dateFmt = (s: string) => new Date(s).toLocaleDateString("en-SG", {
+    weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore",
+  });
+
+  // Check if event is today (in SGT)
+  const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
+  const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
+  const isToday = eventDay === todayDay;
+
+  const startTime = timeFmt(startStr);
+  const datePrefix = isToday ? "" : `${dateFmt(startStr)} · `;
+
   if (endStr) {
-    const end = fmt(endStr);
-    if (end !== start) return `${start} – ${end}`;
+    const endTime = timeFmt(endStr);
+    if (endTime !== startTime) return `${datePrefix}${startTime} – ${endTime}`;
   }
-  return start;
+  return `${datePrefix}${startTime}`;
 }
 
 function isNew(createdAt: string): boolean {
