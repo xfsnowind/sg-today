@@ -18,6 +18,12 @@ async function fetchImageUrl(imageId: string | number): Promise<string | null> {
   }
 }
 
+function normalizeEventbriteUrl(url: string | null): string | null {
+  if (!url) return null;
+  // Normalize all regional Eventbrite domains to eventbrite.sg
+  return url.replace(/www\.eventbrite\.[a-z.]+/, "www.eventbrite.sg");
+}
+
 function toISOTimestamp(date: string, time: string): string {
   // date is "YYYY-MM-DD", time is "HH:MM" (local Singapore time)
   // Treat as Singapore time (UTC+8) and convert to ISO UTC string
@@ -75,11 +81,11 @@ export async function scrapeEventbrite(): Promise<{ found: number; created: numb
           category: categorizeEvent(eb.name ?? "", eb.summary ?? ""),
           is_free: eb.is_free ?? false,
           is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
-          ticket_url: eb.url ?? null,
+          ticket_url: normalizeEventbriteUrl(eb.url),
           image_url: eb.image?.url ?? null,
           source: "eventbrite",
           source_id: String(eb.id),
-          source_url: eb.url ?? null,
+          source_url: normalizeEventbriteUrl(eb.url),
         },
       });
     }
