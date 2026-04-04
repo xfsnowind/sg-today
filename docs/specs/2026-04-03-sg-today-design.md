@@ -79,11 +79,11 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 
 All sources included in Phase 1, built progressively over ~8 weeks:
 
-**Week 1-2 — API-based (ship site live with real data):**
-- Eventbrite (REST API)
-- Visit Singapore / STB TIH API
-- Reddit r/singapore, r/askSingapore (JSON API + RSS)
-- Meetup (GraphQL API)
+**Week 1-2 — API-based (live with real data) ✅ DONE:**
+- Eventbrite (Destination Search API + Media API for images) — 141 events
+- Visit Singapore (page scraping, embedded JSON) — 34 events (STB TIH API discontinued July 2025)
+- Reddit r/singapore, r/askSingapore (JSON API search) — 19 events
+- Meetup (GraphQL gql2 API, paginated) — 94 events
 
 **Week 3-4 — High-value scrapers:**
 - SISTIC
