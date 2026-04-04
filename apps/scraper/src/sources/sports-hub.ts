@@ -114,9 +114,9 @@ function stripTags(html: string): string {
 function parseEventCards(html: string): EventInsert[] {
   const cards: EventInsert[] = [];
 
-  // Match each top-level event card div
+  // Match each top-level event card div (class="event-card col-lg-4" etc, NOT inner event-card__banner)
   const cardRegex =
-    /<div[^>]+class="[^"]*event-card[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="[^"]*event-card[^"]*"|$)/gi;
+    /<div[^>]+class="event-card col[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="event-card col|$)/gi;
   let m: RegExpExecArray | null;
 
   while ((m = cardRegex.exec(html)) !== null) {
@@ -136,10 +136,8 @@ function parseEventCards(html: string): EventInsert[] {
 
     if (!rawTitle || rawTitle.length < 2) continue;
 
-    // Image
-    const imgMatch =
-      card.match(/<img[^>]+class="[^"]*event-card__img[^"]*"[^>]+src="([^"]+)"/i) ||
-      card.match(/<img[^>]+src="([^"]+)"[^>]*class="[^"]*event-card__img[^"]*"/i);
+    // Image — find any img src in the card (usually /sites/default/files/...)
+    const imgMatch = card.match(/src="(\/sites\/[^"]+)"/i) || card.match(/<img[^>]+src="([^"]+)"/i);
     const rawImg = imgMatch ? imgMatch[1] : "";
     const imageUrl = rawImg ? resolveUrl(rawImg) : null;
 
