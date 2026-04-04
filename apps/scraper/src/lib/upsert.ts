@@ -16,7 +16,12 @@ export async function upsertEvents(
       .single();
 
     if (existing) {
-      await supabase.from("events").update(event).eq("id", existing.id);
+      // Don't overwrite image_url with null if the existing record has one
+      const updateData = { ...event };
+      if (!updateData.image_url) {
+        delete (updateData as Record<string, unknown>).image_url;
+      }
+      await supabase.from("events").update(updateData).eq("id", existing.id);
       updated++;
     } else {
       await supabase.from("events").insert(event);
