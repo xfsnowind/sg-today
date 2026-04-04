@@ -79,20 +79,26 @@ export async function getEvents(
   if (error) throw error;
 
   let filtered = (data ?? []) as Event[];
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // assume 3 hours if no end_time
+
+  function isEventOver(e: Event): boolean {
+    if (e.end_time) return new Date(e.end_time).getTime() < nowMs;
+    // No end_time: check if start_time + 3 hours has passed
+    // But only for events with specific time (not midnight UTC)
+    const startMs = new Date(e.start_time).getTime();
+    const startDate = new Date(e.start_time);
+    const hasSpecificTime = !(startDate.getUTCHours() === 0 && startDate.getUTCMinutes() === 0);
+    if (hasSpecificTime) return startMs + DEFAULT_DURATION_MS < nowMs;
+    // Events without specific time (all-day): never auto-expire within the same day
+    return false;
+  }
 
   if (isPast) {
-    // Past: only show events that have actually ended
-    filtered = filtered.filter((e) => {
-      if (e.end_time) return e.end_time < now;
-      return e.start_time < now;
-    });
+    filtered = filtered.filter((e) => isEventOver(e));
   } else {
-    // Current: exclude events whose end_time has already passed
-    filtered = filtered.filter((e) => {
-      if (e.end_time) return e.end_time >= now;
-      return true; // no end_time = still valid
-    });
+    filtered = filtered.filter((e) => !isEventOver(e));
   }
 
   return { data: filtered, count: filtered.length };
