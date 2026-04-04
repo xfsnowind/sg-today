@@ -5,7 +5,7 @@ import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { EventGrid } from "./event-grid";
 
-const CARDS_PER_ROW = 5;
+const CARDS_PER_ROW = 15; // 3 rows of 5 cards
 
 function getSingaporeHour(dateStr: string): number {
   const date = new Date(dateStr);
