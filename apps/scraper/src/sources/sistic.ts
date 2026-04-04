@@ -111,8 +111,9 @@ interface SisticResponse {
 }
 
 interface SisticDetailResponse {
-  event_date_notes?: string | null;
-  publish_end_date_time?: string | null;
+  event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
+  event_date_notes?: string | null; // HTML with detailed schedule
+  publish_end_date_time?: string | null; // always 23:59, NOT event time
 }
 
 /**
@@ -131,19 +132,36 @@ async function fetchDetailTime(alias: string): Promise<string | null> {
     if (!res.ok) return null;
     const detail = (await res.json()) as SisticDetailResponse;
 
-    // 1. Try event_date_notes HTML — look for patterns like "10.00am" or "10:00am"
+    // Helper to parse time from a string like "2pm", "10.00am", "7:30pm"
+    function parseTimeStr(text: string): string | null {
+      // Match "2pm", "10am" (no minutes)
+      const shortMatch = text.match(/\b(\d{1,2})\s*(am|pm)\b/i);
+      // Match "10.00am", "7:30pm"
+      const fullMatch = text.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
+
+      const m = fullMatch || shortMatch;
+      if (!m) return null;
+
+      let hours = parseInt(m[1], 10);
+      const minutes = fullMatch ? parseInt(m[2], 10) : 0;
+      const meridiem = (fullMatch ? m[3] : m[2]).toLowerCase();
+      if (meridiem === "pm" && hours !== 12) hours += 12;
+      if (meridiem === "am" && hours === 12) hours = 0;
+      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    }
+
+    // 1. Try event_date field — e.g. "Sun, 5 Apr 2026, 2pm" (most reliable)
+    if (detail.event_date) {
+      const stripped = detail.event_date.replace(/<[^>]+>/g, " ");
+      const time = parseTimeStr(stripped);
+      if (time) return time;
+    }
+
+    // 2. Try event_date_notes HTML — detailed schedule with times
     if (detail.event_date_notes) {
       const stripped = detail.event_date_notes.replace(/<[^>]+>/g, " ");
-      // Match HH.MMam/pm or HH:MMam/pm
-      const m = stripped.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
-      if (m) {
-        let hours = parseInt(m[1], 10);
-        const minutes = parseInt(m[2], 10);
-        const meridiem = m[3].toLowerCase();
-        if (meridiem === "pm" && hours !== 12) hours += 12;
-        if (meridiem === "am" && hours === 12) hours = 0;
-        return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-      }
+      const time = parseTimeStr(stripped);
+      if (time) return time;
     }
 
     // publish_end_date_time is always "23:59" (expiry, not event time) — skip it
