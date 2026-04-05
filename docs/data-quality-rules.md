@@ -55,7 +55,7 @@ These rules must be validated after every scraper change or feature update.
 | NParks | `event-card-particular` after `<br/>` | Always |
 | OnePA | `sessionTime` (e.g. "2:30 PM - 3:45 PM") | Usually |
 | GBTB | `info` HTML `gbb-hours` span | Always (opening hours) |
-| Sports Hub | `event-card__time` div | No (date range only) |
+| Sports Hub | detail page "DOORS OPEN TIME" section (show time after doors) | Most concerts have time |
 | Esplanade | anchor scan | No |
 | National Gallery | `date` string | No |
 | Visit SG | `eventStartDate` | No |
