@@ -245,21 +245,29 @@ function parseRecurringSchedule(text: string): DetailTimeResult | null {
 
   if (scheduleEntries.length === 0) return null;
 
-  // Find the entry that matches today
+  // Find the entry that matches today, or the next upcoming day
   let match = scheduleEntries.find(e => e.days.includes(todayDow));
+  let daysOffset = 0;
 
-  // If no match for today, find the next upcoming day
   if (!match) {
     for (let offset = 1; offset <= 7; offset++) {
       const checkDow = (todayDow + offset) % 7;
       match = scheduleEntries.find(e => e.days.includes(checkDow));
-      if (match) break;
+      if (match) { daysOffset = offset; break; }
     }
   }
 
   if (!match) match = scheduleEntries[0];
 
-  return { start: match.start, end: match.end, date: null, endDate: null };
+  // Compute the actual next occurrence date in SGT
+  const nextDate = new Date(sgtNow);
+  nextDate.setDate(nextDate.getDate() + daysOffset);
+  const yyyy = nextDate.getFullYear();
+  const mm = String(nextDate.getMonth() + 1).padStart(2, "0");
+  const dd = String(nextDate.getDate()).padStart(2, "0");
+  const nextDateStr = `${yyyy}-${mm}-${dd}`;
+
+  return { start: match.start, end: match.end, date: nextDateStr, endDate: null };
 }
 
 /**
