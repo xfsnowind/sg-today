@@ -40,7 +40,12 @@ function formatTime(startStr: string, endStr: string | null | undefined, source:
 
   const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
   const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
-  const datePrefix = eventDay === todayDay ? "" : `${dateFmt(startStr)} · `;
+
+  // For long-running events (start_time in the past), don't show the start date
+  // They are "happening now" — just show the daily time
+  const isLongRunning = startDate.getTime() < now.getTime() - 86400000; // started > 1 day ago
+  const isFutureDate = eventDay !== todayDay && !isLongRunning;
+  const datePrefix = isFutureDate ? `${dateFmt(startStr)} · ` : "";
 
   const startTime = timeFmt(startStr);
   if (endStr) {
