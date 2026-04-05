@@ -146,65 +146,91 @@ const DAY_MAP: Record<string, number> = {
  *
  * Returns the schedule entry matching today (or the next upcoming day).
  */
+/** Extract day-of-week numbers from text containing day names */
+function extractDaysFromText(text: string): number[] {
+  const lower = text.toLowerCase();
+  const days: number[] = [];
+
+  // Handle "X to Y" or "X - Y" day ranges (e.g., "Tuesday to Sunday", "Tue - Sun")
+  const rangeMatch = lower.match(/((?:mon|tue|wed|thu|fri|sat|sun)\w*)\s+(?:to|-|–)\s+((?:mon|tue|wed|thu|fri|sat|sun)\w*)/i);
+  if (rangeMatch) {
+    const startDay = DAY_MAP[rangeMatch[1]];
+    const endDay = DAY_MAP[rangeMatch[2]];
+    if (startDay !== undefined && endDay !== undefined) {
+      for (let d = startDay; d !== (endDay + 1) % 7; d = (d + 1) % 7) {
+        days.push(d);
+      }
+      return days;
+    }
+  }
+
+  // Find individually named days
+  for (const [name, dow] of Object.entries(DAY_MAP)) {
+    if (name.length >= 3 && lower.includes(name) && !days.includes(dow)) {
+      days.push(dow);
+    }
+  }
+  return days;
+}
+
 export function parseRecurringSchedule(text: string): DetailTimeResult | null {
-  // Split by newline/br to get individual schedule lines
-  const lines = text.split(/\n|<br\s*\/?>/).map(s =>
-    s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim()
-  ).filter(s => s.length > 3);
+  const fullText = text.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
   // Get current SGT day of week (0=Sun, 6=Sat)
   const now = new Date();
   const sgtNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
   const todayDow = sgtNow.getDay();
 
-  // Pattern: day names followed by ":" then time(s)
-  // e.g., "Every Thursdays : 8PM to 10.30PM"
-  // e.g., "Fri & Sat: 8pm"
   const scheduleEntries: { days: number[]; start: string; end: string | null }[] = [];
 
+  // Strategy 1: Split by newline/br and parse each line as "day_part : time_part"
+  const lines = text.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
+    .map(s => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim())
+    .filter(s => s.length > 3);
+
   for (const line of lines) {
-    // Extract the day part (before the colon) and time part (after)
+    // Try colon-delimited: "Friday : 8PM to 10PM"
     const colonIdx = line.indexOf(":");
-    if (colonIdx === -1) continue;
-    const dayPart = line.slice(0, colonIdx).toLowerCase();
-    const timePart = line.slice(colonIdx + 1).trim();
-
-    // Extract day-of-week numbers from the day part
-    const days: number[] = [];
-
-    // Handle "X to Y" day ranges (e.g., "Thursdays to Saturdays")
-    const rangeMatch = dayPart.match(/(\w+day\w*)\s+to\s+(\w+day\w*)/i);
-    if (rangeMatch) {
-      const startDay = DAY_MAP[rangeMatch[1].toLowerCase()];
-      const endDay = DAY_MAP[rangeMatch[2].toLowerCase()];
-      if (startDay !== undefined && endDay !== undefined) {
-        for (let d = startDay; d !== (endDay + 1) % 7; d = (d + 1) % 7) {
-          days.push(d);
-        }
+    if (colonIdx !== -1) {
+      const dayPart = line.slice(0, colonIdx);
+      const timePart = line.slice(colonIdx + 1).trim();
+      const days = extractDaysFromText(dayPart);
+      if (days.length > 0) {
+        const range = parseTimeRange(timePart);
+        if (range) { scheduleEntries.push({ days, start: range.start, end: range.end }); continue; }
+        const single = parseTimeToHHMM(timePart);
+        if (single) { scheduleEntries.push({ days, start: single, end: null }); continue; }
       }
     }
 
-    // Also find individually named days
-    if (days.length === 0) {
-      for (const [name, dow] of Object.entries(DAY_MAP)) {
-        if (name.length >= 3 && dayPart.includes(name) && !days.includes(dow)) {
-          days.push(dow);
+    // Try comma-delimited: "Friday, 2PM to 5PM" or "Saturday and Sunday 1PM to 4PM"
+    // Split on day-name boundaries
+    const dayTimePattern = /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
+    let dtMatch;
+    while ((dtMatch = dayTimePattern.exec(line)) !== null) {
+      const days = extractDaysFromText(dtMatch[1]);
+      const timeText = dtMatch[2];
+      if (days.length > 0) {
+        const range = parseTimeRange(timeText);
+        if (range) { scheduleEntries.push({ days, start: range.start, end: range.end }); }
+        else {
+          const single = parseTimeToHHMM(timeText);
+          if (single) { scheduleEntries.push({ days, start: single, end: null }); }
         }
       }
     }
+  }
 
-    if (days.length === 0) continue;
-
-    // Parse time range from the time part
-    const range = parseTimeRange(timePart);
-    if (range) {
-      scheduleEntries.push({ days, start: range.start, end: range.end });
-    } else {
-      // Single time like "8PM"
-      const single = parseTimeToHHMM(timePart);
-      if (single) {
-        scheduleEntries.push({ days, start: single, end: null });
-      }
+  // Strategy 2: Handle "Closed on Mondays" — compute all 7 days minus closed days
+  const closedMatch = fullText.match(/closed\s+(?:on\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s*(?:,|&|and)\s*(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)/i);
+  if (closedMatch && scheduleEntries.length === 0) {
+    const closedDays = extractDaysFromText(closedMatch[1]);
+    // Open days = all 7 days minus closed days
+    const openDays = [0, 1, 2, 3, 4, 5, 6].filter(d => !closedDays.includes(d));
+    const range = parseTimeRange(fullText);
+    const time = range ?? (parseTimeToHHMM(fullText) ? { start: parseTimeToHHMM(fullText)!, end: null } : null);
+    if (openDays.length > 0 && time) {
+      scheduleEntries.push({ days: openDays, start: time.start, end: "end" in time ? (time as { start: string; end: string }).end : null });
     }
   }
 
@@ -306,9 +332,12 @@ function parseGroupedDates(
 export function parseMultiSessionNotes(html: string, eventDate?: string): DetailTimeResult | null {
   const stripped = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
 
-  // First check if this is a recurring schedule (has day-of-week names + colon + time)
-  if (/(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:&|,|to)\s*\w*\s*:/i.test(stripped)
-    || /(?:every\s+)(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*:/i.test(stripped)) {
+  // Check if this is a recurring/day-of-week schedule.
+  // Detect patterns like: "Every Saturdays: 2PM", "Tuesday - Sunday : 11AM",
+  // "Friday, 2PM to 5PM Saturday and Sunday 1PM to 4PM", "Closed on Mondays"
+  const hasDayNames = /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s)/i.test(stripped);
+  const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
+  if (hasDayNames || hasClosedPattern) {
     const recurring = parseRecurringSchedule(html);
     if (recurring) return recurring;
   }
