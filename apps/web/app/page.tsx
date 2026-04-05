@@ -71,7 +71,13 @@ export default function Home() {
           {date === "past" ? (
             <>Past <span className="text-[var(--color-text-muted)]">events</span></>
           ) : (
-            <>What&apos;s on <span className="text-[var(--color-orange)]">{date === "today" ? "today" : date === "tomorrow" ? "tomorrow" : date === "weekend" ? "this weekend" : "this week"}</span></>
+            <>What&apos;s on <span className="text-[var(--color-orange)]">{
+              date === "today" ? "today"
+                : date === "tomorrow" ? "tomorrow"
+                : date === "weekend" ? "this weekend"
+                : date === "week" ? ((() => { const d = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" })).getDay(); return d === 0 || d === 6 ? "next week" : "this week"; })())
+                : "this week"
+            }</span></>
           )}
         </h1>
         <p className="text-[var(--color-text-muted)] mt-2 text-base">

@@ -2,13 +2,26 @@
 
 import type { DateFilter } from "@sg-today/types";
 
-const DATE_OPTIONS: { value: DateFilter; label: string }[] = [
-  { value: "today", label: "Today" },
-  { value: "tomorrow", label: "Tomorrow" },
-  { value: "weekend", label: "This Weekend" },
-  { value: "week", label: "This Week" },
-  { value: "past", label: "Past Events" },
-];
+function getDateLabels(): { value: DateFilter; label: string }[] {
+  const now = new Date();
+  const sgDay = parseInt(
+    now.toLocaleString("en-US", { weekday: "narrow", timeZone: "Asia/Singapore" }),
+    10,
+  );
+  // Get SGT day of week: 0=Sun, 6=Sat
+  const sgtDow = new Date(
+    now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
+  ).getDay();
+  const isWeekend = sgtDow === 0 || sgtDow === 6;
+
+  return [
+    { value: "today", label: "Today" },
+    { value: "tomorrow", label: "Tomorrow" },
+    { value: "weekend", label: "This Weekend" },
+    { value: "week", label: isWeekend ? "Next Week" : "This Week" },
+    { value: "past", label: "Past Events" },
+  ];
+}
 
 interface DatePillsProps {
   active: DateFilter;
@@ -16,9 +29,10 @@ interface DatePillsProps {
 }
 
 export function DatePills({ active, onChange }: DatePillsProps) {
+  const options = getDateLabels();
   return (
     <div className="flex flex-row gap-2 flex-wrap">
-      {DATE_OPTIONS.map((opt) => {
+      {options.map((opt) => {
         const isActive = active === opt.value;
         return (
           <button

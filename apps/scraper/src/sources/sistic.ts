@@ -162,22 +162,131 @@ function parseTimeRange(text: string): { start: string; end: string } | null {
   return null;
 }
 
+const DAY_MAP: Record<string, number> = {
+  sun: 0, sunday: 0, sundays: 0,
+  mon: 1, monday: 1, mondays: 1,
+  tue: 2, tuesday: 2, tuesdays: 2,
+  wed: 3, wednesday: 3, wednesdays: 3,
+  thu: 4, thursday: 4, thursdays: 4,
+  fri: 5, friday: 5, fridays: 5,
+  sat: 6, saturday: 6, saturdays: 6,
+};
+
+/**
+ * Parse recurring schedule like:
+ *   "Every Thursdays : 8PM to 10.30PM"
+ *   "Every Fridays & Saturdays : 9PM to 11.30PM"
+ *   "Thursdays to Saturdays : 9PM to 11.30PM"
+ *   "Tuesdays, Thursdays & Saturdays : 10AM or 2PM"
+ *
+ * Returns the schedule entry matching today (or the next upcoming day).
+ */
+function parseRecurringSchedule(text: string): DetailTimeResult | null {
+  // Split by newline/br to get individual schedule lines
+  const lines = text.split(/\n|<br\s*\/?>/).map(s =>
+    s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim()
+  ).filter(s => s.length > 3);
+
+  // Get current SGT day of week (0=Sun, 6=Sat)
+  const now = new Date();
+  const sgtNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
+  const todayDow = sgtNow.getDay();
+
+  // Pattern: day names followed by ":" then time(s)
+  // e.g., "Every Thursdays : 8PM to 10.30PM"
+  // e.g., "Fri & Sat: 8pm"
+  const scheduleEntries: { days: number[]; start: string; end: string | null }[] = [];
+
+  for (const line of lines) {
+    // Extract the day part (before the colon) and time part (after)
+    const colonIdx = line.indexOf(":");
+    if (colonIdx === -1) continue;
+    const dayPart = line.slice(0, colonIdx).toLowerCase();
+    const timePart = line.slice(colonIdx + 1).trim();
+
+    // Extract day-of-week numbers from the day part
+    const days: number[] = [];
+
+    // Handle "X to Y" day ranges (e.g., "Thursdays to Saturdays")
+    const rangeMatch = dayPart.match(/(\w+day\w*)\s+to\s+(\w+day\w*)/i);
+    if (rangeMatch) {
+      const startDay = DAY_MAP[rangeMatch[1].toLowerCase()];
+      const endDay = DAY_MAP[rangeMatch[2].toLowerCase()];
+      if (startDay !== undefined && endDay !== undefined) {
+        for (let d = startDay; d !== (endDay + 1) % 7; d = (d + 1) % 7) {
+          days.push(d);
+        }
+      }
+    }
+
+    // Also find individually named days
+    if (days.length === 0) {
+      for (const [name, dow] of Object.entries(DAY_MAP)) {
+        if (name.length >= 3 && dayPart.includes(name) && !days.includes(dow)) {
+          days.push(dow);
+        }
+      }
+    }
+
+    if (days.length === 0) continue;
+
+    // Parse time range from the time part
+    const range = parseTimeRange(timePart);
+    if (range) {
+      scheduleEntries.push({ days, start: range.start, end: range.end });
+    } else {
+      // Single time like "8PM"
+      const single = parseTimeToHHMM(timePart);
+      if (single) {
+        scheduleEntries.push({ days, start: single, end: null });
+      }
+    }
+  }
+
+  if (scheduleEntries.length === 0) return null;
+
+  // Find the entry that matches today
+  let match = scheduleEntries.find(e => e.days.includes(todayDow));
+
+  // If no match for today, find the next upcoming day
+  if (!match) {
+    for (let offset = 1; offset <= 7; offset++) {
+      const checkDow = (todayDow + offset) % 7;
+      match = scheduleEntries.find(e => e.days.includes(checkDow));
+      if (match) break;
+    }
+  }
+
+  if (!match) match = scheduleEntries[0];
+
+  return { start: match.start, end: match.end, date: null, endDate: null };
+}
+
 /**
  * Parse multi-session schedule from event_date_notes.
- * Each <p> block is: "Thu, 08 Jan 2026 7PM - 9.30PM"
- * Returns the next upcoming session, or the first session if all are past.
+ * Handles two formats:
+ *   1. Specific dates: "Thu, 08 Jan 2026 7PM - 9.30PM" per <p> block
+ *   2. Recurring: "Every Thursdays : 8PM to 10.30PM" (handled by parseRecurringSchedule)
+ * Returns the next upcoming session.
  */
 function parseMultiSessionNotes(html: string): DetailTimeResult | null {
-  // Split by <p> tags to get individual sessions
+  const stripped = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
+
+  // First check if this is a recurring schedule (has day-of-week names + colon + time)
+  if (/(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:&|,|to)\s*\w*\s*:/i.test(stripped)
+    || /(?:every\s+)(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*:/i.test(stripped)) {
+    const recurring = parseRecurringSchedule(html);
+    if (recurring) return recurring;
+  }
+
+  // Otherwise, parse as specific-date sessions
   const sessions = html.split(/<\/?p[^>]*>/i).map(s =>
     s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim()
   ).filter(s => s.length > 5);
 
   if (sessions.length === 0) return null;
 
-  // Pattern: "Thu, 08 Jan 2026 7PM - 9.30PM" or "Fri, 03 Apr 2026 10AM - 12.30PM"
   const sessionPattern = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
-
   const parsed: { dateStr: string; dateMs: number; start: string; end: string }[] = [];
 
   for (const session of sessions) {
@@ -199,11 +308,8 @@ function parseMultiSessionNotes(html: string): DetailTimeResult | null {
 
   if (parsed.length === 0) return null;
 
-  // Find the next upcoming session (>= today SGT midnight)
-  const nowMs = Date.now();
   const todayMidnightUTC = new Date();
   todayMidnightUTC.setUTCHours(0, 0, 0, 0);
-  // SGT is UTC+8, so "today" in SGT starts at yesterday 16:00 UTC
   const todayMs = todayMidnightUTC.getTime() - 8 * 60 * 60 * 1000;
 
   const upcoming = parsed.filter(s => s.dateMs >= todayMs);
