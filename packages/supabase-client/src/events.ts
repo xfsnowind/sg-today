@@ -86,7 +86,13 @@ export async function getEvents(
   if (isPast) {
     query = query.lt("start_time", end);
   } else {
-    query = query.gte("start_time", start).lt("start_time", end);
+    // Include events that:
+    // 1. Start within the date range, OR
+    // 2. Started before now but still happening (end_time > now)
+    const nowIso = serverNow.toISOString();
+    query = query.or(
+      `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`
+    );
   }
 
   if (category && category !== "all") {
