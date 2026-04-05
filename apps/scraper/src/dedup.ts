@@ -51,16 +51,26 @@ function areDuplicates(titleA: string, titleB: string): boolean {
   const na = normalise(titleA);
   const nb = normalise(titleB);
 
+  // Both must have at least 3 words to be comparable
+  const wordsA = na.split(" ").filter(w => w.length > 1);
+  const wordsB = nb.split(" ").filter(w => w.length > 1);
+  if (wordsA.length < 3 || wordsB.length < 3) {
+    // For short titles, require exact match only
+    return na === nb;
+  }
+
   // Exact match after normalisation
   if (na === nb) return true;
 
-  // One contains the other (e.g. short title is substring of longer one)
-  if (na.includes(nb) || nb.includes(na)) return true;
+  // One contains the other — but only if the shorter one is at least 10 chars
+  if (na.length >= 10 && nb.length >= 10) {
+    if (na.includes(nb) || nb.includes(na)) return true;
+  }
 
-  // Jaccard word similarity
+  // Jaccard word similarity — strict threshold
   const wa = wordSet(na);
   const wb = wordSet(nb);
-  return jaccard(wa, wb) >= 0.7;
+  return jaccard(wa, wb) >= 0.8;
 }
 
 interface ActiveEvent {

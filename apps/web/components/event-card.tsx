@@ -139,7 +139,7 @@ export function EventCard({ event }: { event: Event }) {
 
         {/* Venue */}
         <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
-          📍 {event.venue?.name ?? "Singapore"}
+          📍 {event.venue?.name || (event.description?.startsWith("📍") ? event.description.split("—")[0].replace("📍", "").trim() : "Singapore")}
         </p>
 
         {/* Category tags */}

@@ -149,9 +149,12 @@ async function scrapeMonth(
       const venueHint = item.branchName ?? item.location?.venue ?? "";
       const categoryContext = `${typeHint} ${venueHint} ${title}`;
 
+      // Prepend venue info to description so it shows on the card
+      const venueDesc = venueHint ? `📍 ${venueHint}${rawDescription ? ` — ${rawDescription}` : ""}` : rawDescription;
+
       inserts.push({
         title,
-        description: rawDescription,
+        description: venueDesc,
         start_time: startTime,
         end_time: endTime,
         category: categorizeEvent(categoryContext, rawDescription),
