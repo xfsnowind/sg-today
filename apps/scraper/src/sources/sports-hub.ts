@@ -1,5 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { MONTH_MAP } from "../lib/date-utils.js";
+import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -7,21 +9,6 @@ const EVENTS_URL = `${BASE_URL}/events`;
 const MAX_PAGES = 3;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-
-const MONTH_MAP: Record<string, number> = {
-  jan: 0,
-  feb: 1,
-  mar: 2,
-  apr: 3,
-  may: 4,
-  jun: 5,
-  jul: 6,
-  aug: 7,
-  sep: 8,
-  oct: 9,
-  nov: 10,
-  dec: 11,
-};
 
 /**
  * Parse date strings like "24 Jan 2026, Saturday - 12 Apr 2026, Sunday"
@@ -65,32 +52,14 @@ function parseDateString(raw: string): [string | null, string | null] {
 }
 
 function resolveUrl(href: string): string {
-  if (!href) return "";
-  return href.startsWith("http") ? href : `${BASE_URL}${href.startsWith("/") ? "" : "/"}${href}`;
+  return resolveHref(href, BASE_URL);
 }
 
 function slugFromHref(href: string, title: string): string {
-  try {
-    const u = new URL(resolveUrl(href));
-    const slug = u.pathname.split("/").filter(Boolean).pop();
-    if (slug) return slug.slice(0, 120);
-  } catch {
-    // ignore
-  }
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 120);
+  return slugFromUrl(resolveUrl(href), title);
 }
 
-/** Extract text content from an HTML snippet, stripping all tags. */
-function stripTags(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const stripTags = stripHtmlTags;
 
 /**
  * Parse all event cards from Kallang/Sports Hub HTML.

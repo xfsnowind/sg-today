@@ -1,25 +1,12 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { MONTH_MAP } from "../lib/date-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.nationalgallery.sg";
 const API_URL = `${BASE_URL}/content/nationalgallerysg/sg/en/whats-on/jcr:content/root/main/container/listing.ngs.json?category=all&page={PAGE}`;
 const PAGE_SIZE = 20; // approximate — server decides actual count
 
-const MONTH_MAP: Record<string, number> = {
-  jan: 0,
-  feb: 1,
-  mar: 2,
-  apr: 3,
-  may: 4,
-  jun: 5,
-  jul: 6,
-  aug: 7,
-  sep: 8,
-  oct: 9,
-  nov: 10,
-  dec: 11,
-};
 
 interface NGSItem {
   title?: string;

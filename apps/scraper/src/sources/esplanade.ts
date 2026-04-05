@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { MONTH_MAP } from "../lib/date-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.esplanade.com";
@@ -7,20 +8,6 @@ const WHATS_ON_URL = `${BASE_URL}/whats-on`;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
-const MONTH_MAP: Record<string, number> = {
-  jan: 0,
-  feb: 1,
-  mar: 2,
-  apr: 3,
-  may: 4,
-  jun: 5,
-  jul: 6,
-  aug: 7,
-  sep: 8,
-  oct: 9,
-  nov: 10,
-  dec: 11,
-};
 
 /**
  * Parse date strings in formats like:

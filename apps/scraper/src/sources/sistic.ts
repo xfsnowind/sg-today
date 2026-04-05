@@ -1,28 +1,14 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { MONTH_MAP, parseTimeToHHMM as _parseTimeToHHMM, parseTimeRange as _parseTimeRange } from "../lib/date-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
 const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
-const PAGE_SIZE = 30; // SISTIC API max limit is 30, returns 422 for higher values
-const MAX_PAGES = 11; // ceil(314/30) = 11 pages to get all events
+const PAGE_SIZE = 30;
+const MAX_PAGES = 11;
 const DETAIL_BATCH_SIZE = 5;
-const MAX_DETAIL_FETCHES = 350; // Enough to cover all ~310 events
-
-const MONTH_MAP: Record<string, number> = {
-  jan: 0,
-  feb: 1,
-  mar: 2,
-  apr: 3,
-  may: 4,
-  jun: 5,
-  jul: 6,
-  aug: 7,
-  sep: 8,
-  oct: 9,
-  nov: 10,
-  dec: 11,
-};
+const MAX_DETAIL_FETCHES = 350;
 
 /**
  * Parse a SISTIC date string like "Wed, 30 Nov 2022" into an ISO timestamp.
@@ -129,20 +115,9 @@ interface SisticDetailResponse {
   publish_end_date_time?: string | null; // always 23:59, NOT event time
 }
 
-/**
- * Parse a time string like "2pm", "10.00am", "7:30pm" → "HH:MM"
- */
-export function parseTimeToHHMM(text: string): string | null {
-  const pattern = /(\d{1,2})(?:[.:](\d{2}))?\s*(am|pm)/gi;
-  const m = pattern.exec(text);
-  if (!m) return null;
-  let hours = parseInt(m[1], 10);
-  const minutes = m[2] ? parseInt(m[2], 10) : 0;
-  const meridiem = m[3].toLowerCase();
-  if (meridiem === "pm" && hours !== 12) hours += 12;
-  if (meridiem === "am" && hours === 12) hours = 0;
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-}
+// Re-export shared time utilities for backward compatibility
+export const parseTimeToHHMM = _parseTimeToHHMM;
+export const parseTimeRange = _parseTimeRange;
 
 export interface DetailTimeResult {
   start: string;        // "HH:MM"
@@ -151,16 +126,6 @@ export interface DetailTimeResult {
   endDate: string | null; // "YYYY-MM-DD" — last session date (for series end)
 }
 
-/** Parse a time range like "8PM to 10.30PM" or "11AM - 6PM" */
-export function parseTimeRange(text: string): { start: string; end: string } | null {
-  const rangePattern = /(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
-  const m = rangePattern.exec(text);
-  if (!m) return null;
-  const start = parseTimeToHHMM(m[1]);
-  const end = parseTimeToHHMM(m[2]);
-  if (start && end && start !== end) return { start, end };
-  return null;
-}
 
 const DAY_MAP: Record<string, number> = {
   sun: 0, sunday: 0, sundays: 0,
