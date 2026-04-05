@@ -84,6 +84,16 @@ These rules must be validated after every scraper change or feature update.
 - Sources known to SOMETIMES not provide times: `sistic` (after enrichment, ~200 still at midnight)
 - For SISTIC: if start_time is midnight UTC after enrichment, assume no time available → hide time
 
+## Rule 10: Category Accuracy
+
+- Categories are auto-assigned by keyword matching in `categorizeEvent()` using **word boundary regex** (not substring matching)
+- Keywords must use `\b` word boundaries to avoid false positives (e.g., "art" should not match "start", "eat" should not match "create")
+- "free" category should be tagged for all events where `is_free = true`
+- NLB events should NOT be tagged as "food" unless they are genuinely food-related
+- Default fallback category is `["arts"]` — this is acceptable but should be minimized
+- Esplanade scraper must NOT pick up series/festival overview pages — only individual events matching `/whats-on/YYYY/slug`
+- OnePA scraper must filter out non-events: "[NOT EVENT]", "Facility Rental", "Facility Access"
+
 ## Validation Checklist
 
 Run after every scraper change:
