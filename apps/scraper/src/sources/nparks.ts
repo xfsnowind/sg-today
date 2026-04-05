@@ -189,38 +189,55 @@ function parseEventCards(html: string): EventInsert[] {
       ? parseDateRange(dateText)
       : [new Date().toISOString(), null];
 
-    // Attempt to extract a start time: e.g. "09:00AM" from "09:00AM - 10:00AM"
-    const timeMatch = dateBlockText.match(/(\d{1,2}:\d{2})(AM|PM)/i);
+    // Extract daily opening/closing times from "09:00AM - 06:00PM"
+    const timeRangeMatch = dateBlockText.match(/(\d{1,2}:\d{2})\s*(AM|PM)\s*[-–]\s*(\d{1,2}:\d{2})\s*(AM|PM)/i);
+    const singleTimeMatch = !timeRangeMatch ? dateBlockText.match(/(\d{1,2}:\d{2})\s*(AM|PM)/i) : null;
+
     let resolvedStartTime = startTime;
-    if (timeMatch && startTime) {
-      // Build an SGT (UTC+8) ISO timestamp from the parsed date + extracted time
-      const [, hhmm, meridiem] = timeMatch;
+    let resolvedEndTime = endTime;
+
+    if (timeRangeMatch && startTime) {
+      // Parse opening time
+      const [, openHHMM, openMer, closeHHMM, closeMer] = timeRangeMatch;
+      const parseTime = (hhmm: string, mer: string) => {
+        const [hh, mm] = hhmm.split(":").map(Number);
+        let h = hh;
+        if (mer.toUpperCase() === "PM" && h !== 12) h += 12;
+        if (mer.toUpperCase() === "AM" && h === 12) h = 0;
+        return { h, m: mm };
+      };
+      const open = parseTime(openHHMM, openMer);
+      const close = parseTime(closeHHMM, closeMer);
+
+      // Start: series start DATE + daily opening TIME
+      const sObj = new Date(startTime);
+      resolvedStartTime = `${sObj.getUTCFullYear()}-${String(sObj.getUTCMonth() + 1).padStart(2, "0")}-${String(sObj.getUTCDate()).padStart(2, "0")}T${String(open.h).padStart(2, "0")}:${String(open.m).padStart(2, "0")}:00+08:00`;
+
+      // End: series end DATE + daily closing TIME (if endTime exists)
+      if (endTime) {
+        const eObj = new Date(endTime);
+        resolvedEndTime = `${eObj.getUTCFullYear()}-${String(eObj.getUTCMonth() + 1).padStart(2, "0")}-${String(eObj.getUTCDate()).padStart(2, "0")}T${String(close.h).padStart(2, "0")}:${String(close.m).padStart(2, "0")}:00+08:00`;
+      }
+    } else if (singleTimeMatch && startTime) {
+      // Single opening time, no closing
+      const [, hhmm, meridiem] = singleTimeMatch;
       const [hhStr, mmStr] = hhmm.split(":");
       let hours = parseInt(hhStr, 10);
       const minutes = parseInt(mmStr, 10);
       if (meridiem.toUpperCase() === "PM" && hours !== 12) hours += 12;
       if (meridiem.toUpperCase() === "AM" && hours === 12) hours = 0;
-      // startTime is a UTC ISO string for midnight UTC of that date — extract date parts
       const dateObj = new Date(startTime);
-      const yyyy = dateObj.getUTCFullYear();
-      const mm = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
-      const dd = String(dateObj.getUTCDate()).padStart(2, "0");
-      const hh = String(hours).padStart(2, "0");
-      const min = String(minutes).padStart(2, "0");
-      resolvedStartTime = `${yyyy}-${mm}-${dd}T${hh}:${min}:00+08:00`;
+      resolvedStartTime = `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(2, "0")}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
     }
 
     // Free
     const isFree = />\s*Free\s*</i.test(wrapper);
 
-    // Category hint
-    const costText = "";
-
     inserts.push({
       title,
       description: null,
       start_time: resolvedStartTime,
-      end_time: endTime,
+      end_time: resolvedEndTime,
       category: categorizeEvent(title, costText),
       is_free: isFree,
       is_sold_out: false,

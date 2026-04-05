@@ -254,7 +254,39 @@ export async function scrapeSportsHub(): Promise<{
               }
             }
 
-            // Strategy 2: Look for "at Xpm" in event description (first paragraph)
+            // Strategy 2: Look for daily operating hours like "11:00AM - 10:00PM"
+            const hoursMatch = text.match(/(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)\s*[-–]\s*(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i);
+            if (hoursMatch) {
+              const parseHM = (raw: string, mer: string) => {
+                const parts = raw.split(/[.:]/);
+                let h = parseInt(parts[0], 10);
+                const min = parts[1] ? parseInt(parts[1], 10) : 0;
+                if (mer.toUpperCase() === "PM" && h !== 12) h += 12;
+                if (mer.toUpperCase() === "AM" && h === 12) h = 0;
+                return { h, min };
+              };
+              const open = parseHM(hoursMatch[1], hoursMatch[2]);
+              const close = parseHM(hoursMatch[3], hoursMatch[4]);
+              if (open.h <= 23 && close.h <= 23) {
+                const d = new Date(event.start_time);
+                const yyyy = d.getUTCFullYear();
+                const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+                const dd = String(d.getUTCDate()).padStart(2, "0");
+                event.start_time = `${yyyy}-${mm}-${dd}T${String(open.h).padStart(2, "0")}:${String(open.min).padStart(2, "0")}:00+08:00`;
+                // Set end_time = series end date + daily closing time
+                if (event.end_time) {
+                  const ed = new Date(event.end_time);
+                  const eYyyy = ed.getUTCFullYear();
+                  const eMm = String(ed.getUTCMonth() + 1).padStart(2, "0");
+                  const eDd = String(ed.getUTCDate()).padStart(2, "0");
+                  event.end_time = `${eYyyy}-${eMm}-${eDd}T${String(close.h).padStart(2, "0")}:${String(close.min).padStart(2, "0")}:00+08:00`;
+                }
+                console.log(`[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`);
+                return;
+              }
+            }
+
+            // Strategy 3: Look for "at Xpm" in event description
             const descMatch = text.match(/(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i);
             if (descMatch) {
               let h = parseInt(descMatch[1], 10);
