@@ -236,13 +236,74 @@ export function parseRecurringSchedule(text: string): DetailTimeResult | null {
 }
 
 /**
+ * Parse grouped-date format without explicit year:
+ *   "27 Mar & 24 Jul: 7.30pm"
+ *   "28 Mar & 25 Jul: 2pm, 5pm & 7.30pm"
+ * Infers year from event_date field. Each line expands to multiple sessions.
+ */
+function parseGroupedDates(
+  html: string,
+  eventDateYears: number[],
+): { dateStr: string; dateMs: number; start: string }[] {
+  const lines = html.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
+    .map(s => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim())
+    .filter(s => s.length > 3);
+
+  const results: { dateStr: string; dateMs: number; start: string }[] = [];
+
+  // Pattern: "27 Mar & 24 Jul: 7.30pm" or "28 Mar & 25 Jul: 2pm, 5pm & 7.30pm"
+  // Date part (before colon): one or more "DD Mon" joined by "&"
+  // Time part (after colon): one or more times joined by "," and "&"
+  for (const line of lines) {
+    const colonIdx = line.indexOf(":");
+    if (colonIdx === -1) continue;
+    const datePart = line.slice(0, colonIdx).trim();
+    const timePart = line.slice(colonIdx + 1).trim();
+
+    // Extract dates: "27 Mar & 24 Jul" → [{day:27,mon:"mar"}, {day:24,mon:"jul"}]
+    const dateMatches = [...datePart.matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
+    if (dateMatches.length === 0) continue;
+
+    // Extract first time from time part (for start_time)
+    const firstTime = parseTimeToHHMM(timePart);
+    if (!firstTime) continue;
+
+    // Expand each date with inferred year
+    for (const dm of dateMatches) {
+      const day = parseInt(dm[1], 10);
+      const mi = MONTH_MAP[dm[2].toLowerCase()];
+      if (mi === undefined) continue;
+
+      // Try each possible year from event_date, pick the one that makes a valid future date
+      let bestDate: Date | null = null;
+      for (const year of eventDateYears) {
+        const d = new Date(Date.UTC(year, mi, day));
+        if (!isNaN(d.getTime())) {
+          bestDate = d;
+          break;
+        }
+      }
+      if (!bestDate) continue;
+
+      const yyyy = bestDate.getUTCFullYear();
+      const mm = String(bestDate.getUTCMonth() + 1).padStart(2, "0");
+      const dd = String(bestDate.getUTCDate()).padStart(2, "0");
+      results.push({ dateStr: `${yyyy}-${mm}-${dd}`, dateMs: bestDate.getTime(), start: firstTime });
+    }
+  }
+
+  return results.sort((a, b) => a.dateMs - b.dateMs);
+}
+
+/**
  * Parse multi-session schedule from event_date_notes.
- * Handles two formats:
+ * Handles three formats:
  *   1. Specific dates: "Thu, 08 Jan 2026 7PM - 9.30PM" per <p> block
  *   2. Recurring: "Every Thursdays : 8PM to 10.30PM" (handled by parseRecurringSchedule)
+ *   3. Grouped dates: "27 Mar & 24 Jul: 7.30pm" (no year, inferred from eventDate)
  * Returns the next upcoming session.
  */
-export function parseMultiSessionNotes(html: string): DetailTimeResult | null {
+export function parseMultiSessionNotes(html: string, eventDate?: string): DetailTimeResult | null {
   const stripped = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
 
   // First check if this is a recurring schedule (has day-of-week names + colon + time)
@@ -250,6 +311,26 @@ export function parseMultiSessionNotes(html: string): DetailTimeResult | null {
     || /(?:every\s+)(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*:/i.test(stripped)) {
     const recurring = parseRecurringSchedule(html);
     if (recurring) return recurring;
+  }
+
+  // Check for grouped-date format: "27 Mar & 24 Jul: 7.30pm" (no year in dates)
+  // Detected by: "DD Mon & DD Mon:" pattern without a 4-digit year before the colon
+  if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
+    // Extract years from event_date field
+    const yearMatches = eventDate ? [...eventDate.matchAll(/(\d{4})/g)].map(m => parseInt(m[1], 10)) : [];
+    if (yearMatches.length === 0) yearMatches.push(new Date().getUTCFullYear());
+    const uniqueYears = [...new Set(yearMatches)].sort();
+
+    const grouped = parseGroupedDates(html, uniqueYears);
+    if (grouped.length > 0) {
+      const todayMidnightUTC = new Date();
+      todayMidnightUTC.setUTCHours(0, 0, 0, 0);
+      const todayMs = todayMidnightUTC.getTime() - 8 * 60 * 60 * 1000;
+      const upcoming = grouped.filter(s => s.dateMs >= todayMs);
+      const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
+      const last = grouped[grouped.length - 1];
+      return { start: chosen.start, end: null, date: chosen.dateStr, endDate: last.dateStr };
+    }
   }
 
   // Otherwise, parse as specific-date sessions
@@ -338,7 +419,7 @@ async function fetchDetailTime(alias: string): Promise<DetailTimeResult | null> 
     // 1. Try multi-session parsing from event_date_notes (most precise)
     //    Handles: "Thu, 08 Jan 2026 7PM - 9.30PM\nSat, 10 Jan 2026 4PM - 6.30PM"
     if (detail.event_date_notes) {
-      const multiSession = parseMultiSessionNotes(detail.event_date_notes);
+      const multiSession = parseMultiSessionNotes(detail.event_date_notes, detail.event_date ?? undefined);
       if (multiSession) return multiSession;
     }
 

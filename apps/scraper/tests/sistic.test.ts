@@ -191,6 +191,17 @@ describe("parseMultiSessionNotes", () => {
   it("returns null for non-parseable content", () => {
     expect(parseMultiSessionNotes("<p>No dates here</p>")).toBeNull();
   });
+
+  it("parses grouped-date format without year", () => {
+    const html = '<p>27 Mar &amp; 24 Jul: 7.30pm<br>28 Mar &amp; 25 Jul: 2pm, 5pm &amp; 7.30pm<br>29 Mar &amp; 26 Jul: 2pm &amp; 5pm</p>';
+    const eventDate = "Fri, 27 Mar - Sun, 29 Mar 2026, Fri, 24 Jul - Sun, 26 Jul 2026";
+    const result = parseMultiSessionNotes(html, eventDate);
+    expect(result).not.toBeNull();
+    // Should pick next upcoming session (Mar past → Jul)
+    expect(result!.start).toBeDefined();
+    expect(result!.date).toBeDefined();
+    expect(result!.endDate).toBe("2026-07-26"); // last session
+  });
 });
 
 describe("parseRecurringSchedule", () => {
