@@ -331,6 +331,14 @@ function extractFromAnchors(html: string): EventInsert[] {
     if (!rawTitle || rawTitle.length < 3) continue;
 
     const sourceUrl = resolveUrl(href);
+
+    // Skip series, festival overview, and generic category pages
+    if (sourceUrl.includes("/festivals-and-series/") ||
+        sourceUrl.includes("/sg-culture-pass") ||
+        !sourceUrl.match(/\/whats-on\/20\d{2}\/[a-z]/)) {
+      continue;
+    }
+
     const sourceId = slugFromHref(href, rawTitle);
     if (seen.has(sourceId)) continue;
     seen.add(sourceId);
