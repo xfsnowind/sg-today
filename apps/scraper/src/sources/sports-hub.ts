@@ -243,6 +243,75 @@ export async function scrapeSportsHub(): Promise<{
     return { found: 0, created: 0, updated: 0 };
   }
 
+  // Enrich with show times from detail pages (for events at midnight UTC = no time)
+  const needsTime = inserts.filter((e) => {
+    const d = new Date(e.start_time);
+    return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+  });
+
+  if (needsTime.length > 0) {
+    console.log(`[sportshub] Fetching show times for ${needsTime.length} events...`);
+    for (let i = 0; i < needsTime.length; i += 3) {
+      const batch = needsTime.slice(i, i + 3);
+      await Promise.allSettled(
+        batch.map(async (event) => {
+          if (!event.source_url) return;
+          try {
+            const res = await fetch(event.source_url, {
+              headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" },
+            });
+            if (!res.ok) return;
+            const html = await res.text();
+            const text = html.replace(/<[^>]+>/g, " ");
+
+            // Strategy 1: Look for "DOORS OPEN TIME" section — the SECOND time after it is show time
+            const doorSection = text.match(/DOORS?\s+OPEN\s+TIME[\s\S]{0,200}/i);
+            if (doorSection) {
+              const times = doorSection[0].match(/(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/gi);
+              // Second time is typically the show start (first is doors)
+              const showTime = times && times.length >= 2 ? times[1] : times?.[0];
+              if (showTime) {
+                const m = showTime.match(/(\d{1,2})(?:[.:](\d{2}))?\s*(AM|PM)/i);
+                if (m) {
+                  let h = parseInt(m[1], 10);
+                  const min = m[2] ? parseInt(m[2], 10) : 0;
+                  const pm = m[3]?.toUpperCase() === "PM";
+                  if (pm && h !== 12) h += 12;
+                  if (!pm && h === 12) h = 0;
+                  if (h > 23 || min > 59) return; // invalid time, skip
+                  const d = new Date(event.start_time);
+                  const yyyy = d.getUTCFullYear();
+                  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+                  const dd = String(d.getUTCDate()).padStart(2, "0");
+                  event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
+                  console.log(`[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`);
+                  return;
+                }
+              }
+            }
+
+            // Strategy 2: Look for "at Xpm" in event description (first paragraph)
+            const descMatch = text.match(/(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i);
+            if (descMatch) {
+              let h = parseInt(descMatch[1], 10);
+              const pm = descMatch[2].toLowerCase() === "pm";
+              if (pm && h !== 12) h += 12;
+              if (!pm && h === 12) h = 0;
+              const d = new Date(event.start_time);
+              const yyyy = d.getUTCFullYear();
+              const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+              const dd = String(d.getUTCDate()).padStart(2, "0");
+              event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:00:00+08:00`;
+              console.log(`[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`);
+            }
+          } catch {
+            // ignore individual fetch failures
+          }
+        }),
+      );
+    }
+  }
+
   const { created, updated } = await upsertEvents(inserts);
   return { found: inserts.length, created, updated };
 }
