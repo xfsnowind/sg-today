@@ -94,6 +94,15 @@ These rules must be validated after every scraper change or feature update.
 - Esplanade scraper must NOT pick up series/festival overview pages — only individual events matching `/whats-on/YYYY/slug`
 - OnePA scraper must filter out non-events: "[NOT EVENT]", "Facility Rental", "Facility Access"
 
+## Rule 11: Long-Running Event Display
+
+- Long-running events (exhibitions, festivals with `start_time` > 1 day in the past) must NOT display their original start date
+- Example: "My Little Pony" (Dec 11 – Apr 12) should show "10:00 am – 9:00 pm", NOT "Thu, 11 Dec · 10:00 am – 9:00 pm"
+- Detection: `start_time` is more than 24 hours before current time → event is "long-running"
+- For long-running events with `end_time` still in the future: display in current time-of-day section, show daily time only
+- Date prefix (e.g., "Sat, 5 Apr · ") is only shown for future events that start on a different day than today
+- This rule applies to all date filter views (Today, Tomorrow, Weekend, Week)
+
 ## Validation Checklist
 
 Run after every scraper change:
@@ -109,6 +118,7 @@ Run after every scraper change:
 9. Check OnePA for dead URLs (404s) — tag as dead_link
 10. Sold out events appear at bottom, not top
 11. Cross-source dedup: max 5-10 true duplicates per run
+12. Long-running events (started > 1 day ago) must NOT show start date prefix on card
 
 ## Known Limitations
 

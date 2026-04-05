@@ -187,7 +187,7 @@ export async function scrapeNatGallery(): Promise<{
         start_time: startTime,
         end_time: endTime,
         category: categorizeEvent(categoryHint, description),
-        is_free: false,
+        is_free: /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`),
         is_sold_out: false,
         ticket_url: sourceUrl,
         image_url: imageUrl,

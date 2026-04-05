@@ -19,10 +19,12 @@ function CollapsibleSection({
   icon,
   label,
   events,
+  isPast,
 }: {
   icon: string;
   label: string;
   events: Event[];
+  isPast: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   // Sort: active events first, sold out events at the bottom
@@ -34,8 +36,8 @@ function CollapsibleSection({
   const hasMore = events.length > DEFAULT_VISIBLE;
 
   return (
-    <section>
-      {/* Section header — refined editorial style */}
+    <section className={isPast ? "opacity-60" : ""}>
+      {/* Section header */}
       <div className="flex items-baseline justify-between mb-6">
         <h2 className="font-[family-name:var(--font-display)] font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--color-text-primary)]">
           <span className="mr-2">{icon}</span>
@@ -43,6 +45,11 @@ function CollapsibleSection({
           <span className="ml-3 text-base font-normal text-[var(--color-text-muted)]">
             {events.length}
           </span>
+          {isPast && (
+            <span className="ml-3 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-[var(--color-text-muted)] align-middle">
+              Ended
+            </span>
+          )}
         </h2>
         {hasMore && (
           <button
@@ -97,6 +104,7 @@ export function TimeSections({ events }: { events: Event[] }) {
           icon={section.icon}
           label={section.label}
           events={section.events}
+          isPast={section.endHour <= currentHour}
         />
       ))}
     </div>

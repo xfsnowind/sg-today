@@ -27,10 +27,7 @@ const MONTH_MAP: Record<string, number> = {
  * Parse date strings like "24 Jan 2026, Saturday - 12 Apr 2026, Sunday"
  * or "24 Jan 2026" into [startIso, endIso | null].
  */
-function parseDateString(raw: string): [string, string | null] {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const now = today.toISOString();
+function parseDateString(raw: string): [string | null, string | null] {
   const normalised = raw
     .replace(/[–—]/g, "-")
     .replace(/\s+/g, " ")
@@ -64,7 +61,7 @@ function parseDateString(raw: string): [string, string | null] {
     }
   }
 
-  return [now, null];
+  return [null, null];
 }
 
 function resolveUrl(href: string): string {
@@ -143,16 +140,14 @@ function parseEventCards(html: string): EventInsert[] {
     const rawImg = imgMatch ? imgMatch[1] : "";
     const imageUrl = rawImg ? resolveUrl(rawImg) : null;
 
-    // Date / time
+    // Date / time — skip events with no parseable date (don't default to today)
     const timeMatch = card.match(
       /<div[^>]+class="[^"]*event-card__time[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
     );
     const rawTime = timeMatch ? stripTags(timeMatch[1]) : "";
-    const cardToday = new Date();
-    cardToday.setUTCHours(0, 0, 0, 0);
-    const [startTime, endTime] = rawTime
-      ? parseDateString(rawTime)
-      : [cardToday.toISOString(), null];
+    if (!rawTime) continue; // No date text found — skip event
+    const [startTime, endTime] = parseDateString(rawTime);
+    if (!startTime) continue; // Date parse failed — skip event
 
     // Venue / location
     const locMatch = card.match(
@@ -181,7 +176,7 @@ function parseEventCards(html: string): EventInsert[] {
       description,
       start_time: startTime,
       end_time: endTime,
-      category: categorizeEvent(`${categoryHint} ${rawTitle}`, description),
+      category: categorizeEvent(`${categoryHint} ${rawTitle}`, description, false, "sportshub"),
       is_free: false,
       is_sold_out: false,
       ticket_url: sourceUrl,

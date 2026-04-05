@@ -113,7 +113,7 @@ function normalizeEvent(node: MeetupEventNode): EventInsert {
     description: node.description ? String(node.description).slice(0, 500) : null,
     start_time: node.dateTime ?? new Date().toISOString(),
     end_time: node.endTime ?? null,
-    category: categorizeEvent(node.title ?? "", node.description ?? "", isFree),
+    category: categorizeEvent(node.title ?? "", node.description ?? "", isFree, "meetup"),
     price_min: node.feeSettings?.amount ?? null,
     price_max: node.feeSettings?.amount ?? null,
     currency: node.feeSettings?.currency ?? "SGD",

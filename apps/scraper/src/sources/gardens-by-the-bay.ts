@@ -160,20 +160,20 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       }
 
       // Extract closing time for end_time (e.g. "9.00pm" from "9.00am - 9.00pm")
+      // Combine the series end DATE with the daily closing TIME
       const closingMatch = infoText.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)\s*[-–]\s*(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
       let resolvedEndTime = endTime;
-      if (closingMatch) {
+      if (closingMatch && endTime) {
         let closeHours = parseInt(closingMatch[4], 10);
         const closeMinutes = parseInt(closingMatch[5], 10);
         const closeMeridiem = closingMatch[6].toLowerCase();
         if (closeMeridiem === "pm" && closeHours !== 12) closeHours += 12;
         if (closeMeridiem === "am" && closeHours === 12) closeHours = 0;
-        // Use today's date for the closing time
-        const now = new Date();
-        const sg = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-        const yyyy = sg.getFullYear();
-        const mm = String(sg.getMonth() + 1).padStart(2, "0");
-        const dd = String(sg.getDate()).padStart(2, "0");
+        // Use the series end date (not today) + daily closing time
+        const endDateObj = new Date(endTime);
+        const yyyy = endDateObj.getUTCFullYear();
+        const mm = String(endDateObj.getUTCMonth() + 1).padStart(2, "0");
+        const dd = String(endDateObj.getUTCDate()).padStart(2, "0");
         resolvedEndTime = `${yyyy}-${mm}-${dd}T${String(closeHours).padStart(2, "0")}:${String(closeMinutes).padStart(2, "0")}:00+08:00`;
       }
 
@@ -201,7 +201,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         start_time: resolvedStartTime,
         end_time: resolvedEndTime,
         category: categorizeEvent(title, description),
-        is_free: false,
+        is_free: /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${infoText} ${description ?? ""}`)
+          || /\b(rhapsody|hiit|borealis|sustainability|nature.*tour|autism)\b/i.test(title),
         is_sold_out: false,
         ticket_url: sourceUrl,
         image_url: imageUrl,

@@ -7,7 +7,7 @@ const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detai
 const PAGE_SIZE = 30; // SISTIC API max limit is 30, returns 422 for higher values
 const MAX_PAGES = 11; // ceil(314/30) = 11 pages to get all events
 const DETAIL_BATCH_SIZE = 5;
-const MAX_DETAIL_FETCHES = 100;
+const MAX_DETAIL_FETCHES = 350; // Enough to cover all ~310 events
 
 const MONTH_MAP: Record<string, number> = {
   jan: 0,
@@ -72,7 +72,18 @@ function parseDateField(
         const yearMatch = rightRaw.match(/\d{4}$/);
         if (yearMatch) {
           startParsed = parseSisticDate(`${leftRaw} ${yearMatch[0]}`);
+          // If borrowing the end year makes start > end, the range spans a year boundary
+          // e.g. "30 Nov - 1 Jan 2027" → start should be 2026, not 2027
+          if (startParsed && endParsed && startParsed > endParsed) {
+            const prevYear = parseInt(yearMatch[0], 10) - 1;
+            startParsed = parseSisticDate(`${leftRaw} ${prevYear}`);
+          }
         }
+      }
+
+      // Final sanity check: if end_time < start_time, discard end_time
+      if (startParsed && endParsed && endParsed < startParsed) {
+        return [startParsed, null];
       }
 
       if (startParsed) return [startParsed, endParsed ?? null];
@@ -86,6 +97,8 @@ function parseDateField(
   // Fallback: use start_date / end_date fields
   const start = startDate ? parseSisticDate(startDate) : null;
   const end = endDate ? parseSisticDate(endDate) : null;
+  // Sanity: discard end_time if it's before start_time
+  if (start && end && end < start) return [start, null];
   return [start ?? fallback, end ?? null];
 }
 
@@ -117,10 +130,99 @@ interface SisticDetailResponse {
 }
 
 /**
- * Fetch the SISTIC event detail for a given alias and return a parsed time
- * string (HH:MM) if one can be found, otherwise null.
+ * Parse a time string like "2pm", "10.00am", "7:30pm" → "HH:MM"
  */
-async function fetchDetailTime(alias: string): Promise<string | null> {
+function parseTimeToHHMM(text: string): string | null {
+  const pattern = /(\d{1,2})(?:[.:](\d{2}))?\s*(am|pm)/gi;
+  const m = pattern.exec(text);
+  if (!m) return null;
+  let hours = parseInt(m[1], 10);
+  const minutes = m[2] ? parseInt(m[2], 10) : 0;
+  const meridiem = m[3].toLowerCase();
+  if (meridiem === "pm" && hours !== 12) hours += 12;
+  if (meridiem === "am" && hours === 12) hours = 0;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+interface DetailTimeResult {
+  start: string;        // "HH:MM"
+  end: string | null;   // "HH:MM" or null
+  date: string | null;  // "YYYY-MM-DD" — specific session date (if multi-session)
+  endDate: string | null; // "YYYY-MM-DD" — last session date (for series end)
+}
+
+/** Parse a time range like "8PM to 10.30PM" or "11AM - 6PM" */
+function parseTimeRange(text: string): { start: string; end: string } | null {
+  const rangePattern = /(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
+  const m = rangePattern.exec(text);
+  if (!m) return null;
+  const start = parseTimeToHHMM(m[1]);
+  const end = parseTimeToHHMM(m[2]);
+  if (start && end && start !== end) return { start, end };
+  return null;
+}
+
+/**
+ * Parse multi-session schedule from event_date_notes.
+ * Each <p> block is: "Thu, 08 Jan 2026 7PM - 9.30PM"
+ * Returns the next upcoming session, or the first session if all are past.
+ */
+function parseMultiSessionNotes(html: string): DetailTimeResult | null {
+  // Split by <p> tags to get individual sessions
+  const sessions = html.split(/<\/?p[^>]*>/i).map(s =>
+    s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim()
+  ).filter(s => s.length > 5);
+
+  if (sessions.length === 0) return null;
+
+  // Pattern: "Thu, 08 Jan 2026 7PM - 9.30PM" or "Fri, 03 Apr 2026 10AM - 12.30PM"
+  const sessionPattern = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
+
+  const parsed: { dateStr: string; dateMs: number; start: string; end: string }[] = [];
+
+  for (const session of sessions) {
+    const m = sessionPattern.exec(session);
+    if (!m) continue;
+    const [, day, mon, year, startRaw, endRaw] = m;
+    const mi = MONTH_MAP[mon.toLowerCase()];
+    if (mi === undefined) continue;
+    const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
+    if (isNaN(d.getTime())) continue;
+    const startTime = parseTimeToHHMM(startRaw);
+    const endTime = parseTimeToHHMM(endRaw);
+    if (!startTime || !endTime) continue;
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    parsed.push({ dateStr: `${yyyy}-${mm}-${dd}`, dateMs: d.getTime(), start: startTime, end: endTime });
+  }
+
+  if (parsed.length === 0) return null;
+
+  // Find the next upcoming session (>= today SGT midnight)
+  const nowMs = Date.now();
+  const todayMidnightUTC = new Date();
+  todayMidnightUTC.setUTCHours(0, 0, 0, 0);
+  // SGT is UTC+8, so "today" in SGT starts at yesterday 16:00 UTC
+  const todayMs = todayMidnightUTC.getTime() - 8 * 60 * 60 * 1000;
+
+  const upcoming = parsed.filter(s => s.dateMs >= todayMs);
+  const chosen = upcoming.length > 0 ? upcoming[0] : parsed[parsed.length - 1];
+  const lastSession = parsed[parsed.length - 1];
+
+  return {
+    start: chosen.start,
+    end: chosen.end,
+    date: chosen.dateStr,
+    endDate: lastSession.dateStr,
+  };
+}
+
+/**
+ * Fetch the SISTIC event detail for a given alias and return parsed time(s).
+ * For multi-session events, returns the next upcoming session.
+ */
+async function fetchDetailTime(alias: string): Promise<DetailTimeResult | null> {
   try {
     const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
     const res = await fetch(url, {
@@ -132,36 +234,29 @@ async function fetchDetailTime(alias: string): Promise<string | null> {
     if (!res.ok) return null;
     const detail = (await res.json()) as SisticDetailResponse;
 
-    // Helper to parse time from a string like "2pm", "10.00am", "7:30pm"
-    function parseTimeStr(text: string): string | null {
-      // Match "2pm", "10am" (no minutes)
-      const shortMatch = text.match(/\b(\d{1,2})\s*(am|pm)\b/i);
-      // Match "10.00am", "7:30pm"
-      const fullMatch = text.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
-
-      const m = fullMatch || shortMatch;
-      if (!m) return null;
-
-      let hours = parseInt(m[1], 10);
-      const minutes = fullMatch ? parseInt(m[2], 10) : 0;
-      const meridiem = (fullMatch ? m[3] : m[2]).toLowerCase();
-      if (meridiem === "pm" && hours !== 12) hours += 12;
-      if (meridiem === "am" && hours === 12) hours = 0;
-      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    // 1. Try multi-session parsing from event_date_notes (most precise)
+    //    Handles: "Thu, 08 Jan 2026 7PM - 9.30PM\nSat, 10 Jan 2026 4PM - 6.30PM"
+    if (detail.event_date_notes) {
+      const multiSession = parseMultiSessionNotes(detail.event_date_notes);
+      if (multiSession) return multiSession;
     }
 
-    // 1. Try event_date field — e.g. "Sun, 5 Apr 2026, 2pm" (most reliable)
+    // 2. Try event_date field — e.g. "Sun, 5 Apr 2026, 2pm" (single time)
     if (detail.event_date) {
       const stripped = detail.event_date.replace(/<[^>]+>/g, " ");
-      const time = parseTimeStr(stripped);
-      if (time) return time;
+      const range = parseTimeRange(stripped);
+      if (range) return { ...range, date: null, endDate: null };
+      const single = parseTimeToHHMM(stripped);
+      if (single) return { start: single, end: null, date: null, endDate: null };
     }
 
-    // 2. Try event_date_notes HTML — detailed schedule with times
+    // 3. Fallback: try event_date_notes as plain text (for non-multi-session formats)
     if (detail.event_date_notes) {
       const stripped = detail.event_date_notes.replace(/<[^>]+>/g, " ");
-      const time = parseTimeStr(stripped);
-      if (time) return time;
+      const range = parseTimeRange(stripped);
+      if (range) return { ...range, date: null, endDate: null };
+      const single = parseTimeToHHMM(stripped);
+      if (single) return { start: single, end: null, date: null, endDate: null };
     }
 
     // publish_end_date_time is always "23:59" (expiry, not event time) — skip it
@@ -196,16 +291,33 @@ async function enrichWithDetailTimes(
     const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
     await Promise.all(
       batch.map(async ({ idx, alias }) => {
-        const timeStr = await fetchDetailTime(alias);
-        if (!timeStr) return;
-        // Rebuild the start_time with SGT offset (+08:00)
+        const result = await fetchDetailTime(alias);
+        if (!result) return;
+
+        // If multi-session parsing returned a specific date, use it
+        // Otherwise fall back to the existing event start date
         const existing = inserts[idx].start_time;
         const dateObj = new Date(existing);
-        const yyyy = dateObj.getUTCFullYear();
-        const mm = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
-        const dd = String(dateObj.getUTCDate()).padStart(2, "0");
-        inserts[idx].start_time = `${yyyy}-${mm}-${dd}T${timeStr}:00+08:00`;
-        console.log(`[sistic] Enriched "${inserts[idx].title}" → ${inserts[idx].start_time}`);
+        const startDate = result.date
+          ? result.date // "YYYY-MM-DD" from next upcoming session
+          : `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(2, "0")}`;
+
+        inserts[idx].start_time = `${startDate}T${result.start}:00+08:00`;
+
+        // Set end_time: use the last session date (or series end) + daily end time
+        if (result.end) {
+          // For series end: prefer endDate from multi-session, or existing end_time
+          const endDateSource = result.endDate
+            ?? (inserts[idx].end_time ? (() => {
+              const d = new Date(inserts[idx].end_time!);
+              return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+            })() : startDate);
+          inserts[idx].end_time = `${endDateSource}T${result.end}:00+08:00`;
+        }
+
+        const dateInfo = result.date ? ` [session: ${result.date}]` : "";
+        const endInfo = result.end ? ` (end: ${result.end})` : "";
+        console.log(`[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`);
       }),
     );
   }

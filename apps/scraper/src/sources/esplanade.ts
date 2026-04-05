@@ -346,11 +346,9 @@ function extractFromAnchors(html: string): EventInsert[] {
     const anchorPos = m.index;
     const windowHtml = html.slice(Math.max(0, anchorPos - 300), anchorPos + 800);
     const dateMatch = windowHtml.match(/\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s+[A-Za-z]{3,9}\s+\d{4}/);
-    const dateToday = new Date();
-    dateToday.setUTCHours(0, 0, 0, 0);
-    const [startTime, endTime] = dateMatch
-      ? parseDateString(dateMatch[0])
-      : [dateToday.toISOString(), null];
+    if (!dateMatch) continue; // Skip events with unparseable dates
+    const [startTime, endTime] = parseDateString(dateMatch[0]);
+    if (!startTime) continue; // Date parse failed
 
     const imgMatch = windowHtml.match(/<img[^>]+src="([^"]+)"/i);
     const imageUrl = imgMatch ? resolveUrl(imgMatch[1]) : null;

@@ -63,6 +63,12 @@ export async function scrapeEventbrite(): Promise<{
       const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00");
       const endTime = eb.end_date ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00") : null;
 
+      // Extract price from ticket_availability or primary_venue_ticket
+      const minPriceRaw = eb.ticket_availability?.minimum_ticket_price?.major_value;
+      const maxPriceRaw = eb.ticket_availability?.maximum_ticket_price?.major_value;
+      const priceMin = minPriceRaw != null ? parseFloat(minPriceRaw) || null : null;
+      const priceMax = maxPriceRaw != null ? parseFloat(maxPriceRaw) || null : null;
+
       rawEvents.push({
         eb,
         insert: {
@@ -71,6 +77,8 @@ export async function scrapeEventbrite(): Promise<{
           start_time: startTime,
           end_time: endTime,
           category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
+          price_min: priceMin,
+          price_max: priceMax,
           is_free: eb.is_free ?? false,
           is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
           ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,

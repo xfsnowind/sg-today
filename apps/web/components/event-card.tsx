@@ -48,7 +48,8 @@ function formatTime(startStr: string, endStr: string | null | undefined, source:
   const datePrefix = isFutureDate ? `${dateFmt(startStr)} · ` : "";
 
   const startTime = timeFmt(startStr);
-  if (endStr) {
+  // Only show end_time as range if it's a real time (not midnight UTC = date-only marker)
+  if (endStr && !isMidnightUtc(endStr)) {
     const endTime = timeFmt(endStr);
     if (endTime !== startTime) return `${datePrefix}${startTime} – ${endTime}`;
   }

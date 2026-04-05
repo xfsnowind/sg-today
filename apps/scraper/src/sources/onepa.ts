@@ -80,22 +80,18 @@ function combineDateAndTime(date: Date, timeStr: string): string {
   const timeMatch = startPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
   if (!timeMatch) return date.toISOString();
 
-  let [, hoursStr, minutesStr, meridiem] = timeMatch;
-  let hours = parseInt(hoursStr, 10);
-  const minutes = parseInt(minutesStr, 10);
+  let hours = parseInt(timeMatch[1], 10);
+  const minutes = parseInt(timeMatch[2], 10);
+  const meridiem = timeMatch[3].toUpperCase();
+  if (meridiem === "AM" && hours === 12) hours = 0;
+  if (meridiem === "PM" && hours !== 12) hours += 12;
 
-  if (meridiem.toUpperCase() === "AM") {
-    if (hours === 12) hours = 0;
-  } else {
-    if (hours !== 12) hours += 12;
-  }
-
-  // Build a Singapore-time ISO string (UTC+8)
-  const sgDate = new Date(date);
-  // date is midnight UTC; shift to midnight SGT, then add hours/minutes
-  const sgMidnightMs = sgDate.getTime() + 8 * 60 * 60 * 1000;
-  const eventMs = sgMidnightMs + (hours * 60 + minutes) * 60 * 1000 - 8 * 60 * 60 * 1000;
-  return new Date(eventMs).toISOString();
+  // Use the date's UTC components (which represent the SGT calendar date)
+  // and combine with the parsed SGT time
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
 }
 
 export async function scrapeOnePA(): Promise<{ found: number; created: number; updated: number }> {
@@ -187,16 +183,18 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
             : `${BASE_URL}${item.productUrl}`
           : null;
 
-        const minPrice = item.price?.minPrice ?? 0;
-        const maxPrice = item.price?.maxPrice ?? 0;
-        const isFree = minPrice === 0 && maxPrice === 0;
+        // OnePA API always returns price=0 for everything, so we can't trust it.
+        // Instead, detect free from title/description keywords.
+        const textForFree = `${title} ${description ?? ""}`.toLowerCase();
+        const isFree = /\bfree\b|\bno charge\b|\bcomplimentary\b|\bfoc\b/.test(textForFree)
+          || textForFree.includes("free admission") || textForFree.includes("free event");
 
         inserts.push({
           title,
           description,
           start_time: startTime,
           end_time: endTime,
-          category: categorizeEvent(title, description),
+          category: categorizeEvent(title, description, isFree, "onepa"),
           is_free: isFree,
           is_sold_out: (item.availableVacancies ?? 1) === 0,
           ticket_url: sourceUrl,
@@ -204,8 +202,6 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           source: "onepa",
           source_id: eventId,
           source_url: sourceUrl,
-          price_min: minPrice,
-          price_max: maxPrice,
         } satisfies EventInsert);
       }
 
