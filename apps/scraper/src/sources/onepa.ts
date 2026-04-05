@@ -140,6 +140,13 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
         if (seen.has(eventId)) continue;
         seen.add(eventId);
 
+        // Skip junk entries (facility rentals, test events, non-events)
+        const titleLower = item.title.toLowerCase();
+        if (titleLower.includes("not event") || titleLower.includes("facility rental") ||
+            titleLower.includes("facility access") || titleLower.includes("test event")) {
+          continue;
+        }
+
         const title = item.title;
         const venueNote = item.outlet ? ` (${item.outlet})` : "";
         const rawDescription = item.share?.description ?? null;

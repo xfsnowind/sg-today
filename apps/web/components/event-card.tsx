@@ -11,9 +11,24 @@ const CATEGORY_ICONS: Record<string, string> = {
   workshops: "🎓",
 };
 
-function formatTime(startStr: string, endStr?: string | null): string {
+// Sources that DON'T reliably provide specific times — midnight UTC means "no time"
+// Sources where midnight UTC means "no time available" (not a real 8am event)
+const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
+
+function isMidnightUtc(dateStr: string): boolean {
+  const d = new Date(dateStr);
+  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+}
+
+function formatTime(startStr: string, endStr: string | null | undefined, source: string): string | null {
   const startDate = new Date(startStr);
   const now = new Date();
+
+  // If midnight UTC from a no-time source or unenriched SISTIC → don't display time
+  if (isMidnightUtc(startStr)) {
+    if (NO_TIME_SOURCES.has(source)) return null;
+    if (source === "sistic") return null; // SISTIC midnight = unenriched, no real time
+  }
 
   const timeFmt = (s: string) => new Date(s).toLocaleTimeString("en-SG", {
     hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
@@ -23,7 +38,6 @@ function formatTime(startStr: string, endStr?: string | null): string {
     weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore",
   });
 
-  // Show date prefix for non-today events
   const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
   const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
   const datePrefix = eventDay === todayDay ? "" : `${dateFmt(startStr)} · `;
@@ -108,9 +122,13 @@ export function EventCard({ event }: { event: Event }) {
       <div className="flex-1 min-w-0 flex flex-col justify-center">
         {/* Time + Price row */}
         <div className="flex items-center justify-between gap-2 mb-1">
-          <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
-            {formatTime(event.start_time, event.end_time)}
-          </span>
+          {formatTime(event.start_time, event.end_time, event.source) ? (
+            <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
+              {formatTime(event.start_time, event.end_time, event.source)}
+            </span>
+          ) : (
+            <span />
+          )}
           {priceText && (
             <span
               className={`text-xs font-semibold px-2 py-0.5 rounded-full ${

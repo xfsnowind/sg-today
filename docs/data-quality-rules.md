@@ -14,20 +14,20 @@ These rules must be validated after every scraper change or feature update.
 - Events with specific time must show the correct time in SGT (UTC+8)
 - If event has end_time, display as time range: "8:00 am – 11:00 am"
 - If event has only start_time, display single time: "2:00 pm"
-- Note: midnight UTC = 8:00 AM SGT — this is a VALID time for morning events. Always display it.
-- Events stored as midnight UTC may be real 8am events (Meetup, NParks) or date-only events (exhibitions) — both display "8:00 am"
+- **Midnight UTC (T00:00:00Z) means "no specific time"** — do NOT display time for these events. They are all-day/date-only events.
+- Sources that ALWAYS provide real times: Meetup, NLB, Eventbrite, NParks, GBTB, OnePA (sessionTime). These sources NEVER produce midnight UTC accidentally.
+- Sources that often have no time: SISTIC (after detail enrichment still ~200 at midnight), Esplanade, National Gallery, Sports Hub, Visit SG. These are exhibitions/long-running events.
 - Scraper must NEVER use `new Date()` (scrape timestamp) as event start_time — only parse from source data
-- GBTB times come from `info` field (gbb-hours span), NOT from `detail` field
-- SISTIC times come from detail API `event_date_notes` field
-- NParks times come from `event-card-particular` HTML (after `<br/>`)
+- If the source does not provide a specific time, store as midnight UTC and do NOT display time on the card
 
 ## Rule 3: Card Link Accuracy
 
 - Every card link must open the specific event page, NOT a generic listing page
 - Eventbrite: use `https://www.eventbrite.sg/e/{event_id}` format (universal)
-- Zouk: use individual event URLs from `zoukgroup.com/singapore/{venue}/event/{id}/{slug}/`
-- Events without individual URLs (e.g., some Mandai, ActiveSG) may link to the source's events listing page — this is acceptable
+- Zouk: use individual event URLs parsed from page HTML
+- Events without individual URLs may link to the source's listing page — acceptable
 - All links must return HTTP 200 (or 301/302 redirect to valid page)
+- **Dead links (404/5xx) must be detected and events with dead links must be tagged `status='dead_link'` and hidden from display**
 
 ## Rule 4: Past Event Filtering
 
@@ -39,47 +39,75 @@ These rules must be validated after every scraper change or feature update.
 
 ## Rule 5: No Duplicate Scrape Timestamps
 
-- Scraper output must NEVER contain times like 10:37pm, 11:38pm, 2:49pm that are clearly scrape timestamps
+- Scraper output must NEVER contain times like 10:37pm, 11:38pm that are scrape timestamps
 - Valid event times have round minutes: :00, :15, :30, :45 (or :59 for closing times)
+- Exception: NLB and Meetup may have real odd-minute times (11:10, 8:33)
 - If source does not provide specific time, store as midnight UTC (T00:00:00Z)
 
 ## Rule 6: Time Source Per Scraper
 
-Each scraper must extract time from the correct field:
+| Scraper | Time Source | Has Real Time? |
+|---------|-----------|----------------|
+| SISTIC | 1st: `event_date` from detail API, 2nd: `event_date_notes` | ~100 of 313 have time |
+| NLB | `eventDate.startDateTime` | Always |
+| Eventbrite | `start_date` + `start_time` | Always |
+| Meetup | `dateTime` from gql2 (ISO) | Always |
+| NParks | `event-card-particular` after `<br/>` | Always |
+| OnePA | `sessionTime` (e.g. "2:30 PM - 3:45 PM") | Usually |
+| GBTB | `info` HTML `gbb-hours` span | Always (opening hours) |
+| Sports Hub | `event-card__time` div | No (date range only) |
+| Esplanade | anchor scan | No |
+| National Gallery | `date` string | No |
+| Visit SG | `eventStartDate` | No |
+| Zouk | Fixed 10pm SGT (nightclub) | Always (hardcoded) |
 
-| Scraper | Time Source | Fallback |
-|---------|-----------|----------|
-| SISTIC | 1st: `event_date` from detail API (e.g. "Sun, 5 Apr 2026, 2pm"), 2nd: `event_date_notes` HTML. NOT `publish_end_date_time` (always 23:59) | midnight UTC |
-| NLB | `eventDate.startDateTime` from API response | — (always has time) |
-| Eventbrite | `start_date` + `start_time` from Destination Search API | midnight UTC |
-| Meetup | `dateTime` from gql2 response (ISO with timezone) | — (always has time) |
-| NParks | `event-card-particular` HTML — time after `<br/>` (e.g. "09:00AM") | midnight UTC |
-| OnePA | `sessionTime` field (e.g. "2:30 PM - 3:45 PM") | midnight UTC |
-| GBTB | `info` field HTML — `gbb-hours` span (e.g. "9.00am - 9.00pm") | midnight UTC |
-| Sports Hub | `event-card__time` div text (date range, no daily time) | midnight UTC |
-| Esplanade | anchor scan — date only | midnight UTC |
-| National Gallery | `date` string from API (e.g. "Now till 23 Aug 2026") | midnight UTC |
-| Visit SG | `eventStartDate` (date only, no time) | midnight UTC |
+## Rule 7: Sold Out Events
+
+- Sold out events (`is_sold_out = true`) must NOT appear at the top of listings
+- Sort order: active events first, sold out events at the bottom within each time section
+- Sold out cards display with reduced opacity (40%) and "Sold Out" badge
+
+## Rule 8: Dead Link Detection
+
+- After scraping, validate a sample of URLs (or all OnePA URLs which expire frequently)
+- Events returning HTTP 404/5xx should be tagged `status='dead_link'`
+- Dead link events are hidden from all views (not displayed)
+- OnePA events are most prone to dead links — check every scrape run
+
+## Rule 9: 8:00 AM SGT / Midnight UTC Handling
+
+- Midnight UTC = 8:00 AM SGT. This is a special case.
+- Sources that provide real times (Meetup, NLB, NParks, etc.) may have genuine 8am events
+- Sources that DON'T provide times (SISTIC unenriched, Esplanade, National Gallery, Sports Hub, Visit SG) store midnight UTC as fallback
+- **Frontend rule: if start_time is midnight UTC AND the source is known to not provide times → hide the time display**
+- Sources known to NOT provide times: `esplanade`, `natgallery`, `sportshub`, `visitsg`
+- Sources known to SOMETIMES not provide times: `sistic` (after enrichment, ~200 still at midnight)
+- For SISTIC: if start_time is midnight UTC after enrichment, assume no time available → hide time
 
 ## Validation Checklist
 
 Run after every scraper change:
 
 1. `pnpm --filter @sg-today/scraper start` — all scrapers succeed
-2. Check events with non-round minutes — should be 0 (except NLB/Meetup which have real odd-minute times)
+2. Check events with non-round minutes — should be 0 (except NLB/Meetup)
 3. Check events with null image_url — document which sources genuinely have no images
 4. Spot-check 1 URL per source — all return HTTP 200
 5. Load http://localhost:3000 — no expired events in main view
 6. Click "Past Events" — only shows genuinely expired events
-7. No event card shows "8:00 am" (the midnight-UTC-to-SGT artifact)
-8. No events with 23:59 or 15:59 UTC times (SISTIC `publish_end_date_time` artifact)
-9. Check OnePA for dead URLs (404s) — remove expired events
+7. Events from no-time sources must NOT show "8:00 am"
+8. No events with 23:59 or 15:59 UTC times
+9. Check OnePA for dead URLs (404s) — tag as dead_link
+10. Sold out events appear at bottom, not top
+11. Cross-source dedup: max 5-10 true duplicates per run
 
 ## Known Limitations
 
-- OnePA: API does not return images — all OnePA events use gradient placeholders
+- OnePA: API does not return images — gradient placeholders used
 - Esplanade: anchor scan extracts dates only, no specific times
 - National Gallery: API returns date strings only, no times
-- Sports Hub: exhibition events are all-day, stored as midnight UTC
-- Visit SG: long-running events (exhibitions/festivals) have no daily time
-- SISTIC: ~200 events have no time in `event_date_notes` and are stored as midnight UTC
+- Sports Hub: exhibition events are all-day, no daily time
+- Visit SG: long-running events have no daily time
+- SISTIC: ~200 events have no time after detail API enrichment
+- Mandai: Cloudflare blocks automated fetch — requires agent-browser
+- Sentosa: APIM API returns 500 — JSS_STATE fallback may also fail
+- ActiveSG: HubSpot API requires browser context — no automated scraping

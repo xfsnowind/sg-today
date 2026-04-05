@@ -25,7 +25,12 @@ function CollapsibleSection({
   events: Event[];
 }) {
   const [expanded, setExpanded] = useState(false);
-  const visible = expanded ? events : events.slice(0, DEFAULT_VISIBLE);
+  // Sort: active events first, sold out events at the bottom
+  const sorted = [...events].sort((a, b) => {
+    if (a.is_sold_out !== b.is_sold_out) return a.is_sold_out ? 1 : -1;
+    return 0; // preserve time order otherwise
+  });
+  const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
 
   return (
