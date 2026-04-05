@@ -28,7 +28,7 @@ const MONTH_MAP: Record<string, number> = {
  * Parse a SISTIC date string like "Wed, 30 Nov 2022" into an ISO timestamp.
  * Strips the leading day-of-week portion and parses "30 Nov 2022".
  */
-function parseSisticDate(raw: string): string | null {
+export function parseSisticDate(raw: string): string | null {
   // Strip optional leading "Wed, " day name prefix
   const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();
   const match = stripped.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
@@ -48,7 +48,7 @@ function parseSisticDate(raw: string): string | null {
  *
  * Returns [start_time, end_time].
  */
-function parseDateField(
+export function parseDateField(
   eventDate: string | null | undefined,
   startDate: string | null | undefined,
   endDate: string | null | undefined,
@@ -132,7 +132,7 @@ interface SisticDetailResponse {
 /**
  * Parse a time string like "2pm", "10.00am", "7:30pm" → "HH:MM"
  */
-function parseTimeToHHMM(text: string): string | null {
+export function parseTimeToHHMM(text: string): string | null {
   const pattern = /(\d{1,2})(?:[.:](\d{2}))?\s*(am|pm)/gi;
   const m = pattern.exec(text);
   if (!m) return null;
@@ -144,7 +144,7 @@ function parseTimeToHHMM(text: string): string | null {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
-interface DetailTimeResult {
+export interface DetailTimeResult {
   start: string;        // "HH:MM"
   end: string | null;   // "HH:MM" or null
   date: string | null;  // "YYYY-MM-DD" — specific session date (if multi-session)
@@ -152,7 +152,7 @@ interface DetailTimeResult {
 }
 
 /** Parse a time range like "8PM to 10.30PM" or "11AM - 6PM" */
-function parseTimeRange(text: string): { start: string; end: string } | null {
+export function parseTimeRange(text: string): { start: string; end: string } | null {
   const rangePattern = /(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
   const m = rangePattern.exec(text);
   if (!m) return null;
@@ -181,7 +181,7 @@ const DAY_MAP: Record<string, number> = {
  *
  * Returns the schedule entry matching today (or the next upcoming day).
  */
-function parseRecurringSchedule(text: string): DetailTimeResult | null {
+export function parseRecurringSchedule(text: string): DetailTimeResult | null {
   // Split by newline/br to get individual schedule lines
   const lines = text.split(/\n|<br\s*\/?>/).map(s =>
     s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim()
@@ -277,7 +277,7 @@ function parseRecurringSchedule(text: string): DetailTimeResult | null {
  *   2. Recurring: "Every Thursdays : 8PM to 10.30PM" (handled by parseRecurringSchedule)
  * Returns the next upcoming session.
  */
-function parseMultiSessionNotes(html: string): DetailTimeResult | null {
+export function parseMultiSessionNotes(html: string): DetailTimeResult | null {
   const stripped = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
 
   // First check if this is a recurring schedule (has day-of-week names + colon + time)

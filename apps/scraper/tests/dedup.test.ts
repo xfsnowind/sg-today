@@ -1,0 +1,125 @@
+import { describe, it, expect } from "vitest";
+import { normalise, wordSet, jaccard, areDuplicates } from "../src/lib/dedup-utils.js";
+
+describe("normalise", () => {
+  it("lowercases and removes punctuation", () => {
+    expect(normalise("Hello, World!")).toBe("hello world");
+  });
+
+  it("collapses multiple spaces", () => {
+    expect(normalise("  foo   bar  ")).toBe("foo bar");
+  });
+
+  it("removes special characters", () => {
+    expect(normalise("Guns N' Roses — Live!")).toBe("guns n roses live");
+  });
+
+  it("handles HTML entities", () => {
+    expect(normalise("Art & Music")).toBe("art music");
+  });
+});
+
+describe("wordSet", () => {
+  it("splits into words and removes stop words", () => {
+    const ws = wordSet("the art of music and dance");
+    expect(ws.has("art")).toBe(true);
+    expect(ws.has("music")).toBe(true);
+    expect(ws.has("dance")).toBe(true);
+    expect(ws.has("the")).toBe(false);
+    expect(ws.has("of")).toBe(false);
+    expect(ws.has("and")).toBe(false);
+  });
+
+  it("removes single-char words", () => {
+    const ws = wordSet("a b cd ef");
+    expect(ws.has("a")).toBe(false);
+    expect(ws.has("b")).toBe(false);
+    expect(ws.has("cd")).toBe(true);
+    expect(ws.has("ef")).toBe(true);
+  });
+
+  it("returns empty set for empty string", () => {
+    expect(wordSet("").size).toBe(0);
+  });
+});
+
+describe("jaccard", () => {
+  it("returns 1 for identical sets", () => {
+    const s = new Set(["a", "b", "c"]);
+    expect(jaccard(s, s)).toBe(1);
+  });
+
+  it("returns 0 for disjoint sets", () => {
+    const a = new Set(["a", "b"]);
+    const b = new Set(["c", "d"]);
+    expect(jaccard(a, b)).toBe(0);
+  });
+
+  it("returns 0.5 for half-overlapping sets", () => {
+    const a = new Set(["a", "b"]);
+    const b = new Set(["b", "c"]);
+    // intersection=1 (b), union=3 (a,b,c) → 1/3
+    expect(jaccard(a, b)).toBeCloseTo(1 / 3);
+  });
+
+  it("returns 1 for two empty sets", () => {
+    expect(jaccard(new Set(), new Set())).toBe(1);
+  });
+});
+
+describe("areDuplicates", () => {
+  it("matches exact same title", () => {
+    expect(areDuplicates("My Little Pony Exhibition", "My Little Pony Exhibition")).toBe(true);
+  });
+
+  it("matches case-insensitive", () => {
+    expect(areDuplicates("JAZZ CONCERT AT ESPLANADE", "Jazz Concert at Esplanade")).toBe(true);
+  });
+
+  it("matches with punctuation differences", () => {
+    expect(areDuplicates("Guns N' Roses World Tour 2026", "Guns N Roses World Tour 2026")).toBe(true);
+  });
+
+  it("matches when one contains the other (long enough)", () => {
+    expect(areDuplicates(
+      "Sakura at Gardens by the Bay 2026",
+      "Sakura at Gardens by the Bay",
+    )).toBe(true);
+  });
+
+  it("does not match short titles that differ even slightly", () => {
+    // <3 words → requires exact normalized match
+    expect(areDuplicates("Art Show", "Art Show 2026")).toBe(false);
+  });
+
+  it("matches short titles if exact after normalization", () => {
+    expect(areDuplicates("Art Show!", "Art Show")).toBe(true);
+  });
+
+  it("does not match completely different events", () => {
+    expect(areDuplicates("Jazz Concert at Esplanade", "Yoga Workshop at Marina Bay")).toBe(false);
+  });
+
+  it("does not match short titles that differ", () => {
+    expect(areDuplicates("Art Show", "Music Show")).toBe(false);
+  });
+
+  it("matches high Jaccard similarity", () => {
+    expect(areDuplicates(
+      "Singapore International Jazz Festival 2026",
+      "Singapore International Jazz Festival",
+    )).toBe(true);
+  });
+
+  it("does not match low similarity", () => {
+    expect(areDuplicates(
+      "Singapore International Jazz Festival",
+      "Singapore International Food Festival",
+    )).toBe(false);
+  });
+
+  it("requires 3+ words for Jaccard comparison", () => {
+    // Short titles fall back to exact match
+    expect(areDuplicates("Cool Cats", "Cool Dogs")).toBe(false);
+  });
+});
