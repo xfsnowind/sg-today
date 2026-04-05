@@ -70,7 +70,7 @@ export async function scrapeEventbrite(): Promise<{
           description: eb.summary?.slice(0, 500) ?? null,
           start_time: startTime,
           end_time: endTime,
-          category: categorizeEvent(eb.name ?? "", eb.summary ?? ""),
+          category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
           is_free: eb.is_free ?? false,
           is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
           ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,

@@ -157,7 +157,7 @@ async function scrapeMonth(
         description: venueDesc,
         start_time: startTime,
         end_time: endTime,
-        category: categorizeEvent(categoryContext, rawDescription),
+        category: categorizeEvent(categoryContext, rawDescription, item.isFree),
         is_free: item.isFree ?? true,
         is_sold_out: false,
         ticket_url: sourceUrl,

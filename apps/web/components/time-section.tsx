@@ -75,9 +75,7 @@ export function TimeSections({ events }: { events: Event[] }) {
     });
     return { ...section, events: sectionEvents };
   })
-    .filter((s) => s.events.length > 0)
-    // Hide sections whose time period has fully passed (e.g., no Early Birds after 12pm)
-    .filter((s) => s.endHour > currentHour);
+    .filter((s) => s.events.length > 0);
 
   // Sort sections: current/upcoming time periods first, past periods last
   sections.sort((a, b) => {
