@@ -11,10 +11,12 @@
   },
   "dependencies": {
     "@sg-today/types": "workspace:*",
-    "@supabase/supabase-js": "^2"
+    "@supabase/supabase-js": "^2",
+    "node-cron": "^3"
   },
   "devDependencies": {
     "@types/node": "^22",
+    "@types/node-cron": "^3",
     "tsx": "^4",
     "typescript": "^5",
     "vitest": "^2"
