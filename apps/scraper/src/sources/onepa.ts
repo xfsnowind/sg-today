@@ -44,11 +44,31 @@ interface OnePAResponse {
 }
 
 /**
- * Parse a OnePA date string "DD MMM YYYY" → ISO date string.
+ * Parse a OnePA date string. Handles:
+ *   "DD MMM YYYY"                    → single date
+ *   "DD MMM YYYY - DD MMM YYYY"      → date range (returns start date)
  * Returns null on failure.
  */
 function parseOnePADate(raw: string): Date | null {
-  const match = raw.trim().match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  const trimmed = raw.trim();
+  // Handle date range: "01 Jan 2026 - 31 Dec 2026" → extract start date
+  const rangeMatch = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s*-/);
+  const singleMatch = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  const match = rangeMatch || singleMatch;
+  if (!match) return null;
+  const [, day, monStr, year] = match;
+  const mon = MONTH_MAP[monStr.toLowerCase()];
+  if (mon === undefined) return null;
+  const d = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Parse end date from a OnePA date range "DD MMM YYYY - DD MMM YYYY".
+ * Returns null if not a range.
+ */
+function parseOnePAEndDate(raw: string): Date | null {
+  const match = raw.trim().match(/-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
   if (!match) return null;
   const [, day, monStr, year] = match;
   const mon = MONTH_MAP[monStr.toLowerCase()];
@@ -150,17 +170,25 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           startTime = fallbackDay.toISOString();
         }
 
-        // end_time: derive from session time end portion if available
+        // end_time: use series end date + session end time
         let endTime: string | null = null;
-        if (startDateObj && item.sessionTime) {
+        const endDateObj = item.startDate ? parseOnePAEndDate(item.startDate) : null;
+        if (item.sessionTime) {
           const parts = item.sessionTime.split("-");
           if (parts.length === 2) {
             const endPart = parts[1].trim();
             const endMatch = endPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
             if (endMatch) {
-              endTime = combineDateAndTime(startDateObj, endPart);
+              // Use series end date (if range) for end_time, otherwise start date
+              const dateForEnd = endDateObj ?? startDateObj;
+              if (dateForEnd) {
+                endTime = combineDateAndTime(dateForEnd, endPart);
+              }
             }
           }
+        } else if (endDateObj) {
+          // No session time but has end date — use midnight as marker
+          endTime = endDateObj.toISOString();
         }
 
         const imageUrl = item.share?.image ?? null;
