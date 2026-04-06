@@ -505,25 +505,48 @@ async function enrichWithDetailTimes(
         const result = await fetchDetailTime(alias);
         if (!result) return;
 
-        // If multi-session parsing returned a specific date, use it
-        // Otherwise fall back to the existing event start date
         const existing = inserts[idx].start_time;
         const dateObj = new Date(existing);
-        const startDate = result.date
-          ? result.date // "YYYY-MM-DD" from next upcoming session
-          : `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(2, "0")}`;
+        const existingDateStr = `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(2, "0")}`;
+
+        // Determine the start date:
+        // - If multi-session/recurring returned a specific date, use it
+        // - But if the event's original date is in the FUTURE, keep it (only apply time)
+        //   This prevents future musicals (CATS Oct 29) from being moved to "next Tuesday"
+        const nowMs = Date.now();
+        let startDate: string;
+        if (result.date) {
+          const originalMs = dateObj.getTime();
+          if (originalMs > nowMs) {
+            // Event hasn't started yet — keep original date, just apply time
+            startDate = existingDateStr;
+          } else {
+            startDate = result.date;
+          }
+        } else {
+          startDate = existingDateStr;
+        }
 
         inserts[idx].start_time = `${startDate}T${result.start}:00+08:00`;
 
         // Set end_time: use the last session date (or series end) + daily end time
         if (result.end) {
-          // For series end: prefer endDate from multi-session, or existing end_time
           const endDateSource = result.endDate
             ?? (inserts[idx].end_time ? (() => {
               const d = new Date(inserts[idx].end_time!);
               return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
             })() : startDate);
           inserts[idx].end_time = `${endDateSource}T${result.end}:00+08:00`;
+        }
+
+        // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
+        // it's a date-only marker that's now inverted — clear it
+        if (inserts[idx].end_time) {
+          const newStart = new Date(inserts[idx].start_time).getTime();
+          const newEnd = new Date(inserts[idx].end_time!).getTime();
+          if (newEnd <= newStart) {
+            inserts[idx].end_time = null;
+          }
         }
 
         const dateInfo = result.date ? ` [session: ${result.date}]` : "";
@@ -626,6 +649,15 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // Enrich events that have midnight-UTC times by fetching the detail API
   await enrichWithDetailTimes(inserts, aliasMap);
 
-  const { created, updated } = await upsertEvents(inserts);
-  return { found: inserts.length, created, updated };
+  // Filter out expired events (end_time in the past)
+  const nowMs = Date.now();
+  const validInserts = inserts.filter((e) => {
+    if (!e.end_time) return true; // no end → keep
+    return new Date(e.end_time).getTime() > nowMs;
+  });
+  const expired = inserts.length - validInserts.length;
+  if (expired > 0) console.log(`[sistic] Filtered out ${expired} expired events`);
+
+  const { created, updated } = await upsertEvents(validInserts);
+  return { found: validInserts.length, created, updated };
 }
