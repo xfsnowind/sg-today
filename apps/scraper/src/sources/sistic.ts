@@ -370,16 +370,16 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
   if (sessions.length === 0) return null;
 
   // Pattern 1: date + time range — "Thu, 08 Jan 2026 7PM - 9.30PM"
-  const rangePattern = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
+  const rangePatternG = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
   // Pattern 2: date + single time — "Sun, 12 Apr 2026 10.30AM" or "Thu, 30 Apr 2026, 1PM"
-  const singlePattern = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
+  const singlePatternG = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
 
   const parsed: { dateStr: string; dateMs: number; start: string; end: string | null }[] = [];
 
   for (const session of sessions) {
-    // Try range pattern first
-    const rm = rangePattern.exec(session);
-    if (rm) {
+    // Try range pattern first (matchAll to catch multiple per line)
+    let foundRange = false;
+    for (const rm of session.matchAll(rangePatternG)) {
       const [, day, mon, year, startRaw, endRaw] = rm;
       const mi = MONTH_MAP[mon.toLowerCase()];
       if (mi === undefined) continue;
@@ -392,11 +392,12 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
       const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
       const dd = String(d.getUTCDate()).padStart(2, "0");
       parsed.push({ dateStr: `${yyyy}-${mm}-${dd}`, dateMs: d.getTime(), start: startTime, end: endTime });
-      continue;
+      foundRange = true;
     }
-    // Fallback: single time pattern — "Sun, 12 Apr 2026 10.30AM"
-    const sm = singlePattern.exec(session);
-    if (sm) {
+    if (foundRange) continue;
+
+    // Fallback: single time pattern (matchAll for multiple sessions in one <p>)
+    for (const sm of session.matchAll(singlePatternG)) {
       const [, day, mon, year, timeRaw] = sm;
       const mi = MONTH_MAP[mon.toLowerCase()];
       if (mi === undefined) continue;
