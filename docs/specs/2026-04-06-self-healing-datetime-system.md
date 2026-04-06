@@ -1,37 +1,122 @@
 # Self-Healing Date/Time Extraction System
 
-**Date:** 2026-04-06
+**Date:** 2026-04-06  
+**Updated:** 2026-04-07  
 **Status:** Approved
 
 ## Overview
 
-A closed-loop system that dynamically extracts, validates, and auto-fixes event date/time data across 12+ Singapore event sources. Uses DeepSeek LLM for automatic rule generation and a manual admin fallback for edge cases.
+A closed-loop system that dynamically extracts, validates, and auto-fixes event date/time data across 12+ Singapore event sources. Uses DeepSeek LLM to extract dates and determine if the format is reusable, with a manual admin fallback for failures.
 
-## Architecture
+## Core Concept: Reusable vs One-Off
+
+Not all date/time formats are reusable. Some are standard patterns seen across many events (e.g., "Every Thursdays : 8PM to 10.30PM"), while others are arbitrary one-offs (e.g., "TBA mid-April"). The system treats these differently:
+
+- **Reusable format**: Appears across multiple events. Worth saving as a regex rule.
+- **One-off format**: Unique/arbitrary text. Extract the value but don't save a rule.
+
+DeepSeek decides which category each text falls into.
+
+## Decision Tree
 
 ```
-Scraper Run
+Scraper extracts raw_date_text from source
     |
-[1] Extract date/time using cached rules from Supabase date_format_rules
+[1] Try cached rules from DB (priority order)
+    |-- Rule matches + extracts OK -> use result, done
     |
-[2] Validate: midnight UTC? inverted end? missing? past for future event?
-    |-- PASS -> status="active"
-    | FAIL
-[3] DeepSeek API auto-fix: send raw_text -> get extracted time + new rule
+[2] No rule matches -> call DeepSeek API with:
+    - raw_date_text
+    - source name  
+    - current date/time (SGT)
     |
-[4] Self-validate: run generated rule against raw_text, check output
-    |-- PASS -> save time + save rule to DB + status="auto_resolved"
-    | FAIL
-[5] status="needs_review", store raw_text + DeepSeek's failed attempt
+    DeepSeek returns:
+    - extracted: { start_date, start_time, end_date, end_time }
+    - is_reusable: boolean
+    - rule: { regex, function, name } (only if is_reusable=true)
+    - confidence: 0-100
     |
-[6] Resend email digest: auto-resolved count + needs_review list
+[3] Check: is_reusable?
     |
-[7] Admin opens /admin/review (Supabase Auth)
+    |-- YES (reusable format)
+    |   |
+    |   [3.1] Check: extraction successful? (confidence >= 80 + self-validates)
+    |   |
+    |   |-- [3.1.1] YES -> save extracted time to event
+    |   |              -> save rule to date_format_rules table
+    |   |              -> review_status = "auto_resolved"
+    |   |
+    |   |-- [3.1.2] NO -> review_status = "needs_review"
+    |                   -> send email alert
+    |                   -> Admin reviews:
+    |                      -> enters correct start/end time
+    |                      -> checkbox: "Save rule to rule list?"
+    |                         |-- [3.1.2.1] NO  -> use value for this event only
+    |                         |-- [3.1.2.2] YES -> use value + save rule
     |
-[8] Admin sees raw_text, DeepSeek's failed attempt, enters correct time,
-    edits/writes extraction rule, tests it, saves
-    |
-[9] Rule saved to DB, event marked "confirmed", similar events re-processed
+    |-- NO (one-off format)
+        |
+        [3.2] Check: extraction successful? (confidence >= 80 + self-validates)
+        |
+        |-- [3.2.1] YES -> save extracted time to event
+        |              -> do NOT save rule
+        |              -> review_status = "auto_resolved"
+        |
+        |-- [3.2.2] NO -> review_status = "needs_review"
+                       -> send email alert
+                       -> Admin reviews:
+                          -> enters correct start/end time
+                          -> checkbox: "Save rule to rule list?"
+                             |-- NO  -> use value for this event only
+                             |-- YES -> use value + save rule
+```
+
+## DeepSeek Prompt
+
+```
+You are a date/time parser for Singapore events.
+
+INPUTS:
+- Source: {source}
+- Raw text: "{raw_date_text}"
+- Current date/time: {now_sgt} (Singapore Time, UTC+8)
+
+TASK 1: Extract the next upcoming event session:
+- start_date: YYYY-MM-DD (next session date, not series start)
+- start_time: HH:MM (24-hour, SGT) or null if no time
+- end_date: YYYY-MM-DD or null
+- end_time: HH:MM (24-hour, SGT) or null
+
+TASK 2: Determine if this date/time format is REUSABLE:
+- A format is reusable if it follows a consistent pattern that other events 
+  from this source would also use (e.g., "Every Fridays : 8PM to 10PM")
+- A format is NOT reusable if it's arbitrary, vague, or unique 
+  (e.g., "TBA", "Coming Soon", "Mid-April maybe")
+
+TASK 3: If reusable, generate an extraction rule:
+- regex_pattern: a regex that identifies this format
+- extract_function: a JavaScript function body that takes (text, today) 
+  and returns { start, end, date, endDate } where start/end are "HH:MM" 
+  and date/endDate are "YYYY-MM-DD"
+- pattern_name: a descriptive snake_case name
+
+Return JSON only:
+{
+  "extracted": {
+    "start_date": "YYYY-MM-DD" or null,
+    "start_time": "HH:MM" or null,
+    "end_date": "YYYY-MM-DD" or null,
+    "end_time": "HH:MM" or null
+  },
+  "is_reusable": true/false,
+  "confidence": 0-100,
+  "rule": {
+    "pattern_name": "descriptive_name",
+    "regex_pattern": "...",
+    "extract_function": "...",
+    "examples": ["example1", "example2"]
+  } or null if not reusable
+}
 ```
 
 ## Database Schema
@@ -41,148 +126,143 @@ Scraper Run
 | Column | Type | Description |
 |--------|------|-------------|
 | id | uuid PK | Auto-generated |
-| source | text NOT NULL | Source identifier ("sistic", "gbtb", etc.) |
-| pattern_name | text NOT NULL | Human label ("recurring_weekday", "multi_session_no_year") |
-| regex_pattern | text NOT NULL | Regex that identifies this format |
-| extract_logic | text NOT NULL | JS function body as string |
-| example_input | text | Sample raw text this rule matches |
-| example_output | jsonb | { start, end, date, endDate } |
+| source | text NOT NULL | "sistic", "gbtb", etc. |
+| pattern_name | text NOT NULL | Human label |
+| regex_pattern | text NOT NULL | Format identification regex |
+| extract_logic | text NOT NULL | JS function body |
+| example_input | text | Sample raw text |
+| example_output | jsonb | Expected output |
 | priority | int DEFAULT 0 | Higher = tried first |
-| is_active | boolean DEFAULT true | Can be disabled without deleting |
-| auto_generated | boolean DEFAULT false | true if created by DeepSeek |
-| deepseek_attempt | jsonb | DeepSeek's raw response (for debugging) |
+| is_active | boolean DEFAULT true | Can disable without deleting |
+| auto_generated | boolean DEFAULT false | true if from DeepSeek |
 | created_at | timestamptz | Auto |
 
 ### New columns on events table
 
 | Column | Type | Description |
 |--------|------|-------------|
-| raw_date_text | text | Original date/time text from source |
+| raw_date_text | text | Original text from source |
 | review_status | text | null, "needs_review", "auto_resolved", "confirmed" |
-| deepseek_attempt | jsonb | DeepSeek's suggestion when auto-fix failed |
+| deepseek_response | jsonb | Full DeepSeek response (for admin review) |
 | reviewed_at | timestamptz | When admin confirmed |
 
 ## Components
 
 ### 1. Rule Engine (apps/scraper/src/lib/rule-engine.ts)
 
-- Loads all active rules for a source from Supabase at scraper start
-- Caches in memory for the duration of the run
-- Tries rules in priority order (highest first)
-- Each rule: test regex against raw_text, if matches run extract_logic
-- Falls back to existing hardcoded parsers if no dynamic rule matches
-- Note: extract_logic execution uses sandboxed evaluation with only the input text as parameter
+Loads active rules for a source, caches per run, tries in priority order.
+Falls back to existing hardcoded parsers. If hardcoded also fails, triggers DeepSeek.
 
 ### 2. Validator (apps/scraper/src/lib/validator.ts)
 
-Post-extraction validation checks:
-- isMidnightUTC: start_time at 00:00:00 UTC for sources that should have times
-- isInvertedEnd: end_time <= start_time
-- isMissingEnd: source should have end_time but doesn't
-- isPastForFuture: start_time in past but event hasn't started yet
-- isExpired: end_time in the past
-
-Returns: { valid: boolean, issues: string[] }
+Checks extracted result for:
+- Midnight UTC from time-providing sources
+- Inverted end (end <= start)  
+- Expired (end in past)
+- Past start for future events
 
 ### 3. DeepSeek Client (apps/scraper/src/lib/deepseek.ts)
 
-Wrapper for DeepSeek API calls with pre-built prompt.
-
-Auto-extraction prompt:
-```
-You are a date/time parser for Singapore events.
-Source website: {source}
-Raw date/time text: "{raw_text}"
-Today's date: {today} (Singapore Time, UTC+8)
-
-Extract the next upcoming event date and time:
-- start_date: YYYY-MM-DD
-- start_time: HH:MM (24h, Singapore Time)
-- end_date: YYYY-MM-DD or null
-- end_time: HH:MM or null
-
-Also generate a reusable JavaScript extraction function for this format.
-The function signature: function extract(text) { return { start, end, date, endDate } }
-Where start/end are "HH:MM" strings and date/endDate are "YYYY-MM-DD" strings.
-
-Return JSON only:
-{
-  "extracted": { "start_date", "start_time", "end_date", "end_time" },
-  "rule": {
-    "pattern_name": "descriptive_name",
-    "regex_pattern": "regex that identifies this format",
-    "extract_function_js": "function extract(text) { ... }",
-    "examples": ["example input 1", "example input 2"]
-  },
-  "confidence": 0-100
-}
-```
-
-Confidence threshold for auto-accept: >= 80.
+- Calls DeepSeek API with the prompt above
+- Parses JSON response
+- Self-validates: runs extracted function against raw_text, checks output matches
+- Returns: { extracted, is_reusable, rule, confidence, valid }
 
 ### 4. Auto-Fix Pipeline (apps/scraper/src/lib/auto-fix.ts)
 
-Called when validator fails:
-1. Call DeepSeek with raw_text
-2. Parse response
-3. If confidence >= 80:
-   a. Run generated function against raw_text
-   b. Verify output matches DeepSeek's extracted values
-   c. If match: save to events + save rule to date_format_rules
-   d. Set review_status = "auto_resolved"
-4. If confidence < 80 or validation fails:
-   a. Store DeepSeek attempt in event.deepseek_attempt
-   b. Set review_status = "needs_review"
+Orchestrates the decision tree:
+
+```
+function autoFix(event, rawText, source):
+  response = deepseek.extract(rawText, source)
+  
+  if response.confidence >= 80 AND selfValidates(response):
+    // Extraction succeeded
+    updateEventTime(event, response.extracted)
+    
+    if response.is_reusable AND response.rule:
+      saveRule(response.rule, source)
+      event.review_status = "auto_resolved"
+      return { resolved: true, rule_saved: true }
+    else:
+      event.review_status = "auto_resolved"
+      return { resolved: true, rule_saved: false }
+  
+  else:
+    // Extraction failed
+    event.review_status = "needs_review"
+    event.deepseek_response = response
+    return { resolved: false }
+```
 
 ### 5. Email Service (apps/scraper/src/lib/email.ts)
 
-Uses Resend API (RESEND_API_KEY env var).
+Resend API. One digest per scrape run:
 
-Sends one digest email to ADMIN_EMAIL after each scrape run:
+```
+Subject: [SG Today] Scrape Complete - {auto_resolved} fixed, {needs_review} need review
 
-Subject: [SG Today] Scrape: {total} events, {auto} auto-fixed, {review} need review
+## Auto-Resolved ({count})
+- "Event Name" (source) -> Apr 25 10:30 AM [rule saved]
+- "Other Event" (source) -> Apr 12 2:00 PM [one-off, no rule]
 
-Body includes:
-- Auto-resolved events list with extracted times
-- New rules added
-- Events needing manual review with raw text
-- Link to admin review page
+## New Rules Added ({count})
+- "recurring_saturday_time" for sistic (matches 3 events)
+
+## Needs Manual Review ({count})
+- "Problem Event" (source) -> raw: "TBA mid-April"
+  DeepSeek confidence: 30
+
+Review at: {url}/admin/review
+```
 
 ### 6. Admin Auth
 
-Supabase Auth with email/password. Single admin user created manually in Supabase dashboard.
-
-Protected routes: /admin/*
+Supabase Auth, email/password. Protected /admin/* routes.
 
 ### 7. Admin Review Page (/admin/review)
 
-Next.js page at apps/web/app/admin/review/page.tsx.
+Each needs_review event shows:
 
-Lists all events where review_status = "needs_review".
+```
++------------------------------------------------------+
+| Event: Problem Event (sistic)                   [Open]|
+|                                                       |
+| Raw text: "Some weird date format here"               |
+|                                                       |
+| DeepSeek attempt: confidence 30                       |
+|   Extracted: start=null, end=null                     |
+|   Is reusable: true                                   |
+|   Suggested rule: (shows regex + function)            |
+|                                                       |
+| -- Your correction --                                 |
+| Start: [YYYY-MM-DD] [HH:MM]                          |
+| End:   [YYYY-MM-DD] [HH:MM]                          |
+|                                                       |
+| -- Rule --                                            |
+| [x] Save rule to rule list                            |
+|   Name:  [pattern_name_here              ]            |
+|   Regex: [suggested_regex_here           ]            |
+|   Func:  [suggested_function_here        ]            |
+|                                                       |
+| [Test Rule]  [Save Event Only]  [Save Event + Rule]   |
++------------------------------------------------------+
+```
 
-Each event card shows:
-- Title, source, link to source page
-- Raw date text (read-only)
-- Current extracted start/end (if any)
-- DeepSeek's failed attempt (pre-filled in rule editor)
-- Input fields: correct start date/time, end date/time
-- Rule editor: pattern name, regex, JS function (pre-filled from DeepSeek attempt)
-- "Test Rule" button: runs the rule against raw_text, shows result
-- "Save and Confirm" button: saves rule to DB, updates event, marks "confirmed"
+Buttons:
+- **Test Rule**: runs the rule against raw_text, shows extracted output
+- **Save Event Only**: saves corrected time, does NOT save rule (for one-offs)
+- **Save Event + Rule**: saves corrected time AND saves rule to DB
 
 ### 8. Admin Rules Page (/admin/rules)
 
-Lists all rules in date_format_rules, grouped by source.
-
-Shows: pattern name, regex, example, priority, active status, auto-generated flag.
-
-Actions: edit, disable, delete, change priority.
+Lists all rules grouped by source. Edit, disable, delete, reorder priority.
 
 ## Environment Variables
 
 ```
-DEEPSEEK_API_KEY=       # DeepSeek API key
-RESEND_API_KEY=         # Resend email API key
+DEEPSEEK_API_KEY=          # DeepSeek API key
+RESEND_API_KEY=            # Resend email API key  
 ADMIN_EMAIL=xfsnowind@gmail.com
 ```
 
@@ -190,37 +270,37 @@ ADMIN_EMAIL=xfsnowind@gmail.com
 
 ```
 apps/scraper/src/lib/
-  rule-engine.ts      # Load rules, try in order, fallback to hardcoded
-  validator.ts        # Post-extraction validation checks
-  deepseek.ts         # DeepSeek API client with prompts
-  auto-fix.ts         # DeepSeek auto-fix pipeline
-  email.ts            # Resend email digest
+  rule-engine.ts        # Load rules, try in order, fallback
+  validator.ts          # Post-extraction checks
+  deepseek.ts           # DeepSeek API client + prompt
+  auto-fix.ts           # Decision tree orchestrator
+  email.ts              # Resend digest emails
 
 apps/web/app/admin/
-  layout.tsx          # Auth check wrapper
-  login/page.tsx      # Login form
-  review/page.tsx     # Event review dashboard
-  rules/page.tsx      # Rules management
+  layout.tsx            # Supabase Auth guard
+  login/page.tsx        # Login form
+  review/page.tsx       # Event review dashboard
+  review/[id]/page.tsx  # Single event review detail
+  rules/page.tsx        # Rules management
   api/
-    confirm/route.ts  # POST: confirm event + save rule
-    test-rule/route.ts # POST: test a rule against raw text
+    confirm/route.ts    # POST: save event correction (+/- rule)
+    test-rule/route.ts  # POST: test rule against raw text
+
+supabase/migrations/
+  xxx_add_date_format_rules.sql
+  xxx_add_review_columns.sql
 ```
 
-## Migration Plan
+## Implementation Order
 
-1. Add DB schema (migration)
-2. Implement rule-engine.ts + validator.ts
-3. Add raw_date_text storage to all scrapers
-4. Implement deepseek.ts + auto-fix.ts
-5. Implement email.ts with Resend
-6. Build admin auth + review page
-7. Build admin rules page
-8. Integrate into scraper runner (index.ts)
-9. Seed initial rules from current hardcoded patterns
-
-## Security Notes
-
-- DeepSeek-generated extraction functions run in a controlled context with only the raw text as input
-- Admin pages protected by Supabase Auth
-- API keys stored as environment variables, never exposed to client
-- Rule execution is server-side only (scraper process), not in the browser
+1. DB migration: add tables + columns
+2. rule-engine.ts + validator.ts
+3. Seed initial rules from current hardcoded patterns
+4. Add raw_date_text storage to all 12 scrapers
+5. deepseek.ts + auto-fix.ts
+6. email.ts (Resend)
+7. Integrate into scraper runner
+8. Admin auth (Supabase)
+9. Admin review page
+10. Admin rules page
+11. End-to-end test with real scraper run
