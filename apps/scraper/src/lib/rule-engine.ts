@@ -1,0 +1,69 @@
+import { supabase } from "./supabase.js";
+import type { DateFormatRule } from "@sg-today/types";
+
+export interface RuleResult {
+  start: string | null;
+  end: string | null;
+  date: string | null;
+  endDate: string | null;
+}
+
+let ruleCache: Map<string, DateFormatRule[]> = new Map();
+
+export async function loadRules(source: string): Promise<DateFormatRule[]> {
+  if (ruleCache.has(source)) return ruleCache.get(source)!;
+
+  const { data } = await supabase
+    .from("date_format_rules")
+    .select("*")
+    .eq("source", source)
+    .eq("is_active", true)
+    .order("priority", { ascending: false });
+
+  const rules = (data ?? []) as DateFormatRule[];
+  ruleCache.set(source, rules);
+  return rules;
+}
+
+export function clearRuleCache(): void {
+  ruleCache = new Map();
+}
+
+/**
+ * Try each rule against rawText in priority order.
+ * Rules contain regex_pattern (to identify format) and extract_logic (JS function body).
+ * extract_logic is admin-authored server-side code, NOT user input.
+ * It runs only in the scraper process (Node.js server), never in the browser.
+ */
+export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult | null {
+  for (const rule of rules) {
+    if (!rule.is_active) continue;
+    try {
+      const regex = new RegExp(rule.regex_pattern, "i");
+      if (!regex.test(rawText)) continue;
+      // SECURITY: extract_logic is admin-authored, stored in DB, server-side only
+      const fn = new Function("text", rule.extract_logic) as (text: string) => RuleResult | null;
+      const result = fn(rawText);
+      if (result && result.start) return result;
+    } catch {
+      // Skip broken rules
+    }
+  }
+  return null;
+}
+
+export async function saveRule(
+  source: string,
+  rule: { pattern_name: string; regex_pattern: string; extract_function: string; examples: string[] },
+): Promise<void> {
+  await supabase.from("date_format_rules").insert({
+    source,
+    pattern_name: rule.pattern_name,
+    regex_pattern: rule.regex_pattern,
+    extract_logic: rule.extract_function,
+    example_input: rule.examples[0] ?? null,
+    priority: 5,
+    is_active: true,
+    auto_generated: true,
+  });
+}

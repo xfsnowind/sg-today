@@ -215,6 +215,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           ticket_url: sourceUrl,
           image_url: imageUrl,
           source: "onepa",
+          raw_date_text: `${item.startDate ?? ""} ${item.sessionTime ?? ""}`.trim() || null,
           source_id: eventId,
           source_url: sourceUrl,
         } satisfies EventInsert);

@@ -124,6 +124,7 @@ function normalizeEvent(node: MeetupEventNode): EventInsert {
     source: "meetup",
     source_id: String(node.id),
     source_url: node.eventUrl ?? null,
+    raw_date_text: node.dateTime ?? null,
   };
 }
 

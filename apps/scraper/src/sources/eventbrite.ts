@@ -86,6 +86,7 @@ export async function scrapeEventbrite(): Promise<{
           source: "eventbrite",
           source_id: String(eb.id),
           source_url: `https://www.eventbrite.sg/e/${eb.id}`,
+          raw_date_text: `${eb.start_date ?? ""} ${eb.start_time ?? ""}`.trim() || null,
         },
       });
     }

@@ -151,6 +151,7 @@ function parseEventCards(html: string): EventInsert[] {
       ticket_url: sourceUrl,
       image_url: imageUrl,
       source: "sportshub",
+      raw_date_text: rawTime || null,
       source_id: sourceId,
       source_url: sourceUrl,
     } satisfies EventInsert);

@@ -139,7 +139,7 @@ export async function scrapeZouk(): Promise<{ found: number; created: number; up
       ticket_url: url,
       image_url: imageUrl,
       source: "zouk",
-      source_id: sourceId || eveId,
+      raw_date_text: null,      source_id: sourceId || eveId,
       source_url: url,
     } satisfies EventInsert);
   }

@@ -20,6 +20,10 @@ export interface Event {
   status: "active" | "cancelled" | "postponed";
   created_at: string;
   updated_at: string;
+  raw_date_text: string | null;
+  review_status: string | null;
+  deepseek_response: Record<string, unknown> | null;
+  reviewed_at: string | null;
   venue?: Venue | null;
 }
 
@@ -81,6 +85,40 @@ export interface EventInsert {
   source_id: string;
   source_url?: string | null;
   status?: string;
+  raw_date_text?: string | null;
+  review_status?: string | null;
+  deepseek_response?: Record<string, unknown> | null;
+}
+
+export interface DateFormatRule {
+  id: string;
+  source: string;
+  pattern_name: string;
+  regex_pattern: string;
+  extract_logic: string;
+  example_input: string | null;
+  example_output: Record<string, unknown> | null;
+  priority: number;
+  is_active: boolean;
+  auto_generated: boolean;
+  created_at: string;
+}
+
+export interface DeepSeekResponse {
+  extracted: {
+    start_date: string | null;
+    start_time: string | null;
+    end_date: string | null;
+    end_time: string | null;
+  };
+  is_reusable: boolean;
+  confidence: number;
+  rule: {
+    pattern_name: string;
+    regex_pattern: string;
+    extract_function: string;
+    examples: string[];
+  } | null;
 }
 
 export interface VenueInsert {

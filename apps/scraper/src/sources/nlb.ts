@@ -163,7 +163,7 @@ async function scrapeMonth(
         ticket_url: sourceUrl,
         image_url: imageUrl,
         source: "nlb",
-        source_id: eventId,
+        raw_date_text: item.eventDate?.startDateTime ?? null,        source_id: eventId,
         source_url: sourceUrl,
       } satisfies EventInsert);
     }

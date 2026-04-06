@@ -206,7 +206,7 @@ export async function scrapeVisitSG(): Promise<{
         ticket_url: ticketUrl,
         image_url: imageUrl,
         source: "visitsg",
-        source_id: sourceId,
+        raw_date_text: null,        source_id: sourceId,
         source_url: sourceUrl,
       } satisfies EventInsert;
     });

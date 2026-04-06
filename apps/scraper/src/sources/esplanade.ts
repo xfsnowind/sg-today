@@ -177,6 +177,7 @@ function extractFromJson(html: string): EventInsert[] {
           ticket_url: sourceUrl,
           image_url: imageUrl,
           source: "esplanade",
+      raw_date_text: null,
           source_id: sourceId,
           source_url: sourceUrl,
         } satisfies EventInsert);
@@ -293,6 +294,7 @@ function extractFromHtml(html: string): EventInsert[] {
       ticket_url: sourceUrl,
       image_url: imageUrl,
       source: "esplanade",
+      raw_date_text: null,
       source_id: sourceId,
       source_url: sourceUrl,
     } satisfies EventInsert);
@@ -351,6 +353,7 @@ function extractFromAnchors(html: string): EventInsert[] {
       ticket_url: sourceUrl,
       image_url: imageUrl,
       source: "esplanade",
+      raw_date_text: null,
       source_id: sourceId,
       source_url: sourceUrl,
     } satisfies EventInsert);

@@ -194,6 +194,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         ticket_url: sourceUrl,
         image_url: imageUrl,
         source: "gbtb",
+        raw_date_text: infoText || null,
         source_id: sourceId,
         source_url: sourceUrl,
       } satisfies EventInsert);

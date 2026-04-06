@@ -179,6 +179,7 @@ export async function scrapeNatGallery(): Promise<{
         ticket_url: sourceUrl,
         image_url: imageUrl,
         source: "natgallery",
+        raw_date_text: item.dates ?? null,
         source_id: sourceId,
         source_url: sourceUrl,
       } satisfies EventInsert);

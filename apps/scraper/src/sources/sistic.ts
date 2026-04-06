@@ -634,6 +634,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         source: "sistic",
         source_id: sourceId,
         source_url: `https://www.sistic.com.sg/events/${sourceId}`,
+        raw_date_text: ev.event_date ?? null,
       } satisfies EventInsert);
     }
 
