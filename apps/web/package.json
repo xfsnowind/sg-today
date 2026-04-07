@@ -5,10 +5,14 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
+    "build:cf": "npx @cloudflare/next-on-pages",
+    "preview:cf": "npx wrangler pages dev .vercel/output/static",
+    "deploy:cf": "npx wrangler pages deploy .vercel/output/static",
     "start": "next start",
     "lint": "oxlint ."
   },
   "dependencies": {
+    "@cloudflare/next-on-pages": "^1.13.16",
     "@sg-today/analytics": "workspace:*",
     "@sg-today/supabase-client": "workspace:*",
     "@sg-today/types": "workspace:*",
