@@ -4,7 +4,6 @@ import { getSupabase } from "@/lib/supabase";
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
-
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -12,13 +11,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
 
   useEffect(() => {
-    getSupabase().auth.getUser().then(({ data }) => {
-      setUser(data.user);
-      setLoading(false);
-      if (!data.user && pathname !== "/admin/login") {
-        router.push("/admin/login");
-      }
-    });
+    getSupabase()
+      .auth.getUser()
+      .then(({ data }) => {
+        setUser(data.user);
+        setLoading(false);
+        if (!data.user && pathname !== "/admin/login") {
+          router.push("/admin/login");
+        }
+      });
   }, [pathname, router]);
 
   if (loading) {
@@ -62,7 +63,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             Rules
           </a>
           <button
-            onClick={() => getSupabase().auth.signOut().then(() => router.push("/admin/login"))}
+            onClick={() =>
+              getSupabase()
+                .auth.signOut()
+                .then(() => router.push("/admin/login"))
+            }
             className="text-[var(--color-text-muted)] hover:text-red-500 transition-colors cursor-pointer"
           >
             Logout

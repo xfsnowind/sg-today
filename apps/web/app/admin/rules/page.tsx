@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 
-
 interface Rule {
   id: string;
   source: string;
