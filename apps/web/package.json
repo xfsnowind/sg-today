@@ -12,6 +12,7 @@
     "@sg-today/analytics": "workspace:*",
     "@sg-today/supabase-client": "workspace:*",
     "@sg-today/types": "workspace:*",
+    "@supabase/ssr": "^0.10.0",
     "@supabase/supabase-js": "^2",
     "next": "^15",
     "react": "^19",

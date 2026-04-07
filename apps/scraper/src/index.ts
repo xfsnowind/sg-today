@@ -17,6 +17,11 @@ import { scrapeZouk } from "./sources/zouk.js";
 import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
 import { dedup } from "./dedup.js";
+import { supabase } from "./lib/supabase.js";
+import { validateExtraction } from "./lib/validator.js";
+import { processAutoFix } from "./lib/auto-fix.js";
+import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
+import { clearRuleCache } from "./lib/rule-engine.js";
 
 // ---------------------------------------------------------------------------
 // Scraper groups
@@ -61,6 +66,75 @@ async function runDedup(): Promise<void> {
   console.log("[scheduler] Deduplication complete.");
 }
 
+/** Post-scrape: validate events, auto-fix failures via DeepSeek, send email digest */
+async function runValidationAndAutoFix(): Promise<void> {
+  console.log("\n[scheduler] Running validation and auto-fix...");
+  clearRuleCache();
+
+  const { data: events } = await supabase
+    .from("events")
+    .select("id, title, start_time, end_time, source, raw_date_text, review_status")
+    .eq("status", "active")
+    .is("review_status", null)
+    .not("raw_date_text", "is", null);
+
+  if (!events || events.length === 0) {
+    console.log("[scheduler] No events to validate");
+    return;
+  }
+
+  const digest: ScrapeDigest = {
+    totalProcessed: events.length,
+    autoResolved: [],
+    needsReview: [],
+    newRules: 0,
+  };
+
+  for (const event of events) {
+    const validation = validateExtraction({
+      start_time: event.start_time,
+      end_time: event.end_time,
+      source: event.source,
+    });
+
+    if (validation.valid) continue;
+
+    const fix = await processAutoFix(event.source, event.raw_date_text);
+
+    if (fix.resolved && fix.startTime) {
+      await supabase.from("events").update({
+        start_time: fix.startTime,
+        end_time: fix.endTime,
+        review_status: "auto_resolved",
+        deepseek_response: fix.deepseekResponse,
+      }).eq("id", event.id);
+
+      digest.autoResolved.push({
+        title: event.title,
+        source: event.source,
+        time: fix.startTime,
+        ruleSaved: fix.ruleSaved,
+      });
+      if (fix.ruleSaved) digest.newRules++;
+    } else {
+      await supabase.from("events").update({
+        review_status: "needs_review",
+        deepseek_response: fix.deepseekResponse,
+      }).eq("id", event.id);
+
+      digest.needsReview.push({
+        title: event.title,
+        source: event.source,
+        rawText: event.raw_date_text,
+        confidence: fix.deepseekResponse?.confidence ?? 0,
+      });
+    }
+  }
+
+  await sendScrapeDigest(digest);
+  console.log(`[scheduler] Validation: ${digest.autoResolved.length} auto-fixed, ${digest.needsReview.length} need review`);
+}
+
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -75,6 +149,7 @@ if (mode === "once") {
   await runSlowScrapers();
   await runFastScrapers();
   await runDedup();
+  await runValidationAndAutoFix();
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
 } else {
@@ -95,7 +170,11 @@ if (mode === "once") {
   cron.schedule("0 4 * * *", runDedup, { timezone: "Asia/Singapore" });
   console.log("[scheduler] Dedup: daily at 04:00 SGT");
 
+  // Validation + auto-fix: daily at 05:00 SGT (after dedup)
+  cron.schedule("0 5 * * *", runValidationAndAutoFix, { timezone: "Asia/Singapore" });
+  console.log("[scheduler] Validation: daily at 05:00 SGT");
+
   // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
-  runSlowScrapers().then(runFastScrapers).then(runDedup).catch(console.error);
+  runSlowScrapers().then(runFastScrapers).then(runDedup).then(runValidationAndAutoFix).catch(console.error);
 }
