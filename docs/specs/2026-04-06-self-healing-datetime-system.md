@@ -146,12 +146,58 @@ Return JSON only:
 | deepseek_response | jsonb | Full DeepSeek response (for admin review) |
 | reviewed_at | timestamptz | When admin confirmed |
 
+## Architecture Principles
+
+### P1: DB Rules Are Primary
+Rules stored in `date_format_rules` table are checked first. Managed via admin page. DeepSeek auto-generates new rules when unknown formats are encountered.
+
+### P2: Shared Parsers Are Fallback
+`schedule-parser.ts` and `date-utils.ts` handle common patterns (recurring schedules, multi-session dates, grouped dates) that work across all sources. These are the second layer.
+
+### P3: Source-Specific Handlers for Edge Cases
+Things like SISTIC's detail API enrichment, Sports Hub's DOORS OPEN parsing, GBTB's `gbb-hours` span — too specific for a generic rule but still needed. Each lives in its own handler file under `lib/handlers/`.
+
+### P4: Scrapers Are Thin
+Scrapers only fetch raw data (API calls, HTML fetching). All date/time parsing is delegated to the handler chain. No parsing logic in scraper source files.
+
+### Handler Chain
+
+```
+dateHandler.extract(rawText, source)
+  1. DB rules (rule-engine.ts)        → if match, return
+  2. Shared parsers (schedule-parser.ts) → if match, return
+  3. Source handler (handlers/{source}.ts) → if match, return
+  4. Return null → triggers DeepSeek auto-fix
+```
+
+## File Structure
+
+```
+apps/scraper/src/lib/
+  date-utils.ts            # Shared constants + basic parsers
+  schedule-parser.ts       # Shared schedule parsers (recurring, multi-session, grouped)
+  rule-engine.ts           # DB rule loader + executor
+  date-handler.ts          # Orchestrator: DB rules → shared → source handler → null
+  validator.ts             # Post-extraction validation
+  deepseek.ts              # DeepSeek API client
+  auto-fix.ts              # DeepSeek auto-fix decision tree
+  email.ts                 # Resend email digest
+
+  handlers/                # Source-specific edge case handlers
+    sistic-handler.ts      # SISTIC detail API enrichment, parseDateField
+    sportshub-handler.ts   # DOORS OPEN TIME, exhibition hours
+    gbtb-handler.ts        # gbb-hours span, free detection
+    nparks-handler.ts      # event-card-particular time range
+    onepa-handler.ts       # Date range parsing, sessionTime
+
+apps/scraper/src/sources/  # Thin scrapers — fetch only, no parsing
+```
+
 ## Components
 
 ### 1. Rule Engine (apps/scraper/src/lib/rule-engine.ts)
 
-Loads active rules for a source, caches per run, tries in priority order.
-Falls back to existing hardcoded parsers. If hardcoded also fails, triggers DeepSeek.
+Loads active rules for a source from DB, caches per run, tries in priority order.
 
 ### 2. Validator (apps/scraper/src/lib/validator.ts)
 
