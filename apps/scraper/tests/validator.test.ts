@@ -4,8 +4,8 @@ import { validateExtraction } from "../src/lib/validator.js";
 describe("validateExtraction", () => {
   it("passes valid event with specific time", () => {
     const r = validateExtraction({
-      start_time: "2026-04-07T03:00:00+00:00",
-      end_time: "2026-04-07T10:00:00+00:00",
+      start_time: "2028-06-15T03:00:00+00:00",
+      end_time: "2028-06-15T10:00:00+00:00",
       source: "sistic",
     });
     expect(r.valid).toBe(true);
@@ -14,7 +14,7 @@ describe("validateExtraction", () => {
 
   it("flags midnight UTC from time-providing source", () => {
     const r = validateExtraction({
-      start_time: "2026-04-07T00:00:00.000Z",
+      start_time: "2028-06-15T00:00:00.000Z",
       end_time: null,
       source: "sistic",
     });
@@ -24,7 +24,7 @@ describe("validateExtraction", () => {
 
   it("allows midnight UTC from date-only source", () => {
     const r = validateExtraction({
-      start_time: "2026-04-07T00:00:00.000Z",
+      start_time: "2028-06-15T00:00:00.000Z",
       end_time: null,
       source: "visitsg",
     });
@@ -33,8 +33,8 @@ describe("validateExtraction", () => {
 
   it("flags inverted end_time", () => {
     const r = validateExtraction({
-      start_time: "2026-04-07T11:00:00+00:00",
-      end_time: "2026-04-07T00:00:00+00:00",
+      start_time: "2028-06-15T11:00:00+00:00",
+      end_time: "2028-06-15T00:00:00+00:00",
       source: "sistic",
     });
     expect(r.valid).toBe(false);
