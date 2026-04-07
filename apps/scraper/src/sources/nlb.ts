@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { stripHtmlTags } from "../lib/html-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
@@ -43,12 +44,7 @@ interface NLBResponse {
   Results?: NLBResult[];
 }
 
-function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const stripHtml = stripHtmlTags;
 
 /** Append +08:00 to a naive datetime string like "2026-04-04T11:10:00" */
 function toSGT(dateTimeStr: string): string {

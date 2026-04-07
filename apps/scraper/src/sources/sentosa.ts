@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { stripHtmlTags } from "../lib/html-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const APIM_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";

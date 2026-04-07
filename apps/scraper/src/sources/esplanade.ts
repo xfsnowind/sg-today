@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { MONTH_MAP } from "../lib/date-utils.js";
+import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.esplanade.com";
@@ -79,31 +80,14 @@ function parseDateString(raw: string): [string, string | null] {
 }
 
 function resolveUrl(href: string): string {
-  if (!href) return "";
-  return href.startsWith("http") ? href : `${BASE_URL}${href.startsWith("/") ? "" : "/"}${href}`;
+  return resolveHref(href, BASE_URL);
 }
 
 function slugFromHref(href: string, title: string): string {
-  try {
-    const u = new URL(resolveUrl(href));
-    const slug = u.pathname.split("/").filter(Boolean).pop();
-    if (slug) return slug.slice(0, 120);
-  } catch {
-    // ignore
-  }
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 120);
+  return slugFromUrl(resolveUrl(href), title);
 }
 
-function stripTags(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const stripTags = stripHtmlTags;
 
 /** Try to extract events from embedded JSON blobs (AEM sling model data, etc.) */
 function extractFromJson(html: string): EventInsert[] {

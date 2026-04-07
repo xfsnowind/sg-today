@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { stripHtmlTags } from "../lib/html-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
@@ -24,13 +25,7 @@ function decodeEntities(html: string): string {
     .replace(/&gt;/g, ">");
 }
 
-/** Strip HTML tags from a string and collapse whitespace. */
-function stripTags(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const stripTags = stripHtmlTags;
 
 /**
  * Build a deterministic source_id slug from the event URL or title.
