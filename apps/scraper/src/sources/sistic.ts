@@ -1,6 +1,12 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
-import { MONTH_MAP, parseTimeToHHMM as _parseTimeToHHMM, parseTimeRange as _parseTimeRange } from "../lib/date-utils.js";
+import { MONTH_MAP } from "../lib/date-utils.js";
+import { parseTimeToHHMM as _parseTimeToHHMM, parseTimeRange as _parseTimeRange } from "../lib/date-utils.js";
+import {
+  parseRecurringSchedule as _parseRecurringSchedule,
+  parseMultiSessionNotes as _parseMultiSessionNotes,
+  type ScheduleResult,
+} from "../lib/schedule-parser.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
