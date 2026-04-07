@@ -1,7 +1,17 @@
 /** Shared month abbreviation mapping (jan=0, dec=11) */
 export const MONTH_MAP: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
 };
 
 /**
@@ -40,7 +50,8 @@ export function parseTimeToHHMM(text: string): string | null {
  * Returns { start, end } in HH:MM or null.
  */
 export function parseTimeRange(text: string): { start: string; end: string } | null {
-  const rangePattern = /(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
+  const rangePattern =
+    /(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/i;
   const m = rangePattern.exec(text);
   if (!m) return null;
   const start = parseTimeToHHMM(m[1]);

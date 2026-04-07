@@ -185,7 +185,9 @@ export async function scrapeSportsHub(): Promise<{
           if (!event.source_url) return;
           try {
             const res = await fetch(event.source_url, {
-              headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" },
+              headers: {
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+              },
             });
             if (!res.ok) return;
             const html = await res.text();
@@ -211,14 +213,18 @@ export async function scrapeSportsHub(): Promise<{
                   const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
                   const dd = String(d.getUTCDate()).padStart(2, "0");
                   event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
-                  console.log(`[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`);
+                  console.log(
+                    `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
+                  );
                   return;
                 }
               }
             }
 
             // Strategy 2: Look for daily operating hours like "11:00AM - 10:00PM"
-            const hoursMatch = text.match(/(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)\s*[-–]\s*(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i);
+            const hoursMatch = text.match(
+              /(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)\s*[-–]\s*(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i,
+            );
             if (hoursMatch) {
               const parseHM = (raw: string, mer: string) => {
                 const parts = raw.split(/[.:]/);
@@ -244,13 +250,17 @@ export async function scrapeSportsHub(): Promise<{
                   const eDd = String(ed.getUTCDate()).padStart(2, "0");
                   event.end_time = `${eYyyy}-${eMm}-${eDd}T${String(close.h).padStart(2, "0")}:${String(close.min).padStart(2, "0")}:00+08:00`;
                 }
-                console.log(`[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`);
+                console.log(
+                  `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
+                );
                 return;
               }
             }
 
             // Strategy 3: Look for "at Xpm" in event description
-            const descMatch = text.match(/(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i);
+            const descMatch = text.match(
+              /(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i,
+            );
             if (descMatch) {
               let h = parseInt(descMatch[1], 10);
               const pm = descMatch[2].toLowerCase() === "pm";
@@ -261,7 +271,9 @@ export async function scrapeSportsHub(): Promise<{
               const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
               const dd = String(d.getUTCDate()).padStart(2, "0");
               event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:00:00+08:00`;
-              console.log(`[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`);
+              console.log(
+                `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
+              );
             }
           } catch {
             // ignore individual fetch failures

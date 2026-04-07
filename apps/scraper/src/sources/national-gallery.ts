@@ -7,7 +7,6 @@ const BASE_URL = "https://www.nationalgallery.sg";
 const API_URL = `${BASE_URL}/content/nationalgallerysg/sg/en/whats-on/jcr:content/root/main/container/listing.ngs.json?category=all&page={PAGE}`;
 const PAGE_SIZE = 20; // approximate — server decides actual count
 
-
 interface NGSItem {
   title?: string;
   description?: string;

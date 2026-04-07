@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "oxfmt": "^0.43.0",
-    "oxlint": "^0.16",
+    "oxlint": "^1.59.0",
     "turbo": "^2",
     "typescript": "^5"
   },

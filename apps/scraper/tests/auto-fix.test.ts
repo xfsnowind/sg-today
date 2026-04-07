@@ -8,7 +8,9 @@ import { processAutoFix } from "../src/lib/auto-fix.js";
 import { callDeepSeek } from "../src/lib/deepseek.js";
 import { saveRule } from "../src/lib/rule-engine.js";
 
-beforeEach(() => { vi.clearAllMocks(); });
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe("processAutoFix", () => {
   it("resolves with rule saved when reusable + high confidence", async () => {
@@ -16,7 +18,12 @@ describe("processAutoFix", () => {
       extracted: { start_date: "2026-04-07", start_time: "10:30", end_date: null, end_time: null },
       is_reusable: true,
       confidence: 95,
-      rule: { pattern_name: "test", regex_pattern: ".*", extract_function: "return null;", examples: [] },
+      rule: {
+        pattern_name: "test",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
     });
 
     const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
@@ -62,13 +69,21 @@ describe("processAutoFix", () => {
 
   it("builds correct end_time when both date and time provided", async () => {
     vi.mocked(callDeepSeek).mockResolvedValue({
-      extracted: { start_date: "2026-04-07", start_time: "09:00", end_date: "2026-06-01", end_time: "18:00" },
+      extracted: {
+        start_date: "2026-04-07",
+        start_time: "09:00",
+        end_date: "2026-06-01",
+        end_time: "18:00",
+      },
       is_reusable: false,
       confidence: 85,
       rule: null,
     });
 
-    const result = await processAutoFix("nparks", "Sat, 07 Apr - Mon, 01 Jun 2026 09:00AM - 06:00PM");
+    const result = await processAutoFix(
+      "nparks",
+      "Sat, 07 Apr - Mon, 01 Jun 2026 09:00AM - 06:00PM",
+    );
     expect(result.endTime).toBe("2026-06-01T18:00:00+08:00");
   });
 });

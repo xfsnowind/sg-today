@@ -77,14 +77,15 @@ describe("areDuplicates", () => {
   });
 
   it("matches with punctuation differences", () => {
-    expect(areDuplicates("Guns N' Roses World Tour 2026", "Guns N Roses World Tour 2026")).toBe(true);
+    expect(areDuplicates("Guns N' Roses World Tour 2026", "Guns N Roses World Tour 2026")).toBe(
+      true,
+    );
   });
 
   it("matches when one contains the other (long enough)", () => {
-    expect(areDuplicates(
-      "Sakura at Gardens by the Bay 2026",
-      "Sakura at Gardens by the Bay",
-    )).toBe(true);
+    expect(areDuplicates("Sakura at Gardens by the Bay 2026", "Sakura at Gardens by the Bay")).toBe(
+      true,
+    );
   });
 
   it("does not match short titles that differ even slightly", () => {
@@ -105,17 +106,21 @@ describe("areDuplicates", () => {
   });
 
   it("matches high Jaccard similarity", () => {
-    expect(areDuplicates(
-      "Singapore International Jazz Festival 2026",
-      "Singapore International Jazz Festival",
-    )).toBe(true);
+    expect(
+      areDuplicates(
+        "Singapore International Jazz Festival 2026",
+        "Singapore International Jazz Festival",
+      ),
+    ).toBe(true);
   });
 
   it("does not match low similarity", () => {
-    expect(areDuplicates(
-      "Singapore International Jazz Festival",
-      "Singapore International Food Festival",
-    )).toBe(false);
+    expect(
+      areDuplicates(
+        "Singapore International Jazz Festival",
+        "Singapore International Food Festival",
+      ),
+    ).toBe(false);
   });
 
   it("requires 3+ words for Jaccard comparison", () => {

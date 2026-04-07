@@ -21,7 +21,9 @@ describe("stripHtmlTags", () => {
 
 describe("resolveUrl", () => {
   it("returns absolute URL as-is", () => {
-    expect(resolveUrl("https://example.com/path", "https://base.com")).toBe("https://example.com/path");
+    expect(resolveUrl("https://example.com/path", "https://base.com")).toBe(
+      "https://example.com/path",
+    );
   });
 
   it("prepends base URL to relative path", () => {

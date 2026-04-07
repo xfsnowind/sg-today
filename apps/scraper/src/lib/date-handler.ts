@@ -24,7 +24,10 @@ const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> =
 };
 
 /** Register a lazy-loaded source-specific handler */
-export function registerHandler(source: string, loader: () => Promise<{ handle: SourceHandler }>): void {
+export function registerHandler(
+  source: string,
+  loader: () => Promise<{ handle: SourceHandler }>,
+): void {
   sourceHandlers[source] = loader;
 }
 

@@ -8,7 +8,6 @@ const BASE_URL = "https://www.gardensbythebay.com.sg";
 const API_URL = `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
 const MAX_PAGES = 5;
 
-
 interface GBTBItem {
   title?: string;
   detail?: string;
@@ -107,7 +106,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
       // Extract closing time for end_time (e.g. "9.00pm" from "9.00am - 9.00pm")
       // Combine the series end DATE with the daily closing TIME
-      const closingMatch = infoText.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)\s*[-–]\s*(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
+      const closingMatch = infoText.match(
+        /(\d{1,2})[.:](\d{2})\s*(am|pm)\s*[-–]\s*(\d{1,2})[.:](\d{2})\s*(am|pm)/i,
+      );
       let resolvedEndTime = endTime;
       if (closingMatch && endTime) {
         let closeHours = parseInt(closingMatch[4], 10);
@@ -147,8 +148,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         start_time: resolvedStartTime,
         end_time: resolvedEndTime,
         category: categorizeEvent(title, description),
-        is_free: /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${infoText} ${description ?? ""}`)
-          || /\b(rhapsody|hiit|borealis|sustainability|nature.*tour|autism)\b/i.test(title),
+        is_free:
+          /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${infoText} ${description ?? ""}`) ||
+          /\b(rhapsody|hiit|borealis|sustainability|nature.*tour|autism)\b/i.test(title),
         is_sold_out: false,
         ticket_url: sourceUrl,
         image_url: imageUrl,

@@ -9,7 +9,6 @@ const WHATS_ON_URL = `${BASE_URL}/whats-on`;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
-
 /**
  * Parse date strings in formats like:
  *   "1 Jan 2026", "1 – 31 Jan 2026", "1 Jan – 28 Feb 2026"
@@ -161,7 +160,7 @@ function extractFromJson(html: string): EventInsert[] {
           ticket_url: sourceUrl,
           image_url: imageUrl,
           source: "esplanade",
-      raw_date_text: null,
+          raw_date_text: null,
           source_id: sourceId,
           source_url: sourceUrl,
         } satisfies EventInsert);
@@ -306,9 +305,11 @@ function extractFromAnchors(html: string): EventInsert[] {
     const sourceUrl = resolveUrl(href);
 
     // Skip series, festival overview, and generic category pages
-    if (sourceUrl.includes("/festivals-and-series/") ||
-        sourceUrl.includes("/sg-culture-pass") ||
-        !sourceUrl.match(/\/whats-on\/20\d{2}\/[a-z]/)) {
+    if (
+      sourceUrl.includes("/festivals-and-series/") ||
+      sourceUrl.includes("/sg-culture-pass") ||
+      !sourceUrl.match(/\/whats-on\/20\d{2}\/[a-z]/)
+    ) {
       continue;
     }
 

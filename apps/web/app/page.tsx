@@ -69,15 +69,29 @@ export default function Home() {
       <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-2">
         <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
           {date === "past" ? (
-            <>Past <span className="text-[var(--color-text-muted)]">events</span></>
+            <>
+              Past <span className="text-[var(--color-text-muted)]">events</span>
+            </>
           ) : (
-            <>What&apos;s on <span className="text-[var(--color-orange)]">{
-              date === "today" ? "today"
-                : date === "tomorrow" ? "tomorrow"
-                : date === "weekend" ? "this weekend"
-                : date === "week" ? ((() => { const d = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" })).getDay(); return d === 0 || d === 6 ? "next week" : "this week"; })())
-                : "this week"
-            }</span></>
+            <>
+              What&apos;s on{" "}
+              <span className="text-[var(--color-orange)]">
+                {date === "today"
+                  ? "today"
+                  : date === "tomorrow"
+                    ? "tomorrow"
+                    : date === "weekend"
+                      ? "this weekend"
+                      : date === "week"
+                        ? (() => {
+                            const d = new Date(
+                              new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
+                            ).getDay();
+                            return d === 0 || d === 6 ? "next week" : "this week";
+                          })()
+                        : "this week"}
+              </span>
+            </>
           )}
         </h1>
         <p className="text-[var(--color-text-muted)] mt-2 text-base">

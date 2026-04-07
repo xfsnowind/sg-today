@@ -10,7 +10,10 @@ export function parseDateRange(raw: string): [string, string | null] {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const fallback = today.toISOString();
-  const normalised = raw.replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+  const normalised = raw
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 
   const rangeMatch = normalised.match(
     /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s*-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
@@ -41,6 +44,9 @@ export function parseDateRange(raw: string): [string, string | null] {
   return [fallback, null];
 }
 
-export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+export function handle(
+  _rawText: string,
+  _context?: Record<string, unknown>,
+): ScheduleResult | null {
   return null;
 }

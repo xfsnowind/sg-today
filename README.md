@@ -36,19 +36,19 @@ sg-today/
 
 ## Data Sources
 
-| Source | Method | Status |
-|--------|--------|--------|
-| Eventbrite | REST API | Active |
-| Meetup | GraphQL (gql2) | Active |
-| Visit Singapore (STB) | HTML scraping | Active |
-| Reddit | JSON API | Active |
-| Gardens by the Bay | HTML scraping | Active |
-| National Gallery | HTML scraping | Active |
-| OnePA (Community Centres) | HTML scraping | Active |
-| SISTIC | API + scraping | Active |
-| NParks | HTML scraping | Active |
-| Sports Hub | HTML scraping | Active |
-| Zouk | JSON-LD scraping | Active |
+| Source                    | Method           | Status |
+| ------------------------- | ---------------- | ------ |
+| Eventbrite                | REST API         | Active |
+| Meetup                    | GraphQL (gql2)   | Active |
+| Visit Singapore (STB)     | HTML scraping    | Active |
+| Reddit                    | JSON API         | Active |
+| Gardens by the Bay        | HTML scraping    | Active |
+| National Gallery          | HTML scraping    | Active |
+| OnePA (Community Centres) | HTML scraping    | Active |
+| SISTIC                    | API + scraping   | Active |
+| NParks                    | HTML scraping    | Active |
+| Sports Hub                | HTML scraping    | Active |
+| Zouk                      | JSON-LD scraping | Active |
 
 ## Getting Started
 
@@ -81,13 +81,13 @@ pnpm dev
 
 ### Environment Variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase anonymous key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key (scraper only) |
-| `EVENTBRITE_API_KEY` | No | Eventbrite API key |
-| `NEXT_PUBLIC_GA4_MEASUREMENT_ID` | No | Google Analytics 4 measurement ID |
+| Variable                         | Required | Description                              |
+| -------------------------------- | -------- | ---------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`       | Yes      | Supabase project URL                     |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Yes      | Supabase anonymous key                   |
+| `SUPABASE_SERVICE_ROLE_KEY`      | Yes      | Supabase service role key (scraper only) |
+| `EVENTBRITE_API_KEY`             | No       | Eventbrite API key                       |
+| `NEXT_PUBLIC_GA4_MEASUREMENT_ID` | No       | Google Analytics 4 measurement ID        |
 
 ### Commands
 

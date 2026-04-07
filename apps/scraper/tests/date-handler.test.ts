@@ -10,10 +10,7 @@ import { extractDateTime } from "../src/lib/date-handler.js";
 
 describe("extractDateTime", () => {
   it("returns result from shared parser when DB rules miss", async () => {
-    const result = await extractDateTime(
-      "Every Thursdays : 8PM to 10.30PM",
-      "sistic",
-    );
+    const result = await extractDateTime("Every Thursdays : 8PM to 10.30PM", "sistic");
     expect(result).not.toBeNull();
     expect(result!.start).toBe("20:00");
     expect(result!.end).toBe("22:30");
@@ -53,10 +50,7 @@ describe("extractDateTime", () => {
   });
 
   it("returns result for time range format", async () => {
-    const result = await extractDateTime(
-      "Tuesday - Sunday : 11AM - 6PM",
-      "sistic",
-    );
+    const result = await extractDateTime("Tuesday - Sunday : 11AM - 6PM", "sistic");
     expect(result).not.toBeNull();
     expect(result!.start).toBe("11:00");
     expect(result!.end).toBe("18:00");

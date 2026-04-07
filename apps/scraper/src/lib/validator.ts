@@ -1,5 +1,12 @@
 const TIME_SOURCES = new Set([
-  "sistic", "nlb", "meetup", "eventbrite", "gbtb", "nparks", "onepa", "zouk",
+  "sistic",
+  "nlb",
+  "meetup",
+  "eventbrite",
+  "gbtb",
+  "nparks",
+  "onepa",
+  "zouk",
 ]);
 
 interface ValidateInput {

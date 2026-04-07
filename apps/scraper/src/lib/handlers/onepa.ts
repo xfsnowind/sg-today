@@ -46,6 +46,9 @@ export function combineDateAndTime(date: Date, timeStr: string): string {
   return `${yyyy}-${mm}-${dd}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
 }
 
-export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+export function handle(
+  _rawText: string,
+  _context?: Record<string, unknown>,
+): ScheduleResult | null {
   return null;
 }

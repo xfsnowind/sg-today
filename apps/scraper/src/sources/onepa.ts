@@ -10,7 +10,6 @@ const API_URL = `${BASE_URL}/pacesapi/eventsearch/searchjson?events={KEYWORD}&ao
 const KEYWORDS = ["event", "workshop", "concert", "fitness", "kids", "art"];
 const MAX_PAGES_PER_KEYWORD = 3;
 
-
 interface OnePAPrice {
   minPrice?: number;
   maxPrice?: number;
@@ -90,8 +89,12 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
 
         // Skip junk entries (facility rentals, test events, non-events)
         const titleLower = item.title.toLowerCase();
-        if (titleLower.includes("not event") || titleLower.includes("facility rental") ||
-            titleLower.includes("facility access") || titleLower.includes("test event")) {
+        if (
+          titleLower.includes("not event") ||
+          titleLower.includes("facility rental") ||
+          titleLower.includes("facility access") ||
+          titleLower.includes("test event")
+        ) {
           continue;
         }
 
@@ -146,8 +149,10 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
         // OnePA API always returns price=0 for everything, so we can't trust it.
         // Instead, detect free from title/description keywords.
         const textForFree = `${title} ${description ?? ""}`.toLowerCase();
-        const isFree = /\bfree\b|\bno charge\b|\bcomplimentary\b|\bfoc\b/.test(textForFree)
-          || textForFree.includes("free admission") || textForFree.includes("free event");
+        const isFree =
+          /\bfree\b|\bno charge\b|\bcomplimentary\b|\bfoc\b/.test(textForFree) ||
+          textForFree.includes("free admission") ||
+          textForFree.includes("free event");
 
         inserts.push({
           title,

@@ -143,7 +143,10 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
 
     const sourceId = slugify(title);
     const description =
-      (card.shortDescription ?? card.description ?? "").replace(/<[^>]+>/g, " ").trim().slice(0, 500) || null;
+      (card.shortDescription ?? card.description ?? "")
+        .replace(/<[^>]+>/g, " ")
+        .trim()
+        .slice(0, 500) || null;
 
     const imageUrl = extractImageUrl(card.image);
     const ctaLink = card.ctaLink ?? null;

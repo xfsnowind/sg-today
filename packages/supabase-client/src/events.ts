@@ -6,7 +6,9 @@ async function getServerNow(client: SupabaseClient): Promise<Date> {
   try {
     const { data } = await client.rpc("now" as never);
     if (data) return new Date(data as string);
-  } catch { /* fallback */ }
+  } catch {
+    /* fallback */
+  }
   return new Date();
 }
 
@@ -91,7 +93,7 @@ export async function getEvents(
     // 2. Started before now but still happening (end_time > now)
     const nowIso = serverNow.toISOString();
     query = query.or(
-      `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`
+      `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
     );
   }
 

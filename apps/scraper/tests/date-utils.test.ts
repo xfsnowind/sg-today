@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { MONTH_MAP, parseDayMonthYear, parseTimeToHHMM, parseTimeRange } from "../src/lib/date-utils.js";
+import {
+  MONTH_MAP,
+  parseDayMonthYear,
+  parseTimeToHHMM,
+  parseTimeRange,
+} from "../src/lib/date-utils.js";
 
 describe("MONTH_MAP", () => {
   it("maps jan to 0 and dec to 11", () => {
@@ -35,12 +40,24 @@ describe("parseDayMonthYear", () => {
 });
 
 describe("parseTimeToHHMM", () => {
-  it("parses '2pm'", () => { expect(parseTimeToHHMM("2pm")).toBe("14:00"); });
-  it("parses '10.30AM'", () => { expect(parseTimeToHHMM("10.30AM")).toBe("10:30"); });
-  it("parses '7:30pm'", () => { expect(parseTimeToHHMM("7:30pm")).toBe("19:30"); });
-  it("parses '12pm' (noon)", () => { expect(parseTimeToHHMM("12pm")).toBe("12:00"); });
-  it("parses '12am' (midnight)", () => { expect(parseTimeToHHMM("12am")).toBe("00:00"); });
-  it("returns null for no time", () => { expect(parseTimeToHHMM("hello")).toBeNull(); });
+  it("parses '2pm'", () => {
+    expect(parseTimeToHHMM("2pm")).toBe("14:00");
+  });
+  it("parses '10.30AM'", () => {
+    expect(parseTimeToHHMM("10.30AM")).toBe("10:30");
+  });
+  it("parses '7:30pm'", () => {
+    expect(parseTimeToHHMM("7:30pm")).toBe("19:30");
+  });
+  it("parses '12pm' (noon)", () => {
+    expect(parseTimeToHHMM("12pm")).toBe("12:00");
+  });
+  it("parses '12am' (midnight)", () => {
+    expect(parseTimeToHHMM("12am")).toBe("00:00");
+  });
+  it("returns null for no time", () => {
+    expect(parseTimeToHHMM("hello")).toBeNull();
+  });
 });
 
 describe("parseTimeRange", () => {
@@ -50,6 +67,10 @@ describe("parseTimeRange", () => {
   it("parses '11AM - 6PM'", () => {
     expect(parseTimeRange("11AM - 6PM")).toEqual({ start: "11:00", end: "18:00" });
   });
-  it("returns null for single time", () => { expect(parseTimeRange("8PM")).toBeNull(); });
-  it("returns null for same start and end", () => { expect(parseTimeRange("8PM to 8PM")).toBeNull(); });
+  it("returns null for single time", () => {
+    expect(parseTimeRange("8PM")).toBeNull();
+  });
+  it("returns null for same start and end", () => {
+    expect(parseTimeRange("8PM to 8PM")).toBeNull();
+  });
 });

@@ -1,13 +1,19 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { MONTH_MAP } from "../lib/date-utils.js";
-import { parseTimeToHHMM as _parseTimeToHHMM, parseTimeRange as _parseTimeRange } from "../lib/date-utils.js";
+import {
+  parseTimeToHHMM as _parseTimeToHHMM,
+  parseTimeRange as _parseTimeRange,
+} from "../lib/date-utils.js";
 import {
   parseRecurringSchedule as _parseRecurringSchedule,
   parseMultiSessionNotes as _parseMultiSessionNotes,
   type ScheduleResult,
 } from "../lib/schedule-parser.js";
-import { parseSisticDate as _parseSisticDate, parseDateField as _parseDateField } from "../lib/handlers/sistic.js";
+import {
+  parseSisticDate as _parseSisticDate,
+  parseDateField as _parseDateField,
+} from "../lib/handlers/sistic.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
@@ -53,21 +59,34 @@ export const parseTimeToHHMM = _parseTimeToHHMM;
 export const parseTimeRange = _parseTimeRange;
 
 export interface DetailTimeResult {
-  start: string;        // "HH:MM"
-  end: string | null;   // "HH:MM" or null
-  date: string | null;  // "YYYY-MM-DD" — specific session date (if multi-session)
+  start: string; // "HH:MM"
+  end: string | null; // "HH:MM" or null
+  date: string | null; // "YYYY-MM-DD" — specific session date (if multi-session)
   endDate: string | null; // "YYYY-MM-DD" — last session date (for series end)
 }
 
-
 const DAY_MAP: Record<string, number> = {
-  sun: 0, sunday: 0, sundays: 0,
-  mon: 1, monday: 1, mondays: 1,
-  tue: 2, tuesday: 2, tuesdays: 2,
-  wed: 3, wednesday: 3, wednesdays: 3,
-  thu: 4, thursday: 4, thursdays: 4,
-  fri: 5, friday: 5, fridays: 5,
-  sat: 6, saturday: 6, saturdays: 6,
+  sun: 0,
+  sunday: 0,
+  sundays: 0,
+  mon: 1,
+  monday: 1,
+  mondays: 1,
+  tue: 2,
+  tuesday: 2,
+  tuesdays: 2,
+  wed: 3,
+  wednesday: 3,
+  wednesdays: 3,
+  thu: 4,
+  thursday: 4,
+  thursdays: 4,
+  fri: 5,
+  friday: 5,
+  fridays: 5,
+  sat: 6,
+  saturday: 6,
+  saturdays: 6,
 };
 
 /**
@@ -85,7 +104,9 @@ function extractDaysFromText(text: string): number[] {
   const days: number[] = [];
 
   // Handle "X to Y" or "X - Y" day ranges (e.g., "Tuesday to Sunday", "Tue - Sun")
-  const rangeMatch = lower.match(/((?:mon|tue|wed|thu|fri|sat|sun)\w*)\s+(?:to|-|–)\s+((?:mon|tue|wed|thu|fri|sat|sun)\w*)/i);
+  const rangeMatch = lower.match(
+    /((?:mon|tue|wed|thu|fri|sat|sun)\w*)\s+(?:to|-|–)\s+((?:mon|tue|wed|thu|fri|sat|sun)\w*)/i,
+  );
   if (rangeMatch) {
     const startDay = DAY_MAP[rangeMatch[1]];
     const endDay = DAY_MAP[rangeMatch[2]];
@@ -107,7 +128,12 @@ function extractDaysFromText(text: string): number[] {
 }
 
 export function parseRecurringSchedule(text: string): DetailTimeResult | null {
-  const fullText = text.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  const fullText = text
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
   // Get current SGT day of week (0=Sun, 6=Sat)
   const now = new Date();
@@ -117,9 +143,16 @@ export function parseRecurringSchedule(text: string): DetailTimeResult | null {
   const scheduleEntries: { days: number[]; start: string; end: string | null }[] = [];
 
   // Strategy 1: Split by newline/br and parse each line as "day_part : time_part"
-  const lines = text.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map(s => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim())
-    .filter(s => s.length > 3);
+  const lines = text
+    .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
+    .map((s) =>
+      s
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((s) => s.length > 3);
 
   for (const line of lines) {
     // Try colon-delimited: "Friday : 8PM to 10PM"
@@ -130,54 +163,75 @@ export function parseRecurringSchedule(text: string): DetailTimeResult | null {
       const days = extractDaysFromText(dayPart);
       if (days.length > 0) {
         const range = parseTimeRange(timePart);
-        if (range) { scheduleEntries.push({ days, start: range.start, end: range.end }); continue; }
+        if (range) {
+          scheduleEntries.push({ days, start: range.start, end: range.end });
+          continue;
+        }
         const single = parseTimeToHHMM(timePart);
-        if (single) { scheduleEntries.push({ days, start: single, end: null }); continue; }
+        if (single) {
+          scheduleEntries.push({ days, start: single, end: null });
+          continue;
+        }
       }
     }
 
     // Try comma-delimited: "Friday, 2PM to 5PM" or "Saturday and Sunday 1PM to 4PM"
     // Split on day-name boundaries
-    const dayTimePattern = /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
+    const dayTimePattern =
+      /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
     let dtMatch;
     while ((dtMatch = dayTimePattern.exec(line)) !== null) {
       const days = extractDaysFromText(dtMatch[1]);
       const timeText = dtMatch[2];
       if (days.length > 0) {
         const range = parseTimeRange(timeText);
-        if (range) { scheduleEntries.push({ days, start: range.start, end: range.end }); }
-        else {
+        if (range) {
+          scheduleEntries.push({ days, start: range.start, end: range.end });
+        } else {
           const single = parseTimeToHHMM(timeText);
-          if (single) { scheduleEntries.push({ days, start: single, end: null }); }
+          if (single) {
+            scheduleEntries.push({ days, start: single, end: null });
+          }
         }
       }
     }
   }
 
   // Strategy 2: Handle "Closed on Mondays" — compute all 7 days minus closed days
-  const closedMatch = fullText.match(/closed\s+(?:on\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s*(?:,|&|and)\s*(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)/i);
+  const closedMatch = fullText.match(
+    /closed\s+(?:on\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s*(?:,|&|and)\s*(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)/i,
+  );
   if (closedMatch && scheduleEntries.length === 0) {
     const closedDays = extractDaysFromText(closedMatch[1]);
     // Open days = all 7 days minus closed days
-    const openDays = [0, 1, 2, 3, 4, 5, 6].filter(d => !closedDays.includes(d));
+    const openDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => !closedDays.includes(d));
     const range = parseTimeRange(fullText);
-    const time = range ?? (parseTimeToHHMM(fullText) ? { start: parseTimeToHHMM(fullText)!, end: null } : null);
+    const time =
+      range ??
+      (parseTimeToHHMM(fullText) ? { start: parseTimeToHHMM(fullText)!, end: null } : null);
     if (openDays.length > 0 && time) {
-      scheduleEntries.push({ days: openDays, start: time.start, end: "end" in time ? (time as { start: string; end: string }).end : null });
+      scheduleEntries.push({
+        days: openDays,
+        start: time.start,
+        end: "end" in time ? (time as { start: string; end: string }).end : null,
+      });
     }
   }
 
   if (scheduleEntries.length === 0) return null;
 
   // Find the entry that matches today, or the next upcoming day
-  let match = scheduleEntries.find(e => e.days.includes(todayDow));
+  let match = scheduleEntries.find((e) => e.days.includes(todayDow));
   let daysOffset = 0;
 
   if (!match) {
     for (let offset = 1; offset <= 7; offset++) {
       const checkDow = (todayDow + offset) % 7;
-      match = scheduleEntries.find(e => e.days.includes(checkDow));
-      if (match) { daysOffset = offset; break; }
+      match = scheduleEntries.find((e) => e.days.includes(checkDow));
+      if (match) {
+        daysOffset = offset;
+        break;
+      }
     }
   }
 
@@ -204,9 +258,16 @@ function parseGroupedDates(
   html: string,
   eventDateYears: number[],
 ): { dateStr: string; dateMs: number; start: string }[] {
-  const lines = html.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map(s => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim())
-    .filter(s => s.length > 3);
+  const lines = html
+    .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
+    .map((s) =>
+      s
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((s) => s.length > 3);
 
   const results: { dateStr: string; dateMs: number; start: string }[] = [];
 
@@ -247,7 +308,11 @@ function parseGroupedDates(
       const yyyy = bestDate.getUTCFullYear();
       const mm = String(bestDate.getUTCMonth() + 1).padStart(2, "0");
       const dd = String(bestDate.getUTCDate()).padStart(2, "0");
-      results.push({ dateStr: `${yyyy}-${mm}-${dd}`, dateMs: bestDate.getTime(), start: firstTime });
+      results.push({
+        dateStr: `${yyyy}-${mm}-${dd}`,
+        dateMs: bestDate.getTime(),
+        start: firstTime,
+      });
     }
   }
 
@@ -263,12 +328,17 @@ function parseGroupedDates(
  * Returns the next upcoming session.
  */
 export function parseMultiSessionNotes(html: string, eventDate?: string): DetailTimeResult | null {
-  const stripped = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
+  const stripped = html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .trim();
 
   // Check if this is a recurring/day-of-week schedule.
   // Detect patterns like: "Every Saturdays: 2PM", "Tuesday - Sunday : 11AM",
   // "Friday, 2PM to 5PM Saturday and Sunday 1PM to 4PM", "Closed on Mondays"
-  const hasDayNames = /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s)/i.test(stripped);
+  const hasDayNames =
+    /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s)/i.test(stripped);
   const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
   if (hasDayNames || hasClosedPattern) {
     const recurring = parseRecurringSchedule(html);
@@ -279,7 +349,9 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
   // Detected by: "DD Mon & DD Mon:" pattern without a 4-digit year before the colon
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
     // Extract years from event_date field
-    const yearMatches = eventDate ? [...eventDate.matchAll(/(\d{4})/g)].map(m => parseInt(m[1], 10)) : [];
+    const yearMatches = eventDate
+      ? [...eventDate.matchAll(/(\d{4})/g)].map((m) => parseInt(m[1], 10))
+      : [];
     if (yearMatches.length === 0) yearMatches.push(new Date().getUTCFullYear());
     const uniqueYears = [...new Set(yearMatches)].sort();
 
@@ -288,7 +360,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
       const todayMidnightUTC = new Date();
       todayMidnightUTC.setUTCHours(0, 0, 0, 0);
       const todayMs = todayMidnightUTC.getTime() - 8 * 60 * 60 * 1000;
-      const upcoming = grouped.filter(s => s.dateMs >= todayMs);
+      const upcoming = grouped.filter((s) => s.dateMs >= todayMs);
       const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
       const last = grouped[grouped.length - 1];
       return { start: chosen.start, end: null, date: chosen.dateStr, endDate: last.dateStr };
@@ -296,16 +368,24 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
   }
 
   // Otherwise, parse as specific-date sessions
-  const sessions = html.split(/<\/?p[^>]*>/i).map(s =>
-    s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim()
-  ).filter(s => s.length > 5);
+  const sessions = html
+    .split(/<\/?p[^>]*>/i)
+    .map((s) =>
+      s
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((s) => s.length > 5);
 
   if (sessions.length === 0) return null;
 
   // Pattern 1: date + time range — "Thu, 08 Jan 2026 7PM - 9.30PM"
-  const rangePatternG = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
+  const rangePatternG =
+    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
   // Pattern 2: date + single time — "Sun, 12 Apr 2026 10.30AM" or "Thu, 30 Apr 2026, 1PM"
-  const singlePatternG = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
+  const singlePatternG =
+    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
 
   const parsed: { dateStr: string; dateMs: number; start: string; end: string | null }[] = [];
 
@@ -324,7 +404,12 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
       const yyyy = d.getUTCFullYear();
       const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
       const dd = String(d.getUTCDate()).padStart(2, "0");
-      parsed.push({ dateStr: `${yyyy}-${mm}-${dd}`, dateMs: d.getTime(), start: startTime, end: endTime });
+      parsed.push({
+        dateStr: `${yyyy}-${mm}-${dd}`,
+        dateMs: d.getTime(),
+        start: startTime,
+        end: endTime,
+      });
       foundRange = true;
     }
     if (foundRange) continue;
@@ -341,7 +426,12 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
       const yyyy = d.getUTCFullYear();
       const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
       const dd = String(d.getUTCDate()).padStart(2, "0");
-      parsed.push({ dateStr: `${yyyy}-${mm}-${dd}`, dateMs: d.getTime(), start: startTime, end: null });
+      parsed.push({
+        dateStr: `${yyyy}-${mm}-${dd}`,
+        dateMs: d.getTime(),
+        start: startTime,
+        end: null,
+      });
     }
   }
 
@@ -351,7 +441,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Detail
   todayMidnightUTC.setUTCHours(0, 0, 0, 0);
   const todayMs = todayMidnightUTC.getTime() - 8 * 60 * 60 * 1000;
 
-  const upcoming = parsed.filter(s => s.dateMs >= todayMs);
+  const upcoming = parsed.filter((s) => s.dateMs >= todayMs);
   const chosen = upcoming.length > 0 ? upcoming[0] : parsed[parsed.length - 1];
   const lastSession = parsed[parsed.length - 1];
 
@@ -382,7 +472,10 @@ async function fetchDetailTime(alias: string): Promise<DetailTimeResult | null> 
     // 1. Try multi-session parsing from event_date_notes (most precise)
     //    Handles: "Thu, 08 Jan 2026 7PM - 9.30PM\nSat, 10 Jan 2026 4PM - 6.30PM"
     if (detail.event_date_notes) {
-      const multiSession = parseMultiSessionNotes(detail.event_date_notes, detail.event_date ?? undefined);
+      const multiSession = parseMultiSessionNotes(
+        detail.event_date_notes,
+        detail.event_date ?? undefined,
+      );
       if (multiSession) return multiSession;
     }
 
@@ -465,11 +558,14 @@ async function enrichWithDetailTimes(
 
         // Set end_time: use the last session date (or series end) + daily end time
         if (result.end) {
-          const endDateSource = result.endDate
-            ?? (inserts[idx].end_time ? (() => {
-              const d = new Date(inserts[idx].end_time!);
-              return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-            })() : startDate);
+          const endDateSource =
+            result.endDate ??
+            (inserts[idx].end_time
+              ? (() => {
+                  const d = new Date(inserts[idx].end_time!);
+                  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+                })()
+              : startDate);
           inserts[idx].end_time = `${endDateSource}T${result.end}:00+08:00`;
         }
 
@@ -485,7 +581,9 @@ async function enrichWithDetailTimes(
 
         const dateInfo = result.date ? ` [session: ${result.date}]` : "";
         const endInfo = result.end ? ` (end: ${result.end})` : "";
-        console.log(`[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`);
+        console.log(
+          `[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`,
+        );
       }),
     );
   }

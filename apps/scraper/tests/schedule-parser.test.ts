@@ -66,7 +66,8 @@ describe("parseRecurringSchedule", () => {
   });
 
   it("parses multi-line different days", () => {
-    const html = "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
+    const html =
+      "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
     const r = parseRecurringSchedule(html);
     expect(r).not.toBeNull();
     expect(["20:00", "21:00"]).toContain(r!.start);
@@ -128,14 +129,16 @@ describe("parseMultiSessionNotes", () => {
   });
 
   it("parses single-time sessions (no end time)", () => {
-    const html = "<p>Sat, 28 Feb 2026 6.30PM</p><p>Sun, 12 Apr 2026 10.30AM</p><p>Thu, 30 Apr 2026, 1PM</p>";
+    const html =
+      "<p>Sat, 28 Feb 2026 6.30PM</p><p>Sun, 12 Apr 2026 10.30AM</p><p>Thu, 30 Apr 2026, 1PM</p>";
     const r = parseMultiSessionNotes(html);
     expect(r).not.toBeNull();
     expect(r!.start).toBeDefined();
   });
 
   it("parses sessions in single <p> block (no <br>)", () => {
-    const html = "<p>Sat, 14 Mar 2026 10.30AM Sat, 21 Mar 2026 10.30AM Sat, 04 Apr 2026 10.30AM Sat, 25 Apr 2026 10.30AM</p>";
+    const html =
+      "<p>Sat, 14 Mar 2026 10.30AM Sat, 21 Mar 2026 10.30AM Sat, 04 Apr 2026 10.30AM Sat, 25 Apr 2026 10.30AM</p>";
     const r = parseMultiSessionNotes(html);
     expect(r).not.toBeNull();
     // Should find all 4 sessions
@@ -143,7 +146,8 @@ describe("parseMultiSessionNotes", () => {
   });
 
   it("detects recurring schedule format", () => {
-    const html = "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
+    const html =
+      "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
     const r = parseMultiSessionNotes(html);
     expect(r).not.toBeNull();
     expect(r!.date).not.toBeNull();
@@ -151,7 +155,10 @@ describe("parseMultiSessionNotes", () => {
 
   it("parses grouped-date format with year inference", () => {
     const html = "<p>27 Mar &amp; 24 Jul: 7.30pm<br>28 Mar &amp; 25 Jul: 2pm, 5pm &amp; 7.30pm</p>";
-    const r = parseMultiSessionNotes(html, "Fri, 27 Mar - Sun, 29 Mar 2026, Fri, 24 Jul - Sun, 26 Jul 2026");
+    const r = parseMultiSessionNotes(
+      html,
+      "Fri, 27 Mar - Sun, 29 Mar 2026, Fri, 24 Jul - Sun, 26 Jul 2026",
+    );
     expect(r).not.toBeNull();
     expect(r!.start).toBeDefined();
     expect(r!.endDate).toBe("2026-07-25");

@@ -20,7 +20,11 @@ function isMidnightUtc(dateStr: string): boolean {
   return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
 }
 
-function formatTime(startStr: string, endStr: string | null | undefined, source: string): string | null {
+function formatTime(
+  startStr: string,
+  endStr: string | null | undefined,
+  source: string,
+): string | null {
   const startDate = new Date(startStr);
   const now = new Date();
 
@@ -30,13 +34,21 @@ function formatTime(startStr: string, endStr: string | null | undefined, source:
     if (source === "sistic") return null; // SISTIC midnight = unenriched, no real time
   }
 
-  const timeFmt = (s: string) => new Date(s).toLocaleTimeString("en-SG", {
-    hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Singapore",
-  });
+  const timeFmt = (s: string) =>
+    new Date(s).toLocaleTimeString("en-SG", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: "Asia/Singapore",
+    });
 
-  const dateFmt = (s: string) => new Date(s).toLocaleDateString("en-SG", {
-    weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore",
-  });
+  const dateFmt = (s: string) =>
+    new Date(s).toLocaleDateString("en-SG", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "Asia/Singapore",
+    });
 
   const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
   const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
@@ -163,7 +175,11 @@ export function EventCard({ event }: { event: Event }) {
 
         {/* Venue */}
         <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
-          📍 {event.venue?.name || (event.description?.startsWith("📍") ? event.description.split("—")[0].replace("📍", "").trim() : "Singapore")}
+          📍{" "}
+          {event.venue?.name ||
+            (event.description?.startsWith("📍")
+              ? event.description.split("—")[0].replace("📍", "").trim()
+              : "Singapore")}
         </p>
 
         {/* Category tags */}

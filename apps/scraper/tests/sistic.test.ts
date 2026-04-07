@@ -142,7 +142,8 @@ describe("parseTimeRange", () => {
 
 describe("parseMultiSessionNotes", () => {
   it("parses specific-date sessions with time range and picks next upcoming", () => {
-    const html = '<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sun, 12 Apr 2026 2.30PM - 5PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>';
+    const html =
+      "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sun, 12 Apr 2026 2.30PM - 5PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>";
     const result = parseMultiSessionNotes(html);
     expect(result).not.toBeNull();
     // Picks next upcoming session (Apr 3 may be past, so picks Apr 12 or later)
@@ -153,7 +154,7 @@ describe("parseMultiSessionNotes", () => {
 
   it("picks next upcoming session", () => {
     // All sessions in the past except last
-    const html = '<p>Thu, 08 Jan 2026 7PM - 9.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>';
+    const html = "<p>Thu, 08 Jan 2026 7PM - 9.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>";
     const result = parseMultiSessionNotes(html);
     expect(result).not.toBeNull();
     // Should pick a future session
@@ -161,7 +162,8 @@ describe("parseMultiSessionNotes", () => {
   });
 
   it("parses single-time sessions (no end time)", () => {
-    const html = '<p>Sat, 28 Feb 2026 6.30PM</p><p>Sun, 12 Apr 2026 10.30AM</p><p>Thu, 30 Apr 2026, 1PM</p>';
+    const html =
+      "<p>Sat, 28 Feb 2026 6.30PM</p><p>Sun, 12 Apr 2026 10.30AM</p><p>Thu, 30 Apr 2026, 1PM</p>";
     const result = parseMultiSessionNotes(html);
     expect(result).not.toBeNull();
     expect(result!.start).toBeDefined();
@@ -169,14 +171,15 @@ describe("parseMultiSessionNotes", () => {
   });
 
   it("returns endDate as last session date", () => {
-    const html = '<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>';
+    const html = "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>";
     const result = parseMultiSessionNotes(html);
     expect(result).not.toBeNull();
     expect(result!.endDate).toBe("2026-04-25");
   });
 
   it("detects recurring schedule format", () => {
-    const html = '<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>';
+    const html =
+      "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
     const result = parseMultiSessionNotes(html);
     expect(result).not.toBeNull();
     expect(result!.start).toBeDefined();
@@ -193,7 +196,8 @@ describe("parseMultiSessionNotes", () => {
   });
 
   it("parses grouped-date format without year", () => {
-    const html = '<p>27 Mar &amp; 24 Jul: 7.30pm<br>28 Mar &amp; 25 Jul: 2pm, 5pm &amp; 7.30pm<br>29 Mar &amp; 26 Jul: 2pm &amp; 5pm</p>';
+    const html =
+      "<p>27 Mar &amp; 24 Jul: 7.30pm<br>28 Mar &amp; 25 Jul: 2pm, 5pm &amp; 7.30pm<br>29 Mar &amp; 26 Jul: 2pm &amp; 5pm</p>";
     const eventDate = "Fri, 27 Mar - Sun, 29 Mar 2026, Fri, 24 Jul - Sun, 26 Jul 2026";
     const result = parseMultiSessionNotes(html, eventDate);
     expect(result).not.toBeNull();
@@ -214,7 +218,8 @@ describe("parseRecurringSchedule", () => {
   });
 
   it("parses multi-line with different days", () => {
-    const html = '<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>';
+    const html =
+      "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
     const result = parseRecurringSchedule(html);
     expect(result).not.toBeNull();
     // Should match today's day or next upcoming

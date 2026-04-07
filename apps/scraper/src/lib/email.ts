@@ -21,11 +21,17 @@ export async function sendScrapeDigest(digest: ScrapeDigest): Promise<void> {
   if (autoResolved.length === 0 && needsReview.length === 0) return;
 
   const autoList = autoResolved
-    .map((e) => `- "${e.title}" (${e.source}) -> ${e.time} ${e.ruleSaved ? "[rule saved]" : "[one-off]"}`)
+    .map(
+      (e) =>
+        `- "${e.title}" (${e.source}) -> ${e.time} ${e.ruleSaved ? "[rule saved]" : "[one-off]"}`,
+    )
     .join("\n");
 
   const reviewList = needsReview
-    .map((e) => `- "${e.title}" (${e.source}) — raw: "${e.rawText.slice(0, 60)}" (confidence: ${e.confidence})`)
+    .map(
+      (e) =>
+        `- "${e.title}" (${e.source}) — raw: "${e.rawText.slice(0, 60)}" (confidence: ${e.confidence})`,
+    )
     .join("\n");
 
   const subject = `[SG Today] Scrape: ${totalProcessed} events, ${autoResolved.length} auto-fixed, ${needsReview.length} need review`;

@@ -8,7 +8,6 @@ const BASE_URL = "https://www.nparks.gov.sg";
 const API_URL = `${BASE_URL}/visit/events/EventList/`;
 const MAX_PAGES = 5;
 
-
 // parseDateRange imported from lib/handlers/nparks.ts
 
 function extractText(html: string): string {
@@ -160,8 +159,12 @@ function parseEventCards(html: string): EventInsert[] {
       : [new Date().toISOString(), null];
 
     // Extract daily opening/closing times from "09:00AM - 06:00PM"
-    const timeRangeMatch = dateBlockText.match(/(\d{1,2}:\d{2})\s*(AM|PM)\s*[-–]\s*(\d{1,2}:\d{2})\s*(AM|PM)/i);
-    const singleTimeMatch = !timeRangeMatch ? dateBlockText.match(/(\d{1,2}:\d{2})\s*(AM|PM)/i) : null;
+    const timeRangeMatch = dateBlockText.match(
+      /(\d{1,2}:\d{2})\s*(AM|PM)\s*[-–]\s*(\d{1,2}:\d{2})\s*(AM|PM)/i,
+    );
+    const singleTimeMatch = !timeRangeMatch
+      ? dateBlockText.match(/(\d{1,2}:\d{2})\s*(AM|PM)/i)
+      : null;
 
     let resolvedStartTime = startTime;
     let resolvedEndTime = endTime;

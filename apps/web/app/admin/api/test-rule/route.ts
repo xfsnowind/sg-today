@@ -4,7 +4,10 @@ export async function POST(request: Request) {
   const { rawText, extractLogic } = await request.json();
 
   if (!rawText || !extractLogic) {
-    return NextResponse.json({ success: false, error: "rawText and extractLogic required" }, { status: 400 });
+    return NextResponse.json(
+      { success: false, error: "rawText and extractLogic required" },
+      { status: 400 },
+    );
   }
 
   try {

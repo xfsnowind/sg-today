@@ -55,12 +55,14 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 ## Date/Time Extraction (Self-Healing System)
 
 Handler chain for date/time extraction (in priority order):
+
 1. **DB Rules** (`rule-engine.ts`) — dynamic rules in `date_format_rules` table, managed via admin page
 2. **Shared Parsers** (`schedule-parser.ts`, `date-utils.ts`) — common patterns: recurring schedules, multi-session dates, time ranges
 3. **Source Handlers** (`lib/handlers/{source}.ts`) — edge cases specific to one source (e.g., SISTIC detail API, Sports Hub DOORS OPEN)
 4. **DeepSeek Auto-Fix** (`auto-fix.ts`) — LLM fallback for unknown formats, generates new DB rules
 
 Principles:
+
 - DB rules are primary, code is fallback
 - Shared parsers handle patterns that work across all sources
 - Source handlers only for truly source-specific edge cases

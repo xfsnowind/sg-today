@@ -8,7 +8,10 @@ import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
 export function parseDateString(raw: string): [string | null, string | null] {
-  const normalised = raw.replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+  const normalised = raw
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 
   const rangeMatch = normalised.match(
     /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})(?:,\s*\w+)?\s*-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,

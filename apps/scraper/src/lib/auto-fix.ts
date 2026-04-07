@@ -12,14 +12,17 @@ export interface AutoFixResult {
   deepseekResponse: DeepSeekResponse | null;
 }
 
-export async function processAutoFix(
-  source: string,
-  rawText: string,
-): Promise<AutoFixResult> {
+export async function processAutoFix(source: string, rawText: string): Promise<AutoFixResult> {
   const response = await callDeepSeek(source, rawText);
 
   if (!response) {
-    return { resolved: false, ruleSaved: false, startTime: null, endTime: null, deepseekResponse: null };
+    return {
+      resolved: false,
+      ruleSaved: false,
+      startTime: null,
+      endTime: null,
+      deepseekResponse: null,
+    };
   }
 
   const { extracted, is_reusable, confidence, rule } = response;
@@ -30,11 +33,12 @@ export async function processAutoFix(
       ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
       : `${extracted.start_date}T00:00:00+08:00`;
 
-    const endTime = extracted.end_date && extracted.end_time
-      ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
-      : extracted.end_date
-        ? `${extracted.end_date}T00:00:00+08:00`
-        : null;
+    const endTime =
+      extracted.end_date && extracted.end_time
+        ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
+        : extracted.end_date
+          ? `${extracted.end_date}T00:00:00+08:00`
+          : null;
 
     // Save rule only if reusable
     let ruleSaved = false;
@@ -46,5 +50,11 @@ export async function processAutoFix(
     return { resolved: true, ruleSaved, startTime, endTime, deepseekResponse: response };
   }
 
-  return { resolved: false, ruleSaved: false, startTime: null, endTime: null, deepseekResponse: response };
+  return {
+    resolved: false,
+    ruleSaved: false,
+    startTime: null,
+    endTime: null,
+    deepseekResponse: response,
+  };
 }

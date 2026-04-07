@@ -10,7 +10,11 @@ const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 function getSingaporeHour(dateStr: string): number {
   // Convert to SGT hour (midnight UTC = 8am SGT, which is correct for real 8am events)
   return parseInt(
-    new Date(dateStr).toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }),
+    new Date(dateStr).toLocaleString("en-US", {
+      hour: "numeric",
+      hour12: false,
+      timeZone: "Asia/Singapore",
+    }),
     10,
   );
 }
@@ -67,7 +71,11 @@ function CollapsibleSection({
 
 function getCurrentSGTHour(): number {
   return parseInt(
-    new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }),
+    new Date().toLocaleString("en-US", {
+      hour: "numeric",
+      hour12: false,
+      timeZone: "Asia/Singapore",
+    }),
     10,
   );
 }
@@ -81,8 +89,7 @@ export function TimeSections({ events }: { events: Event[] }) {
       return hour >= section.startHour && hour < section.endHour;
     });
     return { ...section, events: sectionEvents };
-  })
-    .filter((s) => s.events.length > 0);
+  }).filter((s) => s.events.length > 0);
 
   // Sort sections: current/upcoming time periods first, past periods last
   sections.sort((a, b) => {

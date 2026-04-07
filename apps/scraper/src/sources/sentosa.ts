@@ -214,33 +214,33 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
 
     for (const item of events) {
       const f = item.fields ?? {};
-      const title =
-        f.eventName?.value?.trim() ?? f.title?.value?.trim() ?? null;
+      const title = f.eventName?.value?.trim() ?? f.title?.value?.trim() ?? null;
       if (!title) continue;
 
       const sourceId = item.id ?? f.eventId?.value ?? title.toLowerCase().replace(/\s+/g, "-");
-      const rawDescription =
-        f.description?.value
-          ? stripHtml(f.description.value).slice(0, 500)
-          : null;
+      const rawDescription = f.description?.value
+        ? stripHtml(f.description.value).slice(0, 500)
+        : null;
       const descLower = (f.description?.value ?? "").toLowerCase();
       const isFree = descLower.includes("free") || descLower.includes("complimentary");
 
-      const startTime = f.startDate?.value ? parseSentosaDate(f.startDate.value) : new Date().toISOString();
+      const startTime = f.startDate?.value
+        ? parseSentosaDate(f.startDate.value)
+        : new Date().toISOString();
       const endTime = f.endDate?.value ? parseSentosaDate(f.endDate.value) : null;
 
-      const imageUrl =
-        f.image?.src ?? f.imageUrl?.value ?? null;
+      const imageUrl = f.image?.src ?? f.imageUrl?.value ?? null;
 
-      const detailPath =
-        f.ctaLink?.href ?? f.detailPageUrl?.value ?? null;
+      const detailPath = f.ctaLink?.href ?? f.detailPageUrl?.value ?? null;
       const sourceUrl = detailPath
         ? `${BASE_URL}${detailPath.startsWith("/") ? "" : "/"}${detailPath}`
         : null;
 
       const venueHint = f.locations?.[0]?.fields?.name?.value ?? "";
       const categoryHint = f.categories?.[0]?.fields?.name?.value ?? "";
-      const categoryText = [title, rawDescription, venueHint, categoryHint].filter(Boolean).join(" ");
+      const categoryText = [title, rawDescription, venueHint, categoryHint]
+        .filter(Boolean)
+        .join(" ");
 
       inserts.push({
         title,

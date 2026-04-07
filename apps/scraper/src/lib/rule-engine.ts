@@ -54,7 +54,12 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
 
 export async function saveRule(
   source: string,
-  rule: { pattern_name: string; regex_pattern: string; extract_function: string; examples: string[] },
+  rule: {
+    pattern_name: string;
+    regex_pattern: string;
+    extract_function: string;
+    examples: string[];
+  },
 ): Promise<void> {
   await supabase.from("date_format_rules").insert({
     source,

@@ -42,13 +42,35 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="min-h-screen bg-[var(--color-surface)]">
       <nav className="bg-white border-b border-[var(--color-border)] px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <a href="/" className="font-[family-name:var(--font-display)] font-bold text-xl text-[var(--color-orange)]">SGtoday</a>
-          <span className="text-xs font-medium px-2 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]">Admin</span>
+          <a
+            href="/"
+            className="font-[family-name:var(--font-display)] font-bold text-xl text-[var(--color-orange)]"
+          >
+            SGtoday
+          </a>
+          <span className="text-xs font-medium px-2 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]">
+            Admin
+          </span>
         </div>
         <div className="flex items-center gap-6 text-sm font-medium">
-          <a href="/admin/review" className={`transition-colors ${pathname.startsWith("/admin/review") ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}>Review</a>
-          <a href="/admin/rules" className={`transition-colors ${pathname === "/admin/rules" ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}>Rules</a>
-          <button onClick={() => supabase.auth.signOut().then(() => router.push("/admin/login"))} className="text-[var(--color-text-muted)] hover:text-red-500 transition-colors cursor-pointer">Logout</button>
+          <a
+            href="/admin/review"
+            className={`transition-colors ${pathname.startsWith("/admin/review") ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
+          >
+            Review
+          </a>
+          <a
+            href="/admin/rules"
+            className={`transition-colors ${pathname === "/admin/rules" ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
+          >
+            Rules
+          </a>
+          <button
+            onClick={() => supabase.auth.signOut().then(() => router.push("/admin/login"))}
+            className="text-[var(--color-text-muted)] hover:text-red-500 transition-colors cursor-pointer"
+          >
+            Logout
+          </button>
         </div>
       </nav>
       <main className="max-w-[1200px] mx-auto px-6 py-8">{children}</main>

@@ -59,6 +59,9 @@ export function parseDateField(
 }
 
 /** Source handler — SISTIC uses detail API enrichment (async) so this is minimal */
-export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+export function handle(
+  _rawText: string,
+  _context?: Record<string, unknown>,
+): ScheduleResult | null {
   return null;
 }

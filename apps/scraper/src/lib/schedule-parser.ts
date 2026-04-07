@@ -14,13 +14,27 @@ export interface ScheduleResult {
 }
 
 export const DAY_MAP: Record<string, number> = {
-  sun: 0, sunday: 0, sundays: 0,
-  mon: 1, monday: 1, mondays: 1,
-  tue: 2, tuesday: 2, tuesdays: 2,
-  wed: 3, wednesday: 3, wednesdays: 3,
-  thu: 4, thursday: 4, thursdays: 4,
-  fri: 5, friday: 5, fridays: 5,
-  sat: 6, saturday: 6, saturdays: 6,
+  sun: 0,
+  sunday: 0,
+  sundays: 0,
+  mon: 1,
+  monday: 1,
+  mondays: 1,
+  tue: 2,
+  tuesday: 2,
+  tuesdays: 2,
+  wed: 3,
+  wednesday: 3,
+  wednesdays: 3,
+  thu: 4,
+  thursday: 4,
+  thursdays: 4,
+  fri: 5,
+  friday: 5,
+  fridays: 5,
+  sat: 6,
+  saturday: 6,
+  saturdays: 6,
 };
 
 function getSGTNow(): { dow: number; date: Date } {
@@ -32,9 +46,12 @@ function getSGTNow(): { dow: number; date: Date } {
 export function extractDaysFromText(text: string): number[] {
   const lower = text.toLowerCase();
   const days: number[] = [];
-  const rangeMatch = lower.match(/((?:mon|tue|wed|thu|fri|sat|sun)\w*)\s+(?:to|-|–)\s+((?:mon|tue|wed|thu|fri|sat|sun)\w*)/i);
+  const rangeMatch = lower.match(
+    /((?:mon|tue|wed|thu|fri|sat|sun)\w*)\s+(?:to|-|–)\s+((?:mon|tue|wed|thu|fri|sat|sun)\w*)/i,
+  );
   if (rangeMatch) {
-    const s = DAY_MAP[rangeMatch[1]], e = DAY_MAP[rangeMatch[2]];
+    const s = DAY_MAP[rangeMatch[1]],
+      e = DAY_MAP[rangeMatch[2]];
     if (s !== undefined && e !== undefined) {
       for (let d = s; d !== (e + 1) % 7; d = (d + 1) % 7) days.push(d);
       return days;
@@ -47,13 +64,25 @@ export function extractDaysFromText(text: string): number[] {
 }
 
 export function parseRecurringSchedule(text: string): ScheduleResult | null {
-  const fullText = text.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  const fullText = text
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   const { dow: todayDow, date: sgtNow } = getSGTNow();
   const entries: { days: number[]; start: string; end: string | null }[] = [];
 
-  const lines = text.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map(s => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim())
-    .filter(s => s.length > 3);
+  const lines = text
+    .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
+    .map((s) =>
+      s
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((s) => s.length > 3);
 
   for (const line of lines) {
     const colonIdx = line.indexOf(":");
@@ -63,43 +92,64 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
       const days = extractDaysFromText(dayPart);
       if (days.length > 0) {
         const range = parseTimeRange(timePart);
-        if (range) { entries.push({ days, start: range.start, end: range.end }); continue; }
+        if (range) {
+          entries.push({ days, start: range.start, end: range.end });
+          continue;
+        }
         const single = parseTimeToHHMM(timePart);
-        if (single) { entries.push({ days, start: single, end: null }); continue; }
+        if (single) {
+          entries.push({ days, start: single, end: null });
+          continue;
+        }
       }
     }
-    const dtP = /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
+    const dtP =
+      /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
     let dtMatch;
     while ((dtMatch = dtP.exec(line)) !== null) {
       const days = extractDaysFromText(dtMatch[1]);
       if (days.length > 0) {
         const range = parseTimeRange(dtMatch[2]);
         if (range) entries.push({ days, start: range.start, end: range.end });
-        else { const s = parseTimeToHHMM(dtMatch[2]); if (s) entries.push({ days, start: s, end: null }); }
+        else {
+          const s = parseTimeToHHMM(dtMatch[2]);
+          if (s) entries.push({ days, start: s, end: null });
+        }
       }
     }
   }
 
-  const closedMatch = fullText.match(/closed\s+(?:on\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s*(?:,|&|and)\s*(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)/i);
+  const closedMatch = fullText.match(
+    /closed\s+(?:on\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s*(?:,|&|and)\s*(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)/i,
+  );
   if (closedMatch && entries.length === 0) {
     const closedDays = extractDaysFromText(closedMatch[1]);
-    const openDays = [0, 1, 2, 3, 4, 5, 6].filter(d => !closedDays.includes(d));
+    const openDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => !closedDays.includes(d));
     const range = parseTimeRange(fullText);
-    const time = range ?? (parseTimeToHHMM(fullText) ? { start: parseTimeToHHMM(fullText)!, end: null } : null);
+    const time =
+      range ??
+      (parseTimeToHHMM(fullText) ? { start: parseTimeToHHMM(fullText)!, end: null } : null);
     if (openDays.length > 0 && time) {
-      entries.push({ days: openDays, start: time.start, end: "end" in time ? (time as { start: string; end: string }).end : null });
+      entries.push({
+        days: openDays,
+        start: time.start,
+        end: "end" in time ? (time as { start: string; end: string }).end : null,
+      });
     }
   }
 
   if (entries.length === 0) return null;
 
-  let match = entries.find(e => e.days.includes(todayDow));
+  let match = entries.find((e) => e.days.includes(todayDow));
   let daysOffset = 0;
   if (!match) {
     for (let offset = 1; offset <= 7; offset++) {
       const checkDow = (todayDow + offset) % 7;
-      match = entries.find(e => e.days.includes(checkDow));
-      if (match) { daysOffset = offset; break; }
+      match = entries.find((e) => e.days.includes(checkDow));
+      if (match) {
+        daysOffset = offset;
+        break;
+      }
     }
   }
   if (!match) match = entries[0];
@@ -114,9 +164,14 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
 }
 
 export function parseMultiSessionNotes(html: string, eventDate?: string): ScheduleResult | null {
-  const stripped = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
+  const stripped = html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .trim();
 
-  const hasDayNames = /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s)/i.test(stripped);
+  const hasDayNames =
+    /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s)/i.test(stripped);
   const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
   if (hasDayNames || hasClosedPattern) {
     const recurring = parseRecurringSchedule(html);
@@ -124,68 +179,125 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   }
 
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
-    const yearMatches = eventDate ? [...eventDate.matchAll(/(\d{4})/g)].map(m => parseInt(m[1], 10)) : [];
+    const yearMatches = eventDate
+      ? [...eventDate.matchAll(/(\d{4})/g)].map((m) => parseInt(m[1], 10))
+      : [];
     if (yearMatches.length === 0) yearMatches.push(new Date().getUTCFullYear());
     const uniqueYears = [...new Set(yearMatches)].sort();
     const grouped = parseGroupedDates(html, uniqueYears);
     if (grouped.length > 0) {
-      const todayMidnight = new Date(); todayMidnight.setUTCHours(0, 0, 0, 0);
+      const todayMidnight = new Date();
+      todayMidnight.setUTCHours(0, 0, 0, 0);
       const todayMs = todayMidnight.getTime() - 8 * 3600 * 1000;
-      const upcoming = grouped.filter(s => s.dateMs >= todayMs);
+      const upcoming = grouped.filter((s) => s.dateMs >= todayMs);
       const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
-      return { start: chosen.start, end: null, date: chosen.dateStr, endDate: grouped[grouped.length - 1].dateStr };
+      return {
+        start: chosen.start,
+        end: null,
+        date: chosen.dateStr,
+        endDate: grouped[grouped.length - 1].dateStr,
+      };
     }
   }
 
-  const sessions = html.split(/<\/?p[^>]*>/i).map(s => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim()).filter(s => s.length > 5);
+  const sessions = html
+    .split(/<\/?p[^>]*>/i)
+    .map((s) =>
+      s
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((s) => s.length > 5);
   if (sessions.length === 0) return null;
 
-  const rangePatternG = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
-  const singlePatternG = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
+  const rangePatternG =
+    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
+  const singlePatternG =
+    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
   const parsed: { dateStr: string; dateMs: number; start: string; end: string | null }[] = [];
 
   for (const session of sessions) {
     let foundRange = false;
     for (const rm of session.matchAll(rangePatternG)) {
-      const mi = MONTH_MAP[rm[2].toLowerCase()]; if (mi === undefined) continue;
-      const d = new Date(Date.UTC(parseInt(rm[3], 10), mi, parseInt(rm[1], 10))); if (isNaN(d.getTime())) continue;
-      const st = parseTimeToHHMM(rm[4]); if (!st) continue;
-      parsed.push({ dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`, dateMs: d.getTime(), start: st, end: parseTimeToHHMM(rm[5]) });
+      const mi = MONTH_MAP[rm[2].toLowerCase()];
+      if (mi === undefined) continue;
+      const d = new Date(Date.UTC(parseInt(rm[3], 10), mi, parseInt(rm[1], 10)));
+      if (isNaN(d.getTime())) continue;
+      const st = parseTimeToHHMM(rm[4]);
+      if (!st) continue;
+      parsed.push({
+        dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+        dateMs: d.getTime(),
+        start: st,
+        end: parseTimeToHHMM(rm[5]),
+      });
       foundRange = true;
     }
     if (foundRange) continue;
     for (const sm of session.matchAll(singlePatternG)) {
-      const mi = MONTH_MAP[sm[2].toLowerCase()]; if (mi === undefined) continue;
-      const d = new Date(Date.UTC(parseInt(sm[3], 10), mi, parseInt(sm[1], 10))); if (isNaN(d.getTime())) continue;
-      const st = parseTimeToHHMM(sm[4]); if (!st) continue;
-      parsed.push({ dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`, dateMs: d.getTime(), start: st, end: null });
+      const mi = MONTH_MAP[sm[2].toLowerCase()];
+      if (mi === undefined) continue;
+      const d = new Date(Date.UTC(parseInt(sm[3], 10), mi, parseInt(sm[1], 10)));
+      if (isNaN(d.getTime())) continue;
+      const st = parseTimeToHHMM(sm[4]);
+      if (!st) continue;
+      parsed.push({
+        dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+        dateMs: d.getTime(),
+        start: st,
+        end: null,
+      });
     }
   }
 
   if (parsed.length === 0) return null;
-  const todayMidnight = new Date(); todayMidnight.setUTCHours(0, 0, 0, 0);
+  const todayMidnight = new Date();
+  todayMidnight.setUTCHours(0, 0, 0, 0);
   const todayMs = todayMidnight.getTime() - 8 * 3600 * 1000;
-  const upcoming = parsed.filter(s => s.dateMs >= todayMs);
+  const upcoming = parsed.filter((s) => s.dateMs >= todayMs);
   const chosen = upcoming.length > 0 ? upcoming[0] : parsed[parsed.length - 1];
-  return { start: chosen.start, end: chosen.end, date: chosen.dateStr, endDate: parsed[parsed.length - 1].dateStr };
+  return {
+    start: chosen.start,
+    end: chosen.end,
+    date: chosen.dateStr,
+    endDate: parsed[parsed.length - 1].dateStr,
+  };
 }
 
-function parseGroupedDates(html: string, years: number[]): { dateStr: string; dateMs: number; start: string }[] {
-  const lines = html.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map(s => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim())
-    .filter(s => s.length > 3);
+function parseGroupedDates(
+  html: string,
+  years: number[],
+): { dateStr: string; dateMs: number; start: string }[] {
+  const lines = html
+    .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
+    .map((s) =>
+      s
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((s) => s.length > 3);
   const results: { dateStr: string; dateMs: number; start: string }[] = [];
   for (const line of lines) {
-    const ci = line.indexOf(":"); if (ci === -1) continue;
+    const ci = line.indexOf(":");
+    if (ci === -1) continue;
     const dateMatches = [...line.slice(0, ci).matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
     if (!dateMatches.length) continue;
-    const t = parseTimeToHHMM(line.slice(ci + 1)); if (!t) continue;
+    const t = parseTimeToHHMM(line.slice(ci + 1));
+    if (!t) continue;
     for (const dm of dateMatches) {
-      const mi = MONTH_MAP[dm[2].toLowerCase()]; if (mi === undefined) continue;
+      const mi = MONTH_MAP[dm[2].toLowerCase()];
+      if (mi === undefined) continue;
       for (const y of years) {
         const d = new Date(Date.UTC(y, mi, parseInt(dm[1], 10)));
         if (!isNaN(d.getTime())) {
-          results.push({ dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`, dateMs: d.getTime(), start: t });
+          results.push({
+            dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+            dateMs: d.getTime(),
+            start: t,
+          });
           break;
         }
       }

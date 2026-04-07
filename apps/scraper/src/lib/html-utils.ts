@@ -19,7 +19,9 @@ export function slugFromUrl(url: string | null, fallbackTitle: string, maxLen = 
       const fullUrl = url.startsWith("http") ? url : `https://example.com${url}`;
       const slug = new URL(fullUrl).pathname.split("/").filter(Boolean).pop();
       if (slug) return slug.slice(0, maxLen);
-    } catch { /* fallback */ }
+    } catch {
+      /* fallback */
+    }
   }
   return fallbackTitle
     .toLowerCase()

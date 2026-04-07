@@ -2,7 +2,8 @@ import type { DeepSeekResponse } from "@sg-today/types";
 
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 
-const SYSTEM_PROMPT = "You are a date/time parser for Singapore events. Return JSON only, no markdown fences.";
+const SYSTEM_PROMPT =
+  "You are a date/time parser for Singapore events. Return JSON only, no markdown fences.";
 
 function buildUserPrompt(source: string, rawText: string): string {
   const now = new Date().toLocaleString("en-SG", { timeZone: "Asia/Singapore" });

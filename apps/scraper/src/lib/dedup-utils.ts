@@ -27,8 +27,8 @@ export function areDuplicates(titleA: string, titleB: string): boolean {
   const nb = normalise(titleB);
 
   // Both must have at least 3 words to be comparable
-  const wordsA = na.split(" ").filter(w => w.length > 1);
-  const wordsB = nb.split(" ").filter(w => w.length > 1);
+  const wordsA = na.split(" ").filter((w) => w.length > 1);
+  const wordsB = nb.split(" ").filter((w) => w.length > 1);
   if (wordsA.length < 3 || wordsB.length < 3) {
     // For short titles, require exact match only
     return na === nb;

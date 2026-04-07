@@ -102,12 +102,15 @@ async function runValidationAndAutoFix(): Promise<void> {
     const fix = await processAutoFix(event.source, event.raw_date_text);
 
     if (fix.resolved && fix.startTime) {
-      await supabase.from("events").update({
-        start_time: fix.startTime,
-        end_time: fix.endTime,
-        review_status: "auto_resolved",
-        deepseek_response: fix.deepseekResponse,
-      }).eq("id", event.id);
+      await supabase
+        .from("events")
+        .update({
+          start_time: fix.startTime,
+          end_time: fix.endTime,
+          review_status: "auto_resolved",
+          deepseek_response: fix.deepseekResponse,
+        })
+        .eq("id", event.id);
 
       digest.autoResolved.push({
         title: event.title,
@@ -117,10 +120,13 @@ async function runValidationAndAutoFix(): Promise<void> {
       });
       if (fix.ruleSaved) digest.newRules++;
     } else {
-      await supabase.from("events").update({
-        review_status: "needs_review",
-        deepseek_response: fix.deepseekResponse,
-      }).eq("id", event.id);
+      await supabase
+        .from("events")
+        .update({
+          review_status: "needs_review",
+          deepseek_response: fix.deepseekResponse,
+        })
+        .eq("id", event.id);
 
       digest.needsReview.push({
         title: event.title,
@@ -132,7 +138,9 @@ async function runValidationAndAutoFix(): Promise<void> {
   }
 
   await sendScrapeDigest(digest);
-  console.log(`[scheduler] Validation: ${digest.autoResolved.length} auto-fixed, ${digest.needsReview.length} need review`);
+  console.log(
+    `[scheduler] Validation: ${digest.autoResolved.length} auto-fixed, ${digest.needsReview.length} need review`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -176,5 +184,9 @@ if (mode === "once") {
 
   // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
-  runSlowScrapers().then(runFastScrapers).then(runDedup).then(runValidationAndAutoFix).catch(console.error);
+  runSlowScrapers()
+    .then(runFastScrapers)
+    .then(runDedup)
+    .then(runValidationAndAutoFix)
+    .catch(console.error);
 }

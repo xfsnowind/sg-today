@@ -146,7 +146,9 @@ async function scrapeMonth(
       const categoryContext = `${typeHint} ${venueHint} ${title}`;
 
       // Prepend venue info to description so it shows on the card
-      const venueDesc = venueHint ? `📍 ${venueHint}${rawDescription ? ` — ${rawDescription}` : ""}` : rawDescription;
+      const venueDesc = venueHint
+        ? `📍 ${venueHint}${rawDescription ? ` — ${rawDescription}` : ""}`
+        : rawDescription;
 
       inserts.push({
         title,
@@ -159,7 +161,8 @@ async function scrapeMonth(
         ticket_url: sourceUrl,
         image_url: imageUrl,
         source: "nlb",
-        raw_date_text: item.eventDate?.startDateTime ?? null,        source_id: eventId,
+        raw_date_text: item.eventDate?.startDateTime ?? null,
+        source_id: eventId,
         source_url: sourceUrl,
       } satisfies EventInsert);
     }

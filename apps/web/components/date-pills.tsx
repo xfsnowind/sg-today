@@ -9,9 +9,7 @@ function getDateLabels(): { value: DateFilter; label: string }[] {
     10,
   );
   // Get SGT day of week: 0=Sun, 6=Sat
-  const sgtDow = new Date(
-    now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
-  ).getDay();
+  const sgtDow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" })).getDay();
   const isWeekend = sgtDow === 0 || sgtDow === 6;
 
   return [
