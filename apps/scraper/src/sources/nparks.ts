@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { MONTH_MAP } from "../lib/date-utils.js";
+import { parseDateRange } from "../lib/handlers/nparks.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.nparks.gov.sg";
@@ -8,38 +9,7 @@ const API_URL = `${BASE_URL}/visit/events/EventList/`;
 const MAX_PAGES = 5;
 
 
-function parseDateRange(raw: string): [string, string | null] {
-  const now = new Date().toISOString();
-  // Format: "Sat, 19 Jul 2025 - Mon, 01 Jun 2026"
-  const rangeMatch = raw.match(
-    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s*[-\u2013]\s*(?:\w+,\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
-  );
-  if (rangeMatch) {
-    const [, startDay, startMonStr, startYear, endDay, endMonStr, endYear] = rangeMatch;
-    const startMon = MONTH_MAP[startMonStr.toLowerCase()];
-    const endMon = MONTH_MAP[endMonStr.toLowerCase()];
-    if (startMon !== undefined && endMon !== undefined) {
-      const start = new Date(Date.UTC(parseInt(startYear, 10), startMon, parseInt(startDay, 10)));
-      const end = new Date(Date.UTC(parseInt(endYear, 10), endMon, parseInt(endDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Single date: "Sat, 19 Jul 2025"
-  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
-  if (singleMatch) {
-    const [, day, monStr, year] = singleMatch;
-    const mon = MONTH_MAP[monStr.toLowerCase()];
-    if (mon !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) return [d.toISOString(), null];
-    }
-  }
-
-  return [now, null];
-}
+// parseDateRange imported from lib/handlers/nparks.ts
 
 function extractText(html: string): string {
   return html

@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { MONTH_MAP } from "../lib/date-utils.js";
+import { parseDateRange } from "../lib/handlers/gbtb.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
@@ -28,49 +29,7 @@ interface GBTBResponse {
   resultTotal?: number;
 }
 
-/**
- * Parse a GBTB date range string like "Fri, 13 Mar - Wed, 15 Apr 2026".
- * Returns [startIso, endIso]. Falls back to current date on failure.
- */
-function parseDateRange(raw: string): [string, string | null] {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const now = today.toISOString();
-
-  // Normalise: "Fri, 13 Mar - Wed, 15 Apr 2026"
-  const rangeMatch = raw.match(
-    /(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*[-–]\s*(?:\w+,\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
-  );
-  if (rangeMatch) {
-    const [, startDay, startMonStr, startYearMaybe, endDay, endMonStr, endYear] = rangeMatch;
-    const endYearNum = parseInt(endYear, 10);
-    const startYearNum = startYearMaybe ? parseInt(startYearMaybe, 10) : endYearNum;
-    const startMon = MONTH_MAP[startMonStr.toLowerCase()];
-    const endMon = MONTH_MAP[endMonStr.toLowerCase()];
-    if (startMon !== undefined && endMon !== undefined) {
-      const start = new Date(Date.UTC(startYearNum, startMon, parseInt(startDay, 10)));
-      const end = new Date(Date.UTC(endYearNum, endMon, parseInt(endDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Single date: "13 Mar 2026" or "Fri, 13 Mar 2026"
-  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
-  if (singleMatch) {
-    const [, day, monStr, year] = singleMatch;
-    const mon = MONTH_MAP[monStr.toLowerCase()];
-    if (mon !== undefined) {
-      const date = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
-      if (!isNaN(date.getTime())) {
-        return [date.toISOString(), null];
-      }
-    }
-  }
-
-  return [now, null];
-}
+// parseDateRange imported from lib/handlers/gbtb.ts
 
 /**
  * Extract a URL slug from a GBTB page path like

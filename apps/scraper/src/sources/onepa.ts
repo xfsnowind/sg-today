@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { MONTH_MAP } from "../lib/date-utils.js";
+import { parseOnePADate, parseOnePAEndDate, combineDateAndTime } from "../lib/handlers/onepa.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.onepa.gov.sg";
@@ -43,63 +44,7 @@ interface OnePAResponse {
   data?: OnePAData;
 }
 
-/**
- * Parse a OnePA date string. Handles:
- *   "DD MMM YYYY"                    → single date
- *   "DD MMM YYYY - DD MMM YYYY"      → date range (returns start date)
- * Returns null on failure.
- */
-function parseOnePADate(raw: string): Date | null {
-  const trimmed = raw.trim();
-  // Handle date range: "01 Jan 2026 - 31 Dec 2026" → extract start date
-  const rangeMatch = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s*-/);
-  const singleMatch = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
-  const match = rangeMatch || singleMatch;
-  if (!match) return null;
-  const [, day, monStr, year] = match;
-  const mon = MONTH_MAP[monStr.toLowerCase()];
-  if (mon === undefined) return null;
-  const d = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
-  return isNaN(d.getTime()) ? null : d;
-}
-
-/**
- * Parse end date from a OnePA date range "DD MMM YYYY - DD MMM YYYY".
- * Returns null if not a range.
- */
-function parseOnePAEndDate(raw: string): Date | null {
-  const match = raw.trim().match(/-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
-  if (!match) return null;
-  const [, day, monStr, year] = match;
-  const mon = MONTH_MAP[monStr.toLowerCase()];
-  if (mon === undefined) return null;
-  const d = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
-  return isNaN(d.getTime()) ? null : d;
-}
-
-/**
- * Combine a date (Date object) and a time string "H:MM AM/PM" into an ISO timestamp.
- * Falls back to midnight UTC if parsing fails.
- */
-function combineDateAndTime(date: Date, timeStr: string): string {
-  // Extract start time from "2:30 PM - 3:45 PM" or "2:30 PM"
-  const startPart = timeStr.split("-")[0].trim();
-  const timeMatch = startPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  if (!timeMatch) return date.toISOString();
-
-  let hours = parseInt(timeMatch[1], 10);
-  const minutes = parseInt(timeMatch[2], 10);
-  const meridiem = timeMatch[3].toUpperCase();
-  if (meridiem === "AM" && hours === 12) hours = 0;
-  if (meridiem === "PM" && hours !== 12) hours += 12;
-
-  // Use the date's UTC components (which represent the SGT calendar date)
-  // and combine with the parsed SGT time
-  const yyyy = date.getUTCFullYear();
-  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(date.getUTCDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
-}
+// Date parsing functions imported from lib/handlers/onepa.ts
 
 export async function scrapeOnePA(): Promise<{ found: number; created: number; updated: number }> {
   const seen = new Set<string>();

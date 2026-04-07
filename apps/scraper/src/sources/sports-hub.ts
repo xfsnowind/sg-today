@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { MONTH_MAP } from "../lib/date-utils.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
+import { parseDateString } from "../lib/handlers/sportshub.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -10,46 +11,7 @@ const MAX_PAGES = 3;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
-/**
- * Parse date strings like "24 Jan 2026, Saturday - 12 Apr 2026, Sunday"
- * or "24 Jan 2026" into [startIso, endIso | null].
- */
-function parseDateString(raw: string): [string | null, string | null] {
-  const normalised = raw
-    .replace(/[–—]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  // Range: "DD Mon YYYY, Weekday - DD Mon YYYY, Weekday"
-  const rangeMatch = normalised.match(
-    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})(?:,\s*\w+)?\s*-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
-  );
-  if (rangeMatch) {
-    const [, sDay, sMon, sYear, eDay, eMon, eYear] = rangeMatch;
-    const sMi = MONTH_MAP[sMon.toLowerCase()];
-    const eMi = MONTH_MAP[eMon.toLowerCase()];
-    if (sMi !== undefined && eMi !== undefined) {
-      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Single: "DD Mon YYYY"
-  const singleMatch = normalised.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
-  if (singleMatch) {
-    const [, day, mon, year] = singleMatch;
-    const mi = MONTH_MAP[mon.toLowerCase()];
-    if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) return [d.toISOString(), null];
-    }
-  }
-
-  return [null, null];
-}
+// parseDateString imported from lib/handlers/sportshub.ts
 
 function resolveUrl(href: string): string {
   return resolveHref(href, BASE_URL);
