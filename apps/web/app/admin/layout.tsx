@@ -1,13 +1,9 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
+import { getSupabase } from "@/lib/supabase";
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-);
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<unknown>(null);
@@ -16,7 +12,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
+    getSupabase().auth.getUser().then(({ data }) => {
       setUser(data.user);
       setLoading(false);
       if (!data.user && pathname !== "/admin/login") {
@@ -66,7 +62,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             Rules
           </a>
           <button
-            onClick={() => supabase.auth.signOut().then(() => router.push("/admin/login"))}
+            onClick={() => getSupabase().auth.signOut().then(() => router.push("/admin/login"))}
             className="text-[var(--color-text-muted)] hover:text-red-500 transition-colors cursor-pointer"
           >
             Logout

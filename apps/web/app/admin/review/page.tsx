@@ -1,12 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabase } from "@/lib/supabase";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-);
 
 interface ReviewEvent {
   id: string;
@@ -30,7 +26,7 @@ export default function AdminReviewPage() {
   useEffect(() => {
     async function load() {
       setLoading(true);
-      let query = supabase
+      let query = getSupabase()
         .from("events")
         .select(
           "id, title, source, source_url, raw_date_text, start_time, end_time, review_status, deepseek_response",

@@ -2,15 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabase } from "@/lib/supabase";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-);
 
 export default function EventReviewDetail() {
-  const { id } = useParams();
+  const { id } = useParams() as { id: string };
   const router = useRouter();
   const [event, setEvent] = useState<Record<string, unknown> | null>(null);
   const [startDate, setStartDate] = useState("");
@@ -25,12 +21,12 @@ export default function EventReviewDetail() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    supabase
+    getSupabase()
       .from("events")
       .select("*")
       .eq("id", id)
       .single()
-      .then(({ data }) => {
+      .then(({ data }: { data: Record<string, unknown> | null }) => {
         if (!data) return;
         setEvent(data);
         // Pre-fill from DeepSeek attempt

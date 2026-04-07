@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
-import { createClient } from "@supabase/supabase-js";
 import { getEvents } from "@sg-today/supabase-client";
 import type { Event, DateFilter } from "@sg-today/types";
 import { Nav } from "@/components/nav";
@@ -10,11 +9,7 @@ import { CategoryTabs } from "@/components/category-tabs";
 import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-);
+import { getSupabase } from "@/lib/supabase";
 
 const PAGE_SIZE = 200; // Load enough to cover all time-of-day sections
 
@@ -32,7 +27,7 @@ export default function Home() {
       setLoading(true);
       const newOffset = reset ? 0 : offset;
       try {
-        const { data, count } = await getEvents(supabase, {
+        const { data, count } = await getEvents(getSupabase(), {
           date,
           category: category === "all" ? undefined : category,
           search: search || undefined,

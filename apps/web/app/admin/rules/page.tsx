@@ -1,12 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabase } from "@/lib/supabase";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-);
 
 interface Rule {
   id: string;
@@ -32,7 +28,7 @@ export default function AdminRulesPage() {
 
   async function loadRules() {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await getSupabase()
       .from("date_format_rules")
       .select("*")
       .order("source")
@@ -42,13 +38,13 @@ export default function AdminRulesPage() {
   }
 
   async function toggleActive(id: string, active: boolean) {
-    await supabase.from("date_format_rules").update({ is_active: active }).eq("id", id);
+    await getSupabase().from("date_format_rules").update({ is_active: active }).eq("id", id);
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: active } : r)));
   }
 
   async function deleteRule(id: string) {
     if (!confirm("Delete this rule?")) return;
-    await supabase.from("date_format_rules").delete().eq("id", id);
+    await getSupabase().from("date_format_rules").delete().eq("id", id);
     setRules((prev) => prev.filter((r) => r.id !== id));
   }
 
