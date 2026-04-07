@@ -1,0 +1,64 @@
+/**
+ * SISTIC-specific date handling.
+ * Handles: parseSisticDate (DD Mon YYYY), parseDateField (ranges with year borrowing).
+ * The shared schedule-parser handles event_date_notes formats.
+ * The detail API enrichment stays in the scraper (async, API-specific).
+ */
+
+import { MONTH_MAP } from "../date-utils.js";
+import type { ScheduleResult } from "../schedule-parser.js";
+
+export function parseSisticDate(raw: string): string | null {
+  const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();
+  const match = stripped.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+  if (!match) return null;
+  const [, day, mon, year] = match;
+  const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
+  if (mi === undefined) return null;
+  const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function parseDateField(
+  eventDate: string | null | undefined,
+  startDate: string | null | undefined,
+  endDate: string | null | undefined,
+): [string, string | null] {
+  const fallback = new Date().toISOString();
+
+  if (eventDate) {
+    const dashIdx = eventDate.indexOf(" - ");
+    if (dashIdx !== -1) {
+      const leftRaw = eventDate.slice(0, dashIdx).trim();
+      const rightRaw = eventDate.slice(dashIdx + 3).trim();
+      const endParsed = parseSisticDate(rightRaw);
+      let startParsed = parseSisticDate(leftRaw);
+      if (!startParsed && endParsed) {
+        const yearMatch = rightRaw.match(/\d{4}$/);
+        if (yearMatch) {
+          startParsed = parseSisticDate(`${leftRaw} ${yearMatch[0]}`);
+          if (startParsed && endParsed && startParsed > endParsed) {
+            const prevYear = parseInt(yearMatch[0], 10) - 1;
+            startParsed = parseSisticDate(`${leftRaw} ${prevYear}`);
+          }
+        }
+      }
+      if (startParsed && endParsed && endParsed < startParsed) {
+        return [startParsed, null];
+      }
+      if (startParsed) return [startParsed, endParsed ?? null];
+    }
+    const single = parseSisticDate(eventDate);
+    if (single) return [single, null];
+  }
+
+  const start = startDate ? parseSisticDate(startDate) : null;
+  const end = endDate ? parseSisticDate(endDate) : null;
+  if (start && end && end < start) return [start, null];
+  return [start ?? fallback, end ?? null];
+}
+
+/** Source handler — SISTIC uses detail API enrichment (async) so this is minimal */
+export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+  return null;
+}

@@ -15,7 +15,13 @@ export type { ScheduleResult } from "./schedule-parser.js";
 
 type SourceHandler = (rawText: string, context?: Record<string, unknown>) => ScheduleResult | null;
 
-const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> = {};
+const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> = {
+  sistic: () => import("./handlers/sistic.js"),
+  sportshub: () => import("./handlers/sportshub.js"),
+  gbtb: () => import("./handlers/gbtb.js"),
+  nparks: () => import("./handlers/nparks.js"),
+  onepa: () => import("./handlers/onepa.js"),
+};
 
 /** Register a lazy-loaded source-specific handler */
 export function registerHandler(source: string, loader: () => Promise<{ handle: SourceHandler }>): void {
