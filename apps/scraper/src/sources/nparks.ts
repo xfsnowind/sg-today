@@ -238,7 +238,7 @@ function parseEventCards(html: string): EventInsert[] {
       description: null,
       start_time: resolvedStartTime,
       end_time: resolvedEndTime,
-      category: categorizeEvent(title, costText),
+      category: categorizeEvent(title, null),
       is_free: isFree,
       is_sold_out: false,
       ticket_url: sourceUrl,
