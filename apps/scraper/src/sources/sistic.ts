@@ -7,6 +7,7 @@ import {
   parseMultiSessionNotes as _parseMultiSessionNotes,
   type ScheduleResult,
 } from "../lib/schedule-parser.js";
+import { parseSisticDate as _parseSisticDate, parseDateField as _parseDateField } from "../lib/handlers/sistic.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
@@ -16,83 +17,9 @@ const MAX_PAGES = 11;
 const DETAIL_BATCH_SIZE = 5;
 const MAX_DETAIL_FETCHES = 350;
 
-/**
- * Parse a SISTIC date string like "Wed, 30 Nov 2022" into an ISO timestamp.
- * Strips the leading day-of-week portion and parses "30 Nov 2022".
- */
-export function parseSisticDate(raw: string): string | null {
-  // Strip optional leading "Wed, " day name prefix
-  const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();
-  const match = stripped.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
-  if (!match) return null;
-  const [, day, mon, year] = match;
-  const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-  if (mi === undefined) return null;
-  const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-  return isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-/**
- * Parse SISTIC event_date which may be:
- *   "Wed, 30 Nov 2022"                    → single date
- *   "Wed, 30 Nov - Fri, 31 Dec 2027"      → range (year only on end)
- *   "Wed, 30 Nov 2022 - Fri, 31 Dec 2027" → range (year on both)
- *
- * Returns [start_time, end_time].
- */
-export function parseDateField(
-  eventDate: string | null | undefined,
-  startDate: string | null | undefined,
-  endDate: string | null | undefined,
-): [string, string | null] {
-  const fallback = new Date().toISOString();
-
-  if (eventDate) {
-    // Try range split: "Wed, 30 Nov - Fri, 31 Dec 2027"
-    // The separator " - " can appear between the two halves
-    const dashIdx = eventDate.indexOf(" - ");
-    if (dashIdx !== -1) {
-      const leftRaw = eventDate.slice(0, dashIdx).trim();
-      const rightRaw = eventDate.slice(dashIdx + 3).trim();
-
-      const endParsed = parseSisticDate(rightRaw);
-
-      // The left half may be missing the year; borrow year from the right half
-      let startParsed = parseSisticDate(leftRaw);
-      if (!startParsed && endParsed) {
-        // Extract year from rightRaw and append to leftRaw
-        const yearMatch = rightRaw.match(/\d{4}$/);
-        if (yearMatch) {
-          startParsed = parseSisticDate(`${leftRaw} ${yearMatch[0]}`);
-          // If borrowing the end year makes start > end, the range spans a year boundary
-          // e.g. "30 Nov - 1 Jan 2027" → start should be 2026, not 2027
-          if (startParsed && endParsed && startParsed > endParsed) {
-            const prevYear = parseInt(yearMatch[0], 10) - 1;
-            startParsed = parseSisticDate(`${leftRaw} ${prevYear}`);
-          }
-        }
-      }
-
-      // Final sanity check: if end_time < start_time, discard end_time
-      if (startParsed && endParsed && endParsed < startParsed) {
-        return [startParsed, null];
-      }
-
-      if (startParsed) return [startParsed, endParsed ?? null];
-    }
-
-    // Single date
-    const single = parseSisticDate(eventDate);
-    if (single) return [single, null];
-  }
-
-  // Fallback: use start_date / end_date fields
-  const start = startDate ? parseSisticDate(startDate) : null;
-  const end = endDate ? parseSisticDate(endDate) : null;
-  // Sanity: discard end_time if it's before start_time
-  if (start && end && end < start) return [start, null];
-  return [start ?? fallback, end ?? null];
-}
+// Re-export from handler for backward compatibility (tests import from here)
+export const parseSisticDate = _parseSisticDate;
+export const parseDateField = _parseDateField;
 
 interface SisticEvent {
   id: string;
