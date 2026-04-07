@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
-    "build:cf": "pnpm exec next-on-pages",
+    "build:cf": "next build && pnpm exec next-on-pages",
     "preview:cf": "wrangler pages dev .vercel/output/static",
     "deploy:cf": "wrangler pages deploy .vercel/output/static",
     "start": "next start",
