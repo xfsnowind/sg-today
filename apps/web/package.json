@@ -5,9 +5,9 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
-    "build:cf": "npx @cloudflare/next-on-pages",
-    "preview:cf": "npx wrangler pages dev .vercel/output/static",
-    "deploy:cf": "npx wrangler pages deploy .vercel/output/static",
+    "build:cf": "pnpm exec next-on-pages",
+    "preview:cf": "wrangler pages dev .vercel/output/static",
+    "deploy:cf": "wrangler pages deploy .vercel/output/static",
     "start": "next start",
     "lint": "oxlint ."
   },
@@ -28,6 +28,7 @@
     "@types/react-dom": "^19",
     "postcss": "^8",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.80.0"
   }
 }
