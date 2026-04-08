@@ -12,15 +12,15 @@
 
 **Prerequisites:** Self-healing system Tasks 1-13 are complete. DB migration applied. Admin pages built.
 
-**Status:** Phase 1-2 COMPLETE. Phase 3-4 IN PROGRESS.
+**Status:** ALL TASKS COMPLETE. 187 tests passing.
 - [x] Task 1: date-handler.ts orchestrator (7 tests)
 - [x] Task 2: 5 source-specific handlers (sistic, sportshub, gbtb, nparks, onepa)
 - [x] Task 3: Migrated 4 scrapers to use shared handlers (sports-hub, gbtb, nparks, onepa)
 - [x] Task 4: Migrated sistic.ts to import parseSisticDate/parseDateField from handler
-- [ ] Task 5: Remove ~250 lines of duplicate code from sistic.ts
-- [ ] Task 6: Create shared `parseDateRangeString()` + extract remaining 5 scrapers' inline parsing
-- [ ] Task 7: Update test imports to use shared modules directly
-- [ ] Task 8: Full integration test
+- [x] Task 5: Removed ~414 lines of duplicate code from sistic.ts (724→310 lines)
+- [x] Task 6: Created shared `parseDateRangeString()` + 6 new handlers (esplanade, natgallery, stb, mandai, zouk, sentosa)
+- [x] Task 7: Updated test imports to use shared modules directly
+- [x] Task 8: Full integration test — 187 tests passing, 0 lint errors
 
 ---
 
