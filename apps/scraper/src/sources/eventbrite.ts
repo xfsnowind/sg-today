@@ -114,6 +114,46 @@ export async function scrapeEventbrite(): Promise<{
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
+
+  // DeepSeek enrichment for multi-day events that might be recurring
+  if (process.env.DEEPSEEK_API_KEY) {
+    const multiDay = allEvents.filter((e) => {
+      if (!e.end_time) return false;
+      const startMs = new Date(e.start_time).getTime();
+      const endMs = new Date(e.end_time).getTime();
+      const daysDiff = (endMs - startMs) / (86400 * 1000);
+      return daysDiff > 2; // More than 2 days span — likely recurring
+    });
+
+    if (multiDay.length > 0) {
+      console.log(`[eventbrite] Checking ${multiDay.length} multi-day events with DeepSeek...`);
+      const { callDeepSeek } = await import("../lib/deepseek.js");
+
+      for (const event of multiDay.slice(0, 10)) {
+        // Only check if title suggests recurring (contains month names, "weekly", etc.)
+        const hint = `${event.title} ${event.description ?? ""}`.toLowerCase();
+        if (!/every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i.test(hint) &&
+            !/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i.test(event.title)) {
+          continue;
+        }
+
+        try {
+          const rawText = `${event.title}. Start: ${event.start_time}, End: ${event.end_time}. ${(event.description ?? "").slice(0, 200)}`;
+          const ds = await callDeepSeek("eventbrite", rawText);
+          if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
+            const newStart = ds.extracted.start_time
+              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+              : event.start_time;
+            event.start_time = newStart;
+            event.review_status = "auto_resolved";
+            event.deepseek_response = ds as unknown as Record<string, unknown>;
+            console.log(`[eventbrite] DeepSeek: "${event.title.slice(0, 40)}" → ${newStart}`);
+          }
+        } catch { /* skip */ }
+      }
+    }
+  }
+
   const { created, updated } = await upsertEvents(allEvents);
   return { found: allEvents.length, created, updated };
 }

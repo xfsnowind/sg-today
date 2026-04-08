@@ -499,13 +499,19 @@ async function fetchDetailTime(alias: string): Promise<DetailTimeResult | null> 
 
     // 4. DeepSeek fallback for arbitrary formats
     if (detail.event_date_notes && process.env.DEEPSEEK_API_KEY) {
-      const rawNotes = detail.event_date_notes.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim();
+      const rawNotes = detail.event_date_notes
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&nbsp;/g, " ")
+        .trim();
       if (rawNotes.length > 10) {
         try {
           const { callDeepSeek } = await import("../lib/deepseek.js");
           const dsResult = await callDeepSeek("sistic", rawNotes);
           if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
-            console.log(`[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`);
+            console.log(
+              `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
+            );
             return {
               start: dsResult.extracted.start_time ?? "00:00",
               end: dsResult.extracted.end_time ?? null,
@@ -513,7 +519,9 @@ async function fetchDetailTime(alias: string): Promise<DetailTimeResult | null> 
               endDate: dsResult.extracted.end_date ?? null,
             };
           }
-        } catch { /* DeepSeek failed, continue */ }
+        } catch {
+          /* DeepSeek failed, continue */
+        }
       }
     }
 
