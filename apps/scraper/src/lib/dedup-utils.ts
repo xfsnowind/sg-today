@@ -23,7 +23,10 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
 
 /** Strip venue suffix from title: "Event Name @ Venue" → "Event Name" */
 function stripVenueSuffix(title: string): string {
-  return title.replace(/\s*[@]\s*.+$/, "").replace(/\s+at\s+\w.+$/i, "").trim();
+  return title
+    .replace(/\s*[@]\s*.+$/, "")
+    .replace(/\s+at\s+\w.+$/i, "")
+    .trim();
 }
 
 /** Return true if the two titles are likely duplicates */

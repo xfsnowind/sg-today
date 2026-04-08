@@ -139,10 +139,7 @@ describe("areDuplicates", () => {
 
   it("matches events with 'at' venue suffix", () => {
     expect(
-      areDuplicates(
-        "Batik Painting Workshop at Marina Bay",
-        "Batik Painting Workshop at Sentosa",
-      ),
+      areDuplicates("Batik Painting Workshop at Marina Bay", "Batik Painting Workshop at Sentosa"),
     ).toBe(true);
   });
 

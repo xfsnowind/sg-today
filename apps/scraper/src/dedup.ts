@@ -79,12 +79,19 @@ export async function dedup(): Promise<void> {
         // For same-source: only dedup venue-suffix variants
         // e.g., "Workshop @ Tampines" vs "Workshop @ Novena" from same source
         if (a.source === b.source) {
-          const stripVenue = (t: string) => t.replace(/\s*[@]\s*.+$/, "").replace(/\s+at\s+\w.+$/i, "").trim().toLowerCase();
+          const stripVenue = (t: string) =>
+            t
+              .replace(/\s*[@]\s*.+$/, "")
+              .replace(/\s+at\s+\w.+$/i, "")
+              .trim()
+              .toLowerCase();
           const sa = stripVenue(a.title);
           const sb = stripVenue(b.title);
           if (sa.length < 15 || sa !== sb) continue;
           // Same series — mark the later one
-          console.log(`[dedup] Same-series on ${date}: "${a.title}" ≈ "${b.title}" — keeping first`);
+          console.log(
+            `[dedup] Same-series on ${date}: "${a.title}" ≈ "${b.title}" — keeping first`,
+          );
           toMark.push(b.id);
           continue;
         }
