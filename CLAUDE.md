@@ -56,18 +56,22 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 
 Handler chain for date/time extraction (in priority order):
 
-1. **DB Rules** (`rule-engine.ts`) — dynamic rules in `date_format_rules` table, managed via admin page
-2. **Shared Parsers** (`schedule-parser.ts`, `date-utils.ts`) — common patterns: recurring schedules, multi-session dates, time ranges
-3. **Source Handlers** (`lib/handlers/{source}.ts`) — edge cases specific to one source (e.g., SISTIC detail API, Sports Hub DOORS OPEN)
-4. **DeepSeek Auto-Fix** (`auto-fix.ts`) — LLM fallback for unknown formats, generates new DB rules
+1. **DB Rules** (`rule-engine.ts`) — 10 dynamic rules in `date_format_rules` table
+2. **Shared Parsers** (`schedule-parser.ts`, `date-utils.ts`) — recurring schedules, multi-session, grouped dates
+3. **Source Handlers** (`lib/handlers/{source}.ts`) — SISTIC detail API, Sports Hub DOORS OPEN, etc.
+4. **DeepSeek Inline** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
+5. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
 
-Principles:
+DeepSeek is called during scraping when:
+- SISTIC: `event_date_notes` parsers all fail (step 4 in `fetchDetailTime`)
+- Eventbrite: multi-day events (>2 days) with recurring keywords in title
+- OnePA: multi-day events (>7 days) span
 
-- DB rules are primary, code is fallback
-- Shared parsers handle patterns that work across all sources
-- Source handlers only for truly source-specific edge cases
-- DeepSeek auto-generates rules; admin reviews failures at `/admin/review`
-- Email digest sent after each scrape run via Resend
+Frontend features:
+- "Open Today" section for exhibitions with live open/closed status based on museum hours
+- Sold-out cards shown at 70% opacity with gray badge (not hidden)
+- "Ended" badge on past time sections
+- Same-source venue-suffix dedup (e.g., "Workshop @ Tampines" vs "Workshop @ Novena")
 
 ## Database
 
