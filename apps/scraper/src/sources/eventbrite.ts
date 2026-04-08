@@ -132,8 +132,10 @@ export async function scrapeEventbrite(): Promise<{
       for (const event of multiDay.slice(0, 10)) {
         // Only check if title suggests recurring (contains month names, "weekly", etc.)
         const hint = `${event.title} ${event.description ?? ""}`.toLowerCase();
-        if (!/every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i.test(hint) &&
-            !/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i.test(event.title)) {
+        if (
+          !/every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i.test(hint) &&
+          !/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i.test(event.title)
+        ) {
           continue;
         }
 
@@ -149,7 +151,9 @@ export async function scrapeEventbrite(): Promise<{
             event.deepseek_response = ds as unknown as Record<string, unknown>;
             console.log(`[eventbrite] DeepSeek: "${event.title.slice(0, 40)}" → ${newStart}`);
           }
-        } catch { /* skip */ }
+        } catch {
+          /* skip */
+        }
       }
     }
   }

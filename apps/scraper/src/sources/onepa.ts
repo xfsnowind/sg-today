@@ -182,6 +182,34 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
     return { found: 0, created: 0, updated: 0 };
   }
 
+  // DeepSeek enrichment for multi-day events that might have weekly schedules
+  if (process.env.DEEPSEEK_API_KEY) {
+    const multiDay = inserts.filter((e) => {
+      if (!e.end_time) return false;
+      const days = (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 86400000;
+      return days > 7; // Spans more than a week — likely recurring
+    });
+
+    if (multiDay.length > 0) {
+      console.log(`[onepa] Checking ${multiDay.length} multi-day events with DeepSeek...`);
+      const { callDeepSeek } = await import("../lib/deepseek.js");
+
+      for (const event of multiDay.slice(0, 10)) {
+        try {
+          const rawText = `${event.title}. Schedule: ${event.raw_date_text ?? ""}. ${(event.description ?? "").slice(0, 200)}`;
+          const ds = await callDeepSeek("onepa", rawText);
+          if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
+            const newStart = ds.extracted.start_time
+              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+              : event.start_time;
+            event.start_time = newStart;
+            console.log(`[onepa] DeepSeek: "${event.title.slice(0, 40)}" → ${newStart}`);
+          }
+        } catch { /* skip */ }
+      }
+    }
+  }
+
   const { created, updated } = await upsertEvents(inserts);
   return { found: inserts.length, created, updated };
 }

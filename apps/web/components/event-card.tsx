@@ -95,7 +95,7 @@ export function EventCard({ event }: { event: Event }) {
       target="_blank"
       rel="noopener noreferrer"
       className={`group flex gap-5 p-4 rounded-xl transition-all duration-200 ${
-        sold ? "opacity-40 cursor-default" : "hover:bg-[var(--color-surface)] cursor-pointer"
+        sold ? "opacity-70 grayscale-[30%]" : "hover:bg-[var(--color-surface)] cursor-pointer"
       }`}
     >
       {/* Image — left side */}
@@ -125,7 +125,7 @@ export function EventCard({ event }: { event: Event }) {
           </span>
         )}
         {sold && (
-          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-red-500/90 text-white">
+          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
             Sold Out
           </span>
         )}
@@ -151,7 +151,7 @@ export function EventCard({ event }: { event: Event }) {
             <span
               className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                 sold
-                  ? "bg-red-50 text-red-400 line-through"
+                  ? "bg-gray-100 text-gray-400"
                   : event.is_free
                     ? "bg-emerald-50 text-emerald-600"
                     : "bg-amber-50 text-amber-700"
