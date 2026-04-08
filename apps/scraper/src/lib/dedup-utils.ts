@@ -21,10 +21,23 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
   return intersection.size / union.size;
 }
 
+/** Strip venue suffix from title: "Event Name @ Venue" → "Event Name" */
+function stripVenueSuffix(title: string): string {
+  return title.replace(/\s*[@]\s*.+$/, "").replace(/\s+at\s+\w.+$/i, "").trim();
+}
+
 /** Return true if the two titles are likely duplicates */
 export function areDuplicates(titleA: string, titleB: string): boolean {
   const na = normalise(titleA);
   const nb = normalise(titleB);
+
+  // Same-series check: titles that only differ by venue (after @ or "at")
+  // e.g., "This Is Home - Voice & Keyboard @ Tampines" vs "... @ Novena"
+  const strippedA = normalise(stripVenueSuffix(titleA));
+  const strippedB = normalise(stripVenueSuffix(titleB));
+  if (strippedA.length >= 15 && strippedA === strippedB && na !== nb) {
+    return true;
+  }
 
   // Both must have at least 3 words to be comparable
   const wordsA = na.split(" ").filter((w) => w.length > 1);

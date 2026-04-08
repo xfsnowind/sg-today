@@ -127,4 +127,26 @@ describe("areDuplicates", () => {
     // Short titles fall back to exact match
     expect(areDuplicates("Cool Cats", "Cool Dogs")).toBe(false);
   });
+
+  it("matches same-series events with different venue suffix", () => {
+    expect(
+      areDuplicates(
+        "This Is Home - Voice & Keyboard Playing For Beginners @ Tampines Plaza 2",
+        "This Is Home - Voice & Keyboard Playing For Beginners @ Velocity Novena Square",
+      ),
+    ).toBe(true);
+  });
+
+  it("matches events with 'at' venue suffix", () => {
+    expect(
+      areDuplicates(
+        "Batik Painting Workshop at Marina Bay",
+        "Batik Painting Workshop at Sentosa",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not match short titles with @ suffix", () => {
+    expect(areDuplicates("Event @ A", "Event @ B")).toBe(false);
+  });
 });
