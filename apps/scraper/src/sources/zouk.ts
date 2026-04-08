@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { parseDateFromEveId } from "../lib/handlers/zouk.js";
 import type { EventInsert } from "@sg-today/types";
 
 const EVENTS_PAGE = "https://zoukgroup.com/singapore/events/";
@@ -15,9 +16,6 @@ const LINK_RE = /href="(https:\/\/zoukgroup\.com\/singapore\/[^"]+\/event\/EVE[^
 const IMAGE_RE = /(https:\/\/venueeventartist\.com\/imateq\/event\/[^"'\s]+)/g;
 
 function parseVenue(url: string): string {
-  // /phuture/event/... → "Zouk Phuture"
-  // /capital/event/... → "Zouk Capital"
-  // /singapore/event/... or anything else → "Zouk Singapore"
   const m = url.match(/\/singapore\/([^/]+)\/event\//);
   if (!m) return "Zouk Singapore";
   const path = m[1].toLowerCase();
@@ -28,11 +26,8 @@ function parseVenue(url: string): string {
 }
 
 function parseEventName(url: string): string {
-  // Extract slug between last two path segments around /event/EVE...
-  // e.g. https://zoukgroup.com/singapore/capital/event/EVE.../thursday-night-hustle/
   const m = url.match(/\/event\/EVE[^/]+\/([^/]+)\/?$/);
   if (!m) {
-    // Fallback: grab slug right before trailing slash
     const parts = url.replace(/\/$/, "").split("/");
     const slug = parts[parts.length - 1] || parts[parts.length - 2] || "Event";
     return slugToTitle(slug);
@@ -42,24 +37,6 @@ function parseEventName(url: string): string {
 
 function slugToTitle(slug: string): string {
   return slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function parseDateFromEveId(url: string): string | null {
-  // EVE109749000020260409 → last 8 digits = 20260409 → 2026-04-09
-  const m = url.match(/EVE\d+?(\d{8})(?:\/|$)/);
-  if (!m) {
-    // Broader fallback: any EVE followed by digits
-    const m2 = url.match(/\/EVE(\d+)/);
-    if (!m2) return null;
-    const digits = m2[1];
-    if (digits.length >= 8) {
-      const datePart = digits.slice(-8);
-      return `${datePart.slice(0, 4)}-${datePart.slice(4, 6)}-${datePart.slice(6, 8)}`;
-    }
-    return null;
-  }
-  const datePart = m[1];
-  return `${datePart.slice(0, 4)}-${datePart.slice(4, 6)}-${datePart.slice(6, 8)}`;
 }
 
 function buildStartTime(dateStr: string): string {

@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { parseMandaiDate } from "../lib/handlers/mandai.js";
 import type { EventInsert } from "@sg-today/types";
 
 const EVENTS_URL = "https://www.mandai.com/en/discover-mandai/events.html";
@@ -38,34 +39,6 @@ function extractImageUrl(image: MandaiCard["image"]): string | null {
   if (typeof image === "string") return image;
   if (typeof image === "object" && image.src) return image.src;
   return null;
-}
-
-function parseMandaiDate(dateLabels: string | string[] | undefined): string {
-  if (!dateLabels) return new Date().toISOString();
-
-  const label = Array.isArray(dateLabels) ? dateLabels[0] : dateLabels;
-  if (!label) return new Date().toISOString();
-
-  // Try to parse date strings like "1 April 2026", "April 2026", "1 Apr 2026"
-  try {
-    const d = new Date(label);
-    if (!isNaN(d.getTime())) return d.toISOString();
-  } catch {
-    // ignore
-  }
-
-  // Try to extract a date-like string
-  const dateMatch = label.match(/(\d{1,2}\s+\w+\s+\d{4})/);
-  if (dateMatch) {
-    try {
-      const d = new Date(dateMatch[1]);
-      if (!isNaN(d.getTime())) return d.toISOString();
-    } catch {
-      // ignore
-    }
-  }
-
-  return new Date().toISOString();
 }
 
 function parseDataProps(html: string): MandaiCard[] {

@@ -9,7 +9,7 @@ vi.mock("../src/lib/supabase.js", () => ({ supabase: {} }));
 vi.mock("../src/lib/upsert.js", () => ({ upsertEvents: vi.fn() }));
 
 // SISTIC parsers
-import { parseSisticDate, parseDateField } from "../src/sources/sistic.js";
+import { parseSisticDate, parseDateField } from "../src/lib/handlers/sistic.js";
 
 describe("SISTIC parsers", () => {
   describe("parseSisticDate", () => {

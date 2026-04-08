@@ -11,7 +11,8 @@
 **Current Capabilities:**
 - 10 DB rules (5 SISTIC formats + GBTB + NParks + Sports Hub + OnePA + 1 DeepSeek-generated)
 - DeepSeek integrated into 3 scrapers (SISTIC, Eventbrite, OnePA) as fallback for arbitrary formats
-- 5 source-specific handlers extracted to lib/handlers/
+- 11 source-specific handlers in lib/handlers/ (sistic, sportshub, gbtb, nparks, onepa, zouk, mandai, sentosa, esplanade, natgallery, stb)
+- Shared `parseDateRangeString()` in date-utils.ts for common DD Mon YYYY range patterns
 - Admin review page + rules management at /admin/
 - Email digest via Resend after each scrape run
 - 187 unit tests across 11 test files
@@ -196,11 +197,17 @@ apps/scraper/src/lib/
   email.ts                 # Resend email digest
 
   handlers/                # Source-specific edge case handlers
-    sistic-handler.ts      # SISTIC detail API enrichment, parseDateField
-    sportshub-handler.ts   # DOORS OPEN TIME, exhibition hours
-    gbtb-handler.ts        # gbb-hours span, free detection
-    nparks-handler.ts      # event-card-particular time range
-    onepa-handler.ts       # Date range parsing, sessionTime
+    sistic.ts              # SISTIC parseSisticDate, parseDateField
+    sportshub.ts           # parseDateString, DOORS OPEN TIME
+    gbtb.ts                # parseDateRange, gbb-hours extraction
+    nparks.ts              # parseDateRange, event card time
+    onepa.ts               # parseOnePADate, combineDateAndTime
+    zouk.ts                # parseDateFromEveId (EVE URL → date)
+    mandai.ts              # parseMandaiDate (dateLabels array)
+    sentosa.ts             # parseSentosaDate (ISO+SGT)
+    esplanade.ts           # Re-exports shared parseDateRangeString
+    natgallery.ts          # parseDateString ("Now till" + ranges)
+    stb.ts                 # parseDate (MM-DD-YYYY)
 
 apps/scraper/src/sources/  # Thin scrapers — fetch only, no parsing
 ```

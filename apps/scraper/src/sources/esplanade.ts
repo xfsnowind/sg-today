@@ -1,6 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
-import { MONTH_MAP } from "../lib/date-utils.js";
+import { parseDateRangeString } from "../lib/date-utils.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -8,75 +8,6 @@ const BASE_URL = "https://www.esplanade.com";
 const WHATS_ON_URL = `${BASE_URL}/whats-on`;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-
-/**
- * Parse date strings in formats like:
- *   "1 Jan 2026", "1 – 31 Jan 2026", "1 Jan – 28 Feb 2026"
- *   "January 1, 2026", "Jan 1 - Feb 28, 2026"
- */
-function parseDateString(raw: string): [string, string | null] {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const now = today.toISOString();
-  const normalised = raw
-    .replace(/[–—]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  // "DD Mon YYYY - DD Mon YYYY" or "DD - DD Mon YYYY" (same-month range)
-  const rangeFullMatch = normalised.match(
-    /(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
-  );
-  if (rangeFullMatch) {
-    const [, sDay, sMon, sYearMaybe, eDay, eMon, eYear] = rangeFullMatch;
-    const eYearNum = parseInt(eYear, 10);
-    const sYearNum = sYearMaybe ? parseInt(sYearMaybe, 10) : eYearNum;
-    const sMi = MONTH_MAP[sMon.slice(0, 3).toLowerCase()];
-    const eMi = MONTH_MAP[eMon.slice(0, 3).toLowerCase()];
-    if (sMi !== undefined && eMi !== undefined) {
-      const start = new Date(Date.UTC(sYearNum, sMi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(eYearNum, eMi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Same-month range "DD - DD Mon YYYY"
-  const samMonthMatch = normalised.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
-  if (samMonthMatch) {
-    const [, sDay, eDay, mon, year] = samMonthMatch;
-    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-    if (mi !== undefined) {
-      const yearNum = parseInt(year, 10);
-      const start = new Date(Date.UTC(yearNum, mi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(yearNum, mi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Single "DD Mon YYYY" or "Month DD, YYYY"
-  const singleMatch =
-    normalised.match(/(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/) ||
-    normalised.match(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})/);
-  if (singleMatch) {
-    let day: string, mon: string, year: string;
-    if (/^\d/.test(singleMatch[1])) {
-      [, day, mon, year] = singleMatch;
-    } else {
-      [, mon, day, year] = singleMatch;
-    }
-    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-    if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) return [d.toISOString(), null];
-    }
-  }
-
-  return [now, null];
-}
 
 function resolveUrl(href: string): string {
   return resolveHref(href, BASE_URL);
@@ -115,7 +46,7 @@ function extractFromJson(html: string): EventInsert[] {
         const todayFallback = new Date();
         todayFallback.setUTCHours(0, 0, 0, 0);
         const [startTime, endTime] = rawDate
-          ? parseDateString(rawDate)
+          ? parseDateRangeString(rawDate)
           : [todayFallback.toISOString(), null];
 
         const rawImage =
@@ -248,7 +179,7 @@ function extractFromHtml(html: string): EventInsert[] {
     const dateToday = new Date();
     dateToday.setUTCHours(0, 0, 0, 0);
     const [startTime, endTime] = dateMatch
-      ? parseDateString(dateMatch[0])
+      ? parseDateRangeString(dateMatch[0])
       : [dateToday.toISOString(), null];
 
     // Genre / category tag
@@ -321,7 +252,7 @@ function extractFromAnchors(html: string): EventInsert[] {
     const windowHtml = html.slice(Math.max(0, anchorPos - 300), anchorPos + 800);
     const dateMatch = windowHtml.match(/\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s+[A-Za-z]{3,9}\s+\d{4}/);
     if (!dateMatch) continue; // Skip events with unparseable dates
-    const [startTime, endTime] = parseDateString(dateMatch[0]);
+    const [startTime, endTime] = parseDateRangeString(dateMatch[0]);
     if (!startTime) continue; // Date parse failed
 
     const imgMatch = windowHtml.match(/<img[^>]+src="([^"]+)"/i);

@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
+import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import type { EventInsert } from "@sg-today/types";
 
 const APIM_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";
@@ -55,18 +56,6 @@ function stripHtml(html: string): string {
     .replace(/&#39;/g, "'")
     .replace(/\s{2,}/g, " ")
     .trim();
-}
-
-function parseSentosaDate(raw: string): string {
-  // "2026-04-01T00:00:00" — treat as SGT (+08:00)
-  if (!raw) return new Date().toISOString();
-  try {
-    const d = new Date(`${raw}+08:00`);
-    if (!isNaN(d.getTime())) return d.toISOString();
-  } catch {
-    // ignore
-  }
-  return new Date().toISOString();
 }
 
 async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {

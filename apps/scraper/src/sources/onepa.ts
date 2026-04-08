@@ -1,6 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
-import { MONTH_MAP } from "../lib/date-utils.js";
 import { parseOnePADate, parseOnePAEndDate, combineDateAndTime } from "../lib/handlers/onepa.js";
 import type { EventInsert } from "@sg-today/types";
 

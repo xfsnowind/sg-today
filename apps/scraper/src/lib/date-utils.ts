@@ -46,6 +46,82 @@ export function parseTimeToHHMM(text: string): string | null {
 }
 
 /**
+ * Parse a date range string into [startISO, endISO | null].
+ * Handles:
+ *   "DD Mon YYYY"                    → single date
+ *   "DD Mon YYYY - DD Mon YYYY"      → date range
+ *   "DD Mon - DD Mon YYYY"           → range, start borrows end's year
+ *   "DD - DD Mon YYYY"               → same-month range
+ *   "Month DD, YYYY"                 → US-format single date
+ * Falls back to today's midnight UTC on failure.
+ */
+export function parseDateRangeString(raw: string): [string, string | null] {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const fallback = today.toISOString();
+
+  const normalised = raw
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Full range: "DD Mon [YYYY] - DD Mon YYYY"
+  const rangeMatch = normalised.match(
+    /(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
+  );
+  if (rangeMatch) {
+    const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
+    const sYear = sYearRaw ?? eYear;
+    const sMi = MONTH_MAP[sMon.slice(0, 3).toLowerCase()];
+    const eMi = MONTH_MAP[eMon.slice(0, 3).toLowerCase()];
+    if (sMi !== undefined && eMi !== undefined) {
+      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
+      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        return [start.toISOString(), end.toISOString()];
+      }
+    }
+  }
+
+  // Same-month range: "DD - DD Mon YYYY"
+  const sameMonthMatch = normalised.match(
+    /(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
+  );
+  if (sameMonthMatch) {
+    const [, sDay, eDay, mon, year] = sameMonthMatch;
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
+    if (mi !== undefined) {
+      const yearNum = parseInt(year, 10);
+      const start = new Date(Date.UTC(yearNum, mi, parseInt(sDay, 10)));
+      const end = new Date(Date.UTC(yearNum, mi, parseInt(eDay, 10)));
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        return [start.toISOString(), end.toISOString()];
+      }
+    }
+  }
+
+  // Single date: "DD Mon YYYY" or "Month DD, YYYY"
+  const singleMatch =
+    normalised.match(/(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/) ||
+    normalised.match(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})/);
+  if (singleMatch) {
+    let day: string, mon: string, year: string;
+    if (/^\d/.test(singleMatch[1])) {
+      [, day, mon, year] = singleMatch;
+    } else {
+      [, mon, day, year] = singleMatch;
+    }
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
+    if (mi !== undefined) {
+      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
+      if (!isNaN(d.getTime())) return [d.toISOString(), null];
+    }
+  }
+
+  return [fallback, null];
+}
+
+/**
  * Parse a time range like "8PM to 10.30PM" or "11AM - 6PM".
  * Returns { start, end } in HH:MM or null.
  */

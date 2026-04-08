@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
+import { parseDate } from "../lib/handlers/stb.js";
 import type { EventInsert } from "@sg-today/types";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
@@ -37,18 +38,6 @@ function toSourceId(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 120);
-}
-
-/**
- * Parse a Visit Singapore date string (format: "MM-DD-YYYY") to an ISO timestamp.
- */
-function parseDate(raw: string): string | null {
-  // Format: MM-DD-YYYY
-  const match = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  if (!match) return null;
-  const [, mm, dd, yyyy] = match;
-  const date = new Date(Date.UTC(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10)));
-  return isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 interface VisitSGCard {

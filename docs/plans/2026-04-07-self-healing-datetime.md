@@ -14,8 +14,9 @@
 
 **Post-plan enhancements (completed since initial plan):**
 - DeepSeek integrated into 3 scrapers as inline fallback (SISTIC, Eventbrite, OnePA)
-- 5 source-specific handlers extracted to `lib/handlers/`
+- 11 source-specific handlers extracted to `lib/handlers/` (sistic, sportshub, gbtb, nparks, onepa + 6 new in handler chain refactor)
 - Shared parsers in `lib/schedule-parser.ts` (6 formats: specific date+range, single time, recurring, closed days, grouped dates, day-name with specific dates)
+- Shared `parseDateRangeString()` in `date-utils.ts` consolidates common DD Mon YYYY range pattern
 - "Open Today" section for exhibitions with live open/closed status
 - Same-source venue-suffix dedup (42 duplicates cleaned)
 - Sold-out card redesign (70% opacity, gray badge)
@@ -39,8 +40,8 @@
 - [x] **Task 10:** Admin Auth — Supabase Auth, admin user created, /admin/* routes protected
 - [x] **Task 11:** Admin Review Page — dashboard + detail + correction form + rule editor + API routes
 - [x] **Task 12:** Admin Rules Page — grouped by source, toggle active, delete, priority display
-- [x] **Task 13:** End-to-End — 136 tests passing, build succeeds, server running, 9 rules seeded
+- [x] **Task 13:** End-to-End — 187 tests passing, build succeeds, server running, 10 rules seeded
 
 ## Next Steps
 
-See: `docs/plans/2026-04-08-handler-chain-refactor.md` — refactor to make DB rules primary and scrapers thin.
+See: `docs/plans/2026-04-08-handler-chain-refactor.md` — Tasks 5-8 remaining: remove sistic.ts duplicates, extract remaining 6 scrapers' inline parsing, update test imports.

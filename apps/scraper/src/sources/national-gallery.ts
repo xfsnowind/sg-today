@@ -1,6 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
-import { MONTH_MAP } from "../lib/date-utils.js";
+import { parseDateString } from "../lib/handlers/natgallery.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.nationalgallery.sg";
@@ -21,69 +21,6 @@ interface NGSResponse {
   events?: NGSItem[];
   activities?: NGSItem[];
   total?: number;
-}
-
-/**
- * Parse a National Gallery date string.
- *
- * Patterns handled:
- *   "Now till 23 Aug 2026"          → start = now,        end = 23 Aug 2026
- *   "1 Apr – 23 Aug 2026"           → start = 1 Apr 2026, end = 23 Aug 2026
- *   "23 Aug 2026"                   → start = 23 Aug 2026, end = null
- *   "23 Aug – 25 Aug 2026"          → start = 23 Aug 2026, end = 25 Aug 2026
- */
-function parseDateString(raw: string): [string, string | null] {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const nowIso = today.toISOString();
-
-  const normalised = raw.replace(/–/g, "-").trim();
-
-  // "Now till DD Mon YYYY" or "Now - DD Mon YYYY"
-  const nowTillMatch = normalised.match(
-    /^now\s+(?:till|to|-)\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
-  );
-  if (nowTillMatch) {
-    const [, day, monStr, year] = nowTillMatch;
-    const mon = MONTH_MAP[monStr.toLowerCase()];
-    if (mon !== undefined) {
-      const end = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
-      if (!isNaN(end.getTime())) return [nowIso, end.toISOString()];
-    }
-    return [nowIso, null];
-  }
-
-  // "DD Mon [YYYY] - DD Mon YYYY"  (end year always present)
-  const rangeMatch = normalised.match(
-    /(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
-  );
-  if (rangeMatch) {
-    const [, startDay, startMonStr, startYearMaybe, endDay, endMonStr, endYear] = rangeMatch;
-    const endYearNum = parseInt(endYear, 10);
-    const startYearNum = startYearMaybe ? parseInt(startYearMaybe, 10) : endYearNum;
-    const startMon = MONTH_MAP[startMonStr.toLowerCase()];
-    const endMon = MONTH_MAP[endMonStr.toLowerCase()];
-    if (startMon !== undefined && endMon !== undefined) {
-      const start = new Date(Date.UTC(startYearNum, startMon, parseInt(startDay, 10)));
-      const end = new Date(Date.UTC(endYearNum, endMon, parseInt(endDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Single date "DD Mon YYYY"
-  const singleMatch = normalised.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
-  if (singleMatch) {
-    const [, day, monStr, year] = singleMatch;
-    const mon = MONTH_MAP[monStr.toLowerCase()];
-    if (mon !== undefined) {
-      const date = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
-      if (!isNaN(date.getTime())) return [date.toISOString(), null];
-    }
-  }
-
-  return [nowIso, null];
 }
 
 /** Derive a source_id slug from a URL or title. */

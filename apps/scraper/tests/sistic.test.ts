@@ -4,14 +4,9 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("../src/lib/upsert.js", () => ({ upsertEvents: vi.fn() }));
 vi.mock("../src/lib/supabase.js", () => ({ supabase: {} }));
 
-import {
-  parseSisticDate,
-  parseDateField,
-  parseTimeToHHMM,
-  parseTimeRange,
-  parseRecurringSchedule,
-  parseMultiSessionNotes,
-} from "../src/sources/sistic.js";
+import { parseTimeToHHMM, parseTimeRange } from "../src/lib/date-utils.js";
+import { parseRecurringSchedule, parseMultiSessionNotes } from "../src/lib/schedule-parser.js";
+import { parseSisticDate, parseDateField } from "../src/lib/handlers/sistic.js";
 
 describe("parseSisticDate", () => {
   it("parses 'Wed, 30 Nov 2022'", () => {

@@ -10,315 +10,606 @@
 
 **Spec:** docs/specs/2026-04-06-self-healing-datetime-system.md (Architecture Principles P1-P4)
 
-**Prerequisites:** Self-healing system Tasks 1-12 are complete. DB migration applied. Admin pages built.
+**Prerequisites:** Self-healing system Tasks 1-13 are complete. DB migration applied. Admin pages built.
 
-**Status:** Phase 1-2 COMPLETE. Phase 3-4 partial.
+**Status:** Phase 1-2 COMPLETE. Phase 3-4 IN PROGRESS.
 - [x] Task 1: date-handler.ts orchestrator (7 tests)
 - [x] Task 2: 5 source-specific handlers (sistic, sportshub, gbtb, nparks, onepa)
-- [x] Task 3: Migrated 8 scrapers to use shared handlers/utils (-250 lines)
-- [x] Task 4: Migrated complex scrapers (sistic parseDateField, sports-hub parseDateString)
-- [ ] Task 5: DB rule extract_logic — 9/10 rules have real logic, 1 DeepSeek-generated
-- [ ] Task 6: Full integration test — ongoing, 187 tests passing
+- [x] Task 3: Migrated 4 scrapers to use shared handlers (sports-hub, gbtb, nparks, onepa)
+- [x] Task 4: Migrated sistic.ts to import parseSisticDate/parseDateField from handler
+- [ ] Task 5: Remove ~250 lines of duplicate code from sistic.ts
+- [ ] Task 6: Create shared `parseDateRangeString()` + extract remaining 5 scrapers' inline parsing
+- [ ] Task 7: Update test imports to use shared modules directly
+- [ ] Task 8: Full integration test
 
 ---
 
 ## File Map
 
-### New files to create:
+### Existing shared files (created in Phase 1-2):
 
 ```
-apps/scraper/src/lib/date-handler.ts          # Orchestrator
-apps/scraper/src/lib/handlers/sistic.ts       # SISTIC-specific parsing
-apps/scraper/src/lib/handlers/sportshub.ts    # Sports Hub DOORS OPEN, hours
-apps/scraper/src/lib/handlers/gbtb.ts         # GBTB info field, hours
-apps/scraper/src/lib/handlers/nparks.ts       # NParks card time extraction  
-apps/scraper/src/lib/handlers/onepa.ts        # OnePA date range, sessionTime
-apps/scraper/tests/date-handler.test.ts       # Orchestrator tests
+apps/scraper/src/lib/date-handler.ts          # Orchestrator (done)
+apps/scraper/src/lib/date-utils.ts             # Shared constants + basic parsers (done)
+apps/scraper/src/lib/schedule-parser.ts        # Recurring, multi-session, grouped dates (done)
+apps/scraper/src/lib/handlers/sistic.ts        # parseSisticDate, parseDateField (done)
+apps/scraper/src/lib/handlers/sportshub.ts     # parseDateString, handle() (done)
+apps/scraper/src/lib/handlers/gbtb.ts          # parseDateRange, handle() (done)
+apps/scraper/src/lib/handlers/nparks.ts        # parseDateRange, handle() (done)
+apps/scraper/src/lib/handlers/onepa.ts         # parseOnePADate, combineDateAndTime (done)
 ```
 
-### Files to modify:
+### Files to modify in this plan:
 
 ```
-apps/scraper/src/sources/sistic.ts            # Remove ~300 lines of parsing
-apps/scraper/src/sources/sports-hub.ts        # Remove parseDateString, enrichment parsing
-apps/scraper/src/sources/gardens-by-the-bay.ts # Remove hours extraction
-apps/scraper/src/sources/nparks.ts            # Remove time range parsing
-apps/scraper/src/sources/onepa.ts             # Remove date parsing
-apps/scraper/src/sources/national-gallery.ts  # Remove parseDateString
-apps/scraper/src/sources/esplanade.ts         # Remove parseDateString  
-apps/scraper/src/sources/stb.ts               # Remove parseDate
-apps/scraper/src/sources/zouk.ts              # Remove parseDateFromEveId
-apps/scraper/src/sources/sentosa.ts           # Remove date parsing
-apps/scraper/src/sources/mandai.ts            # Remove parseMandaiDate
-apps/scraper/src/lib/schedule-parser.ts       # Already exists, may add exports
+apps/scraper/src/sources/sistic.ts             # Remove ~250 lines of duplicated parsing
+apps/scraper/src/sources/esplanade.ts          # Remove parseDateString (~60 lines)
+apps/scraper/src/sources/national-gallery.ts   # Remove parseDateString (~50 lines)
+apps/scraper/src/sources/stb.ts               # Remove parseDate (~8 lines)
+apps/scraper/src/sources/mandai.ts            # Remove parseMandaiDate (~25 lines)
+apps/scraper/src/sources/zouk.ts              # Remove parseDateFromEveId (~17 lines)
+apps/scraper/src/sources/sentosa.ts           # Remove parseSentosaDate (~10 lines)
+apps/scraper/src/lib/date-utils.ts            # Add parseDateRangeString()
+apps/scraper/src/lib/handlers/zouk.ts         # New: parseDateFromEveId
+apps/scraper/src/lib/handlers/mandai.ts       # New: parseMandaiDate
+apps/scraper/src/lib/handlers/sentosa.ts      # New: parseSentosaDate
+apps/scraper/src/lib/handlers/esplanade.ts    # New: handle() using shared parseDateRangeString
+apps/scraper/src/lib/handlers/natgallery.ts   # New: parseDateString (Now till + ranges)
+apps/scraper/src/lib/handlers/stb.ts          # New: parseDate (MM-DD-YYYY)
+apps/scraper/tests/sistic.test.ts             # Update imports to use shared modules
+apps/scraper/tests/source-parsers.test.ts     # Update imports to use handlers
 ```
+
+### Current duplication in sistic.ts to remove:
+
+sistic.ts (724 lines) still contains functions that were already extracted to shared modules:
+
+| sistic.ts function | Shared location | Lines |
+|---|---|---|
+| `DAY_MAP` (lines 68-90) | `schedule-parser.ts` | 22 |
+| `extractDaysFromText()` (lines 102-128) | `schedule-parser.ts` | 26 |
+| `parseRecurringSchedule()` (lines 130-249) | `schedule-parser.ts` | 119 |
+| `parseGroupedDates()` (lines 257-319) | `schedule-parser.ts` | 62 |
+| `parseMultiSessionNotes()` (lines 330-467) | `schedule-parser.ts` | 137 |
+| Re-exports with `_` prefix (lines 5-59) | Direct imports | — |
+| **Total removable** | | **~250 lines** |
+
+### Remaining scrapers with inline parsing:
+
+| Scraper | Function | Pattern | Lines | Target |
+|---|---|---|---|---|
+| esplanade.ts | `parseDateString()` | "DD Mon YYYY - DD Mon YYYY", "DD - DD Mon YYYY" | ~60 | shared `parseDateRangeString` |
+| national-gallery.ts | `parseDateString()` | "Now till DD Mon YYYY", ranges | ~50 | handler (has "Now till" edge case) |
+| stb.ts | `parseDate()` | "MM-DD-YYYY" | ~8 | handler |
+| mandai.ts | `parseMandaiDate()` | dateLabels array, native Date() | ~25 | handler |
+| zouk.ts | `parseDateFromEveId()` | EVE URL → last 8 digits → YYYYMMDD | ~17 | handler |
+| sentosa.ts | `parseSentosaDate()` | "YYYY-MM-DDT00:00:00" + SGT | ~10 | handler |
 
 ---
 
-## Phase 1: Orchestrator + First Handler (Tasks 1-2)
+## Phase 3: Clean Up sistic.ts Duplicates (Task 5)
 
-### Task 1: Create date-handler.ts Orchestrator (TDD)
+### Task 5: Remove ~250 Lines of Duplicate Code from sistic.ts
+
+sistic.ts imports shared functions with `_` prefix (`_parseMultiSessionNotes`, `_parseRecurringSchedule`, etc.) but still has its own copies of the same functions. The local copies return `DetailTimeResult` which is structurally identical to `ScheduleResult` (`{ start, end, date, endDate }`). This task removes the duplicates and switches to the shared versions.
 
 **Files:**
-- Create: `apps/scraper/src/lib/date-handler.ts`
-- Create: `apps/scraper/tests/date-handler.test.ts`
+- Modify: `apps/scraper/src/sources/sistic.ts`
+- Modify: `apps/scraper/src/lib/schedule-parser.ts` (may need minor adjustment)
 
-- [ ] **Step 1: Write failing test for orchestrator**
+**Critical difference to reconcile:** sistic.ts's `DetailTimeResult.start` is `string` (always non-null), while `ScheduleResult.start` is `string | null`. In practice, the shared `parseMultiSessionNotes` and `parseRecurringSchedule` only return non-null `start` when they return non-null results, so this is compatible. The only change needed is to update sistic.ts callers to handle the nullable type.
 
-```typescript
-// apps/scraper/tests/date-handler.test.ts
-import { describe, it, expect, vi } from "vitest";
+- [ ] **Step 1: Check shared parseMultiSessionNotes compatibility**
 
-vi.mock("../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../src/lib/rule-engine.js", () => ({
-  loadRules: vi.fn().mockResolvedValue([]),
-  tryRules: vi.fn().mockReturnValue(null),
-}));
+The shared version in schedule-parser.ts must handle the exact same inputs as sistic's local version. Compare:
+- Both parse recurring schedules (day-name patterns)
+- Both parse grouped dates ("27 Mar & 24 Jul: 7.30pm")
+- Both parse specific-date sessions ("Thu, 08 Jan 2026 7PM - 9.30PM")
 
-import { extractDateTime } from "../src/lib/date-handler.js";
+Verify the shared version handles all test cases from sistic.test.ts by running:
 
-describe("extractDateTime", () => {
-  it("returns result from shared parser when DB rules miss", async () => {
-    const result = await extractDateTime(
-      "Every Thursdays : 8PM to 10.30PM",
-      "sistic",
-    );
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe("20:00");
-    expect(result!.end).toBe("22:30");
-  });
+Run: `pnpm --filter @sg-today/scraper test -- --reporter=verbose`
+Expected: 187 tests pass
 
-  it("returns null for unparseable text", async () => {
-    const result = await extractDateTime("TBA", "sistic");
-    expect(result).toBeNull();
-  });
+- [ ] **Step 2: Remove duplicate functions from sistic.ts**
 
-  it("returns result for multi-session dates", async () => {
-    const result = await extractDateTime(
-      '<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>',
-      "sistic",
-    );
-    expect(result).not.toBeNull();
-    expect(result!.date).toBeDefined();
-  });
-});
-```
+Remove from sistic.ts:
+1. `DAY_MAP` constant (lines 68-90)
+2. `extractDaysFromText()` function (lines 102-128)
+3. `parseRecurringSchedule()` function (lines 130-249)
+4. `parseGroupedDates()` function (lines 257-319)
+5. `parseMultiSessionNotes()` function (lines 330-467)
+6. `DetailTimeResult` interface (lines 61-66) — use `ScheduleResult` instead
+7. `_`-prefixed re-exports: remove lines 5-10, 27-28, 57-59
 
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `pnpm --filter @sg-today/scraper test`
-Expected: FAIL — module not found
-
-- [ ] **Step 3: Implement date-handler.ts**
+Replace imports at top of sistic.ts with direct imports:
 
 ```typescript
-// apps/scraper/src/lib/date-handler.ts
-import { loadRules, tryRules } from "./rule-engine.js";
-import { parseMultiSessionNotes, parseRecurringSchedule, type ScheduleResult } from "./schedule-parser.js";
+import { categorizeEvent } from "../lib/categorize.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
+import {
+  parseRecurringSchedule,
+  parseMultiSessionNotes,
+  type ScheduleResult,
+} from "../lib/schedule-parser.js";
+import { parseSisticDate, parseDateField } from "../lib/handlers/sistic.js";
+import type { EventInsert } from "@sg-today/types";
+```
 
-type SourceHandler = (rawText: string, context?: Record<string, unknown>) => ScheduleResult | null;
+Replace `DetailTimeResult` with `ScheduleResult` in all function signatures and type annotations in sistic.ts.
 
-const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> = {
-  // Lazy-loaded to avoid circular imports. Populated in Task 2+.
-};
+In `fetchDetailTime()` (which calls `parseMultiSessionNotes`), add null-check on `result.start`:
 
-export function registerHandler(source: string, loader: () => Promise<{ handle: SourceHandler }>): void {
-  sourceHandlers[source] = loader;
-}
-
-export async function extractDateTime(
-  rawText: string,
-  source: string,
-  context?: Record<string, unknown>,
-): Promise<ScheduleResult | null> {
-  if (!rawText || rawText.trim().length < 3) return null;
-
-  // Layer 1: DB rules
-  const rules = await loadRules(source);
-  const ruleResult = tryRules(rules, rawText);
-  if (ruleResult) return ruleResult;
-
-  // Layer 2: Shared parsers
-  const eventDate = context?.eventDate as string | undefined;
-  const sharedResult = parseMultiSessionNotes(rawText, eventDate);
-  if (sharedResult) return sharedResult;
-
-  // Layer 3: Source-specific handler
-  const handlerLoader = sourceHandlers[source];
-  if (handlerLoader) {
-    try {
-      const { handle } = await handlerLoader();
-      const handlerResult = handle(rawText, context);
-      if (handlerResult) return handlerResult;
-    } catch { /* handler failed, continue */ }
-  }
-
-  // Layer 4: Return null — caller decides (DeepSeek auto-fix or fallback)
-  return null;
+```typescript
+const multiSession = parseMultiSessionNotes(notes, eventDate);
+if (multiSession && multiSession.start) {
+  return multiSession;
 }
 ```
+
+- [ ] **Step 3: Remove re-exports, keep exports for tests**
+
+sistic.ts currently re-exports `parseSisticDate`, `parseDateField`, `parseTimeToHHMM`, `parseTimeRange`, `parseRecurringSchedule`, `parseMultiSessionNotes` for backward compatibility (tests import from sistic.ts). Remove all re-exports — tests will be updated in Task 7.
+
+Keep only the scraper-specific exports:
+- `scrapeSistic()` — main scraper function
+- `enrichWithDetailTimes()` — detail API enrichment (used by tests)
+- `fetchDetailTime()` — exported for tests
 
 - [ ] **Step 4: Run tests**
 
 Run: `pnpm --filter @sg-today/scraper test`
-Expected: all pass
+Expected: Some tests in sistic.test.ts FAIL because imports changed. This is expected — Task 7 fixes imports.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/scraper/src/lib/date-handler.ts apps/scraper/tests/date-handler.test.ts
-git commit -m "feat: add date-handler orchestrator with DB rules -> shared -> source handler chain"
+git add apps/scraper/src/sources/sistic.ts
+git commit -m "refactor: remove ~250 lines of duplicate parsing from sistic.ts, use shared modules"
 ```
 
 ---
 
-### Task 2: Create Source Handlers (5 files)
+## Phase 4: Migrate Remaining Scrapers (Tasks 6-7)
+
+### Task 6: Add Shared parseDateRangeString + Extract 6 Scrapers' Inline Parsing
 
 **Files:**
-- Create: `apps/scraper/src/lib/handlers/sistic.ts`
-- Create: `apps/scraper/src/lib/handlers/sportshub.ts`
-- Create: `apps/scraper/src/lib/handlers/gbtb.ts`
-- Create: `apps/scraper/src/lib/handlers/nparks.ts`
-- Create: `apps/scraper/src/lib/handlers/onepa.ts`
+- Modify: `apps/scraper/src/lib/date-utils.ts` — add `parseDateRangeString()`
+- Create: `apps/scraper/src/lib/handlers/zouk.ts`
+- Create: `apps/scraper/src/lib/handlers/mandai.ts`
+- Create: `apps/scraper/src/lib/handlers/sentosa.ts`
+- Create: `apps/scraper/src/lib/handlers/esplanade.ts`
+- Create: `apps/scraper/src/lib/handlers/natgallery.ts`
+- Create: `apps/scraper/src/lib/handlers/stb.ts`
+- Modify: `apps/scraper/src/lib/date-handler.ts` — register new handlers
+- Modify: `apps/scraper/src/sources/esplanade.ts` — remove parseDateString, import handler
+- Modify: `apps/scraper/src/sources/national-gallery.ts` — remove parseDateString, import handler
+- Modify: `apps/scraper/src/sources/stb.ts` — remove parseDate, import handler
+- Modify: `apps/scraper/src/sources/mandai.ts` — remove parseMandaiDate, import handler
+- Modify: `apps/scraper/src/sources/zouk.ts` — remove parseDateFromEveId, import handler
+- Modify: `apps/scraper/src/sources/sentosa.ts` — remove parseSentosaDate, import handler
 
-Each handler exports a `handle(rawText, context?)` function containing the source-specific logic currently embedded in the scraper. These are not duplicates of shared parsers — they handle formats unique to their source.
+- [ ] **Step 1: Add parseDateRangeString to date-utils.ts**
 
-- [ ] **Step 1: Create handlers directory and SISTIC handler**
-
-Extract from `sistic.ts`: `parseSisticDate()`, `parseDateField()` (these parse the SISTIC-specific `event_date` field format that no other source uses).
+This consolidates the common "DD Mon YYYY - DD Mon YYYY" range pattern that esplanade, national-gallery, gbtb, and nparks all implement independently. Also handles "DD - DD Mon YYYY" same-month ranges.
 
 ```typescript
-// apps/scraper/src/lib/handlers/sistic.ts
-import { MONTH_MAP } from "../date-utils.js";
+// In apps/scraper/src/lib/date-utils.ts
+
+/**
+ * Parse a date range string into [startISO, endISO | null].
+ * Handles:
+ *   "DD Mon YYYY"                    → single date
+ *   "DD Mon YYYY - DD Mon YYYY"      → date range
+ *   "DD Mon - DD Mon YYYY"           → range, start borrows end's year
+ *   "DD - DD Mon YYYY"               → same-month range
+ * Falls back to today's midnight UTC on failure.
+ */
+export function parseDateRangeString(raw: string): [string, string | null] {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const fallback = today.toISOString();
+
+  const normalised = raw
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Full range: "DD Mon [YYYY] - DD Mon YYYY"
+  const rangeMatch = normalised.match(
+    /(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
+  );
+  if (rangeMatch) {
+    const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
+    const sYear = sYearRaw ?? eYear;
+    const sMi = MONTH_MAP[sMon.slice(0, 3).toLowerCase()];
+    const eMi = MONTH_MAP[eMon.slice(0, 3).toLowerCase()];
+    if (sMi !== undefined && eMi !== undefined) {
+      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
+      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        return [start.toISOString(), end.toISOString()];
+      }
+    }
+  }
+
+  // Same-month range: "DD - DD Mon YYYY"
+  const sameMonthMatch = normalised.match(
+    /(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
+  );
+  if (sameMonthMatch) {
+    const [, sDay, eDay, mon, year] = sameMonthMatch;
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
+    if (mi !== undefined) {
+      const yearNum = parseInt(year, 10);
+      const start = new Date(Date.UTC(yearNum, mi, parseInt(sDay, 10)));
+      const end = new Date(Date.UTC(yearNum, mi, parseInt(eDay, 10)));
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        return [start.toISOString(), end.toISOString()];
+      }
+    }
+  }
+
+  // Single date: "DD Mon YYYY" or "Month DD, YYYY"
+  const singleMatch =
+    normalised.match(/(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/) ||
+    normalised.match(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})/);
+  if (singleMatch) {
+    let day: string, mon: string, year: string;
+    if (/^\d/.test(singleMatch[1])) {
+      [, day, mon, year] = singleMatch;
+    } else {
+      [, mon, day, year] = singleMatch;
+    }
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
+    if (mi !== undefined) {
+      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
+      if (!isNaN(d.getTime())) return [d.toISOString(), null];
+    }
+  }
+
+  return [fallback, null];
+}
+```
+
+- [ ] **Step 2: Create 6 new handler files**
+
+Each handler exports a `handle()` function and any source-specific parsing functions.
+
+**handlers/zouk.ts:**
+```typescript
 import type { ScheduleResult } from "../schedule-parser.js";
 
-/** Parse SISTIC date "Wed, 30 Nov 2022" -> ISO string */
-export function parseSisticDate(raw: string): string | null {
-  const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();
-  const match = stripped.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
-  if (!match) return null;
-  const [, day, mon, year] = match;
-  const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-  if (mi === undefined) return null;
-  const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-  return isNaN(d.getTime()) ? null : d.toISOString();
+/** Extract date from Zouk EVE URL: last 8 digits → YYYYMMDD */
+export function parseDateFromEveId(url: string): string | null {
+  const m = url.match(/EVE\d+?(\d{8})(?:\/|$)/);
+  if (!m) {
+    const m2 = url.match(/\/EVE(\d+)/);
+    if (!m2) return null;
+    const digits = m2[1];
+    if (digits.length >= 8) {
+      const datePart = digits.slice(-8);
+      return `${datePart.slice(0, 4)}-${datePart.slice(4, 6)}-${datePart.slice(6, 8)}`;
+    }
+    return null;
+  }
+  return `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`;
 }
 
-/** Parse SISTIC event_date field with ranges and year borrowing */
-export function parseDateField(
-  eventDate: string | null | undefined,
-  startDate: string | null | undefined,
-  endDate: string | null | undefined,
-): [string, string | null] {
-  // ... (move existing parseDateField logic from sistic.ts)
-}
-
-/** Source handler entry point — not used for SISTIC because
- *  SISTIC uses detail API enrichment which is async.
- *  This handler is for the listing API date field only. */
-export function handle(rawText: string, context?: Record<string, unknown>): ScheduleResult | null {
-  // SISTIC's event_date field: "Wed, 30 Nov - Fri, 31 Dec 2027"
-  // This is handled by parseDateField, not the shared parsers
-  return null; // SISTIC uses its own enrichment pipeline
+export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+  return null; // Zouk uses parseDateFromEveId on URL, not raw text
 }
 ```
 
-- [ ] **Step 2: Create remaining 4 handlers** (sportshub, gbtb, nparks, onepa)
-
-Each follows the same pattern: extract the source-specific date parsing from the scraper file into a `handle()` function.
-
-- [ ] **Step 3: Register handlers in date-handler.ts**
-
-Add to `date-handler.ts`:
+**handlers/mandai.ts:**
 ```typescript
-registerHandler("sistic", () => import("./handlers/sistic.js"));
-registerHandler("sportshub", () => import("./handlers/sportshub.js"));
-registerHandler("gbtb", () => import("./handlers/gbtb.js"));
-registerHandler("nparks", () => import("./handlers/nparks.js"));
-registerHandler("onepa", () => import("./handlers/onepa.js"));
+import type { ScheduleResult } from "../schedule-parser.js";
+
+/** Parse Mandai dateLabels which can be string or string[]. Uses native Date() as fallback. */
+export function parseMandaiDate(dateLabels: string | string[] | undefined): string {
+  if (!dateLabels) return new Date().toISOString();
+  const label = Array.isArray(dateLabels) ? dateLabels[0] : dateLabels;
+  if (!label) return new Date().toISOString();
+  try {
+    const d = new Date(label);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  } catch { /* ignore */ }
+  const dateMatch = label.match(/(\d{1,2}\s+\w+\s+\d{4})/);
+  if (dateMatch) {
+    try {
+      const d = new Date(dateMatch[1]);
+      if (!isNaN(d.getTime())) return d.toISOString();
+    } catch { /* ignore */ }
+  }
+  return new Date().toISOString();
+}
+
+export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+  return null; // Mandai uses parseMandaiDate on dateLabels, not raw text
+}
 ```
 
-- [ ] **Step 4: Run tests — verify no regressions**
+**handlers/sentosa.ts:**
+```typescript
+import type { ScheduleResult } from "../schedule-parser.js";
+
+/** Parse Sentosa ISO-like date: "2026-04-01T00:00:00" → treat as SGT (+08:00) */
+export function parseSentosaDate(raw: string): string {
+  if (!raw) return new Date().toISOString();
+  try {
+    const d = new Date(`${raw}+08:00`);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  } catch { /* ignore */ }
+  return new Date().toISOString();
+}
+
+export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+  return null; // Sentosa uses parseSentosaDate on API dates, not raw text
+}
+```
+
+**handlers/esplanade.ts:**
+```typescript
+import { parseDateRangeString } from "../date-utils.js";
+import type { ScheduleResult } from "../schedule-parser.js";
+
+/**
+ * Esplanade dates are standard "DD Mon YYYY" ranges.
+ * Uses shared parseDateRangeString.
+ */
+export { parseDateRangeString as parseDateString } from "../date-utils.js";
+
+export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+  return null; // Esplanade uses parseDateRangeString on date fields, not raw text
+}
+```
+
+**handlers/natgallery.ts:**
+```typescript
+import { MONTH_MAP } from "../date-utils.js";
+import { parseDateRangeString } from "../date-utils.js";
+import type { ScheduleResult } from "../schedule-parser.js";
+
+/**
+ * National Gallery specific: handles "Now till DD Mon YYYY" pattern,
+ * plus standard ranges via shared parseDateRangeString.
+ */
+export function parseDateString(raw: string): [string, string | null] {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const nowIso = today.toISOString();
+
+  const normalised = raw.replace(/[–—]/g, "-").trim();
+
+  // "Now till DD Mon YYYY"
+  const nowTillMatch = normalised.match(
+    /^now\s+(?:till|to|-)\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
+  );
+  if (nowTillMatch) {
+    const [, day, monStr, year] = nowTillMatch;
+    const mon = MONTH_MAP[monStr.toLowerCase()];
+    if (mon !== undefined) {
+      const end = new Date(Date.UTC(parseInt(year, 10), mon, parseInt(day, 10)));
+      if (!isNaN(end.getTime())) return [nowIso, end.toISOString()];
+    }
+    return [nowIso, null];
+  }
+
+  // Standard ranges — delegate to shared utility
+  return parseDateRangeString(raw);
+}
+
+export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+  return null;
+}
+```
+
+**handlers/stb.ts:**
+```typescript
+import type { ScheduleResult } from "../schedule-parser.js";
+
+/** Parse Visit Singapore date format: "MM-DD-YYYY" */
+export function parseDate(raw: string): string | null {
+  const match = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (!match) return null;
+  const [, mm, dd, yyyy] = match;
+  const date = new Date(Date.UTC(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10)));
+  return isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+  return null; // STB uses parseDate on API dates, not raw text
+}
+```
+
+- [ ] **Step 3: Register new handlers in date-handler.ts**
+
+Add to `date-handler.ts` sourceHandlers map:
+
+```typescript
+const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> = {
+  sistic: () => import("./handlers/sistic.js"),
+  sportshub: () => import("./handlers/sportshub.js"),
+  gbtb: () => import("./handlers/gbtb.js"),
+  nparks: () => import("./handlers/nparks.js"),
+  onepa: () => import("./handlers/onepa.js"),
+  // New handlers:
+  zouk: () => import("./handlers/zouk.js"),
+  mandai: () => import("./handlers/mandai.js"),
+  sentosa: () => import("./handlers/sentosa.js"),
+  esplanade: () => import("./handlers/esplanade.js"),
+  "national-gallery": () => import("./handlers/natgallery.js"),
+  stb: () => import("./handlers/stb.js"),
+};
+```
+
+- [ ] **Step 4: Update 6 scrapers to import from handlers**
+
+For each scraper, remove the inline function and import from the handler:
+
+**esplanade.ts:**
+```typescript
+// Remove: function parseDateString() { ... } (~60 lines)
+// Add:
+import { parseDateRangeString } from "../lib/date-utils.js";
+// Replace calls: parseDateString(date) → parseDateRangeString(date)
+```
+
+**national-gallery.ts:**
+```typescript
+// Remove: function parseDateString() { ... } (~50 lines)
+// Add:
+import { parseDateString } from "../lib/handlers/natgallery.js";
+// Calls stay the same: parseDateString(date)
+```
+
+**stb.ts:**
+```typescript
+// Remove: function parseDate() { ... } (~8 lines)
+// Add:
+import { parseDate } from "../lib/handlers/stb.js";
+// Calls stay the same: parseDate(raw)
+```
+
+**mandai.ts:**
+```typescript
+// Remove: function parseMandaiDate() { ... } (~25 lines)
+// Add:
+import { parseMandaiDate } from "../lib/handlers/mandai.js";
+// Calls stay the same: parseMandaiDate(dateLabels)
+```
+
+**zouk.ts:**
+```typescript
+// Remove: function parseDateFromEveId() { ... } (~17 lines)
+// Add:
+import { parseDateFromEveId } from "../lib/handlers/zouk.js";
+// Calls stay the same: parseDateFromEveId(url)
+```
+
+**sentosa.ts:**
+```typescript
+// Remove: function parseSentosaDate() { ... } (~10 lines)
+// Add:
+import { parseSentosaDate } from "../lib/handlers/sentosa.js";
+// Calls stay the same: parseSentosaDate(raw)
+```
+
+- [ ] **Step 5: Run tests**
 
 Run: `pnpm --filter @sg-today/scraper test`
-Expected: 136+ tests pass
+Expected: Some tests fail due to imports from sistic.ts — fixed in Task 7.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add apps/scraper/src/lib/handlers/ apps/scraper/src/lib/date-handler.ts
-git commit -m "feat: add 5 source-specific handlers (sistic, sportshub, gbtb, nparks, onepa)"
+git add apps/scraper/src/lib/date-utils.ts apps/scraper/src/lib/handlers/ apps/scraper/src/lib/date-handler.ts apps/scraper/src/sources/
+git commit -m "refactor: extract inline parsing from 6 scrapers into handlers + shared parseDateRangeString"
 ```
 
 ---
 
-## Phase 2: Migrate Scrapers (Tasks 3-4)
+### Task 7: Update Test Imports
 
-### Task 3: Migrate Simple Scrapers
+Tests currently import from `src/sources/sistic.js` which no longer re-exports parsing functions. Update to import from shared modules directly.
 
-Migrate scrapers that have minimal parsing logic. For each:
-1. Import `extractDateTime` from date-handler
-2. Replace inline parsing with handler call
-3. Keep the scraper's fetch + field mapping + upsert logic
+**Files:**
+- Modify: `apps/scraper/tests/sistic.test.ts`
+- Modify: `apps/scraper/tests/source-parsers.test.ts`
 
-Migration order:
-- [ ] **Step 1: Migrate onepa.ts** — replace parseOnePADate, combineDateAndTime with handler call
-- [ ] **Step 2: Migrate nparks.ts** — replace time range extraction with handler call
-- [ ] **Step 3: Migrate gardens-by-the-bay.ts** — replace hours extraction with handler call
-- [ ] **Step 4: Run tests after each migration**
-- [ ] **Step 5: Commit**
+- [ ] **Step 1: Update sistic.test.ts imports**
 
----
+```typescript
+// Old:
+import {
+  parseSisticDate,
+  parseDateField,
+  parseTimeToHHMM,
+  parseTimeRange,
+  parseRecurringSchedule,
+  parseMultiSessionNotes,
+} from "../src/sources/sistic.js";
 
-### Task 4: Migrate Complex Scrapers
-
-Migrate scrapers with heavy parsing or async enrichment:
-- [ ] **Step 1: Migrate sports-hub.ts** — move parseDateString + detail enrichment to handler
-- [ ] **Step 2: Migrate sistic.ts** — move enrichWithDetailTimes to use handler, keep detail API call
-- [ ] **Step 3: Migrate remaining** (eventbrite, meetup, nlb, natgallery, esplanade, stb, zouk, mandai, sentosa)
-- [ ] **Step 4: Run full test suite**
-- [ ] **Step 5: Commit**
-
----
-
-## Phase 3: DB Rules Live (Task 5)
-
-### Task 5: Write Real DB Rule extract_logic
-
-Replace the 7 stub rules (`return null;`) in `date_format_rules` with working JS extraction logic.
-
-- [ ] **Step 1: Update recurring_weekday_schedule rule** — port parseRecurringSchedule logic
-- [ ] **Step 2: Update closed_on_day rule** — port closed-day logic
-- [ ] **Step 3: Update grouped_dates_no_year rule** — port parseGroupedDates logic
-- [ ] **Step 4: Update gbtb_date_range_hours rule** — port GBTB hours extraction
-- [ ] **Step 5: Update nparks_date_range_hours rule** — port NParks time range extraction
-- [ ] **Step 6: Update sportshub_exhibition_hours rule** — port exhibition hours extraction
-- [ ] **Step 7: Update onepa_session_time rule** — port sessionTime parsing
-- [ ] **Step 8: Test each rule via admin page "Test Rule" button**
-- [ ] **Step 9: Commit**
-
----
-
-## Phase 4: Integration (Task 6)
-
-### Task 6: Integration Test
-
-- [ ] **Step 1: Run full scraper cycle**
-
-```bash
-cd apps/scraper && pnpm tsx src/index.ts
+// New:
+import { parseTimeToHHMM, parseTimeRange } from "../src/lib/date-utils.js";
+import { parseRecurringSchedule, parseMultiSessionNotes } from "../src/lib/schedule-parser.js";
+import { parseSisticDate, parseDateField } from "../src/lib/handlers/sistic.js";
 ```
 
-Verify: scrapers complete, validation runs, no errors.
+- [ ] **Step 2: Update source-parsers.test.ts imports**
 
-- [ ] **Step 2: Compare event count before/after**
+```typescript
+// Old:
+import { parseSisticDate, parseDateField } from "../src/sources/sistic.js";
 
-Query Supabase for total active events. Should be same as before refactor (1085+).
+// New:
+import { parseSisticDate, parseDateField } from "../src/lib/handlers/sistic.js";
+```
 
-- [ ] **Step 3: Spot-check 10 events per source** — times match source pages
-- [ ] **Step 4: Run full test suite** — all 136+ tests pass
-- [ ] **Step 5: Final commit**
+- [ ] **Step 3: Run full test suite**
+
+Run: `pnpm --filter @sg-today/scraper test`
+Expected: All 187 tests pass
+
+- [ ] **Step 4: Commit**
 
 ```bash
-git commit -m "feat: complete handler chain refactor — scrapers are thin, rules are primary"
+git add apps/scraper/tests/
+git commit -m "refactor: update test imports to use shared modules instead of sistic.ts re-exports"
+```
+
+---
+
+## Phase 5: Integration (Task 8)
+
+### Task 8: Full Integration Test
+
+- [ ] **Step 1: Run full test suite**
+
+```bash
+pnpm --filter @sg-today/scraper test
+```
+
+Expected: All 187 tests pass.
+
+- [ ] **Step 2: Run lint**
+
+```bash
+pnpm --filter @sg-today/scraper lint
+```
+
+Expected: No errors.
+
+- [ ] **Step 3: Verify scraper executes**
+
+```bash
+cd apps/scraper && pnpm tsx --env-file=../../.env src/index.ts
+```
+
+Verify: scrapers complete, no errors from date parsing changes.
+
+- [ ] **Step 4: Spot-check sistic.ts line count**
+
+Before refactor: 724 lines. After removing ~250 lines of duplicates, should be ~470 lines.
+
+```bash
+wc -l apps/scraper/src/sources/sistic.ts
+```
+
+- [ ] **Step 5: Verify all scrapers are thin**
+
+Check no scraper in `src/sources/` still has inline date parsing functions:
+
+```bash
+grep -n "function parse.*[Dd]ate" apps/scraper/src/sources/*.ts
+```
+
+Expected: 0 matches (all parsing moved to handlers or shared utils).
+
+- [ ] **Step 6: Final commit**
+
+```bash
+git commit -m "feat: complete handler chain refactor — all scrapers are thin, parsing in shared modules"
 ```
