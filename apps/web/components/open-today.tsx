@@ -39,7 +39,8 @@ export function OpenToday({ events }: { events: Event[] }) {
 
   const openCount = sorted.filter((s) => s.status !== "closed").length;
 
-  if (sorted.length === 0) return null;
+  // Hide entire section when all venues are closed
+  if (sorted.length === 0 || openCount === 0) return null;
 
   return (
     <section className="mb-10">

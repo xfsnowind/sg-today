@@ -161,7 +161,9 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           end_time: endTime,
           category: categorizeEvent(title, description, isFree, "onepa"),
           is_free: isFree,
-          is_sold_out: (item.availableVacancies ?? 1) === 0,
+          is_sold_out:
+            item.totalVacancies > 0 && item.availableVacancies === 0 ||
+            item.isRegistrationOpen === false,
           ticket_url: sourceUrl,
           image_url: imageUrl,
           source: "onepa",
