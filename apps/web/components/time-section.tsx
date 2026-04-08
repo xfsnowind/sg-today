@@ -80,11 +80,23 @@ function getCurrentSGTHour(): number {
   );
 }
 
+const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
+
+function isMidnightUtc(dateStr: string): boolean {
+  const d = new Date(dateStr);
+  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+}
+
 export function TimeSections({ events }: { events: Event[] }) {
   const currentHour = getCurrentSGTHour();
 
+  // Exclude no-time events (they go in OpenToday section)
+  const timedEvents = events.filter(
+    (e) => !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
+  );
+
   const sections = TIME_SECTIONS.map((section) => {
-    const sectionEvents = events.filter((e) => {
+    const sectionEvents = timedEvents.filter((e) => {
       const hour = getSingaporeHour(e.start_time);
       return hour >= section.startHour && hour < section.endHour;
     });

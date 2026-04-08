@@ -9,6 +9,7 @@ import { CategoryTabs } from "@/components/category-tabs";
 import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
+import { OpenToday } from "@/components/open-today";
 import { getSupabase } from "@/lib/supabase";
 
 const PAGE_SIZE = 200; // Load enough to cover all time-of-day sections
@@ -102,10 +103,13 @@ export default function Home() {
         <CategoryTabs active={category} onChange={setCategory} />
       </div>
 
-      {/* Events — generous top padding */}
+      {/* Events */}
       <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-8">
         {events.length > 0 ? (
-          <TimeSections events={events} />
+          <>
+            <OpenToday events={events} />
+            <TimeSections events={events} />
+          </>
         ) : loading ? (
           <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
             Loading events...
