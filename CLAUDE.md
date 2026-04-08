@@ -63,11 +63,13 @@ Handler chain for date/time extraction (in priority order):
 5. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
 
 DeepSeek is called during scraping when:
+
 - SISTIC: `event_date_notes` parsers all fail (step 4 in `fetchDetailTime`)
 - Eventbrite: multi-day events (>2 days) with recurring keywords in title
 - OnePA: multi-day events (>7 days) span
 
 Frontend features:
+
 - "Open Today" section for exhibitions with live open/closed status based on museum hours
 - Sold-out cards shown at 70% opacity with gray badge (not hidden)
 - "Ended" badge on past time sections
