@@ -92,7 +92,8 @@ export function TimeSections({ events }: { events: Event[] }) {
 
   // Exclude no-time events (they go in OpenToday section)
   const timedEvents = events.filter(
-    (e) => !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
+    (e) =>
+      !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
   );
 
   const sections = TIME_SECTIONS.map((section) => {
