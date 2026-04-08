@@ -10,7 +10,18 @@
 
 **Spec:** docs/specs/2026-04-06-self-healing-datetime-system.md
 
-**Status:** Tasks 1-13 COMPLETE. 136 tests passing. System operational.
+**Status:** Tasks 1-13 COMPLETE. 187 tests passing. System fully operational.
+
+**Post-plan enhancements (completed since initial plan):**
+- DeepSeek integrated into 3 scrapers as inline fallback (SISTIC, Eventbrite, OnePA)
+- 5 source-specific handlers extracted to `lib/handlers/`
+- Shared parsers in `lib/schedule-parser.ts` (6 formats: specific date+range, single time, recurring, closed days, grouped dates, day-name with specific dates)
+- "Open Today" section for exhibitions with live open/closed status
+- Same-source venue-suffix dedup (42 duplicates cleaned)
+- Sold-out card redesign (70% opacity, gray badge)
+- GitHub Actions cron for scraper (every 6h)
+- Cloudflare Pages deployment for web
+- Husky pre-commit hook (pnpm format)
 
 ---
 

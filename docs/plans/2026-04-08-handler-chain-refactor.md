@@ -10,7 +10,15 @@
 
 **Spec:** docs/specs/2026-04-06-self-healing-datetime-system.md (Architecture Principles P1-P4)
 
-**Prerequisites:** Self-healing system Tasks 1-12 are complete. 136 tests passing. DB migration applied. Admin pages built.
+**Prerequisites:** Self-healing system Tasks 1-12 are complete. DB migration applied. Admin pages built.
+
+**Status:** Phase 1-2 COMPLETE. Phase 3-4 partial.
+- [x] Task 1: date-handler.ts orchestrator (7 tests)
+- [x] Task 2: 5 source-specific handlers (sistic, sportshub, gbtb, nparks, onepa)
+- [x] Task 3: Migrated 8 scrapers to use shared handlers/utils (-250 lines)
+- [x] Task 4: Migrated complex scrapers (sistic parseDateField, sports-hub parseDateString)
+- [ ] Task 5: DB rule extract_logic — 9/10 rules have real logic, 1 DeepSeek-generated
+- [ ] Task 6: Full integration test — ongoing, 187 tests passing
 
 ---
 

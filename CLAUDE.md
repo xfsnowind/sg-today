@@ -90,3 +90,16 @@ Frontend features:
 - `.env` at project root (not committed)
 - Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
 - Optional: `EVENTBRITE_API_KEY`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `DEEPSEEK_API_KEY`, `RESEND_API_KEY`, `ADMIN_EMAIL`
+
+## Deployment
+
+- **Web**: Cloudflare Pages — auto-deploys from GitHub `main` branch
+  - Build: `pnpm --filter @sg-today/web build:cf`
+  - Config: `wrangler.toml` at project root
+  - Env: `apps/web/.env.production` for `NEXT_PUBLIC_*` (baked at build time)
+- **Scraper**: GitHub Actions — runs every 6 hours via cron
+  - Workflow: `.github/workflows/scraper.yml`
+  - Manual trigger: Actions tab → "Scraper" → "Run workflow"
+  - Secrets: set in GitHub repo Settings → Secrets → Actions
+- **Local scraper**: `pnpm --filter @sg-today/scraper start:local` (loads `.env`)
+- **Local web**: `pnpm --filter @sg-today/web dev` (Turbopack)
