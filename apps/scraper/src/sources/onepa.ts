@@ -205,7 +205,9 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
             event.start_time = newStart;
             console.log(`[onepa] DeepSeek: "${event.title.slice(0, 40)}" → ${newStart}`);
           }
-        } catch { /* skip */ }
+        } catch {
+          /* skip */
+        }
       }
     }
   }
