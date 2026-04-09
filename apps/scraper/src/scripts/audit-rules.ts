@@ -157,8 +157,8 @@ async function main() {
     // Layer 1-3: rule chain
     const ruleResult = await extractDateTime(ev.raw_date_text, ev.source);
     if (ruleResult) {
-      if (ev.source === "sistic" && ruleResult.date && !ruleResult.start) {
-        // SISTIC handler returns date only (time comes from detail API).
+      if (ruleResult.date && !ruleResult.start) {
+        // Handler returned date-only (time comes from an external source like a detail API).
         // Borrow stored time so comparison focuses on date correctness.
         const storedTime = parseSGT(ev.start_time).time;
         extractedStart = `${ruleResult.date}T${storedTime}:00+08:00`;
@@ -217,9 +217,7 @@ async function main() {
     // - stored end_time null → DB has no end → OK (extracted extra info)
     // - both have values → must match
     const endMatch =
-      extractedEnd === null || ev.end_time === null
-        ? true
-        : compareISO(ev.end_time, extractedEnd);
+      extractedEnd === null || ev.end_time === null ? true : compareISO(ev.end_time, extractedEnd);
     const fullyMatched = compareISO(ev.start_time, extractedStart) && endMatch;
 
     if (fullyMatched) {
@@ -242,8 +240,6 @@ async function main() {
       });
     }
   }
-
-
 
   const t = stats.total;
   console.log("\n=== RESULTS ===");
@@ -293,7 +289,9 @@ async function writeReport(mismatches: AuditEntry[], stats: Record<string, numbe
 
   md += `## Mismatches by Source\n\n`;
 
-  for (const [source, entries] of Object.entries(bySource).sort((a, b) => b[1].length - a[1].length)) {
+  for (const [source, entries] of Object.entries(bySource).sort(
+    (a, b) => b[1].length - a[1].length,
+  )) {
     md += `### ${source} — ${entries.length} mismatch${entries.length > 1 ? "es" : ""}\n\n`;
     md += `| Title | Raw Date Text | Stored Start | Extracted Start | Date ✓ | Time ✓ | End ✓ | Method |\n`;
     md += `|---|---|---|---|:---:|:---:|:---:|---|\n`;

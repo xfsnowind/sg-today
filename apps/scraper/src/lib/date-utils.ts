@@ -11,8 +11,29 @@ export function parseISODateTime(raw: string): {
 } | null {
   const s = raw.trim();
   // Full ISO with optional timezone: 2026-04-18T13:00:00+08:00 or 2026-04-18T13:00:00
-  const isoFull = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?(?:[+-]\d{2}:\d{2}|Z)?$/);
+  const isoFull = s.match(
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?([+-]\d{2}:\d{2}|Z)?$/,
+  );
   if (isoFull) {
+    const tzPart = isoFull[3];
+    if (tzPart && tzPart !== "+08:00") {
+      // Non-SGT timezone — convert to SGT (Asia/Singapore, UTC+8)
+      const d = new Date(s.includes(" ") ? s.replace(" ", "T") : s);
+      if (!isNaN(d.getTime())) {
+        const loc = d.toLocaleString("en-SG", {
+          timeZone: "Asia/Singapore",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        });
+        const [datePart, timePart] = loc.split(", ");
+        const [dd, mm, yyyy] = datePart.split("/");
+        return { date: `${yyyy}-${mm}-${dd}`, start: timePart, endDate: null, end: null };
+      }
+    }
     return { date: isoFull[1], start: isoFull[2], endDate: null, end: null };
   }
   // Date-only: 2026-04-18

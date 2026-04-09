@@ -4,7 +4,7 @@
  * Detail page enrichment (DOORS OPEN, exhibition hours) stays in scraper (async fetch).
  */
 
-import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../date-utils.js";
+import { MONTH_MAP } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
 export function parseDateString(raw: string): [string | null, string | null] {
@@ -43,12 +43,12 @@ export function parseDateString(raw: string): [string | null, string | null] {
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  // Try to extract hours from text like "11:00AM - 10:00PM"
-  const range = parseTimeRange(rawText);
-  if (range) return { start: range.start, end: range.end, date: null, endDate: null };
+  // Extract date from formats like "3 May 2026, Sunday" or "11 & 12 Apr 2026, Saturday & Sunday"
+  // Time is not in raw_date_text — comes from detail page
+  const [startISO, endISO] = parseDateString(rawText);
+  if (!startISO) return null;
 
-  const single = parseTimeToHHMM(rawText);
-  if (single) return { start: single, end: null, date: null, endDate: null };
-
-  return null;
+  const date = new Date(startISO).toISOString().slice(0, 10);
+  const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
+  return { date, start: null, endDate, end: null };
 }
