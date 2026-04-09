@@ -61,14 +61,17 @@ export async function saveRule(
     examples: string[];
   },
 ): Promise<void> {
-  await supabase.from("date_format_rules").insert({
-    source,
-    pattern_name: rule.pattern_name,
-    regex_pattern: rule.regex_pattern,
-    extract_logic: rule.extract_function,
-    example_input: rule.examples[0] ?? null,
-    priority: 5,
-    is_active: true,
-    auto_generated: true,
-  });
+  await supabase.from("date_format_rules").upsert(
+    {
+      source,
+      pattern_name: rule.pattern_name,
+      regex_pattern: rule.regex_pattern,
+      extract_logic: rule.extract_function,
+      example_input: rule.examples[0] ?? null,
+      priority: 5,
+      is_active: true,
+      auto_generated: true,
+    },
+    { onConflict: "source,pattern_name" },
+  );
 }
