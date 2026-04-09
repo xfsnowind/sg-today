@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { getEvents } from "@sg-today/supabase-client";
 import type { Event, DateFilter } from "@sg-today/types";
 import { Nav } from "@/components/nav";
@@ -14,14 +15,41 @@ import { getSupabase } from "@/lib/supabase";
 
 const PAGE_SIZE = 200; // Load enough to cover all time-of-day sections
 
+const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "past"];
+
 export default function Home() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   const [events, setEvents] = useState<Event[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [date, setDate] = useState<DateFilter>("today");
-  const [category, setCategory] = useState("all");
+  const [date, setDateState] = useState<DateFilter>(() => {
+    const d = searchParams.get("date") as DateFilter;
+    return VALID_DATES.includes(d) ? d : "today";
+  });
+  const [category, setCategoryState] = useState(() => searchParams.get("category") ?? "all");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
+
+  function updateURL(newDate: DateFilter, newCategory: string) {
+    const params = new URLSearchParams();
+    if (newDate !== "today") params.set("date", newDate);
+    if (newCategory !== "all") params.set("category", newCategory);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
+  function setDate(newDate: DateFilter) {
+    setDateState(newDate);
+    updateURL(newDate, category);
+  }
+
+  function setCategory(newCategory: string) {
+    setCategoryState(newCategory);
+    updateURL(date, newCategory);
+  }
 
   const fetchEvents = useCallback(
     async (reset: boolean) => {

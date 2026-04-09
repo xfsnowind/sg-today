@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 
 interface ReviewEvent {
@@ -278,13 +279,28 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
   );
 }
 
+const VALID_FILTERS = ["needs_review", "auto_resolved", "confirmed", "all"] as const;
+type FilterValue = (typeof VALID_FILTERS)[number];
+
 export default function AdminReviewPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
   const [events, setEvents] = useState<ReviewEvent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<"needs_review" | "auto_resolved" | "confirmed" | "all">(
-    "needs_review",
-  );
+  const [filter, setFilterState] = useState<FilterValue>(() => {
+    const f = searchParams.get("filter") as FilterValue;
+    return VALID_FILTERS.includes(f) ? f : "needs_review";
+  });
   const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  function setFilter(newFilter: FilterValue) {
+    setFilterState(newFilter);
+    const params = new URLSearchParams();
+    if (newFilter !== "needs_review") params.set("filter", newFilter);
+    const qs = params.toString();
+    router.replace(qs ? `/admin/review?${qs}` : "/admin/review", { scroll: false });
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
