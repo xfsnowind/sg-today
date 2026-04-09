@@ -10,6 +10,7 @@
 
 import { loadRules, tryRules } from "./rule-engine.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "./schedule-parser.js";
+import { parseISODateTime } from "./date-utils.js";
 
 export type { ScheduleResult } from "./schedule-parser.js";
 
@@ -52,15 +53,25 @@ export async function extractDateTime(
 ): Promise<ScheduleResult | null> {
   if (!rawText || rawText.trim().length < 3) return null;
 
+  // Layer 0: ISO datetime format (YYYY-MM-DDTHH:MM or YYYY-MM-DD HH:MM)
+  const isoResult = parseISODateTime(rawText);
+  if (isoResult) return isoResult;
+
   // Layer 1: DB rules (highest priority)
   const rules = await loadRules(source);
   const ruleResult = tryRules(rules, rawText);
   if (ruleResult) return ruleResult;
 
   // Layer 2: Shared parsers (recurring, multi-session, grouped dates)
-  const eventDate = context?.eventDate as string | undefined;
-  const sharedResult = parseMultiSessionNotes(rawText, eventDate);
-  if (sharedResult) return sharedResult;
+  // Skip if raw text has an explicit calendar date — let the source handler own it.
+  const hasExplicitDate =
+    /\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}/.test(rawText) || // "16 May 2026"
+    /\d{4}-\d{2}-\d{2}/.test(rawText); // "2026-05-16"
+  if (!hasExplicitDate) {
+    const eventDate = context?.eventDate as string | undefined;
+    const sharedResult = parseMultiSessionNotes(rawText, eventDate);
+    if (sharedResult?.date) return sharedResult;
+  }
 
   // Layer 3: Source-specific handler
   const handlerLoader = sourceHandlers[source];

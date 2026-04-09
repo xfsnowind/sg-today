@@ -1,3 +1,28 @@
+/**
+ * Parse ISO-like datetime strings directly from raw_date_text.
+ * Handles: "YYYY-MM-DDTHH:MM:SS[+HH:MM]", "YYYY-MM-DD HH:MM[:SS]", "YYYY-MM-DD"
+ * Returns ScheduleResult or null.
+ */
+export function parseISODateTime(raw: string): {
+  start: string | null;
+  end: string | null;
+  date: string | null;
+  endDate: string | null;
+} | null {
+  const s = raw.trim();
+  // Full ISO with optional timezone: 2026-04-18T13:00:00+08:00 or 2026-04-18T13:00:00
+  const isoFull = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?(?:[+-]\d{2}:\d{2}|Z)?$/);
+  if (isoFull) {
+    return { date: isoFull[1], start: isoFull[2], endDate: null, end: null };
+  }
+  // Date-only: 2026-04-18
+  const isoDate = s.match(/^(\d{4}-\d{2}-\d{2})$/);
+  if (isoDate) {
+    return { date: isoDate[1], start: null, endDate: null, end: null };
+  }
+  return null;
+}
+
 /** Shared month abbreviation mapping (jan=0, dec=11) */
 export const MONTH_MAP: Record<string, number> = {
   jan: 0,
@@ -84,9 +109,7 @@ export function parseDateRangeString(raw: string): [string, string | null] {
   }
 
   // Same-month range: "DD - DD Mon YYYY"
-  const sameMonthMatch = normalised.match(
-    /(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
-  );
+  const sameMonthMatch = normalised.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
   if (sameMonthMatch) {
     const [, sDay, eDay, mon, year] = sameMonthMatch;
     const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];

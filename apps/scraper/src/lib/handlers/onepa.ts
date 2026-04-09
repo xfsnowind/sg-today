@@ -47,8 +47,34 @@ export function combineDateAndTime(date: Date, timeStr: string): string {
 }
 
 export function handle(
-  _rawText: string,
+  rawText: string,
   _context?: Record<string, unknown>,
 ): ScheduleResult | null {
-  return null;
+  // Format: "DD Mon YYYY H:MM AM - H:MM PM"
+  const match = rawText.match(
+    /^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\s+(\d{1,2}:\d{2}\s*(?:AM|PM))(?:\s*-\s*(\d{1,2}:\d{2}\s*(?:AM|PM)))?/i,
+  );
+  if (!match) return null;
+
+  const [, day, mon, year, startStr, endStr] = match;
+  const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
+  if (mi === undefined) return null;
+
+  const date = `${year}-${String(mi + 1).padStart(2, "0")}-${String(parseInt(day)).padStart(2, "0")}`;
+
+  function parseAmPm(s: string): string | null {
+    const m = s.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!m) return null;
+    let h = parseInt(m[1]);
+    const min = parseInt(m[2]);
+    if (m[3].toUpperCase() === "PM" && h !== 12) h += 12;
+    if (m[3].toUpperCase() === "AM" && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+  }
+
+  const start = parseAmPm(startStr);
+  const end = endStr ? parseAmPm(endStr) : null;
+  if (!start) return null;
+
+  return { date, start, endDate: date, end };
 }

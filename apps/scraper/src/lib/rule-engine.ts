@@ -44,7 +44,8 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
       // SECURITY: extract_logic is admin-authored, stored in DB, server-side only
       const fn = new Function("text", rule.extract_logic) as (text: string) => RuleResult | null;
       const result = fn(rawText);
-      if (result && result.start) return result;
+      // Require at least a date — time-only results fall through to source handlers.
+      if (result && result.start && result.date) return result;
     } catch {
       // Skip broken rules
     }

@@ -58,10 +58,18 @@ export function parseDateField(
   return [start ?? fallback, end ?? null];
 }
 
-/** Source handler — SISTIC uses detail API enrichment (async) so this is minimal */
+/**
+ * Source handler — extracts date range from raw_date_text.
+ * Time is not available in raw_date_text (comes from SISTIC detail API),
+ * so start/end are returned as null for time.
+ */
 export function handle(
-  _rawText: string,
+  rawText: string,
   _context?: Record<string, unknown>,
 ): ScheduleResult | null {
-  return null;
+  const [startISO, endISO] = parseDateField(rawText, null, null);
+  if (!startISO || startISO === new Date().toISOString().slice(0, 10)) return null;
+  const date = new Date(startISO).toISOString().slice(0, 10);
+  const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
+  return { date, start: null, endDate, end: null };
 }

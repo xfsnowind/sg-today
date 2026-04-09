@@ -45,8 +45,34 @@ export function parseDateRange(raw: string): [string, string | null] {
 }
 
 export function handle(
-  _rawText: string,
+  rawText: string,
   _context?: Record<string, unknown>,
 ): ScheduleResult | null {
-  return null;
+  const [startISO] = parseDateRange(rawText);
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  // Reject fallback (today's date used when no date found)
+  if (!startISO || startISO === today.toISOString()) return null;
+
+  const dateStr = new Date(startISO).toISOString().slice(0, 10);
+
+  // Extract time range: "09:00AM - 10:00AM" or "9AM - 4PM"
+  const timeMatch = rawText.match(
+    /(\d{1,2}(?::\d{2})?\s*(?:AM|PM))\s*[-–]\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM))/i,
+  );
+
+  function parseAmPm(s: string): string | null {
+    const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+    if (!m) return null;
+    let h = parseInt(m[1]);
+    const min = m[2] ? parseInt(m[2]) : 0;
+    if (m[3].toUpperCase() === "PM" && h !== 12) h += 12;
+    if (m[3].toUpperCase() === "AM" && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+  }
+
+  const start = timeMatch ? parseAmPm(timeMatch[1]) : null;
+  const end = timeMatch ? parseAmPm(timeMatch[2]) : null;
+
+  return { date: dateStr, start, endDate: dateStr, end };
 }
