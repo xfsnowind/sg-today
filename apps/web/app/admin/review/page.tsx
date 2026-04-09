@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { getSupabase } from "@/lib/supabase";
 
 interface ReviewEvent {
@@ -15,35 +15,300 @@ interface ReviewEvent {
   deepseek_response: Record<string, unknown> | null;
 }
 
+function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void }) {
+  const [event, setEvent] = useState<Record<string, unknown> | null>(null);
+  const [startDate, setStartDate] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [saveRule, setSaveRule] = useState(false);
+  const [ruleName, setRuleName] = useState("");
+  const [ruleRegex, setRuleRegex] = useState("");
+  const [ruleFunc, setRuleFunc] = useState("");
+  const [testOutput, setTestOutput] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    getSupabase()
+      .from("events")
+      .select("*")
+      .eq("id", eventId)
+      .single()
+      .then(({ data }: { data: Record<string, unknown> | null }) => {
+        if (!data) return;
+        setEvent(data);
+        const ds = data.deepseek_response as Record<string, unknown> | null;
+        if (ds?.extracted) {
+          const ext = ds.extracted as Record<string, string | null>;
+          setStartDate(ext.start_date ?? "");
+          setStartTime(ext.start_time ?? "");
+          setEndDate(ext.end_date ?? "");
+          setEndTime(ext.end_time ?? "");
+        }
+        if (ds?.rule) {
+          const rule = ds.rule as Record<string, unknown>;
+          setRuleName(String(rule.pattern_name ?? ""));
+          setRuleRegex(String(rule.regex_pattern ?? ""));
+          setRuleFunc(String(rule.extract_function ?? ""));
+          setSaveRule(ds.is_reusable === true);
+        }
+      });
+  }, [eventId]);
+
+  async function handleTestRule() {
+    if (!event?.raw_date_text || !ruleFunc) return;
+    try {
+      const res = await fetch("/admin/api/test-rule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawText: event.raw_date_text, extractLogic: ruleFunc }),
+      });
+      const data = await res.json();
+      setTestOutput(JSON.stringify(data, null, 2));
+    } catch (err) {
+      setTestOutput(`Error: ${err}`);
+    }
+  }
+
+  async function handleSave(withRule: boolean) {
+    if (!event) return;
+    setSaving(true);
+
+    const startISO =
+      startDate && startTime
+        ? `${startDate}T${startTime}:00+08:00`
+        : startDate
+          ? `${startDate}T00:00:00+08:00`
+          : null;
+    const endISO =
+      endDate && endTime
+        ? `${endDate}T${endTime}:00+08:00`
+        : endDate
+          ? `${endDate}T00:00:00+08:00`
+          : null;
+
+    await fetch("/admin/api/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eventId: event.id,
+        startTime: startISO,
+        endTime: endISO,
+        saveRule: withRule,
+        rule: withRule
+          ? {
+              source: event.source,
+              pattern_name: ruleName,
+              regex_pattern: ruleRegex,
+              extract_function: ruleFunc,
+              example_input: event.raw_date_text,
+            }
+          : null,
+      }),
+    });
+
+    setSaving(false);
+    onDone();
+  }
+
+  if (!event)
+    return <p className="text-[var(--color-text-muted)] py-6 text-center text-sm">Loading...</p>;
+
+  const ds = event.deepseek_response as Record<string, unknown> | null;
+
+  return (
+    <div
+      className="border-t border-[var(--color-border)] p-4 space-y-5"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {event.source_url ? (
+        <a
+          href={String(event.source_url)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm text-[var(--color-orange)] hover:underline"
+        >
+          Open source page ↗
+        </a>
+      ) : null}
+
+      <div>
+        <label className="block text-xs font-medium text-[var(--color-text-muted)] mb-1">
+          Raw Date Text
+        </label>
+        <div className="bg-[var(--color-surface)] rounded-lg p-3 text-sm font-mono">
+          {String(event.raw_date_text ?? "N/A")}
+        </div>
+      </div>
+
+      {ds && (
+        <div className="bg-[var(--color-surface)] rounded-lg p-4">
+          <p className="text-xs font-medium text-[var(--color-text-muted)] mb-2">
+            DeepSeek Attempt (confidence: {String(ds.confidence ?? "?")})
+          </p>
+          <div className="text-xs font-mono space-y-1">
+            <p>Extracted: {JSON.stringify(ds.extracted)}</p>
+            <p>Reusable: {String(ds.is_reusable)}</p>
+          </div>
+        </div>
+      )}
+
+      <div>
+        <h3 className="text-sm font-medium mb-3">Your Correction</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-[var(--color-text-muted)] mb-1">Start Date</label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[var(--color-text-muted)] mb-1">
+              Start Time (SGT)
+            </label>
+            <input
+              type="time"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[var(--color-text-muted)] mb-1">End Date</label>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[var(--color-text-muted)] mb-1">
+              End Time (SGT)
+            </label>
+            <input
+              type="time"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t border-[var(--color-border)] pt-4">
+        <label className="flex items-center gap-2 text-sm mb-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={saveRule}
+            onChange={(e) => setSaveRule(e.target.checked)}
+            className="accent-[var(--color-orange)]"
+          />
+          Save rule to rule list
+        </label>
+
+        {saveRule && (
+          <div className="space-y-3 pl-6">
+            <div>
+              <label className="block text-xs text-[var(--color-text-muted)] mb-1">Rule Name</label>
+              <input
+                value={ruleName}
+                onChange={(e) => setRuleName(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[var(--color-text-muted)] mb-1">
+                Regex Pattern
+              </label>
+              <input
+                value={ruleRegex}
+                onChange={(e) => setRuleRegex(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[var(--color-text-muted)] mb-1">
+                JS Extract Function
+              </label>
+              <textarea
+                value={ruleFunc}
+                onChange={(e) => setRuleFunc(e.target.value)}
+                rows={6}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm font-mono"
+              />
+            </div>
+            <button
+              onClick={handleTestRule}
+              className="px-4 py-1.5 rounded-lg bg-[var(--color-surface)] text-sm font-medium border border-[var(--color-border)] hover:bg-gray-100 cursor-pointer"
+            >
+              Test Rule
+            </button>
+            {testOutput && (
+              <pre className="bg-[var(--color-surface)] rounded-lg p-3 text-xs font-mono overflow-auto max-h-40">
+                {testOutput}
+              </pre>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex gap-3">
+        <button
+          onClick={() => handleSave(false)}
+          disabled={saving}
+          className="px-4 py-2 rounded-lg bg-white border border-[var(--color-border)] text-sm font-medium hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
+        >
+          Save Event Only
+        </button>
+        {saveRule && (
+          <button
+            onClick={() => handleSave(true)}
+            disabled={saving}
+            className="px-4 py-2 rounded-lg bg-[var(--color-orange)] text-white text-sm font-medium hover:bg-[var(--color-orange-light)] disabled:opacity-50 cursor-pointer"
+          >
+            Save Event + Rule
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminReviewPage() {
   const [events, setEvents] = useState<ReviewEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"needs_review" | "auto_resolved" | "confirmed" | "all">(
     "needs_review",
   );
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    let query = getSupabase()
+      .from("events")
+      .select(
+        "id, title, source, source_url, raw_date_text, start_time, end_time, review_status, deepseek_response",
+      )
+      .not("review_status", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (filter !== "all") {
+      query = query.eq("review_status", filter);
+    }
+
+    const { data } = await query;
+    setEvents((data ?? []) as ReviewEvent[]);
+    setLoading(false);
+  }, [filter]);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      let query = getSupabase()
-        .from("events")
-        .select(
-          "id, title, source, source_url, raw_date_text, start_time, end_time, review_status, deepseek_response",
-        )
-        .not("review_status", "is", null)
-        .order("created_at", { ascending: false })
-        .limit(100);
-
-      if (filter !== "all") {
-        query = query.eq("review_status", filter);
-      }
-
-      const { data } = await query;
-      setEvents((data ?? []) as ReviewEvent[]);
-      setLoading(false);
-    }
     load();
-  }, [filter]);
+  }, [load]);
 
   const formatSGT = (iso: string) =>
     new Date(iso).toLocaleString("en-SG", {
@@ -51,6 +316,11 @@ export default function AdminReviewPage() {
       dateStyle: "medium",
       timeStyle: "short",
     });
+
+  function handleDone() {
+    setExpandedId(null);
+    load();
+  }
 
   return (
     <div>
@@ -76,40 +346,50 @@ export default function AdminReviewPage() {
       ) : (
         <div className="space-y-3">
           {events.map((ev) => (
-            <a
+            <div
               key={ev.id}
-              href={`/admin/review/${ev.id}`}
-              className="block bg-white rounded-xl border border-[var(--color-border)] p-4 hover:shadow-sm transition-shadow"
+              className="bg-white rounded-xl border border-[var(--color-border)] overflow-hidden"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        ev.review_status === "needs_review"
-                          ? "bg-amber-100 text-amber-700"
-                          : ev.review_status === "auto_resolved"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-blue-100 text-blue-700"
-                      }`}
-                    >
-                      {ev.review_status}
-                    </span>
-                    <span className="text-xs text-[var(--color-text-muted)]">{ev.source}</span>
+              <div
+                onClick={() => setExpandedId(expandedId === ev.id ? null : ev.id)}
+                className="p-4 hover:bg-gray-50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                          ev.review_status === "needs_review"
+                            ? "bg-amber-100 text-amber-700"
+                            : ev.review_status === "auto_resolved"
+                              ? "bg-green-100 text-green-700"
+                              : "bg-blue-100 text-blue-700"
+                        }`}
+                      >
+                        {ev.review_status}
+                      </span>
+                      <span className="text-xs text-[var(--color-text-muted)]">{ev.source}</span>
+                    </div>
+                    <h3 className="font-medium text-sm truncate">{ev.title}</h3>
+                    {ev.raw_date_text && (
+                      <p className="text-xs text-[var(--color-text-muted)] mt-1 truncate">
+                        Raw: {ev.raw_date_text}
+                      </p>
+                    )}
                   </div>
-                  <h3 className="font-medium text-sm truncate">{ev.title}</h3>
-                  {ev.raw_date_text && (
-                    <p className="text-xs text-[var(--color-text-muted)] mt-1 truncate">
-                      Raw: {ev.raw_date_text}
-                    </p>
-                  )}
-                </div>
-                <div className="text-right text-xs text-[var(--color-text-muted)] shrink-0">
-                  <p>{formatSGT(ev.start_time)}</p>
-                  {ev.end_time && <p>to {formatSGT(ev.end_time)}</p>}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-right text-xs text-[var(--color-text-muted)]">
+                      <p>{formatSGT(ev.start_time)}</p>
+                      {ev.end_time && <p>to {formatSGT(ev.end_time)}</p>}
+                    </div>
+                    <span className="text-[var(--color-text-muted)] text-sm">
+                      {expandedId === ev.id ? "▲" : "▼"}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </a>
+              {expandedId === ev.id && <EventDetail eventId={ev.id} onDone={handleDone} />}
+            </div>
           ))}
         </div>
       )}
