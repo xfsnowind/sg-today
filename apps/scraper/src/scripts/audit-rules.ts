@@ -18,6 +18,7 @@ import { clearRuleCache } from "../lib/rule-engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPORT_PATH = path.resolve(__dirname, "../../../../docs/audit/rules-audit-report.md");
+const FULL_REPORT_PATH = path.resolve(__dirname, "../../../../docs/audit/rules-audit-full-report.md");
 
 // Delay between fresh DeepSeek API calls to avoid rate limits
 const DEEPSEEK_DELAY_MS = 800;
@@ -137,6 +138,7 @@ async function main() {
   console.log(`Found ${events.length} events with raw_date_text\n`);
 
   const mismatches: AuditEntry[] = [];
+  const matches: AuditEntry[] = [];
   const stats = { total: 0, rules: 0, deepseekCached: 0, deepseekNew: 0, failed: 0, matched: 0 };
   let lastDeepSeekCall = 0;
   let deepseekAvailable = true; // set false on first timeout
@@ -220,23 +222,28 @@ async function main() {
       extractedEnd === null || ev.end_time === null ? true : compareISO(ev.end_time, extractedEnd);
     const fullyMatched = compareISO(ev.start_time, extractedStart) && endMatch;
 
+    const entry: AuditEntry = {
+      id: ev.id,
+      title: ev.title,
+      source: ev.source,
+      raw_date_text: ev.raw_date_text,
+      stored_start: ev.start_time,
+      stored_end: ev.end_time,
+      extracted_start: extractedStart,
+      extracted_end: extractedEnd,
+      method,
+      deepseek_confidence: deepseekConfidence,
+      start_date_match: startDateMatch,
+      start_time_match: startTimeMatch,
+      end_match: endMatch,
+    };
+
     if (fullyMatched) {
       stats.matched++;
+      matches.push(entry);
     } else {
       mismatches.push({
-        id: ev.id,
-        title: ev.title,
-        source: ev.source,
-        raw_date_text: ev.raw_date_text,
-        stored_start: ev.start_time,
-        stored_end: ev.end_time,
-        extracted_start: extractedStart,
-        extracted_end: extractedEnd,
-        method,
-        deepseek_confidence: deepseekConfidence,
-        start_date_match: startDateMatch,
-        start_time_match: startTimeMatch,
-        end_match: endMatch,
+        ...entry,
       });
     }
   }
@@ -252,7 +259,9 @@ async function main() {
   console.log(`Mismatches:          ${mismatches.length} (${pct(mismatches.length, t)})`);
 
   await writeReport(mismatches, stats);
-  console.log(`\nReport: ${REPORT_PATH}`);
+  await writeFullReport(mismatches, matches, stats);
+  console.log(`\nMismatch report: ${REPORT_PATH}`);
+  console.log(`Full report:     ${FULL_REPORT_PATH}`);
 }
 
 function pct(n: number, total: number) {
@@ -315,6 +324,79 @@ async function writeReport(mismatches: AuditEntry[], stats: Record<string, numbe
 
   await fs.mkdir(path.dirname(REPORT_PATH), { recursive: true });
   await fs.writeFile(REPORT_PATH, md, "utf-8");
+}
+
+// ── full report (mismatches + matches) ───────────────────────────────────────
+
+async function writeFullReport(
+  mismatches: AuditEntry[],
+  matches: AuditEntry[],
+  stats: Record<string, number>,
+) {
+  const t = stats.total;
+  const allEntries = [...mismatches, ...matches];
+
+  // Group all entries by source, preserving mismatch-first order within each group
+  const bySource: Record<string, AuditEntry[]> = {};
+  for (const e of allEntries) {
+    (bySource[e.source] ??= []).push(e);
+  }
+
+  let md = `# Rules Audit Full Report\n\n`;
+  md += `_Generated: ${new Date().toISOString()}_\n\n`;
+
+  md += `## Summary\n\n`;
+  md += `| Metric | Count | % |\n|---|---:|---:|\n`;
+  md += `| Total events audited | ${t} | 100% |\n`;
+  md += `| Rule chain extraction | ${stats.rules} | ${pct(stats.rules, t)} |\n`;
+  md += `| AI extraction (cached) | ${stats.deepseekCached} | ${pct(stats.deepseekCached, t)} |\n`;
+  md += `| AI extraction (new call) | ${stats.deepseekNew} | ${pct(stats.deepseekNew, t)} |\n`;
+  md += `| Extraction failed | ${stats.failed} | ${pct(stats.failed, t)} |\n`;
+  md += `| **Stored == Extracted** | **${stats.matched}** | **${pct(stats.matched, t)}** |\n`;
+  md += `| **Mismatches** | **${mismatches.length}** | **${pct(mismatches.length, t)}** |\n\n`;
+
+  md += `## All Events by Source\n\n`;
+
+  // Sort sources by mismatch count descending
+  for (const [source, entries] of Object.entries(bySource).sort((a, b) => {
+    const aMismatches = a[1].filter((e) => !e.start_date_match || !e.start_time_match || !e.end_match).length;
+    const bMismatches = b[1].filter((e) => !e.start_date_match || !e.start_time_match || !e.end_match).length;
+    return bMismatches - aMismatches || b[1].length - a[1].length;
+  })) {
+    const sourceMismatches = entries.filter(
+      (e) => !e.start_date_match || !e.start_time_match || !e.end_match,
+    ).length;
+    md += `### ${source} — ${entries.length} event${entries.length > 1 ? "s" : ""} (${sourceMismatches} mismatch${sourceMismatches !== 1 ? "es" : ""})\n\n`;
+    md += `| Status | Title | Raw Date Text | Stored Start | Extracted Start | Date ✓ | Time ✓ | End ✓ | Method |\n`;
+    md += `|:---:|---|---|---|---|:---:|:---:|:---:|---|\n`;
+
+    // Mismatches first, then matches
+    const sorted = [
+      ...entries.filter((e) => !e.start_date_match || !e.start_time_match || !e.end_match),
+      ...entries.filter((e) => e.start_date_match && e.start_time_match && e.end_match),
+    ];
+
+    for (const e of sorted) {
+      const isMatch = e.start_date_match && e.start_time_match && e.end_match;
+      const status = isMatch ? "✅" : "❌";
+      const title = e.title.slice(0, 45).replace(/\|/g, "\\|");
+      const raw = e.raw_date_text.slice(0, 55).replace(/\|/g, "\\|");
+      const storedStart = fmtISO(e.stored_start);
+      const extStart = e.extracted_start ? fmtISO(e.extracted_start) : "failed";
+      const method =
+        e.method === "deepseek_cached"
+          ? `AI cached${e.deepseek_confidence != null ? ` (${e.deepseek_confidence}%)` : ""}`
+          : e.method === "deepseek_new"
+            ? `AI new${e.deepseek_confidence != null ? ` (${e.deepseek_confidence}%)` : ""}`
+            : e.method;
+
+      md += `| ${status} | ${title} | ${raw} | ${storedStart} | ${extStart} | ${tick(e.start_date_match)} | ${tick(e.start_time_match)} | ${tick(e.end_match)} | ${method} |\n`;
+    }
+    md += "\n";
+  }
+
+  await fs.mkdir(path.dirname(FULL_REPORT_PATH), { recursive: true });
+  await fs.writeFile(FULL_REPORT_PATH, md, "utf-8");
 }
 
 function fmtISO(iso: string): string {
