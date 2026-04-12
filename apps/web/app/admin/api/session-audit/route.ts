@@ -199,10 +199,7 @@ export async function POST(request: Request) {
         confidence: extracted.confidence,
       });
     } else {
-      await supabase
-        .from("events")
-        .update({ review_status: "needs_review" })
-        .eq("id", event.id);
+      await supabase.from("events").update({ review_status: "needs_review" }).eq("id", event.id);
 
       runStat.failed++;
       totalAiFailed++;
@@ -243,10 +240,7 @@ export async function POST(request: Request) {
     (s, r) => s + ((r.extraction_report as RunReport)?.total ?? 0),
     0,
   );
-  const totalByRules = runs.reduce(
-    (s, r) => s + ((r.extraction_report as RunReport)?.ok ?? 0),
-    0,
-  );
+  const totalByRules = runs.reduce((s, r) => s + ((r.extraction_report as RunReport)?.ok ?? 0), 0);
   const totalMidnight = runs.reduce(
     (s, r) => s + ((r.extraction_report as RunReport)?.midnight_utc ?? 0),
     0,

@@ -516,14 +516,18 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     (s, r) => s + (r.extraction_report?.ai_failed ?? 0),
     0,
   );
-  const displayAudit = auditResult ?? (alreadyAudited ? {
-    total: session.totalEvents,
-    by_rules: session.totalOk,
-    midnight_utc: session.totalMidnight,
-    needs_review: session.totalNeeds,
-    ai_resolved: storedAiResolved,
-    ai_failed: storedAiFailed,
-  } : null);
+  const displayAudit =
+    auditResult ??
+    (alreadyAudited
+      ? {
+          total: session.totalEvents,
+          by_rules: session.totalOk,
+          midnight_utc: session.totalMidnight,
+          needs_review: session.totalNeeds,
+          ai_resolved: storedAiResolved,
+          ai_failed: storedAiFailed,
+        }
+      : null);
 
   return (
     <div>
@@ -567,13 +571,9 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                     ? "Re-run AI Audit"
                     : "Run AI Audit"}
             </button>
-            {auditError && (
-              <span className="text-xs text-red-600">{auditError}</span>
-            )}
+            {auditError && <span className="text-xs text-red-600">{auditError}</span>}
             {alreadyAudited && auditState === "idle" && (
-              <span className="text-xs text-[var(--color-text-muted)]">
-                Previously audited
-              </span>
+              <span className="text-xs text-[var(--color-text-muted)]">Previously audited</span>
             )}
           </div>
         )}
@@ -583,12 +583,19 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
       {hasReport && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
           {[
-            { label: "Total events", value: session.totalEvents, color: "text-[var(--color-text-primary)]" },
+            {
+              label: "Total events",
+              value: session.totalEvents,
+              color: "text-[var(--color-text-primary)]",
+            },
             { label: "Extracted by rules", value: session.totalOk, color: "text-green-600" },
             { label: "Date-only", value: session.totalMidnight, color: "text-yellow-600" },
             { label: "Needs review", value: session.totalNeeds, color: "text-red-600" },
           ].map(({ label, value, color }) => (
-            <div key={label} className="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+            <div
+              key={label}
+              className="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3"
+            >
               <div className={`text-2xl font-bold ${color}`}>{value}</div>
               <div className="text-xs text-[var(--color-text-muted)] mt-0.5">{label}</div>
             </div>
@@ -600,11 +607,22 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
       {hasReport && session.totalEvents > 0 && (
         <div className="flex items-center gap-3 mb-6 px-1">
           <div className="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
-            <div className="bg-green-500 h-full" style={{ width: `${(session.totalOk / session.totalEvents) * 100}%` }} />
-            <div className="bg-yellow-400 h-full" style={{ width: `${(session.totalMidnight / session.totalEvents) * 100}%` }} />
-            <div className="bg-red-400 h-full" style={{ width: `${(session.totalNeeds / session.totalEvents) * 100}%` }} />
+            <div
+              className="bg-green-500 h-full"
+              style={{ width: `${(session.totalOk / session.totalEvents) * 100}%` }}
+            />
+            <div
+              className="bg-yellow-400 h-full"
+              style={{ width: `${(session.totalMidnight / session.totalEvents) * 100}%` }}
+            />
+            <div
+              className="bg-red-400 h-full"
+              style={{ width: `${(session.totalNeeds / session.totalEvents) * 100}%` }}
+            />
           </div>
-          <span className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}>
+          <span
+            className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}
+          >
             {Math.round((session.totalOk / session.totalEvents) * 100)}% extracted
           </span>
         </div>
@@ -632,11 +650,31 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
             <tbody>
               {[
                 { label: "Total events audited", value: displayAudit.total, color: "" },
-                { label: "Extracted by rule chain", value: displayAudit.by_rules, color: "text-green-600" },
-                { label: "Date-only (midnight UTC)", value: displayAudit.midnight_utc, color: "text-yellow-600" },
-                { label: "Needs review (pre-audit)", value: displayAudit.needs_review, color: "text-orange-600" },
-                { label: "AI extraction (this audit)", value: displayAudit.ai_resolved, color: "text-blue-600" },
-                { label: "Extraction failed", value: displayAudit.ai_failed, color: "text-red-600" },
+                {
+                  label: "Extracted by rule chain",
+                  value: displayAudit.by_rules,
+                  color: "text-green-600",
+                },
+                {
+                  label: "Date-only (midnight UTC)",
+                  value: displayAudit.midnight_utc,
+                  color: "text-yellow-600",
+                },
+                {
+                  label: "Needs review (pre-audit)",
+                  value: displayAudit.needs_review,
+                  color: "text-orange-600",
+                },
+                {
+                  label: "AI extraction (this audit)",
+                  value: displayAudit.ai_resolved,
+                  color: "text-blue-600",
+                },
+                {
+                  label: "Extraction failed",
+                  value: displayAudit.ai_failed,
+                  color: "text-red-600",
+                },
               ].map(({ label, value, color }) => (
                 <tr key={label} className="border-b border-[var(--color-border)] last:border-0">
                   <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
@@ -667,7 +705,10 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                 </thead>
                 <tbody>
                   {displayAudit.by_source.map((s) => (
-                    <tr key={s.source} className="border-b border-[var(--color-border)] last:border-0">
+                    <tr
+                      key={s.source}
+                      className="border-b border-[var(--color-border)] last:border-0"
+                    >
                       <td className="px-4 py-1.5 font-mono">{s.source}</td>
                       <td className="px-4 py-1.5 text-right">{s.total}</td>
                       <td className="px-4 py-1.5 text-right text-green-600">{s.by_rules}</td>
@@ -703,8 +744,12 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                       <td className="px-4 py-1.5 font-mono shrink-0">{row.source}</td>
                       <td className="px-4 py-1.5 max-w-[180px]">
                         {row.source_url ? (
-                          <a href={row.source_url} target="_blank" rel="noopener noreferrer"
-                            className="text-[var(--color-orange)] hover:underline truncate block">
+                          <a
+                            href={row.source_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[var(--color-orange)] hover:underline truncate block"
+                          >
                             {row.title.slice(0, 40)}
                           </a>
                         ) : (
@@ -715,13 +760,15 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                         {row.raw_date_text ?? "—"}
                       </td>
                       <td className="px-4 py-1.5">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                          row.ai_result === "resolved"
-                            ? "bg-blue-100 text-blue-700"
-                            : row.ai_result === "failed"
-                              ? "bg-red-100 text-red-700"
-                              : "bg-gray-100 text-gray-600"
-                        }`}>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                            row.ai_result === "resolved"
+                              ? "bg-blue-100 text-blue-700"
+                              : row.ai_result === "failed"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-gray-100 text-gray-600"
+                          }`}
+                        >
                           {row.ai_result === "resolved"
                             ? `✓ ${row.extracted_start ?? ""}`
                             : row.ai_result === "failed"
