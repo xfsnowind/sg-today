@@ -4,6 +4,8 @@
  * Requires GITHUB_TOKEN env var with actions:write scope.
  */
 
+export const runtime = "edge";
+
 import { NextResponse } from "next/server";
 
 const GITHUB_REPO = "xfsnowind/sg-today";

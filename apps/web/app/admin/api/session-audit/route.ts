@@ -5,6 +5,8 @@
  * Body: { run_ids: string[] }
  */
 
+export const runtime = "edge";
+
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 
