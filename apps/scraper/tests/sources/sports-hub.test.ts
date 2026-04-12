@@ -9,7 +9,12 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeSportsHub } from "../../src/sources/sports-hub.js";
+import {
+  scrapeSportsHub,
+  resolveUrl,
+  slugFromHref,
+  parseEventCards,
+} from "../../src/sources/sports-hub.js";
 
 /**
  * Generates a realistic Sports Hub / Kallang event card HTML.
@@ -252,5 +257,58 @@ describe("scrapeSportsHub", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     // Should be enriched with show time from detail page
     expect(inserted[0].start_time).toContain("19:30:00+08:00");
+  });
+});
+
+describe("resolveUrl", () => {
+  it("returns absolute URL as-is", () => {
+    expect(resolveUrl("https://example.com/events/foo")).toBe("https://example.com/events/foo");
+  });
+
+  it("prepends base URL for relative path", () => {
+    expect(resolveUrl("/events/foo")).toBe("https://www.thekallang.com.sg/events/foo");
+  });
+});
+
+describe("slugFromHref", () => {
+  it("extracts slug from URL path", () => {
+    expect(slugFromHref("/events/coldplay-live-2026", "Coldplay Live")).toBe("coldplay-live-2026");
+  });
+
+  it("falls back to title-based slug when href is empty", () => {
+    expect(slugFromHref("", "My Great Event!")).toBe("my-great-event");
+  });
+});
+
+describe("parseEventCards", () => {
+  it("returns empty array for non-matching HTML", () => {
+    expect(parseEventCards("<html><body><p>No events here</p></body></html>")).toEqual([]);
+  });
+
+  it("parses realistic Sports Hub event card HTML", () => {
+    const html = makeSportsHubPage([
+      makeSportsHubCard({
+        href: "/events/rugby-sevens-2026",
+        title: "HSBC Singapore Rugby Sevens",
+        date: "4 Apr 2026",
+        location: "National Stadium",
+        description: "World class rugby action",
+        imageUrl: "/sites/default/files/rugby.jpg",
+        category: "Sports",
+      }),
+    ]);
+
+    const cards = parseEventCards(html);
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0].title).toBe("HSBC Singapore Rugby Sevens");
+    expect(cards[0].source).toBe("sportshub");
+    expect(cards[0].source_id).toBe("rugby-sevens-2026");
+    expect(cards[0].start_time).toContain("2026-04-04");
+    expect(cards[0].image_url).toBe("https://www.thekallang.com.sg/sites/default/files/rugby.jpg");
+    expect(cards[0].source_url).toBe("https://www.thekallang.com.sg/events/rugby-sevens-2026");
+    expect(cards[0].raw_date_text).toBe("4 Apr 2026");
+    expect(cards[0].description).toContain("World class rugby action");
+    expect(cards[0].description).toContain("National Stadium");
   });
 });

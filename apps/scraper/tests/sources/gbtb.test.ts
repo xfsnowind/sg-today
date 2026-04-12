@@ -9,7 +9,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
+import { scrapeGBTB, slugFromUrl } from "../../src/sources/gardens-by-the-bay.js";
 
 function makeGBTBResponse(
   items: Record<string, unknown>[],
@@ -209,5 +209,34 @@ describe("scrapeGBTB", () => {
     const result = await scrapeGBTB();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].source_id).toBe("special-night-event");
+  });
+});
+
+describe("slugFromUrl", () => {
+  it("extracts slug from a standard GBTB page path", () => {
+    expect(slugFromUrl("/en/things-to-do/calendar-of-events/sakura.html")).toBe("sakura");
+  });
+
+  it("strips .html extension", () => {
+    expect(slugFromUrl("/en/events/mid-autumn.html")).toBe("mid-autumn");
+  });
+
+  it("returns last path segment for paths without .html", () => {
+    expect(slugFromUrl("/en/things-to-do/calendar-of-events/some-event")).toBe("some-event");
+  });
+
+  it("handles single segment path", () => {
+    expect(slugFromUrl("/sakura.html")).toBe("sakura");
+  });
+
+  it("handles path with trailing slash segments filtered out", () => {
+    expect(slugFromUrl("/en/events/night-lights.html")).toBe("night-lights");
+  });
+
+  it("falls back to sanitized string when path segments are empty", () => {
+    // An empty string yields no segments after filter(Boolean), so pop() returns undefined
+    // Then fallback: replace non-alphanumeric with dash, slice to 80
+    const result = slugFromUrl("");
+    expect(typeof result).toBe("string");
   });
 });

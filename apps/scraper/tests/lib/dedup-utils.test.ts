@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { normalise, wordSet, jaccard, areDuplicates } from "../../src/lib/dedup-utils.js";
+import {
+  normalise,
+  wordSet,
+  jaccard,
+  areDuplicates,
+  stripVenueSuffix,
+} from "../../src/lib/dedup-utils.js";
 
 describe("normalise", () => {
   it("lowercases and removes punctuation", () => {
@@ -64,6 +70,28 @@ describe("jaccard", () => {
 
   it("returns 1 for two empty sets", () => {
     expect(jaccard(new Set(), new Set())).toBe(1);
+  });
+});
+
+describe("stripVenueSuffix", () => {
+  it("strips '@ Venue' suffix", () => {
+    expect(stripVenueSuffix("Event Name @ Tampines")).toBe("Event Name");
+  });
+
+  it("strips 'at Venue' suffix", () => {
+    expect(stripVenueSuffix("Workshop at Novena CC")).toBe("Workshop");
+  });
+
+  it("returns unchanged when no suffix", () => {
+    expect(stripVenueSuffix("Simple Event")).toBe("Simple Event");
+  });
+
+  it("strips multiple words after @", () => {
+    expect(stripVenueSuffix("Concert @ The Esplanade Theatre")).toBe("Concert");
+  });
+
+  it("returns empty string for empty input", () => {
+    expect(stripVenueSuffix("")).toBe("");
   });
 });
 

@@ -24,7 +24,8 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeVisitSG } from "../../src/sources/stb.js";
+import { scrapeVisitSG, decodeEntities, toSourceId, extractCards } from "../../src/sources/stb.js";
+import type { VisitSGCard } from "../../src/sources/stb.js";
 
 function makeVisitSGCard(overrides: Record<string, unknown> = {}) {
   return {
@@ -223,5 +224,55 @@ describe("scrapeVisitSG", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url] = mockFetch.mock.calls[0];
     expect(url).toBe("https://www.visitsingapore.com/whats-happening/all-happenings/");
+  });
+});
+
+describe("decodeEntities", () => {
+  it("decodes all entity types", () => {
+    const input = "&#34;hello&#39;s &amp; world&lt;1&gt;";
+    expect(decodeEntities(input)).toBe("\"hello's & world<1>");
+  });
+
+  it("returns unchanged string when no entities present", () => {
+    const input = "plain text with no entities";
+    expect(decodeEntities(input)).toBe("plain text with no entities");
+  });
+});
+
+describe("toSourceId", () => {
+  it("strips domain from URL and slugifies path", () => {
+    expect(toSourceId("https://example.com/events/my-event")).toBe("events-my-event");
+  });
+
+  it("slugifies a title string", () => {
+    expect(toSourceId("My Great Event!")).toBe("my-great-event");
+  });
+
+  it("truncates to 120 characters", () => {
+    const longValue = "a".repeat(200);
+    expect(toSourceId(longValue).length).toBe(120);
+  });
+});
+
+describe("extractCards", () => {
+  it("extracts cards from string with embedded JSON containing cardTitle_t", () => {
+    const card = { cardTitle_t: "Test Event", eventStartDate: "01-01-2026" };
+    const decoded = `some prefix ${JSON.stringify(card)} some suffix`;
+    const result: VisitSGCard[] = extractCards(decoded);
+    expect(result).toHaveLength(1);
+    expect(result[0].cardTitle_t).toBe("Test Event");
+    expect(result[0].eventStartDate).toBe("01-01-2026");
+  });
+
+  it("returns empty array for string without cardTitle_t", () => {
+    const decoded = '{"someOtherKey": "value"} just plain text';
+    expect(extractCards(decoded)).toEqual([]);
+  });
+
+  it("handles malformed JSON gracefully", () => {
+    // The marker exists but the surrounding braces don't form valid JSON
+    const decoded = '{ broken "cardTitle_t": "oops", bad json !!!}';
+    const result = extractCards(decoded);
+    expect(result).toEqual([]);
   });
 });

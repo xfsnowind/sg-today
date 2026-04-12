@@ -27,7 +27,8 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeSentosa } from "../../src/sources/sentosa.js";
+import { scrapeSentosa, stripHtml, findEventListingComponent } from "../../src/sources/sentosa.js";
+import type { JssComponent } from "../../src/sources/sentosa.js";
 
 function makeSentosaEvent(overrides: Record<string, unknown> = {}) {
   return {
@@ -384,5 +385,119 @@ describe("scrapeSentosa", () => {
     const result = await scrapeSentosa();
 
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+  });
+});
+
+describe("stripHtml", () => {
+  it("removes HTML tags", () => {
+    expect(stripHtml("<p>Hello <b>World</b></p>")).toBe("Hello World");
+  });
+
+  it("decodes &amp; entity", () => {
+    expect(stripHtml("Arts &amp; Culture")).toBe("Arts & Culture");
+  });
+
+  it("decodes &lt; and &gt; entities", () => {
+    expect(stripHtml("1 &lt; 2 &gt; 0")).toBe("1 < 2 > 0");
+  });
+
+  it("decodes &nbsp; entity", () => {
+    expect(stripHtml("Hello&nbsp;World")).toBe("Hello World");
+  });
+
+  it("decodes &quot; entity", () => {
+    expect(stripHtml("&quot;quoted&quot;")).toBe('"quoted"');
+  });
+
+  it("decodes &#39; entity", () => {
+    expect(stripHtml("it&#39;s")).toBe("it's");
+  });
+
+  it("collapses multiple whitespace into single space", () => {
+    expect(stripHtml("<p>Hello</p>   <p>World</p>")).toBe("Hello World");
+  });
+
+  it("trims leading and trailing whitespace", () => {
+    expect(stripHtml("  <p>Hello</p>  ")).toBe("Hello");
+  });
+
+  it("returns empty string for empty input", () => {
+    expect(stripHtml("")).toBe("");
+  });
+
+  it("handles plain text without HTML", () => {
+    expect(stripHtml("No tags here")).toBe("No tags here");
+  });
+
+  it("handles complex nested HTML", () => {
+    expect(
+      stripHtml(
+        "<div><p>A <strong>fun</strong> beach <em>festival</em> with <a href='#'>live music</a></p></div>",
+      ),
+    ).toBe("A fun beach festival with live music");
+  });
+});
+
+describe("findEventListingComponent", () => {
+  it("finds EventListing at top level", () => {
+    const components: JssComponent[] = [
+      { componentName: "Header" },
+      { componentName: "EventListing", fields: { eventsResults: { events: [] } } },
+      { componentName: "Footer" },
+    ];
+    const result = findEventListingComponent(components);
+    expect(result).not.toBeNull();
+    expect(result!.componentName).toBe("EventListing");
+  });
+
+  it("finds EventListing nested in placeholders", () => {
+    const components: JssComponent[] = [
+      {
+        componentName: "Layout",
+        placeholders: {
+          main: [
+            {
+              componentName: "Container",
+              placeholders: {
+                content: [
+                  { componentName: "EventListing", fields: { eventsResults: { events: [] } } },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ];
+    const result = findEventListingComponent(components);
+    expect(result).not.toBeNull();
+    expect(result!.componentName).toBe("EventListing");
+  });
+
+  it("returns null when EventListing is not present", () => {
+    const components: JssComponent[] = [{ componentName: "Header" }, { componentName: "Footer" }];
+    expect(findEventListingComponent(components)).toBeNull();
+  });
+
+  it("returns null for empty components array", () => {
+    expect(findEventListingComponent([])).toBeNull();
+  });
+
+  it("returns first EventListing when multiple exist", () => {
+    const components: JssComponent[] = [
+      { componentName: "EventListing", fields: { eventsResults: { events: [] } } },
+      {
+        componentName: "EventListing",
+        fields: { eventsResults: { events: [{ id: "second" }] as any } },
+      },
+    ];
+    const result = findEventListingComponent(components);
+    expect(result).not.toBeNull();
+    // It should be the first one (empty events)
+    expect(result!.fields!.eventsResults!.events).toHaveLength(0);
+  });
+
+  it("handles components without placeholders property", () => {
+    const components: JssComponent[] = [{ componentName: "Simple" }];
+    expect(findEventListingComponent(components)).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import {
   extractDaysFromText,
   parseRecurringSchedule,
   parseMultiSessionNotes,
+  parseGroupedDates,
   DAY_MAP,
 } from "../../src/lib/schedule-parser.js";
 
@@ -463,5 +464,50 @@ describe("parseMultiSessionNotes", () => {
     const r = parseMultiSessionNotes(html);
     expect(r).not.toBeNull();
     expect(r!.endDate).toBe("2026-04-13");
+  });
+});
+
+describe("parseGroupedDates", () => {
+  it("parses '13 Mar & 15 Apr : 2pm' with year [2026] → returns 2 entries with correct dates and start 14:00", () => {
+    const result = parseGroupedDates("13 Mar & 15 Apr : 2pm", [2026]);
+    expect(result).toHaveLength(2);
+    expect(result[0].dateStr).toBe("2026-03-13");
+    expect(result[1].dateStr).toBe("2026-04-15");
+    expect(result[0].start).toBe("14:00");
+    expect(result[1].start).toBe("14:00");
+  });
+
+  it("parses multiple lines with different times", () => {
+    const result = parseGroupedDates("13 Mar : 10am\n15 Apr : 3pm", [2026]);
+    expect(result).toHaveLength(2);
+    expect(result[0].dateStr).toBe("2026-03-13");
+    expect(result[0].start).toBe("10:00");
+    expect(result[1].dateStr).toBe("2026-04-15");
+    expect(result[1].start).toBe("15:00");
+  });
+
+  it("returns empty array for text without colon-separated dates", () => {
+    const result = parseGroupedDates("No dates here at all", [2026]);
+    expect(result).toEqual([]);
+  });
+
+  it("returns empty array for empty string", () => {
+    const result = parseGroupedDates("", [2026]);
+    expect(result).toEqual([]);
+  });
+
+  it("handles HTML tags: '<p>13 Mar : 2pm</p>' → 1 entry", () => {
+    const result = parseGroupedDates("<p>13 Mar : 2pm</p>", [2026]);
+    expect(result).toHaveLength(1);
+    expect(result[0].dateStr).toBe("2026-03-13");
+    expect(result[0].start).toBe("14:00");
+  });
+
+  it("multiple years: uses first valid year from the array", () => {
+    const result = parseGroupedDates("15 Jun : 10am", [2025, 2026]);
+    // The function tries years in order and breaks on first valid date
+    expect(result).toHaveLength(1);
+    expect(result[0].dateStr).toBe("2025-06-15");
+    expect(result[0].start).toBe("10:00");
   });
 });

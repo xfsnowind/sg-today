@@ -9,7 +9,13 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeSistic } from "../../src/sources/sistic.js";
+import {
+  scrapeSistic,
+  normalizeOverflowTime,
+  fetchDetailTime,
+  enrichWithDetailTimes,
+} from "../../src/sources/sistic.js";
+import type { EventInsert } from "@sg-today/types";
 
 function makeListResponse(
   events: Record<string, unknown>[],
@@ -363,5 +369,207 @@ describe("scrapeSistic", () => {
 
     // Expired events should be filtered out
     expect(result.found).toBe(0);
+  });
+});
+
+describe("fetchDetailTime", () => {
+  it("returns parsed time from event_date_notes multi-session HTML", async () => {
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () =>
+        makeDetailResponse({
+          eventDateNotes: "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p>",
+        }),
+    }));
+
+    const result = await fetchDetailTime("test-event");
+
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("10:00");
+    expect(result!.end).toBe("12:30");
+    expect(result!.date).toBe("2026-04-03");
+  });
+
+  it("returns time from event_date field when notes are empty", async () => {
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () =>
+        makeDetailResponse({
+          eventDate: "Sun, 5 Apr 2026, 2pm",
+          eventDateNotes: null,
+        }),
+    }));
+
+    const result = await fetchDetailTime("date-only-event");
+
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("14:00");
+    expect(result!.end).toBeNull();
+    expect(result!.date).toBeNull();
+  });
+
+  it("returns null on HTTP error", async () => {
+    mockFetch.mockImplementation(async () => ({
+      ok: false,
+      status: 500,
+    }));
+
+    const result = await fetchDetailTime("error-event");
+
+    expect(result).toBeNull();
+  });
+
+  it("returns null on network failure", async () => {
+    mockFetch.mockImplementation(async () => {
+      throw new Error("ECONNREFUSED");
+    });
+
+    const result = await fetchDetailTime("network-fail-event");
+
+    expect(result).toBeNull();
+  });
+});
+
+describe("enrichWithDetailTimes", () => {
+  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+    return {
+      title: "Test Event",
+      start_time: "2026-05-15T00:00:00.000Z",
+      end_time: null,
+      category: ["concert"],
+      is_free: false,
+      source: "sistic",
+      source_id: "test-event",
+      ...overrides,
+    };
+  }
+
+  it("enriches midnight-UTC events with detail API times", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Midnight Event",
+        start_time: "2026-05-15T00:00:00.000Z",
+        source_id: "midnight-show",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["midnight-show", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("midnight-show")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Fri, 15 May 2026, 7.30pm",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    expect(inserts[0].start_time).toContain("19:30:00+08:00");
+    expect(inserts[0].start_time).toContain("2026-05-15");
+  });
+
+  it("skips non-midnight events", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Already Has Time",
+        start_time: "2026-05-15T10:00:00+08:00",
+        source_id: "has-time",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["has-time", 0]]);
+
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () =>
+        makeDetailResponse({
+          eventDate: "Fri, 15 May 2026, 8pm",
+        }),
+    }));
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // Should remain unchanged — not midnight UTC, so not a candidate
+    expect(inserts[0].start_time).toBe("2026-05-15T10:00:00+08:00");
+    // fetch should not have been called since there are no midnight candidates
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("clears end_time when end <= start after enrichment", async () => {
+    // end_time is same-day midnight UTC — will become earlier than enriched start
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Inverted End",
+        start_time: "2026-05-15T00:00:00.000Z",
+        end_time: "2026-05-15T00:00:00.000Z",
+        source_id: "inverted-end",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["inverted-end", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("inverted-end")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Fri, 15 May 2026, 8pm",
+              eventDateNotes: null,
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // start should be enriched to 20:00
+    expect(inserts[0].start_time).toContain("20:00:00+08:00");
+    // end_time should be cleared because there's no end time from the detail,
+    // and the original end (midnight) is before start (8pm)
+    expect(inserts[0].end_time).toBeNull();
+  });
+});
+
+describe("normalizeOverflowTime", () => {
+  it("leaves normal time unchanged", () => {
+    expect(normalizeOverflowTime("2026-04-20", "20:00")).toEqual({
+      date: "2026-04-20",
+      time: "20:00",
+    });
+  });
+
+  it("converts overflow 25:00 to 01:00 next day", () => {
+    expect(normalizeOverflowTime("2026-04-20", "25:00")).toEqual({
+      date: "2026-04-21",
+      time: "01:00",
+    });
+  });
+
+  it("converts overflow 24:30 to 00:30 next day", () => {
+    expect(normalizeOverflowTime("2026-04-20", "24:30")).toEqual({
+      date: "2026-04-21",
+      time: "00:30",
+    });
+  });
+
+  it("keeps midnight 00:00 on the same day", () => {
+    expect(normalizeOverflowTime("2026-04-20", "00:00")).toEqual({
+      date: "2026-04-20",
+      time: "00:00",
+    });
+  });
+
+  it("keeps 23:59 on the same day", () => {
+    expect(normalizeOverflowTime("2026-04-20", "23:59")).toEqual({
+      date: "2026-04-20",
+      time: "23:59",
+    });
   });
 });

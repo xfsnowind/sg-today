@@ -9,7 +9,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeNatGallery } from "../../src/sources/national-gallery.js";
+import { scrapeNatGallery, slugFromRedirectUrl } from "../../src/sources/national-gallery.js";
 
 function makeNGSResponse(
   events: Record<string, unknown>[],
@@ -253,5 +253,52 @@ describe("scrapeNatGallery", () => {
     expect(inserted[0].image_url).toBe(
       "https://www.nationalgallery.sg/content/dam/ngs/art-show.jpg",
     );
+  });
+});
+
+describe("slugFromRedirectUrl", () => {
+  it("extracts last path segment from a valid URL", () => {
+    expect(
+      slugFromRedirectUrl(
+        "https://www.nationalgallery.sg/whats-on/impressions-of-singapore",
+        "fallback",
+      ),
+    ).toBe("impressions-of-singapore");
+  });
+
+  it("extracts slug from a URL with deeper path", () => {
+    expect(
+      slugFromRedirectUrl(
+        "https://www.nationalgallery.sg/whats-on/exhibitions/art-show",
+        "fallback",
+      ),
+    ).toBe("art-show");
+  });
+
+  it("truncates slug to 120 characters", () => {
+    const longSlug = "a".repeat(200);
+    expect(slugFromRedirectUrl(`https://example.com/${longSlug}`, "fallback")).toHaveLength(120);
+  });
+
+  it("falls back to sanitized title when URL is invalid", () => {
+    expect(slugFromRedirectUrl("not-a-url", "Art Exhibition 2026")).toBe("art-exhibition-2026");
+  });
+
+  it("falls back to sanitized title when URL is empty", () => {
+    expect(slugFromRedirectUrl("", "My Art Show")).toBe("my-art-show");
+  });
+
+  it("strips leading and trailing dashes from fallback", () => {
+    expect(slugFromRedirectUrl("", "---Hello World---")).toBe("hello-world");
+  });
+
+  it("truncates fallback to 120 characters", () => {
+    const longTitle = "word ".repeat(50);
+    const result = slugFromRedirectUrl("", longTitle);
+    expect(result.length).toBeLessThanOrEqual(120);
+  });
+
+  it("replaces non-alphanumeric characters with dashes in fallback", () => {
+    expect(slugFromRedirectUrl("", "Art & Design: Exhibition!")).toBe("art-design-exhibition");
   });
 });

@@ -4,6 +4,7 @@ import {
   parseOnePAEndDate,
   combineDateAndTime,
   handle,
+  parseAmPm,
 } from "../../../src/lib/handlers/onepa.js";
 
 describe("onepa handler", () => {
@@ -278,6 +279,69 @@ describe("onepa handler", () => {
         endDate: "2026-04-15",
         end: "06:00",
       });
+    });
+  });
+
+  describe("parseAmPm", () => {
+    it("parses AM time correctly", () => {
+      expect(parseAmPm("9:30 AM")).toBe("09:30");
+    });
+
+    it("parses PM time correctly", () => {
+      expect(parseAmPm("2:30 PM")).toBe("14:30");
+    });
+
+    it("handles 12:00 PM (noon)", () => {
+      expect(parseAmPm("12:00 PM")).toBe("12:00");
+    });
+
+    it("handles 12:00 AM (midnight)", () => {
+      expect(parseAmPm("12:00 AM")).toBe("00:00");
+    });
+
+    it("handles 12:30 AM correctly", () => {
+      expect(parseAmPm("12:30 AM")).toBe("00:30");
+    });
+
+    it("handles 12:45 PM correctly", () => {
+      expect(parseAmPm("12:45 PM")).toBe("12:45");
+    });
+
+    it("handles lowercase am/pm", () => {
+      expect(parseAmPm("9:30 am")).toBe("09:30");
+      expect(parseAmPm("2:30 pm")).toBe("14:30");
+    });
+
+    it("handles 11:59 PM", () => {
+      expect(parseAmPm("11:59 PM")).toBe("23:59");
+    });
+
+    it("handles 1:00 AM", () => {
+      expect(parseAmPm("1:00 AM")).toBe("01:00");
+    });
+
+    it("returns null for invalid input", () => {
+      expect(parseAmPm("invalid")).toBeNull();
+    });
+
+    it("returns null for empty string", () => {
+      expect(parseAmPm("")).toBeNull();
+    });
+
+    it("returns null for time without AM/PM", () => {
+      expect(parseAmPm("14:30")).toBeNull();
+    });
+
+    it("trims whitespace", () => {
+      expect(parseAmPm("  9:30 AM  ")).toBe("09:30");
+    });
+
+    it("handles single-digit hour", () => {
+      expect(parseAmPm("5:00 PM")).toBe("17:00");
+    });
+
+    it("handles double-digit hour", () => {
+      expect(parseAmPm("10:15 AM")).toBe("10:15");
     });
   });
 });

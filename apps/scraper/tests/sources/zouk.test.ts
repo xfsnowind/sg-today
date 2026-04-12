@@ -27,7 +27,13 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeZouk } from "../../src/sources/zouk.js";
+import {
+  scrapeZouk,
+  parseVenue,
+  parseEventName,
+  slugToTitle,
+  buildStartTime,
+} from "../../src/sources/zouk.js";
 
 function makeZoukHtml(links: string[], images: string[] = []) {
   let html = "<html><body>";
@@ -187,5 +193,57 @@ describe("scrapeZouk", () => {
     const startTime = new Date(insertedEvents[0].start_time);
     expect(startTime.getUTCHours()).toBe(14);
     expect(startTime.getUTCMinutes()).toBe(0);
+  });
+});
+
+describe("parseVenue", () => {
+  it('returns "Zouk Phuture" for phuture path', () => {
+    expect(parseVenue("https://zoukgroup.com/singapore/phuture/event/EVE001")).toBe("Zouk Phuture");
+  });
+
+  it('returns "Zouk Capital" for capital path', () => {
+    expect(parseVenue("https://zoukgroup.com/singapore/capital/event/EVE001")).toBe("Zouk Capital");
+  });
+
+  it("returns capitalized venue for unknown path", () => {
+    expect(parseVenue("https://zoukgroup.com/singapore/redtail/event/EVE001")).toBe("Zouk Redtail");
+  });
+
+  it('returns "Zouk Singapore" when path does not match', () => {
+    expect(parseVenue("https://zoukgroup.com/other/path")).toBe("Zouk Singapore");
+  });
+});
+
+describe("parseEventName", () => {
+  it("extracts and title-cases slug after EVE id", () => {
+    expect(
+      parseEventName("https://zoukgroup.com/singapore/zouk/event/EVE00120260418/dj-night"),
+    ).toBe("Dj Night");
+  });
+
+  it("falls back to last path segment when no slug after EVE id", () => {
+    expect(parseEventName("https://zoukgroup.com/singapore/zouk/event/EVE00120260418")).toBe(
+      "EVE00120260418",
+    );
+  });
+});
+
+describe("slugToTitle", () => {
+  it("converts hyphenated slug to title case", () => {
+    expect(slugToTitle("my-cool-event")).toBe("My Cool Event");
+  });
+});
+
+describe("buildStartTime", () => {
+  it("returns ISO string for 22:00 SGT on the given date", () => {
+    const result = buildStartTime("2026-04-20");
+    const d = new Date(result);
+    // 22:00 SGT (+08:00) = 14:00 UTC
+    expect(d.getUTCFullYear()).toBe(2026);
+    expect(d.getUTCMonth()).toBe(3); // April is 0-indexed month 3
+    expect(d.getUTCDate()).toBe(20);
+    expect(d.getUTCHours()).toBe(14);
+    expect(d.getUTCMinutes()).toBe(0);
+    expect(d.getUTCSeconds()).toBe(0);
   });
 });

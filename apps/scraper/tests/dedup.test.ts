@@ -7,7 +7,7 @@ vi.mock("../src/lib/supabase.js", () => ({
   },
 }));
 
-import { dedup } from "../src/dedup.js";
+import { dedup, sourcePriority, dateKey } from "../src/dedup.js";
 
 function makeEvent(overrides: Record<string, unknown> = {}) {
   return {
@@ -270,5 +270,29 @@ describe("dedup", () => {
 
     // Should batch: 100 + 50 = 2 batches
     expect(updateMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("sourcePriority", () => {
+  it("returns correct index for sistic (index 14)", () => {
+    expect(sourcePriority("sistic")).toBe(14);
+  });
+
+  it("returns correct index for activesg (index 0)", () => {
+    expect(sourcePriority("activesg")).toBe(0);
+  });
+
+  it("returns -1 for unknown source", () => {
+    expect(sourcePriority("unknown")).toBe(-1);
+  });
+});
+
+describe("dateKey", () => {
+  it("extracts YYYY-MM-DD from ISO timestamp", () => {
+    expect(dateKey("2026-04-20T10:00:00.000Z")).toBe("2026-04-20");
+  });
+
+  it("extracts YYYY-MM-DD from midnight timestamp", () => {
+    expect(dateKey("2026-01-01T00:00:00.000Z")).toBe("2026-01-01");
   });
 });

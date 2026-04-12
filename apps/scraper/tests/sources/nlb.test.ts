@@ -15,7 +15,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeNLB } from "../../src/sources/nlb.js";
+import { scrapeNLB, toSGT, getMonthRange } from "../../src/sources/nlb.js";
 
 function makeNLBResult(overrides: Record<string, unknown> = {}) {
   return {
@@ -287,5 +287,48 @@ describe("scrapeNLB", () => {
     expect(body.isOnline).toBe(false);
     expect(body.filter).toHaveProperty("FromDate");
     expect(body.filter).toHaveProperty("ToDate");
+  });
+});
+
+describe("toSGT", () => {
+  it("appends +08:00 to naive datetime", () => {
+    expect(toSGT("2026-04-04T11:10:00")).toBe("2026-04-04T11:10:00+08:00");
+  });
+
+  it("returns unchanged if already has timezone offset", () => {
+    expect(toSGT("2026-04-04T11:10:00+08:00")).toBe("2026-04-04T11:10:00+08:00");
+  });
+
+  it("returns unchanged if already has Z", () => {
+    expect(toSGT("2026-04-04T11:10:00Z")).toBe("2026-04-04T11:10:00Z");
+  });
+
+  it("falls back to ISO string for empty string", () => {
+    const result = toSGT("");
+    // Should be a valid ISO date string (from new Date().toISOString())
+    expect(result).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  });
+});
+
+describe("getMonthRange", () => {
+  it("returns correct range for April 2026", () => {
+    expect(getMonthRange(2026, 4)).toEqual({
+      fromDate: "2026-04-01",
+      toDate: "2026-04-30",
+    });
+  });
+
+  it("returns correct range for February 2026 (non-leap year)", () => {
+    expect(getMonthRange(2026, 2)).toEqual({
+      fromDate: "2026-02-01",
+      toDate: "2026-02-28",
+    });
+  });
+
+  it("returns correct range for December 2026", () => {
+    expect(getMonthRange(2026, 12)).toEqual({
+      fromDate: "2026-12-01",
+      toDate: "2026-12-31",
+    });
   });
 });

@@ -26,7 +26,12 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeMandai } from "../../src/sources/mandai.js";
+import {
+  scrapeMandai,
+  slugify,
+  extractImageUrl,
+  parseDataProps,
+} from "../../src/sources/mandai.js";
 
 function makeMandaiCard(overrides: Record<string, unknown> = {}) {
   return {
@@ -272,5 +277,85 @@ describe("scrapeMandai", () => {
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents[0].description).not.toContain("<p>");
     expect(insertedEvents[0].description).not.toContain("<strong>");
+  });
+});
+
+describe("slugify", () => {
+  it("lowercases and replaces spaces with dashes", () => {
+    expect(slugify("Night Safari Experience")).toBe("night-safari-experience");
+  });
+
+  it("replaces non-alphanumeric characters with dashes and collapses them", () => {
+    expect(slugify("Event! @ #123")).toBe("event-123");
+  });
+
+  it("strips leading and trailing dashes", () => {
+    expect(slugify("  --Hello World--  ")).toBe("hello-world");
+  });
+});
+
+describe("extractImageUrl", () => {
+  it("extracts src from an object with src property", () => {
+    expect(extractImageUrl({ src: "/img.jpg" })).toBe("/img.jpg");
+  });
+
+  it("returns the string directly when image is a string", () => {
+    expect(extractImageUrl("https://cdn.example.com/img.jpg")).toBe(
+      "https://cdn.example.com/img.jpg",
+    );
+  });
+
+  it("returns null for null input", () => {
+    expect(extractImageUrl(null as unknown as undefined)).toBeNull();
+  });
+
+  it("returns null for undefined input", () => {
+    expect(extractImageUrl(undefined)).toBeNull();
+  });
+});
+
+describe("parseDataProps", () => {
+  it("returns cards from data-props with cardList key", () => {
+    const cards = [{ title: "Event A" }, { title: "Event B" }];
+    const props = { cardList: cards };
+    const encoded = JSON.stringify(props).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    const html = `<div data-props="${encoded}"></div>`;
+
+    const result = parseDataProps(html);
+    expect(result).toHaveLength(2);
+    expect(result[0].title).toBe("Event A");
+    expect(result[1].title).toBe("Event B");
+  });
+
+  it("returns cards from data-props with items key", () => {
+    const items = [{ title: "Item X" }];
+    const props = { items };
+    const encoded = JSON.stringify(props).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    const html = `<div data-props="${encoded}"></div>`;
+
+    const result = parseDataProps(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("Item X");
+  });
+
+  it("returns empty array when no data-props attribute exists", () => {
+    const html = `<div class="no-props">Hello</div>`;
+    expect(parseDataProps(html)).toEqual([]);
+  });
+
+  it("handles single-quoted data-props variant", () => {
+    const cards = [{ title: "Single Quote Event" }];
+    const props = { cardList: cards };
+    const encoded = JSON.stringify(props).replace(/&/g, "&amp;").replace(/'/g, "&#39;");
+    const html = `<div data-props='${encoded}'></div>`;
+
+    const result = parseDataProps(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("Single Quote Event");
+  });
+
+  it("returns empty array for invalid JSON in data-props", () => {
+    const html = `<div data-props="not-valid-json"></div>`;
+    expect(parseDataProps(html)).toEqual([]);
   });
 });

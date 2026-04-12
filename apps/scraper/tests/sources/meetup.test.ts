@@ -12,7 +12,8 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeMeetup } from "../../src/sources/meetup.js";
+import { scrapeMeetup, buildImageUrl, normalizeEvent } from "../../src/sources/meetup.js";
+import type { MeetupEventNode } from "../../src/sources/meetup.js";
 
 function makeMeetupNode(overrides: Record<string, unknown> = {}) {
   return {
@@ -241,5 +242,107 @@ describe("scrapeMeetup", () => {
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents[0].description).toHaveLength(500);
+  });
+});
+
+describe("buildImageUrl", () => {
+  it("returns constructed URL when featuredEventPhoto has baseUrl and id", () => {
+    const node = makeMeetupNode({
+      featuredEventPhoto: { id: "photo-456", baseUrl: "https://secure.meetupstatic.com/photos" },
+    }) as MeetupEventNode;
+
+    expect(buildImageUrl(node)).toBe(
+      "https://secure.meetupstatic.com/photos/photo-456/676x380.webp",
+    );
+  });
+
+  it("strips trailing slash from baseUrl before constructing URL", () => {
+    const node = makeMeetupNode({
+      featuredEventPhoto: { id: "photo-789", baseUrl: "https://secure.meetupstatic.com/photos/" },
+    }) as MeetupEventNode;
+
+    expect(buildImageUrl(node)).toBe(
+      "https://secure.meetupstatic.com/photos/photo-789/676x380.webp",
+    );
+  });
+
+  it("returns null when featuredEventPhoto is missing", () => {
+    const node = makeMeetupNode({ featuredEventPhoto: null }) as MeetupEventNode;
+
+    expect(buildImageUrl(node)).toBeNull();
+  });
+
+  it("returns null when baseUrl is missing", () => {
+    const node = makeMeetupNode({
+      featuredEventPhoto: { id: "photo-456", baseUrl: undefined },
+    }) as MeetupEventNode;
+
+    expect(buildImageUrl(node)).toBeNull();
+  });
+});
+
+describe("normalizeEvent", () => {
+  it("maps all fields correctly", () => {
+    const node = makeMeetupNode() as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.title).toBe("Singapore Tech Meetup");
+    expect(result.description).toBe("Monthly gathering for tech enthusiasts in Singapore.");
+    expect(result.start_time).toBe("2026-04-20T19:00:00+08:00");
+    expect(result.end_time).toBe("2026-04-20T21:00:00+08:00");
+    expect(result.source).toBe("meetup");
+    expect(result.source_id).toBe("evt-001");
+    expect(result.source_url).toBe("https://www.meetup.com/sg-tech/events/evt-001/");
+    expect(result.ticket_url).toBe("https://www.meetup.com/sg-tech/events/evt-001/");
+    expect(result.image_url).toBe("https://secure.meetupstatic.com/photos/photo123/676x380.webp");
+    expect(result.is_sold_out).toBe(false);
+    expect(result.currency).toBe("SGD");
+    expect(result.raw_date_text).toBe("2026-04-20T19:00:00+08:00");
+  });
+
+  it("handles free events when feeSettings is null", () => {
+    const node = makeMeetupNode({ feeSettings: null }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.is_free).toBe(true);
+    expect(result.price_min).toBeNull();
+    expect(result.price_max).toBeNull();
+  });
+
+  it("handles free events when fee amount is 0", () => {
+    const node = makeMeetupNode({
+      feeSettings: { amount: 0, currency: "SGD" },
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.is_free).toBe(true);
+  });
+
+  it("handles paid events correctly", () => {
+    const node = makeMeetupNode({
+      feeSettings: { amount: 15, currency: "USD" },
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.is_free).toBe(false);
+    expect(result.price_min).toBe(15);
+    expect(result.price_max).toBe(15);
+    expect(result.currency).toBe("USD");
+  });
+
+  it("truncates long descriptions to 500 chars", () => {
+    const longDesc = "X".repeat(800);
+    const node = makeMeetupNode({ description: longDesc }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.description).toHaveLength(500);
+    expect(result.description).toBe("X".repeat(500));
+  });
+
+  it("sets description to null when missing", () => {
+    const node = makeMeetupNode({ description: null }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.description).toBeNull();
   });
 });

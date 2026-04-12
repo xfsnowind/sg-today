@@ -15,7 +15,13 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
+import {
+  scrapeEventbrite,
+  toISOTimestamp,
+  isMidnightUTC,
+  fetchImageUrl,
+  fetchEventbriteDescription,
+} from "../../src/sources/eventbrite.js";
 
 function makeSearchResponse(
   results: Record<string, unknown>[],
@@ -376,7 +382,7 @@ describe("scrapeEventbrite", () => {
     expect(inserted[0].raw_date_text).not.toContain("desc:");
   });
 
-  it("handles sold-out events correctly", async () => {
+  it("handles sold-out events correctly (price preserved)", async () => {
     const soldOutEvent = [
       {
         id: "444555666",
@@ -409,5 +415,149 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].is_sold_out).toBe(true);
+  });
+});
+
+describe("toISOTimestamp", () => {
+  it("converts SGT evening time to UTC", () => {
+    // 18:30 SGT = 10:30 UTC
+    expect(toISOTimestamp("2026-04-20", "18:30")).toBe("2026-04-20T10:30:00.000Z");
+  });
+
+  it("converts SGT 08:00 to midnight UTC", () => {
+    // 08:00 SGT = 00:00 UTC
+    expect(toISOTimestamp("2026-04-20", "08:00")).toBe("2026-04-20T00:00:00.000Z");
+  });
+
+  it("converts SGT midnight to previous day UTC", () => {
+    // 00:00 SGT = 16:00 UTC previous day
+    expect(toISOTimestamp("2026-04-20", "00:00")).toBe("2026-04-19T16:00:00.000Z");
+  });
+});
+
+describe("isMidnightUTC", () => {
+  it("returns true for midnight UTC timestamp", () => {
+    expect(isMidnightUTC("2026-04-20T00:00:00.000Z")).toBe(true);
+  });
+
+  it("returns false for non-midnight UTC timestamp", () => {
+    expect(isMidnightUTC("2026-04-20T10:30:00.000Z")).toBe(false);
+  });
+
+  it("returns false for afternoon UTC timestamp", () => {
+    expect(isMidnightUTC("2026-04-19T16:00:00.000Z")).toBe(false);
+  });
+});
+
+describe("fetchImageUrl", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns image URL from response", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ url: "https://img.evbuc.com/photo.jpg" }),
+    });
+
+    const result = await fetchImageUrl("12345");
+    expect(result).toBe("https://img.evbuc.com/photo.jpg");
+  });
+
+  it("falls back to image_sizes.small when url is missing", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ image_sizes: { small: "https://img.evbuc.com/small.jpg" } }),
+    });
+
+    const result = await fetchImageUrl("12345");
+    expect(result).toBe("https://img.evbuc.com/small.jpg");
+  });
+
+  it("returns null when API returns non-ok", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
+
+    const result = await fetchImageUrl("99999");
+    expect(result).toBeNull();
+  });
+
+  it("returns null when fetch throws", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("Network error"));
+
+    const result = await fetchImageUrl("99999");
+    expect(result).toBeNull();
+  });
+
+  it("returns null when response has neither url nor image_sizes", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({}),
+    });
+
+    const result = await fetchImageUrl("12345");
+    expect(result).toBeNull();
+  });
+
+  it("accepts numeric imageId", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ url: "https://img.evbuc.com/num.jpg" }),
+    });
+
+    const result = await fetchImageUrl(12345);
+    expect(result).toBe("https://img.evbuc.com/num.jpg");
+    expect(mockFetch.mock.calls[0][0]).toContain("/media/12345/");
+  });
+});
+
+describe("fetchEventbriteDescription", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns description text from API", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ description: { text: "A wonderful event about art and music." } }),
+    });
+
+    const result = await fetchEventbriteDescription("evt-001");
+    expect(result).toBe("A wonderful event about art and music.");
+  });
+
+  it("returns null when description.text is missing", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ description: {} }),
+    });
+
+    const result = await fetchEventbriteDescription("evt-002");
+    expect(result).toBeNull();
+  });
+
+  it("returns null when API returns non-ok", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+
+    const result = await fetchEventbriteDescription("evt-003");
+    expect(result).toBeNull();
+  });
+
+  it("returns null when fetch throws", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("Timeout"));
+
+    const result = await fetchEventbriteDescription("evt-004");
+    expect(result).toBeNull();
+  });
+
+  it("calls the correct API URL with token", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ description: { text: "test" } }),
+    });
+
+    await fetchEventbriteDescription("evt-005");
+    const calledUrl = mockFetch.mock.calls[0][0];
+    expect(calledUrl).toContain("/events/evt-005/");
+    expect(calledUrl).toContain("token=test-api-key");
   });
 });

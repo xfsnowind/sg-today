@@ -9,7 +9,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeNParks } from "../../src/sources/nparks.js";
+import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
 
 /**
  * Generates a realistic NParks event card HTML.
@@ -179,5 +179,100 @@ describe("scrapeNParks", () => {
     const result = await scrapeNParks();
 
     expect(result.found).toBe(2);
+  });
+});
+
+describe("slugFromPath", () => {
+  it("extracts the last path segment from a URL path", () => {
+    expect(slugFromPath("/visit/events/nature-walk", "Fallback Title")).toBe("nature-walk");
+  });
+
+  it("falls back to title slugification when path is empty", () => {
+    expect(slugFromPath("", "Nature Walk!")).toBe("nature-walk");
+  });
+
+  it("falls back to title slugification when path segment is too short", () => {
+    expect(slugFromPath("/a/b", "My Event Title")).toBe("my-event-title");
+  });
+
+  it("truncates long slugs to 120 characters", () => {
+    const longSegment = "a".repeat(200);
+    expect(slugFromPath(`/visit/events/${longSegment}`, "Fallback")).toHaveLength(120);
+  });
+
+  it("truncates long title-based slugs to 120 characters", () => {
+    const longTitle = "word ".repeat(50);
+    const slug = slugFromPath("", longTitle);
+    expect(slug.length).toBeLessThanOrEqual(120);
+  });
+
+  it("handles trailing slashes", () => {
+    expect(slugFromPath("/visit/events/garden-tour/", "Fallback")).toBe("garden-tour");
+  });
+});
+
+describe("parseEventCards", () => {
+  it("returns empty array for HTML without event cards", () => {
+    const result = parseEventCards("<div>No events here</div>");
+    expect(result).toEqual([]);
+  });
+
+  it("parses a single event card with title, href, image, and date", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Test">
+        <a class="event-card-title" href="/visit/events/test-event" title="Test Event">Test Event</a>
+        <div class="event-card-particular">18 Apr 2026</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+
+    const ev = result[0];
+    expect(ev.title).toBe("Test Event");
+    expect(ev.source).toBe("nparks");
+    expect(ev.source_id).toBe("test-event");
+    expect(ev.source_url).toContain("/visit/events/test-event");
+    expect(ev.image_url).toContain("/img.jpg");
+    expect(ev.raw_date_text).toBe("18 Apr 2026");
+    expect(ev.start_time).toContain("2026-04-18");
+  });
+
+  it("parses a free event card", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img2.jpg" alt="Free Event">
+        <span class="badge"> Free </span>
+        <a class="event-card-title" href="/visit/events/free-walk" title="Free Walk">Free Walk</a>
+        <div class="event-card-particular">20 Apr 2026</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].is_free).toBe(true);
+  });
+
+  it("parses multiple event cards separated by padding", () => {
+    const card1 = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img1.jpg" alt="Event A">
+        <a class="event-card-title" href="/visit/events/event-a" title="Event A">Event A</a>
+        <div class="event-card-particular">21 Apr 2026</div>
+      </div>
+    `;
+    const card2 = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img2.jpg" alt="Event B">
+        <a class="event-card-title" href="/visit/events/event-b" title="Event B">Event B</a>
+        <div class="event-card-particular">22 Apr 2026</div>
+      </div>
+    `;
+    const padding = "<!-- " + "x".repeat(1500) + " -->";
+    const html = card1 + padding + card2;
+
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(2);
+    expect(result[0].title).toBe("Event A");
+    expect(result[1].title).toBe("Event B");
   });
 });
