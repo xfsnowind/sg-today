@@ -526,6 +526,8 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           needs_review: session.totalNeeds,
           ai_resolved: storedAiResolved,
           ai_failed: storedAiFailed,
+          by_source: undefined as SessionAuditResult["by_source"] | undefined,
+          audit_rows: undefined as SessionAuditResult["audit_rows"] | undefined,
         }
       : null);
 

@@ -1,161 +1,41 @@
-"use client";
-
-import { useState, useCallback, useEffect } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { createClient } from "@supabase/supabase-js";
 import { getEvents } from "@sg-today/supabase-client";
-import type { Event, DateFilter } from "@sg-today/types";
-import { Nav } from "@/components/nav";
-import { DatePills } from "@/components/date-pills";
-import { CategoryTabs } from "@/components/category-tabs";
-import { TimeSections } from "@/components/time-section";
-import { LoadMore } from "@/components/load-more";
-import { Footer } from "@/components/footer";
-import { OpenToday } from "@/components/open-today";
-import { getSupabase } from "@/lib/supabase";
+import type { Metadata } from "next";
+import type { Event } from "@sg-today/types";
+import HomeClient from "./home-client";
+import { WebsiteJsonLd } from "@/components/json-ld";
 
-const PAGE_SIZE = 200; // Load enough to cover all time-of-day sections
+export const metadata: Metadata = {
+  title: "Things to Do in Singapore Today",
+  description:
+    "Find events happening in Singapore today — free activities, concerts, family fun, exhibitions and more. Updated daily from 20+ sources.",
+  openGraph: {
+    title: "Things to Do in Singapore Today",
+    description:
+      "Find events happening in Singapore today — free activities, concerts, family fun, exhibitions and more.",
+  },
+};
 
-const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "past"];
+export default async function Home() {
+  let initialEvents: Event[] = [];
+  let initialCount = 0;
 
-export default function Home() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-
-  const [events, setEvents] = useState<Event[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [date, setDateState] = useState<DateFilter>(() => {
-    const d = searchParams.get("date") as DateFilter;
-    return VALID_DATES.includes(d) ? d : "today";
-  });
-  const [category, setCategoryState] = useState(() => searchParams.get("category") ?? "all");
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
-
-  function updateURL(newDate: DateFilter, newCategory: string) {
-    const params = new URLSearchParams();
-    if (newDate !== "today") params.set("date", newDate);
-    if (newCategory !== "all") params.set("category", newCategory);
-    const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  try {
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    );
+    const { data, count } = await getEvents(supabase, { date: "today", limit: 200 });
+    initialEvents = data;
+    initialCount = count;
+  } catch {
+    // Client will fetch on mount if server-side prefetch fails
   }
-
-  function setDate(newDate: DateFilter) {
-    setDateState(newDate);
-    updateURL(newDate, category);
-  }
-
-  function setCategory(newCategory: string) {
-    setCategoryState(newCategory);
-    updateURL(date, newCategory);
-  }
-
-  const fetchEvents = useCallback(
-    async (reset: boolean) => {
-      setLoading(true);
-      const newOffset = reset ? 0 : offset;
-      try {
-        const { data, count } = await getEvents(getSupabase(), {
-          date,
-          category: category === "all" ? undefined : category,
-          search: search || undefined,
-          offset: newOffset,
-          limit: PAGE_SIZE,
-        });
-        if (reset) {
-          setEvents(data);
-          setOffset(PAGE_SIZE);
-        } else {
-          setEvents((prev) => [...prev, ...data]);
-          setOffset(newOffset + PAGE_SIZE);
-        }
-        setTotalCount(count);
-      } catch (err) {
-        console.error("Failed to fetch events:", err);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [date, category, search, offset],
-  );
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    fetchEvents(true);
-  }, [date, category, search]);
 
   return (
-    <div className="min-h-screen bg-white">
-      <Nav onSearch={setSearch} />
-
-      {/* Hero — generous spacing, confident typography */}
-      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-2">
-        <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-          {date === "past" ? (
-            <>
-              Past <span className="text-[var(--color-text-muted)]">events</span>
-            </>
-          ) : (
-            <>
-              What&apos;s on{" "}
-              <span className="text-[var(--color-orange)]">
-                {date === "today"
-                  ? "today"
-                  : date === "tomorrow"
-                    ? "tomorrow"
-                    : date === "weekend"
-                      ? "this weekend"
-                      : date === "week"
-                        ? (() => {
-                            const d = new Date(
-                              new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
-                            ).getDay();
-                            return d === 0 || d === 6 ? "next week" : "this week";
-                          })()
-                        : "this week"}
-              </span>
-            </>
-          )}
-        </h1>
-        <p className="text-[var(--color-text-muted)] mt-2 text-base">
-          {totalCount > 0
-            ? `${totalCount} events across Singapore`
-            : "Discover events across Singapore"}
-        </p>
-      </div>
-
-      {/* Filters — clean separation */}
-      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-5 space-y-3 pb-8 border-b border-[var(--color-border)]">
-        <DatePills active={date} onChange={setDate} />
-        <CategoryTabs active={category} onChange={setCategory} />
-      </div>
-
-      {/* Events */}
-      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-8">
-        {events.length > 0 ? (
-          <>
-            <OpenToday events={events} />
-            <TimeSections events={events} />
-          </>
-        ) : loading ? (
-          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
-            Loading events...
-          </p>
-        ) : (
-          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
-            No events found
-          </p>
-        )}
-      </div>
-
-      {events.length < totalCount && (
-        <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pb-12">
-          <LoadMore onClick={() => fetchEvents(false)} loading={loading} />
-        </div>
-      )}
-
-      <Footer />
-    </div>
+    <>
+      <WebsiteJsonLd />
+      <HomeClient initialEvents={initialEvents} initialCount={initialCount} />
+    </>
   );
 }

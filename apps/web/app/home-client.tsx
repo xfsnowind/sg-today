@@ -1,0 +1,187 @@
+"use client";
+
+import { useState, useCallback, useEffect, useRef, Suspense } from "react";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { getEvents } from "@sg-today/supabase-client";
+import type { Event, DateFilter } from "@sg-today/types";
+import { Nav } from "@/components/nav";
+import { DatePills } from "@/components/date-pills";
+import { CategoryTabs } from "@/components/category-tabs";
+import { TimeSections } from "@/components/time-section";
+import { LoadMore } from "@/components/load-more";
+import { Footer } from "@/components/footer";
+import { OpenToday } from "@/components/open-today";
+import { getSupabase } from "@/lib/supabase";
+
+const PAGE_SIZE = 200;
+const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "past"];
+
+interface HomeClientProps {
+  initialEvents: Event[];
+  initialCount: number;
+  initialDate?: DateFilter;
+  initialCategory?: string;
+}
+
+function HomeClientInner({
+  initialEvents,
+  initialCount,
+  initialDate,
+  initialCategory,
+}: HomeClientProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [events, setEvents] = useState<Event[]>(initialEvents);
+  const [totalCount, setTotalCount] = useState(initialCount);
+  const [date, setDateState] = useState<DateFilter>(() => {
+    if (initialDate) return initialDate;
+    const d = searchParams.get("date") as DateFilter;
+    return VALID_DATES.includes(d) ? d : "today";
+  });
+  const [category, setCategoryState] = useState(
+    () => initialCategory ?? searchParams.get("category") ?? "all",
+  );
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [loading, setLoading] = useState(false);
+
+  // Skip first fetch — initial data is pre-loaded from server
+  const hasMounted = useRef(false);
+
+  function updateURL(newDate: DateFilter, newCategory: string) {
+    const params = new URLSearchParams();
+    if (newDate !== "today") params.set("date", newDate);
+    if (newCategory !== "all") params.set("category", newCategory);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
+  function setDate(newDate: DateFilter) {
+    setDateState(newDate);
+    updateURL(newDate, category);
+  }
+
+  function setCategory(newCategory: string) {
+    setCategoryState(newCategory);
+    updateURL(date, newCategory);
+  }
+
+  const fetchEvents = useCallback(
+    async (reset: boolean) => {
+      setLoading(true);
+      const newOffset = reset ? 0 : offset;
+      try {
+        const { data, count } = await getEvents(getSupabase(), {
+          date,
+          category: category === "all" ? undefined : category,
+          search: search || undefined,
+          offset: newOffset,
+          limit: PAGE_SIZE,
+        });
+        if (reset) {
+          setEvents(data);
+          setOffset(PAGE_SIZE);
+        } else {
+          setEvents((prev) => [...prev, ...data]);
+          setOffset(newOffset + PAGE_SIZE);
+        }
+        setTotalCount(count);
+      } catch (err) {
+        console.error("Failed to fetch events:", err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [date, category, search, offset],
+  );
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
+    void fetchEvents(true);
+  }, [date, category, search]);
+
+  return (
+    <div className="min-h-screen bg-white">
+      <Nav onSearch={setSearch} />
+
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-2">
+        <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+          {date === "past" ? (
+            <>
+              Past <span className="text-[var(--color-text-muted)]">events</span>
+            </>
+          ) : (
+            <>
+              What&apos;s on{" "}
+              <span className="text-[var(--color-orange)]">
+                {date === "today"
+                  ? "today"
+                  : date === "tomorrow"
+                    ? "tomorrow"
+                    : date === "weekend"
+                      ? "this weekend"
+                      : date === "week"
+                        ? (() => {
+                            const d = new Date(
+                              new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
+                            ).getDay();
+                            return d === 0 || d === 6 ? "next week" : "this week";
+                          })()
+                        : "this week"}
+              </span>
+            </>
+          )}
+        </h1>
+        <p className="text-[var(--color-text-muted)] mt-2 text-base">
+          {totalCount > 0
+            ? `${totalCount} events across Singapore`
+            : "Discover events across Singapore"}
+        </p>
+      </div>
+
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-5 space-y-3 pb-8 border-b border-[var(--color-border)]">
+        <DatePills active={date} onChange={setDate} />
+        <CategoryTabs active={category} onChange={setCategory} />
+      </div>
+
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-8">
+        {events.length > 0 ? (
+          <>
+            <OpenToday events={events} />
+            <TimeSections events={events} />
+          </>
+        ) : loading ? (
+          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
+            Loading events...
+          </p>
+        ) : (
+          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
+            No events found
+          </p>
+        )}
+      </div>
+
+      {events.length < totalCount && (
+        <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pb-12">
+          <LoadMore onClick={() => void fetchEvents(false)} loading={loading} />
+        </div>
+      )}
+
+      <Footer />
+    </div>
+  );
+}
+
+export default function HomeClient(props: HomeClientProps) {
+  return (
+    <Suspense>
+      <HomeClientInner {...props} />
+    </Suspense>
+  );
+}

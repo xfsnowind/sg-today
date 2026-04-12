@@ -1,5 +1,19 @@
+"use client";
+
 import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
+
+function handleShare(e: React.MouseEvent, event: Event) {
+  e.preventDefault();
+  e.stopPropagation();
+  const url = event.source_url ?? `https://sgtoday.sg/?q=${encodeURIComponent(event.title)}`;
+  const text = `${event.title}\n${url}`;
+  if (typeof navigator !== "undefined" && navigator.share) {
+    void navigator.share({ title: event.title, text, url });
+  } else {
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  }
+}
 
 const CATEGORY_ICONS: Record<string, string> = {
   music: "🎵",
@@ -182,19 +196,46 @@ export function EventCard({ event }: { event: Event }) {
               : "Singapore")}
         </p>
 
-        {/* Category tags */}
-        {event.category.length > 0 && (
-          <div className="flex gap-1.5 mt-1.5">
-            {event.category.slice(0, 3).map((c) => (
-              <span
-                key={c}
-                className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]"
-              >
-                {c}
-              </span>
-            ))}
-          </div>
-        )}
+        {/* Category tags + share */}
+        <div className="flex items-center justify-between mt-1.5">
+          {event.category.length > 0 ? (
+            <div className="flex gap-1.5">
+              {event.category.slice(0, 3).map((c) => (
+                <span
+                  key={c}
+                  className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]"
+                >
+                  {c}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span />
+          )}
+          <button
+            onClick={(e) => handleShare(e, event)}
+            aria-label="Share event"
+            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+          </button>
+        </div>
       </div>
     </a>
   );

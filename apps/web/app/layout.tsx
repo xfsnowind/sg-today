@@ -1,22 +1,63 @@
 import type { Metadata } from "next";
+import { Outfit, DM_Sans } from "next/font/google";
 import { GA4Script } from "@/components/ga4-script";
 import "./globals.css";
 
+const outfit = Outfit({
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+  weight: ["400", "500", "600", "700", "800", "900"],
+});
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+  weight: ["400", "500", "600", "700"],
+});
+
+const BASE_URL = "https://sgtoday.sg";
+
 export const metadata: Metadata = {
-  title: "SG Today — What's Happening in Singapore",
-  description: "Discover events happening today across Singapore",
+  metadataBase: new URL(BASE_URL),
+  title: {
+    default: "SG Today — Things to Do in Singapore Today",
+    template: "%s | SG Today",
+  },
+  description:
+    "Discover events happening today across Singapore — concerts, exhibitions, family activities, workshops and more. Free and paid events from 20+ sources.",
+  keywords: [
+    "things to do in Singapore",
+    "Singapore events today",
+    "free events Singapore",
+    "Singapore weekend activities",
+    "Singapore concerts",
+    "family events Singapore",
+  ],
+  openGraph: {
+    type: "website",
+    locale: "en_SG",
+    url: BASE_URL,
+    siteName: "SG Today",
+    title: "SG Today — Things to Do in Singapore Today",
+    description:
+      "Discover events happening today across Singapore — concerts, exhibitions, family activities, workshops and more.",
+    images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "SG Today — Singapore Events" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SG Today — Things to Do in Singapore Today",
+    description:
+      "Discover events happening today across Singapore — concerts, exhibitions, family activities, workshops and more.",
+    images: ["/og-image.jpg"],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const ga4Id = process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID;
   return (
-    <html lang="en">
-      <head>
-        <link
-          href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
+    <html lang="en" className={`${outfit.variable} ${dmSans.variable}`}>
       <body className="font-[family-name:var(--font-body)] bg-white text-[var(--color-text-primary)]">
         {children}
         {ga4Id && <GA4Script measurementId={ga4Id} />}
