@@ -1,11 +1,15 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
-
 const MEDIA_URL = "https://www.eventbriteapi.com/v3/media";
+const EVENT_URL = "https://www.eventbriteapi.com/v3/events";
+
+// Max events to enrich via description API (avoid rate limits)
+const MAX_DESC_FETCHES = 20;
 
 async function fetchImageUrl(imageId: string | number): Promise<string | null> {
   try {
@@ -18,11 +22,33 @@ async function fetchImageUrl(imageId: string | number): Promise<string | null> {
   }
 }
 
+/**
+ * Fetch the full plain-text description for an Eventbrite event.
+ * Returns null on failure.
+ */
+async function fetchEventbriteDescription(id: string): Promise<string | null> {
+  if (!API_KEY) return null;
+  try {
+    const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.description?.text ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function toISOTimestamp(date: string, time: string): string {
   // date is "YYYY-MM-DD", time is "HH:MM" (local Singapore time)
   // Treat as Singapore time (UTC+8) and convert to ISO UTC string
   const localISO = `${date}T${time}:00+08:00`;
   return new Date(localISO).toISOString();
+}
+
+function isMidnightUTC(iso: string): boolean {
+  return iso.endsWith("T00:00:00.000Z");
 }
 
 export async function scrapeEventbrite(): Promise<{
@@ -101,7 +127,6 @@ export async function scrapeEventbrite(): Promise<{
   const needsImage = rawEvents.filter(({ eb, insert }) => !insert.image_url && eb.image_id);
   if (needsImage.length > 0) {
     console.log(`[eventbrite] Fetching ${needsImage.length} images...`);
-    // Fetch in batches of 10 to avoid rate limits
     for (let i = 0; i < needsImage.length; i += 10) {
       const batch = needsImage.slice(i, i + 10);
       const results = await Promise.allSettled(batch.map(({ eb }) => fetchImageUrl(eb.image_id)));
@@ -115,45 +140,91 @@ export async function scrapeEventbrite(): Promise<{
 
   const allEvents = rawEvents.map(({ insert }) => insert);
 
-  // DeepSeek enrichment for multi-day events that might be recurring
-  if (process.env.DEEPSEEK_API_KEY) {
-    const multiDay = allEvents.filter((e) => {
-      if (!e.end_time) return false;
-      const startMs = new Date(e.start_time).getTime();
-      const endMs = new Date(e.end_time).getTime();
-      const daysDiff = (endMs - startMs) / (86400 * 1000);
-      return daysDiff > 2; // More than 2 days span — likely recurring
-    });
+  // ── Description-based enrichment ────────────────────────────────────────────
+  // For two types of events that need richer date/time context:
+  //   1. Midnight start time — API provided no specific time; description may have it
+  //   2. Multi-day span (>2 days) with recurring title keywords — description has
+  //      the actual weekly/daily schedule (e.g. "every Tuesday and Friday, 12:30–1pm")
+  const RECURRING_PATTERN =
+    /every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i;
+  const MONTH_IN_TITLE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i;
 
-    if (multiDay.length > 0) {
-      console.log(`[eventbrite] Checking ${multiDay.length} multi-day events with DeepSeek...`);
-      const { callDeepSeek } = await import("../lib/deepseek.js");
+  const candidates = rawEvents
+    .map(({ eb, insert }, idx) => {
+      const midnight = isMidnightUTC(insert.start_time);
+      const daysDiff = insert.end_time
+        ? (new Date(insert.end_time).getTime() - new Date(insert.start_time).getTime()) /
+          (86400 * 1000)
+        : 0;
+      const isMultiDayRecurring =
+        daysDiff > 2 &&
+        (RECURRING_PATTERN.test(insert.title) ||
+          MONTH_IN_TITLE.test(insert.title) ||
+          RECURRING_PATTERN.test(insert.description ?? ""));
+      if (!midnight && !isMultiDayRecurring) return null;
+      return { idx, id: String(eb.id), reason: midnight ? "midnight" : "multi-day" };
+    })
+    .filter(Boolean) as { idx: number; id: string; reason: string }[];
 
-      for (const event of multiDay.slice(0, 10)) {
-        // Only check if title suggests recurring (contains month names, "weekly", etc.)
-        const hint = `${event.title} ${event.description ?? ""}`.toLowerCase();
-        if (
-          !/every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i.test(hint) &&
-          !/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i.test(event.title)
-        ) {
-          continue;
+  if (candidates.length > 0) {
+    console.log(
+      `[eventbrite] Fetching descriptions for ${Math.min(candidates.length, MAX_DESC_FETCHES)} events (${candidates.filter((c) => c.reason === "midnight").length} midnight, ${candidates.filter((c) => c.reason === "multi-day").length} multi-day)`,
+    );
+
+    const { callDeepSeek } = process.env.DEEPSEEK_API_KEY
+      ? await import("../lib/deepseek.js")
+      : { callDeepSeek: null };
+
+    for (const { idx, id, reason } of candidates.slice(0, MAX_DESC_FETCHES)) {
+      const event = allEvents[idx];
+      const fullDesc = await fetchEventbriteDescription(id);
+      if (!fullDesc || fullDesc.trim().length < 20) continue;
+
+      // 1. Try schedule parsers first (fast, no API cost)
+      const parsedSchedule = parseRecurringSchedule(fullDesc) ?? parseMultiSessionNotes(fullDesc);
+
+      if (parsedSchedule?.start) {
+        const baseDate = parsedSchedule.date ?? event.start_time.slice(0, 10);
+        const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
+        event.start_time = new Date(newStart).toISOString();
+        if (parsedSchedule.end) {
+          const endDate = parsedSchedule.endDate ?? baseDate;
+          event.end_time = new Date(`${endDate}T${parsedSchedule.end}:00+08:00`).toISOString();
         }
+        // Append description excerpt to raw_date_text for audit trail
+        const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
+        event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+        console.log(
+          `[eventbrite] Parser enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
+        );
+        continue;
+      }
 
-        try {
-          const rawText = `${event.title}. Start: ${event.start_time}, End: ${event.end_time}. ${(event.description ?? "").slice(0, 500)}`;
-          const ds = await callDeepSeek("eventbrite", rawText);
-          if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
-            const newStart = ds.extracted.start_time
-              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
-              : event.start_time;
-            event.start_time = newStart;
-            event.review_status = "auto_resolved";
-            event.deepseek_response = ds as unknown as Record<string, unknown>;
-            console.log(`[eventbrite] DeepSeek: "${event.title.slice(0, 40)}" → ${newStart}`);
+      // 2. Fall back to DeepSeek with full description
+      if (!callDeepSeek) continue;
+      try {
+        const rawText = `${event.title}. Start: ${event.start_time}, End: ${event.end_time ?? "unknown"}. ${fullDesc.slice(0, 800)}`;
+        const ds = await callDeepSeek("eventbrite", rawText);
+        if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
+          const newStart = ds.extracted.start_time
+            ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+            : event.start_time;
+          event.start_time = new Date(newStart).toISOString();
+          if (ds.extracted.end_time && ds.extracted.end_date) {
+            event.end_time = new Date(
+              `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`,
+            ).toISOString();
           }
-        } catch {
-          /* skip */
+          event.review_status = "auto_resolved";
+          event.deepseek_response = ds as unknown as Record<string, unknown>;
+          const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
+          event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+          console.log(
+            `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
+          );
         }
+      } catch {
+        /* skip individual failures */
       }
     }
   }
