@@ -81,8 +81,15 @@ export async function extractDateTime(
       const handlerResult = handle(rawText, context);
       if (handlerResult) return handlerResult;
     } catch {
-      // Handler failed — continue to null
+      // Handler failed — continue to fallback
     }
+  }
+
+  // Layer 3.5: Shared parsers for explicit-date text that source handler couldn't parse
+  if (hasExplicitDate) {
+    const eventDate = context?.eventDate as string | undefined;
+    const sharedResult = parseMultiSessionNotes(rawText, eventDate);
+    if (sharedResult?.date) return sharedResult;
   }
 
   // Layer 4: No match — caller should trigger DeepSeek auto-fix

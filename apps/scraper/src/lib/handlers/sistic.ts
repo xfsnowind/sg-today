@@ -67,8 +67,11 @@ export function parseDateField(
  */
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
   const [startISO, endISO] = parseDateField(rawText, null, null);
-  if (!startISO || startISO === new Date().toISOString().slice(0, 10)) return null;
+  if (!startISO) return null;
   const date = new Date(startISO).toISOString().slice(0, 10);
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  if (date === today.toISOString().slice(0, 10)) return null;
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
   return { date, start: null, endDate, end: null };
 }
