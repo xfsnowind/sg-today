@@ -4,7 +4,7 @@ import {
   parseRecurringSchedule,
   parseMultiSessionNotes,
   DAY_MAP,
-} from "../src/lib/schedule-parser.js";
+} from "../../src/lib/schedule-parser.js";
 
 describe("DAY_MAP", () => {
   it("maps sun to 0 and sat to 6", () => {

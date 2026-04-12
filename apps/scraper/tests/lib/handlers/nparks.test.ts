@@ -1,0 +1,160 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { parseDateRange, handle } from "../../../src/lib/handlers/nparks.js";
+
+describe("nparks handler", () => {
+  describe("parseDateRange", () => {
+    it("parses 'DD Mon YYYY - DD Mon YYYY' range", () => {
+      const [start, end] = parseDateRange("10 Jan 2026 - 20 Feb 2026");
+      expect(start).toBe("2026-01-10T00:00:00.000Z");
+      expect(end).toBe("2026-02-20T00:00:00.000Z");
+    });
+
+    it("parses range with en-dash separator", () => {
+      const [start, end] = parseDateRange("1 Mar 2026 \u2013 15 Apr 2026");
+      expect(start).toBe("2026-03-01T00:00:00.000Z");
+      expect(end).toBe("2026-04-15T00:00:00.000Z");
+    });
+
+    it("parses range with em-dash separator", () => {
+      const [start, end] = parseDateRange("5 Jun 2026 \u2014 30 Jun 2026");
+      expect(start).toBe("2026-06-05T00:00:00.000Z");
+      expect(end).toBe("2026-06-30T00:00:00.000Z");
+    });
+
+    it("parses range spanning years", () => {
+      const [start, end] = parseDateRange("25 Dec 2025 - 5 Jan 2026");
+      expect(start).toBe("2025-12-25T00:00:00.000Z");
+      expect(end).toBe("2026-01-05T00:00:00.000Z");
+    });
+
+    it("parses range with extra whitespace", () => {
+      const [start, end] = parseDateRange("  10  Jan  2026  -  20  Feb  2026  ");
+      expect(start).toBe("2026-01-10T00:00:00.000Z");
+      expect(end).toBe("2026-02-20T00:00:00.000Z");
+    });
+
+    it("parses single date 'DD Mon YYYY'", () => {
+      const [start, end] = parseDateRange("15 May 2026");
+      expect(start).toBe("2026-05-15T00:00:00.000Z");
+      expect(end).toBeNull();
+    });
+
+    it("parses single date with leading single digit", () => {
+      const [start, end] = parseDateRange("3 Oct 2026");
+      expect(start).toBe("2026-10-03T00:00:00.000Z");
+      expect(end).toBeNull();
+    });
+
+    it("falls back to today for invalid input", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("no date here");
+      expect(start).toBe(today.toISOString());
+      expect(end).toBeNull();
+    });
+
+    it("falls back to today for empty string", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("");
+      expect(start).toBe(today.toISOString());
+      expect(end).toBeNull();
+    });
+
+    it("falls back to today for unknown month abbreviation", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("10 Xyz 2026");
+      expect(start).toBe(today.toISOString());
+      expect(end).toBeNull();
+    });
+
+    it("handles case-insensitive month abbreviations", () => {
+      const [start, end] = parseDateRange("10 JAN 2026 - 20 FEB 2026");
+      expect(start).toBe("2026-01-10T00:00:00.000Z");
+      expect(end).toBe("2026-02-20T00:00:00.000Z");
+    });
+  });
+
+  describe("handle", () => {
+    it("extracts date and time range", () => {
+      const result = handle("15 May 2026 09:00AM - 05:00PM");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "09:00",
+        endDate: "2026-05-15",
+        end: "17:00",
+      });
+    });
+
+    it("handles time range with spaces around AM/PM", () => {
+      const result = handle("15 May 2026 9AM - 4PM");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "09:00",
+        endDate: "2026-05-15",
+        end: "16:00",
+      });
+    });
+
+    it("handles 12PM correctly (noon)", () => {
+      const result = handle("15 May 2026 12:00PM - 1:00PM");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "12:00",
+        endDate: "2026-05-15",
+        end: "13:00",
+      });
+    });
+
+    it("handles 12AM correctly (midnight)", () => {
+      const result = handle("15 May 2026 12:00AM - 6:00AM");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "00:00",
+        endDate: "2026-05-15",
+        end: "06:00",
+      });
+    });
+
+    it("returns date-only result when no time range found", () => {
+      const result = handle("15 May 2026");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: null,
+        endDate: "2026-05-15",
+        end: null,
+      });
+    });
+
+    it("uses start date from range for date field", () => {
+      const result = handle("10 Jan 2026 - 20 Feb 2026 09:00AM - 05:00PM");
+      expect(result).toEqual({
+        date: "2026-01-10",
+        start: "09:00",
+        endDate: "2026-01-10",
+        end: "17:00",
+      });
+    });
+
+    it("returns null when date falls back to today (no parseable date)", () => {
+      const result = handle("some random text with no date");
+      expect(result).toBeNull();
+    });
+
+    it("returns null for empty string (falls back to today)", () => {
+      const result = handle("");
+      expect(result).toBeNull();
+    });
+
+    it("handles time with en-dash separator", () => {
+      const result = handle("15 May 2026 09:00AM \u2013 05:00PM");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "09:00",
+        endDate: "2026-05-15",
+        end: "17:00",
+      });
+    });
+  });
+});

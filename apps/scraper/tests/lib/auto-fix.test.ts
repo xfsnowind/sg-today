@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../src/lib/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
-vi.mock("../src/lib/rule-engine.js", () => ({ saveRule: vi.fn() }));
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
+vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule: vi.fn() }));
 
-import { processAutoFix } from "../src/lib/auto-fix.js";
-import { callDeepSeek } from "../src/lib/deepseek.js";
-import { saveRule } from "../src/lib/rule-engine.js";
+import { processAutoFix } from "../../src/lib/auto-fix.js";
+import { callDeepSeek } from "../../src/lib/deepseek.js";
+import { saveRule } from "../../src/lib/rule-engine.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

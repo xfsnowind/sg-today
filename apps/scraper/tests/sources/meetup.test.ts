@@ -1,0 +1,245 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/upsert.js", () => ({
+  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+}));
+vi.mock("../../src/lib/categorize.js", () => ({
+  categorizeEvent: vi.fn().mockReturnValue("community"),
+}));
+
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
+
+import { upsertEvents } from "../../src/lib/upsert.js";
+import { scrapeMeetup } from "../../src/sources/meetup.js";
+
+function makeMeetupNode(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "evt-001",
+    title: "Singapore Tech Meetup",
+    description: "Monthly gathering for tech enthusiasts in Singapore.",
+    dateTime: "2026-04-20T19:00:00+08:00",
+    endTime: "2026-04-20T21:00:00+08:00",
+    eventUrl: "https://www.meetup.com/sg-tech/events/evt-001/",
+    eventType: "PHYSICAL",
+    going: { totalCount: 42 },
+    group: { name: "SG Tech", urlname: "sg-tech" },
+    venue: { name: "Hub Singapore", address: "21 Tampines Ave", city: "Singapore", country: "SG" },
+    feeSettings: null,
+    featuredEventPhoto: {
+      id: "photo123",
+      baseUrl: "https://secure.meetupstatic.com/photos",
+    },
+    ...overrides,
+  };
+}
+
+function makeGqlResponse(nodes: unknown[], hasNextPage = false, endCursor: string | null = null) {
+  return {
+    data: {
+      recommendedEvents: {
+        pageInfo: { hasNextPage, endCursor },
+        edges: nodes.map((node) => ({ node })),
+      },
+    },
+  };
+}
+
+describe("scrapeMeetup", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("scrapes events from GraphQL API with multiple results", async () => {
+    const node1 = makeMeetupNode();
+    const node2 = makeMeetupNode({
+      id: "evt-002",
+      title: "Hiking Group",
+      description: "Weekend hike at MacRitchie Reservoir.",
+      dateTime: "2026-04-21T08:00:00+08:00",
+      endTime: "2026-04-21T12:00:00+08:00",
+      feeSettings: { amount: 10, currency: "SGD" },
+      featuredEventPhoto: null,
+    });
+
+    const response = makeGqlResponse([node1, node2]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    const result = await scrapeMeetup();
+
+    expect(result.found).toBe(2);
+    expect(upsertEvents).toHaveBeenCalledTimes(1);
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(2);
+
+    // Verify first event shape
+    const evt1 = insertedEvents[0];
+    expect(evt1.title).toBe("Singapore Tech Meetup");
+    expect(evt1.source).toBe("meetup");
+    expect(evt1.source_id).toBe("evt-001");
+    expect(evt1.start_time).toBe("2026-04-20T19:00:00+08:00");
+    expect(evt1.end_time).toBe("2026-04-20T21:00:00+08:00");
+    expect(evt1.is_free).toBe(true);
+    expect(evt1.source_url).toContain("meetup.com");
+    expect(evt1.image_url).toBe("https://secure.meetupstatic.com/photos/photo123/676x380.webp");
+
+    // Verify second event (paid, no image)
+    const evt2 = insertedEvents[1];
+    expect(evt2.title).toBe("Hiking Group");
+    expect(evt2.is_free).toBe(false);
+    expect(evt2.price_min).toBe(10);
+    expect(evt2.price_max).toBe(10);
+    expect(evt2.currency).toBe("SGD");
+    expect(evt2.image_url).toBeNull();
+  });
+
+  it("paginates through multiple pages", async () => {
+    const page1Nodes = Array.from({ length: 20 }, (_, i) =>
+      makeMeetupNode({ id: `evt-p1-${i}`, title: `Event ${i}` }),
+    );
+    const page2Nodes = [makeMeetupNode({ id: "evt-p2-0", title: "Event 20" })];
+
+    const response1 = makeGqlResponse(page1Nodes, true, "cursor-1");
+    const response2 = makeGqlResponse(page2Nodes, false, null);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response1),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response2),
+      });
+
+    const result = await scrapeMeetup();
+
+    expect(result.found).toBe(21);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    // Verify second fetch uses the cursor
+    const secondCallBody = JSON.parse(mockFetch.mock.calls[1][1].body);
+    expect(secondCallBody.variables.after).toBe("cursor-1");
+  });
+
+  it("throws and propagates on HTTP error", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+    });
+
+    await expect(scrapeMeetup()).rejects.toThrow("Meetup gql2 fetch error: 500");
+  });
+
+  it("throws on GraphQL errors", async () => {
+    const errorResponse = {
+      errors: [{ message: "Rate limit exceeded" }],
+    };
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(errorResponse),
+    });
+
+    await expect(scrapeMeetup()).rejects.toThrow("Meetup gql2 errors: Rate limit exceeded");
+  });
+
+  it("throws when recommendedEvents is missing", async () => {
+    const badResponse = { data: {} };
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(badResponse),
+    });
+
+    await expect(scrapeMeetup()).rejects.toThrow(
+      "Meetup gql2: missing recommendedEvents in response",
+    );
+  });
+
+  it("POSTs to the correct GraphQL endpoint with Singapore filter", async () => {
+    const response = makeGqlResponse([]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    await scrapeMeetup();
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, options] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://www.meetup.com/gql2");
+    expect(options.method).toBe("POST");
+    expect(options.headers["Content-Type"]).toBe("application/json");
+
+    const body = JSON.parse(options.body);
+    expect(body.variables.filter.city).toBe("Singapore");
+    expect(body.variables.filter.country).toBe("sg");
+    expect(body.variables.first).toBe(20);
+    expect(body.variables.after).toBeNull();
+  });
+
+  it("builds image URL correctly from featuredEventPhoto", async () => {
+    const node = makeMeetupNode({
+      id: "img-test",
+      featuredEventPhoto: {
+        id: "abc-photo",
+        baseUrl: "https://secure.meetupstatic.com/photos/",
+      },
+    });
+    const response = makeGqlResponse([node]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    await scrapeMeetup();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].image_url).toBe(
+      "https://secure.meetupstatic.com/photos/abc-photo/676x380.webp",
+    );
+  });
+
+  it("treats events with zero fee as free", async () => {
+    const node = makeMeetupNode({
+      id: "free-evt",
+      feeSettings: { amount: 0, currency: "SGD" },
+    });
+    const response = makeGqlResponse([node]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    await scrapeMeetup();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].is_free).toBe(true);
+  });
+
+  it("truncates description to 500 characters", async () => {
+    const longDesc = "B".repeat(1000);
+    const node = makeMeetupNode({ id: "long-desc", description: longDesc });
+    const response = makeGqlResponse([node]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    await scrapeMeetup();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].description).toHaveLength(500);
+  });
+});

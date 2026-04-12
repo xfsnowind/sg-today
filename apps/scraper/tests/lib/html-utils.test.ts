@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { stripHtmlTags, resolveUrl, slugFromUrl } from "../src/lib/html-utils.js";
+import { stripHtmlTags, resolveUrl, slugFromUrl } from "../../src/lib/html-utils.js";
 
 describe("stripHtmlTags", () => {
   it("removes HTML tags", () => {

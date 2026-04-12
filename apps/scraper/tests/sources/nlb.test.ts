@@ -1,0 +1,291 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/upsert.js", () => ({
+  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+}));
+vi.mock("../../src/lib/categorize.js", () => ({
+  categorizeEvent: vi.fn().mockReturnValue("community"),
+}));
+vi.mock("../../src/lib/html-utils.js", () => ({
+  stripHtmlTags: vi.fn((s: string) => s.replace(/<[^>]+>/g, " ").trim()),
+}));
+
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
+
+import { upsertEvents } from "../../src/lib/upsert.js";
+import { scrapeNLB } from "../../src/sources/nlb.js";
+
+function makeNLBResult(overrides: Record<string, unknown> = {}) {
+  return {
+    eventId: "EVT-001",
+    title: "Storytelling Session",
+    summary: "A fun storytelling session for kids.",
+    description: "<p>Join us for an exciting storytelling session.</p>",
+    bannerImageUrl: "https://example.com/img.jpg",
+    isFree: true,
+    isOnline: false,
+    branchName: "Tampines Regional Library",
+    link: "https://www.nlb.gov.sg/main/whats-on/EVT-001",
+    location: { venue: "Tampines Regional Library", address: "1 Tampines Walk" },
+    nlbEventType: { code: "WK", name: "Workshop" },
+    eventDate: {
+      startDateTime: "2026-04-15T10:00:00",
+      endDateTime: "2026-04-15T12:00:00",
+    },
+    ...overrides,
+  };
+}
+
+function makeNLBResponse(results: unknown[], hasNextPage = false, total?: number) {
+  return {
+    Total: total ?? results.length,
+    Offset: 0,
+    hasNextPage,
+    Results: results,
+  };
+}
+
+function mockFetchOk(body: unknown) {
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
+  });
+}
+
+describe("scrapeNLB", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("scrapes events successfully with multiple results", async () => {
+    const result1 = makeNLBResult({ eventId: "EVT-001", title: "Storytelling Session" });
+    const result2 = makeNLBResult({
+      eventId: "EVT-002",
+      title: "Coding Workshop",
+      isFree: false,
+      branchName: "Jurong Regional Library",
+      eventDate: {
+        startDateTime: "2026-04-20T14:00:00",
+        endDateTime: "2026-04-20T16:00:00",
+      },
+    });
+
+    // Two months fetched: current month + next month
+    // Each month returns one page with no next page
+    const response1 = makeNLBResponse([result1, result2]);
+    const response2 = makeNLBResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response1),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response2),
+      });
+
+    const result = await scrapeNLB();
+
+    expect(result.found).toBe(2);
+    expect(upsertEvents).toHaveBeenCalledTimes(1);
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(2);
+
+    // Verify first event shape
+    const evt1 = insertedEvents[0];
+    expect(evt1.title).toBe("Storytelling Session");
+    expect(evt1.source).toBe("nlb");
+    expect(evt1.source_id).toBe("EVT-001");
+    expect(evt1.start_time).toBe("2026-04-15T10:00:00+08:00");
+    expect(evt1.end_time).toBe("2026-04-15T12:00:00+08:00");
+    expect(evt1.is_free).toBe(true);
+    expect(evt1.is_sold_out).toBe(false);
+    expect(evt1.image_url).toBe("https://example.com/img.jpg");
+    expect(evt1.source_url).toBe("https://www.nlb.gov.sg/main/whats-on/EVT-001");
+
+    // Verify second event
+    const evt2 = insertedEvents[1];
+    expect(evt2.title).toBe("Coding Workshop");
+    expect(evt2.source_id).toBe("EVT-002");
+    expect(evt2.is_free).toBe(false);
+  });
+
+  it("deduplicates events across months", async () => {
+    const result1 = makeNLBResult({ eventId: "EVT-DUP" });
+
+    // Both months return the same event
+    const response1 = makeNLBResponse([result1]);
+    const response2 = makeNLBResponse([result1]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response1),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response2),
+      });
+
+    const result = await scrapeNLB();
+
+    expect(result.found).toBe(1);
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+  });
+
+  it("handles pagination with hasNextPage", async () => {
+    const page1Events = Array.from({ length: 20 }, (_, i) =>
+      makeNLBResult({ eventId: `EVT-P1-${i}`, title: `Event ${i}` }),
+    );
+    const page2Events = [makeNLBResult({ eventId: "EVT-P2-0", title: "Event 20" })];
+
+    const responsePage1 = { ...makeNLBResponse(page1Events, true, 21) };
+    const responsePage2 = { ...makeNLBResponse(page2Events, false, 21) };
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch
+      // First month: page 1 then page 2
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(responsePage1),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(responsePage2),
+      })
+      // Second month: empty
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    const result = await scrapeNLB();
+
+    expect(result.found).toBe(21);
+    // First month: 2 fetches (page 1 + page 2), second month: 1 fetch
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns zeros when no events found", async () => {
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(emptyResponse),
+    });
+
+    const result = await scrapeNLB();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("handles HTTP error gracefully", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+    });
+
+    const result = await scrapeNLB();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("handles network failure gracefully", async () => {
+    mockFetch.mockRejectedValue(new Error("Network error"));
+
+    const result = await scrapeNLB();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("skips events without eventId or title", async () => {
+    const noId = makeNLBResult({ eventId: undefined });
+    const noTitle = makeNLBResult({ eventId: "EVT-NOTITLE", title: undefined });
+    const valid = makeNLBResult({ eventId: "EVT-VALID", title: "Valid Event" });
+
+    const response = makeNLBResponse([noId, noTitle, valid]);
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    const result = await scrapeNLB();
+
+    expect(result.found).toBe(1);
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].source_id).toBe("EVT-VALID");
+  });
+
+  it("appends +08:00 to naive datetime strings", async () => {
+    const evt = makeNLBResult({
+      eventId: "EVT-TZ",
+      eventDate: {
+        startDateTime: "2026-05-01T09:30:00",
+        endDateTime: "2026-05-01T11:30:00",
+      },
+    });
+    const response = makeNLBResponse([evt]);
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeNLB();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].start_time).toBe("2026-05-01T09:30:00+08:00");
+    expect(insertedEvents[0].end_time).toBe("2026-05-01T11:30:00+08:00");
+  });
+
+  it("POSTs to the correct API URL with correct body", async () => {
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(emptyResponse),
+    });
+
+    await scrapeNLB();
+
+    // At least one call made
+    expect(mockFetch).toHaveBeenCalled();
+
+    const firstCall = mockFetch.mock.calls[0];
+    expect(firstCall[0]).toBe("https://www.nlb.gov.sg/main/api/Event/EventFilter");
+
+    const options = firstCall[1];
+    expect(options.method).toBe("POST");
+    expect(options.headers["Content-Type"]).toBe("application/json");
+
+    const body = JSON.parse(options.body);
+    expect(body.pageSize).toBe(20);
+    expect(body.ascending).toBe(true);
+    expect(body.isOnline).toBe(false);
+    expect(body.filter).toHaveProperty("FromDate");
+    expect(body.filter).toHaveProperty("ToDate");
+  });
+});

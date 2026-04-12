@@ -5,11 +5,11 @@
 import { describe, it, expect, vi } from "vitest";
 
 // Mock Supabase for all source imports
-vi.mock("../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../src/lib/upsert.js", () => ({ upsertEvents: vi.fn() }));
+vi.mock("../../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../../src/lib/upsert.js", () => ({ upsertEvents: vi.fn() }));
 
 // SISTIC parsers
-import { parseSisticDate, parseDateField } from "../src/lib/handlers/sistic.js";
+import { parseSisticDate, parseDateField } from "../../../src/lib/handlers/sistic.js";
 
 describe("SISTIC parsers", () => {
   describe("parseSisticDate", () => {
@@ -145,7 +145,7 @@ describe("Zouk parsers", () => {
 });
 
 // OnePA parsers
-import { parseOnePADate, parseOnePAEndDate } from "../src/lib/handlers/onepa.js";
+import { parseOnePADate, parseOnePAEndDate } from "../../../src/lib/handlers/onepa.js";
 
 describe("OnePA parsers", () => {
   describe("parseOnePADate", () => {
@@ -213,7 +213,7 @@ describe("OnePA parsers", () => {
 });
 
 // GBTB parsers
-import { parseDateRange } from "../src/lib/handlers/gbtb.js";
+import { parseDateRange } from "../../../src/lib/handlers/gbtb.js";
 
 describe("GBTB parsers", () => {
   describe("parseDateRange", () => {

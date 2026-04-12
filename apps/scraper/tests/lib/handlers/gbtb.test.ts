@@ -1,0 +1,199 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { parseDateRange, handle } from "../../../src/lib/handlers/gbtb.js";
+
+describe("gbtb handler", () => {
+  describe("parseDateRange", () => {
+    it("parses 'DD Mon YYYY - DD Mon YYYY' range with year on both sides", () => {
+      const [start, end] = parseDateRange("10 Jan 2026 - 20 Feb 2026");
+      expect(start).toBe("2026-01-10T00:00:00.000Z");
+      expect(end).toBe("2026-02-20T00:00:00.000Z");
+    });
+
+    it("parses range where start date omits year (uses end year)", () => {
+      const [start, end] = parseDateRange("13 Mar - 15 Apr 2026");
+      expect(start).toBe("2026-03-13T00:00:00.000Z");
+      expect(end).toBe("2026-04-15T00:00:00.000Z");
+    });
+
+    it("parses range with day-of-week prefixes", () => {
+      const [start, end] = parseDateRange("Fri, 13 Mar - Wed, 15 Apr 2026");
+      expect(start).toBe("2026-03-13T00:00:00.000Z");
+      expect(end).toBe("2026-04-15T00:00:00.000Z");
+    });
+
+    it("parses range with en-dash", () => {
+      const [start, end] = parseDateRange("13 Mar 2026 \u2013 15 Apr 2026");
+      expect(start).toBe("2026-03-13T00:00:00.000Z");
+      expect(end).toBe("2026-04-15T00:00:00.000Z");
+    });
+
+    it("parses range spanning years", () => {
+      const [start, end] = parseDateRange("20 Dec 2025 - 10 Jan 2026");
+      expect(start).toBe("2025-12-20T00:00:00.000Z");
+      expect(end).toBe("2026-01-10T00:00:00.000Z");
+    });
+
+    it("parses single date 'DD Mon YYYY'", () => {
+      const [start, end] = parseDateRange("15 May 2026");
+      expect(start).toBe("2026-05-15T00:00:00.000Z");
+      expect(end).toBeNull();
+    });
+
+    it("parses single date with single-digit day", () => {
+      const [start, end] = parseDateRange("3 Oct 2026");
+      expect(start).toBe("2026-10-03T00:00:00.000Z");
+      expect(end).toBeNull();
+    });
+
+    it("parses 'Every Thursday' recurring pattern", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("Every Thursday");
+      const resultDate = new Date(start);
+      // Should be a Thursday (day 4)
+      expect(resultDate.getUTCDay()).toBe(4);
+      // Should be today or in the future
+      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
+      // Should be within 7 days
+      expect(resultDate.getTime()).toBeLessThan(today.getTime() + 7 * 86400000);
+      expect(end).toBeNull();
+    });
+
+    it("parses 'Every Thursdays' (plural) recurring pattern", () => {
+      const [start, end] = parseDateRange("Every Thursdays");
+      const resultDate = new Date(start);
+      expect(resultDate.getUTCDay()).toBe(4);
+      expect(end).toBeNull();
+    });
+
+    it("parses 'Every Mon' abbreviated weekday", () => {
+      const [start, end] = parseDateRange("Every Mon");
+      const resultDate = new Date(start);
+      expect(resultDate.getUTCDay()).toBe(1);
+      expect(end).toBeNull();
+    });
+
+    it("parses 'Every Sunday' recurring pattern", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("Every Sunday");
+      const resultDate = new Date(start);
+      expect(resultDate.getUTCDay()).toBe(0);
+      expect(end).toBeNull();
+    });
+
+    it("parses 'Every Saturday' recurring pattern", () => {
+      const [start, end] = parseDateRange("Every Saturday");
+      const resultDate = new Date(start);
+      expect(resultDate.getUTCDay()).toBe(6);
+      expect(end).toBeNull();
+    });
+
+    it("falls back to today for invalid input", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("no date here");
+      expect(start).toBe(today.toISOString());
+      expect(end).toBeNull();
+    });
+
+    it("falls back to today for empty string", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("");
+      expect(start).toBe(today.toISOString());
+      expect(end).toBeNull();
+    });
+
+    it("falls back to today for unknown month abbreviation", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("10 Xyz 2026");
+      expect(start).toBe(today.toISOString());
+      expect(end).toBeNull();
+    });
+  });
+
+  describe("handle", () => {
+    it("extracts date and time range (am/pm format)", () => {
+      const result = handle("15 May 2026 9am to 5pm");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "09:00",
+        endDate: "2026-05-15",
+        end: "17:00",
+      });
+    });
+
+    it("extracts date and time range with dash separator", () => {
+      const result = handle("15 May 2026 9am - 5pm");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "09:00",
+        endDate: "2026-05-15",
+        end: "17:00",
+      });
+    });
+
+    it("extracts date and time range with minutes", () => {
+      const result = handle("15 May 2026 9:30am to 5:30pm");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "09:30",
+        endDate: "2026-05-15",
+        end: "17:30",
+      });
+    });
+
+    it("extracts single time when no time range found", () => {
+      const result = handle("15 May 2026 9am");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: "09:00",
+        endDate: null,
+        end: null,
+      });
+    });
+
+    it("returns date-only when no time found", () => {
+      const result = handle("15 May 2026");
+      expect(result).toEqual({
+        date: "2026-05-15",
+        start: null,
+        endDate: null,
+        end: null,
+      });
+    });
+
+    it("works with date range input (uses start date)", () => {
+      const result = handle("10 Jan 2026 - 20 Feb 2026");
+      expect(result?.date).toBe("2026-01-10");
+      expect(result?.start).toBeNull();
+      expect(result?.endDate).toBeNull();
+      expect(result?.end).toBeNull();
+    });
+
+    it("returns date even for text that falls back to today", () => {
+      // Unlike nparks, gbtb handle() does NOT reject fallback dates
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const result = handle("no date info");
+      expect(result).toEqual({
+        date: today.toISOString().slice(0, 10),
+        start: null,
+        endDate: null,
+        end: null,
+      });
+    });
+
+    it("handles date range with day-of-week prefix and time range", () => {
+      const result = handle("Fri, 13 Mar - Wed, 15 Apr 2026 10am to 6pm");
+      expect(result).toEqual({
+        date: "2026-03-13",
+        start: "10:00",
+        endDate: "2026-03-13",
+        end: "18:00",
+      });
+    });
+  });
+});

@@ -1,0 +1,283 @@
+import { describe, it, expect } from "vitest";
+import {
+  parseOnePADate,
+  parseOnePAEndDate,
+  combineDateAndTime,
+  handle,
+} from "../../../src/lib/handlers/onepa.js";
+
+describe("onepa handler", () => {
+  describe("parseOnePADate", () => {
+    it("parses single date 'DD Mon YYYY'", () => {
+      const result = parseOnePADate("15 Apr 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-04-15T00:00:00.000Z");
+    });
+
+    it("parses start date from range 'DD Mon YYYY - DD Mon YYYY'", () => {
+      const result = parseOnePADate("01 Jan 2026 - 31 Dec 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    });
+
+    it("parses single-digit day", () => {
+      const result = parseOnePADate("3 May 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-05-03T00:00:00.000Z");
+    });
+
+    it("handles en-dash in range", () => {
+      const result = parseOnePADate("01 Jan 2026 \u2013 31 Dec 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    });
+
+    it("handles em-dash in range", () => {
+      const result = parseOnePADate("01 Jan 2026 \u2014 31 Dec 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    });
+
+    it("returns null for empty string", () => {
+      expect(parseOnePADate("")).toBeNull();
+    });
+
+    it("returns null for invalid input", () => {
+      expect(parseOnePADate("no date here")).toBeNull();
+    });
+
+    it("returns null for unknown month", () => {
+      expect(parseOnePADate("15 Xyz 2026")).toBeNull();
+    });
+
+    it("trims whitespace", () => {
+      const result = parseOnePADate("  15 Apr 2026  ");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-04-15T00:00:00.000Z");
+    });
+
+    it("handles all month abbreviations", () => {
+      const months = [
+        ["Jan", "01"],
+        ["Feb", "02"],
+        ["Mar", "03"],
+        ["Apr", "04"],
+        ["May", "05"],
+        ["Jun", "06"],
+        ["Jul", "07"],
+        ["Aug", "08"],
+        ["Sep", "09"],
+        ["Oct", "10"],
+        ["Nov", "11"],
+        ["Dec", "12"],
+      ];
+      for (const [abbr, num] of months) {
+        const result = parseOnePADate(`15 ${abbr} 2026`);
+        expect(result).not.toBeNull();
+        expect(result!.toISOString()).toBe(`2026-${num}-15T00:00:00.000Z`);
+      }
+    });
+  });
+
+  describe("parseOnePAEndDate", () => {
+    it("extracts end date from range 'DD Mon YYYY - DD Mon YYYY'", () => {
+      const result = parseOnePAEndDate("01 Jan 2026 - 31 Dec 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-12-31T00:00:00.000Z");
+    });
+
+    it("extracts end date from range with en-dash", () => {
+      const result = parseOnePAEndDate("01 Jan 2026 \u2013 15 Jun 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-06-15T00:00:00.000Z");
+    });
+
+    it("extracts end date from range with em-dash", () => {
+      const result = parseOnePAEndDate("01 Jan 2026 \u2014 15 Jun 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-06-15T00:00:00.000Z");
+    });
+
+    it("returns null for single date (no range)", () => {
+      expect(parseOnePAEndDate("15 Apr 2026")).toBeNull();
+    });
+
+    it("returns null for empty string", () => {
+      expect(parseOnePAEndDate("")).toBeNull();
+    });
+
+    it("returns null for invalid input", () => {
+      expect(parseOnePAEndDate("no date here")).toBeNull();
+    });
+
+    it("returns null for unknown end month", () => {
+      expect(parseOnePAEndDate("01 Jan 2026 - 15 Xyz 2026")).toBeNull();
+    });
+
+    it("handles single-digit end day", () => {
+      const result = parseOnePAEndDate("01 Jan 2026 - 3 May 2026");
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.toISOString()).toBe("2026-05-03T00:00:00.000Z");
+    });
+  });
+
+  describe("combineDateAndTime", () => {
+    const baseDate = new Date(Date.UTC(2026, 3, 15)); // April 15, 2026
+
+    it("combines date with AM time", () => {
+      const result = combineDateAndTime(baseDate, "9:30 AM");
+      expect(result).toBe("2026-04-15T09:30:00+08:00");
+    });
+
+    it("combines date with PM time", () => {
+      const result = combineDateAndTime(baseDate, "2:30 PM");
+      expect(result).toBe("2026-04-15T14:30:00+08:00");
+    });
+
+    it("handles 12:00 PM (noon) correctly", () => {
+      const result = combineDateAndTime(baseDate, "12:00 PM");
+      expect(result).toBe("2026-04-15T12:00:00+08:00");
+    });
+
+    it("handles 12:00 AM (midnight) correctly", () => {
+      const result = combineDateAndTime(baseDate, "12:00 AM");
+      expect(result).toBe("2026-04-15T00:00:00+08:00");
+    });
+
+    it("handles 12:30 PM correctly", () => {
+      const result = combineDateAndTime(baseDate, "12:30 PM");
+      expect(result).toBe("2026-04-15T12:30:00+08:00");
+    });
+
+    it("handles 12:30 AM correctly", () => {
+      const result = combineDateAndTime(baseDate, "12:30 AM");
+      expect(result).toBe("2026-04-15T00:30:00+08:00");
+    });
+
+    it("uses only start time from range string 'HH:MM AM - HH:MM PM'", () => {
+      const result = combineDateAndTime(baseDate, "9:30 AM - 5:30 PM");
+      expect(result).toBe("2026-04-15T09:30:00+08:00");
+    });
+
+    it("handles lowercase am/pm", () => {
+      const result = combineDateAndTime(baseDate, "9:30 am");
+      expect(result).toBe("2026-04-15T09:30:00+08:00");
+    });
+
+    it("falls back to ISO string when time format is invalid", () => {
+      const result = combineDateAndTime(baseDate, "invalid");
+      expect(result).toBe(baseDate.toISOString());
+    });
+
+    it("falls back to ISO string for empty time string", () => {
+      const result = combineDateAndTime(baseDate, "");
+      expect(result).toBe(baseDate.toISOString());
+    });
+
+    it("handles 11:59 PM correctly", () => {
+      const result = combineDateAndTime(baseDate, "11:59 PM");
+      expect(result).toBe("2026-04-15T23:59:00+08:00");
+    });
+
+    it("handles 1:00 AM correctly", () => {
+      const result = combineDateAndTime(baseDate, "1:00 AM");
+      expect(result).toBe("2026-04-15T01:00:00+08:00");
+    });
+  });
+
+  describe("handle", () => {
+    it("parses date range with time range", () => {
+      const result = handle("01 Jan 2026 - 31 Dec 2026 9:00 AM - 5:00 PM");
+      expect(result).toEqual({
+        date: "2026-01-01",
+        start: "09:00",
+        endDate: "2026-12-31",
+        end: "17:00",
+      });
+    });
+
+    it("parses date range with start time only", () => {
+      const result = handle("01 Jan 2026 - 31 Dec 2026 9:00 AM");
+      expect(result).toEqual({
+        date: "2026-01-01",
+        start: "09:00",
+        endDate: "2026-12-31",
+        end: null,
+      });
+    });
+
+    it("parses single date with time range", () => {
+      const result = handle("15 Apr 2026 10:00 AM - 6:00 PM");
+      expect(result).toEqual({
+        date: "2026-04-15",
+        start: "10:00",
+        endDate: "2026-04-15",
+        end: "18:00",
+      });
+    });
+
+    it("parses single date with start time only", () => {
+      const result = handle("15 Apr 2026 10:00 AM");
+      expect(result).toEqual({
+        date: "2026-04-15",
+        start: "10:00",
+        endDate: "2026-04-15",
+        end: null,
+      });
+    });
+
+    it("returns null for unparseable input", () => {
+      expect(handle("no date here")).toBeNull();
+    });
+
+    it("returns null for empty string", () => {
+      expect(handle("")).toBeNull();
+    });
+
+    it("handles full month names in range", () => {
+      const result = handle("01 January 2026 - 31 December 2026 9:00 AM - 5:00 PM");
+      expect(result).toEqual({
+        date: "2026-01-01",
+        start: "09:00",
+        endDate: "2026-12-31",
+        end: "17:00",
+      });
+    });
+
+    it("handles full month name in single date", () => {
+      const result = handle("15 April 2026 10:00 AM - 6:00 PM");
+      expect(result).toEqual({
+        date: "2026-04-15",
+        start: "10:00",
+        endDate: "2026-04-15",
+        end: "18:00",
+      });
+    });
+
+    it("returns null when start time cannot be parsed", () => {
+      // The regex requires time after date; if date matches but time is invalid
+      // the match itself fails or parseAmPm returns null
+      expect(handle("15 Apr 2026 no-time")).toBeNull();
+    });
+
+    it("handles noon time correctly", () => {
+      const result = handle("15 Apr 2026 12:00 PM - 1:00 PM");
+      expect(result).toEqual({
+        date: "2026-04-15",
+        start: "12:00",
+        endDate: "2026-04-15",
+        end: "13:00",
+      });
+    });
+
+    it("handles midnight time correctly", () => {
+      const result = handle("15 Apr 2026 12:00 AM - 6:00 AM");
+      expect(result).toEqual({
+        date: "2026-04-15",
+        start: "00:00",
+        endDate: "2026-04-15",
+        end: "06:00",
+      });
+    });
+  });
+});

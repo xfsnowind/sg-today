@@ -1,0 +1,237 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("../../src/lib/supabase.js", () => {
+  const mockChain = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    gte: vi.fn().mockResolvedValue({ data: [], error: null }),
+  };
+  return {
+    supabase: {
+      from: vi.fn().mockReturnValue(mockChain),
+      __mockChain: mockChain,
+    },
+  };
+});
+
+import { buildExtractionReport } from "../../src/lib/extraction-report.js";
+import { supabase } from "../../src/lib/supabase.js";
+
+const mockChain = (supabase as unknown as { __mockChain: Record<string, ReturnType<typeof vi.fn>> })
+  .__mockChain;
+
+describe("buildExtractionReport", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Reset the chain so each test starts fresh
+    mockChain.select.mockReturnThis();
+    mockChain.eq.mockReturnThis();
+    mockChain.gte.mockResolvedValue({ data: [], error: null });
+    (supabase.from as ReturnType<typeof vi.fn>).mockReturnValue(mockChain);
+  });
+
+  it("returns empty report when no events found", async () => {
+    mockChain.gte.mockResolvedValue({ data: [], error: null });
+
+    const report = await buildExtractionReport("sistic", "2026-04-13T00:00:00Z");
+
+    expect(report.source).toBe("sistic");
+    expect(report.total).toBe(0);
+    expect(report.ok).toBe(0);
+    expect(report.midnight_utc).toBe(0);
+    expect(report.needs_review).toBe(0);
+    expect(report.failed_events).toEqual([]);
+    expect(report.generated_at).toBeTruthy();
+  });
+
+  it("returns empty report when data is null", async () => {
+    mockChain.gte.mockResolvedValue({ data: null, error: null });
+
+    const report = await buildExtractionReport("sistic", "2026-04-13T00:00:00Z");
+
+    expect(report.total).toBe(0);
+    expect(report.ok).toBe(0);
+    expect(report.failed_events).toEqual([]);
+  });
+
+  it("returns empty report on supabase error", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: null,
+      error: { message: "connection failed" },
+    });
+
+    const report = await buildExtractionReport("sistic", "2026-04-13T00:00:00Z");
+
+    expect(report.source).toBe("sistic");
+    expect(report.total).toBe(0);
+    expect(report.ok).toBe(0);
+  });
+
+  it("classifies needs_review events correctly", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: [
+        {
+          id: "1",
+          title: "Jazz Night",
+          source_url: "https://example.com/jazz",
+          raw_date_text: "Every Friday",
+          start_time: "2026-04-13T20:00:00.000Z",
+          review_status: "needs_review",
+        },
+      ],
+      error: null,
+    });
+
+    const report = await buildExtractionReport("sistic", "2026-04-13T00:00:00Z");
+
+    expect(report.total).toBe(1);
+    expect(report.needs_review).toBe(1);
+    expect(report.ok).toBe(0);
+    expect(report.midnight_utc).toBe(0);
+    expect(report.failed_events).toHaveLength(1);
+    expect(report.failed_events[0].issue).toBe("needs_review");
+    expect(report.failed_events[0].title).toBe("Jazz Night");
+  });
+
+  it("classifies midnight_utc events with raw_date_text as failed", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: [
+        {
+          id: "2",
+          title: "Art Exhibition",
+          source_url: "https://example.com/art",
+          raw_date_text: "10 Apr - 20 Apr 2026",
+          start_time: "2026-04-10T00:00:00.000Z",
+          review_status: null,
+        },
+      ],
+      error: null,
+    });
+
+    const report = await buildExtractionReport("natgallery", "2026-04-13T00:00:00Z");
+
+    expect(report.total).toBe(1);
+    expect(report.midnight_utc).toBe(1);
+    expect(report.ok).toBe(0);
+    expect(report.failed_events).toHaveLength(1);
+    expect(report.failed_events[0].issue).toBe("midnight_utc");
+  });
+
+  it("classifies midnight_utc events without raw_date_text as ok", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: [
+        {
+          id: "3",
+          title: "All Day Event",
+          source_url: "https://example.com/allday",
+          raw_date_text: null,
+          start_time: "2026-04-10T00:00:00.000Z",
+          review_status: null,
+        },
+      ],
+      error: null,
+    });
+
+    const report = await buildExtractionReport("visitsg", "2026-04-13T00:00:00Z");
+
+    expect(report.total).toBe(1);
+    expect(report.midnight_utc).toBe(1);
+    expect(report.ok).toBe(1);
+    expect(report.failed_events).toHaveLength(0);
+  });
+
+  it("classifies events with proper times as ok", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: [
+        {
+          id: "4",
+          title: "Concert",
+          source_url: "https://example.com/concert",
+          raw_date_text: "13 Apr 2026, 8pm",
+          start_time: "2026-04-13T12:00:00.000Z",
+          review_status: null,
+        },
+      ],
+      error: null,
+    });
+
+    const report = await buildExtractionReport("sistic", "2026-04-13T00:00:00Z");
+
+    expect(report.total).toBe(1);
+    expect(report.ok).toBe(1);
+    expect(report.midnight_utc).toBe(0);
+    expect(report.needs_review).toBe(0);
+    expect(report.failed_events).toHaveLength(0);
+  });
+
+  it("handles a mixed set of events", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: [
+        {
+          id: "1",
+          title: "Needs Review Event",
+          source_url: null,
+          raw_date_text: "TBD",
+          start_time: "2026-04-13T00:00:00.000Z",
+          review_status: "needs_review",
+        },
+        {
+          id: "2",
+          title: "Midnight UTC with text",
+          source_url: null,
+          raw_date_text: "April 2026",
+          start_time: "2026-04-01T00:00:00.000Z",
+          review_status: null,
+        },
+        {
+          id: "3",
+          title: "Midnight UTC no text",
+          source_url: null,
+          raw_date_text: null,
+          start_time: "2026-04-01T00:00:00.000Z",
+          review_status: null,
+        },
+        {
+          id: "4",
+          title: "Good Event",
+          source_url: null,
+          raw_date_text: "13 Apr 8pm",
+          start_time: "2026-04-13T12:00:00.000Z",
+          review_status: null,
+        },
+        {
+          id: "5",
+          title: "Auto Resolved",
+          source_url: null,
+          raw_date_text: "14 Apr 9pm",
+          start_time: "2026-04-14T13:00:00.000Z",
+          review_status: "auto_resolved",
+        },
+      ],
+      error: null,
+    });
+
+    const report = await buildExtractionReport("esplanade", "2026-04-13T00:00:00Z");
+
+    expect(report.total).toBe(5);
+    expect(report.needs_review).toBe(1);
+    expect(report.midnight_utc).toBe(2);
+    // ok = good event + midnight-no-text + auto_resolved = 3
+    expect(report.ok).toBe(3);
+    // failed = needs_review + midnight-with-text = 2
+    expect(report.failed_events).toHaveLength(2);
+  });
+
+  it("calls supabase with correct query parameters", async () => {
+    mockChain.gte.mockResolvedValue({ data: [], error: null });
+
+    await buildExtractionReport("onepa", "2026-04-13T10:00:00Z");
+
+    expect(supabase.from).toHaveBeenCalledWith("events");
+    expect(mockChain.select).toHaveBeenCalledWith(
+      "id, title, source_url, raw_date_text, start_time, review_status",
+    );
+    expect(mockChain.eq).toHaveBeenCalledWith("source", "onepa");
+    expect(mockChain.gte).toHaveBeenCalledWith("updated_at", "2026-04-13T10:00:00Z");
+  });
+});

@@ -1,0 +1,233 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/upsert.js", () => ({
+  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+}));
+
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
+
+import { upsertEvents } from "../../src/lib/upsert.js";
+import { scrapeOnePA } from "../../src/sources/onepa.js";
+
+function makeOnePAResponse(results: Record<string, unknown>[]): {
+  success: boolean;
+  message: null;
+  data: { results: Record<string, unknown>[] };
+} {
+  return {
+    success: true,
+    message: null,
+    data: { results },
+  };
+}
+
+const sampleResults = [
+  {
+    eventId: "EVT-001",
+    title: "Yoga in the Park",
+    outlet: "Tampines CC",
+    startDate: "15 Apr 2026",
+    sessionTime: "9:00 AM - 10:00 AM",
+    price: { minPrice: 0, maxPrice: 0 },
+    productUrl: "/events/yoga-in-the-park",
+    share: {
+      image: "https://onepa.gov.sg/images/yoga.jpg",
+      description: "Free yoga session for all ages",
+    },
+    totalVacancies: 30,
+    availableVacancies: 10,
+    isRegistrationOpen: true,
+  },
+  {
+    eventId: "EVT-002",
+    title: "Kids Art Workshop",
+    outlet: "Bishan CC",
+    startDate: "20 Apr 2026 - 30 Jun 2026",
+    sessionTime: "2:00 PM - 4:00 PM",
+    price: { minPrice: 10, maxPrice: 20 },
+    productUrl: "https://www.onepa.gov.sg/events/kids-art-workshop",
+    share: {
+      image: "https://onepa.gov.sg/images/art.jpg",
+      description: "Art workshop for children",
+    },
+    totalVacancies: 20,
+    availableVacancies: 5,
+    isRegistrationOpen: true,
+  },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Clear DEEPSEEK_API_KEY to avoid DeepSeek enrichment path
+  delete process.env.DEEPSEEK_API_KEY;
+});
+
+describe("scrapeOnePA", () => {
+  it("scrapes events successfully and calls upsertEvents with correct shape", async () => {
+    // First keyword "event" page 1 returns results, page 2 returns empty
+    // Other keywords return empty on page 1
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      // First call returns sample data, rest return empty
+      if (callCount === 1) {
+        return {
+          ok: true,
+          json: async () => makeOnePAResponse(sampleResults),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => makeOnePAResponse([]),
+      };
+    });
+
+    const result = await scrapeOnePA();
+
+    expect(result.found).toBe(2);
+    expect(upsertEvents).toHaveBeenCalledTimes(1);
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(2);
+
+    // Verify first event shape
+    const ev1 = insertedEvents[0];
+    expect(ev1.title).toBe("Yoga in the Park");
+    expect(ev1.source).toBe("onepa");
+    expect(ev1.source_id).toBe("EVT-001");
+    expect(ev1.start_time).toContain("2026-04-15");
+    expect(ev1.start_time).toContain("09:00:00+08:00");
+    expect(ev1.end_time).toContain("10:00:00+08:00");
+    expect(ev1.is_free).toBe(true); // "Free" in description
+    expect(ev1.image_url).toBe("https://onepa.gov.sg/images/yoga.jpg");
+    expect(ev1.source_url).toBe("https://www.onepa.gov.sg/events/yoga-in-the-park");
+    expect(ev1.ticket_url).toBe(ev1.source_url);
+    expect(ev1.description).toContain("Tampines CC");
+    expect(ev1.raw_date_text).toBe("15 Apr 2026 9:00 AM - 10:00 AM");
+    expect(ev1.is_sold_out).toBe(false);
+    expect(Array.isArray(ev1.category)).toBe(true);
+
+    // Verify second event — date range + absolute URL
+    const ev2 = insertedEvents[1];
+    expect(ev2.title).toBe("Kids Art Workshop");
+    expect(ev2.source_id).toBe("EVT-002");
+    expect(ev2.start_time).toContain("2026-04-20");
+    expect(ev2.end_time).toContain("2026-06-30");
+    expect(ev2.source_url).toBe("https://www.onepa.gov.sg/events/kids-art-workshop");
+  });
+
+  it("returns zeros when no events found", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeOnePAResponse([]),
+    });
+
+    const result = await scrapeOnePA();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("handles HTTP errors gracefully", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+    });
+
+    const result = await scrapeOnePA();
+
+    // All keywords fail on first page, so no events collected
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("handles network failure gracefully", async () => {
+    mockFetch.mockRejectedValue(new Error("Network error"));
+
+    const result = await scrapeOnePA();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("skips junk entries like facility rentals and test events", async () => {
+    const junkResults = [
+      { eventId: "JUNK-1", title: "Facility Rental - Hall A" },
+      { eventId: "JUNK-2", title: "Not Event placeholder" },
+      { eventId: "JUNK-3", title: "Test Event 123" },
+      { eventId: "JUNK-4", title: "Facility Access Pass" },
+      {
+        eventId: "GOOD-1",
+        title: "Cooking Class",
+        startDate: "15 Apr 2026",
+        outlet: "Bishan CC",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(junkResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].title).toBe("Cooking Class");
+  });
+
+  it("deduplicates events across keywords", async () => {
+    const sameEvent = [
+      {
+        eventId: "DEDUP-1",
+        title: "Music Night",
+        startDate: "20 Apr 2026",
+        outlet: "Pasir Ris CC",
+      },
+    ];
+
+    // Return the same event for every keyword page 1
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => makeOnePAResponse(sameEvent),
+    }));
+
+    const result = await scrapeOnePA();
+
+    // Should only have 1 event despite appearing in multiple keyword results
+    expect(result.found).toBe(1);
+  });
+
+  it("marks sold-out events correctly", async () => {
+    const soldOutResults = [
+      {
+        eventId: "SOLD-1",
+        title: "Popular Concert",
+        startDate: "15 Apr 2026",
+        totalVacancies: 100,
+        availableVacancies: 0,
+        isRegistrationOpen: true,
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(soldOutResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_sold_out).toBe(true);
+  });
+});

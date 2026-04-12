@@ -1,0 +1,169 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mockInsertChain = {
+  select: vi.fn().mockReturnThis(),
+  single: vi.fn().mockResolvedValue({ data: { id: "run-1" }, error: null }),
+};
+const mockUpdateChain = {
+  eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+};
+
+vi.mock("../src/lib/supabase.js", () => ({
+  supabase: {
+    from: vi.fn().mockImplementation(() => ({
+      insert: vi.fn().mockReturnValue(mockInsertChain),
+      update: vi.fn().mockReturnValue(mockUpdateChain),
+    })),
+  },
+}));
+
+vi.mock("../src/lib/extraction-report.js", () => ({
+  buildExtractionReport: vi.fn().mockResolvedValue({
+    generated_at: "2026-04-13T00:00:00Z",
+    source: "test-source",
+    total: 5,
+    ok: 4,
+    midnight_utc: 1,
+    needs_review: 0,
+    failed_events: [],
+  }),
+}));
+
+import { runScraper } from "../src/runner.js";
+import { supabase } from "../src/lib/supabase.js";
+import { buildExtractionReport } from "../src/lib/extraction-report.js";
+
+describe("runScraper", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertChain.single.mockResolvedValue({ data: { id: "run-1" }, error: null });
+    mockUpdateChain.eq.mockResolvedValue({ data: null, error: null });
+  });
+
+  it("inserts a scraper_runs record with status running", async () => {
+    const fn = vi.fn().mockResolvedValue({ found: 10, created: 5, updated: 5 });
+
+    await runScraper("sistic", fn);
+
+    expect(supabase.from).toHaveBeenCalledWith("scraper_runs");
+    // The first call to from("scraper_runs") is for insert
+    const firstFromCall = (supabase.from as ReturnType<typeof vi.fn>).mock.results[0].value;
+    expect(firstFromCall.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "sistic",
+        status: "running",
+      }),
+    );
+  });
+
+  it("runs the scraper function and updates run as success", async () => {
+    const fn = vi.fn().mockResolvedValue({ found: 10, created: 3, updated: 7 });
+
+    await runScraper("esplanade", fn);
+
+    expect(fn).toHaveBeenCalledOnce();
+
+    // Should update scraper_runs with success
+    const updateCalls = (supabase.from as ReturnType<typeof vi.fn>).mock.results;
+    // Second from() call is the update
+    const updateFromResult = updateCalls[1].value;
+    expect(updateFromResult.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events_found: 10,
+        events_created: 3,
+        events_updated: 7,
+        status: "success",
+      }),
+    );
+    expect(mockUpdateChain.eq).toHaveBeenCalledWith("id", "run-1");
+  });
+
+  it("builds extraction report after successful run", async () => {
+    const fn = vi.fn().mockResolvedValue({ found: 5, created: 2, updated: 3 });
+
+    await runScraper("onepa", fn);
+
+    expect(buildExtractionReport).toHaveBeenCalledWith("onepa", expect.any(String));
+  });
+
+  it("includes extraction report in success update", async () => {
+    const mockReport = {
+      generated_at: "2026-04-13T00:00:00Z",
+      source: "nlb",
+      total: 3,
+      ok: 2,
+      midnight_utc: 1,
+      needs_review: 0,
+      failed_events: [{ id: "1", title: "Test", issue: "midnight_utc" }],
+    };
+    (buildExtractionReport as ReturnType<typeof vi.fn>).mockResolvedValue(mockReport);
+
+    const fn = vi.fn().mockResolvedValue({ found: 3, created: 1, updated: 2 });
+    await runScraper("nlb", fn);
+
+    const updateCalls = (supabase.from as ReturnType<typeof vi.fn>).mock.results;
+    const updateFromResult = updateCalls[1].value;
+    expect(updateFromResult.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        extraction_report: mockReport,
+      }),
+    );
+  });
+
+  it("handles scraper function failure and records error", async () => {
+    const fn = vi.fn().mockRejectedValue(new Error("Timeout fetching page"));
+
+    await runScraper("sportshub", fn);
+
+    // Should update with failed status
+    const updateCalls = (supabase.from as ReturnType<typeof vi.fn>).mock.results;
+    const updateFromResult = updateCalls[1].value;
+    expect(updateFromResult.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        error_message: "Timeout fetching page",
+      }),
+    );
+    expect(mockUpdateChain.eq).toHaveBeenCalledWith("id", "run-1");
+  });
+
+  it("handles non-Error throws gracefully", async () => {
+    const fn = vi.fn().mockRejectedValue("string error");
+
+    await runScraper("zouk", fn);
+
+    const updateCalls = (supabase.from as ReturnType<typeof vi.fn>).mock.results;
+    const updateFromResult = updateCalls[1].value;
+    expect(updateFromResult.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        error_message: "string error",
+      }),
+    );
+  });
+
+  it("does not update run if insert returned no data", async () => {
+    mockInsertChain.single.mockResolvedValue({ data: null, error: null });
+
+    const fn = vi.fn().mockResolvedValue({ found: 5, created: 2, updated: 3 });
+    await runScraper("visitsg", fn);
+
+    // fn still executes
+    expect(fn).toHaveBeenCalledOnce();
+    // buildExtractionReport is still called
+    expect(buildExtractionReport).toHaveBeenCalled();
+
+    // from() is called only once for the insert, no update call
+    expect(supabase.from).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not update run on failure if insert returned no data", async () => {
+    mockInsertChain.single.mockResolvedValue({ data: null, error: null });
+
+    const fn = vi.fn().mockRejectedValue(new Error("boom"));
+    await runScraper("gbtb", fn);
+
+    // from() called once for the insert, no update
+    expect(supabase.from).toHaveBeenCalledTimes(1);
+  });
+});

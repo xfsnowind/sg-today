@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../src/lib/rule-engine.js", () => ({
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/rule-engine.js", () => ({
   loadRules: vi.fn().mockResolvedValue([]),
   tryRules: vi.fn().mockReturnValue(null),
 }));
 
-import { extractDateTime } from "../src/lib/date-handler.js";
+import { extractDateTime } from "../../src/lib/date-handler.js";
 
 describe("extractDateTime", () => {
   it("returns result from shared parser when DB rules miss", async () => {

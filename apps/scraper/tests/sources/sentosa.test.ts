@@ -1,0 +1,388 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/upsert.js", () => ({
+  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+}));
+vi.mock("../../src/lib/categorize.js", () => ({
+  categorizeEvent: vi.fn().mockReturnValue("attractions"),
+}));
+vi.mock("../../src/lib/html-utils.js", () => ({
+  stripHtmlTags: vi.fn((s: string) => s.replace(/<[^>]+>/g, " ").trim()),
+}));
+vi.mock("../../src/lib/handlers/sentosa.js", () => ({
+  parseSentosaDate: vi.fn((raw: string) => {
+    if (!raw) return new Date("2026-01-01").toISOString();
+    try {
+      const d = new Date(`${raw}+08:00`);
+      if (!isNaN(d.getTime())) return d.toISOString();
+    } catch {
+      /* ignore */
+    }
+    return new Date("2026-01-01").toISOString();
+  }),
+}));
+
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
+
+import { upsertEvents } from "../../src/lib/upsert.js";
+import { scrapeSentosa } from "../../src/sources/sentosa.js";
+
+function makeSentosaEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "evt-sentosa-001",
+    eventName: "Beach Festival",
+    imageUrl: "https://cdn.sentosa.com/beach-fest.jpg",
+    startDate: "2026-04-15T00:00:00",
+    endDate: "2026-04-20T00:00:00",
+    description: "<p>A fun beach festival with live music and food.</p>",
+    locations: [{ name: "Siloso Beach" }],
+    categories: [{ name: "Festival" }],
+    detailPageUrl: "/en/things-to-do/events/beach-festival",
+    ...overrides,
+  };
+}
+
+function makeSentosaApiResponse(events: unknown[], resultCount?: number) {
+  return {
+    code: 200,
+    success: true,
+    data: {
+      resultCount: resultCount ?? events.length,
+      events,
+    },
+  };
+}
+
+describe("scrapeSentosa", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("scrapes events from API for current and next month", async () => {
+    const event1 = makeSentosaEvent();
+    const event2 = makeSentosaEvent({
+      id: "evt-sentosa-002",
+      eventName: "Sand Sculpture Exhibition",
+      description: "<p>Beautiful sand sculptures on display</p>",
+      startDate: "2026-05-01T00:00:00",
+      endDate: "2026-05-31T00:00:00",
+      locations: [{ name: "Palawan Beach" }],
+      detailPageUrl: "/en/things-to-do/events/sand-sculptures",
+    });
+
+    const response1 = makeSentosaApiResponse([event1]);
+    const response2 = makeSentosaApiResponse([event2]);
+
+    // scrapeSentosa calls fetchMonthEvents for current and next month (Promise.all)
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response1),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response2),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(2);
+    expect(upsertEvents).toHaveBeenCalledTimes(1);
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(2);
+
+    // Verify first event
+    const evt1 = insertedEvents[0];
+    expect(evt1.title).toBe("Beach Festival");
+    expect(evt1.source).toBe("sentosa");
+    expect(evt1.source_id).toBe("evt-sentosa-001");
+    expect(evt1.image_url).toBe("https://cdn.sentosa.com/beach-fest.jpg");
+    expect(evt1.source_url).toBe(
+      "https://www.sentosa.com.sg/en/things-to-do/events/beach-festival",
+    );
+    expect(evt1.is_sold_out).toBe(false);
+
+    // Verify second event
+    const evt2 = insertedEvents[1];
+    expect(evt2.title).toBe("Sand Sculpture Exhibition");
+    expect(evt2.source_id).toBe("evt-sentosa-002");
+  });
+
+  it("deduplicates events across months by id", async () => {
+    const sameEvent = makeSentosaEvent({ id: "evt-dup" });
+
+    const response = makeSentosaApiResponse([sameEvent]);
+
+    // Both months return the same event
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(1);
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+  });
+
+  it("detects free events from description keywords", async () => {
+    const freeEvent = makeSentosaEvent({
+      id: "evt-free",
+      eventName: "Free Beach Concert",
+      description: "This event is free admission for all visitors.",
+    });
+
+    const response = makeSentosaApiResponse([freeEvent]);
+    const emptyResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeSentosa();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].is_free).toBe(true);
+  });
+
+  it("detects complimentary events as free", async () => {
+    const compEvent = makeSentosaEvent({
+      id: "evt-comp",
+      eventName: "Complimentary Show",
+      description: "Complimentary entry for island visitors.",
+    });
+
+    const response = makeSentosaApiResponse([compEvent]);
+    const emptyResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeSentosa();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].is_free).toBe(true);
+  });
+
+  it("falls back to JSS scraping when API returns no events", async () => {
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    // Both month API calls return empty
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback HTML fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () =>
+          Promise.resolve(
+            `<html><body>
+              <script id="__JSS_STATE__">${JSON.stringify({
+                sitecore: {
+                  route: {
+                    placeholders: {
+                      "jss-main": [
+                        {
+                          componentName: "EventListing",
+                          fields: {
+                            eventsResults: {
+                              events: [
+                                {
+                                  id: "jss-evt-001",
+                                  fields: {
+                                    eventName: { value: "JSS Beach Party" },
+                                    description: { value: "<p>Party on the beach</p>" },
+                                    startDate: { value: "2026-04-25T00:00:00" },
+                                    endDate: { value: "2026-04-25T23:59:00" },
+                                    image: { src: "/images/party.jpg" },
+                                    ctaLink: { href: "/events/beach-party" },
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              })}</script>
+            </body></html>`,
+          ),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(1);
+    expect(upsertEvents).toHaveBeenCalledTimes(1);
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].title).toBe("JSS Beach Party");
+    expect(insertedEvents[0].source).toBe("sentosa");
+    expect(insertedEvents[0].source_id).toBe("jss-evt-001");
+  });
+
+  it("returns zeros when both API and JSS fallback return nothing", async () => {
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback - no __JSS_STATE__ script
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () => Promise.resolve("<html><body>No events</body></html>"),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("handles API HTTP error gracefully for one month", async () => {
+    const event = makeSentosaEvent();
+    const response = makeSentosaApiResponse([event]);
+
+    // First month fails, second month succeeds
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 }).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    const result = await scrapeSentosa();
+
+    // Still gets the event from the successful month
+    expect(result.found).toBe(1);
+  });
+
+  it("handles network failure for API gracefully", async () => {
+    // Both month fetches fail
+    mockFetch
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockRejectedValueOnce(new Error("Network error"))
+      // JSS fallback also fails
+      .mockRejectedValueOnce(new Error("Network error"));
+
+    const result = await scrapeSentosa();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("POSTs to the correct API URL with subscription key", async () => {
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () => Promise.resolve("<html></html>"),
+      });
+
+    await scrapeSentosa();
+
+    // Check the API calls (first two)
+    const [url1, opts1] = mockFetch.mock.calls[0];
+    expect(url1).toBe("https://apim.sentosa.com.sg/event/v1/eventlisting");
+    expect(opts1.method).toBe("POST");
+    expect(opts1.headers["Content-Type"]).toBe("application/json");
+    expect(opts1.headers["Ocp-Apim-Subscription-Key"]).toBe("26789059376f45f887c4ecea04fab146");
+
+    const body1 = JSON.parse(opts1.body);
+    expect(body1.language).toBe("en");
+    expect(body1.pageSize).toBe(9);
+    expect(body1.pageNumber).toBe(1);
+  });
+
+  it("resolves relative detailPageUrl to full URL", async () => {
+    const event = makeSentosaEvent({
+      detailPageUrl: "/en/things-to-do/events/test-event",
+    });
+    const response = makeSentosaApiResponse([event]);
+    const emptyResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeSentosa();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].source_url).toBe(
+      "https://www.sentosa.com.sg/en/things-to-do/events/test-event",
+    );
+  });
+
+  it("handles API response with success=false", async () => {
+    const badResponse = { code: 400, success: false, data: null };
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(badResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () => Promise.resolve("<html></html>"),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+  });
+});
