@@ -1,21 +1,25 @@
 # Self-Healing Date/Time Extraction System
 
 **Date:** 2026-04-06  
-**Updated:** 2026-04-09  
+**Updated:** 2026-04-12  
 **Status:** Fully Operational
 
 **Implementation Plans:**
 - `docs/plans/2026-04-07-self-healing-datetime.md` — Tasks 1-13 COMPLETE
-- `docs/plans/2026-04-08-handler-chain-refactor.md` — Phase 1-2 COMPLETE, Phase 3-4 IN PROGRESS
+- `docs/plans/2026-04-08-handler-chain-refactor.md` — ALL TASKS COMPLETE
 
 **Current Capabilities:**
-- 10 DB rules (5 SISTIC formats + GBTB + NParks + Sports Hub + OnePA + 1 DeepSeek-generated)
+- DB rules in `date_format_rules` table with `UNIQUE(source, pattern_name)` constraint (no duplicates)
+- `saveRule()` uses upsert — re-running scrapers never creates duplicate rules
 - DeepSeek integrated into 3 scrapers (SISTIC, Eventbrite, OnePA) as fallback for arbitrary formats
 - 11 source-specific handlers in lib/handlers/ (sistic, sportshub, gbtb, nparks, onepa, zouk, mandai, sentosa, esplanade, natgallery, stb)
+- `parseISODateTime()` in date-utils.ts — Layer 0 fast path for ISO-format raw_date_text; converts non-SGT timezones to SGT
 - Shared `parseDateRangeString()` in date-utils.ts for common DD Mon YYYY range patterns
-- Admin review page + rules management at /admin/
+- Admin review page: inline accordion (single-expand), `?filter=` URL state sync
+- Main page: `?category=` and `?date=` URL state sync
 - Email digest via Resend after each scrape run
 - 187 unit tests across 11 test files
+- Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report; current accuracy: 93.8% (1033/1101 match)
 
 ## Overview
 
@@ -177,11 +181,16 @@ Scrapers only fetch raw data (API calls, HTML fetching). All date/time parsing i
 
 ```
 dateHandler.extract(rawText, source)
-  1. DB rules (rule-engine.ts)        → if match, return
-  2. Shared parsers (schedule-parser.ts) → if match, return
+  0. parseISODateTime()               → if ISO format (YYYY-MM-DD[THH:MM][tz]), return (converts tz to SGT)
+  1. DB rules (rule-engine.ts)        → if match WITH date field, return (time-only rules skipped)
+  2. Shared parsers (schedule-parser.ts) → only if NO explicit calendar date in raw text
   3. Source handler (handlers/{source}.ts) → if match, return
   4. Return null → triggers DeepSeek auto-fix
 ```
+
+**Layer 1 note:** `tryRules()` requires `result.date` to be non-null. Time-only DB rules no longer block the source handler from running.
+
+**Layer 2 note:** Skipped when raw text contains an explicit date (`DD Mon YYYY` or `YYYY-MM-DD`). Prevents `parseMultiSessionNotes` from misidentifying day-of-week in explicit dates as recurring patterns.
 
 ## File Structure
 
@@ -197,11 +206,11 @@ apps/scraper/src/lib/
   email.ts                 # Resend email digest
 
   handlers/                # Source-specific edge case handlers
-    sistic.ts              # SISTIC parseSisticDate, parseDateField
-    sportshub.ts           # parseDateString, DOORS OPEN TIME
-    gbtb.ts                # parseDateRange, gbb-hours extraction
-    nparks.ts              # parseDateRange, event card time
-    onepa.ts               # parseOnePADate, combineDateAndTime
+    sistic.ts              # parseSisticDate, parseDateField, handle() → date-only (time from detail API)
+    sportshub.ts           # parseDateString, handle() → date-only (time from detail page)
+    gbtb.ts                # parseDateRange, handle() → date + time from multi-line info text
+    nparks.ts              # parseDateRange, handle() → date + time range
+    onepa.ts               # handle() → "DD Mon YYYY [- DD Mon YYYY] H:MM AM" single or range
     zouk.ts                # parseDateFromEveId (EVE URL → date)
     mandai.ts              # parseMandaiDate (dateLabels array)
     sentosa.ts             # parseSentosaDate (ISO+SGT)

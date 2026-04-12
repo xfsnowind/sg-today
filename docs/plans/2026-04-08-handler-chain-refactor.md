@@ -22,6 +22,23 @@
 - [x] Task 7: Updated test imports to use shared modules directly
 - [x] Task 8: Full integration test — 187 tests passing, 0 lint errors
 
+**Post-completion fixes (2026-04-09 — 2026-04-12):**
+
+After running `audit-rules.ts` against all 1101 DB events, 5 extraction bugs were found and fixed:
+
+| Fix | File | Impact |
+|---|---|---|
+| Add Layer 0 (parseISODateTime) to date-handler.ts | date-handler.ts | ISO raw_date_text bypasses rule lookup |
+| Skip Layer 2 when explicit calendar date present | date-handler.ts | Prevents misidentification of day-of-week as recurring pattern |
+| `tryRules()` requires `result.date` | rule-engine.ts | Time-only DB rules no longer block source handlers |
+| `parseISODateTime()` converts non-SGT timezones to SGT | date-utils.ts | Fixes 16 meetup timezone mismatches |
+| `onepa.handle()` adds date-range format support | handlers/onepa.ts | Fixes 14 onepa multi-session mismatches |
+| `sportshub.handle()` extracts date via parseDateString | handlers/sportshub.ts | Fixes 21 sportshub extraction failures |
+| `gbtb.handle()` extracts date via parseDateRange | handlers/gbtb.ts | Fixes 24 gbtb extraction failures |
+| Audit borrow-time generalised (date-only → borrow stored time) | audit-rules.ts | Sports Hub + GBTB date-only results compared correctly |
+
+Audit accuracy after fixes: **93.8% (1033/1101)**. Remaining 68 mismatches are expected (SISTIC multi-session, recurring onepa/eventbrite use stored next-occurrence date).
+
 ---
 
 ## File Map

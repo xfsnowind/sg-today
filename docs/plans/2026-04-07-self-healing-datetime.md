@@ -17,6 +17,17 @@
 - 11 source-specific handlers extracted to `lib/handlers/` (sistic, sportshub, gbtb, nparks, onepa + 6 new in handler chain refactor)
 - Shared parsers in `lib/schedule-parser.ts` (6 formats: specific date+range, single time, recurring, closed days, grouped dates, day-name with specific dates)
 - Shared `parseDateRangeString()` in `date-utils.ts` consolidates common DD Mon YYYY range pattern
+- `parseISODateTime()` in `date-utils.ts` — Layer 0 ISO fast path; converts non-SGT timezones to SGT
+- Layer 0 added to `date-handler.ts` — ISO formats bypass rule lookup entirely
+- Layer 2 skip logic — `parseMultiSessionNotes` skipped when explicit calendar date present in raw text
+- `tryRules()` requires `result.date` — time-only DB rules no longer block source handlers
+- `saveRule()` uses upsert with `onConflict: "source,pattern_name"` — no duplicate rules
+- DB migration `20260409000000_dedup_date_format_rules.sql` — removed existing duplicates, added `UNIQUE(source, pattern_name)` constraint
+- `gbtb.handle()`, `sportshub.handle()`, `nparks.handle()`, `onepa.handle()`, `sistic.handle()` — all fixed to extract dates, not just times
+- `onepa.handle()` — supports both single-date and date-range formats
+- Audit script `src/scripts/audit-rules.ts` — checks all DB events against current extraction chain; 93.8% accuracy (1033/1101 match); generates `docs/audit/rules-audit-report.md` (mismatches only) and `docs/audit/rules-audit-full-report.md` (all events)
+- Admin review page: inline accordion expand/collapse (single-expand), `?filter=` URL state
+- Main page: `?category=` and `?date=` URL state sync (bookmarkable filters)
 - "Open Today" section for exhibitions with live open/closed status
 - Same-source venue-suffix dedup (42 duplicates cleaned)
 - Sold-out card redesign (70% opacity, gray badge)
