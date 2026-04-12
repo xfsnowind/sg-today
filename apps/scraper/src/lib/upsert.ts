@@ -8,13 +8,21 @@ export async function upsertEvents(
 
   const source = events[0].source;
 
-  // Fetch existing records in one query to preserve image_url
-  const sourceIds = events.map((e) => e.source_id);
+  // Deduplicate by source_id — prevents PostgreSQL "ON CONFLICT DO UPDATE command
+  // cannot affect a row a second time" when the API returns duplicates across pages
+  const seen = new Set<string>();
+  const dedupedEvents = events.filter((ev) => {
+    if (seen.has(ev.source_id)) return false;
+    seen.add(ev.source_id);
+    return true;
+  });
+
+  const dedupedIds = dedupedEvents.map((e) => e.source_id);
   const { data: existing } = await supabase
     .from("events")
     .select("id, source_id, image_url")
     .eq("source", source)
-    .in("source_id", sourceIds);
+    .in("source_id", dedupedIds);
 
   const existingMap = new Map(
     (existing ?? []).map((e) => [
@@ -24,7 +32,7 @@ export async function upsertEvents(
   );
 
   // Preserve image_url from DB if the incoming event has null
-  const toUpsert = events.map((ev) => {
+  const toUpsert = dedupedEvents.map((ev) => {
     const stored = existingMap.get(ev.source_id);
     if (stored && !ev.image_url && stored.image_url) {
       return { ...ev, image_url: stored.image_url };
@@ -38,9 +46,9 @@ export async function upsertEvents(
 
   if (error) throw new Error(`upsertEvents failed: ${error.message}`);
 
-  const newIds = new Set(sourceIds.filter((id) => !existingMap.has(id)));
+  const newIds = new Set(dedupedIds.filter((id) => !existingMap.has(id)));
   const created = newIds.size;
-  const updated = events.length - created;
+  const updated = dedupedIds.length - created;
 
   return { created, updated };
 }

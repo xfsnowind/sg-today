@@ -5,6 +5,25 @@ import { parseMultiSessionNotes, type ScheduleResult } from "../lib/schedule-par
 import { parseDateField } from "../lib/handlers/sistic.js";
 import type { EventInsert } from "@sg-today/types";
 
+/**
+ * Normalize times with hours >= 24 (e.g. "27:00" for 3 AM next day).
+ * Some SISTIC/DeepSeek responses use entertainment-industry midnight-rollover notation.
+ */
+function normalizeOverflowTime(dateStr: string, timeHHMM: string): { date: string; time: string } {
+  const [hoursStr, minutesStr] = timeHHMM.split(":");
+  const hours = parseInt(hoursStr, 10);
+  if (isNaN(hours) || hours < 24) return { date: dateStr, time: timeHHMM };
+  const extraDays = Math.floor(hours / 24);
+  const normalizedHours = hours % 24;
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + extraDays);
+  const newDate = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  return {
+    date: newDate,
+    time: `${String(normalizedHours).padStart(2, "0")}:${minutesStr ?? "00"}`,
+  };
+}
+
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
 const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
 const PAGE_SIZE = 30;
@@ -168,7 +187,11 @@ async function enrichWithDetailTimes(
           startDate = existingDateStr;
         }
 
-        inserts[idx].start_time = `${startDate}T${result.start}:00+08:00`;
+        const { date: normStartDate, time: normStartTime } = normalizeOverflowTime(
+          startDate,
+          result.start,
+        );
+        inserts[idx].start_time = `${normStartDate}T${normStartTime}:00+08:00`;
 
         // Set end_time: use the last session date (or series end) + daily end time
         if (result.end) {
@@ -179,8 +202,12 @@ async function enrichWithDetailTimes(
                   const d = new Date(inserts[idx].end_time!);
                   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
                 })()
-              : startDate);
-          inserts[idx].end_time = `${endDateSource}T${result.end}:00+08:00`;
+              : normStartDate);
+          const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
+            endDateSource,
+            result.end,
+          );
+          inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;
         }
 
         // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
