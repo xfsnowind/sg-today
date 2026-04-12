@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 interface FailedEvent {
   id: string;
@@ -35,6 +35,67 @@ interface ScraperRun {
   extraction_report: ExtractionReport | null;
 }
 
+interface Session {
+  key: string; // first run's started_at
+  startTime: string;
+  endTime: string;
+  runs: ScraperRun[];
+  totalEvents: number;
+  totalOk: number;
+  totalMidnight: number;
+  totalNeeds: number;
+  hasFailedSource: boolean;
+}
+
+// Group runs into sessions: runs within 30 min of each other = same batch
+function groupSessions(runs: ScraperRun[]): Session[] {
+  if (runs.length === 0) return [];
+  const sorted = [...runs].sort(
+    (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime(),
+  );
+  const GAP = 30 * 60 * 1000;
+  const buckets: ScraperRun[][] = [];
+  let current: ScraperRun[] = [sorted[0]];
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = new Date(sorted[i - 1].started_at).getTime();
+    const curr = new Date(sorted[i].started_at).getTime();
+    if (curr - prev < GAP) {
+      current.push(sorted[i]);
+    } else {
+      buckets.push(current);
+      current = [sorted[i]];
+    }
+  }
+  buckets.push(current);
+
+  return buckets
+    .map((bucket) => {
+      const totalEvents = bucket.reduce(
+        (s, r) => s + (r.extraction_report?.total ?? r.events_found),
+        0,
+      );
+      const totalOk = bucket.reduce((s, r) => s + (r.extraction_report?.ok ?? 0), 0);
+      const totalMidnight = bucket.reduce(
+        (s, r) => s + (r.extraction_report?.midnight_utc ?? 0),
+        0,
+      );
+      const totalNeeds = bucket.reduce((s, r) => s + (r.extraction_report?.needs_review ?? 0), 0);
+      const times = bucket.map((r) => r.finished_at ?? r.started_at);
+      return {
+        key: bucket[0].started_at,
+        startTime: bucket[0].started_at,
+        endTime: times.sort().at(-1)!,
+        runs: bucket.sort((a, b) => a.source.localeCompare(b.source)),
+        totalEvents,
+        totalOk,
+        totalMidnight,
+        totalNeeds,
+        hasFailedSource: bucket.some((r) => r.status === "failed"),
+      };
+    })
+    .reverse(); // newest first
+}
+
 function fmt(iso: string) {
   return new Date(iso).toLocaleString("en-SG", {
     timeZone: "Asia/Singapore",
@@ -43,6 +104,30 @@ function fmt(iso: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-SG", {
+    timeZone: "Asia/Singapore",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function fmtTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-SG", {
+    timeZone: "Asia/Singapore",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function duration(start: string, end: string | null) {
+  if (!end) return null;
+  const secs = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 1000);
+  if (secs < 60) return `${secs}s`;
+  return `${Math.floor(secs / 60)}m ${secs % 60}s`;
 }
 
 function issueLabel(issue: FailedEvent["issue"]) {
@@ -56,12 +141,102 @@ function issueBadgeClass(issue: FailedEvent["issue"]) {
   return "bg-yellow-100 text-yellow-700";
 }
 
+// ── Session list row ─────────────────────────────────────────────────────────
+
+function SessionRow({ session, onClick }: { session: Session; onClick: () => void }) {
+  const failCount = session.totalMidnight + session.totalNeeds;
+  const hasReport = session.runs.some((r) => r.extraction_report);
+  const successRate =
+    hasReport && session.totalEvents > 0
+      ? Math.round((session.totalOk / session.totalEvents) * 100)
+      : null;
+  const dur = duration(session.startTime, session.endTime);
+
+  return (
+    <button
+      onClick={onClick}
+      className="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer"
+    >
+      <div className="flex items-center gap-4 flex-wrap">
+        {/* Time */}
+        <div className="shrink-0 w-36">
+          <div className="text-sm font-semibold">{fmtTime(session.startTime)}</div>
+          <div className="text-xs text-[var(--color-text-muted)]">{dur ?? "—"}</div>
+        </div>
+
+        {/* Source count + status */}
+        <div className="shrink-0">
+          <span className="text-xs text-[var(--color-text-secondary)]">
+            {session.runs.length} sources
+          </span>
+          {session.hasFailedSource && (
+            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">
+              error
+            </span>
+          )}
+        </div>
+
+        {/* Events */}
+        <div className="text-xs text-[var(--color-text-secondary)] shrink-0">
+          {session.totalEvents} events
+        </div>
+
+        {/* Extraction bar */}
+        {successRate !== null && (
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
+              <div
+                className="bg-green-500 h-full"
+                style={{
+                  width: `${(session.totalOk / session.totalEvents) * 100}%`,
+                }}
+              />
+              <div
+                className="bg-yellow-400 h-full"
+                style={{
+                  width: `${(session.totalMidnight / session.totalEvents) * 100}%`,
+                }}
+              />
+              <div
+                className="bg-red-400 h-full"
+                style={{
+                  width: `${(session.totalNeeds / session.totalEvents) * 100}%`,
+                }}
+              />
+            </div>
+            <span
+              className={`text-xs font-medium ${failCount > 0 ? "text-orange-600" : "text-green-600"}`}
+            >
+              {successRate}%
+            </span>
+            {session.totalMidnight > 0 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 font-medium">
+                {session.totalMidnight} date-only
+              </span>
+            )}
+            {session.totalNeeds > 0 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">
+                {session.totalNeeds} AI failed
+              </span>
+            )}
+          </div>
+        )}
+
+        <span className="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+      </div>
+    </button>
+  );
+}
+
+// ── Run detail card ──────────────────────────────────────────────────────────
+
 function RunCard({ run }: { run: ScraperRun }) {
   const [expanded, setExpanded] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [fixResult, setFixResult] = useState<string | null>(null);
   const report = run.extraction_report;
   const failCount = report ? report.midnight_utc + report.needs_review : 0;
+  const dur = duration(run.started_at, run.finished_at);
 
   async function triggerAiFix() {
     setFixing(true);
@@ -73,10 +248,7 @@ function RunCard({ run }: { run: ScraperRun }) {
         body: JSON.stringify({ run_id: run.id }),
       });
       const data = (await res.json()) as { processed: number; resolved: number; message?: string };
-      setFixResult(
-        data.message ??
-          `Processed ${data.processed} — ${data.resolved} resolved`,
-      );
+      setFixResult(data.message ?? `Processed ${data.processed} — ${data.resolved} resolved`);
     } catch {
       setFixResult("Request failed");
     } finally {
@@ -86,10 +258,9 @@ function RunCard({ run }: { run: ScraperRun }) {
 
   return (
     <div className="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
-      {/* Header row */}
-      <div className="flex items-center gap-4 px-4 py-3">
+      <div className="flex items-center gap-4 px-4 py-3 flex-wrap">
         <span className="font-mono text-sm font-semibold w-28 shrink-0">{run.source}</span>
-        <span className="text-xs text-[var(--color-text-muted)] w-36 shrink-0">
+        <span className="text-xs text-[var(--color-text-muted)] shrink-0">
           {fmt(run.started_at)}
         </span>
         <span
@@ -105,17 +276,52 @@ function RunCard({ run }: { run: ScraperRun }) {
         </span>
 
         {report ? (
-          <div className="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
-            <span>{report.total} events</span>
-            <span className="text-green-600">{report.ok} ok</span>
-            {failCount > 0 && (
-              <span className="text-orange-500 font-medium">{failCount} issues</span>
+          <div className="flex items-center gap-2 text-xs min-w-0">
+            <span className="text-[var(--color-text-muted)] shrink-0">{report.total} events</span>
+            {report.total > 0 && (
+              <>
+                <div className="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+                  <div
+                    className="bg-green-500 h-full"
+                    style={{ width: `${(report.ok / report.total) * 100}%` }}
+                  />
+                  <div
+                    className="bg-yellow-400 h-full"
+                    style={{ width: `${(report.midnight_utc / report.total) * 100}%` }}
+                  />
+                  <div
+                    className="bg-red-400 h-full"
+                    style={{ width: `${(report.needs_review / report.total) * 100}%` }}
+                  />
+                </div>
+                <span
+                  className={`font-medium shrink-0 ${failCount === 0 ? "text-green-600" : "text-[var(--color-text-secondary)]"}`}
+                >
+                  {Math.round((report.ok / report.total) * 100)}%
+                </span>
+              </>
+            )}
+            {report.midnight_utc > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 text-[10px] font-medium shrink-0">
+                {report.midnight_utc} date-only
+              </span>
+            )}
+            {report.needs_review > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium shrink-0">
+                {report.needs_review} AI failed
+              </span>
             )}
           </div>
         ) : (
-          <span className="text-xs text-[var(--color-text-muted)]">
-            {run.events_found} found
-          </span>
+          <div className="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+            <span>{run.events_found} found</span>
+            {run.events_created > 0 && (
+              <span className="text-green-600">+{run.events_created} new</span>
+            )}
+            {run.events_updated > 0 && (
+              <span className="text-blue-600">~{run.events_updated} updated</span>
+            )}
+          </div>
         )}
 
         <div className="ml-auto flex items-center gap-2">
@@ -128,14 +334,12 @@ function RunCard({ run }: { run: ScraperRun }) {
               {fixing ? "Running AI…" : "Run AI Fix"}
             </button>
           )}
-          {report && (
-            <button
-              onClick={() => setExpanded((e) => !e)}
-              className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
-            >
-              {expanded ? "▲ hide" : "▼ details"}
-            </button>
-          )}
+          <button
+            onClick={() => setExpanded((e) => !e)}
+            className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right"
+          >
+            {expanded ? "▲ hide" : "▼ details"}
+          </button>
         </div>
       </div>
 
@@ -145,65 +349,80 @@ function RunCard({ run }: { run: ScraperRun }) {
         </div>
       )}
 
-      {run.error_message && (
-        <div className="px-4 pb-3 text-xs text-red-600 font-mono">{run.error_message}</div>
-      )}
-
-      {/* Expanded extraction report */}
-      {expanded && report && (
-        <div className="border-t border-[var(--color-border)] px-4 py-3">
-          <div className="flex gap-6 text-xs text-[var(--color-text-secondary)] mb-3">
-            <span>Total: {report.total}</span>
-            <span className="text-green-600">OK: {report.ok}</span>
-            <span className="text-yellow-600">Date-only: {report.midnight_utc}</span>
-            <span className="text-red-600">AI failed: {report.needs_review}</span>
+      {expanded && (
+        <div className="border-t border-[var(--color-border)] px-4 py-3 space-y-3">
+          <div className="flex gap-6 text-xs text-[var(--color-text-secondary)]">
+            <span>Found: {run.events_found}</span>
+            <span className="text-green-600">Created: {run.events_created}</span>
+            <span className="text-blue-600">Updated: {run.events_updated}</span>
+            {dur && <span className="text-[var(--color-text-muted)]">Duration: {dur}</span>}
           </div>
 
-          {report.failed_events.length === 0 ? (
-            <p className="text-xs text-[var(--color-text-muted)]">No extraction issues.</p>
-          ) : (
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
-                  <th className="pb-1 pr-3 font-medium">Event</th>
-                  <th className="pb-1 pr-3 font-medium">Raw date text</th>
-                  <th className="pb-1 pr-3 font-medium">Issue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.failed_events.map((ev) => (
-                  <tr
-                    key={ev.id}
-                    className="border-b border-[var(--color-border)] last:border-0"
-                  >
-                    <td className="py-1.5 pr-3 max-w-[220px]">
-                      {ev.source_url ? (
-                        <a
-                          href={ev.source_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[var(--color-orange)] hover:underline truncate block"
-                        >
-                          {ev.title.slice(0, 48)}
-                        </a>
-                      ) : (
-                        <span className="truncate block">{ev.title.slice(0, 48)}</span>
-                      )}
-                    </td>
-                    <td className="py-1.5 pr-3 text-[var(--color-text-muted)] max-w-[260px] truncate">
-                      {ev.raw_date_text ?? "—"}
-                    </td>
-                    <td className="py-1.5">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${issueBadgeClass(ev.issue)}`}
+          {run.error_message && (
+            <div className="text-xs text-red-600 font-mono bg-red-50 rounded p-2 whitespace-pre-wrap">
+              {run.error_message}
+            </div>
+          )}
+
+          {report ? (
+            <>
+              <div className="flex gap-6 text-xs font-medium border-t border-[var(--color-border)] pt-3">
+                <span className="text-[var(--color-text-secondary)]">Total: {report.total}</span>
+                <span className="text-green-600">OK: {report.ok}</span>
+                <span className="text-yellow-600">Date-only: {report.midnight_utc}</span>
+                <span className="text-red-600">AI failed: {report.needs_review}</span>
+              </div>
+              {report.failed_events.length === 0 ? (
+                <p className="text-xs text-[var(--color-text-muted)]">No extraction issues.</p>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+                      <th className="pb-1 pr-3 font-medium">Event</th>
+                      <th className="pb-1 pr-3 font-medium">Raw date text</th>
+                      <th className="pb-1 font-medium">Issue</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.failed_events.map((ev) => (
+                      <tr
+                        key={ev.id}
+                        className="border-b border-[var(--color-border)] last:border-0"
                       >
-                        {issueLabel(ev.issue)}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        <td className="py-1.5 pr-3 max-w-[220px]">
+                          {ev.source_url ? (
+                            <a
+                              href={ev.source_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[var(--color-orange)] hover:underline truncate block"
+                            >
+                              {ev.title.slice(0, 48)}
+                            </a>
+                          ) : (
+                            <span className="truncate block">{ev.title.slice(0, 48)}</span>
+                          )}
+                        </td>
+                        <td className="py-1.5 pr-3 text-[var(--color-text-muted)] max-w-[260px] truncate">
+                          {ev.raw_date_text ?? "—"}
+                        </td>
+                        <td className="py-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${issueBadgeClass(ev.issue)}`}
+                          >
+                            {issueLabel(ev.issue)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">
+              No extraction report — run predates the reporting feature.
+            </p>
           )}
         </div>
       )}
@@ -211,54 +430,237 @@ function RunCard({ run }: { run: ScraperRun }) {
   );
 }
 
+// ── Session detail view ──────────────────────────────────────────────────────
+
+function SessionDetail({ session, onBack }: { session: Session; onBack: () => void }) {
+  const failCount = session.totalMidnight + session.totalNeeds;
+  const hasReport = session.runs.some((r) => r.extraction_report);
+  const dur = duration(session.startTime, session.endTime);
+
+  return (
+    <div>
+      {/* Back + heading */}
+      <div className="flex items-center gap-3 mb-6">
+        <button
+          onClick={onBack}
+          className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
+        >
+          ← Back
+        </button>
+        <div>
+          <h2 className="text-lg font-semibold">
+            {fmtDate(session.startTime)} · {fmtTime(session.startTime)}
+          </h2>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {session.runs.length} sources · {dur ?? "—"} total
+          </p>
+        </div>
+      </div>
+
+      {/* Aggregate stats */}
+      {hasReport && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          {[
+            {
+              label: "Total events",
+              value: session.totalEvents,
+              color: "text-[var(--color-text-primary)]",
+            },
+            { label: "Extracted ok", value: session.totalOk, color: "text-green-600" },
+            { label: "Date-only", value: session.totalMidnight, color: "text-yellow-600" },
+            { label: "AI failed", value: session.totalNeeds, color: "text-red-600" },
+          ].map(({ label, value, color }) => (
+            <div
+              key={label}
+              className="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3"
+            >
+              <div className={`text-2xl font-bold ${color}`}>{value}</div>
+              <div className="text-xs text-[var(--color-text-muted)] mt-0.5">{label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Aggregate extraction bar */}
+      {hasReport && session.totalEvents > 0 && (
+        <div className="flex items-center gap-3 mb-6 px-1">
+          <div className="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
+            <div
+              className="bg-green-500 h-full transition-all"
+              style={{ width: `${(session.totalOk / session.totalEvents) * 100}%` }}
+            />
+            <div
+              className="bg-yellow-400 h-full transition-all"
+              style={{ width: `${(session.totalMidnight / session.totalEvents) * 100}%` }}
+            />
+            <div
+              className="bg-red-400 h-full transition-all"
+              style={{ width: `${(session.totalNeeds / session.totalEvents) * 100}%` }}
+            />
+          </div>
+          <span
+            className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}
+          >
+            {Math.round((session.totalOk / session.totalEvents) * 100)}% extracted
+          </span>
+        </div>
+      )}
+
+      {/* Per-source run cards */}
+      <div className="flex flex-col gap-2">
+        {session.runs.map((run) => (
+          <RunCard key={run.id} run={run} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Main page ────────────────────────────────────────────────────────────────
+
 export default function RunsPage() {
   const [runs, setRuns] = useState<ScraperRun[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sourceFilter, setSourceFilter] = useState("all");
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedSession, setSelectedSession] = useState<string | null>(null);
+  const [triggerState, setTriggerState] = useState<"idle" | "triggering" | "triggered" | "error">(
+    "idle",
+  );
+  const [triggerError, setTriggerError] = useState<string | null>(null);
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
 
-  useEffect(() => {
-    fetch("/admin/api/runs")
-      .then((r) => r.json())
-      .then((d: { runs: ScraperRun[] }) => {
-        setRuns(d.runs ?? []);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+  const loadRuns = useCallback(async (quiet = false) => {
+    if (!quiet) setRefreshing(true);
+    try {
+      const d = (await fetch("/admin/api/runs").then((r) => r.json())) as { runs: ScraperRun[] };
+      setRuns(d.runs ?? []);
+      setLastRefreshed(new Date());
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  const sources = ["all", ...Array.from(new Set(runs.map((r) => r.source))).sort()];
-  const filtered = sourceFilter === "all" ? runs : runs.filter((r) => r.source === sourceFilter);
+  useEffect(() => {
+    loadRuns();
+  }, [loadRuns]);
+
+  async function triggerScraper() {
+    setTriggerState("triggering");
+    setTriggerError(null);
+    try {
+      const res = await fetch("/admin/api/trigger", { method: "POST" });
+      const body = (await res.json()) as { success?: boolean; error?: string };
+      if (res.ok) {
+        setTriggerState("triggered");
+        setTimeout(() => loadRuns(true), 5000);
+        setTimeout(() => setTriggerState("idle"), 12000);
+      } else {
+        setTriggerState("error");
+        setTriggerError(body.error ?? `HTTP ${res.status}`);
+        setTimeout(() => setTriggerState("idle"), 8000);
+      }
+    } catch (e) {
+      setTriggerState("error");
+      setTriggerError(e instanceof Error ? e.message : "Network error");
+      setTimeout(() => setTriggerState("idle"), 8000);
+    }
+  }
+
+  const sessions = groupSessions(runs);
+  const activeSession = selectedSession ? sessions.find((s) => s.key === selectedSession) : null;
 
   if (loading) {
     return <p className="text-[var(--color-text-muted)] text-sm">Loading runs…</p>;
   }
 
+  // ── Detail view ────────────────────────────────────────────────────────────
+  if (activeSession) {
+    return <SessionDetail session={activeSession} onBack={() => setSelectedSession(null)} />;
+  }
+
+  // ── List view ──────────────────────────────────────────────────────────────
+
+  // Group sessions by date for section headers
+  const byDate: { dateLabel: string; sessions: Session[] }[] = [];
+  for (const session of sessions) {
+    const label = fmtDate(session.startTime);
+    const last = byDate[byDate.length - 1];
+    if (last?.dateLabel === label) {
+      last.sessions.push(session);
+    } else {
+      byDate.push({ dateLabel: label, sessions: [session] });
+    }
+  }
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6 gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Scraper Runs</h1>
-        <div className="flex items-center gap-2">
-          <label className="text-sm text-[var(--color-text-secondary)]">Source:</label>
-          <select
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
-            className="text-sm border border-[var(--color-border)] rounded px-2 py-1 bg-white"
+        <div className="flex items-center gap-3 flex-wrap">
+          {lastRefreshed && (
+            <span className="text-xs text-[var(--color-text-muted)]">
+              Updated {fmt(lastRefreshed.toISOString())}
+            </span>
+          )}
+          <button
+            onClick={() => loadRuns()}
+            disabled={refreshing}
+            className="text-xs px-3 py-1 rounded border border-[var(--color-border)] hover:bg-gray-50 disabled:opacity-50 cursor-pointer transition-colors"
           >
-            {sources.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+          <div className="flex flex-col items-end gap-1">
+            <button
+              onClick={triggerScraper}
+              disabled={triggerState !== "idle"}
+              className={`text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed ${
+                triggerState === "triggered"
+                  ? "bg-green-100 text-green-700"
+                  : triggerState === "error"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50"
+              }`}
+            >
+              {triggerState === "triggering"
+                ? "Triggering…"
+                : triggerState === "triggered"
+                  ? "✓ Triggered"
+                  : triggerState === "error"
+                    ? "Failed"
+                    : "Run Scraper"}
+            </button>
+            {triggerError && (
+              <span className="text-xs text-red-600 max-w-xs text-right">{triggerError}</span>
+            )}
+          </div>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {/* Session list grouped by date */}
+      {byDate.length === 0 ? (
         <p className="text-[var(--color-text-muted)] text-sm">No runs found.</p>
       ) : (
-        <div className="flex flex-col gap-2">
-          {filtered.map((run) => (
-            <RunCard key={run.id} run={run} />
+        <div className="flex flex-col gap-6">
+          {byDate.map(({ dateLabel, sessions: daySessions }) => (
+            <div key={dateLabel}>
+              <div className="flex items-center gap-3 mb-2">
+                <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                  {dateLabel}
+                </span>
+                <div className="flex-1 h-px bg-[var(--color-border)]" />
+              </div>
+              <div className="flex flex-col gap-2">
+                {daySessions.map((session) => (
+                  <SessionRow
+                    key={session.key}
+                    session={session}
+                    onClick={() => setSelectedSession(session.key)}
+                  />
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       )}
