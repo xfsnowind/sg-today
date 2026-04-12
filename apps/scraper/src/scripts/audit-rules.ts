@@ -18,7 +18,10 @@ import { clearRuleCache } from "../lib/rule-engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPORT_PATH = path.resolve(__dirname, "../../../../docs/audit/rules-audit-report.md");
-const FULL_REPORT_PATH = path.resolve(__dirname, "../../../../docs/audit/rules-audit-full-report.md");
+const FULL_REPORT_PATH = path.resolve(
+  __dirname,
+  "../../../../docs/audit/rules-audit-full-report.md",
+);
 
 // Delay between fresh DeepSeek API calls to avoid rate limits
 const DEEPSEEK_DELAY_MS = 800;
@@ -31,6 +34,7 @@ interface EventRow {
   start_time: string;
   end_time: string | null;
   deepseek_response: Record<string, unknown> | null;
+  source_url: string | null;
 }
 
 interface AuditEntry {
@@ -47,6 +51,7 @@ interface AuditEntry {
   start_date_match: boolean;
   start_time_match: boolean;
   end_match: boolean;
+  source_url: string | null;
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -113,7 +118,7 @@ async function fetchAllEvents(): Promise<EventRow[]> {
   while (true) {
     const { data, error } = await supabase
       .from("events")
-      .select("id, title, source, raw_date_text, start_time, end_time, deepseek_response")
+      .select("id, title, source, raw_date_text, start_time, end_time, deepseek_response, source_url")
       .not("raw_date_text", "is", null)
       .not("start_time", "is", null)
       .range(offset, offset + batch - 1);
@@ -204,6 +209,20 @@ async function main() {
           method = "deepseek_new";
           deepseekConfidence = dsResult.confidence;
           stats.deepseekNew++;
+
+          // Write AI result back to DB if confident enough
+          if (extractedStart && (dsResult.confidence ?? 0) >= 80) {
+            await supabase
+              .from("events")
+              .update({
+                start_time: extractedStart,
+                ...(extractedEnd ? { end_time: extractedEnd } : {}),
+                deepseek_response: dsResult as unknown as Record<string, unknown>,
+                review_status: "auto_resolved",
+              })
+              .eq("id", ev.id);
+            console.log(`  [saved] ${ev.title.slice(0, 50)} → ${extractedStart}`);
+          }
         } else {
           stats.failed++;
         }
@@ -236,6 +255,7 @@ async function main() {
       start_date_match: startDateMatch,
       start_time_match: startTimeMatch,
       end_match: endMatch,
+      source_url: ev.source_url,
     };
 
     if (fullyMatched) {
@@ -306,7 +326,8 @@ async function writeReport(mismatches: AuditEntry[], stats: Record<string, numbe
     md += `|---|---|---|---|:---:|:---:|:---:|---|\n`;
 
     for (const e of entries) {
-      const title = e.title.slice(0, 45).replace(/\|/g, "\\|");
+      const titleText = e.title.slice(0, 45).replace(/\|/g, "\\|");
+      const title = e.source_url ? `[${titleText}](${e.source_url})` : titleText;
       const raw = e.raw_date_text.slice(0, 55).replace(/\|/g, "\\|");
       const storedStart = fmtISO(e.stored_start);
       const extStart = e.extracted_start ? fmtISO(e.extracted_start) : "❌ failed";
@@ -359,8 +380,12 @@ async function writeFullReport(
 
   // Sort sources by mismatch count descending
   for (const [source, entries] of Object.entries(bySource).sort((a, b) => {
-    const aMismatches = a[1].filter((e) => !e.start_date_match || !e.start_time_match || !e.end_match).length;
-    const bMismatches = b[1].filter((e) => !e.start_date_match || !e.start_time_match || !e.end_match).length;
+    const aMismatches = a[1].filter(
+      (e) => !e.start_date_match || !e.start_time_match || !e.end_match,
+    ).length;
+    const bMismatches = b[1].filter(
+      (e) => !e.start_date_match || !e.start_time_match || !e.end_match,
+    ).length;
     return bMismatches - aMismatches || b[1].length - a[1].length;
   })) {
     const sourceMismatches = entries.filter(
@@ -379,7 +404,8 @@ async function writeFullReport(
     for (const e of sorted) {
       const isMatch = e.start_date_match && e.start_time_match && e.end_match;
       const status = isMatch ? "✅" : "❌";
-      const title = e.title.slice(0, 45).replace(/\|/g, "\\|");
+      const titleText = e.title.slice(0, 45).replace(/\|/g, "\\|");
+      const title = e.source_url ? `[${titleText}](${e.source_url})` : titleText;
       const raw = e.raw_date_text.slice(0, 55).replace(/\|/g, "\\|");
       const storedStart = fmtISO(e.stored_start);
       const extStart = e.extracted_start ? fmtISO(e.extracted_start) : "failed";

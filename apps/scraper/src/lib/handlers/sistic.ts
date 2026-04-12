@@ -63,10 +63,7 @@ export function parseDateField(
  * Time is not available in raw_date_text (comes from SISTIC detail API),
  * so start/end are returned as null for time.
  */
-export function handle(
-  rawText: string,
-  _context?: Record<string, unknown>,
-): ScheduleResult | null {
+export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
   const [startISO, endISO] = parseDateField(rawText, null, null);
   if (!startISO || startISO === new Date().toISOString().slice(0, 10)) return null;
   const date = new Date(startISO).toISOString().slice(0, 10);

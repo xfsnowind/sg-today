@@ -44,10 +44,7 @@ export function parseDateRange(raw: string): [string, string | null] {
   return [fallback, null];
 }
 
-export function handle(
-  rawText: string,
-  _context?: Record<string, unknown>,
-): ScheduleResult | null {
+export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
   const [startISO] = parseDateRange(rawText);
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
