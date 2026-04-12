@@ -1,7 +1,7 @@
 # Self-Healing Date/Time Extraction System
 
 **Date:** 2026-04-06  
-**Updated:** 2026-04-12  
+**Updated:** 2026-04-13  
 **Status:** Fully Operational
 
 **Implementation Plans:**
@@ -16,10 +16,12 @@
 - `parseISODateTime()` in date-utils.ts — Layer 0 fast path for ISO-format raw_date_text; converts non-SGT timezones to SGT
 - Shared `parseDateRangeString()` in date-utils.ts for common DD Mon YYYY range patterns
 - Admin review page: inline accordion (single-expand), `?filter=` URL state sync
+- Admin runs page `/admin/runs` — lists all scraper runs with extraction report per run; source filter; expandable failed event list with clickable links; "Run AI Fix" manual button
 - Main page: `?category=` and `?date=` URL state sync
 - Email digest via Resend after each scrape run
+- Feedback page `/feedback` — public form with file/image attachments; sends email to admin via Resend
 - 187 unit tests across 11 test files
-- Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report; current accuracy: 93.8% (1033/1101 match)
+- Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report; current accuracy: 93.3% (1027/1101 match, 74 mismatches)
 
 ## Overview
 
@@ -344,26 +346,54 @@ ADMIN_EMAIL=xfsnowind@gmail.com
 
 ```
 apps/scraper/src/lib/
-  rule-engine.ts        # Load rules, try in order, fallback
-  validator.ts          # Post-extraction checks
-  deepseek.ts           # DeepSeek API client + prompt
-  auto-fix.ts           # Decision tree orchestrator
-  email.ts              # Resend digest emails
+  rule-engine.ts           # Load rules, try in order, fallback
+  validator.ts             # Post-extraction checks
+  deepseek.ts              # DeepSeek API client + prompt
+  auto-fix.ts              # Decision tree orchestrator
+  extraction-report.ts     # Per-run extraction quality report (saved to scraper_runs)
+  email.ts                 # Resend digest emails
+
+apps/scraper/src/runner.ts  # Calls buildExtractionReport after each run, saves to DB
 
 apps/web/app/admin/
-  layout.tsx            # Supabase Auth guard
-  login/page.tsx        # Login form
-  review/page.tsx       # Event review dashboard
-  review/[id]/page.tsx  # Single event review detail
-  rules/page.tsx        # Rules management
+  layout.tsx               # Supabase Auth guard + nav (Runs / Review / Rules)
+  login/page.tsx           # Login form
+  runs/page.tsx            # Scraper run list with extraction reports + "Run AI Fix" button
+  review/page.tsx          # Event review dashboard
+  review/[id]/page.tsx     # Single event review detail
+  rules/page.tsx           # Rules management
   api/
-    confirm/route.ts    # POST: save event correction (+/- rule)
-    test-rule/route.ts  # POST: test rule against raw text
+    runs/route.ts          # GET: list scraper runs with extraction_report
+    ai-fix/route.ts        # POST: manually trigger DeepSeek for failed events in a run
+    confirm/route.ts       # POST: save event correction (+/- rule)
+    test-rule/route.ts     # POST: test rule against raw text
+
+apps/web/app/
+  feedback/page.tsx        # Public feedback form (name, email, message, file attachments)
+  api/feedback/route.ts    # POST: send email via Resend with attachments
 
 supabase/migrations/
-  xxx_add_date_format_rules.sql
-  xxx_add_review_columns.sql
+  20260403000000_initial_schema.sql
+  20260407000000_add_date_format_rules.sql
+  20260409000000_dedup_date_format_rules.sql
+  20260412100000_add_extraction_report.sql  # extraction_report jsonb + auth read policy
 ```
+
+## Extraction Report
+
+After each `runScraper()` call, `buildExtractionReport(source, startedAt)` queries events where `updated_at >= startedAt` for that source and classifies them:
+
+| Classification | Condition | Meaning |
+|---|---|---|
+| `ok` | Real time extracted | Extraction succeeded |
+| `midnight_utc` | `start_time` ends with `T00:00:00.000Z` | Date extracted, no time |
+| `needs_review` | `review_status = 'needs_review'` | All layers failed including DeepSeek |
+
+The report is saved as `extraction_report` JSONB on the `scraper_runs` row. Admin can view it at `/admin/runs` and manually trigger AI re-analysis per run.
+
+## Feedback Page
+
+Public page at `/feedback`. Users can report bugs, missing events, or suggestions with optional file/image attachments. API route `POST /api/feedback` accepts `multipart/form-data`, base64-encodes files, and forwards to Resend (max 10 MB per file, 30 MB total). `reply_to` is set to the sender's email for direct replies.
 
 ## Implementation Order
 

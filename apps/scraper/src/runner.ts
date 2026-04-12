@@ -1,13 +1,15 @@
 import { supabase } from "./lib/supabase.js";
+import { buildExtractionReport } from "./lib/extraction-report.js";
 
 export type ScraperFn = () => Promise<{ found: number; created: number; updated: number }>;
 
 export async function runScraper(source: string, fn: ScraperFn): Promise<void> {
   console.log(`[${source}] Starting...`);
 
+  const startedAt = new Date().toISOString();
   const { data: run } = await supabase
     .from("scraper_runs")
-    .insert({ source, started_at: new Date().toISOString(), status: "running" })
+    .insert({ source, started_at: startedAt, status: "running" })
     .select("id")
     .single();
 
@@ -16,6 +18,14 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<void> {
     console.log(
       `[${source}] Done: ${result.found} found, ${result.created} created, ${result.updated} updated`,
     );
+
+    // Build extraction quality report for this run
+    const report = await buildExtractionReport(source, startedAt);
+    if (report.failed_events.length > 0) {
+      console.log(
+        `[${source}] Extraction report: ${report.ok}/${report.total} ok, ${report.midnight_utc} date-only, ${report.needs_review} needs-review`,
+      );
+    }
 
     if (run) {
       await supabase
@@ -26,6 +36,7 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<void> {
           events_created: result.created,
           events_updated: result.updated,
           status: "success",
+          extraction_report: report,
         })
         .eq("id", run.id);
     }

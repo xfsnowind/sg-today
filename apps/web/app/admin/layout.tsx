@@ -51,6 +51,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
         <div className="flex items-center gap-6 text-sm font-medium">
           <a
+            href="/admin/runs"
+            className={`transition-colors ${pathname.startsWith("/admin/runs") ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
+          >
+            Runs
+          </a>
+          <a
             href="/admin/review"
             className={`transition-colors ${pathname.startsWith("/admin/review") ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
           >

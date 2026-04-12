@@ -34,6 +34,15 @@
 - GitHub Actions cron for scraper (every 6h)
 - Cloudflare Pages deployment for web
 - Husky pre-commit hook (pnpm format)
+- Extraction report auto-built per scraper run — saved as `extraction_report` JSONB in `scraper_runs`; classifies events as ok / midnight_utc / needs_review; lists failed events with source URLs
+- Admin `/admin/runs` page — lists all scraper runs with extraction stats, expandable failed event list, source filter
+- Manual AI Fix button in `/admin/runs` — triggers `POST /admin/api/ai-fix` with DeepSeek for up to 20 failed events per click (does not run automatically)
+- DB migration `20260412100000_add_extraction_report.sql` — adds `extraction_report jsonb` to `scraper_runs`; adds authenticated read policy
+- Feedback page `/feedback` — public form with name, email, subject, message, file/image attachments (drag-drop); sends email via Resend with attachments to admin
+- `POST /api/feedback` route — accepts `multipart/form-data`, base64-encodes files, forwards to Resend (max 10 MB/file, 30 MB total)
+- Audit report event titles now render as clickable markdown links using `source_url`
+- Audit script DB write-back — `deepseek_new` results with confidence ≥ 80 update `start_time`, `end_time`, `review_status = auto_resolved` in events table
+- Audit reports regenerated: 93.3% accuracy (1027/1101 match, 74 mismatches)
 
 ---
 
