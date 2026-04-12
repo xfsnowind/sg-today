@@ -43,7 +43,9 @@ export const metadata: Metadata = {
     title: "SG Today — Things to Do in Singapore Today",
     description:
       "Discover events happening today across Singapore — concerts, exhibitions, family activities, workshops and more.",
-    images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "SG Today — Singapore Events" }],
+    images: [
+      { url: "/og-image.jpg", width: 1200, height: 630, alt: "SG Today — Singapore Events" },
+    ],
   },
   twitter: {
     card: "summary_large_image",

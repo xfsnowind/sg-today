@@ -35,11 +35,7 @@ export default async function WeekendPage() {
   return (
     <>
       <EventListJsonLd events={initialEvents} pageTitle="Singapore Events This Weekend" />
-      <HomeClient
-        initialEvents={initialEvents}
-        initialCount={initialCount}
-        initialDate="weekend"
-      />
+      <HomeClient initialEvents={initialEvents} initialCount={initialCount} initialDate="weekend" />
     </>
   );
 }

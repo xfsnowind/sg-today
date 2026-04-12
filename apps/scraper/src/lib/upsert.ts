@@ -17,7 +17,10 @@ export async function upsertEvents(
     .in("source_id", sourceIds);
 
   const existingMap = new Map(
-    (existing ?? []).map((e) => [e.source_id as string, e as { id: string; image_url: string | null }]),
+    (existing ?? []).map((e) => [
+      e.source_id as string,
+      e as { id: string; image_url: string | null },
+    ]),
   );
 
   // Preserve image_url from DB if the incoming event has null
