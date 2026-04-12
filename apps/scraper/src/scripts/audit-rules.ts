@@ -118,7 +118,9 @@ async function fetchAllEvents(): Promise<EventRow[]> {
   while (true) {
     const { data, error } = await supabase
       .from("events")
-      .select("id, title, source, raw_date_text, start_time, end_time, deepseek_response, source_url")
+      .select(
+        "id, title, source, raw_date_text, start_time, end_time, deepseek_response, source_url",
+      )
       .not("raw_date_text", "is", null)
       .not("start_time", "is", null)
       .range(offset, offset + batch - 1);

@@ -28,9 +28,7 @@ export default function FeedbackPage() {
         setErrorMsg(`"${file.name}" exceeds ${MAX_FILE_MB} MB — skipped`);
         continue;
       }
-      const preview = file.type.startsWith("image/")
-        ? URL.createObjectURL(file)
-        : null;
+      const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
       toAdd.push({ file, preview });
     }
     setFiles((prev) => [...prev, ...toAdd]);
@@ -186,12 +184,8 @@ export default function FeedbackPage() {
                 addFiles(e.dataTransfer.files);
               }}
             >
-              <p className="text-sm text-[var(--color-text-muted)]">
-                Click or drag files here
-              </p>
-              <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                Images, PDF, DOC, TXT
-              </p>
+              <p className="text-sm text-[var(--color-text-muted)]">Click or drag files here</p>
+              <p className="text-xs text-[var(--color-text-muted)] mt-0.5">Images, PDF, DOC, TXT</p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -239,9 +233,7 @@ export default function FeedbackPage() {
           </div>
 
           {/* Error */}
-          {errorMsg && (
-            <p className="text-sm text-red-600">{errorMsg}</p>
-          )}
+          {errorMsg && <p className="text-sm text-red-600">{errorMsg}</p>}
 
           {/* Submit */}
           <button

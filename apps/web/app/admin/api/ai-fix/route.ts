@@ -24,7 +24,13 @@ const BATCH_LIMIT = 20;
 async function callDeepSeek(
   source: string,
   rawText: string,
-): Promise<{ start_date: string | null; start_time: string | null; end_date: string | null; end_time: string | null; confidence: number } | null> {
+): Promise<{
+  start_date: string | null;
+  start_time: string | null;
+  end_date: string | null;
+  end_time: string | null;
+  confidence: number;
+} | null> {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) return null;
 
@@ -52,7 +58,12 @@ Extract the next upcoming event session. Return JSON only:
     if (!res.ok) return null;
     const data = (await res.json()) as { choices: { message: { content: string } }[] };
     const parsed = JSON.parse(data.choices[0].message.content) as {
-      extracted: { start_date: string | null; start_time: string | null; end_date: string | null; end_time: string | null };
+      extracted: {
+        start_date: string | null;
+        start_time: string | null;
+        end_date: string | null;
+        end_time: string | null;
+      };
       confidence: number;
     };
     return { ...parsed.extracted, confidence: parsed.confidence ?? 0 };
@@ -102,10 +113,7 @@ export async function POST(request: Request) {
 
     const extracted = await callDeepSeek(run.source, ev.raw_date_text);
     if (!extracted || extracted.confidence < CONFIDENCE_THRESHOLD || !extracted.start_date) {
-      await supabase
-        .from("events")
-        .update({ review_status: "needs_review" })
-        .eq("id", ev.id);
+      await supabase.from("events").update({ review_status: "needs_review" }).eq("id", ev.id);
       results.push({ id: ev.id, status: "failed", confidence: extracted?.confidence });
       continue;
     }
