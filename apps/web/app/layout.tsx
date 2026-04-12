@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Outfit, DM_Sans } from "next/font/google";
 import { GA4Script } from "@/components/ga4-script";
 import "./globals.css";
@@ -18,6 +18,11 @@ const dmSans = DM_Sans({
 });
 
 const BASE_URL = "https://sgtoday.sg";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),

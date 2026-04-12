@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 
@@ -282,7 +282,7 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
 const VALID_FILTERS = ["needs_review", "auto_resolved", "confirmed", "all"] as const;
 type FilterValue = (typeof VALID_FILTERS)[number];
 
-export default function AdminReviewPage() {
+function AdminReviewPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -410,5 +410,15 @@ export default function AdminReviewPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminReviewPage() {
+  return (
+    <Suspense
+      fallback={<p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>}
+    >
+      <AdminReviewPageInner />
+    </Suspense>
   );
 }
