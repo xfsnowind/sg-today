@@ -6,13 +6,32 @@
 import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
+const WEEKDAY_MAP: Record<string, number> = {
+  sun: 0,
+  sunday: 0,
+  mon: 1,
+  monday: 1,
+  tue: 2,
+  tues: 2,
+  tuesday: 2,
+  wed: 3,
+  wednesday: 3,
+  thu: 4,
+  thurs: 4,
+  thursday: 4,
+  fri: 5,
+  friday: 5,
+  sat: 6,
+  saturday: 6,
+};
+
 export function parseDateRange(raw: string): [string, string | null] {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const fallback = today.toISOString();
 
   const rangeMatch = raw.match(
-    /(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*[-–]\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*[-–]\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
   );
   if (rangeMatch) {
     const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
@@ -35,6 +54,18 @@ export function parseDateRange(raw: string): [string, string | null] {
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
       if (!isNaN(d.getTime())) return [d.toISOString(), null];
+    }
+  }
+
+  // Recurring weekday: "Every Thu", "Every Thursday", "Every Thursdays"
+  const recurringMatch = raw.match(/\bEvery\s+([A-Za-z]+)/i);
+  if (recurringMatch) {
+    const dayKey = recurringMatch[1].toLowerCase();
+    const targetDay = WEEKDAY_MAP[dayKey] ?? WEEKDAY_MAP[dayKey.replace(/s$/, "")];
+    if (targetDay !== undefined) {
+      const daysAhead = (targetDay - today.getUTCDay() + 7) % 7;
+      const next = new Date(today.getTime() + daysAhead * 86400000);
+      return [next.toISOString(), null];
     }
   }
 

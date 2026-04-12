@@ -117,6 +117,24 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
         }
       }
     }
+
+    // Handles "Every Wed to Sun, 2PM" — day range joined by to/dash without a colon,
+    // followed by comma + time (the dtP above misses this because "to Sun" is not
+    // whitespace or comma between the day name and the time value).
+    const dayRangeCommaP =
+      /\b((?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:to|and|&|–|-)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)+)\s*,\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
+    let drcMatch;
+    while ((drcMatch = dayRangeCommaP.exec(line)) !== null) {
+      const days = extractDaysFromText(drcMatch[1]);
+      if (days.length > 0) {
+        const range = parseTimeRange(drcMatch[2]);
+        if (range) entries.push({ days, start: range.start, end: range.end });
+        else {
+          const s = parseTimeToHHMM(drcMatch[2]);
+          if (s) entries.push({ days, start: s, end: null });
+        }
+      }
+    }
   }
 
   const closedMatch = fullText.match(
@@ -171,7 +189,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     .trim();
 
   const hasDayNames =
-    /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s)/i.test(stripped);
+    /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(stripped);
   const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
   if (hasDayNames || hasClosedPattern) {
     const recurring = parseRecurringSchedule(html);

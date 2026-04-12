@@ -27,10 +27,12 @@ export function parseDateField(
   const fallback = new Date().toISOString();
 
   if (eventDate) {
-    const dashIdx = eventDate.indexOf(" - ");
+    // Normalize en/em dashes to ASCII hyphen so range splitting works consistently
+    const normalized = eventDate.replace(/[–—]/g, "-");
+    const dashIdx = normalized.indexOf(" - ");
     if (dashIdx !== -1) {
-      const leftRaw = eventDate.slice(0, dashIdx).trim();
-      const rightRaw = eventDate.slice(dashIdx + 3).trim();
+      const leftRaw = normalized.slice(0, dashIdx).trim();
+      const rightRaw = normalized.slice(dashIdx + 3).trim();
       const endParsed = parseSisticDate(rightRaw);
       let startParsed = parseSisticDate(leftRaw);
       if (!startParsed && endParsed) {
@@ -48,7 +50,7 @@ export function parseDateField(
       }
       if (startParsed) return [startParsed, endParsed ?? null];
     }
-    const single = parseSisticDate(eventDate);
+    const single = parseSisticDate(normalized);
     if (single) return [single, null];
   }
 

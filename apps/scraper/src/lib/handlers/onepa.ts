@@ -7,7 +7,7 @@ import { MONTH_MAP } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
 export function parseOnePADate(raw: string): Date | null {
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/[–—]/g, "-");
   const rangeMatch = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s*-/);
   const singleMatch = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
   const match = rangeMatch || singleMatch;
@@ -20,7 +20,7 @@ export function parseOnePADate(raw: string): Date | null {
 }
 
 export function parseOnePAEndDate(raw: string): Date | null {
-  const match = raw.trim().match(/-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  const match = raw.trim().replace(/[–—]/g, "-").match(/-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
   if (!match) return null;
   const [, day, monStr, year] = match;
   const mon = MONTH_MAP[monStr.toLowerCase()];
