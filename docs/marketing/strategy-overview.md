@@ -44,11 +44,21 @@
 
 ### Technical SEO Actions
 
-- **SSR migration** — Current homepage is full CSR (`"use client"`), invisible to Google for ranking
-- **Event Schema (JSON-LD)** — Enable Google Rich Results with date/venue/price inline
-- **Dynamic sitemap** — Auto-generate all date/category page combinations
-- **Meta title template** — Include month/year for freshness: "Free Events in Singapore Today (Apr 2026)"
-- **Landing pages** — Every date + category combo gets its own SSR page as a keyword entry point
+- ✅ **SSR migration** — Homepage is now a Server Component; initial events fetched server-side, then hydrated client-side. Invisible-to-Google CSR eliminated.
+- ✅ **Event Schema (JSON-LD)** — `WebsiteJsonLd` and `EventListJsonLd` components on all SSR pages; Google Rich Results eligible.
+- ✅ **Dynamic sitemap** — `app/sitemap.ts` generates 7 URLs (homepage + 6 landing pages) with `changeFrequency` and `priority`.
+- ✅ **robots.ts** — `app/robots.ts` allows all crawlers and points to sitemap.
+- ✅ **OG / Twitter metadata** — Full `openGraph` + `twitter` metadata in `layout.tsx` with `metadataBase: new URL("https://sgtoday.sg")`.
+- ✅ **next/font migration** — Fonts now loaded via `next/font/google` (zero CLS) instead of external `<link>` tag.
+- ✅ **Meta title template** — Per-page `title` and `description` with month/year freshness signals.
+- ✅ **Landing pages (6 live)** — SSR pages targeting priority keywords:
+  - `/events/weekend` — "singapore events this weekend"
+  - `/events/weekend/free` — "free things to do in singapore this weekend"
+  - `/events/free` — "free events singapore"
+  - `/events/today/family` — "family events singapore"
+  - `/events/today/music` — "concerts singapore today"
+  - `/events/week/workshops` — "workshops singapore"
+- ✅ **WhatsApp share button** — Share icon on event cards uses Web Share API with WhatsApp fallback.
 
 ---
 

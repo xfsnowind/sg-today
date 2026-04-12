@@ -44,11 +44,21 @@
 
 ### 技术 SEO 行动项
 
-- **SSR 迁移** — 当前首页完全是客户端渲染（`"use client"`），Google 排名严重劣势
-- **Event Schema（JSON-LD）** — 启用 Google 富搜索结果，在搜索页直接展示日期/地点/价格
-- **动态 sitemap** — 自动生成所有日期+分类页面的 URL 组合
-- **Meta 标题模板** — 包含月份以体现时效性："Free Events in Singapore Today (Apr 2026)"
-- **着陆页** — 每个日期+分类组合生成独立 SSR 页面，作为关键词入口
+- ✅ **SSR 迁移** — 首页已改为 Server Component，服务端预取活动数据后客户端 hydrate，彻底消除 CSR 不可爬取问题
+- ✅ **Event Schema（JSON-LD）** — `WebsiteJsonLd` 和 `EventListJsonLd` 组件已部署到所有 SSR 页面，符合 Google Rich Results 要求
+- ✅ **动态 sitemap** — `app/sitemap.ts` 自动生成 7 条 URL（首页 + 6 个着陆页），含 `changeFrequency` 和 `priority`
+- ✅ **robots.ts** — `app/robots.ts` 允许全部爬虫并指向 sitemap
+- ✅ **OG / Twitter 元数据** — `layout.tsx` 已添加完整 `openGraph` + `twitter` 元数据，`metadataBase` 指向 `https://sgtoday.sg`
+- ✅ **next/font 迁移** — 字体改用 `next/font/google` 加载（零 CLS），移除外部 `<link>` 标签
+- ✅ **Meta 标题模板** — 每页独立 `title` 和 `description`，含月份时效信号
+- ✅ **着陆页（6 个已上线）** — 针对优先关键词的 SSR 页面：
+  - `/events/weekend` — "singapore events this weekend"
+  - `/events/weekend/free` — "free things to do in singapore this weekend"
+  - `/events/free` — "free events singapore"
+  - `/events/today/family` — "family events singapore"
+  - `/events/today/music` — "concerts singapore today"
+  - `/events/week/workshops` — "workshops singapore"
+- ✅ **WhatsApp 分享按钮** — 活动卡片上的分享图标，优先使用 Web Share API，降级为 WhatsApp 链接
 
 ---
 

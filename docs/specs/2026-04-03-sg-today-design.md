@@ -46,6 +46,15 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - Expo mobile app (React Native)
 - Additional data sources (Ce La Vi, Bandwagon, Peatix SG filter)
 
+**Phase 1 — Completed since initial spec:**
+- Self-healing date/time extraction system (DB rules + handler chain + DeepSeek fallback)
+- Admin panel: review flagged events, manage rules, scraper run history with extraction reports
+- Feedback page (`/feedback`) with email delivery via Resend
+- SEO foundation: SSR homepage, 6 keyword-targeted landing pages, JSON-LD schema, `sitemap.ts`, `robots.ts`, OG/Twitter metadata, `next/font` migration
+- WhatsApp share button on event cards (Web Share API)
+- Scraper bulk upsert (O(2) DB calls per batch); GitHub Actions timeout 45 min
+- Supabase RLS on `date_format_rules` table
+
 ### Phase 1.5
 
 - Google Ads integration
@@ -257,7 +266,7 @@ Constraints: `UNIQUE(source, source_id)`
 **Desktop (768px+):**
 
 ```
-[Sticky Nav: Logo | Search]
+[Sticky Nav: Logo | Search | Feedback]
 [Hero Headline: "What's on today" + event count]
 [Date pills: Today | Tomorrow | This Weekend | This Week]
 [Category tabs: scrollable pills with fade indicator]
@@ -391,7 +400,6 @@ Gradient palettes per category (light mode — soft pastels):
 
 ## 10. Future Considerations (Not in Scope)
 
-- SEO optimization for "things to do in Singapore today" keywords
 - RSS feed of daily events
 - Email newsletter (daily digest)
 - Telegram bot for event notifications

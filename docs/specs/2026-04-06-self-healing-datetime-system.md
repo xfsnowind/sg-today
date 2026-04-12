@@ -9,19 +9,20 @@
 - `docs/plans/2026-04-08-handler-chain-refactor.md` — ALL TASKS COMPLETE
 
 **Current Capabilities:**
-- DB rules in `date_format_rules` table with `UNIQUE(source, pattern_name)` constraint (no duplicates)
+- DB rules in `date_format_rules` table with `UNIQUE(source, pattern_name)` constraint (no duplicates); RLS enabled (public read, service_role write)
 - `saveRule()` uses upsert — re-running scrapers never creates duplicate rules
 - DeepSeek integrated into 3 scrapers (SISTIC, Eventbrite, OnePA) as fallback for arbitrary formats
 - 11 source-specific handlers in lib/handlers/ (sistic, sportshub, gbtb, nparks, onepa, zouk, mandai, sentosa, esplanade, natgallery, stb)
 - `parseISODateTime()` in date-utils.ts — Layer 0 fast path for ISO-format raw_date_text; converts non-SGT timezones to SGT
 - Shared `parseDateRangeString()` in date-utils.ts for common DD Mon YYYY range patterns
 - Admin review page: inline accordion (single-expand), `?filter=` URL state sync
-- Admin runs page `/admin/runs` — lists all scraper runs with extraction report per run; source filter; expandable failed event list with clickable links; "Run AI Fix" manual button
+- Admin runs page `/admin/runs` — lists all scraper runs with extraction report per run; source filter; expandable failed event list with clickable links; "Run AI Fix" manual button; same-source runs within a session merged into one card (×N badge)
 - Main page: `?category=` and `?date=` URL state sync
 - Email digest via Resend after each scrape run
 - Feedback page `/feedback` — public form with file/image attachments; sends email to admin via Resend
 - 187 unit tests across 11 test files
-- Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report; current accuracy: 93.3% (1027/1101 match, 74 mismatches)
+- Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report; current accuracy: 93.8% (1033/1101 match, 68 mismatches)
+- Scraper upsert is bulk O(2) DB calls (one SELECT + one upsert) regardless of batch size; GitHub Actions timeout 45 min
 
 ## Overview
 
