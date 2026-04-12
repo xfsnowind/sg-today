@@ -1,9 +1,10 @@
 const LINKS = [
-  { label: "About", href: "/about" },
-  { label: "Submit Event", href: "/submit" },
-  { label: "API", href: "/api" },
-  { label: "Privacy", href: "/privacy" },
-  { label: "Contact", href: "/contact" },
+  { label: "Feedback", href: "/feedback" },
+  { label: "This Weekend", href: "/events/weekend" },
+  { label: "Free Events", href: "/events/free" },
+  { label: "Family", href: "/events/today/family" },
+  { label: "Concerts", href: "/events/today/music" },
+  { label: "Workshops", href: "/events/week/workshops" },
 ];
 
 export function Footer() {

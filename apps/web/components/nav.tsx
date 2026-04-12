@@ -19,6 +19,12 @@ export function Nav({ onSearch }: NavProps) {
           </span>
         </a>
         <SearchBar onSearch={onSearch} />
+        <a
+          href="/feedback"
+          className="shrink-0 text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
+        >
+          Feedback
+        </a>
       </div>
     </nav>
   );
