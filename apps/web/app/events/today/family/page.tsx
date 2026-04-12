@@ -1,5 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
 import { getEvents } from "@sg-today/supabase-client";
+import { getServerSupabase } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
@@ -21,10 +21,7 @@ export default async function FamilyPage() {
   let initialCount = 0;
 
   try {
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    );
+    const supabase = getServerSupabase();
     const { data, count } = await getEvents(supabase, {
       date: "today",
       category: "family",

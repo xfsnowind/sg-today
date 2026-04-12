@@ -5,19 +5,12 @@
  * Body: { run_ids: string[] }
  */
 
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { getAdminSupabase } from "@/lib/supabase-admin";
 
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
-
-function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
-}
 
 async function callDeepSeek(
   source: string,
@@ -95,7 +88,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "run_ids required" }, { status: 400 });
   }
 
-  const supabase = getSupabase();
+  const supabase = getAdminSupabase();
 
   const { data: runs, error } = await supabase
     .from("scraper_runs")

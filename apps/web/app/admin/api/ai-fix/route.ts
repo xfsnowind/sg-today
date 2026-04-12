@@ -5,17 +5,10 @@
  * Processes up to 20 events per call to stay within timeout limits.
  */
 
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { getAdminSupabase } from "@/lib/supabase-admin";
 
 export const runtime = "edge";
-
-function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
-}
 
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 const CONFIDENCE_THRESHOLD = 80;
@@ -73,7 +66,7 @@ Extract the next upcoming event session. Return JSON only:
 }
 
 export async function POST(request: Request) {
-  const supabase = getSupabase();
+  const supabase = getAdminSupabase();
   const body = (await request.json()) as { run_id: string };
   const { run_id } = body;
 
