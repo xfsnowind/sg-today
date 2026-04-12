@@ -13,9 +13,16 @@
   --font-body: "DM Sans", sans-serif;
 }
 
-/* Smooth scrollbar */
-html {
-  scroll-behavior: smooth;
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Global focus-visible outline for interactive elements */
+:focus-visible {
+  outline: 2px solid var(--color-orange);
+  outline-offset: 2px;
 }
 
 /* Hide scrollbar on category tabs */

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const LINKS = [
   { label: "Feedback", href: "/feedback" },
   { label: "This Weekend", href: "/events/weekend" },
@@ -14,13 +16,13 @@ export function Footer() {
         <span className="text-sm text-[var(--color-text-muted)]">&copy; 2026 SG Today</span>
         <div className="flex items-center gap-4">
           {LINKS.map((link) => (
-            <a
+            <Link
               key={link.label}
               href={link.href}
               className="text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
             >
               {link.label}
-            </a>
+            </Link>
           ))}
         </div>
       </div>

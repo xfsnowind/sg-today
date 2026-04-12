@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { EventGrid } from "./event-grid";
+import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
@@ -32,15 +33,19 @@ function CollapsibleSection({
 }) {
   const [expanded, setExpanded] = useState(false);
   // Sort: active events first, sold out events at the bottom
-  const sorted = [...events].sort((a, b) => {
-    if (a.is_sold_out !== b.is_sold_out) return a.is_sold_out ? 1 : -1;
-    return 0; // preserve time order otherwise
-  });
+  const sorted = useMemo(
+    () =>
+      [...events].sort((a, b) => {
+        if (a.is_sold_out !== b.is_sold_out) return a.is_sold_out ? 1 : -1;
+        return 0;
+      }),
+    [events],
+  );
   const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
 
   return (
-    <section className={isPast ? "opacity-60" : ""}>
+    <section className={isPast ? "opacity-60" : ""} aria-label={label}>
       {/* Section header */}
       <div className="flex items-baseline justify-between mb-6">
         <h2 className="font-[family-name:var(--font-display)] font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--color-text-primary)]">
@@ -58,6 +63,7 @@ function CollapsibleSection({
         {hasMore && (
           <button
             onClick={() => setExpanded(!expanded)}
+            aria-expanded={expanded}
             className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
           >
             {expanded ? "Show less" : `View all ${events.length} →`}
@@ -80,39 +86,36 @@ function getCurrentSGTHour(): number {
   );
 }
 
-const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
-
-function isMidnightUtc(dateStr: string): boolean {
-  const d = new Date(dateStr);
-  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
-}
-
 export function TimeSections({ events }: { events: Event[] }) {
   const currentHour = getCurrentSGTHour();
 
-  // Exclude no-time events (they go in OpenToday section)
-  const timedEvents = events.filter(
-    (e) =>
-      !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
-  );
+  const sections = useMemo(() => {
+    // Exclude no-time events (they go in OpenToday section)
+    const timedEvents = events.filter(
+      (e) =>
+        !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
+    );
 
-  const sections = TIME_SECTIONS.map((section) => {
-    const sectionEvents = timedEvents.filter((e) => {
-      const hour = getSingaporeHour(e.start_time);
-      return hour >= section.startHour && hour < section.endHour;
+    const result = TIME_SECTIONS.map((section) => {
+      const sectionEvents = timedEvents.filter((e) => {
+        const hour = getSingaporeHour(e.start_time);
+        return hour >= section.startHour && hour < section.endHour;
+      });
+      return { ...section, events: sectionEvents };
+    }).filter((s) => s.events.length > 0);
+
+    // Sort sections: current/upcoming time periods first, past periods last
+    result.sort((a, b) => {
+      const aIsPast = a.endHour <= currentHour;
+      const bIsPast = b.endHour <= currentHour;
+      // Current/upcoming sections come first
+      if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
+      // Among same group, sort by start hour
+      return a.startHour - b.startHour;
     });
-    return { ...section, events: sectionEvents };
-  }).filter((s) => s.events.length > 0);
 
-  // Sort sections: current/upcoming time periods first, past periods last
-  sections.sort((a, b) => {
-    const aIsPast = a.endHour <= currentHour;
-    const bIsPast = b.endHour <= currentHour;
-    // Current/upcoming sections come first
-    if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
-    // Among same group, sort by start hour
-    return a.startHour - b.startHour;
-  });
+    return result;
+  }, [events, currentHour]);
 
   if (sections.length === 0) return null;
 

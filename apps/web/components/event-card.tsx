@@ -1,7 +1,10 @@
 "use client";
 
+import { memo } from "react";
+import Image from "next/image";
 import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
+import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
 
 function handleShare(e: React.MouseEvent, event: Event) {
   e.preventDefault();
@@ -24,15 +27,6 @@ const CATEGORY_ICONS: Record<string, string> = {
   free: "🆓",
   workshops: "🎓",
 };
-
-// Sources that DON'T reliably provide specific times — midnight UTC means "no time"
-// Sources where midnight UTC means "no time available" (not a real 8am event)
-const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
-
-function isMidnightUtc(dateStr: string): boolean {
-  const d = new Date(dateStr);
-  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
-}
 
 function formatTime(
   startStr: string,
@@ -86,12 +80,13 @@ function isNew(createdAt: string): boolean {
   return Date.now() - new Date(createdAt).getTime() < 86400000;
 }
 
-export function EventCard({ event }: { event: Event }) {
+export const EventCard = memo(function EventCard({ event }: { event: Event }) {
   const sold = event.is_sold_out;
   const href = event.source_url ?? event.ticket_url ?? "#";
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
   const icon = CATEGORY_ICONS[cat] ?? "📅";
+  const timeDisplay = formatTime(event.start_time, event.end_time, event.source);
 
   let priceText = "";
   if (sold) priceText = "Sold Out";
@@ -108,18 +103,19 @@ export function EventCard({ event }: { event: Event }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`group flex gap-5 p-4 rounded-xl transition-all duration-200 ${
+      className={`group flex gap-5 p-4 rounded-xl transition-colors duration-200 ${
         sold ? "opacity-70 grayscale-[30%]" : "hover:bg-[var(--color-surface)] cursor-pointer"
       }`}
     >
       {/* Image — left side */}
       <div className="relative w-[160px] h-[115px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0">
         {event.image_url ? (
-          <img
+          <Image
             src={event.image_url}
-            alt=""
-            loading="lazy"
-            className={`w-full h-full object-cover transition-transform duration-300 ${
+            alt={event.title}
+            fill
+            sizes="(max-width: 640px) 160px, 220px"
+            className={`object-cover transition-transform motion-reduce:transition-none duration-300 ${
               sold ? "" : "group-hover:scale-105"
             }`}
           />
@@ -154,9 +150,9 @@ export function EventCard({ event }: { event: Event }) {
       <div className="flex-1 min-w-0 flex flex-col justify-center">
         {/* Time + Price row */}
         <div className="flex items-center justify-between gap-2 mb-1">
-          {formatTime(event.start_time, event.end_time, event.source) ? (
+          {timeDisplay ? (
             <span className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--color-orange)] tracking-wide border-l-2 border-[var(--color-orange)] pl-2">
-              {formatTime(event.start_time, event.end_time, event.source)}
+              {timeDisplay}
             </span>
           ) : (
             <span />
@@ -239,4 +235,4 @@ export function EventCard({ event }: { event: Event }) {
       </div>
     </a>
   );
-}
+});

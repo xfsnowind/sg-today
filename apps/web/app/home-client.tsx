@@ -106,6 +106,22 @@ function HomeClientInner({
     void fetchEvents(true);
   }, [date, category, search]);
 
+  const dateLabel =
+    date === "today"
+      ? "today"
+      : date === "tomorrow"
+        ? "tomorrow"
+        : date === "weekend"
+          ? "this weekend"
+          : date === "week"
+            ? (() => {
+                const d = new Date(
+                  new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
+                ).getDay();
+                return d === 0 || d === 6 ? "next week" : "this week";
+              })()
+            : "this week";
+
   return (
     <div className="min-h-screen bg-white">
       <Nav onSearch={setSearch} />
@@ -118,23 +134,7 @@ function HomeClientInner({
             </>
           ) : (
             <>
-              What&apos;s on{" "}
-              <span className="text-[var(--color-orange)]">
-                {date === "today"
-                  ? "today"
-                  : date === "tomorrow"
-                    ? "tomorrow"
-                    : date === "weekend"
-                      ? "this weekend"
-                      : date === "week"
-                        ? (() => {
-                            const d = new Date(
-                              new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
-                            ).getDay();
-                            return d === 0 || d === 6 ? "next week" : "this week";
-                          })()
-                        : "this week"}
-              </span>
+              What&apos;s on <span className="text-[var(--color-orange)]">{dateLabel}</span>
             </>
           )}
         </h1>
@@ -157,7 +157,11 @@ function HomeClientInner({
             <TimeSections events={events} />
           </>
         ) : loading ? (
-          <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
+          <p
+            className="text-center text-[var(--color-text-muted)] py-24 text-lg"
+            role="status"
+            aria-live="polite"
+          >
             Loading events...
           </p>
         ) : (

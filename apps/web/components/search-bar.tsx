@@ -29,6 +29,7 @@ export function SearchBar({ onSearch }: SearchBarProps) {
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
+        aria-hidden="true"
       >
         <path
           strokeLinecap="round"
@@ -38,7 +39,8 @@ export function SearchBar({ onSearch }: SearchBarProps) {
         />
       </svg>
       <input
-        type="text"
+        type="search"
+        aria-label="Search events"
         value={value}
         onChange={handleChange}
         placeholder="Search events..."

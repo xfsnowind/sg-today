@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import Link from "next/link";
 
 const ACCEPTED_TYPES = "image/*,.pdf,.doc,.docx,.txt,.csv";
 const MAX_FILE_MB = 10;
@@ -80,12 +81,12 @@ export default function FeedbackPage() {
           <p className="text-[var(--color-text-secondary)] text-sm mb-6">
             Your message has been sent. We'll get back to you if needed.
           </p>
-          <a
+          <Link
             href="/"
             className="inline-block text-sm font-medium text-[var(--color-orange)] hover:underline"
           >
             ← Back to SG Today
-          </a>
+          </Link>
         </div>
       </div>
     );
@@ -95,12 +96,12 @@ export default function FeedbackPage() {
     <div className="min-h-screen bg-[var(--color-surface)] px-4 py-12">
       <div className="max-w-xl mx-auto">
         <div className="mb-8">
-          <a
+          <Link
             href="/"
             className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
           >
             ← SG Today
-          </a>
+          </Link>
           <h1 className="text-2xl font-bold mt-3 mb-1">Send Feedback</h1>
           <p className="text-[var(--color-text-secondary)] text-sm">
             Found a bug, missing event, or have a suggestion? Let us know.
@@ -114,8 +115,11 @@ export default function FeedbackPage() {
           {/* Name + Email */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1.5">Name</label>
+              <label htmlFor="feedback-name" className="block text-sm font-medium mb-1.5">
+                Name
+              </label>
               <input
+                id="feedback-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -124,10 +128,11 @@ export default function FeedbackPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1.5">
+              <label htmlFor="feedback-email" className="block text-sm font-medium mb-1.5">
                 Email <span className="text-red-500">*</span>
               </label>
               <input
+                id="feedback-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -140,8 +145,11 @@ export default function FeedbackPage() {
 
           {/* Subject */}
           <div>
-            <label className="block text-sm font-medium mb-1.5">Subject</label>
+            <label htmlFor="feedback-subject" className="block text-sm font-medium mb-1.5">
+              Subject
+            </label>
             <input
+              id="feedback-subject"
               type="text"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
@@ -152,10 +160,11 @@ export default function FeedbackPage() {
 
           {/* Message */}
           <div>
-            <label className="block text-sm font-medium mb-1.5">
+            <label htmlFor="feedback-message" className="block text-sm font-medium mb-1.5">
               Message <span className="text-red-500">*</span>
             </label>
             <textarea
+              id="feedback-message"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               required
@@ -176,8 +185,16 @@ export default function FeedbackPage() {
 
             {/* Drop / click zone */}
             <div
+              role="button"
+              tabIndex={0}
               className="border-2 border-dashed border-[var(--color-border)] rounded-lg p-4 text-center cursor-pointer hover:border-[var(--color-orange)] transition-colors"
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
