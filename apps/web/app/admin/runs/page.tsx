@@ -265,9 +265,55 @@ function SessionRow({ session, onClick }: { session: Session; onClick: () => voi
   );
 }
 
+// ── Merge multiple runs of the same source into one ──────────────────────────
+
+interface MergedRun extends ScraperRun {
+  runCount: number;
+}
+
+function mergeRunsBySource(runs: ScraperRun[]): MergedRun[] {
+  const bySource = new Map<string, ScraperRun[]>();
+  for (const run of runs) {
+    const group = bySource.get(run.source) ?? [];
+    group.push(run);
+    bySource.set(run.source, group);
+  }
+
+  return Array.from(bySource.entries())
+    .map(([, group]) => {
+      // Use the latest run as the base
+      const sorted = [...group].sort(
+        (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime(),
+      );
+      const latest = sorted[0];
+
+      // Sum events across all runs in the group
+      const totalFound = group.reduce((s, r) => s + r.events_found, 0);
+      const totalCreated = group.reduce((s, r) => s + r.events_created, 0);
+      const totalUpdated = group.reduce((s, r) => s + r.events_updated, 0);
+
+      // Use extraction report from the latest run that has one
+      const report = sorted.find((r) => r.extraction_report)?.extraction_report ?? null;
+
+      // Overall status: success only if latest is success; otherwise latest status
+      const status = latest.status;
+
+      return {
+        ...latest,
+        events_found: totalFound,
+        events_created: totalCreated,
+        events_updated: totalUpdated,
+        extraction_report: report,
+        status,
+        runCount: group.length,
+      };
+    })
+    .sort((a, b) => a.source.localeCompare(b.source));
+}
+
 // ── Run detail card ──────────────────────────────────────────────────────────
 
-function RunCard({ run }: { run: ScraperRun }) {
+function RunCard({ run }: { run: MergedRun }) {
   const [expanded, setExpanded] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [fixResult, setFixResult] = useState<string | null>(null);
@@ -296,7 +342,14 @@ function RunCard({ run }: { run: ScraperRun }) {
   return (
     <div className="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
       <div className="flex items-center gap-4 px-4 py-3 flex-wrap">
-        <span className="font-mono text-sm font-semibold w-28 shrink-0">{run.source}</span>
+        <span className="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">
+          {run.source}
+          {run.runCount > 1 && (
+            <span className="text-[10px] font-normal px-1.5 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-muted)]">
+              ×{run.runCount}
+            </span>
+          )}
+        </span>
         <span className="text-xs text-[var(--color-text-muted)] shrink-0">
           {fmt(run.started_at)}
         </span>
@@ -790,9 +843,9 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
         </div>
       )}
 
-      {/* Per-source run cards */}
+      {/* Per-source run cards — grouped by source, latest run shown */}
       <div className="flex flex-col gap-2">
-        {session.runs.map((run) => (
+        {mergeRunsBySource(session.runs).map((run) => (
           <RunCard key={run.id} run={run} />
         ))}
       </div>
