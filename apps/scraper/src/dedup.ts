@@ -20,7 +20,7 @@ const SOURCE_PRIORITY: string[] = [
   "sistic",
 ];
 
-function sourcePriority(source: string): number {
+export function sourcePriority(source: string): number {
   return SOURCE_PRIORITY.indexOf(source);
 }
 
@@ -33,7 +33,7 @@ interface ActiveEvent {
 }
 
 /** Extract date string (YYYY-MM-DD) from ISO timestamp */
-function dateKey(isoTime: string): string {
+export function dateKey(isoTime: string): string {
   return isoTime.slice(0, 10);
 }
 

@@ -24,7 +24,7 @@ interface NGSResponse {
 }
 
 /** Derive a source_id slug from a URL or title. */
-function slugFromRedirectUrl(url: string, fallback: string): string {
+export function slugFromRedirectUrl(url: string, fallback: string): string {
   try {
     const pathname = new URL(url).pathname;
     const slug = pathname.split("/").filter(Boolean).pop();

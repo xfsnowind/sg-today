@@ -20,7 +20,10 @@ export function parseOnePADate(raw: string): Date | null {
 }
 
 export function parseOnePAEndDate(raw: string): Date | null {
-  const match = raw.trim().replace(/[–—]/g, "-").match(/-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  const match = raw
+    .trim()
+    .replace(/[–—]/g, "-")
+    .match(/-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
   if (!match) return null;
   const [, day, monStr, year] = match;
   const mon = MONTH_MAP[monStr.toLowerCase()];
@@ -46,7 +49,7 @@ export function combineDateAndTime(date: Date, timeStr: string): string {
   return `${yyyy}-${mm}-${dd}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
 }
 
-function parseAmPm(s: string): string | null {
+export function parseAmPm(s: string): string | null {
   const m = s.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
   if (!m) return null;
   let h = parseInt(m[1]);

@@ -9,7 +9,7 @@ import type { EventInsert } from "@sg-today/types";
  * Normalize times with hours >= 24 (e.g. "27:00" for 3 AM next day).
  * Some SISTIC/DeepSeek responses use entertainment-industry midnight-rollover notation.
  */
-function normalizeOverflowTime(dateStr: string, timeHHMM: string): { date: string; time: string } {
+export function normalizeOverflowTime(dateStr: string, timeHHMM: string): { date: string; time: string } {
   const [hoursStr, minutesStr] = timeHHMM.split(":");
   const hours = parseInt(hoursStr, 10);
   if (isNaN(hours) || hours < 24) return { date: dateStr, time: timeHHMM };
@@ -62,7 +62,7 @@ interface SisticDetailResponse {
  * Fetch the SISTIC event detail for a given alias and return parsed time(s).
  * For multi-session events, returns the next upcoming session.
  */
-async function fetchDetailTime(alias: string): Promise<ScheduleResult | null> {
+export async function fetchDetailTime(alias: string): Promise<ScheduleResult | null> {
   try {
     const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
     const res = await fetch(url, {
@@ -141,7 +141,7 @@ async function fetchDetailTime(alias: string): Promise<ScheduleResult | null> {
  * Patch the start_time of events that currently have midnight UTC time by
  * fetching the SISTIC detail API.  Processes in batches of DETAIL_BATCH_SIZE.
  */
-async function enrichWithDetailTimes(
+export async function enrichWithDetailTimes(
   inserts: EventInsert[],
   aliasMap: Map<string, number>,
 ): Promise<void> {

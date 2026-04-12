@@ -33,7 +33,7 @@ interface GBTBResponse {
  * Extract a URL slug from a GBTB page path like
  * "/en/things-to-do/calendar-of-events/sakura.html".
  */
-function slugFromUrl(url: string): string {
+export function slugFromUrl(url: string): string {
   return (
     url
       .replace(/\.html$/, "")

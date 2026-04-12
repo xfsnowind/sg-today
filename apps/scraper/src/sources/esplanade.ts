@@ -20,7 +20,7 @@ function slugFromHref(href: string, title: string): string {
 const stripTags = stripHtmlTags;
 
 /** Try to extract events from embedded JSON blobs (AEM sling model data, etc.) */
-function extractFromJson(html: string): EventInsert[] {
+export function extractFromJson(html: string): EventInsert[] {
   const results: EventInsert[] = [];
   const seen = new Set<string>();
 
@@ -102,7 +102,7 @@ function extractFromJson(html: string): EventInsert[] {
   return results;
 }
 
-function extractEventObjects(obj: unknown, depth = 0): Record<string, unknown>[] {
+export function extractEventObjects(obj: unknown, depth = 0): Record<string, unknown>[] {
   if (depth > 8 || obj == null || typeof obj !== "object") return [];
   if (Array.isArray(obj)) {
     const evLike = (obj as unknown[]).filter(
@@ -134,7 +134,7 @@ function extractEventObjects(obj: unknown, depth = 0): Record<string, unknown>[]
 }
 
 /** Parse events from standard AEM/HTML card patterns. */
-function extractFromHtml(html: string): EventInsert[] {
+export function extractFromHtml(html: string): EventInsert[] {
   const results: EventInsert[] = [];
   const seen = new Set<string>();
 
@@ -214,7 +214,7 @@ function extractFromHtml(html: string): EventInsert[] {
 }
 
 /** Last-resort: collect all whats-on detail page links + nearby titles and dates. */
-function extractFromAnchors(html: string): EventInsert[] {
+export function extractFromAnchors(html: string): EventInsert[] {
   const results: EventInsert[] = [];
   const seen = new Set<string>();
 

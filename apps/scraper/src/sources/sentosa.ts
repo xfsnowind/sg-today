@@ -45,7 +45,7 @@ interface SentosaResponse {
   };
 }
 
-function stripHtml(html: string): string {
+export function stripHtml(html: string): string {
   return html
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
@@ -127,7 +127,7 @@ interface JssEventItem {
   id?: string;
 }
 
-interface JssComponent {
+export interface JssComponent {
   componentName?: string;
   fields?: {
     eventsResults?: {
@@ -145,7 +145,7 @@ interface JssState {
   };
 }
 
-function findEventListingComponent(components: JssComponent[]): JssComponent | null {
+export function findEventListingComponent(components: JssComponent[]): JssComponent | null {
   for (const comp of components) {
     if (comp.componentName === "EventListing") return comp;
     if (comp.placeholders) {

@@ -13,7 +13,7 @@ const BROWSER_HEADERS = {
   "Accept-Language": "en-US,en;q=0.9",
 };
 
-interface MandaiCard {
+export interface MandaiCard {
   title?: string;
   dateLabels?: string | string[];
   image?: { src?: string; alt?: string } | string;
@@ -22,26 +22,26 @@ interface MandaiCard {
   description?: string;
 }
 
-interface MandaiProps {
+export interface MandaiProps {
   cardList?: MandaiCard[];
   items?: MandaiCard[];
 }
 
-function slugify(title: string): string {
+export function slugify(title: string): string {
   return title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
 
-function extractImageUrl(image: MandaiCard["image"]): string | null {
+export function extractImageUrl(image: MandaiCard["image"]): string | null {
   if (!image) return null;
   if (typeof image === "string") return image;
   if (typeof image === "object" && image.src) return image.src;
   return null;
 }
 
-function parseDataProps(html: string): MandaiCard[] {
+export function parseDataProps(html: string): MandaiCard[] {
   // Look for data-props attribute on any div
   const dataPropsMatch = html.match(/data-props="([^"]+)"/);
   if (!dataPropsMatch) {

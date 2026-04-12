@@ -16,7 +16,7 @@ function extractText(html: string): string {
     .trim();
 }
 
-function slugFromPath(href: string, title: string): string {
+export function slugFromPath(href: string, title: string): string {
   try {
     const parts = href.split("/").filter(Boolean);
     const last = parts.pop();
@@ -69,7 +69,7 @@ async function fetchPage(page: number): Promise<string> {
   }
 }
 
-function parseEventCards(html: string): EventInsert[] {
+export function parseEventCards(html: string): EventInsert[] {
   const inserts: EventInsert[] = [];
   const wrapperCount = (html.match(/card-wrapper/gi) || []).length;
   const titleCount = (html.match(/event-card-title/gi) || []).length;

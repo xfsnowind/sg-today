@@ -12,11 +12,11 @@ const UA =
 
 // parseDateString imported from lib/handlers/sportshub.ts
 
-function resolveUrl(href: string): string {
+export function resolveUrl(href: string): string {
   return resolveHref(href, BASE_URL);
 }
 
-function slugFromHref(href: string, title: string): string {
+export function slugFromHref(href: string, title: string): string {
   return slugFromUrl(resolveUrl(href), title);
 }
 
@@ -40,7 +40,7 @@ const stripTags = stripHtmlTags;
  *     </div>
  *   </div>
  */
-function parseEventCards(html: string): EventInsert[] {
+export function parseEventCards(html: string): EventInsert[] {
   const cards: EventInsert[] = [];
 
   // Match each top-level event card div (class="event-card col-lg-4" etc, NOT inner event-card__banner)

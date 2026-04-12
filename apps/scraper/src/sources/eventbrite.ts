@@ -11,7 +11,7 @@ const EVENT_URL = "https://www.eventbriteapi.com/v3/events";
 // Max events to enrich via description API (avoid rate limits)
 const MAX_DESC_FETCHES = 20;
 
-async function fetchImageUrl(imageId: string | number): Promise<string | null> {
+export async function fetchImageUrl(imageId: string | number): Promise<string | null> {
   try {
     const res = await fetch(`${MEDIA_URL}/${imageId}/?token=${API_KEY}`);
     if (!res.ok) return null;
@@ -26,7 +26,7 @@ async function fetchImageUrl(imageId: string | number): Promise<string | null> {
  * Fetch the full plain-text description for an Eventbrite event.
  * Returns null on failure.
  */
-async function fetchEventbriteDescription(id: string): Promise<string | null> {
+export async function fetchEventbriteDescription(id: string): Promise<string | null> {
   if (!API_KEY) return null;
   try {
     const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}`, {
@@ -40,14 +40,14 @@ async function fetchEventbriteDescription(id: string): Promise<string | null> {
   }
 }
 
-function toISOTimestamp(date: string, time: string): string {
+export function toISOTimestamp(date: string, time: string): string {
   // date is "YYYY-MM-DD", time is "HH:MM" (local Singapore time)
   // Treat as Singapore time (UTC+8) and convert to ISO UTC string
   const localISO = `${date}T${time}:00+08:00`;
   return new Date(localISO).toISOString();
 }
 
-function isMidnightUTC(iso: string): boolean {
+export function isMidnightUTC(iso: string): boolean {
   return iso.endsWith("T00:00:00.000Z");
 }
 

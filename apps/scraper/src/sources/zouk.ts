@@ -15,7 +15,7 @@ const BROWSER_HEADERS = {
 const LINK_RE = /href="(https:\/\/zoukgroup\.com\/singapore\/[^"]+\/event\/EVE[^"]+)"/g;
 const IMAGE_RE = /(https:\/\/venueeventartist\.com\/imateq\/event\/[^"'\s]+)/g;
 
-function parseVenue(url: string): string {
+export function parseVenue(url: string): string {
   const m = url.match(/\/singapore\/([^/]+)\/event\//);
   if (!m) return "Zouk Singapore";
   const path = m[1].toLowerCase();
@@ -25,7 +25,7 @@ function parseVenue(url: string): string {
   return `Zouk ${m[1].charAt(0).toUpperCase()}${m[1].slice(1)}`;
 }
 
-function parseEventName(url: string): string {
+export function parseEventName(url: string): string {
   const m = url.match(/\/event\/EVE[^/]+\/([^/]+)\/?$/);
   if (!m) {
     const parts = url.replace(/\/$/, "").split("/");
@@ -35,11 +35,11 @@ function parseEventName(url: string): string {
   return slugToTitle(m[1]);
 }
 
-function slugToTitle(slug: string): string {
+export function slugToTitle(slug: string): string {
   return slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function buildStartTime(dateStr: string): string {
+export function buildStartTime(dateStr: string): string {
   // Zouk events start at 22:00 SGT (+08:00)
   return new Date(`${dateStr}T22:00:00+08:00`).toISOString();
 }

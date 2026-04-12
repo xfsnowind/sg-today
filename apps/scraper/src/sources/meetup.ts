@@ -38,7 +38,7 @@ interface PageInfo {
   endCursor: string | null;
 }
 
-interface MeetupEventNode {
+export interface MeetupEventNode {
   id: string;
   title: string;
   description?: string | null;
@@ -97,14 +97,14 @@ async function fetchPage(
   return { nodes, pageInfo: payload.pageInfo };
 }
 
-function buildImageUrl(node: MeetupEventNode): string | null {
+export function buildImageUrl(node: MeetupEventNode): string | null {
   // imageUrl field not available in gql2 schema, use featuredEventPhoto only
   const photo = node.featuredEventPhoto;
   if (!photo?.baseUrl || !photo?.id) return null;
   return `${photo.baseUrl.replace(/\/$/, "")}/${photo.id}/676x380.webp`;
 }
 
-function normalizeEvent(node: MeetupEventNode): EventInsert {
+export function normalizeEvent(node: MeetupEventNode): EventInsert {
   const isFree =
     node.feeSettings == null || node.feeSettings.amount == null || node.feeSettings.amount === 0;
 

@@ -189,7 +189,9 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     .trim();
 
   const hasDayNames =
-    /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(stripped);
+    /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
+      stripped,
+    );
   const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
   if (hasDayNames || hasClosedPattern) {
     const recurring = parseRecurringSchedule(html);
@@ -283,7 +285,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   };
 }
 
-function parseGroupedDates(
+export function parseGroupedDates(
   html: string,
   years: number[],
 ): { dateStr: string; dateMs: number; start: string }[] {

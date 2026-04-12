@@ -47,7 +47,7 @@ interface NLBResponse {
 const stripHtml = stripHtmlTags;
 
 /** Append +08:00 to a naive datetime string like "2026-04-04T11:10:00" */
-function toSGT(dateTimeStr: string): string {
+export function toSGT(dateTimeStr: string): string {
   if (!dateTimeStr) return new Date().toISOString();
   // If it already has a timezone offset or Z, return as-is
   if (/[Zz]$|[+-]\d{2}:\d{2}$/.test(dateTimeStr)) return dateTimeStr;
@@ -93,7 +93,7 @@ async function fetchPage(
   }
 }
 
-function getMonthRange(year: number, month: number): { fromDate: string; toDate: string } {
+export function getMonthRange(year: number, month: number): { fromDate: string; toDate: string } {
   const fromDate = `${year}-${String(month).padStart(2, "0")}-01`;
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const toDate = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;

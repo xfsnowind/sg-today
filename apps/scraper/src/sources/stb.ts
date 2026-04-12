@@ -17,7 +17,7 @@ const BROWSER_HEADERS: Record<string, string> = {
 };
 
 /** Decode HTML entities so the embedded JSON can be parsed. */
-function decodeEntities(html: string): string {
+export function decodeEntities(html: string): string {
   return html
     .replace(/&#34;/g, '"')
     .replace(/&#39;/g, "'")
@@ -31,7 +31,7 @@ const stripTags = stripHtmlTags;
 /**
  * Build a deterministic source_id slug from the event URL or title.
  */
-function toSourceId(value: string): string {
+export function toSourceId(value: string): string {
   return value
     .toLowerCase()
     .replace(/https?:\/\/[^/]+/i, "")
@@ -40,7 +40,7 @@ function toSourceId(value: string): string {
     .slice(0, 120);
 }
 
-interface VisitSGCard {
+export interface VisitSGCard {
   cardPillCategory?: string[];
   cardTitle_t?: string;
   cardDescription_t?: string;
@@ -61,7 +61,7 @@ interface VisitSGCard {
  * contains a `cardTitle_t` field. We locate each object by finding opening
  * braces that precede a `cardTitle_t` key.
  */
-function extractCards(decoded: string): VisitSGCard[] {
+export function extractCards(decoded: string): VisitSGCard[] {
   const cards: VisitSGCard[] = [];
 
   // Find every occurrence of `"cardTitle_t":` and walk backwards to the
