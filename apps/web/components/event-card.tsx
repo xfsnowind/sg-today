@@ -95,7 +95,7 @@ export function EventCard({ event }: { event: Event }) {
 
   let priceText = "";
   if (sold) priceText = "Sold Out";
-  else if (event.is_free) priceText = "Free";
+  else if (event.is_free || event.price_min === 0) priceText = "Free";
   else if (event.price_min != null) {
     priceText =
       event.price_max && event.price_max !== event.price_min
@@ -133,7 +133,7 @@ export function EventCard({ event }: { event: Event }) {
         )}
 
         {/* Badge on image */}
-        {event.is_free && (
+        {(event.is_free || event.price_min === 0) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/90 text-white">
             Free
           </span>
@@ -143,7 +143,7 @@ export function EventCard({ event }: { event: Event }) {
             Sold Out
           </span>
         )}
-        {!event.is_free && !sold && isNew(event.created_at) && (
+        {!event.is_free && event.price_min !== 0 && !sold && isNew(event.created_at) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
             New
           </span>
@@ -166,7 +166,7 @@ export function EventCard({ event }: { event: Event }) {
               className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                 sold
                   ? "bg-gray-100 text-gray-400"
-                  : event.is_free
+                  : event.is_free || event.price_min === 0
                     ? "bg-emerald-50 text-emerald-600"
                     : "bg-amber-50 text-amber-700"
               }`}

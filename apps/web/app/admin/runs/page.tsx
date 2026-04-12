@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 interface FailedEvent {
   id: string;
@@ -856,15 +857,34 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
 // ── Main page ────────────────────────────────────────────────────────────────
 
 export default function RunsPage() {
+  return (
+    <Suspense fallback={<p className="text-[var(--color-text-muted)] text-sm">Loading runs…</p>}>
+      <RunsPageContent />
+    </Suspense>
+  );
+}
+
+function RunsPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [runs, setRuns] = useState<ScraperRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedSession, setSelectedSession] = useState<string | null>(null);
   const [triggerState, setTriggerState] = useState<"idle" | "triggering" | "triggered" | "error">(
     "idle",
   );
   const [triggerError, setTriggerError] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+
+  const selectedSession = searchParams.get("session");
+
+  function selectSession(key: string) {
+    router.replace(`/admin/runs?session=${encodeURIComponent(key)}`);
+  }
+
+  function clearSession() {
+    router.replace("/admin/runs");
+  }
 
   const loadRuns = useCallback(async (quiet = false) => {
     if (!quiet) setRefreshing(true);
@@ -913,7 +933,7 @@ export default function RunsPage() {
 
   // ── Detail view ────────────────────────────────────────────────────────────
   if (activeSession) {
-    return <SessionDetail session={activeSession} onBack={() => setSelectedSession(null)} />;
+    return <SessionDetail session={activeSession} onBack={clearSession} />;
   }
 
   // ── List view ──────────────────────────────────────────────────────────────
@@ -993,7 +1013,7 @@ export default function RunsPage() {
                   <SessionRow
                     key={session.key}
                     session={session}
-                    onClick={() => setSelectedSession(session.key)}
+                    onClick={() => selectSession(session.key)}
                   />
                 ))}
               </div>
