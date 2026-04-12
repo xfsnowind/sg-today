@@ -83,11 +83,15 @@ export async function scrapeNatGallery(): Promise<{
       const title = item.title;
       const description = item.description?.slice(0, 500) ?? null;
 
-      const missingDateFallback = new Date();
-      missingDateFallback.setUTCHours(0, 0, 0, 0);
-      const [startTime, endTime] = item.date
-        ? parseDateString(item.date)
-        : [missingDateFallback.toISOString(), null];
+      if (!item.date) {
+        console.warn(`[natgallery] No date for "${title}" — skipping`);
+        continue;
+      }
+      const [startTime, endTime] = parseDateString(item.date);
+      if (!startTime) {
+        console.warn(`[natgallery] Could not parse date "${item.date}" for "${title}" — skipping`);
+        continue;
+      }
 
       const imageUrl = item.imgUrl
         ? item.imgUrl.startsWith("http")
@@ -115,7 +119,7 @@ export async function scrapeNatGallery(): Promise<{
         ticket_url: sourceUrl,
         image_url: imageUrl,
         source: "natgallery",
-        raw_date_text: item.dates ?? null,
+        raw_date_text: item.date ?? null,
         source_id: sourceId,
         source_url: sourceUrl,
       } satisfies EventInsert);

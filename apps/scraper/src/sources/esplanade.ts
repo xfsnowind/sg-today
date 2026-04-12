@@ -43,11 +43,9 @@ function extractFromJson(html: string): EventInsert[] {
           (ev["eventDate"] as string) ||
           (ev["performanceDate"] as string) ||
           "";
-        const todayFallback = new Date();
-        todayFallback.setUTCHours(0, 0, 0, 0);
-        const [startTime, endTime] = rawDate
-          ? parseDateRangeString(rawDate)
-          : [todayFallback.toISOString(), null];
+        if (!rawDate) continue;
+        const [startTime, endTime] = parseDateRangeString(rawDate);
+        if (!startTime) continue;
 
         const rawImage =
           (ev["image"] as string) ||
@@ -174,13 +172,11 @@ function extractFromHtml(html: string): EventInsert[] {
     const imgMatch = card.match(/<img[^>]+src="([^"]+)"/i);
     const imageUrl = imgMatch ? resolveUrl(imgMatch[1]) : null;
 
-    // Date
+    // Date — skip events where date cannot be extracted
     const dateMatch = card.match(/\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s+[A-Za-z]{3,9}\s+\d{4}/);
-    const dateToday = new Date();
-    dateToday.setUTCHours(0, 0, 0, 0);
-    const [startTime, endTime] = dateMatch
-      ? parseDateRangeString(dateMatch[0])
-      : [dateToday.toISOString(), null];
+    if (!dateMatch) continue;
+    const [startTime, endTime] = parseDateRangeString(dateMatch[0]);
+    if (!startTime) continue;
 
     // Genre / category tag
     const tagMatch = card.match(
