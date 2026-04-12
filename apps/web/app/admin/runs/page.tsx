@@ -20,6 +20,43 @@ interface ExtractionReport {
   midnight_utc: number;
   needs_review: number;
   failed_events: FailedEvent[];
+  // set after session-level AI audit
+  ai_resolved?: number;
+  ai_failed?: number;
+  ai_audited_at?: string;
+}
+
+interface AuditRow {
+  source: string;
+  title: string;
+  source_url: string | null;
+  raw_date_text: string | null;
+  issue: string;
+  ai_result: "resolved" | "failed" | "no_api_key";
+  extracted_start: string | null;
+  confidence: number | null;
+}
+
+interface SessionAuditResult {
+  audited_at: string;
+  total: number;
+  by_rules: number;
+  midnight_utc: number;
+  needs_review: number;
+  ai_resolved: number;
+  ai_failed: number;
+  still_failed: number;
+  skipped: number;
+  by_source: {
+    source: string;
+    total: number;
+    by_rules: number;
+    midnight_utc: number;
+    needs_review: number;
+    ai_resolved: number;
+    ai_failed: number;
+  }[];
+  audit_rows: AuditRow[];
 }
 
 interface ScraperRun {
@@ -432,48 +469,126 @@ function RunCard({ run }: { run: ScraperRun }) {
 
 // ── Session detail view ──────────────────────────────────────────────────────
 
+function pct(n: number, total: number) {
+  if (total === 0) return "—";
+  return `${Math.round((n / total) * 100)}%`;
+}
+
 function SessionDetail({ session, onBack }: { session: Session; onBack: () => void }) {
+  const [auditState, setAuditState] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [auditResult, setAuditResult] = useState<SessionAuditResult | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
+
   const failCount = session.totalMidnight + session.totalNeeds;
   const hasReport = session.runs.some((r) => r.extraction_report);
+  const alreadyAudited = session.runs.some((r) => r.extraction_report?.ai_audited_at);
   const dur = duration(session.startTime, session.endTime);
+
+  async function runAudit() {
+    setAuditState("running");
+    setAuditError(null);
+    try {
+      const res = await fetch("/admin/api/session-audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_ids: session.runs.map((r) => r.id) }),
+      });
+      const data = (await res.json()) as SessionAuditResult & { error?: string };
+      if (!res.ok) {
+        setAuditError(data.error ?? `HTTP ${res.status}`);
+        setAuditState("error");
+      } else {
+        setAuditResult(data);
+        setAuditState("done");
+      }
+    } catch (e) {
+      setAuditError(e instanceof Error ? e.message : "Network error");
+      setAuditState("error");
+    }
+  }
+
+  // Use live audit result if available, else compute from stored ai stats
+  const storedAiResolved = session.runs.reduce(
+    (s, r) => s + (r.extraction_report?.ai_resolved ?? 0),
+    0,
+  );
+  const storedAiFailed = session.runs.reduce(
+    (s, r) => s + (r.extraction_report?.ai_failed ?? 0),
+    0,
+  );
+  const displayAudit = auditResult ?? (alreadyAudited ? {
+    total: session.totalEvents,
+    by_rules: session.totalOk,
+    midnight_utc: session.totalMidnight,
+    needs_review: session.totalNeeds,
+    ai_resolved: storedAiResolved,
+    ai_failed: storedAiFailed,
+  } : null);
 
   return (
     <div>
-      {/* Back + heading */}
-      <div className="flex items-center gap-3 mb-6">
-        <button
-          onClick={onBack}
-          className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
-        >
-          ← Back
-        </button>
-        <div>
-          <h2 className="text-lg font-semibold">
-            {fmtDate(session.startTime)} · {fmtTime(session.startTime)}
-          </h2>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            {session.runs.length} sources · {dur ?? "—"} total
-          </p>
+      {/* Back + heading + audit button */}
+      <div className="flex items-start justify-between gap-4 mb-6">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer shrink-0"
+          >
+            ← Back
+          </button>
+          <div>
+            <h2 className="text-lg font-semibold">
+              {fmtDate(session.startTime)} · {fmtTime(session.startTime)}
+            </h2>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {session.runs.length} sources · {dur ?? "—"} total
+            </p>
+          </div>
         </div>
+
+        {failCount > 0 && (
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <button
+              onClick={runAudit}
+              disabled={auditState === "running"}
+              className={`text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed ${
+                auditState === "done"
+                  ? "bg-green-100 text-green-700"
+                  : auditState === "error"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50"
+              }`}
+            >
+              {auditState === "running"
+                ? "Running AI Audit…"
+                : auditState === "done"
+                  ? "✓ Audit complete"
+                  : alreadyAudited
+                    ? "Re-run AI Audit"
+                    : "Run AI Audit"}
+            </button>
+            {auditError && (
+              <span className="text-xs text-red-600">{auditError}</span>
+            )}
+            {alreadyAudited && auditState === "idle" && (
+              <span className="text-xs text-[var(--color-text-muted)]">
+                Previously audited
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Aggregate stats */}
+      {/* Aggregate stats cards */}
       {hasReport && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
           {[
-            {
-              label: "Total events",
-              value: session.totalEvents,
-              color: "text-[var(--color-text-primary)]",
-            },
-            { label: "Extracted ok", value: session.totalOk, color: "text-green-600" },
+            { label: "Total events", value: session.totalEvents, color: "text-[var(--color-text-primary)]" },
+            { label: "Extracted by rules", value: session.totalOk, color: "text-green-600" },
             { label: "Date-only", value: session.totalMidnight, color: "text-yellow-600" },
-            { label: "AI failed", value: session.totalNeeds, color: "text-red-600" },
+            { label: "Needs review", value: session.totalNeeds, color: "text-red-600" },
           ].map(({ label, value, color }) => (
-            <div
-              key={label}
-              className="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3"
-            >
+            <div key={label} className="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
               <div className={`text-2xl font-bold ${color}`}>{value}</div>
               <div className="text-xs text-[var(--color-text-muted)] mt-0.5">{label}</div>
             </div>
@@ -481,28 +596,148 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
         </div>
       )}
 
-      {/* Aggregate extraction bar */}
+      {/* Extraction bar */}
       {hasReport && session.totalEvents > 0 && (
         <div className="flex items-center gap-3 mb-6 px-1">
           <div className="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
-            <div
-              className="bg-green-500 h-full transition-all"
-              style={{ width: `${(session.totalOk / session.totalEvents) * 100}%` }}
-            />
-            <div
-              className="bg-yellow-400 h-full transition-all"
-              style={{ width: `${(session.totalMidnight / session.totalEvents) * 100}%` }}
-            />
-            <div
-              className="bg-red-400 h-full transition-all"
-              style={{ width: `${(session.totalNeeds / session.totalEvents) * 100}%` }}
-            />
+            <div className="bg-green-500 h-full" style={{ width: `${(session.totalOk / session.totalEvents) * 100}%` }} />
+            <div className="bg-yellow-400 h-full" style={{ width: `${(session.totalMidnight / session.totalEvents) * 100}%` }} />
+            <div className="bg-red-400 h-full" style={{ width: `${(session.totalNeeds / session.totalEvents) * 100}%` }} />
           </div>
-          <span
-            className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}
-          >
+          <span className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}>
             {Math.round((session.totalOk / session.totalEvents) * 100)}% extracted
           </span>
+        </div>
+      )}
+
+      {/* AI Audit statistics table (matches audit report format) */}
+      {displayAudit && (
+        <div className="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
+            <span className="text-sm font-semibold">AI Audit Report</span>
+            {auditResult?.audited_at && (
+              <span className="ml-2 text-xs text-[var(--color-text-muted)]">
+                {fmt(auditResult.audited_at)}
+              </span>
+            )}
+          </div>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+                <th className="px-4 py-2 font-medium">Metric</th>
+                <th className="px-4 py-2 font-medium text-right">Count</th>
+                <th className="px-4 py-2 font-medium text-right">%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                { label: "Total events audited", value: displayAudit.total, color: "" },
+                { label: "Extracted by rule chain", value: displayAudit.by_rules, color: "text-green-600" },
+                { label: "Date-only (midnight UTC)", value: displayAudit.midnight_utc, color: "text-yellow-600" },
+                { label: "Needs review (pre-audit)", value: displayAudit.needs_review, color: "text-orange-600" },
+                { label: "AI extraction (this audit)", value: displayAudit.ai_resolved, color: "text-blue-600" },
+                { label: "Extraction failed", value: displayAudit.ai_failed, color: "text-red-600" },
+              ].map(({ label, value, color }) => (
+                <tr key={label} className="border-b border-[var(--color-border)] last:border-0">
+                  <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
+                  <td className={`px-4 py-2 text-right font-medium ${color}`}>{value}</td>
+                  <td className="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">
+                    {pct(value, displayAudit.total)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Per-source breakdown */}
+          {displayAudit.by_source && (
+            <div className="border-t border-[var(--color-border)]">
+              <div className="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">
+                By source
+              </div>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+                    <th className="px-4 py-1.5 font-medium">Source</th>
+                    <th className="px-4 py-1.5 font-medium text-right">Total</th>
+                    <th className="px-4 py-1.5 font-medium text-right">Rules ok</th>
+                    <th className="px-4 py-1.5 font-medium text-right">AI fixed</th>
+                    <th className="px-4 py-1.5 font-medium text-right">Failed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayAudit.by_source.map((s) => (
+                    <tr key={s.source} className="border-b border-[var(--color-border)] last:border-0">
+                      <td className="px-4 py-1.5 font-mono">{s.source}</td>
+                      <td className="px-4 py-1.5 text-right">{s.total}</td>
+                      <td className="px-4 py-1.5 text-right text-green-600">{s.by_rules}</td>
+                      <td className="px-4 py-1.5 text-right text-blue-600">{s.ai_resolved}</td>
+                      <td className="px-4 py-1.5 text-right text-red-600">{s.ai_failed}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Event-level audit rows (from live result only) */}
+          {auditResult?.audit_rows && auditResult.audit_rows.length > 0 && (
+            <div className="border-t border-[var(--color-border)]">
+              <div className="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">
+                Event detail — {auditResult.audit_rows.length} processed
+                {auditResult.skipped > 0 && ` (${auditResult.skipped} skipped, cap reached)`}
+              </div>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+                    <th className="px-4 py-1.5 font-medium">Source</th>
+                    <th className="px-4 py-1.5 font-medium">Event</th>
+                    <th className="px-4 py-1.5 font-medium">Raw text</th>
+                    <th className="px-4 py-1.5 font-medium">AI result</th>
+                    <th className="px-4 py-1.5 font-medium text-right">Conf.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditResult.audit_rows.map((row, i) => (
+                    <tr key={i} className="border-b border-[var(--color-border)] last:border-0">
+                      <td className="px-4 py-1.5 font-mono shrink-0">{row.source}</td>
+                      <td className="px-4 py-1.5 max-w-[180px]">
+                        {row.source_url ? (
+                          <a href={row.source_url} target="_blank" rel="noopener noreferrer"
+                            className="text-[var(--color-orange)] hover:underline truncate block">
+                            {row.title.slice(0, 40)}
+                          </a>
+                        ) : (
+                          <span className="truncate block">{row.title.slice(0, 40)}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">
+                        {row.raw_date_text ?? "—"}
+                      </td>
+                      <td className="px-4 py-1.5">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                          row.ai_result === "resolved"
+                            ? "bg-blue-100 text-blue-700"
+                            : row.ai_result === "failed"
+                              ? "bg-red-100 text-red-700"
+                              : "bg-gray-100 text-gray-600"
+                        }`}>
+                          {row.ai_result === "resolved"
+                            ? `✓ ${row.extracted_start ?? ""}`
+                            : row.ai_result === "failed"
+                              ? "failed"
+                              : "no key"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-1.5 text-right text-[var(--color-text-muted)]">
+                        {row.confidence != null ? `${row.confidence}%` : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
