@@ -1,8 +1,11 @@
 # Event Date/Time Accuracy Report — 13 Apr 2026
 
 **Method:** /sg-today-audit skill — scrapers ran full pipeline, 3 subagents
+
 verified each event's source URL against DB stored values.
+
 **Total DB events:** 891 active
+
 **Events verified:** 372 (330 correct, 10 wrong, 32 unverifiable/fetch-failed)
 
 ---
