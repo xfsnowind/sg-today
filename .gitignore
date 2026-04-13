@@ -9,3 +9,7 @@ dist/
 .superpowers/
 .vercel/
 .next/
+
+# Audit
+audit.db
+audit-result-*.json
