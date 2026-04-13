@@ -4,7 +4,7 @@ import { memo } from "react";
 import Image from "next/image";
 import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
-import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
+import { formatTime, isNew } from "@/lib/event-utils";
 
 function handleShare(e: React.MouseEvent, event: Event) {
   e.preventDefault();
@@ -27,58 +27,6 @@ const CATEGORY_ICONS: Record<string, string> = {
   free: "🆓",
   workshops: "🎓",
 };
-
-function formatTime(
-  startStr: string,
-  endStr: string | null | undefined,
-  source: string,
-): string | null {
-  const startDate = new Date(startStr);
-  const now = new Date();
-
-  // If midnight UTC from a no-time source or unenriched SISTIC → don't display time
-  if (isMidnightUtc(startStr)) {
-    if (NO_TIME_SOURCES.has(source)) return null;
-    if (source === "sistic") return null; // SISTIC midnight = unenriched, no real time
-  }
-
-  const timeFmt = (s: string) =>
-    new Date(s).toLocaleTimeString("en-SG", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-      timeZone: "Asia/Singapore",
-    });
-
-  const dateFmt = (s: string) =>
-    new Date(s).toLocaleDateString("en-SG", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: "Asia/Singapore",
-    });
-
-  const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
-  const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
-
-  // For long-running events (start_time in the past), don't show the start date
-  // They are "happening now" — just show the daily time
-  const isLongRunning = startDate.getTime() < now.getTime() - 86400000; // started > 1 day ago
-  const isFutureDate = eventDay !== todayDay && !isLongRunning;
-  const datePrefix = isFutureDate ? `${dateFmt(startStr)} · ` : "";
-
-  const startTime = timeFmt(startStr);
-  // Only show end_time as range if it's a real time (not midnight UTC = date-only marker)
-  if (endStr && !isMidnightUtc(endStr)) {
-    const endTime = timeFmt(endStr);
-    if (endTime !== startTime) return `${datePrefix}${startTime} – ${endTime}`;
-  }
-  return `${datePrefix}${startTime}`;
-}
-
-function isNew(createdAt: string): boolean {
-  return Date.now() - new Date(createdAt).getTime() < 86400000;
-}
 
 export const EventCard = memo(function EventCard({ event }: { event: Event }) {
   const sold = event.is_sold_out;

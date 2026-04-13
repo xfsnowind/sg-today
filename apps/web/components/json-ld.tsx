@@ -1,11 +1,12 @@
 import type { Event } from "@sg-today/types";
+import { buildEventSchema, escapeJsonLd } from "@/lib/event-utils";
 
 // JSON-LD helpers for Google Rich Results structured data.
 // Content is server-generated from our own data (not user input) — no XSS risk.
 
 function JsonLd({ schema }: { schema: object }) {
   // Escape </script> sequences to prevent early tag termination
-  const json = JSON.stringify(schema).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+  const json = escapeJsonLd(JSON.stringify(schema));
   return (
     <script
       type="application/ld+json"
@@ -47,27 +48,7 @@ export function EventListJsonLd({ events, pageTitle }: { events: Event[]; pageTi
         itemListElement: events.slice(0, 10).map((event, i) => ({
           "@type": "ListItem",
           position: i + 1,
-          item: {
-            "@type": "Event",
-            name: event.title,
-            startDate: event.start_time,
-            ...(event.end_time ? { endDate: event.end_time } : {}),
-            location: {
-              "@type": "Place",
-              name: event.venue?.name ?? "Singapore",
-              address: { "@type": "PostalAddress", addressCountry: "SG" },
-            },
-            ...(event.source_url ? { url: event.source_url } : {}),
-            eventStatus: "https://schema.org/EventScheduled",
-            eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-            organizer: { "@type": "Organization", name: event.source },
-            ...(event.is_free
-              ? {
-                  isAccessibleForFree: true,
-                  offers: { "@type": "Offer", price: 0, priceCurrency: "SGD" },
-                }
-              : {}),
-          },
+          item: buildEventSchema(event),
         })),
       }}
     />

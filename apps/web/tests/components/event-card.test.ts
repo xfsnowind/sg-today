@@ -1,0 +1,142 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { formatTime, isNew } from "@/lib/event-utils";
+
+// Fake "now" = 2026-04-15T06:00:00Z = 2026-04-15 14:00 SGT (Wednesday)
+const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(FAKE_NOW);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// ---------------------------------------------------------------------------
+// formatTime
+// ---------------------------------------------------------------------------
+describe("formatTime", () => {
+  // ---- Midnight UTC + NO_TIME_SOURCES => null ----
+  describe("returns null for midnight UTC from NO_TIME_SOURCES", () => {
+    const noTimeSources = ["esplanade", "natgallery", "sportshub", "visitsg", "onepa"];
+    for (const source of noTimeSources) {
+      it(`returns null for source "${source}"`, () => {
+        expect(formatTime("2026-04-15T00:00:00Z", null, source)).toBeNull();
+      });
+    }
+  });
+
+  it("returns null for midnight UTC from sistic", () => {
+    expect(formatTime("2026-04-15T00:00:00Z", null, "sistic")).toBeNull();
+  });
+
+  // ---- Non-midnight events return a time string ----
+  it("returns time string for non-midnight events", () => {
+    // 2026-04-15T06:00:00Z = 14:00 SGT (same day as fake now)
+    const result = formatTime("2026-04-15T06:00:00Z", null, "eventbrite");
+    expect(result).toBeTruthy();
+    expect(typeof result).toBe("string");
+    // Should contain "2" and "pm" (2:00 pm SGT) — locale-dependent but hour12
+    expect(result).toMatch(/2[:\s]?00\s*pm/i);
+  });
+
+  // ---- Time range when endStr provided and different from start ----
+  it("returns time range when endStr provided and different from start", () => {
+    // start = 14:00 SGT, end = 17:00 SGT (same day as fake now)
+    const result = formatTime("2026-04-15T06:00:00Z", "2026-04-15T09:00:00Z", "eventbrite");
+    expect(result).toBeTruthy();
+    // Should contain en-dash separator between two times
+    expect(result).toContain("\u2013"); // en-dash
+  });
+
+  // ---- Single time when endStr is null ----
+  it("returns single time when endStr is null", () => {
+    const result = formatTime("2026-04-15T06:00:00Z", null, "eventbrite");
+    expect(result).toBeTruthy();
+    expect(result).not.toContain("\u2013");
+  });
+
+  // ---- Single time when endStr is undefined ----
+  it("returns single time when endStr is undefined", () => {
+    const result = formatTime("2026-04-15T06:00:00Z", undefined, "eventbrite");
+    expect(result).toBeTruthy();
+    expect(result).not.toContain("\u2013");
+  });
+
+  // ---- Single time when endStr is midnight UTC (date-only marker) ----
+  it("returns single time when endStr is midnight UTC (date-only marker)", () => {
+    const result = formatTime("2026-04-15T06:00:00Z", "2026-04-16T00:00:00Z", "eventbrite");
+    expect(result).toBeTruthy();
+    // Midnight UTC end is treated as date-only marker, so no range
+    expect(result).not.toContain("\u2013");
+  });
+
+  // ---- Single time when endStr equals startStr ----
+  it("returns single time when endStr equals startStr", () => {
+    const result = formatTime("2026-04-15T06:00:00Z", "2026-04-15T06:00:00Z", "eventbrite");
+    expect(result).toBeTruthy();
+    // Same formatted time => no range shown
+    expect(result).not.toContain("\u2013");
+  });
+
+  // ---- Date prefix for future-date events ----
+  it("adds date prefix for future-date events (not today, not long-running)", () => {
+    // 2026-04-16T06:00:00Z = tomorrow 14:00 SGT — future, not long-running
+    const result = formatTime("2026-04-16T06:00:00Z", null, "eventbrite");
+    expect(result).toBeTruthy();
+    // Should contain " · " separator from datePrefix
+    expect(result).toContain(" \u00b7 "); // middle dot
+    // Should contain day-of-week abbreviation (Thu for April 16 2026)
+    expect(result).toMatch(/Thu/i);
+  });
+
+  // ---- No date prefix for today's events ----
+  it("no date prefix for today's events", () => {
+    // Same day as fake now (2026-04-15 SGT)
+    const result = formatTime("2026-04-15T03:00:00Z", null, "eventbrite");
+    expect(result).toBeTruthy();
+    // No middle dot separator
+    expect(result).not.toContain("\u00b7");
+  });
+
+  // ---- No date prefix for long-running events (started > 1 day ago) ----
+  it("no date prefix for long-running events (started > 1 day ago)", () => {
+    // 2026-04-10T06:00:00Z = 5 days ago — long-running
+    const result = formatTime("2026-04-10T06:00:00Z", null, "eventbrite");
+    expect(result).toBeTruthy();
+    // Should NOT have date prefix even though it's a different day
+    expect(result).not.toContain("\u00b7");
+  });
+
+  // ---- Non-NO_TIME_SOURCE with midnight UTC returns time (8am SGT) ----
+  it("non-NO_TIME_SOURCE with midnight UTC returns time (8am SGT)", () => {
+    // midnight UTC = 8am SGT — for sources not in NO_TIME_SOURCES and not sistic
+    const result = formatTime("2026-04-15T00:00:00Z", null, "eventbrite");
+    expect(result).toBeTruthy();
+    expect(result).toMatch(/8[:\s]?00\s*am/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isNew
+// ---------------------------------------------------------------------------
+describe("isNew", () => {
+  it("returns true for event created less than 24 hours ago", () => {
+    // 1 hour ago
+    const oneHourAgo = new Date(FAKE_NOW.getTime() - 3600000).toISOString();
+    expect(isNew(oneHourAgo)).toBe(true);
+  });
+
+  it("returns false for event created more than 24 hours ago", () => {
+    // 25 hours ago
+    const twentyFiveHoursAgo = new Date(FAKE_NOW.getTime() - 25 * 3600000).toISOString();
+    expect(isNew(twentyFiveHoursAgo)).toBe(false);
+  });
+
+  it("returns false for event created exactly 24 hours ago (edge)", () => {
+    // Exactly 24 hours ago — Date.now() - createdAt === 86400000, which is NOT < 86400000
+    const exactly24h = new Date(FAKE_NOW.getTime() - 86400000).toISOString();
+    expect(isNew(exactly24h)).toBe(false);
+  });
+});

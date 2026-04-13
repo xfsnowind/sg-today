@@ -4,21 +4,9 @@ import { useState, useMemo } from "react";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { EventGrid } from "./event-grid";
-import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
+import { NO_TIME_SOURCES, isMidnightUtc, getSingaporeHour } from "@/lib/event-utils";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
-
-function getSingaporeHour(dateStr: string): number {
-  // Convert to SGT hour (midnight UTC = 8am SGT, which is correct for real 8am events)
-  return parseInt(
-    new Date(dateStr).toLocaleString("en-US", {
-      hour: "numeric",
-      hour12: false,
-      timeZone: "Asia/Singapore",
-    }),
-    10,
-  );
-}
 
 function CollapsibleSection({
   icon,

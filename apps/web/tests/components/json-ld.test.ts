@@ -1,0 +1,391 @@
+import { describe, it, expect } from "vitest";
+import type { Event } from "@sg-today/types";
+import { buildEventSchema, escapeJsonLd } from "@/lib/event-utils";
+
+/**
+ * Tests for the JSON-LD schema-building and serialization logic.
+ * buildEventSchema() and escapeJsonLd() are extracted to lib/event-utils.ts
+ * and used by components/json-ld.tsx.
+ */
+
+// Mirrors the WebsiteJsonLd component's static schema
+function buildWebsiteSchema() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "SG Today",
+    url: "https://sgtoday.sg",
+    description: "Discover events happening today across Singapore",
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: "https://sgtoday.sg/?q={search_term_string}",
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
+}
+
+// Mirrors the EventListJsonLd component's schema, using the real buildEventSchema
+function buildEventListSchema(events: Event[], pageTitle: string) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: pageTitle,
+    itemListElement: events.slice(0, 10).map((event, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      item: buildEventSchema(event),
+    })),
+  };
+}
+
+// --- Test data factory ---
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "test-1",
+    title: "Test Event",
+    description: "A test event",
+    language: "en",
+    start_time: "2026-04-13T10:00:00Z",
+    end_time: null,
+    venue_id: null,
+    category: ["arts"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: false,
+    is_sold_out: false,
+    ticket_url: null,
+    image_url: null,
+    source: "test",
+    source_id: "test-1",
+    source_url: null,
+    status: "active",
+    created_at: "2026-04-12T00:00:00Z",
+    updated_at: "2026-04-12T00:00:00Z",
+    raw_date_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    venue: null,
+    ...overrides,
+  };
+}
+
+// --- Tests ---
+
+describe("JSON-LD schema escaping", () => {
+  it("escapes < characters to prevent script tag injection", () => {
+    const json = JSON.stringify({ name: "test</script><script>alert(1)" });
+    const escaped = escapeJsonLd(json);
+    expect(escaped).not.toContain("<");
+    expect(escaped).toContain("\\u003c");
+  });
+
+  it("escapes > characters", () => {
+    const json = JSON.stringify({ name: "test>value" });
+    const escaped = escapeJsonLd(json);
+    expect(escaped).not.toContain(">");
+    expect(escaped).toContain("\\u003e");
+  });
+
+  it("preserves valid JSON structure after escaping", () => {
+    const json = JSON.stringify({ name: "a<b>c" });
+    const escaped = escapeJsonLd(json);
+    const parsed = JSON.parse(escaped);
+    expect(parsed.name).toBe("a<b>c");
+  });
+
+  it("handles strings without < or > unchanged", () => {
+    const json = JSON.stringify({ name: "Hello World", value: 42 });
+    const escaped = escapeJsonLd(json);
+    expect(escaped).toBe(json);
+  });
+});
+
+describe("WebsiteJsonLd schema", () => {
+  const schema = buildWebsiteSchema();
+
+  it("has correct @context and @type", () => {
+    expect(schema["@context"]).toBe("https://schema.org");
+    expect(schema["@type"]).toBe("WebSite");
+  });
+
+  it("includes site name and URL", () => {
+    expect(schema.name).toBe("SG Today");
+    expect(schema.url).toBe("https://sgtoday.sg");
+  });
+
+  it("includes description", () => {
+    expect(schema.description).toBe("Discover events happening today across Singapore");
+  });
+
+  it("includes SearchAction potential action", () => {
+    expect(schema.potentialAction["@type"]).toBe("SearchAction");
+    expect(schema.potentialAction.target["@type"]).toBe("EntryPoint");
+    expect(schema.potentialAction.target.urlTemplate).toContain("{search_term_string}");
+    expect(schema.potentialAction["query-input"]).toBe("required name=search_term_string");
+  });
+});
+
+describe("EventListJsonLd schema", () => {
+  describe("basic structure", () => {
+    it("has correct @context and @type", () => {
+      const schema = buildEventListSchema([], "Today's Events");
+      expect(schema["@context"]).toBe("https://schema.org");
+      expect(schema["@type"]).toBe("ItemList");
+    });
+
+    it("uses the provided pageTitle as name", () => {
+      const schema = buildEventListSchema([], "Weekend Events");
+      expect(schema.name).toBe("Weekend Events");
+    });
+
+    it("produces empty itemListElement for no events", () => {
+      const schema = buildEventListSchema([], "Empty");
+      expect(schema.itemListElement).toEqual([]);
+    });
+  });
+
+  describe("event slicing", () => {
+    it("includes all events when fewer than 10", () => {
+      const events = Array.from({ length: 5 }, (_, i) =>
+        makeEvent({ id: `e-${i}`, title: `Event ${i}`, source_id: `e-${i}` }),
+      );
+      const schema = buildEventListSchema(events, "Test");
+      expect(schema.itemListElement).toHaveLength(5);
+    });
+
+    it("slices to maximum 10 events", () => {
+      const events = Array.from({ length: 15 }, (_, i) =>
+        makeEvent({ id: `e-${i}`, title: `Event ${i}`, source_id: `e-${i}` }),
+      );
+      const schema = buildEventListSchema(events, "Test");
+      expect(schema.itemListElement).toHaveLength(10);
+    });
+
+    it("preserves order when slicing (first 10, not last 10)", () => {
+      const events = Array.from({ length: 12 }, (_, i) =>
+        makeEvent({ id: `e-${i}`, title: `Event ${i}`, source_id: `e-${i}` }),
+      );
+      const schema = buildEventListSchema(events, "Test");
+      expect(schema.itemListElement[0].item.name).toBe("Event 0");
+      expect(schema.itemListElement[9].item.name).toBe("Event 9");
+    });
+  });
+
+  describe("ListItem structure", () => {
+    it("uses correct @type and 1-based position", () => {
+      const events = [makeEvent(), makeEvent({ id: "e-2", source_id: "e-2" })];
+      const schema = buildEventListSchema(events, "Test");
+      expect(schema.itemListElement[0]["@type"]).toBe("ListItem");
+      expect(schema.itemListElement[0].position).toBe(1);
+      expect(schema.itemListElement[1].position).toBe(2);
+    });
+
+    it("maps event title to item name", () => {
+      const event = makeEvent({ title: "Jazz Night at Clarke Quay" });
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item.name).toBe("Jazz Night at Clarke Quay");
+    });
+
+    it("maps start_time to startDate", () => {
+      const event = makeEvent({ start_time: "2026-04-15T19:00:00Z" });
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item.startDate).toBe("2026-04-15T19:00:00Z");
+    });
+
+    it("sets item @type to Event", () => {
+      const schema = buildEventListSchema([makeEvent()], "Test");
+      expect(schema.itemListElement[0].item["@type"]).toBe("Event");
+    });
+  });
+
+  describe("end_time handling", () => {
+    it("includes endDate when end_time is present", () => {
+      const event = makeEvent({ end_time: "2026-04-13T18:00:00Z" });
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item.endDate).toBe("2026-04-13T18:00:00Z");
+    });
+
+    it("omits endDate when end_time is null", () => {
+      const event = makeEvent({ end_time: null });
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item).not.toHaveProperty("endDate");
+    });
+  });
+
+  describe("venue handling", () => {
+    it("uses venue name when venue is present", () => {
+      const event = makeEvent({
+        venue: {
+          id: "v1",
+          name: "Esplanade",
+          address: null,
+          area: null,
+          location: null,
+          website: null,
+        },
+      });
+      const schema = buildEventListSchema([event], "Test");
+      const location = schema.itemListElement[0].item.location;
+      expect(location.name).toBe("Esplanade");
+      expect(location["@type"]).toBe("Place");
+    });
+
+    it("defaults to 'Singapore' when venue is null", () => {
+      const event = makeEvent({ venue: null });
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item.location.name).toBe("Singapore");
+    });
+
+    it("defaults to 'Singapore' when venue is undefined", () => {
+      const event = makeEvent();
+      // Remove venue property entirely
+      delete (event as Record<string, unknown>).venue;
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item.location.name).toBe("Singapore");
+    });
+
+    it("always includes PostalAddress with addressCountry SG", () => {
+      const event = makeEvent();
+      const schema = buildEventListSchema([event], "Test");
+      const address = schema.itemListElement[0].item.location.address;
+      expect(address["@type"]).toBe("PostalAddress");
+      expect(address.addressCountry).toBe("SG");
+    });
+  });
+
+  describe("source_url handling", () => {
+    it("includes url when source_url is present", () => {
+      const event = makeEvent({ source_url: "https://example.com/event" });
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item.url).toBe("https://example.com/event");
+    });
+
+    it("omits url when source_url is null", () => {
+      const event = makeEvent({ source_url: null });
+      const schema = buildEventListSchema([event], "Test");
+      expect(schema.itemListElement[0].item).not.toHaveProperty("url");
+    });
+  });
+
+  describe("free event handling", () => {
+    it("includes isAccessibleForFree and offers when event is free", () => {
+      const event = makeEvent({ is_free: true });
+      const schema = buildEventListSchema([event], "Test");
+      const item = schema.itemListElement[0].item;
+      expect(item.isAccessibleForFree).toBe(true);
+      expect(item.offers).toEqual({
+        "@type": "Offer",
+        price: 0,
+        priceCurrency: "SGD",
+      });
+    });
+
+    it("omits isAccessibleForFree and offers when event is not free", () => {
+      const event = makeEvent({ is_free: false });
+      const schema = buildEventListSchema([event], "Test");
+      const item = schema.itemListElement[0].item;
+      expect(item).not.toHaveProperty("isAccessibleForFree");
+      expect(item).not.toHaveProperty("offers");
+    });
+  });
+
+  describe("static schema fields", () => {
+    it("includes eventStatus as EventScheduled", () => {
+      const schema = buildEventListSchema([makeEvent()], "Test");
+      expect(schema.itemListElement[0].item.eventStatus).toBe("https://schema.org/EventScheduled");
+    });
+
+    it("includes eventAttendanceMode as OfflineEventAttendanceMode", () => {
+      const schema = buildEventListSchema([makeEvent()], "Test");
+      expect(schema.itemListElement[0].item.eventAttendanceMode).toBe(
+        "https://schema.org/OfflineEventAttendanceMode",
+      );
+    });
+
+    it("includes organizer with event source", () => {
+      const event = makeEvent({ source: "eventbrite" });
+      const schema = buildEventListSchema([event], "Test");
+      const organizer = schema.itemListElement[0].item.organizer;
+      expect(organizer["@type"]).toBe("Organization");
+      expect(organizer.name).toBe("eventbrite");
+    });
+  });
+
+  describe("combined conditional fields", () => {
+    it("includes all optional fields when all are present", () => {
+      const event = makeEvent({
+        end_time: "2026-04-13T22:00:00Z",
+        source_url: "https://sistic.com.sg/event/123",
+        is_free: true,
+        venue: {
+          id: "v1",
+          name: "National Gallery",
+          address: null,
+          area: null,
+          location: null,
+          website: null,
+        },
+      });
+      const schema = buildEventListSchema([event], "Test");
+      const item = schema.itemListElement[0].item;
+      expect(item.endDate).toBe("2026-04-13T22:00:00Z");
+      expect(item.url).toBe("https://sistic.com.sg/event/123");
+      expect(item.isAccessibleForFree).toBe(true);
+      expect(item.location.name).toBe("National Gallery");
+    });
+
+    it("omits all optional fields when none are present", () => {
+      const event = makeEvent({
+        end_time: null,
+        source_url: null,
+        is_free: false,
+        venue: null,
+      });
+      const schema = buildEventListSchema([event], "Test");
+      const item = schema.itemListElement[0].item;
+      expect(item).not.toHaveProperty("endDate");
+      expect(item).not.toHaveProperty("url");
+      expect(item).not.toHaveProperty("isAccessibleForFree");
+      expect(item).not.toHaveProperty("offers");
+      expect(item.location.name).toBe("Singapore");
+    });
+  });
+
+  describe("full serialization round-trip", () => {
+    it("produces valid JSON from a realistic event list", () => {
+      const events = [
+        makeEvent({
+          title: "Live Music <Unplugged>",
+          is_free: true,
+          source_url: "https://example.com",
+          end_time: "2026-04-13T23:00:00Z",
+          venue: {
+            id: "v1",
+            name: "Clarke Quay",
+            address: null,
+            area: null,
+            location: null,
+            website: null,
+          },
+        }),
+      ];
+      const schema = buildEventListSchema(events, "Tonight's Events");
+      const serialized = escapeJsonLd(JSON.stringify(schema));
+
+      // Should not contain raw < or >
+      expect(serialized).not.toContain("<");
+      expect(serialized).not.toContain(">");
+
+      // Should be valid JSON that parses correctly
+      const parsed = JSON.parse(serialized);
+      expect(parsed["@type"]).toBe("ItemList");
+      expect(parsed.itemListElement[0].item.name).toBe("Live Music <Unplugged>");
+    });
+  });
+});

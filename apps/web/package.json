@@ -9,7 +9,9 @@
     "preview:cf": "wrangler pages dev .vercel/output/static",
     "deploy:cf": "wrangler pages deploy .vercel/output/static",
     "start": "next start",
-    "lint": "oxlint ."
+    "lint": "oxlint .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@cloudflare/next-on-pages": "^1.13.16",
@@ -27,9 +29,11 @@
     "@tailwindcss/postcss": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^2.1.9",
     "postcss": "^8",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "vitest": "^2",
     "wrangler": "^4.80.0"
   }
 }
