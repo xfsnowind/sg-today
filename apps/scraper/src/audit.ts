@@ -19,7 +19,13 @@ import { supabase } from "./lib/supabase.js";
 import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
-import { initAuditDb, clearAuditDb, importEvents, getAllSources, type AuditEvent } from "./lib/audit-db.js";
+import {
+  initAuditDb,
+  clearAuditDb,
+  importEvents,
+  getAllSources,
+  type AuditEvent,
+} from "./lib/audit-db.js";
 import { partitionSources } from "./lib/partition.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,7 +123,10 @@ async function runValidationAndAutoFix(): Promise<void> {
 // Snapshot: export Supabase → SQLite
 // ---------------------------------------------------------------------------
 
-async function snapshotToSQLite(): Promise<{ total: number; sources: { source: string; count: number }[] }> {
+async function snapshotToSQLite(): Promise<{
+  total: number;
+  sources: { source: string; count: number }[];
+}> {
   console.log("\n[audit] Exporting active events to SQLite...");
 
   const db = initAuditDb(AUDIT_DB_PATH);

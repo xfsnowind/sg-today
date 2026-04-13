@@ -39,7 +39,7 @@ Then spawn **exactly 3 Agent subagents in a single message** (all 3 tool calls i
 
 Use this prompt template for each subagent (fill in `AGENT_ID`, `SOURCES_LIST`, and `SOURCES_JSON_ARRAY`):
 
-~~~
+````
 You are audit verification agent AGENT_ID for the SG Today project.
 
 Your task: verify the date/time accuracy of events from these sources: SOURCES_LIST.
@@ -98,7 +98,7 @@ Write a JSON file to /Users/huili/Projects/sg-today/apps/scraper/audit-result-AG
 ```
 
 Process events in batches. For large sources (100+ events), sample up to 50 representative events rather than checking all. Prefer events with raw_date_text and source_url. Write the JSON file when done.
-~~~
+````
 
 ## Phase 3: Generate Report
 
@@ -127,7 +127,8 @@ verified each event's source URL against DB stored values.
 ## Overall Accuracy
 
 | Source | DB Count | Verified | Correct | Wrong Date | Wrong Time | Unverifiable | Accuracy |
-|--------|----------|----------|---------|------------|------------|--------------|----------|
+| ------ | -------- | -------- | ------- | ---------- | ---------- | ------------ | -------- |
+
 (one row per source, sorted by accuracy ascending — worst first)
 
 ---
@@ -143,7 +144,7 @@ Within each group, show a table with: Title (as link to source_url), DB start_ti
 ## Sources with 100% Accuracy
 
 | Source | Verified | Notes |
-|--------|----------|-------|
+| ------ | -------- | ----- |
 
 ---
 
