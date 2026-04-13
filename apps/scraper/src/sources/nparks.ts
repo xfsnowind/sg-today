@@ -9,21 +9,10 @@ const MAX_PAGES = 5;
 
 // parseDateRange imported from lib/handlers/nparks.ts
 
-function extractText(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
-
 export function slugFromPath(href: string, title: string): string {
-  try {
-    const parts = href.split("/").filter(Boolean);
-    const last = parts.pop();
-    if (last && last.length > 2) return last.slice(0, 120);
-  } catch {
-    // ignore
-  }
+  const parts = href.split("/").filter(Boolean);
+  const last = parts.pop();
+  if (last && last.length > 2) return last.slice(0, 120);
   return title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

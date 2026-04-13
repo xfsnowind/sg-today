@@ -196,10 +196,6 @@ export async function scrapeVisitSG(): Promise<{
       } satisfies EventInsert;
     });
 
-  if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
-  }
-
   const { created, updated } = await upsertEvents(inserts);
   return { found: inserts.length, created, updated };
 }

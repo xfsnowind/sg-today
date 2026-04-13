@@ -1183,10 +1183,47 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
     expect(inserts[0].end_time).toContain("2026-04-18");
     expect(inserts[0].end_time).toContain("22:00:00+08:00");
   });
+
+  it("uses normStartDate for end via simple time extraction (date=null, endDate=null)", async () => {
+    // fetchDetailTime returns via simple extraction: { start, end, date: null, endDate: null }
+    // enrichWithDetailTimes: result.endDate is null, event has no end_time → normStartDate
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Time Only Show",
+        start_time: "2020-06-15T00:00:00.000Z", // past, midnight UTC
+        end_time: null, // no end_time
+        source_id: "time-only",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["time-only", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("time-only")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: "2pm - 4pm", // time range only, no date → simple extraction returns date=null, endDate=null
+            event_date_notes: null,
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // start keeps existing date (2020-06-15) + time from event_date
+    expect(inserts[0].start_time).toContain("14:00:00+08:00");
+    // end uses normStartDate (same date as start) + end time
+    expect(inserts[0].end_time).toContain("16:00:00+08:00");
+    expect(inserts[0].end_time).toContain("2020-06-15");
+  });
 });
 
 describe("fetchDetailTime — DeepSeek failure handling", () => {
-  it("falls back to simple extraction when DeepSeek throws an error", async () => {
+  it("falls back to simple extraction when DeepSeek returns null", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
 
     mockFetch.mockImplementation(async (url: string) => {
@@ -1196,14 +1233,16 @@ describe("fetchDetailTime — DeepSeek failure handling", () => {
           ok: true,
           json: async () => ({
             event_date: "Sun, 5 Apr 2026, 3pm",
-            event_date_notes: "<p>Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm</p>",
+            // Notes that isScheduleText=true but parseMultiSessionNotes returns null
+            event_date_notes:
+              "<p>Check schedule: Mon to Fri, various times between 10am and 8pm depending on availability</p>",
             publish_end_date_time: null,
           }),
         };
       }
-      // DeepSeek API throws
+      // DeepSeek API returns error → callDeepSeek returns null
       if (urlStr.includes("deepseek.com")) {
-        throw new Error("DeepSeek API timeout");
+        return { ok: false, status: 429 };
       }
       return { ok: false, status: 404 };
     });

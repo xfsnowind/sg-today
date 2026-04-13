@@ -677,4 +677,19 @@ describe("findEventListingComponent", () => {
     const components: JssComponent[] = [{ componentName: "Simple" }];
     expect(findEventListingComponent(components)).toBeNull();
   });
+
+  it("continues past placeholder block when nested search finds nothing", () => {
+    const components: JssComponent[] = [
+      {
+        componentName: "Wrapper",
+        placeholders: {
+          main: [{ componentName: "NotEventListing" }],
+        },
+      },
+      { componentName: "EventListing", fields: { eventsResults: { events: [] } } },
+    ];
+    const result = findEventListingComponent(components);
+    expect(result).not.toBeNull();
+    expect(result!.componentName).toBe("EventListing");
+  });
 });

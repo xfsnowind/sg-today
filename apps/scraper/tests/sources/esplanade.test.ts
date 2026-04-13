@@ -456,6 +456,24 @@ describe("extractFromJson", () => {
     `;
     expect(extractFromJson(html)).toEqual([]);
   });
+
+  it("sets description to null when all description fields are empty", () => {
+    const events = [
+      {
+        title: "No Description Event",
+        date: "15 Apr 2026",
+        url: "/whats-on/2026/no-desc",
+      },
+    ];
+    const html = `
+      <script type="application/json" data-component="x">
+        ${JSON.stringify({ events })}
+      </script>
+    `;
+    const result = extractFromJson(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].description).toBeNull();
+  });
 });
 
 describe("extractFromHtml", () => {

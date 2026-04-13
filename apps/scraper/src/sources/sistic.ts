@@ -117,26 +117,22 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
         .replace(/\s+/g, " ")
         .trim();
       if (isScheduleText(rawNotes)) {
-        try {
-          const { callDeepSeek } = await import("../lib/deepseek.js");
-          // Include the event date range for context so DeepSeek knows the series bounds
-          const contextText = detail.event_date
-            ? `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
-            : rawNotes;
-          const dsResult = await callDeepSeek("sistic", contextText);
-          if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
-            console.log(
-              `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
-            );
-            return {
-              start: dsResult.extracted.start_time ?? "00:00",
-              end: dsResult.extracted.end_time ?? null,
-              date: dsResult.extracted.start_date,
-              endDate: dsResult.extracted.end_date ?? null,
-            };
-          }
-        } catch {
-          /* DeepSeek failed, continue to simple extraction */
+        const { callDeepSeek } = await import("../lib/deepseek.js");
+        // Include the event date range for context so DeepSeek knows the series bounds
+        const contextText = detail.event_date
+          ? `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
+          : rawNotes;
+        const dsResult = await callDeepSeek("sistic", contextText);
+        if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
+          console.log(
+            `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
+          );
+          return {
+            start: dsResult.extracted.start_time ?? "00:00",
+            end: dsResult.extracted.end_time ?? null,
+            date: dsResult.extracted.start_date,
+            endDate: dsResult.extracted.end_date ?? null,
+          };
         }
       }
     }

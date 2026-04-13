@@ -11,21 +11,13 @@ export function parseMandaiDate(dateLabels: string | string[] | undefined): stri
   const label = Array.isArray(dateLabels) ? dateLabels[0] : dateLabels;
   if (!label) return new Date().toISOString();
 
-  try {
-    const d = new Date(label);
-    if (!isNaN(d.getTime())) return d.toISOString();
-  } catch {
-    /* ignore */
-  }
+  const d = new Date(label);
+  if (!isNaN(d.getTime())) return d.toISOString();
 
   const dateMatch = label.match(/(\d{1,2}\s+\w+\s+\d{4})/);
   if (dateMatch) {
-    try {
-      const d = new Date(dateMatch[1]);
-      if (!isNaN(d.getTime())) return d.toISOString();
-    } catch {
-      /* ignore */
-    }
+    const d2 = new Date(dateMatch[1]);
+    if (!isNaN(d2.getTime())) return d2.toISOString();
   }
 
   return new Date().toISOString();
