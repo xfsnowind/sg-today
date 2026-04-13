@@ -1,0 +1,1749 @@
+{
+  "generated_at": "2026-04-08T17:27:25.889Z",
+  "total_events_checked": 1076,
+  "total_mismatches": 107,
+  "total_fetch_errors": 69,
+  "by_source": [
+    {
+      "source": "esplanade",
+      "total_checked": 1,
+      "total_mismatches": 1,
+      "total_fetch_errors": 0
+    },
+    {
+      "source": "natgallery",
+      "total_checked": 9,
+      "total_mismatches": 9,
+      "total_fetch_errors": 0
+    },
+    {
+      "source": "zouk",
+      "total_checked": 12,
+      "total_mismatches": 12,
+      "total_fetch_errors": 0
+    },
+    {
+      "source": "visitsg",
+      "total_checked": 27,
+      "total_mismatches": 2,
+      "total_fetch_errors": 11
+    },
+    {
+      "source": "sportshub",
+      "total_checked": 23,
+      "total_mismatches": 9,
+      "total_fetch_errors": 0
+    },
+    {
+      "source": "gbtb",
+      "total_checked": 24,
+      "total_mismatches": 15,
+      "total_fetch_errors": 1
+    },
+    {
+      "source": "sistic",
+      "total_checked": 308,
+      "total_mismatches": 10,
+      "total_fetch_errors": 3
+    },
+    {
+      "source": "onepa",
+      "total_checked": 51,
+      "total_mismatches": 3,
+      "total_fetch_errors": 51
+    },
+    {
+      "source": "nparks",
+      "total_checked": 48,
+      "total_mismatches": 13,
+      "total_fetch_errors": 1
+    },
+    {
+      "source": "meetup",
+      "total_checked": 127,
+      "total_mismatches": 1,
+      "total_fetch_errors": 0
+    },
+    {
+      "source": "nlb",
+      "total_checked": 282,
+      "total_mismatches": 6,
+      "total_fetch_errors": 1
+    },
+    {
+      "source": "eventbrite",
+      "total_checked": 164,
+      "total_mismatches": 26,
+      "total_fetch_errors": 1
+    }
+  ],
+  "mismatches": [
+    {
+      "id": "b89ba2b6-76e7-4ec8-afaf-831c519ff346",
+      "title": "Roald Dahl's The BFG",
+      "url": "https://www.esplanade.com/whats-on/2026/roald-dahls-the-bfg",
+      "stored_start": "2026-04-05T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "22 Apr – 9 May 2026. First performance: 22 Apr 2026 (Wed) 7pm. Last performance: 9 May 2026 (Sat) 3pm. Shows on: 22-26 Apr, 28-30 Apr, 1-3 May, 7-9 May with times at 7pm (weekday evenings), 2:30pm and 7pm (Sat), 2:30pm (Sun), 11am and 3pm (final day). 5 May 7pm cancelled. Duration: approx 1hr 50 mins with 20min intermission.",
+      "issue": "Stored start_time is 2026-04-05 (April 5) but actual first performance is 2026-04-22 (April 22) — off by 17 days. Additionally, end_time is null but the event's last performance is 9 May 2026. raw_date_text is also null, so no original date text was preserved for debugging.",
+      "source": "esplanade"
+    },
+    {
+      "id": "7bd84b27-6fa7-4ed0-8cde-d79d235f8a1b",
+      "title": "He Xiangning: Ink & Intent | 何香凝：画就丹青凭寄意",
+      "url": "https://www.nationalgallery.sg/sg/en/exhibitions/He-Xiangning-Ink-Intent.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": "2026-08-23T00:00:00+00:00",
+      "stored_raw": null,
+      "page_date_text": "1 Apr – 23 Aug 2026; structured data startDate: 2026-04-01T08:00:00.000+08:00, endDate: 2026-08-23T23:59:00.000+08:00",
+      "issue": "Start date is wrong. Stored as 2026-04-08 (Apr 8) but page shows 1 Apr 2026 (structured data: 2026-04-01). Appears the scraper used today's date instead of the actual exhibition start date. End date (Aug 23) is correct.",
+      "source": "natgallery"
+    },
+    {
+      "id": "22a01c31-6d1e-497c-98a4-be34c97f8457",
+      "title": "OUTBOUND",
+      "url": "https://www.nationalgallery.sg/sg/en/exhibitions/outbound.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "When: Ongoing; no startDate or endDate in structured data",
+      "issue": "Start date appears fabricated — set to today's scrape date (2026-04-08) rather than being extracted from the page. The page shows 'Ongoing' with no specific dates. The exhibition was inaugurated in 2018. No dates available in structured data either.",
+      "source": "natgallery"
+    },
+    {
+      "id": "d995203c-d756-4c38-8e36-d5e9ba70936b",
+      "title": "Listening to Architecture: The Gallery's Histories and Transformations",
+      "url": "https://www.nationalgallery.sg/sg/en/exhibitions/listening-to-architecture-the-gallerys-histories-and-transformations.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "When: Ongoing; no startDate or endDate in structured data",
+      "issue": "Start date appears fabricated — set to today's scrape date (2026-04-08). The page shows 'Ongoing' with no specific dates. This appears to be a permanent exhibition. No dates available in structured data.",
+      "source": "natgallery"
+    },
+    {
+      "id": "7c81e8e2-db7c-47b6-bd47-f0b1c9056ae0",
+      "title": "FRAMED: A Murder Mystery Experience",
+      "url": "https://www.nationalgallery.sg/sg/en/workshops/framed-a-murder-mystery-at-national-gallery-singapore.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": "2028-12-31T00:00:00+00:00",
+      "stored_raw": null,
+      "page_date_text": "When: Ongoing; structured data endDate: 2027-12-31T23:59:59.000+08:00; no startDate in structured data",
+      "issue": "Two issues: (1) Start date appears fabricated — set to today's scrape date. Page shows 'Ongoing' with no specific start date. (2) End date is wrong — stored as 2028-12-31 but structured data shows 2027-12-31. Off by exactly one year.",
+      "source": "natgallery"
+    },
+    {
+      "id": "b64c68fa-fd78-436f-a83f-eec5a1376f48",
+      "title": "Temple by Tuan Andrew Nguyen",
+      "url": "https://www.nationalgallery.sg/sg/en/exhibitions/Temple-by-Tuan-Andrew-Nguyen-.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": "2026-11-10T00:00:00+00:00",
+      "stored_raw": null,
+      "page_date_text": "When: 25 Oct 2025 – 11 Oct 2026; structured data startDate: 2025-10-25T00:00:00.000+08:00, endDate: 2026-11-10T23:59:00.000+08:00",
+      "issue": "Start date is completely wrong. Stored as 2026-04-08 (today's scrape date) but actual start is 25 Oct 2025. The stored end date (Nov 10 2026) matches the structured data endDate but conflicts with the visible page text which says '11 Oct 2026'. Note: the page itself has an internal discrepancy between visible text (11 Oct 2026) and structured data (10 Nov 2026).",
+      "source": "natgallery"
+    },
+    {
+      "id": "6efa729f-3e7b-49ab-8a57-9b110da5ab99",
+      "title": "City Hall: If Walls Could Talk",
+      "url": "https://www.nationalgallery.sg/sg/en/virtual-activities/city-hall-if-walls-could-talk.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "When: Ongoing; no startDate or endDate in structured data",
+      "issue": "Start date appears fabricated — set to today's scrape date (2026-04-08). The page shows 'Ongoing' with no specific dates. This is a virtual activity with no defined start/end. No dates available in structured data.",
+      "source": "natgallery"
+    },
+    {
+      "id": "246fbfb2-514f-45c5-bfde-d271378bc9bd",
+      "title": "Stories in Light: 4 Modern Photographers in Singapore",
+      "url": "https://www.nationalgallery.sg/sg/en/virtual-activities/stories-in-light.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "When: Ongoing; no startDate or endDate in structured data",
+      "issue": "Start date appears fabricated — set to today's scrape date (2026-04-08). The page shows 'Ongoing' with no specific dates. This is a virtual activity with no defined start/end. No dates available in structured data.",
+      "source": "natgallery"
+    },
+    {
+      "id": "8c4a534a-d206-4f25-afef-f7e4dd466255",
+      "title": "Fear No Power: Women Imagining Otherwise",
+      "url": "https://www.nationalgallery.sg/sg/en/exhibitions/Fear-no-power.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": "2026-11-15T00:00:00+00:00",
+      "stored_raw": null,
+      "page_date_text": "When: 9 Jan – 15 Nov 2026; structured data startDate: 2026-01-09T00:00:00.000+08:00, endDate: 2026-11-15T23:59:00.000+08:00",
+      "issue": "Start date is wrong. Stored as 2026-04-08 (Apr 8, today's scrape date) but actual start is 9 Jan 2026 (structured data: 2026-01-09). End date (Nov 15) is correct.",
+      "source": "natgallery"
+    },
+    {
+      "id": "cf8a4f4b-b787-4003-9eba-098fb49fd34a",
+      "title": "Singapore Stories: Pathways and Detours in Art",
+      "url": "https://www.nationalgallery.sg/sg/en/exhibitions/singapore-stories.html",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": "2030-04-02T00:00:00+00:00",
+      "stored_raw": null,
+      "page_date_text": "When: Ongoing; structured data startDate: 2025-04-02T00:00:00.000+08:00, endDate: 2030-04-02T00:00:00.000+08:00",
+      "issue": "Start date is wrong. Stored as 2026-04-08 (today's scrape date) but actual start is 2 Apr 2025 (structured data: 2025-04-02). End date (Apr 2 2030) is correct.",
+      "source": "natgallery"
+    },
+    {
+      "id": "8b617035-7608-4835-9dbe-f5accec7d773",
+      "title": "Thursday Night Hustle",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260409/thursday-night-hustle",
+      "stored_start": "2026-04-09T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Thu, Apr 9 (date only in structured data: startDate '2026-04-09', doorTime '2026-04-09'). Promo text: 'free-flow house pours from 11 PM to 1 AM', 'ladies enjoying free entry before midnight'",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. Promo references to 11 PM suggest venue may open later than 10 PM. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "8f1d01a5-4427-4b7e-ba98-a647a278b016",
+      "title": "2 Fro",
+      "url": "https://zoukgroup.com/singapore/phuture/event/EVE109749400020260410/2-fro",
+      "stored_start": "2026-04-10T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Fri, Apr 10 (date only in structured data: startDate '2026-04-10', doorTime '2026-04-10'). No time mentioned anywhere on page.",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "c7c1b6e3-b4e6-4bc4-9cde-3ff659d69320",
+      "title": "Capital Presents",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260410/capital-presents",
+      "stored_start": "2026-04-10T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Fri, Apr 10 (date only in structured data: startDate '2026-04-10'). No time mentioned anywhere on page.",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "14a1a622-bc68-4c35-8fd7-4a5f02f5b36d",
+      "title": "Edition",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260411/edition",
+      "stored_start": "2026-04-11T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Sat, Apr 11 (date only in structured data: startDate '2026-04-11', doorTime '2026-04-11'). No time mentioned on page.",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "3b89a541-8037-4a00-acc8-0ecaf9d7911c",
+      "title": "Mokuy Bi Beat",
+      "url": "https://zoukgroup.com/singapore/phuture/event/EVE109749400020260411/mokuy-bi-beat",
+      "stored_start": "2026-04-11T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Sat, Apr 11 (date only). No time mentioned anywhere on page.",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "be6fd7ac-fd4b-45d2-843d-e2e2b8814962",
+      "title": "Thursday Night Hustle",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260416/thursday-night-hustle",
+      "stored_start": "2026-04-16T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Thu, Apr 16 (date only in structured data). Promo text: 'free-flow house pours from 11 PM to 1 AM', 'ladies enjoying free entry before midnight'",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. Promo references to 11 PM suggest venue may open later than 10 PM. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "ba991bb1-e5da-4ff8-9e3e-1f3fd194de24",
+      "title": "Capital Presents",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260417/capital-presents",
+      "stored_start": "2026-04-17T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Fri, Apr 17 (date only in structured data: startDate '2026-04-17', endDate '2026-04-17'). No time mentioned on page.",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "5dbf6434-0058-4bcb-97f0-be599fc9e5c1",
+      "title": "Glam",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260418/glam",
+      "stored_start": "2026-04-18T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Sat, Apr 18 (date only in structured data: startDate '2026-04-18', doorTime '2026-04-18'). Promo text: 'Ladies enjoy complimentary entry and a free drink before midnight'",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. 'Before midnight' reference suggests venue opens before midnight but exact time unknown. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "bbaca7af-fddb-4568-b429-d7f6d0109175",
+      "title": "Thursday Night Hustle",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260423/thursday-night-hustle",
+      "stored_start": "2026-04-23T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Thu, Apr 23 (date only in structured data: startDate '2026-04-23'). Promo text: 'free-flow house pours from 11 PM to 1 AM', 'ladies enjoying free entry before midnight'",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. Promo references to 11 PM suggest venue may open later than 10 PM. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "6283580b-0879-41e5-bbfa-1da79822354c",
+      "title": "Capital Presents",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260424/capital-presents",
+      "stored_start": "2026-04-24T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Fri, Apr 24 (date only in structured data: startDate '2026-04-24', endDate '2026-04-24'). No time mentioned on page.",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "b0c29133-8799-4628-bde2-696551862e8d",
+      "title": "Total Recall",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260425/total-recall",
+      "stored_start": "2026-04-25T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Sat, Apr 25 (date only in structured data: startDate '2026-04-25', doorTime '2026-04-25'). No time mentioned on page.",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "fa72de83-1747-4b4b-8f34-b0050bfd2452",
+      "title": "Thursday Night Hustle",
+      "url": "https://zoukgroup.com/singapore/capital/event/EVE109749000020260430/thursday-night-hustle",
+      "stored_start": "2026-04-30T14:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "Thu, Apr 30 (date only in structured data: startDate '2026-04-30'). Promo text: 'free-flow house pours from 11 PM to 1 AM', 'ladies enjoying free entry before midnight'",
+      "issue": "Start time 22:00 SGT is hardcoded (not from page). Page provides only the date, no explicit start time. Promo references to 11 PM suggest venue may open later than 10 PM. No end_time available.",
+      "source": "zouk"
+    },
+    {
+      "id": "fb8b0ef9-b79e-4e92-843f-744630600403",
+      "title": "Classics at Capitol",
+      "url": "https://www.kempinski.com/the-capitol-singapore/meetings-events/upcoming-events/classics-at-capitol",
+      "stored_start": "2026-03-18T00:00:00+00:00",
+      "stored_end": "2026-04-29T00:00:00+00:00",
+      "stored_raw": null,
+      "page_date_text": "Screening dates: 8 Apr, 22 Apr, 26 Apr, 28 Apr (April); 3 May, 10 May, 20 May (May); 5 Jul, 19 Jul, 31 Jul (July 2026). Earliest: 8 April 2026, Latest: 31 July 2026.",
+      "issue": "START DATE MISMATCH: stored start is 2026-03-18 but earliest screening on page is 8 April 2026. END DATE MISMATCH: stored end is 2026-04-29 but the series extends through 31 July 2026 (3 films across Apr/May/Jul). The stored dates only cover part of the April screenings and miss May and July entirely.",
+      "source": "visitsg"
+    },
+    {
+      "id": "db2432a2-ca2e-43cb-8bfb-622120125818",
+      "title": "BTS World Tour Singapore",
+      "url": "https://www.stb.gov.sg/about-stb/media-publications/media-centre/singapore-to-host-4-night-bts-performance-in-december-2026--the-longest-run-in-asia--outside-of-korea-and-japan/",
+      "stored_start": "2026-12-17T00:00:00+00:00",
+      "stored_end": "2026-12-22T00:00:00+00:00",
+      "stored_raw": null,
+      "page_date_text": "Four nights in December 2026 (announced 14 January 2026). No specific dates given in the press release.",
+      "issue": "UNVERIFIABLE SPECIFIC DATES: The STB press release only states 'four nights in December' without specifying exact dates. Stored dates (Dec 17-22, spanning 5 nights not 4) cannot be confirmed from this source. The 5-day span (17th to 22nd) also doesn't align with '4 nights' mentioned in the article.",
+      "source": "visitsg"
+    },
+    {
+      "id": "f03e099c-3e2d-4ad3-9cc9-269042c13a3d",
+      "title": "FIBA 3x3 World Cup Qualifier 2026",
+      "url": "https://www.thekallang.com.sg/events/fiba3x3-wcq2026",
+      "stored_start": "2026-04-12T10:50:00+00:00",
+      "stored_end": null,
+      "stored_raw": "11 &amp; 12 Apr 2026, Saturday &amp; Sunday",
+      "page_date_text": "11 & 12 Apr 2026, Saturday & Sunday. 11 Apr Session 1: 3:20PM, Session 2: 6:50PM. 12 Apr Session 2: 6PM. Doors open 30 min before each session.",
+      "issue": "Wrong start date: stored start_time is Apr 12 6:50PM SGT but event starts Apr 11. The 6:50PM time is Session 2 on Apr 11, not Apr 12. First session is Apr 11 at 3:20PM SGT (07:20 UTC). Also missing end_time for the Apr 12 sessions.",
+      "source": "sportshub"
+    },
+    {
+      "id": "ad6b4a02-c880-4460-bc35-32b37b5200d1",
+      "title": "Eric Chou《Odyssey · Stars》 - Singapore",
+      "url": "https://www.thekallang.com.sg/events/eric-chouodyssey-stars-singapore",
+      "stored_start": "2026-04-12T12:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "11 &amp; 12 Apr 2026, Saturday &amp; Sunday",
+      "page_date_text": "11 & 12 Apr 2026, Saturday & Sunday. Door: 6PM, Show: 8PM.",
+      "issue": "Wrong start date: stored start_time is Apr 12 8PM SGT but event runs on both 11 & 12 Apr. Start should be Apr 11 8PM SGT (2026-04-11T12:00:00+00:00). Missing end_time for the 2-day concert.",
+      "source": "sportshub"
+    },
+    {
+      "id": "bc98c158-797c-46fd-b73b-b79f65acfc9b",
+      "title": "HWA Wheel, Walk or Jog (WWJ 2026)",
+      "url": "https://www.thekallang.com.sg/events/hwa-wheel-walk-or-jog-wwj-2026",
+      "stored_start": "2026-04-18T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": null,
+      "page_date_text": "18 April 2026, Saturday. Start time: 8:00 PM SGT (20:00:00+08:00).",
+      "issue": "Wrong time: stored start_time is midnight UTC (8AM SGT) but event is at 8PM SGT. Should be 2026-04-18T12:00:00+00:00. The stored value appears to be a date-only default with no time extracted.",
+      "source": "sportshub"
+    },
+    {
+      "id": "274a2296-b67b-43f4-9751-e0864ed93f2f",
+      "title": "KFF Singapore Badminton Open 2026",
+      "url": "https://www.thekallang.com.sg/events/kff-singapore-badminton-open-2026",
+      "stored_start": "2026-05-26T03:00:00+00:00",
+      "stored_end": "2026-05-31T00:00:00+00:00",
+      "stored_raw": "26 May 2026, Tuesday - 31 May 2026, Sunday",
+      "page_date_text": "26 May - 31 May 2026. May 26-28: Doors 9AM, Event 10AM. May 29-30: Doors 11AM, Event 12PM. May 31: Doors 1PM, Event 2PM.",
+      "issue": "start_time off by 1 hour: stored is 03:00 UTC (11AM SGT) but Day 1 event starts at 10AM SGT (02:00 UTC). end_time is midnight UTC (8AM SGT May 31) but finals on May 31 start at 2PM SGT — end_time is a date-only placeholder.",
+      "source": "sportshub"
+    },
+    {
+      "id": "77541465-afa0-4ced-b1cc-ffbccdd3f132",
+      "title": "Unlabelled Run 2026",
+      "url": "https://www.thekallang.com.sg/events/unlabelled-run-2026",
+      "stored_start": "2026-06-06T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "6 Jun 2026, Saturday",
+      "page_date_text": "6 Jun 2026, Saturday. Event time: 8:00 PM SGT (20:00:00+08:00).",
+      "issue": "Wrong time: stored start_time is midnight UTC (8AM SGT) but event is at 8PM SGT. Should be 2026-06-06T12:00:00+00:00. Time not extracted — date-only default.",
+      "source": "sportshub"
+    },
+    {
+      "id": "9b8f40d6-c928-4769-815f-a58cbf22fb98",
+      "title": "Ele Yan MOMENTⁿ 2026 World Tour - Singapore",
+      "url": "https://www.thekallang.com.sg/events/ele-yan-momentn-2026-world-tour-singapore",
+      "stored_start": "2026-06-06T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "06 Jun 2026, Saturday",
+      "page_date_text": "06 Jun 2026, Saturday. Show time: 8PM. Schema: 2026-06-06T20:00:00+08:00.",
+      "issue": "Wrong time: stored start_time is midnight UTC (8AM SGT) but show is at 8PM SGT. Should be 2026-06-06T12:00:00+00:00. Time not extracted — date-only default.",
+      "source": "sportshub"
+    },
+    {
+      "id": "e18d57bf-f4e9-483d-86a9-8b27d2f4c7f5",
+      "title": "Xinyao 44th Reunion Concert",
+      "url": "https://www.thekallang.com.sg/events/xinyao-44th-reunion-concert",
+      "stored_start": "2026-07-03T05:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "3 Jul 2026, Friday",
+      "page_date_text": "3 Jul 2026 (Fri): Show 7:30PM, Doors 6PM. 5 Jul 2026 (Sun): Show 3PM, Doors 1:30PM.",
+      "issue": "Wrong time and missing second show: stored start_time is 1:30PM SGT Jul 3, which matches the Jul 5 doors-open time, not the Jul 3 show at 7:30PM SGT (should be 2026-07-03T11:30:00+00:00). Also entirely missing the second show on Jul 5 at 3PM SGT.",
+      "source": "sportshub"
+    },
+    {
+      "id": "c028b092-5901-4853-84c4-f1fee9138075",
+      "title": "Singapore Tennis Open 2026",
+      "url": "https://www.thekallang.com.sg/events/singapore-tennis-open-2026",
+      "stored_start": "2026-09-21T00:00:00+00:00",
+      "stored_end": "2026-09-27T00:00:00+00:00",
+      "stored_raw": "21 Sep 2026, Monday - 27 Sep 2026, Sunday",
+      "page_date_text": "21 Sep 2026, Monday - 27 Sep 2026, Sunday. Page schema: startDate 2026-09-21T20:00:00+08:00, endDate 2026-09-27T20:00:00+08:00.",
+      "issue": "Times are date-only defaults (midnight UTC = 8AM SGT). Page structured data indicates 8PM SGT but no specific session schedule is published. Dates are correct but times are placeholder values.",
+      "source": "sportshub"
+    },
+    {
+      "id": "e68e9af2-401e-4a3e-86b8-f2ef84f05974",
+      "title": "PGL Major Singapore 2026",
+      "url": "https://www.thekallang.com.sg/events/pgl-major-singapore-2026",
+      "stored_start": "2026-12-13T04:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "10 - 13 Dec 2026, Thursday to Sunday",
+      "page_date_text": "10 - 13 Dec 2026, Thursday to Sunday. Dec 10-12: Doors 3:30PM, Event 5PM. Dec 13: Doors 12:30PM, Event 2PM. Full tournament: Nov 25 - Dec 13.",
+      "issue": "Wrong start date and time: stored start is Dec 13 12:30PM SGT (the last day's doors-open time). Event starts Dec 10 at 5PM SGT (should be 2026-12-10T09:00:00+00:00). Even for Dec 13, the event starts at 2PM not 12:30PM. Missing end_time.",
+      "source": "sportshub"
+    },
+    {
+      "id": "88def847-e848-4bb4-899b-b49b09721d38",
+      "title": "Quick HIIT",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/quick-hiit.html",
+      "stored_start": "2026-04-08T11:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Every Thurs   7.30pm - 8.30pm   Waterfront Plaza, Active Garden",
+      "page_date_text": "Every Thurs 7.30pm - 8.30pm",
+      "issue": "start_time date is Apr 8 2026 (a Wednesday), but event runs 'Every Thurs' only. Next Thursday is Apr 9. Day-of-week mismatch for recurring event.",
+      "source": "gbtb"
+    },
+    {
+      "id": "23f13c6c-3641-4832-ac08-6ea39bc83d29",
+      "title": "Borealis",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/borealis.html",
+      "stored_start": "2026-04-08T12:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Every Sat, Sun & Mon  8.00pm - 8.30pm  Supertree Grove",
+      "page_date_text": "Every Sat, Sun & Mon 8.00pm - 8.30pm",
+      "issue": "start_time date is Apr 8 2026 (a Wednesday), but event runs 'Every Sat, Sun & Mon' only. Next qualifying day is Apr 11 (Sat). Day-of-week mismatch for recurring event.",
+      "source": "gbtb"
+    },
+    {
+      "id": "61157922-b782-4d7e-af46-ae8968aeee44",
+      "title": "Get Crafty! - Felt Art Pouch Bag by AnnabelleTTN",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/get-crafty-felt-art-pouch-bag-by-annabellettn.html",
+      "stored_start": "2026-04-12T02:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 11 Apr - Sun, 12 Apr 2026  10.00am - 6.00pm  Australian Garden, Flower Dome",
+      "page_date_text": "Sat, 11 Apr - Sun, 12 Apr 2026 10.00am - 6.00pm",
+      "issue": "start_time is Apr 12 (the END date of the range). Page shows event starts Sat, 11 Apr 2026. start_time should be 2026-04-11T02:00:00+00:00.",
+      "source": "gbtb"
+    },
+    {
+      "id": "335346d5-5e4c-4e60-b4c1-f7d051f24ba3",
+      "title": "Sakura",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/sakura-2026.html",
+      "stored_start": "2026-04-15T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 13 Mar - Wed, 15 Apr 2026  9.00am - 9.00pm  Flower Dome",
+      "page_date_text": "Fri, 13 Mar - Wed, 15 Apr 2026 9.00am - 9.00pm",
+      "issue": "start_time is Apr 15 9am SGT (the END date). Page shows event starts Fri, 13 Mar 2026. start_time should be 2026-03-13T01:00:00+00:00. End date (Apr 15) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "9abc6f51-5bfc-4f58-8e98-11a94893e70f",
+      "title": "Get Crafty! - Pressed Flowers with NFC Tag by When Stars Align",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/get-crafty-pressed-flowers-with-nfc-tag-by-when-stars-align.html",
+      "stored_start": "2026-04-19T02:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 18 Apr - Sun, 19 Apr 2026  10.00am - 6.00pm  Australian Garden, Flower Dome",
+      "page_date_text": "Sat, 18 Apr - Sun, 19 Apr 2026 10.00am - 6.00pm",
+      "issue": "start_time is Apr 19 (the END date of the range). Page shows event starts Sat, 18 Apr 2026. start_time should be 2026-04-18T02:00:00+00:00.",
+      "source": "gbtb"
+    },
+    {
+      "id": "0b5aba6a-1414-4d84-be14-89ac24e43161",
+      "title": "World Autism Awareness Month",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/world-autism-awareness-month.html",
+      "stored_start": "2026-04-27T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 28 Mar – Mon, 27 Apr 2026  Various timings  Flower Dome & Foyer, Beside The Canopy Ticketing Counter",
+      "page_date_text": "Sat, 28 Mar – Mon, 27 Apr 2026 Various timings",
+      "issue": "start_time is Apr 27 (the END date). Page shows event starts Sat, 28 Mar 2026. start_time should be 2026-03-28T00:00:00+00:00. End date (Apr 27) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "7f1739c5-9675-47d7-8890-7df1ffe1a937",
+      "title": "Botero: Garden Grandeur",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/botero-garden-grandeur-2026.html",
+      "stored_start": "2026-05-15T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sun, 25 Jan - Fri, 15 May 2026  9.00am - 9.00pm  Silver Garden",
+      "page_date_text": "Sun, 25 Jan - Fri, 15 May 2026 9.00am – 9.00pm",
+      "issue": "start_time is May 15 9am SGT (the END date). Page shows event starts Sun, 25 Jan 2026. start_time should be 2026-01-25T01:00:00+00:00. End date (May 15) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "a2664623-6c02-4956-8183-863f5f346021",
+      "title": "Tulipmania 2026",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html",
+      "stored_start": "2026-05-17T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 24 Apr - Sun, 17 May 2026  9.00am - 9.00pm  Flower Dome",
+      "page_date_text": "Fri, 24 Apr - Sun, 17 May 2026 9.00am - 9.00pm",
+      "issue": "start_time is May 17 9am SGT (the END date). Page shows event starts Fri, 24 Apr 2026. start_time should be 2026-04-24T01:00:00+00:00. End date (May 17) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "86992d5f-379e-4db8-9435-510aaea1f548",
+      "title": "Blue Beauties",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/blue-beauties-2026.html",
+      "stored_start": "2026-06-21T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Tue, 26 May - Sun, 21 Jun 2026  9.00am - 9.00pm  Flower Dome",
+      "page_date_text": "Tue, 26 May - Sun, 21 Jun 2026 9.00am - 9.00pm",
+      "issue": "start_time is Jun 21 9am SGT (the END date). Page shows event starts Tue, 26 May 2026. start_time should be 2026-05-26T01:00:00+00:00. End date (Jun 21) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "406210b6-ef05-4c17-98d6-9bdf03c6fc23",
+      "title": "David Hockney: Bigger & Closer (not smaller & further away)",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/david-hockney-bigger-and-closer.html",
+      "stored_start": "2026-06-30T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 13 Feb - Tue, 30 Jun 2026  9.00am - 9.00pm  IMBA Theatre (West Lawn, beside Bayfront Plaza)",
+      "page_date_text": "Fri, 13 Feb - Tue, 30 Jun 2026 9.00am - 9.00pm (Last entry 8.00pm)",
+      "issue": "start_time is Jun 30 9am SGT (the END date). Page shows event starts Fri, 13 Feb 2026. start_time should be 2026-02-13T01:00:00+00:00. End date (Jun 30) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "4eed1d0a-c40c-430d-a2ca-55ae23680a11",
+      "title": "Singapore Garden Festival",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/singapore-garden-festival.html",
+      "stored_start": "2026-07-12T02:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 4 Jul - Sun, 12 Jul 2026  10.00am - 10.00pm  Gardens by the Bay",
+      "page_date_text": "Sat, 4 Jul - Sun, 12 Jul 2026 10.00am - 10.00pm (Last admission 9.30pm)",
+      "issue": "start_time is Jul 12 10am SGT (the END date). Page shows event starts Sat, 4 Jul 2026. start_time should be 2026-07-04T02:00:00+00:00. End date (Jul 12) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "7e758e42-89e6-4665-bb4d-d3f6fd653fff",
+      "title": "Orchid Extravaganza",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/orchid-extravaganza-2026.html",
+      "stored_start": "2026-08-10T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 3 Jul - Mon, 10 Aug 2026  9.00am - 9.00pm  Flower Dome",
+      "page_date_text": "Fri, 3 Jul - Mon, 10 Aug 2026 9.00am - 9.00pm",
+      "issue": "start_time is Aug 10 9am SGT (the END date). Page shows event starts Fri, 3 Jul 2026. start_time should be 2026-07-03T01:00:00+00:00. End date (Aug 10) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "b8bf4466-153d-4477-adfa-05e7e670f5f5",
+      "title": "Lilytopia",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/lilytopia-2026.html",
+      "stored_start": "2026-09-27T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 21 Aug - Sun, 27 Sep 2026  9.00am - 9.00pm  Flower Dome",
+      "page_date_text": "Fri, 21 Aug - Sun, 27 Sep 2026 9.00am - 9.00pm",
+      "issue": "start_time is Sep 27 9am SGT (the END date). Page shows event starts Fri, 21 Aug 2026. start_time should be 2026-08-21T01:00:00+00:00. End date (Sep 27) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "36737721-2207-4b3a-a338-6396f04e483a",
+      "title": "Sunflower Surprise",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/sunflower-surprise-2026.html",
+      "stored_start": "2026-11-09T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 9 Oct - Mon, 9 Nov 2026  9.00am - 9.00pm  Flower Dome",
+      "page_date_text": "Fri, 9 Oct - Mon, 9 Nov 2026 9.00am - 9.00pm",
+      "issue": "start_time is Nov 9 9am SGT (the END date). Page shows event starts Fri, 9 Oct 2026. start_time should be 2026-10-09T01:00:00+00:00. End date (Nov 9) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "93f5db57-0cde-460a-b04f-0801fc8ee1e7",
+      "title": "Gardens by the Bay Christmas Train Show",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/gardens-by-the-bay-christmas-train-show-2026.html",
+      "stored_start": "2026-12-31T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 20 Nov - Thu, 31 Dec 2026  9.00am - 9.00pm  Flower Dome",
+      "page_date_text": "Fri, 20 Nov - Thu, 31 Dec 2026 9.00am - 9.00pm",
+      "issue": "start_time is Dec 31 9am SGT (the END date). Page shows event starts Fri, 20 Nov 2026. start_time should be 2026-11-20T01:00:00+00:00. End date (Dec 31) should be stored as end_time.",
+      "source": "gbtb"
+    },
+    {
+      "id": "b6b45a55-d684-4d59-adb3-80829ae7737f",
+      "title": "ArtScience Museum at Marina Bay Sands ® - Forms of Life Ticket",
+      "url": "https://www.sistic.com.sg/events/asmimmnox2026",
+      "stored_start": "2026-04-08T02:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sun, 28 Dec - Sun, 28 Dec 2025",
+      "page_date_text": "event_date: Daily, start_date: Sun, 28 Dec 2025, end_date: Sun, 28 Dec 2025, event_date_notes: Sun - Thu: 10am - 7pm (Last Admission: 5pm)  Fri & Sat: 10am - 9pm (Last Admission: 7pm)",
+      "issue": "Stored start date 2026-04-08 is AFTER API end_date 2025-12-28",
+      "source": "sistic"
+    },
+    {
+      "id": "0829d1c8-f018-4cda-abb8-4735944bb901",
+      "title": "MARTY FRIEDMAN Live in Singapore",
+      "url": "https://www.sistic.com.sg/events/marty0426",
+      "stored_start": "2026-04-14T12:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Tue, 14 Apr - Tue, 14 Apr 2026",
+      "page_date_text": "event_date: Tue, 14 April 2026, 8.30pm, start_date: Tue, 14 Apr 2026, end_date: Tue, 14 Apr 2026, event_date_notes: Doors open at 7.30pm",
+      "issue": "Time mismatch: stored=20:30 SGT, API notes times=['19:30']",
+      "source": "sistic"
+    },
+    {
+      "id": "d9c024f8-52c5-4aaf-8562-4be203705527",
+      "title": "爱的天地-刘家昌新加坡纪念音乐会2",
+      "url": "https://www.sistic.com.sg/events/concert0426",
+      "stored_start": "2026-04-25T11:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 25 Apr - Sat, 25 Apr 2026",
+      "page_date_text": "event_date: Sat, 25 Apr 2026, 7.30pm, start_date: Sat, 25 Apr 2026, end_date: Sat, 25 Apr 2026, event_date_notes: Door open at 6.30pm",
+      "issue": "Time mismatch: stored=19:30 SGT, API notes times=['18:30']",
+      "source": "sistic"
+    },
+    {
+      "id": "c6db315e-585d-4d66-b5d5-c8aa450a6073",
+      "title": "Daniel Sloss - BITTER",
+      "url": "https://www.sistic.com.sg/events/daniel0426",
+      "stored_start": "2026-04-30T11:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Thu, 30 Apr - Thu, 30 Apr 2026",
+      "page_date_text": "event_date: Thur, 30 April 2026, 7pm\r\n, start_date: Thu, 30 Apr 2026, end_date: Thu, 30 Apr 2026, event_date_notes: Doors open at 6pm",
+      "issue": "Time mismatch: stored=19:00 SGT, API notes times=['18:00']",
+      "source": "sistic"
+    },
+    {
+      "id": "99b5add9-92b4-4818-b7da-db36cf5adcb3",
+      "title": "LAMC Presents Daft Funk Live in Singapore",
+      "url": "https://www.sistic.com.sg/events/daft0526",
+      "stored_start": "2026-05-02T12:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 02 May - Sat, 02 May 2026",
+      "page_date_text": "event_date: Sat, 2 May 2026, 8pm, start_date: Sat, 02 May 2026, end_date: Sat, 02 May 2026, event_date_notes: Door open at 7pm",
+      "issue": "Time mismatch: stored=20:00 SGT, API notes times=['19:00']",
+      "source": "sistic"
+    },
+    {
+      "id": "d3b87f9b-2b23-464d-a95c-39d1d7d0d032",
+      "title": "我狮城，我街道，我美食 Stories & Flavours of the City: Streets & Places of SG 2",
+      "url": "https://www.sistic.com.sg/events/lite_flavoursofthecity26",
+      "stored_start": "2026-05-17T05:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sun, 17 May - Sun, 24 May 2026",
+      "page_date_text": "event_date: Sun, 17 May - Sun, 24 May 2026, start_date: Sun, 17 May 2026, end_date: Sun, 24 May 2026, event_date_notes: Sun, 17 May 2026 1PM - 3PM  Sun, 24 May 2025 1PM - 3PM",
+      "issue": "Missing end_time: API shows range 2026-05-17 to 2026-05-24",
+      "source": "sistic"
+    },
+    {
+      "id": "3b5c7213-ded9-463c-b394-08250a9ae453",
+      "title": "Thee Sacred Souls Live in Singapore",
+      "url": "https://www.sistic.com.sg/events/thee0526",
+      "stored_start": "2026-05-26T12:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Tue, 26 May - Tue, 26 May 2026",
+      "page_date_text": "event_date: Tue, 26 May 2026, 8pm, start_date: Tue, 26 May 2026, end_date: Tue, 26 May 2026, event_date_notes: Door open at 7pm",
+      "issue": "Time mismatch: stored=20:00 SGT, API notes times=['19:00']",
+      "source": "sistic"
+    },
+    {
+      "id": "d2151351-2322-4d03-bb59-dedc0cdfe61f",
+      "title": "The Neighbourhood - THE WOURLD TOUR",
+      "url": "https://www.sistic.com.sg/events/hood0726",
+      "stored_start": "2026-07-14T12:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Tue, 14 Jul - Tue, 14 Jul 2026",
+      "page_date_text": "event_date: Tue, 14 Jul 2026, 8pm\r\n, start_date: Tue, 14 Jul 2026, end_date: Tue, 14 Jul 2026, event_date_notes: Doors open at 7pm",
+      "issue": "Time mismatch: stored=20:00 SGT, API notes times=['19:00']",
+      "source": "sistic"
+    },
+    {
+      "id": "6362f479-96bb-47ae-bd6b-4041dcd29254",
+      "title": "Harry Potter and the Philosopher's Stone™ In Concert",
+      "url": "https://www.sistic.com.sg/events/harry1026",
+      "stored_start": "2026-10-09T11:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Fri, 09 Oct - Fri, 09 Oct 2026",
+      "page_date_text": "event_date: Fri, 9 Oct 2026 7.30pm, start_date: Fri, 09 Oct 2026, end_date: Fri, 09 Oct 2026, event_date_notes: Door open at 6.30pm",
+      "issue": "Time mismatch: stored=19:30 SGT, API notes times=['18:30']",
+      "source": "sistic"
+    },
+    {
+      "id": "f80601ee-1dd7-45b1-b927-93c6adbb72d9",
+      "title": "NieR:Orchestra Concert 12026 [YoRHa]",
+      "url": "https://www.sistic.com.sg/events/nier1126",
+      "stored_start": "2026-11-28T11:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 28 Nov - Sat, 28 Nov 2026",
+      "page_date_text": "event_date: Sat, 28 Nov 2026 7.30pm, start_date: Sat, 28 Nov 2026, end_date: Sat, 28 Nov 2026, event_date_notes: Door open at 5pm",
+      "issue": "Time mismatch: stored=19:30 SGT, API notes times=['17:00']",
+      "source": "sistic"
+    },
+    {
+      "id": "99d8c667-79c8-41db-83fd-ba700832a23f",
+      "title": "[Yew Tee CC SCEC & Yew Tee AAC] Fitness Square Dance (January 2026 - June 2026)",
+      "url": "https://www.onepa.gov.sg/events/yew-tee-cc-scec-yew-tee-aac-fitness-square-dance-january-2026-june-2026-64635909",
+      "stored_start": "2026-04-08T23:30:00+00:00",
+      "stored_end": "2026-06-30T00:30:00+00:00",
+      "stored_raw": "01 Jan 2026 - 30 Jun 2026 7:30 AM - 8:30 AM",
+      "page_date_text": "unavailable (site in maintenance)",
+      "issue": "start_time mismatch: stored SGT=09 Apr 2026 07:30, raw_date_text implies=01 Jan 2026 07:30",
+      "source": "onepa"
+    },
+    {
+      "id": "58c8b180-70e9-444c-a5f4-5502a0ee4222",
+      "title": "[Limbang - CSN] North West FitnessX Club - Limbang CSN (APR - JUN 2026)",
+      "url": "https://www.onepa.gov.sg/events/limbang-csn-north-west-fitnessx-club-limbang-csn-apr-jun-2026-83682681",
+      "stored_start": "2026-04-09T11:30:00+00:00",
+      "stored_end": "2026-06-25T12:30:00+00:00",
+      "stored_raw": "02 Apr 2026 - 25 Jun 2026 7:30 PM - 8:30 PM",
+      "page_date_text": "unavailable (site in maintenance)",
+      "issue": "start_time mismatch: stored SGT=09 Apr 2026 19:30, raw_date_text implies=02 Apr 2026 19:30",
+      "source": "onepa"
+    },
+    {
+      "id": "ece3f632-7bfb-4411-9d9b-944904d40b2f",
+      "title": "Hougang CV & Zone 4 RN- Chinese Calligraphy Workshops (Mar and Apr 2026)",
+      "url": "https://www.onepa.gov.sg/events/hougang-cv-zone-4-rn-chinese-calligraphy-workshops-mar-and-apr-2026-77940630",
+      "stored_start": "2026-04-10T02:00:00+00:00",
+      "stored_end": "2026-04-24T04:00:00+00:00",
+      "stored_raw": "27 Mar 2026 - 24 Apr 2026 10:00 AM - 12:00 PM",
+      "page_date_text": "unavailable (site in maintenance)",
+      "issue": "start_time mismatch: stored SGT=10 Apr 2026 10:00, raw_date_text implies=27 Mar 2026 10:00",
+      "source": "onepa"
+    },
+    {
+      "id": "d99812d6-174f-4917-954e-c7875dd47680",
+      "title": "What",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/SBWRMAN/1685_What-s-in-my-mangrove",
+      "stored_start": "2026-04-25T01:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 25 Apr 2026 09:30AM - 11:00AM",
+      "page_date_text": "Sat, 25 Apr 2026 09:30AM - 11:00AM",
+      "issue": "Title stored as 'What' — truncated/incorrect title; should be 'What's in my mangrove?'",
+      "source": "nparks"
+    },
+    {
+      "id": "f75a8867-b0de-43e2-bdfc-7e4c36c44d5e",
+      "title": "National Orchid Garden Tour",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/NOG26_/1563_National-Orchid-Garden-Tour",
+      "stored_start": "2026-05-16T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 16 May 2026 09:00AM - 09:00AM",
+      "page_date_text": "Sat, 16 May 2026 — multiple sessions: 9am, 10am, 11am (raw_date_text shows 09:00AM-09:00AM)",
+      "issue": "raw_date_text has 09:00AM - 09:00AM (zero-duration). Page shows sessions at 9am, 10am, 11am.",
+      "source": "nparks"
+    },
+    {
+      "id": "7d8189fa-45e7-4968-9e18-e4c2af04ac09",
+      "title": "Race Against Time Tour",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/RAT26/1575_Race-Against-Time-Tour",
+      "stored_start": "2026-05-22T16:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 23 May 2026 12:00AM - 10:45AM",
+      "page_date_text": "Sat, 23 May 2026 12:00AM - 10:45AM (as shown on page — likely midnight start is a source data error)",
+      "issue": "stored start_sgt is 2026-05-23 00:00 SGT (midnight) which matches raw_date_text '12:00AM'. However, a 45-minute nature tour starting at midnight is clearly wrong. The page also shows 12:00AM start. This is likely a scraping/source data error — the tour is probably 10:00AM based on the sibling event (RAT26/1574 on Apr 25 shows 10:00AM-10:45AM).",
+      "source": "nparks"
+    },
+    {
+      "id": "c57f4d83-f957-474c-9258-959edefd5538",
+      "title": "What",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/SBWRWA1/1738_What-s-in-my-water",
+      "stored_start": "2026-05-16T01:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 16 May 2026 09:30AM - 11:00AM",
+      "page_date_text": "Sat, 16 May 2026 09:30AM - 11:00AM",
+      "issue": "Title stored as 'What' — truncated/incorrect title; should be 'What's in my water?'",
+      "source": "nparks"
+    },
+    {
+      "id": "cabdc6e9-5477-4bed-a2ff-b944036c8f9e",
+      "title": "Gallop Extension Tour",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/GT26_1/1503_Gallop-Extension-Tour",
+      "stored_start": "2026-05-02T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 02 May 2026 09:00AM - 09:00AM",
+      "page_date_text": "Sat, 02 May 2026 09:00AM - 09:00AM (same start/end on page)",
+      "issue": "raw_date_text and page both show 09:00AM - 09:00AM (identical start and end — zero duration). Stored start 09:00 SGT matches but end time reflects a source data issue.",
+      "source": "nparks"
+    },
+    {
+      "id": "86370475-892d-4583-a6c7-e7996ee7211f",
+      "title": "What",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/SBWRSKY0/1747_What-s-in-my-sky",
+      "stored_start": "2026-05-09T00:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 09 May 2026 08:30AM - 10:00AM",
+      "page_date_text": "Sat, 09 May 2026 08:30AM - 10:00AM",
+      "issue": "Title stored as 'What' — truncated/incorrect title; should be 'What's in my sky?'",
+      "source": "nparks"
+    },
+    {
+      "id": "9aeadd81-ad75-4767-b474-f5f7a8e2f65e",
+      "title": "Nature Sketching in the Gardens",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/Sketch26/1585_Nature-Sketching-in-the-Gardens",
+      "stored_start": "2026-05-02T00:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 02 May 2026 08:30AM - 08:30AM",
+      "page_date_text": "Sat, 02 May 2026 08:30AM - 08:30AM (same start/end shown on page — likely multi-session)",
+      "issue": "raw_date_text and page both show 08:30AM - 08:30AM (identical start and end). Stored start 08:30 SGT matches but end time is zero-duration. Likely a source data issue where the tour time is missing.",
+      "source": "nparks"
+    },
+    {
+      "id": "4d79b12c-b6ca-4d5c-b0e9-c8da16996166",
+      "title": "What",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/SBWRSKY5/1693_What-s-in-my-sky",
+      "stored_start": "2026-04-11T00:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 11 Apr 2026 08:30AM - 10:00AM",
+      "page_date_text": "Sat, 11 Apr 2026 08:30AM - 10:00AM",
+      "issue": "Title stored as 'What' — truncated/incorrect title; should be 'What's in my sky?'",
+      "source": "nparks"
+    },
+    {
+      "id": "f216715d-ed84-4c4b-96b2-441c27a4b191",
+      "title": "What",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/SBWRWAT3/1686_What-s-in-my-water",
+      "stored_start": "2026-04-18T01:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 18 Apr 2026 09:30AM - 11:00AM",
+      "page_date_text": "Sat, 18 Apr 2026 09:30AM - 11:00AM",
+      "issue": "Title stored as 'What' — truncated/incorrect title; should be 'What's in my water?'",
+      "source": "nparks"
+    },
+    {
+      "id": "86840bce-69d8-44dd-8f22-e85fca2be284",
+      "title": "National Orchid Garden Tour",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/NOG26_/1562_National-Orchid-Garden-Tour",
+      "stored_start": "2026-04-18T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 18 Apr 2026 09:00AM - 09:00AM",
+      "page_date_text": "Sat, 18 Apr 2026 — multiple sessions: 9am, 10am, 11am (raw_date_text shows 09:00AM-09:00AM which is incorrect)",
+      "issue": "raw_date_text has 09:00AM - 09:00AM (zero-duration / same start and end time). Page shows sessions at 9am, 10am, 11am. Stored start 09:00 matches first session but end time is missing and raw is misleading.",
+      "source": "nparks"
+    },
+    {
+      "id": "9b92eec8-5072-471f-8659-b072b2211493",
+      "title": "SSO Mother&#39;s Day Concert",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/EECSSO/1762_SSO-Mother-s-Day-Concert",
+      "stored_start": "2026-05-10T10:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sun, 10 May 2026 06:00PM - 07:00PM",
+      "page_date_text": "Sun, 10 May 2026 06:00PM - 07:00PM",
+      "issue": "Duplicate event: same URL as '8540cf71' (SSO Mother's Day Concert 2026). Title differs slightly ('SSO Mother's Day Concert' vs 'SSO Mother's Day Concert 2026'). Both map to same nparks page.",
+      "source": "nparks"
+    },
+    {
+      "id": "7f1a074f-7bef-40b6-98ed-5a6ae27a3dc3",
+      "title": "What",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/SBWRMAN1/1736_What-s-in-my-mangrove",
+      "stored_start": "2026-05-02T01:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 02 May 2026 09:30AM - 11:00AM",
+      "page_date_text": "Sat, 02 May 2026 09:30AM - 11:00AM",
+      "issue": "Title stored as 'What' — truncated/incorrect title; should be 'What's in my mangrove?'",
+      "source": "nparks"
+    },
+    {
+      "id": "1c9e7cbf-4a08-405e-8740-b59667a84bbd",
+      "title": "Rain Forest Tour",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/Rain26/1527_Rain-Forest-Tour",
+      "stored_start": "2026-05-02T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "Sat, 02 May 2026 09:00AM - 04:00PM",
+      "page_date_text": "Sat, 02 May 2026 — multiple sessions: 9am, 10am & 4pm (raw_date_text shows 09:00AM-04:00PM)",
+      "issue": "raw_date_text says 09:00AM - 04:00PM but this spans the first to last session. Page shows sessions at 9am, 10am, 4pm. Stored start 09:00 SGT matches first session. The end time in raw_date_text (4PM) is actually the start of the last session, not the end of the event.",
+      "source": "nparks"
+    },
+    {
+      "index": 26,
+      "id": "38feccf9-2686-4fd6-8a12-ffb39a74e1a1",
+      "title": "🎉 After Work Social – Meet New Friends and Dine and Chill",
+      "url": "https://www.meetup.com/socialsingapore/events/313864312/",
+      "stored_start_time": "2026-04-10T10:30:00+00:00",
+      "stored_end_time": "2026-04-10T13:30:00+00:00",
+      "raw_date_text": "2026-04-10T18:30:00+08:00",
+      "page_start_local": "19:00 SST (2026-04-10T19:00:00+08:00)",
+      "page_end_local": "22:00 SST (2026-04-10T22:00:00+08:00)",
+      "mismatch_details": [
+        "start_time: stored 2026-04-10T10:30:00+00:00 (18:30 SGT) but page shows 19:00 SGT — 30 minutes late",
+        "end_time: stored 2026-04-10T13:30:00+00:00 (21:30 SGT) but page shows 22:00 SGT — 30 minutes late"
+      ],
+      "source": "meetup"
+    },
+    {
+      "id": "d95e1ace-ab5d-4d1f-a4cd-1d1db103941b",
+      "title": "Stories Within Us: Where I come from",
+      "url": "https://nlb.libcal.com/event/5871834",
+      "stored_start": "2026-04-08T03:00:00+00:00",
+      "stored_end": "",
+      "stored_raw": "2026-04-08T11:00:00",
+      "page_date_text": "April 8, 2026 11:00 AM - 1:00 PM",
+      "issue": "end_time_missing_in_db: page_sgt=1:00 PM",
+      "source": "nlb"
+    },
+    {
+      "id": "de78bc8f-1462-4ea9-9922-79875efa4b3c",
+      "title": "Adult Braces and Wisdom Tooth Decisions: Is It Too Late?",
+      "url": "https://nlb.libcal.com/event/5887052",
+      "stored_start": "2026-04-08T04:00:00+00:00",
+      "stored_end": "",
+      "stored_raw": "2026-04-08T12:00:00",
+      "page_date_text": "April 8, 2026 12:00 PM - 1:00 PM",
+      "issue": "end_time_missing_in_db: page_sgt=1:00 PM",
+      "source": "nlb"
+    },
+    {
+      "id": "e9ae81a3-85cc-49f5-afd9-92e10cda1adf",
+      "title": "Happy-Go-Healthy",
+      "url": "https://nlb.libcal.com/event/5889850",
+      "stored_start": "2026-04-08T07:00:00+00:00",
+      "stored_end": "",
+      "stored_raw": "2026-04-08T15:00:00",
+      "page_date_text": "April 8, 2026 3:00 PM - 4:00 PM",
+      "issue": "end_time_missing_in_db: page_sgt=4:00 PM",
+      "source": "nlb"
+    },
+    {
+      "id": "223dc2c5-c44b-4662-a914-301e94d35fed",
+      "title": "Storytime at Ang Mo Kio Library",
+      "url": "https://nlb.libcal.com/event/5867686",
+      "stored_start": "2026-04-08T07:00:00+00:00",
+      "stored_end": "",
+      "stored_raw": "2026-04-08T15:00:00",
+      "page_date_text": "April 8, 2026 3:00 PM - 3:30 PM",
+      "issue": "end_time_missing_in_db: page_sgt=3:30 PM",
+      "source": "nlb"
+    },
+    {
+      "id": "ab94cee7-9549-470d-a4bf-080deed906dd",
+      "title": "Tamil Storytelling: கொக்கரக்கோ (Kokkarakko)",
+      "url": "https://nlb.libcal.com/event/5867768",
+      "stored_start": "2026-04-08T11:00:00+00:00",
+      "stored_end": "",
+      "stored_raw": "2026-04-08T19:00:00",
+      "page_date_text": "April 8, 2026 7:00 PM - 7:30 PM",
+      "issue": "end_time_missing_in_db: page_sgt=7:30 PM",
+      "source": "nlb"
+    },
+    {
+      "id": "b1cd16dc-4cc0-45a1-8c74-93c346549d86",
+      "title": "#MAYTHE4THSG Star Wars Day",
+      "url": "https://nlb.libcal.com/event/5902993",
+      "stored_start": "2026-05-02T03:00:00+00:00",
+      "stored_end": "2026-05-03T11:00:00+00:00",
+      "stored_raw": "2026-05-02T11:00:00",
+      "page_date_text": "May 2, 2026 11:00 AM - 7:00 PM",
+      "issue": "end_time_mismatch: stored=2026-05-03T11:00:00+00:00 page_sgt=7:00 PM (diff=1440min)",
+      "source": "nlb"
+    },
+    {
+      "id": "13f61d6c-cb6c-4416-bda0-1651e5f6f7d2",
+      "title": "Wednesday Morning Outdoor Yoga (Beginners)@Botanic Gardens",
+      "url": "https://www.eventbrite.sg/e/1983709367117",
+      "stored_start": "2026-04-07T23:45:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 07:45",
+      "page_date_text": "2026-04-08T07:45+08, end 09:00+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 09:00 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "64f890c1-936a-48cf-b9d9-9d6f36719b22",
+      "title": "Business Networking Over Hotel Breakfast with BNi Amazing",
+      "url": "https://www.eventbrite.sg/e/1868820615769",
+      "stored_start": "2026-04-08T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 08:00",
+      "page_date_text": "2026-04-08T08:00+08, end 10:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 10:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "97fdc9e4-019f-46ed-a81e-a12799158488",
+      "title": "Private Singapore Small Group Walking Tour (5 pax)",
+      "url": "https://www.eventbrite.sg/e/1985966339783",
+      "stored_start": "2026-04-08T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 09:00",
+      "page_date_text": "2026-04-08T09:00+08, end 11:00+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 11:00 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "d8447c0e-e75e-4411-83bb-826d19989d2f",
+      "title": "Singapore Private Kayaking Tour(Kids & Pets Friendly)",
+      "url": "https://www.eventbrite.sg/e/1985694348249",
+      "stored_start": "2026-04-08T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 09:00",
+      "page_date_text": "2026-04-08T09:00+08, end 12:00+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 12:00 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "f3d21d0c-83d2-4224-be29-62523efbdcb5",
+      "title": "Private Singapore Group Walking Tour (10 pax)",
+      "url": "https://www.eventbrite.sg/e/1985566775676",
+      "stored_start": "2026-04-08T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 09:00",
+      "page_date_text": "2026-04-08T09:00+08, end 11:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 11:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "9e835028-a9a2-48ec-926a-089398f56c91",
+      "title": "Function Room Rental Singapore (KOKOMO Beach Club & Sentosa)",
+      "url": "https://www.eventbrite.sg/e/1985696886842",
+      "stored_start": "2026-04-08T01:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 09:00",
+      "page_date_text": "2026-04-08T09:00+08, end 18:00+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 18:00 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "de18b55a-75a6-408e-beaf-0f0c48bd7e68",
+      "title": "Botanical Postcard Design & Painting with Watercolour Illustration",
+      "url": "https://www.eventbrite.sg/e/1984606155435",
+      "stored_start": "2026-04-08T02:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 10:30",
+      "page_date_text": "2026-04-08T10:30+08, end 12:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 12:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "d23ffb19-af12-40dd-bba0-70a0f5c2f156",
+      "title": "Urban Sketching - Singapore Shophouse with Watercolour Painting",
+      "url": "https://www.eventbrite.sg/e/1984605307900",
+      "stored_start": "2026-04-08T02:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 10:30",
+      "page_date_text": "2026-04-08T10:30+08, end 12:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 12:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "3333aa01-f94d-41ca-b554-759ac1ad78fb",
+      "title": "Urban Sketching - Singapore Shophouse w. Watercolour Painting 城市速写",
+      "url": "https://www.eventbrite.sg/e/1984529162146",
+      "stored_start": "2026-04-08T02:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 10:30",
+      "page_date_text": "2026-04-08T10:30+08, end 11:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 11:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "86ca724b-89ba-4143-bd39-5bd53001d0d4",
+      "title": "Urban Sketching - Singapore Shophouse w. Watercolour Painting 城市速写(Wed.周三)",
+      "url": "https://www.eventbrite.sg/e/1984126565970",
+      "stored_start": "2026-04-08T02:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 10:30",
+      "page_date_text": "2026-04-08T10:30+08, end 11:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 11:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "fcce223b-1f33-4ac3-8919-0fd44657779d",
+      "title": "Botanical Postcard Design & Painting w. Watercolour Illustration",
+      "url": "https://www.eventbrite.sg/e/1984528412905",
+      "stored_start": "2026-04-08T02:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 10:30",
+      "page_date_text": "2026-04-08T10:30+08, end 11:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 11:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "c5c35cf5-ecf9-4b63-9779-29762a437ff1",
+      "title": "Botanical Postcard Design & Painting w. Watercolour Illustration (Wed)",
+      "url": "https://www.eventbrite.sg/e/1984124442619",
+      "stored_start": "2026-04-08T02:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 10:30",
+      "page_date_text": "2026-04-08T10:30+08, end 11:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 11:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "6844e980-a3cb-4243-b604-f0bbb68166db",
+      "title": "TAxCPA Lunchtime Webinar: Singapore  Anti-Money Laundering (AML) Essentials",
+      "url": "https://www.eventbrite.sg/e/1983836441199",
+      "stored_start": "2026-04-08T04:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 12:00",
+      "page_date_text": "2026-04-08T12:00+08, end 13:00+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 13:00 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "da9346a6-e9d3-4852-9f39-36d5848567e1",
+      "title": "Fine Art Classes in Singapore",
+      "url": "https://www.eventbrite.sg/e/1985254570863",
+      "stored_start": "2026-04-08T05:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 13:00",
+      "page_date_text": "2026-04-08T13:00+08, end 15:00+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 15:00 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "721703ec-2e88-4697-a08c-4844572c6bd8",
+      "title": "How Founders Use AI : Singapore Edition",
+      "url": "https://www.eventbrite.sg/e/1986710001094",
+      "stored_start": "2026-04-08T10:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 18:30",
+      "page_date_text": "2026-04-08T18:30+08, end 20:30+08 (SGT) — How Founders Use AI",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 20:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "4f78dfdb-5e7d-42ff-b749-20b31139cb88",
+      "title": "Singapore Quest: Uncover the City’s Secrets!",
+      "url": "https://www.eventbrite.sg/e/1970675472387",
+      "stored_start": "2026-04-08T11:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 19:00",
+      "page_date_text": "2026-04-08T19:00+08, end 22:00+08 (SGT) — Singapore Quest",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 22:00 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "665a73f2-77c3-41c5-b286-73c2079d461a",
+      "title": "Singapore Pub Crawl",
+      "url": "https://www.eventbrite.sg/e/1452505475979",
+      "stored_start": "2026-04-08T11:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 19:00",
+      "page_date_text": "2026-04-08T19:00+08, end 23:30+08 (SGT) — Singapore Pub Crawl",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 23:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "605c6ca7-1f90-4321-8426-91665f20688c",
+      "title": "禅坐共修 (08/04)",
+      "url": "https://www.eventbrite.sg/e/1985816850657",
+      "stored_start": "2026-04-08T11:30:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-08 19:30",
+      "page_date_text": "2026-04-08T19:30+08, end 21:30+08 (SGT)",
+      "issue": "missing end_time in DB: page shows end at 2026-04-08 21:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "fe2dc5ea-b983-4f39-a9fa-810e54b648cb",
+      "title": "Free Lunchtime Meditation: Simply Meditate (Apr 2026)",
+      "url": "https://www.eventbrite.sg/e/1983158351013",
+      "stored_start": "2026-04-10T04:30:00+00:00",
+      "stored_end": "2026-04-24T05:00:00+00:00",
+      "stored_raw": "2026-04-07 12:30",
+      "page_date_text": "Series: every Tue/Fri 12:30-13:00 SGT; first session 2026-04-07T12:30+08, end 2026-04-24T13:00+08",
+      "issue": "start_time mismatch: stored=2026-04-10 12:30 SGT, page=2026-04-07 12:30 SGT (diff=4320 min)",
+      "source": "eventbrite"
+    },
+    {
+      "id": "6079fe4a-7d78-48b8-af24-6d2baa721857",
+      "title": "Let's Meditate Singapore:  Free On-line Guided -Energy Awakening Meditation",
+      "url": "https://www.eventbrite.sg/e/1977161566469",
+      "stored_start": "2026-04-12T02:45:00+00:00",
+      "stored_end": "2026-04-12T03:45:00+00:00",
+      "stored_raw": "2026-04-12 10:45",
+      "page_date_text": "Page uses AEST (UTC+10): 2026-04-12T10:45+10 = 08:45 SGT, end 11:45+10 = 09:45 SGT",
+      "issue": "start_time mismatch: stored=2026-04-12 10:45 SGT, page=2026-04-12 08:45 SGT (diff=120 min); end_time mismatch: stored=2026-04-12 11:45 SGT, page=2026-04-12 09:45 SGT (diff=120 min)",
+      "source": "eventbrite"
+    },
+    {
+      "id": "99f48d20-fd77-41eb-9013-c54a86de1dcc",
+      "title": "Business Networking Over Hotel Breakfast with BNi Amazing",
+      "url": "https://www.eventbrite.sg/e/1868820625799",
+      "stored_start": "2026-04-15T00:00:00+00:00",
+      "stored_end": null,
+      "stored_raw": "2026-04-15 08:00",
+      "page_date_text": "2026-04-15T08:00+08, end 10:30+08 (SGT) — BNI Amazing",
+      "issue": "missing end_time in DB: page shows end at 2026-04-15 10:30 SGT",
+      "source": "eventbrite"
+    },
+    {
+      "id": "344a5594-dd62-46de-b4b3-17634bee3de6",
+      "title": "Body in Balance: Wellness & Style with the Stars",
+      "url": "https://www.eventbrite.sg/e/1985881533124",
+      "stored_start": "2026-04-18T01:00:00+00:00",
+      "stored_end": "2026-04-18T05:00:00+00:00",
+      "stored_raw": "2026-04-18 09:00",
+      "page_date_text": "Page uses Asia/Jakarta (UTC+7): 2026-04-18T09:00+07 = 10:00 SGT, end 13:00+07 = 14:00 SGT",
+      "issue": "start_time mismatch: stored=2026-04-18 09:00 SGT, page=2026-04-18 10:00 SGT (diff=60 min); end_time mismatch: stored=2026-04-18 13:00 SGT, page=2026-04-18 14:00 SGT (diff=60 min)",
+      "source": "eventbrite"
+    },
+    {
+      "id": "29ee1add-f51f-4619-8e1c-74a39bb94a93",
+      "title": "[Asialink Business Academy] Doing Business Briefing: Singapore",
+      "url": "https://www.eventbrite.sg/e/1981982232210",
+      "stored_start": "2026-05-06T05:00:00+00:00",
+      "stored_end": "2026-05-06T07:00:00+00:00",
+      "stored_raw": "2026-05-06 13:00",
+      "page_date_text": "Page uses AEST (UTC+10): 2026-05-06T13:00+10 = 11:00 SGT, end 15:00+10 = 13:00 SGT",
+      "issue": "start_time mismatch: stored=2026-05-06 13:00 SGT, page=2026-05-06 11:00 SGT (diff=120 min); end_time mismatch: stored=2026-05-06 15:00 SGT, page=2026-05-06 13:00 SGT (diff=120 min)",
+      "source": "eventbrite"
+    },
+    {
+      "id": "c4022cfc-849f-4fef-a7a8-0e8ec189fd55",
+      "title": "Free Lunchtime Meditation: Simply Meditate (May 2026)",
+      "url": "https://www.eventbrite.sg/e/1985230713505",
+      "stored_start": "2026-05-08T04:30:00+00:00",
+      "stored_end": "2026-05-22T05:00:00+00:00",
+      "stored_raw": "2026-05-05 12:30",
+      "page_date_text": "Series: every Tue/Fri 12:30-13:00 SGT; first session 2026-05-05T12:30+08, end 2026-05-22T13:00+08",
+      "issue": "start_time mismatch: stored=2026-05-08 12:30 SGT, page=2026-05-05 12:30 SGT (diff=4320 min)",
+      "source": "eventbrite"
+    },
+    {
+      "id": "28684cc7-121c-4a8b-ac46-544f3c22ffa5",
+      "title": "Export Café Series: Singapore",
+      "url": "https://www.eventbrite.sg/e/1986893716592",
+      "stored_start": "2026-06-03T01:00:00+00:00",
+      "stored_end": "2026-06-03T02:30:00+00:00",
+      "stored_raw": "2026-06-03 09:00",
+      "page_date_text": "Online event: Wed Jun 3, 9:00 am to 10:30 am ADT (UTC-3) = 12:00-13:30 UTC = 20:00-21:30 SGT",
+      "issue": "start_time mismatch: stored=2026-06-03 09:00 SGT, page=2026-06-03 20:00 SGT (diff=660 min); end_time mismatch: stored=2026-06-03 10:30 SGT, page=2026-06-03 21:30 SGT (diff=660 min)",
+      "source": "eventbrite"
+    },
+    {
+      "id": "dd34ead1-7b46-4c61-a294-f1cbb6ac8883",
+      "title": "Tech Week Singapore 2026",
+      "url": "https://www.eventbrite.sg/e/1984607016009",
+      "stored_start": "2026-09-29T01:00:00+00:00",
+      "stored_end": "2026-09-29T09:00:00+00:00",
+      "stored_raw": "2026-09-29 09:00",
+      "page_date_text": "2-day event: 2026-09-29T09:00+08 to 2026-09-30T17:00+08 (SGT)",
+      "issue": "end_time mismatch: stored=2026-09-29 17:00 SGT, page=2026-09-30 17:00 SGT (diff=1440 min)",
+      "source": "eventbrite"
+    }
+  ],
+  "fetch_errors": [
+    {
+      "id": "f735171f-7b20-46cc-81c1-ab7272c7d7e2",
+      "title": "NUS Arts Festival 2026: Crossroads",
+      "url": "https://nus.edu/nusartsfestival",
+      "error": "Page redirected to https://osa.nus.edu.sg/nusartsfestival/ but rendered as mostly CSS/JS with no readable event dates. Could not extract festival period.",
+      "source": "visitsg"
+    },
+    {
+      "id": "0c39fd04-9669-455f-bcbd-838f533498fd",
+      "title": "Eric Chou Tours Singapore",
+      "url": "https://ticketmaster.sg/activity/detail/26sg_ericchou",
+      "error": "HTTP 401 Unauthorized - ticketmaster.sg blocked the request",
+      "source": "visitsg"
+    },
+    {
+      "id": "cd53081a-66ae-40c0-886c-0ea43e01cb41",
+      "title": "YOYO's Exhibition Journey in Singapore",
+      "url": "https://www.instagram.com/minisosingapore/",
+      "error": "Instagram page rendered as CSS/JS configuration only - no event content accessible. URL points to a general Instagram profile, not a specific event page.",
+      "source": "visitsg"
+    },
+    {
+      "id": "33f6f4ea-46bc-40cf-a930-7c62dc7c2e5b",
+      "title": "Kraftwerk Multimedia Tour 2026",
+      "url": "https://ticketmaster.sg/activity/detail/26sg_kraftwerk",
+      "error": "HTTP 401 Unauthorized - ticketmaster.sg blocked the request",
+      "source": "visitsg"
+    },
+    {
+      "id": "181eb3c2-f5fc-4ccf-a122-6eff1185c1fa",
+      "title": "Hari Raya Haji",
+      "url": "https://www.visitsingapore.com/whats-happening/all-happenings/festivals/hari-raya-haji/",
+      "error": "visitsingapore.com page rendered as JavaScript-only with no readable date content",
+      "source": "visitsg"
+    },
+    {
+      "id": "5a861d37-26df-4993-b198-6efae76050a5",
+      "title": "Vesak Day",
+      "url": "https://www.visitsingapore.com/whats-happening/all-happenings/festivals/vesak-day/",
+      "error": "visitsingapore.com page rendered as JavaScript-only with no readable date content",
+      "source": "visitsg"
+    },
+    {
+      "id": "20e1fd07-8f76-4593-9b71-3dee519f6078",
+      "title": "Dragon Boat Festival",
+      "url": "https://www.visitsingapore.com/whats-happening/all-happenings/festivals/dragon-boat-festival/",
+      "error": "visitsingapore.com page rendered as JavaScript-only with no readable date content",
+      "source": "visitsg"
+    },
+    {
+      "id": "d407de04-ff94-4cf5-adbb-94f16b396848",
+      "title": "Princes of the Night – Live in Singapore",
+      "url": "https://www.sistic.com.sg/events/princes0626",
+      "error": "SISTIC page rendered as CSS/JS only with no readable event date content",
+      "source": "visitsg"
+    },
+    {
+      "id": "e7684c7f-6404-4e21-b788-475ee22fcbaf",
+      "title": "National Day Singapore",
+      "url": "https://www.visitsingapore.com/whats-happening/all-happenings/festivals/singapore-national-day/",
+      "error": "visitsingapore.com page rendered as JavaScript-only with no readable date content",
+      "source": "visitsg"
+    },
+    {
+      "id": "0cda1737-d267-42bd-b3f6-4e4de112b564",
+      "title": "Orchard Road Fashion Week",
+      "url": "http://www.orfw.asia",
+      "error": "Wix-built site rendered as technical infrastructure only - no readable event dates",
+      "source": "visitsg"
+    },
+    {
+      "id": "acd583b5-3582-43eb-a3c8-3f12289d1999",
+      "title": "Hungry Ghost Festival",
+      "url": "https://www.visitsingapore.com/whats-happening/all-happenings/festivals/hungry-ghost-festival/",
+      "error": "visitsingapore.com page rendered as JavaScript-only with no readable date content",
+      "source": "visitsg"
+    },
+    {
+      "id": "544b4f5a-c28e-44fc-8dd4-f4c3e49a2ed2",
+      "title": "Get Crafty! - Sakura Easter Egg by Happy Hands Can",
+      "url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/get-crafty-sakura-easter-egg-by-happy-hands-can.html",
+      "error": "Page returned no event-specific date/time information. Only maintenance notices were visible. The event page content may have been removed or is not rendering its date details.",
+      "source": "gbtb"
+    },
+    {
+      "id": "448b5922-2819-4732-a586-14de99b048e5",
+      "title": "Roll with History: A Popiah Journey Through Joo Chiat",
+      "url": "https://www.sistic.com.sg/events/lite_joochiatpopiah25",
+      "error": "The read operation timed out",
+      "source": "sistic"
+    },
+    {
+      "id": "fe02a7bd-bc31-4442-b1cb-a56231d8ca8e",
+      "title": "Esplanade Presents | Coffee Morning & Afternoon Tea Songs of the Goddess《女神的歌》 by Jessie Yeong 杨千荭",
+      "url": "https://www.sistic.com.sg/events/cmat0426",
+      "error": "Empty response from detail API",
+      "source": "sistic"
+    },
+    {
+      "id": "c3488f39-bc88-4f99-8b33-f6e1c3321809",
+      "title": "Peak Moment – Xiuying Li, Jigang Du & Leiming He A Gala Concert by Three Renowned Vocal Masters",
+      "url": "https://www.sistic.com.sg/events/peak0407",
+      "error": "Empty response from detail API",
+      "source": "sistic"
+    },
+    {
+      "id": "d38585b8-effe-4d07-9e9d-ceae3c524e08",
+      "title": "Dover Fitness Gym 2026",
+      "url": "https://www.onepa.gov.sg/events/dover-fitness-gym-2026-61613915",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "2eab2ffd-a6d4-4f18-9322-2f2612a05e60",
+      "title": "[Yew Tee Zone 10 RC] Yew Tee Zone 10 RC Brick Art IG [Jan 2026 - Dec 2026]",
+      "url": "https://www.onepa.gov.sg/events/yew-tee-zone-10-rc-yew-tee-zone-10-rc-brick-art-ig-jan-2026-dec-2026-86172287",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "fb18c977-57fa-4b61-a0df-08f0d629372f",
+      "title": "VETRI Tech House of Sparks & Artificial Intelligence (THOSAI) - Interest Group ",
+      "url": "https://www.onepa.gov.sg/events/vetri-tech-house-of-sparks-artificial-intelligence-thosai-interest-group-11593501",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "030679a6-faef-4b5d-aafb-719f9bcff66c",
+      "title": "Hillview CC Ukulele Kids Club (2026)",
+      "url": "https://www.onepa.gov.sg/events/hillview-cc-ukulele-kids-club-2026-21490386",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "edca3786-c2a9-4e29-97c7-f10e9b25379e",
+      "title": "Bishan Wellness Hub x KCPSS x SGAssist - Intergenerational Event ",
+      "url": "https://www.onepa.gov.sg/events/bishan-wellness-hub-x-kcpss-x-sgassist-intergenerational-event-21357879",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "02c5643e-35ab-4ce0-a6da-2bb2bcc17c1d",
+      "title": "Jurong Spring-Gek Poh CACC Harmonica Workshop for Beginners",
+      "url": "https://www.onepa.gov.sg/events/jurong-spring-gek-poh-cacc-harmonica-workshop-for-beginners-15978012",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "99d8c667-79c8-41db-83fd-ba700832a23f",
+      "title": "[Yew Tee CC SCEC & Yew Tee AAC] Fitness Square Dance (January 2026 - June 2026)",
+      "url": "https://www.onepa.gov.sg/events/yew-tee-cc-scec-yew-tee-aac-fitness-square-dance-january-2026-june-2026-64635909",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "58c8b180-70e9-444c-a5f4-5502a0ee4222",
+      "title": "[Limbang - CSN] North West FitnessX Club - Limbang CSN (APR - JUN 2026)",
+      "url": "https://www.onepa.gov.sg/events/limbang-csn-north-west-fitnessx-club-limbang-csn-apr-jun-2026-83682681",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "ece3f632-7bfb-4411-9d9b-944904d40b2f",
+      "title": "Hougang CV & Zone 4 RN- Chinese Calligraphy Workshops (Mar and Apr 2026)",
+      "url": "https://www.onepa.gov.sg/events/hougang-cv-zone-4-rn-chinese-calligraphy-workshops-mar-and-apr-2026-77940630",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "9cdd5e42-bd73-49a7-84de-7f4410e2e5a7",
+      "title": "Tampines EmeraldOpal RN: Fitness Bootcamp (10 April to 8 May 2026)",
+      "url": "https://www.onepa.gov.sg/events/tampines-emeraldopal-rn-fitness-bootcamp-10-april-to-8-may-2026-47495889",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "bf5f88a9-1f90-43e0-bb4b-a013d0fd9021",
+      "title": "[RCD] Community Care Talk - CPF & Scam Prevention",
+      "url": "https://www.onepa.gov.sg/events/rcd-community-care-talk-cpf-scam-prevention-71154805",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "3ff79945-9f25-4fb1-9ea3-9a009f2bfe40",
+      "title": "SWRN RESIN ART WORKSHOP 11 APR 26",
+      "url": "https://www.onepa.gov.sg/events/swrn-resin-art-workshop-11-apr-26-69669965",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "b459e632-9a4d-4eee-a7a8-ba666942fee8",
+      "title": "Sengkang North Eco Fest 2026 - Eco Friendly Workshop",
+      "url": "https://www.onepa.gov.sg/events/sengkang-north-eco-fest-2026-eco-friendly-workshop-95019791",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "9419fba2-cd2a-4e54-9f97-b36f7e930900",
+      "title": "Digital SOS Workshop",
+      "url": "https://www.onepa.gov.sg/events/digital-sos-workshop-33316470",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "3bedaa37-8f03-474a-9151-1911bcce1ecf",
+      "title": "NSE YN - Totem & Canvas Workshop - 11 April 2026, Saturday",
+      "url": "https://www.onepa.gov.sg/events/nse-yn-totem-canvas-workshop-11-april-2026-saturday-67103706",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "a1ab41b3-0753-4e24-9873-5cee2fb6e3f6",
+      "title": "HGRC Art n Craft for Senior and Children - 11 April'26",
+      "url": "https://www.onepa.gov.sg/events/hgrc-art-n-craft-for-senior-and-children-11-april-26-79655543",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "9648d7fe-b8b7-4126-9d28-3d33f000a0b5",
+      "title": "Creative Mobile Phone Photography Workshop (Using Handphone to take good pictures)",
+      "url": "https://www.onepa.gov.sg/events/creative-mobile-phone-photography-workshop-using-handphone-to-take-good-pictures-87020515",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "a75896ec-02db-4ac0-a9ce-84887dfd5e7f",
+      "title": "BGRN Health & Fitness Stretch Band 11 April 2026",
+      "url": "https://www.onepa.gov.sg/events/bgrn-health-fitness-stretch-band-11-april-2026-20035973",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "a242f644-c3e7-4016-baa9-b9fe831b5861",
+      "title": "BGRN - Cardio Dance Health & Fitness 11 April 2026  copy 1",
+      "url": "https://www.onepa.gov.sg/events/bgrn-cardio-dance-health-fitness-11-april-2026-copy-1-50424127",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "85fda888-f9d0-4e0a-8f6d-98bcb27ae179",
+      "title": "CASHEW LINE DANCE PARTY JAM - 11 April 2026",
+      "url": "https://www.onepa.gov.sg/events/cashew-line-dance-party-jam-11-april-2026-61439598",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "f0826489-d91c-4c13-a3f1-ee0467618a5b",
+      "title": "Tiong Bahru MAEC Hari Raya Party",
+      "url": "https://www.onepa.gov.sg/events/tiong-bahru-maec-hari-raya-party-68309973",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "f3757d08-a2c6-4d9f-96ae-c6d002cfb36d",
+      "title": "Kebun Baru Youth Network La Kopi Workshop",
+      "url": "https://www.onepa.gov.sg/events/kebun-baru-youth-network-la-kopi-workshop-10064649",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "426883fc-3ef6-44dc-b18e-1da44f8a3c7a",
+      "title": "Bishan Wellness Hub - Dance Fitness Workout with Crystal (Mar - May 26) ",
+      "url": "https://www.onepa.gov.sg/events/bishan-wellness-hub-dance-fitness-workout-with-crystal-mar-may-26-12099647",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "a1fd46a7-a5a5-4d16-bd7d-ceac8699e75c",
+      "title": "Friday Fitness - KpopX (Apr/May 2026)",
+      "url": "https://www.onepa.gov.sg/events/friday-fitness-kpopx-apr-may-2026-35620807",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "b25d67b7-16cb-4911-93fb-394a77f11d7c",
+      "title": "Cairnhill Health and Fitness Day 2026",
+      "url": "https://www.onepa.gov.sg/events/cairnhill-health-and-fitness-day-2026-58689181",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "409389d4-2a7a-499e-83ca-896b803d90b9",
+      "title": "Sports FUNdamental for Kids (Tennis, Floorball & Football)",
+      "url": "https://www.onepa.gov.sg/events/sports-fundamental-for-kids-tennis-floorball-football-62919299",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "daa7c24e-7837-458c-9d01-bf2429877b92",
+      "title": "Bukit Batok Nature Kakis - Therapeutic Horticulture Workshop (18/4/2026)",
+      "url": "https://www.onepa.gov.sg/events/bukit-batok-nature-kakis-therapeutic-horticulture-workshop-18-4-2026-47976549",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "c10a176c-7390-4fcd-b0c7-f42ea219166a",
+      "title": "[OESLRN] A Smarter Retirement, Starting Now – A Practice Guide to Retirement Confidence – At Any Age",
+      "url": "https://www.onepa.gov.sg/events/oeslrn-a-smarter-retirement-starting-now-a-practice-guide-to-retirement-confidence-at-any-age-79676314",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "12ee7b40-901b-4e77-9dca-a44ba0768b2f",
+      "title": "Canberra Day: Walk with Heart,  Drive with Purpose on 18 April 2026",
+      "url": "https://www.onepa.gov.sg/events/canberra-day-walk-with-heart-drive-with-purpose-on-18-april-2026-19557778",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "fc6e06e5-09cd-4b0e-ac9d-d6f160361132",
+      "title": "Tamil Language Festival 2026 - Event",
+      "url": "https://www.onepa.gov.sg/events/tamil-language-festival-2026-event-90731856",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "03c735e5-932e-4c1c-bb13-50b3783acaa7",
+      "title": "Fernvale CC WEC - Japanese Pastel Nagomi Art Workshop",
+      "url": "https://www.onepa.gov.sg/events/fernvale-cc-wec-japanese-pastel-nagomi-art-workshop-35774484",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "f4c9cab3-e715-4950-aae3-8ed6d5b2e4c1",
+      "title": "BB Z5 RN Block Party April 2026",
+      "url": "https://www.onepa.gov.sg/events/bb-z5-rn-block-party-april-2026-78534785",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "5e73006a-5c94-4115-9925-9f482871d871",
+      "title": "PWJLG - Project Blue Wave Ambassador Training for kids (25 Aprl 2026)",
+      "url": "https://www.onepa.gov.sg/events/pwjlg-project-blue-wave-ambassador-training-for-kids-25-aprl-2026-14421024",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "55116370-b0dd-43f6-a50f-ca01458cb950",
+      "title": "Woodgrove Zone 6 RN Fitness & Wellness Day 2026",
+      "url": "https://www.onepa.gov.sg/events/woodgrove-zone-6-rn-fitness-wellness-day-2026-23066309",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "b28a20e2-6e21-4393-9169-f4dadc539403",
+      "title": "[WEC] Crochet Workshop (25 Apr2026)",
+      "url": "https://www.onepa.gov.sg/events/wec-crochet-workshop-25-apr2026-77713377",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "a46a0d87-de0c-451e-975c-70d59ad54ea3",
+      "title": "Understanding Grief & Anticipatory Grief - Workshop by Allkin CREST (Apr 2026)",
+      "url": "https://www.onepa.gov.sg/events/understanding-grief-anticipatory-grief-workshop-by-allkin-crest-apr-2026-40673906",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "3715ced5-362a-4bb1-a01c-292e333b254e",
+      "title": "[Punggol Pinnacle RN] Punggol Point Woods Acai Estate Party ",
+      "url": "https://www.onepa.gov.sg/events/punggol-pinnacle-rn-punggol-point-woods-acai-estate-party-98176478",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "faf8cb52-9f45-421e-9f8b-d8ba57280614",
+      "title": "Satay Party at Farrer Gardens 2026",
+      "url": "https://www.onepa.gov.sg/events/satay-party-at-farrer-gardens-2026-93284571",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "7f6e5a5a-1d52-4dce-a877-6d3ce137e298",
+      "title": "Pilates Fitness ",
+      "url": "https://www.onepa.gov.sg/events/pilates-fitness-62401865",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "80d97c11-010d-4924-86bf-8dd16f1578b2",
+      "title": "[Limbang CACC] Appreciation & Get-Together Party 2026",
+      "url": "https://www.onepa.gov.sg/events/limbang-cacc-appreciation-get-together-party-2026-32666844",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "35bfab3c-116b-4e38-922a-3747da804c4f",
+      "title": "Let's Love The Music Concert 白桥欢喜来听歌 on 26 APRIL 2026",
+      "url": "https://www.onepa.gov.sg/events/let-s-love-the-music-concert-on-26-april-2026-42071216",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "da3d4154-4fb7-4595-b08d-f7c5a54740d3",
+      "title": "Bishan Wellness Hub x SG Assist - Age-Friendly Ambassador Workshop ",
+      "url": "https://www.onepa.gov.sg/events/bishan-wellness-hub-x-sg-assist-age-friendly-ambassador-workshop-37991462",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "b4692be0-0b2b-4ce6-a9d9-d07c3a188d54",
+      "title": "FLRN Family Outing @ KidsSTOP - 2 May 2026",
+      "url": "https://www.onepa.gov.sg/events/flrn-family-outing-kidsstop-2-may-2026-77146028",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "a591a21d-70d5-4280-9a3c-9174a308ef3e",
+      "title": "IAEC Bolly Bonanza - a Family Fitness Program - 2.5.2026",
+      "url": "https://www.onepa.gov.sg/events/iaec-bolly-bonanza-a-family-fitness-program-2-5-2026-31574464",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "c3f4f934-7cf7-41e2-9d76-762b8882c85d",
+      "title": "YO - Fire Safety & Crime Prevention - 25 Apr 2026",
+      "url": "https://www.onepa.gov.sg/events/yo-fire-safety-crime-prevention-25-apr-2026-73039529",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "47c899d1-5f53-4477-83a4-54945149589a",
+      "title": "Project 200=100 Event (10 May 2026) Zone C, Zone H and Glade ",
+      "url": "https://www.onepa.gov.sg/events/project-200-100-event-10-may-2026-zone-c-zone-h-and-glade-44452160",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "0530e438-f7d5-4a55-a559-fc7e2d1f500f",
+      "title": "Riversound 2026 Read 4 Kids in Mandarin",
+      "url": "https://www.onepa.gov.sg/events/riversound-2026-read-4-kids-in-mandarin-88653129",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "1098c5c6-32a1-4897-8a50-b4d6ed3f31d0",
+      "title": "Yuhua Chinese Orchestra Concert 2026 - Melodious Yuhua ",
+      "url": "https://www.onepa.gov.sg/events/yuhua-chinese-orchestra-concert-2026-melodious-yuhua-60116674",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "a1ed226c-ade0-471f-9a5d-50710655273c",
+      "title": "[BRP CSN] Soccer Clinic for Kids between 8-10yrs old",
+      "url": "https://www.onepa.gov.sg/events/brp-csn-soccer-clinic-for-kids-between-8-10yrs-old-81059321",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "ebeba4b5-227b-4b67-9e1d-44cf55bb6c41",
+      "title": "CVRN + BVRN Flea Market in conjuction with Wind Down and Chill event",
+      "url": "https://www.onepa.gov.sg/events/cvrn-bvrn-flea-market-in-conjuction-with-wind-down-and-chill-event-12039383",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "2171fce0-3c71-48bb-8f82-11f49fa45c68",
+      "title": "CCK Read & Connect NLB kidsREAD",
+      "url": "https://www.onepa.gov.sg/events/cck-read-connect-nlb-kidsread-68099815",
+      "error": "onePA website under maintenance (returns maintenance page: \"Services will be back up on 9 Apr 2026, 09:00am\")",
+      "source": "onepa"
+    },
+    {
+      "id": "8cec27fc-5378-476b-a733-08c841d49a9e",
+      "title": "Coco & Friends Programme",
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/CC26_04/1746_Coco-Friends-Programme",
+      "error": "404 - page not found / content relocated",
+      "source": "nparks"
+    },
+    {
+      "id": "4830b239-611f-479d-96a7-5a2b3a28abb7",
+      "title": "Tamil Storytelling: சுட்டிகளுடன் குட்டிக்கதை / Suttigaludan Kuttikkathai",
+      "url": "https://nlb.libcal.com/event/5867921",
+      "error": "HTTP 400 error",
+      "source": "nlb"
+    },
+    {
+      "id": "812c1dc1-e413-4b31-acb9-49df82f72b0c",
+      "title": "Singapore Cocktail Crossover 2026 - SGCX",
+      "url": "https://www.eventbrite.sg/e/1985504880546",
+      "error": "404 Not Found",
+      "source": "eventbrite"
+    }
+  ]
+}
