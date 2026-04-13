@@ -62,8 +62,27 @@ interface SisticDetailResponse {
 }
 
 /**
+ * Check if text contains schedule-like content (day names + times, or date patterns + times).
+ * Used to determine if DeepSeek should be called for complex schedule extraction
+ * when parseMultiSessionNotes couldn't handle the format.
+ */
+export function isScheduleText(text: string): boolean {
+  if (text.length < 15) return false;
+  const hasDayNames = /\b(?:mon|tue|wed|thu|fri|sat|sun)\w*\b/i.test(text);
+  const hasDatePattern =
+    /\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(text);
+  const hasTimePattern = /\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)/i.test(text);
+  return (hasDayNames && hasTimePattern) || (hasDatePattern && hasTimePattern);
+}
+
+/**
  * Fetch the SISTIC event detail for a given alias and return parsed time(s).
  * For multi-session events, returns the next upcoming session.
+ *
+ * Strategy:
+ *  1. parseMultiSessionNotes — handles recurring, specific sessions, grouped dates
+ *  2. DeepSeek — for complex schedules that step 1 can't parse (returns full date+time)
+ *  3. Simple time extraction from event_date / event_date_notes (time only, no date)
  */
 export async function fetchDetailTime(alias: string): Promise<ScheduleResult | null> {
   try {
@@ -78,7 +97,7 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
     const detail = (await res.json()) as SisticDetailResponse;
 
     // 1. Try multi-session parsing from event_date_notes (most precise)
-    //    Handles: "Thu, 08 Jan 2026 7PM - 9.30PM\nSat, 10 Jan 2026 4PM - 6.30PM"
+    //    Handles recurring, specific sessions, grouped dates
     if (detail.event_date_notes) {
       const multiSession = parseMultiSessionNotes(
         detail.event_date_notes,
@@ -87,35 +106,23 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
       if (multiSession) return multiSession;
     }
 
-    // 2. Try event_date field — e.g. "Sun, 5 Apr 2026, 2pm" (single time)
-    if (detail.event_date) {
-      const stripped = detail.event_date.replace(/<[^>]+>/g, " ");
-      const range = parseTimeRange(stripped);
-      if (range) return { ...range, date: null, endDate: null };
-      const single = parseTimeToHHMM(stripped);
-      if (single) return { start: single, end: null, date: null, endDate: null };
-    }
-
-    // 3. Fallback: try event_date_notes as plain text (for non-multi-session formats)
-    if (detail.event_date_notes) {
-      const stripped = detail.event_date_notes.replace(/<[^>]+>/g, " ");
-      const range = parseTimeRange(stripped);
-      if (range) return { ...range, date: null, endDate: null };
-      const single = parseTimeToHHMM(stripped);
-      if (single) return { start: single, end: null, date: null, endDate: null };
-    }
-
-    // 4. DeepSeek fallback for arbitrary formats
+    // 2. If event_date_notes has schedule-like content that step 1 couldn't parse,
+    //    use DeepSeek for full date+time extraction (before falling back to time-only)
     if (detail.event_date_notes && process.env.DEEPSEEK_API_KEY) {
       const rawNotes = detail.event_date_notes
         .replace(/<[^>]+>/g, " ")
         .replace(/&amp;/g, "&")
         .replace(/&nbsp;/g, " ")
+        .replace(/\s+/g, " ")
         .trim();
-      if (rawNotes.length > 10) {
+      if (isScheduleText(rawNotes)) {
         try {
           const { callDeepSeek } = await import("../lib/deepseek.js");
-          const dsResult = await callDeepSeek("sistic", rawNotes);
+          // Include the event date range for context so DeepSeek knows the series bounds
+          const contextText = detail.event_date
+            ? `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
+            : rawNotes;
+          const dsResult = await callDeepSeek("sistic", contextText);
           if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
             console.log(
               `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
@@ -128,9 +135,28 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
             };
           }
         } catch {
-          /* DeepSeek failed, continue */
+          /* DeepSeek failed, continue to simple extraction */
         }
       }
+    }
+
+    // 3. Simple fallback: extract time only from event_date field
+    //    e.g. "Sun, 5 Apr 2026, 2pm" — returns time but no date
+    if (detail.event_date) {
+      const stripped = detail.event_date.replace(/<[^>]+>/g, " ");
+      const range = parseTimeRange(stripped);
+      if (range) return { ...range, date: null, endDate: null };
+      const single = parseTimeToHHMM(stripped);
+      if (single) return { start: single, end: null, date: null, endDate: null };
+    }
+
+    // 4. Simple fallback: extract time from event_date_notes plain text
+    if (detail.event_date_notes) {
+      const stripped = detail.event_date_notes.replace(/<[^>]+>/g, " ");
+      const range = parseTimeRange(stripped);
+      if (range) return { ...range, date: null, endDate: null };
+      const single = parseTimeToHHMM(stripped);
+      if (single) return { start: single, end: null, date: null, endDate: null };
     }
 
     // publish_end_date_time is always "23:59" (expiry, not event time) — skip it

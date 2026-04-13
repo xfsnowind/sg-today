@@ -220,8 +220,10 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     }
   }
 
+  // Split on <p>, </p>, and <br> tags so that sessions separated by any HTML
+  // line break are processed individually (prevents mixed range/single loss)
   const sessions = html
-    .split(/<\/?p[^>]*>/i)
+    .split(/<\/?p[^>]*>|<br\s*\/?>/i)
     .map((s) =>
       s
         .replace(/<[^>]+>/g, " ")
@@ -238,7 +240,8 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   const parsed: { dateStr: string; dateMs: number; start: string; end: string | null }[] = [];
 
   for (const session of sessions) {
-    let foundRange = false;
+    // Track dates matched by range patterns to avoid duplicates with single pattern
+    const rangeMatchDates = new Set<string>();
     for (const rm of session.matchAll(rangePatternG)) {
       const mi = MONTH_MAP[rm[2].toLowerCase()];
       if (mi === undefined) continue;
@@ -246,24 +249,27 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       if (isNaN(d.getTime())) continue;
       const st = parseTimeToHHMM(rm[4]);
       if (!st) continue;
+      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+      rangeMatchDates.add(dateStr);
       parsed.push({
-        dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+        dateStr,
         dateMs: d.getTime(),
         start: st,
         end: parseTimeToHHMM(rm[5]),
       });
-      foundRange = true;
     }
-    if (foundRange) continue;
+    // Also try single-time pattern for dates not already matched by range
     for (const sm of session.matchAll(singlePatternG)) {
       const mi = MONTH_MAP[sm[2].toLowerCase()];
       if (mi === undefined) continue;
       const d = new Date(Date.UTC(parseInt(sm[3], 10), mi, parseInt(sm[1], 10)));
       if (isNaN(d.getTime())) continue;
+      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+      if (rangeMatchDates.has(dateStr)) continue;
       const st = parseTimeToHHMM(sm[4]);
       if (!st) continue;
       parsed.push({
-        dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+        dateStr,
         dateMs: d.getTime(),
         start: st,
         end: null,
