@@ -25,6 +25,11 @@
   outline-offset: 2px;
 }
 
+/* Search inputs inside styled containers handle focus via the container */
+[type="search"]:focus-visible {
+  outline: none;
+}
+
 /* Hide scrollbar on category tabs */
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
