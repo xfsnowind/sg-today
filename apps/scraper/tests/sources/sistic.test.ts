@@ -14,6 +14,7 @@ import {
   normalizeOverflowTime,
   fetchDetailTime,
   enrichWithDetailTimes,
+  isScheduleText,
 } from "../../src/sources/sistic.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -534,6 +535,322 @@ describe("enrichWithDetailTimes", () => {
     // end_time should be cleared because there's no end time from the detail,
     // and the original end (midnight) is before start (8pm)
     expect(inserts[0].end_time).toBeNull();
+  });
+});
+
+describe("isScheduleText", () => {
+  it("returns true for recurring day + time pattern", () => {
+    expect(isScheduleText("Saturday & Sunday : 3PM - 5PM")).toBe(true);
+  });
+
+  it("returns true for day range + time pattern", () => {
+    expect(isScheduleText("Tuesday - Sunday : 11AM - 6PM")).toBe(true);
+  });
+
+  it("returns true for specific date + time pattern", () => {
+    expect(isScheduleText("Sat, 11 Apr 2026 3PM - 5PM Sat, 09 May 2026 3PM - 5PM")).toBe(true);
+  });
+
+  it("returns true for complex multi-line schedule", () => {
+    expect(
+      isScheduleText("Monday - Thursday : 10AM - 9.30PM Friday : 10AM - 7PM Saturday : 9AM - 7PM"),
+    ).toBe(true);
+  });
+
+  it("returns false for short text", () => {
+    expect(isScheduleText("2pm")).toBe(false);
+  });
+
+  it("returns false for text without time patterns", () => {
+    expect(isScheduleText("Please arrive 30 minutes before showtime")).toBe(false);
+  });
+
+  it("returns false for time only without day/date context", () => {
+    expect(isScheduleText("Doors open at 7pm sharp")).toBe(false);
+  });
+
+  // --- Audit-derived isScheduleText patterns ---
+
+  it("returns true for Les Mis pricing-mixed schedule (Group C)", () => {
+    expect(
+      isScheduleText(
+        "Off-peak pricing Tue – Thu: 8pm (Excluding eve of PHs & PHs) Peak pricing Thu – Fri: 8pm",
+      ),
+    ).toBe(true);
+  });
+
+  it("returns true for DJ ordinal date schedule (Group B)", () => {
+    expect(isScheduleText("On Sundays 18th & 25th Jan: 12PM to 1PM, 1PM to 2PM, 2PM to 3PM")).toBe(
+      true,
+    );
+  });
+
+  it("returns false for time-only '12.30pm & 4.00pm' (Group C)", () => {
+    expect(isScheduleText("12.30pm & 4.00pm")).toBe(false);
+  });
+
+  it("returns false for 'Valid from 9 Apr 2026' — no time pattern (Group C)", () => {
+    expect(isScheduleText("Valid from 9 Apr 2026")).toBe(false);
+  });
+
+  it("returns true for date-pattern + time: 'Sat, 11 Apr 2026 2PM - 4PM'", () => {
+    expect(isScheduleText("Sat, 11 Apr 2026 2PM - 4PM Sat, 09 May 2026 2PM - 4PM")).toBe(true);
+  });
+
+  it("returns true for Voice & Keyboard complex multi-day schedule (Group A)", () => {
+    expect(
+      isScheduleText(
+        "Monday - Thursday : 10AM - 9.30PM Friday : 10AM - 7PM Saturday : 9AM - 7PM, 10AM - 7PM Sunday : 12PM - 7PM",
+      ),
+    ).toBe(true);
+  });
+
+  it("returns true for Cyanotype seasonal schedule (Group A)", () => {
+    expect(
+      isScheduleText(
+        "Every Saturday & Sunday : 11AM - 1PM June Schedule Every Wednesday & Friday : 2PM - 4PM",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("fetchDetailTime — DeepSeek for complex schedules", () => {
+  it("calls DeepSeek when parseMultiSessionNotes fails on complex schedule", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      // SISTIC detail API — schedule format that parseMultiSessionNotes can't handle:
+      // "eve" and "mat" between day names and times block the recurring parser
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Thu, 09 Apr - Sat, 2 May 2026",
+              eventDateNotes:
+                "<p>Shows: Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm, Sun mat 1.30pm</p>",
+            }),
+        };
+      }
+      // DeepSeek API
+      if (urlStr.includes("deepseek.com")) {
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    extracted: {
+                      start_date: "2026-04-16",
+                      start_time: "20:00",
+                      end_date: "2026-05-02",
+                      end_time: "22:00",
+                    },
+                    is_reusable: false,
+                    confidence: 90,
+                    rule: null,
+                  }),
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("complex-schedule-event");
+
+    expect(result).not.toBeNull();
+    expect(result!.date).toBe("2026-04-16");
+    expect(result!.start).toBe("20:00");
+    expect(result!.end).toBe("22:00");
+    expect(result!.endDate).toBe("2026-05-02");
+
+    // Verify DeepSeek was called (second fetch after the detail API)
+    const deepseekCall = mockFetch.mock.calls.find((call) =>
+      String(call[0]).includes("deepseek.com"),
+    );
+    expect(deepseekCall).toBeDefined();
+  });
+
+  it("passes event date range as context to DeepSeek", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Mon, 22 Dec - Thu, 30 Apr 2026",
+              // "every second Saturday" format — not parseable by recurring parser
+              eventDateNotes:
+                "<p>Performances every second Saturday at 8pm and last Sunday at 3pm matinee</p>",
+            }),
+        };
+      }
+      if (urlStr.includes("deepseek.com")) {
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    extracted: {
+                      start_date: "2026-04-25",
+                      start_time: "20:00",
+                      end_date: "2026-04-30",
+                      end_time: null,
+                    },
+                    is_reusable: false,
+                    confidence: 85,
+                    rule: null,
+                  }),
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("heritage-cup-event");
+
+    // Verify DeepSeek request body includes the event date range as context
+    const deepseekCall = mockFetch.mock.calls.find((call) =>
+      String(call[0]).includes("deepseek.com"),
+    );
+    expect(deepseekCall).toBeDefined();
+    const body = JSON.parse(deepseekCall![1].body);
+    const userMessage = body.messages.find((m: { role: string }) => m.role === "user");
+    expect(userMessage.content).toContain("Event date range: Mon, 22 Dec - Thu, 30 Apr 2026");
+    expect(userMessage.content).toContain("Schedule:");
+
+    expect(result).not.toBeNull();
+    expect(result!.date).toBe("2026-04-25");
+    expect(result!.start).toBe("20:00");
+  });
+
+  it("falls through to simple time extraction when DeepSeek confidence is low", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Sun, 5 Apr 2026, 2pm",
+              // "eve" between day names and times blocks the recurring parser
+              eventDateNotes:
+                "<p>Thu &amp; Fri eve 7.30pm, Sat mat 2.30pm &amp; eve 7.30pm, Sun mat 1.30pm</p>",
+            }),
+        };
+      }
+      if (urlStr.includes("deepseek.com")) {
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    extracted: {
+                      start_date: null,
+                      start_time: null,
+                      end_date: null,
+                      end_time: null,
+                    },
+                    is_reusable: false,
+                    confidence: 30,
+                    rule: null,
+                  }),
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("low-confidence-event");
+
+    // DeepSeek was called but low confidence — should fall through to simple time from event_date
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("14:00");
+    expect(result!.date).toBeNull(); // time-only extraction
+  });
+
+  it("skips DeepSeek when DEEPSEEK_API_KEY is not set", async () => {
+    delete process.env.DEEPSEEK_API_KEY;
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Sun, 5 Apr 2026, 2pm",
+              // Complex schedule that parseMultiSessionNotes can't parse,
+              // but no API key → DeepSeek skipped
+              eventDateNotes: "<p>Shows: Thu &amp; Fri eve 8pm, Sat mat 2.30pm, Sun mat 1.30pm</p>",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("no-deepseek-event");
+
+    // Should use simple time from event_date (DeepSeek skipped)
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("14:00");
+
+    // DeepSeek API should NOT have been called
+    const deepseekCall = mockFetch.mock.calls.find((call) =>
+      String(call[0]).includes("deepseek.com"),
+    );
+    expect(deepseekCall).toBeUndefined();
+  });
+
+  it("skips DeepSeek for non-schedule notes (no day names or dates)", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Sun, 5 Apr 2026, 2pm",
+              eventDateNotes: "<p>Please arrive 30 minutes before the show starts.</p>",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("non-schedule-notes-event");
+
+    // Should use simple time from event_date (notes are not schedule-like)
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("14:00");
+
+    // DeepSeek API should NOT have been called
+    const deepseekCall = mockFetch.mock.calls.find((call) =>
+      String(call[0]).includes("deepseek.com"),
+    );
+    expect(deepseekCall).toBeUndefined();
   });
 });
 
