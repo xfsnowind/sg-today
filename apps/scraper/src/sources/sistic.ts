@@ -69,8 +69,9 @@ interface SisticDetailResponse {
 export function isScheduleText(text: string): boolean {
   if (text.length < 15) return false;
   const hasDayNames = /\b(?:mon|tue|wed|thu|fri|sat|sun)\w*\b/i.test(text);
-  const hasDatePattern =
-    /\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(text);
+  const hasDatePattern = /\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(
+    text,
+  );
   const hasTimePattern = /\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)/i.test(text);
   return (hasDayNames && hasTimePattern) || (hasDatePattern && hasTimePattern);
 }
