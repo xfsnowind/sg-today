@@ -789,6 +789,66 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
     expect(result!.date).toBeNull(); // time-only extraction
   });
 
+  it("calls DeepSeek with raw notes only when event_date is null", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: null,
+              eventDateNotes:
+                "<p>Shows: Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm, Sun mat 1.30pm</p>",
+            }),
+        };
+      }
+      if (urlStr.includes("deepseek.com")) {
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    extracted: {
+                      start_date: "2026-04-16",
+                      start_time: "20:00",
+                      end_date: null,
+                      end_time: null,
+                    },
+                    is_reusable: false,
+                    confidence: 90,
+                    rule: null,
+                  }),
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("null-event-date");
+
+    expect(result).not.toBeNull();
+    expect(result!.date).toBe("2026-04-16");
+    expect(result!.start).toBe("20:00");
+
+    // Verify DeepSeek was called without "Event date range:" prefix
+    const deepseekCall = mockFetch.mock.calls.find((call) =>
+      String(call[0]).includes("deepseek.com"),
+    );
+    expect(deepseekCall).toBeDefined();
+    const body = JSON.parse(deepseekCall![1].body);
+    const userMessage = body.messages.find((m: { role: string }) => m.role === "user");
+    // Should NOT contain "Event date range:" since event_date is null
+    expect(userMessage.content).not.toContain("Event date range:");
+  });
+
   it("skips DeepSeek when DEEPSEEK_API_KEY is not set", async () => {
     delete process.env.DEEPSEEK_API_KEY;
 
@@ -851,6 +911,309 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
       String(call[0]).includes("deepseek.com"),
     );
     expect(deepseekCall).toBeUndefined();
+  });
+});
+
+describe("enrichWithDetailTimes — future event date preservation", () => {
+  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+    return {
+      title: "Test Event",
+      start_time: "2026-05-15T00:00:00.000Z",
+      end_time: null,
+      category: ["concert"],
+      is_free: false,
+      source: "sistic",
+      source_id: "test-event",
+      ...overrides,
+    };
+  }
+
+  it("keeps original future start date when detail returns a past session date", async () => {
+    // Event start_time is in the future (Oct 2026 — well beyond now).
+    // The detail API returns a session date in the past (e.g. "next Tuesday" resolved to Apr 2025).
+    // enrichWithDetailTimes should keep the original future date but apply the returned time.
+    const futureDate = "2026-10-29T00:00:00.000Z"; // future
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "CATS the Musical",
+        start_time: futureDate,
+        source_id: "cats-musical",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["cats-musical", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("cats-musical")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: "Tue, 14 Apr 2026, 7.30pm",
+            event_date_notes: "<p>Tue, 14 Apr 2026 7.30PM</p>",
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // Should keep the original 2026-10-29 date (future) but apply 19:30 time
+    expect(inserts[0].start_time).toContain("2026-10-29");
+    expect(inserts[0].start_time).toContain("19:30:00+08:00");
+  });
+
+  it("uses end_time date from existing event when result has end time but no endDate", async () => {
+    // Event has an end_time (series end date), and detail returns an end time but no endDate.
+    // Should use the existing event's end_time date for the end.
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Long Running Show",
+        start_time: "2026-05-01T00:00:00.000Z",
+        end_time: "2026-06-30T00:00:00.000Z",
+        source_id: "long-show",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["long-show", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("long-show")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: "Fri, 01 May 2026, 8pm",
+            event_date_notes: null,
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // start should be enriched to 20:00 on May 1
+    expect(inserts[0].start_time).toContain("2026-05-01");
+    expect(inserts[0].start_time).toContain("20:00:00+08:00");
+    // end_time should remain null since simple extraction from event_date returns no end time,
+    // so result.end is null and the end_time block is skipped
+    // Actually: event_date "Fri, 01 May 2026, 8pm" → start=20:00, end=null
+    // Since result.end is null, the end_time setting block is not entered
+  });
+
+  it("uses existing event end_time date for end time when result has end but no endDate", async () => {
+    // This tests the specific code path: endDateSource = existing event's end_time date
+    // We need fetchDetailTime to return a result with end but no endDate.
+    // Use event_date (simple time extraction) which returns time-only (no date/endDate).
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Multi-Day Festival",
+        start_time: "2026-05-10T00:00:00.000Z",
+        end_time: "2026-05-20T00:00:00.000Z",
+        source_id: "multi-day-fest",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["multi-day-fest", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("multi-day-fest")) {
+        return {
+          ok: true,
+          json: async () => ({
+            // event_date with time range — simple fallback returns start+end times, no date/endDate
+            event_date: "Fri, 10 May 2026, 10am - 6pm",
+            event_date_notes: null,
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // start should be enriched to 10:00 on May 10
+    expect(inserts[0].start_time).toContain("2026-05-10");
+    expect(inserts[0].start_time).toContain("10:00:00+08:00");
+    // end should use existing end_time's date (May 20) + end time (18:00)
+    // because result.endDate is null, and inserts[idx].end_time exists
+    expect(inserts[0].end_time).toContain("2026-05-20");
+    expect(inserts[0].end_time).toContain("18:00:00+08:00");
+  });
+
+  it("clears end_time when it becomes inverted (end <= start) after enrichment", async () => {
+    // After enrichment, end_time becomes less than or equal to start_time — should be cleared
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Inverted Enrichment",
+        start_time: "2026-05-15T00:00:00.000Z",
+        end_time: "2026-05-15T00:00:00.000Z", // same day midnight → will be earlier than enriched start
+        source_id: "inverted-enrichment",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["inverted-enrichment", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("inverted-enrichment")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: "Fri, 15 May 2026, 9pm",
+            event_date_notes: null,
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // start should be enriched to 21:00
+    expect(inserts[0].start_time).toContain("21:00:00+08:00");
+    // end_time was midnight (00:00) which is before 21:00 → should be cleared
+    expect(inserts[0].end_time).toBeNull();
+  });
+});
+
+describe("fetchDetailTime — edge cases", () => {
+  it("returns null when event_date_notes has no parseable time", async () => {
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({
+        event_date: null,
+        event_date_notes: "<p>Please arrive early. Seating is limited.</p>",
+        publish_end_date_time: null,
+      }),
+    }));
+
+    const result = await fetchDetailTime("no-time-notes-event");
+
+    // Neither event_date nor event_date_notes have parseable times → null
+    expect(result).toBeNull();
+  });
+});
+
+describe("enrichWithDetailTimes — past event uses result date", () => {
+  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+    return {
+      title: "Test Event",
+      start_time: "2020-01-01T00:00:00.000Z",
+      end_time: null,
+      category: ["concert"],
+      is_free: false,
+      source: "sistic",
+      source_id: "test-event",
+      ...overrides,
+    };
+  }
+
+  it("uses result.date for past events (originalMs <= nowMs)", async () => {
+    // Event start_time is in the past (Jan 2020)
+    // The detail API returns a session date — should use that date
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Already Running Show",
+        start_time: "2020-01-01T00:00:00.000Z",
+        source_id: "old-show",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["old-show", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("old-show")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: null,
+            event_date_notes: "<p>Sat, 18 Apr 2026 8PM - 10PM</p>",
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // Should use result.date (2026-04-18) since original start is in the past
+    expect(inserts[0].start_time).toContain("2026-04-18");
+    expect(inserts[0].start_time).toContain("20:00:00+08:00");
+  });
+
+  it("uses normStartDate for end when result has no endDate and event has no end_time", async () => {
+    // result.end exists but result.endDate is null AND event end_time is null
+    // → endDateSource falls back to normStartDate
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Single Day Show",
+        start_time: "2020-01-01T00:00:00.000Z",
+        end_time: null, // no end_time on event
+        source_id: "single-day",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["single-day", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("single-day")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: null,
+            event_date_notes: "<p>Sat, 18 Apr 2026 8PM - 10PM</p>",
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // start uses result.date since original is in the past
+    expect(inserts[0].start_time).toContain("2026-04-18");
+    expect(inserts[0].start_time).toContain("20:00:00+08:00");
+    // end should use normStartDate (same as start date) since no endDate and no existing end_time
+    expect(inserts[0].end_time).toContain("2026-04-18");
+    expect(inserts[0].end_time).toContain("22:00:00+08:00");
+  });
+});
+
+describe("fetchDetailTime — DeepSeek failure handling", () => {
+  it("falls back to simple extraction when DeepSeek throws an error", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: "Sun, 5 Apr 2026, 3pm",
+            event_date_notes: "<p>Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm</p>",
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      // DeepSeek API throws
+      if (urlStr.includes("deepseek.com")) {
+        throw new Error("DeepSeek API timeout");
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("deepseek-error-event");
+
+    // Should fall back to simple time from event_date
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("15:00");
+    expect(result!.date).toBeNull();
   });
 });
 

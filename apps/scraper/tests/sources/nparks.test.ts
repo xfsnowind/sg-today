@@ -162,6 +162,21 @@ describe("scrapeNParks", () => {
     expect(result.found).toBe(1);
   });
 
+  it("handles JSON-parsed non-string response (e.g. JSON object)", async () => {
+    // fetchPage: JSON.parse succeeds but result is not a string → returns raw text
+    // The raw text happens to be a JSON object stringified, which is valid JSON but not event HTML
+    const jsonObj = JSON.stringify({ status: "ok", html: "<div>no events</div>" });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      text: async () => jsonObj,
+    });
+
+    const result = await scrapeNParks();
+
+    // No events found since the returned raw text doesn't contain event cards
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+  });
+
   it("handles JSON-encoded HTML response", async () => {
     const pageHtml = makeNParksPage(sampleCards);
     // NParks sometimes returns JSON-encoded HTML string
@@ -209,6 +224,13 @@ describe("slugFromPath", () => {
   it("handles trailing slashes", () => {
     expect(slugFromPath("/visit/events/garden-tour/", "Fallback")).toBe("garden-tour");
   });
+
+  it("falls back to title when href causes an exception in split", () => {
+    // slugFromPath catch: when the path produces only short segments
+    // and falls through to the title-based slug
+    const result = slugFromPath("/a/", "My Fallback Title");
+    expect(result).toBe("my-fallback-title");
+  });
 });
 
 describe("parseEventCards", () => {
@@ -250,6 +272,94 @@ describe("parseEventCards", () => {
     const result = parseEventCards(html);
     expect(result).toHaveLength(1);
     expect(result[0].is_free).toBe(true);
+  });
+
+  it("handles event card where href/title regex doesn't match", () => {
+    // Card with event-card-title but without proper href/title attributes
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Broken">
+        <span class="event-card-title">Broken Card No Attributes</span>
+        <div class="event-card-particular">18 Apr 2026</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    // Should not produce any events since the href/title extraction fails
+    expect(result).toHaveLength(0);
+  });
+
+  it("handles event card with no date text — falls back to today's date", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="No Date">
+        <a class="event-card-title" href="/visit/events/no-date-event" title="No Date Event">No Date Event</a>
+        <div class="event-card-particular"></div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("No Date Event");
+    // start_time should be set (fallback to today via parseDateRange of empty string)
+    expect(result[0].start_time).toBeTruthy();
+  });
+
+  it("handles event card with absolute HTTP href and HTTP image URL", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="https://cdn.nparks.gov.sg/external-image.jpg" alt="Ext Event">
+        <a class="event-card-title" href="https://www.nparks.gov.sg/visit/events/ext-event" title="External Event">External Event</a>
+        <div class="event-card-particular">18 Apr 2026</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].source_url).toBe("https://www.nparks.gov.sg/visit/events/ext-event");
+    expect(result[0].image_url).toBe("https://cdn.nparks.gov.sg/external-image.jpg");
+  });
+
+  it("handles event card with relative image path without leading slash", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="images/noslash.jpg" alt="No Slash">
+        <a class="event-card-title" href="/visit/events/no-slash-img" title="No Slash Image">No Slash Image</a>
+        <div class="event-card-particular">18 Apr 2026</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].image_url).toBe("https://www.nparks.gov.sg/images/noslash.jpg");
+  });
+
+  it("handles event card without an image", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <a class="event-card-title" href="/visit/events/no-img-event" title="No Image Event">No Image Event</a>
+        <div class="event-card-particular">18 Apr 2026</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("No Image Event");
+    expect(result[0].image_url).toBeNull();
+  });
+
+  it("handles event card with single time but no range", () => {
+    // Date block has "Sat, 04 Apr 2026 09:00AM" (single time, no range)
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Morning Walk">
+        <a class="event-card-title" href="/visit/events/morning-walk" title="Morning Walk">Morning Walk</a>
+        <div class="event-card-particular">Sat, 04 Apr 2026 09:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("Morning Walk");
+    // Should set start_time with the single time applied
+    expect(result[0].start_time).toContain("2026-04-04");
+    expect(result[0].start_time).toContain("09:00:00+08:00");
+    // No end_time range since there's only a single time
+    expect(result[0].end_time).toBeNull();
   });
 
   it("parses multiple event cards separated by padding", () => {

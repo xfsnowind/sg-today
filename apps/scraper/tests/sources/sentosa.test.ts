@@ -251,6 +251,92 @@ describe("scrapeSentosa", () => {
     expect(insertedEvents[0].source_id).toBe("jss-evt-001");
   });
 
+  it("returns zeros when JSS __JSS_STATE__ contains invalid JSON", async () => {
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback — __JSS_STATE__ script has invalid JSON
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () =>
+          Promise.resolve(
+            `<html><body><script id="__JSS_STATE__">NOT VALID JSON AT ALL</script></body></html>`,
+          ),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("returns zeros when JSS has __JSS_STATE__ but no EventListing component", async () => {
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback — valid JSON but no EventListing component
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () =>
+          Promise.resolve(
+            `<html><body><script id="__JSS_STATE__">${JSON.stringify({
+              sitecore: {
+                route: {
+                  placeholders: {
+                    "jss-main": [{ componentName: "Header" }, { componentName: "Footer" }],
+                  },
+                },
+              },
+            })}</script></body></html>`,
+          ),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("returns zeros when JSS fallback page returns HTTP error", async () => {
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback page returns HTTP error
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
   it("returns zeros when both API and JSS fallback return nothing", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
@@ -361,6 +447,97 @@ describe("scrapeSentosa", () => {
     expect(insertedEvents[0].source_url).toBe(
       "https://www.sentosa.com.sg/en/things-to-do/events/test-event",
     );
+  });
+
+  it("handles API event without detailPageUrl — sets source_url to null", async () => {
+    const event = makeSentosaEvent({
+      detailPageUrl: "",
+    });
+    const response = makeSentosaApiResponse([event]);
+    const emptyResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeSentosa();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].source_url).toBeNull();
+    expect(insertedEvents[0].ticket_url).toBeNull();
+  });
+
+  it("handles JSS event with minimal fields (no description, startDate, or detailPath)", async () => {
+    const emptyApiResponse = makeSentosaApiResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyApiResponse),
+      })
+      // JSS fallback HTML fetch with minimal event fields
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () =>
+          Promise.resolve(
+            `<html><body>
+              <script id="__JSS_STATE__">${JSON.stringify({
+                sitecore: {
+                  route: {
+                    placeholders: {
+                      "jss-main": [
+                        {
+                          componentName: "EventListing",
+                          fields: {
+                            eventsResults: {
+                              events: [
+                                {
+                                  id: "jss-minimal-001",
+                                  fields: {
+                                    eventName: { value: "Minimal JSS Event" },
+                                    // No description
+                                    // No startDate
+                                    // No endDate
+                                    // No image
+                                    // No ctaLink or detailPageUrl
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              })}</script>
+            </body></html>`,
+          ),
+      });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(1);
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const evt = insertedEvents[0];
+    expect(evt.title).toBe("Minimal JSS Event");
+    expect(evt.description).toBeNull();
+    // startDate not provided → falls back to new Date().toISOString()
+    expect(evt.start_time).toBeTruthy();
+    expect(evt.end_time).toBeNull();
+    expect(evt.image_url).toBeNull();
+    expect(evt.source_url).toBeNull();
+    expect(evt.source_id).toBe("jss-minimal-001");
   });
 
   it("handles API response with success=false", async () => {

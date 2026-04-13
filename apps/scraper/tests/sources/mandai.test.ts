@@ -246,6 +246,38 @@ describe("scrapeMandai", () => {
     expect(insertedEvents[0].title).toBe("Valid Event");
   });
 
+  it("handles cards without ctaLink — sets source_url to null", async () => {
+    const card = makeMandaiCard({ title: "No Link Event", ctaLink: undefined });
+    const html = makeMandaiHtml([card]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(html),
+    });
+
+    await scrapeMandai();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].source_url).toBeNull();
+    expect(insertedEvents[0].ticket_url).toBeNull();
+  });
+
+  it("returns zeros when all cards have no title (inserts empty after loop)", async () => {
+    const noTitle1 = makeMandaiCard({ title: undefined });
+    const noTitle2 = makeMandaiCard({ title: undefined });
+    const html = makeMandaiHtml([noTitle1, noTitle2]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(html),
+    });
+
+    const result = await scrapeMandai();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
   it("fetches from the correct URL with browser headers", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -305,6 +337,10 @@ describe("extractImageUrl", () => {
     );
   });
 
+  it("returns null for object without src property", () => {
+    expect(extractImageUrl({ alt: "no src here" } as unknown as { src: string })).toBeNull();
+  });
+
   it("returns null for null input", () => {
     expect(extractImageUrl(null as unknown as undefined)).toBeNull();
   });
@@ -356,6 +392,11 @@ describe("parseDataProps", () => {
 
   it("returns empty array for invalid JSON in data-props", () => {
     const html = `<div data-props="not-valid-json"></div>`;
+    expect(parseDataProps(html)).toEqual([]);
+  });
+
+  it("returns empty array for invalid JSON in single-quoted data-props", () => {
+    const html = `<div data-props='not-valid-json-single-quote'></div>`;
     expect(parseDataProps(html)).toEqual([]);
   });
 });

@@ -277,6 +277,14 @@ describe("extractEventObjects", () => {
     expect(result[0]).toHaveProperty("title", "Nested Event");
   });
 
+  it("recursively extracts from array items that are not event-like", () => {
+    // Array where no item has "title" or "name", but items contain nested event objects
+    const data = [{ wrapper: { events: [{ title: "Nested via Array", date: "22 Apr 2026" }] } }];
+    const result = extractEventObjects(data);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toHaveProperty("title", "Nested via Array");
+  });
+
   it("respects depth limit", () => {
     // Build a deeply nested structure beyond depth 8
     let obj: unknown = [{ title: "Deep Event" }];
@@ -326,6 +334,119 @@ describe("extractFromJson", () => {
     expect(result[0].image_url).toContain("test.jpg");
   });
 
+  it("extracts URL from link key when url is missing", () => {
+    const events = [
+      {
+        title: "Concert via Link",
+        date: "18 Apr 2026",
+        link: "/whats-on/2026/concert-link",
+        description: "A concert via link key",
+      },
+    ];
+    const html = `
+      <script type="application/json" data-component="x">
+        ${JSON.stringify({ events })}
+      </script>
+    `;
+    const result = extractFromJson(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].source_url).toContain("concert-link");
+  });
+
+  it("extracts URL from path key when url and link are missing", () => {
+    const events = [
+      {
+        title: "Concert via Path",
+        date: "19 Apr 2026",
+        path: "/whats-on/2026/concert-path",
+        description: "A concert via path key",
+      },
+    ];
+    const html = `
+      <script type="application/json" data-component="x">
+        ${JSON.stringify({ events })}
+      </script>
+    `;
+    const result = extractFromJson(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].source_url).toContain("concert-path");
+  });
+
+  it("extracts URL from href key when url, link, and path are missing", () => {
+    const events = [
+      {
+        title: "Concert via Href",
+        date: "20 Apr 2026",
+        href: "/whats-on/2026/concert-href",
+        description: "A concert via href key",
+      },
+    ];
+    const html = `
+      <script type="application/json" data-component="x">
+        ${JSON.stringify({ events })}
+      </script>
+    `;
+    const result = extractFromJson(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].source_url).toContain("concert-href");
+  });
+
+  it("handles event with no URL keys — sourceUrl is null", () => {
+    const events = [
+      {
+        title: "No URL Event",
+        date: "21 Apr 2026",
+        description: "Event without any URL",
+      },
+    ];
+    const html = `
+      <script type="application/json" data-component="x">
+        ${JSON.stringify({ events })}
+      </script>
+    `;
+    const result = extractFromJson(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].source_url).toBeNull();
+  });
+
+  it("extracts description from excerpt key when description is missing", () => {
+    const events = [
+      {
+        title: "Event With Excerpt",
+        date: "18 Apr 2026",
+        url: "/whats-on/2026/excerpt-event",
+        excerpt: "A brief excerpt of this event",
+      },
+    ];
+    const html = `
+      <script type="application/json" data-component="x">
+        ${JSON.stringify({ events })}
+      </script>
+    `;
+    const result = extractFromJson(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].description).toContain("brief excerpt");
+  });
+
+  it("extracts description from subtitle key when description and excerpt are missing", () => {
+    const events = [
+      {
+        title: "Event With Subtitle",
+        date: "22 Apr 2026",
+        url: "/whats-on/2026/subtitle-event",
+        subtitle: "A subtitle for this event",
+      },
+    ];
+    const html = `
+      <script type="application/json" data-component="x">
+        ${JSON.stringify({ events })}
+      </script>
+    `;
+    const result = extractFromJson(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].description).toContain("subtitle for this event");
+  });
+
   it("skips events missing a parseable date", () => {
     const events = [{ title: "No Date Event", url: "/whats-on/2026/no-date" }];
     const html = `
@@ -343,6 +464,19 @@ describe("extractFromHtml", () => {
     expect(extractFromHtml(html)).toEqual([]);
   });
 
+  it("skips cards without any extractable title", () => {
+    // No heading, no title/name/heading class, no alt attribute → rawTitle = "" → skipped
+    const html = `
+      <article class="event-card">
+        <img src="/images/no-title.jpg">
+        <a href="/whats-on/2026/no-title-event">click here</a>
+        <span class="date">20 Apr 2026</span>
+      </article>
+    `;
+    const result = extractFromHtml(html);
+    expect(result).toEqual([]);
+  });
+
   it("returns empty array for cards without a detail-page link", () => {
     const html = `
       <article class="event-card">
@@ -351,6 +485,35 @@ describe("extractFromHtml", () => {
       </article>
     `;
     expect(extractFromHtml(html)).toEqual([]);
+  });
+
+  it("extracts title from link text class when no heading is present", () => {
+    const html = `
+      <article class="event-card">
+        <img src="/images/titled.jpg" alt="x">
+        <a href="/whats-on/2026/titled-show">
+          <span class="title-text">Titled Show</span>
+        </a>
+        <span class="title">Titled Show</span>
+        <span class="date">20 Apr 2026</span>
+      </article>
+    `;
+    const result = extractFromHtml(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("Titled Show");
+  });
+
+  it("extracts title from alt attribute when no heading or title class found", () => {
+    const html = `
+      <article class="event-card">
+        <img src="/images/alt-show.jpg" alt="Alt Title Show">
+        <a href="/whats-on/2026/alt-show">click</a>
+        <span class="date">20 Apr 2026</span>
+      </article>
+    `;
+    const result = extractFromHtml(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("Alt Title Show");
   });
 
   it("extracts events from card-pattern HTML with event-card classes", () => {
