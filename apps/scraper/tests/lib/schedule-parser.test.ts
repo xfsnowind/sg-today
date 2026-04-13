@@ -256,6 +256,36 @@ describe("parseRecurringSchedule", () => {
     expect(r!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it("'10am - 6pm' + 'Closed on Monday' (separate lines) — closed on with time range (Tue-Sun)", () => {
+    const r = parseRecurringSchedule("<p>10am - 6pm</p><p>Closed on Monday</p>");
+    expect(r).not.toBeNull();
+    expect(r!.start).toBe("10:00");
+    expect(r!.end).toBe("18:00");
+    // The result date should NOT be a Monday (day 1)
+    const dow = new Date(r!.date!).getUTCDay();
+    expect(dow).not.toBe(1);
+  });
+
+  it("'9am - 5pm' + 'Closed on Saturday and Sunday' (separate lines) — weekday schedule only", () => {
+    const r = parseRecurringSchedule("<p>9am - 5pm</p><p>Closed on Saturday and Sunday</p>");
+    expect(r).not.toBeNull();
+    expect(r!.start).toBe("09:00");
+    expect(r!.end).toBe("17:00");
+    // The result date should NOT be Saturday (6) or Sunday (0)
+    const dow = new Date(r!.date!).getUTCDay();
+    expect([1, 2, 3, 4, 5]).toContain(dow);
+  });
+
+  it("'10am' + 'Closed on Tuesday' (separate lines) — single time only", () => {
+    const r = parseRecurringSchedule("<p>10am</p><p>Closed on Tuesday</p>");
+    expect(r).not.toBeNull();
+    expect(r!.start).toBe("10:00");
+    expect(r!.end).toBeNull();
+    // The result date should NOT be a Tuesday (day 2)
+    const dow = new Date(r!.date!).getUTCDay();
+    expect(dow).not.toBe(2);
+  });
+
   // ── Negative cases ──────────────────────────────────────────────────
 
   it("returns null for non-schedule text", () => {

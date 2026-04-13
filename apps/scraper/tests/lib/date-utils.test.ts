@@ -39,6 +39,17 @@ describe("parseDayMonthYear", () => {
   it("returns null for invalid month", () => {
     expect(parseDayMonthYear("5 Xyz 2026")).toBeNull();
   });
+
+  it("returns null when Date.UTC produces NaN", () => {
+    const origUTC = Date.UTC;
+    Date.UTC = (() => NaN) as typeof Date.UTC;
+    try {
+      const result = parseDayMonthYear("5 Apr 2026");
+      expect(result).toBeNull();
+    } finally {
+      Date.UTC = origUTC;
+    }
+  });
 });
 
 describe("parseTimeToHHMM", () => {
@@ -122,6 +133,15 @@ describe("parseISODateTime", () => {
   it("handles whitespace", () => {
     const result = parseISODateTime("  2026-04-18T13:00:00  ");
     expect(result).toEqual({ date: "2026-04-18", start: "13:00", endDate: null, end: null });
+  });
+
+  it("falls back to raw date/time when non-SGT timezone produces invalid date", () => {
+    // Regex matches but Date("9999-99-99T99:99:99+00:00") is Invalid Date (NaN)
+    const result = parseISODateTime("9999-99-99T99:99:99+00:00");
+    // When isNaN branch is hit, it falls through to return raw date/start
+    expect(result).not.toBeNull();
+    expect(result!.date).toBe("9999-99-99");
+    expect(result!.start).toBe("99:99");
   });
 });
 

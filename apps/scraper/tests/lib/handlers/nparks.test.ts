@@ -156,5 +156,15 @@ describe("nparks handler", () => {
         end: "17:00",
       });
     });
+
+    it("returns null start/end when time portion doesn't match AM/PM pattern", () => {
+      // Date is valid but time is not in AM/PM format — timeMatch is null
+      // so parseAmPm is never called and start/end are null
+      const result = handle("15 May 2026 14:00 - 17:00");
+      expect(result).not.toBeNull();
+      expect(result!.date).toBe("2026-05-15");
+      expect(result!.start).toBeNull();
+      expect(result!.end).toBeNull();
+    });
   });
 });

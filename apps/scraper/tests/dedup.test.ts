@@ -229,6 +229,49 @@ describe("dedup", () => {
     await dedup(); // Should not throw
   });
 
+  it("logs error but does not throw when supabase update returns error", async () => {
+    const inMock = vi.fn().mockResolvedValue({
+      error: { message: "Update failed" },
+    });
+    const updateMock = vi.fn().mockReturnValue({ in: inMock });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "events") {
+        return {
+          select: vi.fn().mockReturnValue({
+            neq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "err1",
+                    title: "Same Event Title Here",
+                    source: "sistic",
+                    start_time: "2026-04-20T10:00:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "err2",
+                    title: "Same Event Title Here",
+                    source: "eventbrite",
+                    start_time: "2026-04-20T10:00:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
+            }),
+          }),
+          update: updateMock,
+        };
+      }
+      return {};
+    });
+
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await dedup(); // Should not throw
+    expect(updateMock).toHaveBeenCalled();
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("Update failed"));
+    consoleSpy.mockRestore();
+  });
+
   it("batches updates in chunks of 100", async () => {
     // Create 150 duplicate pairs (300 events, same date, same title across sources)
     const events = [];

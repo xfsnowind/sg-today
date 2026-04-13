@@ -68,6 +68,13 @@ describe("parseDateField", () => {
     expect(start).toBe("2026-04-05T00:00:00.000Z");
     expect(end).toBe("2026-06-30T00:00:00.000Z");
   });
+
+  it("discards end from eventDate range when both have years but end < start", () => {
+    // Both dates have explicit years, but end precedes start
+    const [start, end] = parseDateField("30 Dec 2027 - 1 Jan 2026", null, null);
+    expect(start).toBe("2027-12-30T00:00:00.000Z");
+    expect(end).toBeNull();
+  });
 });
 
 describe("parseTimeToHHMM", () => {

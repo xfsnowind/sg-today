@@ -6,7 +6,7 @@ vi.mock("../../src/lib/rule-engine.js", () => ({
   tryRules: vi.fn().mockReturnValue(null),
 }));
 
-import { extractDateTime } from "../../src/lib/date-handler.js";
+import { extractDateTime, registerHandler } from "../../src/lib/date-handler.js";
 
 describe("extractDateTime", () => {
   it("returns result from shared parser when DB rules miss", async () => {
@@ -54,5 +54,44 @@ describe("extractDateTime", () => {
     expect(result).not.toBeNull();
     expect(result!.start).toBe("11:00");
     expect(result!.end).toBe("18:00");
+  });
+
+  it("calls a registered custom handler", async () => {
+    const customHandler = vi.fn().mockReturnValue({
+      start: "15:00",
+      end: "17:00",
+      date: "2026-05-20",
+      endDate: null,
+    });
+    registerHandler("custom-source", async () => ({ handle: customHandler }));
+
+    const result = await extractDateTime("some text for custom source", "custom-source");
+    expect(customHandler).toHaveBeenCalledWith("some text for custom source", undefined);
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("15:00");
+  });
+
+  it("catches handler error and continues to next layer", async () => {
+    registerHandler("error-source", async () => ({
+      handle: () => {
+        throw new Error("Handler exploded");
+      },
+    }));
+
+    // Text that won't match shared parsers either, so returns null without crashing
+    const result = await extractDateTime("some unparseable text here", "error-source");
+    expect(result).toBeNull();
+  });
+
+  it("falls back to shared parsers for explicit-date text when source handler returns null (Layer 3.5)", async () => {
+    registerHandler("layer35-source", async () => ({
+      handle: () => null,
+    }));
+
+    const result = await extractDateTime("Fri, 16 May 2026 2PM - 4PM", "layer35-source");
+    expect(result).not.toBeNull();
+    expect(result!.date).toBe("2026-05-16");
+    expect(result!.start).toBe("14:00");
+    expect(result!.end).toBe("16:00");
   });
 });

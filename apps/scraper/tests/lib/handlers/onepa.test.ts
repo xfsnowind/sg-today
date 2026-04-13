@@ -186,6 +186,32 @@ describe("onepa handler", () => {
     });
   });
 
+  describe("parseOnePADate NaN branch", () => {
+    it("returns null when Date.UTC produces NaN", () => {
+      const origUTC = Date.UTC;
+      Date.UTC = (() => NaN) as typeof Date.UTC;
+      try {
+        const result = parseOnePADate("15 Apr 2026");
+        expect(result).toBeNull();
+      } finally {
+        Date.UTC = origUTC;
+      }
+    });
+  });
+
+  describe("parseOnePAEndDate NaN branch", () => {
+    it("returns null when Date.UTC produces NaN", () => {
+      const origUTC = Date.UTC;
+      Date.UTC = (() => NaN) as typeof Date.UTC;
+      try {
+        const result = parseOnePAEndDate("01 Jan 2026 - 15 Apr 2026");
+        expect(result).toBeNull();
+      } finally {
+        Date.UTC = origUTC;
+      }
+    });
+  });
+
   describe("handle", () => {
     it("parses date range with time range", () => {
       const result = handle("01 Jan 2026 - 31 Dec 2026 9:00 AM - 5:00 PM");
@@ -279,6 +305,26 @@ describe("onepa handler", () => {
         endDate: "2026-04-15",
         end: "06:00",
       });
+    });
+
+    it("returns null for range with unknown month in start", () => {
+      expect(handle("01 Xyz 2026 - 31 Dec 2026 9:00 AM - 5:00 PM")).toBeNull();
+    });
+
+    it("returns null for range with unknown month in end", () => {
+      expect(handle("01 Jan 2026 - 31 Xyz 2026 9:00 AM - 5:00 PM")).toBeNull();
+    });
+
+    it("returns null for range with unparseable start time", () => {
+      expect(handle("01 Jan 2026 - 31 Dec 2026 invalid")).toBeNull();
+    });
+
+    it("returns null for single date with unknown month", () => {
+      expect(handle("15 Xyz 2026 9:00 AM")).toBeNull();
+    });
+
+    it("returns null for single date with unparseable start time", () => {
+      expect(handle("15 Apr 2026 badtime")).toBeNull();
     });
   });
 

@@ -46,6 +46,31 @@ describe("parseSentosaDate", () => {
       expect(new Date(result).toISOString()).toBe(result);
     }
   });
+
+  it("handles Date constructor throwing in try block", () => {
+    const OrigDate = globalThis.Date;
+    const MockDate = function (...args: unknown[]) {
+      if (args.length === 1 && typeof args[0] === "string" && args[0].includes("throw-trigger")) {
+        throw new Error("forced");
+      }
+      // @ts-expect-error -- calling original constructor
+      return new OrigDate(...args);
+    } as unknown as DateConstructor;
+    MockDate.prototype = OrigDate.prototype;
+    MockDate.now = OrigDate.now;
+    MockDate.UTC = OrigDate.UTC;
+    MockDate.parse = OrigDate.parse;
+    globalThis.Date = MockDate;
+
+    try {
+      // "throw-trigger" will be passed as "throw-trigger+08:00" to new Date(), which throws
+      const result = parseSentosaDate("throw-trigger");
+      // Should fall through to final fallback: new Date().toISOString()
+      expect(new OrigDate(result).toISOString()).toBe(result);
+    } finally {
+      globalThis.Date = OrigDate;
+    }
+  });
 });
 
 describe("handle", () => {

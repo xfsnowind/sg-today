@@ -8,6 +8,7 @@
     "start:local": "tsx --env-file=../../.env src/index.ts",
     "dev": "tsx --env-file=../../.env watch src/index.ts",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "lint": "oxlint .",
     "audit": "tsx --env-file=../../.env src/audit.ts"
   },

@@ -62,6 +62,18 @@ describe("parseDate", () => {
     expect(result).not.toBeNull();
     expect(new Date(result!).toISOString()).toBe(result);
   });
+
+  it("returns null when Date.UTC produces NaN (invalid date)", () => {
+    const origUTC = Date.UTC;
+    Date.UTC = (() => NaN) as typeof Date.UTC;
+    try {
+      // Format matches regex, but Date.UTC returns NaN → isNaN branch
+      const result = parseDate("04-15-2026");
+      expect(result).toBeNull();
+    } finally {
+      Date.UTC = origUTC;
+    }
+  });
 });
 
 describe("handle", () => {

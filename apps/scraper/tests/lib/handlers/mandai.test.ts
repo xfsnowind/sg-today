@@ -81,6 +81,64 @@ describe("parseMandaiDate", () => {
       expect(new Date(result).toISOString()).toBe(result);
     }
   });
+
+  it("handles Date constructor throwing in first try block", () => {
+    const OrigDate = globalThis.Date;
+    let callCount = 0;
+    // Replace Date so the first non-fallback new Date(label) call throws
+    const MockDate = function (...args: unknown[]) {
+      if (args.length === 1 && args[0] === "throw-me") {
+        callCount++;
+        if (callCount === 1) throw new Error("forced");
+      }
+      // @ts-expect-error -- calling original constructor
+      return new OrigDate(...args);
+    } as unknown as DateConstructor;
+    MockDate.prototype = OrigDate.prototype;
+    MockDate.now = OrigDate.now;
+    MockDate.UTC = OrigDate.UTC;
+    MockDate.parse = OrigDate.parse;
+    globalThis.Date = MockDate;
+
+    try {
+      const result = parseMandaiDate("throw-me");
+      // Should fall through to regex extraction, which won't match, then fallback
+      expect(new OrigDate(result).toISOString()).toBe(result);
+    } finally {
+      globalThis.Date = OrigDate;
+    }
+  });
+
+  it("handles Date constructor throwing in regex extraction block", () => {
+    const OrigDate = globalThis.Date;
+    let callCount = 0;
+    const MockDate = function (...args: unknown[]) {
+      callCount++;
+      // The string "Event on 15 Apr 2026" will first try new Date("Event on 15 Apr 2026") which
+      // returns Invalid Date (NaN), then extract "15 Apr 2026" via regex and try new Date("15 Apr 2026").
+      // We want the second new Date() call to throw.
+      if (args.length === 1 && args[0] === "15 Apr 2026" && callCount > 1) {
+        throw new Error("forced in regex block");
+      }
+      // @ts-expect-error -- calling original constructor
+      return new OrigDate(...args);
+    } as unknown as DateConstructor;
+    MockDate.prototype = OrigDate.prototype;
+    MockDate.now = OrigDate.now;
+    MockDate.UTC = OrigDate.UTC;
+    MockDate.parse = OrigDate.parse;
+    globalThis.Date = MockDate;
+
+    try {
+      // "Event on 15 Apr 2026" — first Date("Event on 15 Apr 2026") is NaN,
+      // regex extracts "15 Apr 2026", second Date("15 Apr 2026") throws
+      const result = parseMandaiDate("Event on 15 Apr 2026");
+      // Falls through to final fallback: new Date().toISOString()
+      expect(new OrigDate(result).toISOString()).toBe(result);
+    } finally {
+      globalThis.Date = OrigDate;
+    }
+  });
 });
 
 describe("handle", () => {

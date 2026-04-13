@@ -126,6 +126,21 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("[one-off]");
   });
 
+  it("sends only with needsReview and no autoResolved", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest({ autoResolved: [] }));
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toContain("Auto-Resolved");
+    expect(body.text).toContain("Needs Manual Review");
+  });
+
   it("sends only with autoResolved and no needsReview", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
 

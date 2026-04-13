@@ -56,4 +56,10 @@ describe("slugFromUrl", () => {
   it("handles relative URL", () => {
     expect(slugFromUrl("/events/cool-event", "fallback")).toBe("cool-event");
   });
+
+  it("falls back to title-based slug when URL parsing throws", () => {
+    // http:// prefix means slugFromUrl won't prepend https://example.com
+    // but the bracket syntax makes new URL() throw "Invalid URL"
+    expect(slugFromUrl("http://[invalid", "My Fallback Title")).toBe("my-fallback-title");
+  });
 });

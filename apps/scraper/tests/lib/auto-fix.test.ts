@@ -86,4 +86,41 @@ describe("processAutoFix", () => {
     );
     expect(result.endTime).toBe("2026-06-01T18:00:00+08:00");
   });
+
+  it("uses midnight fallback when start_date provided but no start_time", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: {
+        start_date: "2026-05-10",
+        start_time: null,
+        end_date: null,
+        end_time: null,
+      },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+
+    const result = await processAutoFix("sistic", "10 May 2026 all day");
+    expect(result.resolved).toBe(true);
+    expect(result.startTime).toBe("2026-05-10T00:00:00+08:00");
+  });
+
+  it("uses midnight fallback when end_date provided but no end_time", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: {
+        start_date: "2026-05-10",
+        start_time: "09:00",
+        end_date: "2026-06-15",
+        end_time: null,
+      },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+
+    const result = await processAutoFix("sistic", "10 May - 15 Jun 2026");
+    expect(result.resolved).toBe(true);
+    expect(result.startTime).toBe("2026-05-10T09:00:00+08:00");
+    expect(result.endTime).toBe("2026-06-15T00:00:00+08:00");
+  });
 });
