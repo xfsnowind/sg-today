@@ -230,4 +230,262 @@ describe("scrapeOnePA", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].is_sold_out).toBe(true);
   });
+
+  it("marks sold-out when isRegistrationOpen is false", async () => {
+    const closedRegResults = [
+      {
+        eventId: "CLOSED-1",
+        title: "Closed Registration Event",
+        startDate: "15 Apr 2026",
+        totalVacancies: 50,
+        availableVacancies: 20,
+        isRegistrationOpen: false,
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(closedRegResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_sold_out).toBe(true);
+  });
+
+  it("sets end_time to endDateObj ISO when no session time but has end date", async () => {
+    const dateRangeNoSession = [
+      {
+        eventId: "RANGE-NO-SESSION",
+        title: "Long Exhibition",
+        startDate: "15 Apr 2026 - 30 Jun 2026",
+        // No sessionTime
+        outlet: "Art Centre",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(dateRangeNoSession) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // end_time should be set to the end date ISO string (midnight marker)
+    expect(inserted[0].end_time).toBeTruthy();
+    expect(inserted[0].end_time).toContain("2026-06-30");
+  });
+
+  it("enriches multi-day events with DeepSeek when API key is set", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const multiDayResults = [
+      {
+        eventId: "MULTI-1",
+        title: "Weekly Tai Chi Class",
+        startDate: "1 Apr 2026 - 30 Jun 2026",
+        sessionTime: "8:00 AM - 9:00 AM",
+        outlet: "Tampines CC",
+        share: { description: "Every Saturday morning tai chi" },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 90,
+      extracted: {
+        start_date: "2026-04-04",
+        start_time: "08:00",
+        end_date: null,
+        end_time: null,
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // DeepSeek should have been called and updated start_time
+    expect(mockCallDeepSeek).toHaveBeenCalledTimes(1);
+    expect(inserted[0].start_time).toContain("2026-04-04");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("does not update event when DeepSeek returns low confidence", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const multiDayResults = [
+      {
+        eventId: "LOW-CONF-1",
+        title: "Monthly Dance Night",
+        startDate: "1 Apr 2026 - 30 Jun 2026",
+        sessionTime: "7:00 PM - 9:00 PM",
+        outlet: "Bishan CC",
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 50,
+      extracted: {
+        start_date: "2026-04-05",
+        start_time: "19:00",
+        end_date: null,
+        end_time: null,
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Start time should NOT have been updated to DeepSeek's suggestion
+    expect(inserted[0].start_time).toContain("2026-04-01");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("uses fallback date when startDate is null/invalid", async () => {
+    const noStartDateResults = [
+      {
+        eventId: "NO-DATE-1",
+        title: "Mystery Event With No Date",
+        outlet: "Some CC",
+        // No startDate
+        sessionTime: "2:00 PM - 3:00 PM",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(noStartDateResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should have a fallback start_time (today at midnight UTC)
+    expect(inserted[0].start_time).toBeTruthy();
+    expect(inserted[0].start_time).toContain("T00:00:00.000Z");
+  });
+
+  it("DeepSeek enrichment with start_date but no start_time keeps original start_time", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const multiDayResults = [
+      {
+        eventId: "DS-NOTIME-1",
+        title: "Weekend Market Series",
+        startDate: "1 Apr 2026 - 30 Jun 2026",
+        sessionTime: "10:00 AM - 6:00 PM",
+        outlet: "Marina CC",
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 85,
+      extracted: {
+        start_date: "2026-04-04",
+        start_time: null, // no start_time
+        end_date: null,
+        end_time: null,
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // start_time should remain the original (not updated with DeepSeek's null start_time)
+    expect(inserted[0].start_time).toContain("2026-04-01");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("handles DeepSeek error gracefully", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const multiDayResults = [
+      {
+        eventId: "DS-ERR-1",
+        title: "Yoga Retreat Series",
+        startDate: "1 Apr 2026 - 30 Jun 2026",
+        sessionTime: "6:00 AM - 7:00 AM",
+        outlet: "East Coast CC",
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockRejectedValue(new Error("DeepSeek API timeout"));
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    // Should still succeed despite DeepSeek error
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Start time should remain original
+    expect(inserted[0].start_time).toContain("2026-04-01");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
 });

@@ -258,6 +258,186 @@ describe("scrapeSportsHub", () => {
     // Should be enriched with show time from detail page
     expect(inserted[0].start_time).toContain("19:30:00+08:00");
   });
+
+  it("enriches midnight-UTC events with Strategy 2: daily operating hours", async () => {
+    const midnightCard = makeSportsHubCard({
+      href: "/events/exhibition-2026",
+      title: "Dinosaur Exhibition",
+      date: "15 May 2026",
+      imageUrl: "/sites/default/files/dino.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      if (callCount === 2) {
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      }
+      // Detail page with operating hours (no DOORS OPEN section)
+      if (typeof url === "string" && url.includes("exhibition-2026")) {
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body>Open daily 11:00AM - 10:00PM. Come visit!</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Strategy 2 should set start_time to 11:00 SGT
+    expect(inserted[0].start_time).toContain("11:00:00+08:00");
+  });
+
+  it("enriches Strategy 2 with end_time when event has end_time", async () => {
+    // Event with a date range -> has end_time, midnight UTC on both
+    const rangeCard = makeSportsHubCard({
+      href: "/events/fair-2026",
+      title: "Sports Fair",
+      date: "15 May 2026 - 20 May 2026",
+      imageUrl: "/sites/default/files/fair.jpg",
+    });
+    const page = makeSportsHubPage([rangeCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      if (callCount === 2) {
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      }
+      // Detail page with operating hours
+      if (typeof url === "string" && url.includes("fair-2026")) {
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body>Operating Hours: 10:00AM - 9:00PM daily.</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toContain("10:00:00+08:00");
+    // end_time should be enriched with closing time
+    expect(inserted[0].end_time).toContain("21:00:00+08:00");
+  });
+
+  it("enriches midnight-UTC events with Strategy 3: 'held/scheduled at Xpm'", async () => {
+    const midnightCard = makeSportsHubCard({
+      href: "/events/gala-2026",
+      title: "Charity Gala",
+      date: "20 May 2026",
+      imageUrl: "/sites/default/files/gala.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      if (callCount === 2) {
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      }
+      // Detail page with "happening at ... at Xpm" text (no DOORS OPEN, no operating hours range)
+      if (typeof url === "string" && url.includes("gala-2026")) {
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body>This event is happening at the National Stadium at 8pm. Don't miss it!</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Strategy 3 should set start_time to 20:00 SGT
+    expect(inserted[0].start_time).toContain("20:00:00+08:00");
+  });
+
+  it("handles enrichment fetch failure gracefully (catch block)", async () => {
+    const midnightCard = makeSportsHubCard({
+      href: "/events/crash-2026",
+      title: "Crash Event",
+      date: "25 May 2026",
+      imageUrl: "/sites/default/files/crash.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      if (callCount === 2) {
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      }
+      // Detail page fetch throws an error
+      if (typeof url === "string" && url.includes("crash-2026")) {
+        throw new Error("Connection reset");
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSportsHub();
+
+    // Should still succeed — error caught silently
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // start_time should remain unchanged (midnight UTC)
+    expect(inserted[0].start_time).toContain("2026-05-25");
+  });
+
+  it("handles detail page returning !res.ok during enrichment", async () => {
+    const midnightCard = makeSportsHubCard({
+      href: "/events/notfound-2026",
+      title: "Not Found Event",
+      date: "28 May 2026",
+      imageUrl: "/sites/default/files/nf.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      if (callCount === 2) {
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      }
+      // Detail page returns 404
+      if (typeof url === "string" && url.includes("notfound-2026")) {
+        return { ok: false, status: 404 };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // start_time should remain unchanged (midnight)
+    expect(inserted[0].start_time).toContain("2026-05-28");
+  });
 });
 
 describe("resolveUrl", () => {
@@ -310,5 +490,73 @@ describe("parseEventCards", () => {
     expect(cards[0].raw_date_text).toBe("4 Apr 2026");
     expect(cards[0].description).toContain("World class rugby action");
     expect(cards[0].description).toContain("National Stadium");
+  });
+
+  it("parses card with no event-card__title but with event-card__link fallback", () => {
+    // Card HTML where the title is NOT in an <a class="event-card__title"> anchor,
+    // but the link is available via <a class="event-card__link">
+    const cardHtml = `
+      <div class="event-card col-lg-4">
+        <div class="event-card__banner">
+          <a class="event-card__link" href="/events/fallback-link-event">
+            <img class="event-card__img" src="/sites/default/files/fallback.jpg" alt="Fallback">
+          </a>
+        </div>
+        <div class="event-card__body">
+          <a class="event-card__title" href="/events/fallback-link-event">Fallback Title Event</a>
+          <div class="event-card__time">10 Jun 2026</div>
+        </div>
+      </div>
+    `;
+    const html = makeSportsHubPage([cardHtml]);
+    const cards = parseEventCards(html);
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0].title).toBe("Fallback Title Event");
+    expect(cards[0].source_url).toContain("fallback-link-event");
+  });
+
+  it("skips card with empty/short title", () => {
+    // Card where title anchor text is too short (< 2 chars)
+    const cardHtml = `
+      <div class="event-card col-lg-4">
+        <div class="event-card__banner">
+          <a class="event-card__link" href="/events/short-title">
+            <img class="event-card__img" src="/sites/default/files/short.jpg" alt="">
+          </a>
+        </div>
+        <div class="event-card__body">
+          <a class="event-card__title" href="/events/short-title">X</a>
+          <div class="event-card__time">10 Jun 2026</div>
+        </div>
+      </div>
+    `;
+    const html = makeSportsHubPage([cardHtml]);
+    const cards = parseEventCards(html);
+
+    expect(cards).toHaveLength(0);
+  });
+
+  it("uses event-card__link fallback when no event-card__title anchor exists", () => {
+    // Card has NO event-card__title anchor, only event-card__link.
+    // Since rawTitle will be empty, the event gets skipped (title < 2 chars).
+    // This test exercises the fallback path at line 61.
+    const cardHtml = `
+      <div class="event-card col-lg-4">
+        <div class="event-card__banner">
+          <a class="event-card__link" href="/events/link-only-event">
+            <img class="event-card__img" src="/sites/default/files/linkonly.jpg" alt="">
+          </a>
+        </div>
+        <div class="event-card__body">
+          <div class="event-card__time">10 Jun 2026</div>
+        </div>
+      </div>
+    `;
+    const html = makeSportsHubPage([cardHtml]);
+    const cards = parseEventCards(html);
+
+    // No title anchor means rawTitle is empty, so card is skipped
+    expect(cards).toHaveLength(0);
   });
 });

@@ -416,6 +416,452 @@ describe("scrapeEventbrite", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].is_sold_out).toBe(true);
   });
+
+  it("enriches midnight-UTC event via DeepSeek when parser fails", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    // 08:00 SGT = midnight UTC
+    const midnightEvent = [
+      {
+        id: "ds-enrich-1",
+        name: "Mystery Night Show",
+        summary: "A mysterious show with no clear schedule info that is longer than twenty characters",
+        start_date: "2026-05-10",
+        start_time: "08:00",
+        end_date: "2026-05-10",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/mystery.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 95,
+      extracted: {
+        start_date: "2026-05-10",
+        start_time: "19:30",
+        end_date: null,
+        end_time: null,
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(midnightEvent, null),
+        };
+      }
+      // Description endpoint - return a long enough but unparseable description
+      if (typeof url === "string" && url.includes("/events/ds-enrich-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Join us for an evening of mystery and excitement. The show starts when the sun goes down. Location: Downtown Theatre, Singapore. Doors open early for VIP guests.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(mockCallDeepSeek).toHaveBeenCalledTimes(1);
+    // DeepSeek should have enriched the start_time
+    expect(inserted[0].start_time).toContain("2026-05-10");
+    expect(inserted[0].start_time).toContain("11:30:00.000Z"); // 19:30 SGT = 11:30 UTC
+    expect(inserted[0].review_status).toBe("auto_resolved");
+    expect(inserted[0].deepseek_response).toBeTruthy();
+    expect(inserted[0].raw_date_text).toContain("desc:");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("enriches via DeepSeek with both start and end date/time", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const midnightEvent = [
+      {
+        id: "ds-both-1",
+        name: "Weekend Workshop",
+        summary: "A weekend long workshop with specific times that exceed twenty characters in description",
+        start_date: "2026-06-01",
+        start_time: "08:00",
+        end_date: "2026-06-01",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/workshop.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 92,
+      extracted: {
+        start_date: "2026-06-01",
+        start_time: "10:00",
+        end_date: "2026-06-02",
+        end_time: "17:00",
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(midnightEvent, null),
+        };
+      }
+      if (typeof url === "string" && url.includes("/events/ds-both-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Saturday and Sunday workshop. Bring your laptop and lunch. Registration required. Venue details to be confirmed upon registration.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Both start and end should be set by DeepSeek
+    expect(inserted[0].start_time).toContain("2026-06-01");
+    expect(inserted[0].end_time).toContain("2026-06-02");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("DeepSeek enrichment with start_date but no start_time keeps original start_time", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const midnightEvent = [
+      {
+        id: "ds-notime-1",
+        name: "Date Only Event",
+        summary: "An event where DeepSeek finds the date but not the time for the enrichment process",
+        start_date: "2026-05-20",
+        start_time: "08:00",
+        end_date: "2026-05-20",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/dateonly.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 88,
+      extracted: {
+        start_date: "2026-05-20",
+        start_time: null, // No time extracted
+        end_date: null,
+        end_time: null,
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(midnightEvent, null),
+        };
+      }
+      if (typeof url === "string" && url.includes("/events/ds-notime-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Come join us for a special day event in May. Details will be announced closer to the date. Location: Singapore Convention Centre.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // start_time should remain midnight UTC (the original) since DeepSeek had no time
+    expect(inserted[0].start_time).toBe("2026-05-20T00:00:00.000Z");
+    expect(inserted[0].review_status).toBe("auto_resolved");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("handles DeepSeek failure gracefully during enrichment", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const midnightEvent = [
+      {
+        id: "ds-fail-1",
+        name: "Failing DeepSeek Event",
+        summary: "An event where DeepSeek will throw an error during enrichment process",
+        start_date: "2026-05-20",
+        start_time: "08:00",
+        end_date: "2026-05-20",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/fail.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockRejectedValue(new Error("DeepSeek API error"));
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(midnightEvent, null),
+        };
+      }
+      if (typeof url === "string" && url.includes("/events/ds-fail-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "This is a long enough description for the event that should trigger DeepSeek enrichment attempt but DeepSeek will fail with an API error.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    // Should succeed despite DeepSeek error
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should not have review_status set since DeepSeek failed
+    expect(inserted[0].review_status).toBeUndefined();
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("skips DeepSeek enrichment when no API key is set", async () => {
+    delete process.env.DEEPSEEK_API_KEY;
+
+    const midnightEvent = [
+      {
+        id: "no-key-1",
+        name: "No Key Event",
+        summary: "An event that would need DeepSeek but API key is not available for enrichment",
+        start_date: "2026-05-25",
+        start_time: "08:00",
+        end_date: "2026-05-25",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/nokey.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(midnightEvent, null),
+        };
+      }
+      if (typeof url === "string" && url.includes("/events/no-key-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "This event has a long description but no DeepSeek key. The parser will fail and since there is no API key, DeepSeek enrichment will be skipped entirely.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should not have been enriched by DeepSeek
+    expect(inserted[0].review_status).toBeUndefined();
+  });
+
+  it("does not update event when DeepSeek returns low confidence", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const midnightEvent = [
+      {
+        id: "ds-low-1",
+        name: "Low Confidence Event",
+        summary: "An event where DeepSeek will return low confidence in its date extraction result",
+        start_date: "2026-05-15",
+        start_time: "08:00",
+        end_date: "2026-05-15",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/low.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 40,
+      extracted: {
+        start_date: "2026-05-15",
+        start_time: "20:00",
+        end_date: null,
+        end_time: null,
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(midnightEvent, null),
+        };
+      }
+      if (typeof url === "string" && url.includes("/events/ds-low-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Some vague event description that the AI is not confident about parsing, with unclear timing information and ambiguous date references throughout the text.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should NOT have been updated by DeepSeek
+    expect(inserted[0].review_status).toBeUndefined();
+    // Start time should remain midnight UTC
+    expect(inserted[0].start_time).toBe("2026-05-15T00:00:00.000Z");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("handles midnight-UTC event with no end_time (daysDiff ternary else branch)", async () => {
+    // This event is midnight UTC (08:00 SGT) and has NO end_date,
+    // so end_time will be null and daysDiff defaults to 0
+    const noEndEvent = [
+      {
+        id: "no-end-1",
+        name: "Open-Ended Gathering",
+        summary: "A gathering with no defined end time or date that is long enough for description enrichment",
+        start_date: "2026-06-10",
+        start_time: "08:00",
+        // No end_date or end_time
+        is_free: true,
+        image: { url: "https://img.evbuc.com/open.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(noEndEvent, null),
+        };
+      }
+      // Description endpoint
+      if (typeof url === "string" && url.includes("/events/no-end-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: { text: null },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].end_time).toBeNull();
+  });
+
+  it("identifies multi-day recurring events from description matching RECURRING_PATTERN", async () => {
+    const recurringDescEvent = [
+      {
+        id: "rec-desc-1",
+        name: "Painting Class",
+        summary: "Learn to paint every Saturday at our studio in Singapore",
+        start_date: "2026-04-01",
+        start_time: "10:00",
+        end_date: "2026-06-30",
+        end_time: "12:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/paint.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(recurringDescEvent, null),
+        };
+      }
+      // Description fetch
+      if (typeof url === "string" && url.includes("/events/rec-desc-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Join our painting class every Saturday from 10am to 12pm. All materials provided. Suitable for beginners and intermediate painters.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+
+    // Verify the description fetch was attempted (the event is multi-day + "every" in summary)
+    const getCalls = mockFetch.mock.calls.filter(
+      (c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET",
+    );
+    const descCall = getCalls.find((c: [string]) => c[0].includes("/events/rec-desc-1"));
+    expect(descCall).toBeDefined();
+  });
 });
 
 describe("toISOTimestamp", () => {
