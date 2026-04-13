@@ -425,7 +425,8 @@ describe("scrapeEventbrite", () => {
       {
         id: "ds-enrich-1",
         name: "Mystery Night Show",
-        summary: "A mysterious show with no clear schedule info that is longer than twenty characters",
+        summary:
+          "A mysterious show with no clear schedule info that is longer than twenty characters",
         start_date: "2026-05-10",
         start_time: "08:00",
         end_date: "2026-05-10",
@@ -493,7 +494,8 @@ describe("scrapeEventbrite", () => {
       {
         id: "ds-both-1",
         name: "Weekend Workshop",
-        summary: "A weekend long workshop with specific times that exceed twenty characters in description",
+        summary:
+          "A weekend long workshop with specific times that exceed twenty characters in description",
         start_date: "2026-06-01",
         start_time: "08:00",
         end_date: "2026-06-01",
@@ -556,7 +558,8 @@ describe("scrapeEventbrite", () => {
       {
         id: "ds-notime-1",
         name: "Date Only Event",
-        summary: "An event where DeepSeek finds the date but not the time for the enrichment process",
+        summary:
+          "An event where DeepSeek finds the date but not the time for the enrichment process",
         start_date: "2026-05-20",
         start_time: "08:00",
         end_date: "2026-05-20",
@@ -780,7 +783,8 @@ describe("scrapeEventbrite", () => {
       {
         id: "no-end-1",
         name: "Open-Ended Gathering",
-        summary: "A gathering with no defined end time or date that is long enough for description enrichment",
+        summary:
+          "A gathering with no defined end time or date that is long enough for description enrichment",
         start_date: "2026-06-10",
         start_time: "08:00",
         // No end_date or end_time

@@ -81,7 +81,6 @@ describe("parseMandaiDate", () => {
       expect(new Date(result).toISOString()).toBe(result);
     }
   });
-
 });
 
 describe("handle", () => {

@@ -281,8 +281,7 @@ describe("scrapeSportsHub", () => {
       if (typeof url === "string" && url.includes("exhibition-2026")) {
         return {
           ok: true,
-          text: async () =>
-            "<html><body>Open daily 11:00AM - 10:00PM. Come visit!</body></html>",
+          text: async () => "<html><body>Open daily 11:00AM - 10:00PM. Come visit!</body></html>",
         };
       }
       return { ok: false, status: 404 };
@@ -319,8 +318,7 @@ describe("scrapeSportsHub", () => {
       if (typeof url === "string" && url.includes("fair-2026")) {
         return {
           ok: true,
-          text: async () =>
-            "<html><body>Operating Hours: 10:00AM - 9:00PM daily.</body></html>",
+          text: async () => "<html><body>Operating Hours: 10:00AM - 9:00PM daily.</body></html>",
         };
       }
       return { ok: false, status: 404 };
