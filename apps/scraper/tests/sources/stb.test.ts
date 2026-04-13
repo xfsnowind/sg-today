@@ -275,4 +275,18 @@ describe("extractCards", () => {
     const result = extractCards(decoded);
     expect(result).toEqual([]);
   });
+
+  it("skips when no opening brace found before cardTitle_t marker", () => {
+    // The marker "cardTitle_t": appears with no preceding {
+    const decoded = '"cardTitle_t": "orphan"';
+    const result = extractCards(decoded);
+    expect(result).toEqual([]);
+  });
+
+  it("skips when no matching closing brace found after opening brace", () => {
+    // Opening brace found before marker, but no matching closing brace
+    const decoded = '{"cardTitle_t": "unclosed';
+    const result = extractCards(decoded);
+    expect(result).toEqual([]);
+  });
 });

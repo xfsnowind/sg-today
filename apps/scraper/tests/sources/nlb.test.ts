@@ -261,6 +261,87 @@ describe("scrapeNLB", () => {
     expect(insertedEvents[0].end_time).toBe("2026-05-01T11:30:00+08:00");
   });
 
+  it("falls back to summary when description is missing", async () => {
+    const evt = makeNLBResult({
+      eventId: "EVT-SUMM",
+      title: "Summary Event",
+      description: undefined,
+      summary: "A short summary of the event.",
+    });
+    const response = makeNLBResponse([evt]);
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeNLB();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].description).toContain("A short summary of the event.");
+  });
+
+  it("falls back to current date when eventDate has no startDateTime", async () => {
+    const evt = makeNLBResult({
+      eventId: "EVT-NODATE",
+      title: "No Date Event",
+      eventDate: {},
+    });
+    const response = makeNLBResponse([evt]);
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeNLB();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should fall back to new Date().toISOString()
+    expect(insertedEvents[0].start_time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  });
+
+  it("uses raw description when venueHint is empty", async () => {
+    const evt = makeNLBResult({
+      eventId: "EVT-NOVEN",
+      title: "No Venue Event",
+      branchName: undefined,
+      location: undefined,
+      description: undefined,
+      summary: undefined,
+    });
+    const response = makeNLBResponse([evt]);
+    const emptyResponse = makeNLBResponse([]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(response),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(emptyResponse),
+      });
+
+    await scrapeNLB();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // venueHint is empty string, rawDescription is null, so venueDesc should be null
+    expect(insertedEvents[0].description).toBeNull();
+  });
+
   it("POSTs to the correct API URL with correct body", async () => {
     const emptyResponse = makeNLBResponse([]);
 

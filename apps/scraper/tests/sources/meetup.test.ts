@@ -345,4 +345,34 @@ describe("normalizeEvent", () => {
 
     expect(result.description).toBeNull();
   });
+
+  it("falls back to 'Untitled' when title is undefined", () => {
+    const node = makeMeetupNode({ title: undefined }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.title).toBe("Untitled");
+  });
+
+  it("falls back to current date when dateTime is undefined", () => {
+    const node = makeMeetupNode({ dateTime: undefined }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.start_time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    expect(result.raw_date_text).toBeNull();
+  });
+
+  it("falls back to null when endTime is undefined", () => {
+    const node = makeMeetupNode({ endTime: undefined }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.end_time).toBeNull();
+  });
+
+  it("falls back to null when eventUrl is undefined", () => {
+    const node = makeMeetupNode({ eventUrl: undefined }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.ticket_url).toBeNull();
+    expect(result.source_url).toBeNull();
+  });
 });

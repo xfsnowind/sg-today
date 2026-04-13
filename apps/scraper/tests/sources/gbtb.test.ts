@@ -195,6 +195,48 @@ describe("scrapeGBTB", () => {
     expect(inserted[0].image_url).toContain("sakura-1x1.jpg");
   });
 
+  it("uses absolute image URL from item.image when imagePath fields are missing", async () => {
+    const itemWithAbsoluteImage = {
+      title: "Light Show",
+      info: '<span class="gbb-event">20 May 2026</span>',
+      imagePath16x9: undefined,
+      imagePath1x1: undefined,
+      image: "https://cdn.example.com/light-show.jpg",
+      url: "/en/things-to-do/calendar-of-events/light-show.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([itemWithAbsoluteImage]),
+    });
+
+    const result = await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].image_url).toBe("https://cdn.example.com/light-show.jpg");
+  });
+
+  it("uses relative image URL from item.image with BASE_URL prefix", async () => {
+    const itemWithRelativeImage = {
+      title: "Garden Rhapsody",
+      info: '<span class="gbb-event">25 May 2026</span>',
+      imagePath16x9: undefined,
+      imagePath1x1: undefined,
+      image: "/content/dam/gbtb/rhapsody.jpg",
+      url: "/en/things-to-do/calendar-of-events/garden-rhapsody.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([itemWithRelativeImage]),
+    });
+
+    const result = await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].image_url).toBe(
+      "https://www.gardensbythebay.com.sg/content/dam/gbtb/rhapsody.jpg",
+    );
+  });
+
   it("generates slug from title when url is missing", async () => {
     const itemWithoutUrl = {
       title: "Special Night Event",

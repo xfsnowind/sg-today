@@ -162,6 +162,24 @@ describe("scrapeZouk", () => {
     expect(insertedEvents[0].title).toBe("Good Link");
   });
 
+  it("returns zeros when all links fail date parsing", async () => {
+    // All links have EVE IDs that can't be parsed into a valid date
+    const html = makeZoukHtml([
+      "https://zoukgroup.com/singapore/zouk/event/EVE99/bad-date-1",
+      "https://zoukgroup.com/singapore/zouk/event/EVE88/bad-date-2",
+    ]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(html),
+    });
+
+    const result = await scrapeZouk();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
   it("fetches from the correct URL with browser headers", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,

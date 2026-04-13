@@ -5,6 +5,11 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
 
+const mockParseDateString = vi.fn();
+vi.mock("../../src/lib/handlers/natgallery.js", () => ({
+  parseDateString: (...args: unknown[]) => mockParseDateString(...args),
+}));
+
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
@@ -62,6 +67,87 @@ const sampleActivities = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Default: parseDateString returns a reasonable start/end based on the raw string
+  mockParseDateString.mockImplementation((raw: string) => {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const nowIso = today.toISOString();
+    // "Now till DD Mon YYYY"
+    const nowTill = raw.match(/^now\s+(?:till|to|-)\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i);
+    if (nowTill) {
+      const months: Record<string, number> = {
+        jan: 0,
+        feb: 1,
+        mar: 2,
+        apr: 3,
+        may: 4,
+        jun: 5,
+        jul: 6,
+        aug: 7,
+        sep: 8,
+        oct: 9,
+        nov: 10,
+        dec: 11,
+      };
+      const mon = months[nowTill[2].toLowerCase()];
+      if (mon !== undefined) {
+        const end = new Date(Date.UTC(parseInt(nowTill[3], 10), mon, parseInt(nowTill[1], 10)));
+        return [nowIso, end.toISOString()];
+      }
+    }
+    // "DD Mon YYYY"
+    const single = raw.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+    if (single) {
+      const months: Record<string, number> = {
+        jan: 0,
+        feb: 1,
+        mar: 2,
+        apr: 3,
+        may: 4,
+        jun: 5,
+        jul: 6,
+        aug: 7,
+        sep: 8,
+        oct: 9,
+        nov: 10,
+        dec: 11,
+      };
+      const mon = months[single[2].toLowerCase()];
+      if (mon !== undefined) {
+        const d = new Date(Date.UTC(parseInt(single[3], 10), mon, parseInt(single[1], 10)));
+        return [d.toISOString(), null];
+      }
+    }
+    // "DD Mon - DD Mon YYYY"
+    const range = raw.match(
+      /(\d{1,2})\s+([A-Za-z]{3})(?:\s+\d{4})?\s*[-–]\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+    );
+    if (range) {
+      const months: Record<string, number> = {
+        jan: 0,
+        feb: 1,
+        mar: 2,
+        apr: 3,
+        may: 4,
+        jun: 5,
+        jul: 6,
+        aug: 7,
+        sep: 8,
+        oct: 9,
+        nov: 10,
+        dec: 11,
+      };
+      const sMon = months[range[2].toLowerCase()];
+      const eMon = months[range[4].toLowerCase()];
+      if (sMon !== undefined && eMon !== undefined) {
+        const yr = parseInt(range[5], 10);
+        const start = new Date(Date.UTC(yr, sMon, parseInt(range[1], 10)));
+        const end = new Date(Date.UTC(yr, eMon, parseInt(range[3], 10)));
+        return [start.toISOString(), end.toISOString()];
+      }
+    }
+    return [nowIso, null];
+  });
 });
 
 describe("scrapeNatGallery", () => {
@@ -227,6 +313,31 @@ describe("scrapeNatGallery", () => {
 
     expect(result.found).toBe(25);
     expect(callCount).toBe(2);
+  });
+
+  it("skips events where parseDateString returns null startTime", async () => {
+    const unparsableEvent = [
+      {
+        title: "Unparsable Date Event",
+        description: "Some description",
+        date: "TBC - Coming Soon",
+        imgUrl: "/content/dam/ngs/tbc.jpg",
+        redirectUrl: "https://www.nationalgallery.sg/whats-on/unparsable",
+      },
+    ];
+
+    // Override the default mock: return null startTime for this specific date
+    mockParseDateString.mockReturnValueOnce([null, null]);
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeNGSResponse(unparsableEvent, [], 1),
+    });
+
+    const result = await scrapeNatGallery();
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
   });
 
   it("resolves relative image URLs", async () => {
