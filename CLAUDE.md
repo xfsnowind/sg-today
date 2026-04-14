@@ -47,7 +47,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - Scrapers follow a common pattern: fetch → pass raw data to handler → `upsertEvents()`
 - Scrapers are thin — they fetch data only. All date/time parsing is in `lib/`
 - `upsertEvents()` in `apps/scraper/src/lib/upsert.ts` handles dedup via `UNIQUE(source, source_id)`
-- `categorizeEvent()` in `apps/scraper/src/lib/categorize.ts` assigns categories by keyword matching
+- `categorizeEvent()` in `apps/scraper/src/lib/categorize.ts` assigns categories by keyword matching; no-keyword events get "others"; no-price events get "free"
 - `runScraper()` in `apps/scraper/src/runner.ts` wraps scraper execution with logging and `scraper_runs` tracking
 - Web app uses CSS custom properties for theming (defined in `globals.css`)
 - Supabase client is initialized client-side with `NEXT_PUBLIC_` env vars
@@ -73,15 +73,20 @@ DeepSeek is called during scraping when:
 
 - SISTIC: `event_date_notes` parsers all fail (step 4 in `fetchDetailTime`)
 - Eventbrite: multi-day events (>2 days) with recurring keywords in title
-- OnePA: multi-day events (>7 days) span
+- OnePA: detail page enrichment for recurring events ("Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"); falls back to DeepSeek for multi-day events (>7 days)
 
 Frontend features:
 
 - "Open Today" section for exhibitions with live open/closed status based on museum hours
 - Sold-out cards shown at 70% opacity with gray badge (not hidden)
-- "Ended" badge on past time sections
+- "Ended" badge on past time sections — only shown for "Today" filter, not future dates
 - Same-source venue-suffix dedup (e.g., "Workshop @ Tampines" vs "Workshop @ Novena")
 - Search is global — bypasses category filter to search across all categories
+- Loading spinner overlay when switching category/date/search filters
+- Category tabs wrap to multiple lines instead of horizontal scrolling
+- Categories: All, Music, Arts, Food, Sports, Family, Free, Workshops, Others
+- "Free Events" filter uses `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
+- Event card image validates URL (must start with http or /) to prevent next/image errors
 
 ## Database
 

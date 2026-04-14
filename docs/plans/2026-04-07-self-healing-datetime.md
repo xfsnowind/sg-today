@@ -10,7 +10,7 @@
 
 **Spec:** docs/specs/2026-04-06-self-healing-datetime-system.md
 
-**Status:** Tasks 1-13 COMPLETE. 998 tests passing (100% line coverage). System fully operational.
+**Status:** Tasks 1-13 COMPLETE. 1008 scraper + 133 web tests passing (100% line coverage). System fully operational.
 
 **Post-plan enhancements (completed since initial plan):**
 - DeepSeek integrated into 3 scrapers as inline fallback (SISTIC, Eventbrite, OnePA)
@@ -48,7 +48,19 @@
 - `gbtb.handle()` fixed to return series end date (was losing endDate)
 - DB rule loading (`loadRules`) wrapped in try/catch for graceful degradation when Supabase unavailable (e.g. tests)
 - GBTB scraper simplified — redundant manual time extraction removed, pipeline handles date+time via handler
-- 998 tests across 45 files, 100% line coverage
+- OnePA detail page enrichment: `parseRecurringWithMonthRange()` for "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
+- OnePA scraper fetches detail pages for multi-day events (>7 days) before falling back to DeepSeek
+- `categorizeEvent()` — removed SOURCE_DEFAULTS; no-keyword events default to "others"; no-price events get "free"
+- Added "Others" (📌) category for uncategorized events
+- "Free Events" filter: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
+- Meetup scraper fixed: categorizes with truncated 500-char description (matches stored description)
+- Sentosa JSS fallback: resolve relative image paths to absolute URLs
+- Event card: validate image_url format (must start with http or /) to prevent next/image crashes
+- "Ended" badge only shown for "Today" filter, not future dates (tomorrow/weekend/week)
+- Loading spinner overlay when switching category/date/search
+- Category tabs wrap to multiple lines; "Free" badge removed from event image (redundant with price tag)
+- Validation/auto-fix phase logs per-event progress with title and result
+- 1008 scraper + 133 web tests, 100% line coverage
 
 ---
 

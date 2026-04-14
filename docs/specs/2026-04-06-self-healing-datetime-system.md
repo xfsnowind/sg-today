@@ -1,7 +1,7 @@
 # Self-Healing Date/Time Extraction System
 
 **Date:** 2026-04-06  
-**Updated:** 2026-04-14  
+**Updated:** 2026-04-15  
 **Status:** Fully Operational
 
 **Implementation Plans:**
@@ -21,8 +21,14 @@
 - Main page: `?category=` and `?date=` URL state sync
 - Email digest via Resend after each scrape run
 - Feedback page `/feedback` — public form with file/image attachments; sends email to admin via Resend
-- 998 unit tests across 45 test files (100% line coverage)
-- Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report; current accuracy: 93.8% (1033/1101 match, 68 mismatches)
+- 1008 scraper unit tests + 133 web tests (100% line coverage)
+- OnePA detail page enrichment for recurring events: `parseRecurringWithMonthRange()` parses "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
+- `categorizeEvent()` — no-keyword events default to "others"; no-price events automatically get "free"; no source-based defaults
+- Categories: music, arts, food, sports, family, free, workshops, others
+- "Free Events" filter: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
+- Meetup scraper categorizes with truncated description (same 500 chars stored in DB)
+- Validation/auto-fix phase logs per-event progress
+- Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report
 - Scraper upsert is bulk O(2) DB calls (one SELECT + one upsert) regardless of batch size; GitHub Actions timeout 45 min
 
 ## Overview
