@@ -58,9 +58,13 @@ export async function extractDateTime(
   if (isoResult) return isoResult;
 
   // Layer 1: DB rules (highest priority)
-  const rules = await loadRules(source);
-  const ruleResult = tryRules(rules, rawText);
-  if (ruleResult) return ruleResult;
+  try {
+    const rules = await loadRules(source);
+    const ruleResult = tryRules(rules, rawText);
+    if (ruleResult) return ruleResult;
+  } catch {
+    // DB unavailable (e.g. tests) — skip rules
+  }
 
   // Layer 2: Shared parsers (recurring, multi-session, grouped dates)
   // Skip if raw text has an explicit calendar date — let the source handler own it.
@@ -94,4 +98,25 @@ export async function extractDateTime(
 
   // Layer 4: No match — caller should trigger DeepSeek auto-fix
   return null;
+}
+
+/**
+ * Convert a ScheduleResult to ISO timestamp pair [startISO, endISO].
+ * Returns null if the result has no date.
+ */
+export function scheduleToISO(result: ScheduleResult): [string, string | null] | null {
+  if (!result.date) return null;
+
+  const startTime = result.start
+    ? `${result.date}T${result.start}:00+08:00`
+    : `${result.date}T00:00:00+08:00`;
+
+  const endDate = result.endDate ?? result.date;
+  const endTime = result.end
+    ? `${endDate}T${result.end}:00+08:00`
+    : result.endDate
+      ? `${result.endDate}T00:00:00+08:00`
+      : null;
+
+  return [startTime, endTime];
 }

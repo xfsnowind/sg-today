@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
+import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateString } from "../lib/handlers/sportshub.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -167,6 +168,16 @@ export async function scrapeSportsHub(): Promise<{
 
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
+  }
+
+  // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
+  for (const event of inserts) {
+    if (!event.raw_date_text) continue;
+    const extracted = await extractDateTime(event.raw_date_text, "sportshub");
+    const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+    if (fromPipeline && extracted?.start) {
+      [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
+    }
   }
 
   // Enrich with show times from detail pages (for events at midnight UTC = no time)

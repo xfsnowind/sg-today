@@ -165,11 +165,11 @@ describe("gbtb handler", () => {
       });
     });
 
-    it("works with date range input (uses start date)", () => {
+    it("works with date range input (uses start and end date)", () => {
       const result = handle("10 Jan 2026 - 20 Feb 2026");
       expect(result?.date).toBe("2026-01-10");
       expect(result?.start).toBeNull();
-      expect(result?.endDate).toBeNull();
+      expect(result?.endDate).toBe("2026-02-20");
       expect(result?.end).toBeNull();
     });
 
@@ -191,7 +191,7 @@ describe("gbtb handler", () => {
       expect(result).toEqual({
         date: "2026-03-13",
         start: "10:00",
-        endDate: "2026-03-13",
+        endDate: "2026-04-15",
         end: "18:00",
       });
     });

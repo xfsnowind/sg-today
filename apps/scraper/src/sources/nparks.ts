@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -250,6 +251,17 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
 
   if (allInserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
+  }
+
+  // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
+  // for events that have raw_date_text
+  for (const event of allInserts) {
+    if (!event.raw_date_text) continue;
+    const extracted = await extractDateTime(event.raw_date_text, "nparks");
+    const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+    if (fromPipeline && extracted?.start) {
+      [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
+    }
   }
 
   const { created, updated } = await upsertEvents(allInserts);

@@ -73,19 +73,15 @@ export function parseDateRange(raw: string): [string, string | null] {
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  // Extract date from info text (may be a range like "Fri, 13 Mar - Wed, 15 Apr 2026").
-  // parseDateRange returns the end date for "DD Mon - DD Mon YYYY" ranges (no year on start),
-  // which matches what the GBTB scraper stores via the same singleMatch path.
-  const [startISO] = parseDateRange(rawText);
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
+  const [startISO, endISO] = parseDateRange(rawText);
   const date = new Date(startISO).toISOString().slice(0, 10);
+  const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
 
   const range = parseTimeRange(rawText);
-  if (range) return { date, start: range.start, endDate: date, end: range.end };
+  if (range) return { date, start: range.start, endDate: endDate ?? date, end: range.end };
 
   const single = parseTimeToHHMM(rawText);
-  if (single) return { date, start: single, endDate: null, end: null };
+  if (single) return { date, start: single, endDate, end: null };
 
-  return { date, start: null, endDate: null, end: null };
+  return { date, start: null, endDate, end: null };
 }

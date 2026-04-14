@@ -371,6 +371,52 @@ describe("scrapeSistic", () => {
     // Expired events should be filtered out
     expect(result.found).toBe(0);
   });
+
+  it("handles event with no event_date field (line 311 null branch)", async () => {
+    const noEventDateEvent = [
+      {
+        id: "NOED001",
+        title: "No Event Date Show",
+        alias: "no-event-date-show",
+        start_date: "Sat, 25 Apr 2026",
+        end_date: "Sat, 25 Apr 2026",
+        event_date: null, // No event_date → extractDateTime ternary takes null branch
+        venue_name: "Theatre",
+        primary_genre: "Concert",
+        min_price: "20",
+        max_price: "80",
+        thumb_image: null,
+        tag_name: null,
+        price: "From $20",
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0")) {
+          return { ok: true, json: async () => makeListResponse(noEventDateEvent, 1) };
+        }
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () => makeDetailResponse({ eventDate: "Sat, 25 Apr 2026, 7pm" }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSistic();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ev = inserted.find((e: Record<string, unknown>) => e.source_id === "no-event-date-show");
+    expect(ev).toBeDefined();
+    // start_time should fall back to parseDateField(null, start_date, end_date)
+    expect(ev.start_time).toContain("2026-04-25");
+  });
 });
 
 describe("fetchDetailTime", () => {

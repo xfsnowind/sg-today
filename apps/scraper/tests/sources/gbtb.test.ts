@@ -252,6 +252,27 @@ describe("scrapeGBTB", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].source_id).toBe("special-night-event");
   });
+
+  it("falls back to parseDateRange when extractDateTime pipeline returns null", async () => {
+    // info text too short (< 3 chars after stripping HTML) makes extractDateTime return null
+    const itemWithNoDate = {
+      title: "Mystery Event",
+      info: "",
+      url: "/en/things-to-do/calendar-of-events/mystery.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([itemWithNoDate]),
+    });
+
+    const result = await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].title).toBe("Mystery Event");
+    // parseDateRange falls back to today's date when no date pattern is found
+    expect(inserted[0].start_time).toBeTruthy();
+    expect(inserted[0].source_id).toBe("mystery");
+  });
 });
 
 describe("slugFromUrl", () => {

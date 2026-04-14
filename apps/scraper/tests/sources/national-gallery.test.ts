@@ -10,6 +10,13 @@ vi.mock("../../src/lib/handlers/natgallery.js", () => ({
   parseDateString: (...args: unknown[]) => mockParseDateString(...args),
 }));
 
+const mockExtractDateTime = vi.fn();
+const mockScheduleToISO = vi.fn();
+vi.mock("../../src/lib/date-handler.js", () => ({
+  extractDateTime: (...args: unknown[]) => mockExtractDateTime(...args),
+  scheduleToISO: (...args: unknown[]) => mockScheduleToISO(...args),
+}));
+
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
@@ -67,6 +74,9 @@ const sampleActivities = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Default: extractDateTime returns null (no pipeline match), fall back to parseDateString
+  mockExtractDateTime.mockResolvedValue(null);
+  mockScheduleToISO.mockReturnValue(null);
   // Default: parseDateString returns a reasonable start/end based on the raw string
   mockParseDateString.mockImplementation((raw: string) => {
     const today = new Date();
@@ -364,6 +374,44 @@ describe("scrapeNatGallery", () => {
     expect(inserted[0].image_url).toBe(
       "https://www.nationalgallery.sg/content/dam/ngs/art-show.jpg",
     );
+  });
+
+  it("uses extractDateTime pipeline result when available (line 99)", async () => {
+    const pipelineEvent = [
+      {
+        title: "Pipeline Exhibition",
+        description: "Testing pipeline date extraction",
+        date: "15 May 2026",
+        imgUrl: "/content/dam/ngs/pipeline.jpg",
+        redirectUrl: "https://www.nationalgallery.sg/whats-on/pipeline-exhibition",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeNGSResponse(pipelineEvent, [], 1) };
+      }
+      return { ok: true, json: async () => makeNGSResponse([], [], 1) };
+    });
+
+    // Mock pipeline to return a result with time info
+    mockExtractDateTime.mockResolvedValue({
+      date: "2026-05-15",
+      start: "10:00",
+      endDate: null,
+      end: "18:00",
+    });
+    mockScheduleToISO.mockReturnValue(["2026-05-15T10:00:00+08:00", "2026-05-15T18:00:00+08:00"]);
+
+    const result = await scrapeNatGallery();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Pipeline result should be used instead of parseDateString
+    expect(inserted[0].start_time).toBe("2026-05-15T10:00:00+08:00");
+    expect(inserted[0].end_time).toBe("2026-05-15T18:00:00+08:00");
   });
 });
 

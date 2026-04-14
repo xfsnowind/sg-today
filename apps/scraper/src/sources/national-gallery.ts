@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateString } from "../lib/handlers/natgallery.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -87,7 +88,19 @@ export async function scrapeNatGallery(): Promise<{
         console.warn(`[natgallery] No date for "${title}" — skipping`);
         continue;
       }
-      const [startTime, endTime] = parseDateString(item.date);
+
+      // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
+      const extracted = await extractDateTime(item.date, "national-gallery");
+      const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+
+      let startTime: string | null;
+      let endTime: string | null;
+      if (fromPipeline) {
+        [startTime, endTime] = fromPipeline;
+      } else {
+        [startTime, endTime] = parseDateString(item.date);
+      }
+
       if (!startTime) {
         console.warn(`[natgallery] Could not parse date "${item.date}" for "${title}" — skipping`);
         continue;

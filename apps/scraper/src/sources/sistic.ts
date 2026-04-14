@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "../lib/schedule-parser.js";
+import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField } from "../lib/handlers/sistic.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -303,7 +304,12 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       if (seen.has(sourceId)) continue;
       seen.add(sourceId);
 
-      const [startTime, endTime] = parseDateField(ev.event_date, ev.start_date, ev.end_date);
+      // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
+      // Only use pipeline when it returns time info; date-only results let enrichment handle time
+      const extracted = ev.event_date ? await extractDateTime(ev.event_date, "sistic") : null;
+      const fromPipeline = extracted?.start ? scheduleToISO(extracted) : null;
+      const [startTime, endTime] =
+        fromPipeline ?? parseDateField(ev.event_date, ev.start_date, ev.end_date);
 
       const priceMin =
         ev.min_price != null && ev.min_price !== "" ? parseFloat(ev.min_price) || null : null;

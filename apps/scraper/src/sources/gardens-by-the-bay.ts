@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/gbtb.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -85,42 +86,22 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       //              <span class="gbb-hours">9.00am - 9.00pm</span>
       //              <span class="gbb-location">Flower Dome</span>
       const infoText = (item.info ?? "").replace(/<[^>]+>/g, " ").trim();
-      const [startTime, endTime] = parseDateRange(infoText);
 
-      // Extract opening hours from info (e.g. "9.00am" or "10:00am")
-      const hoursMatch = infoText.match(/(\d{1,2})[.:](\d{2})\s*(am|pm)/i);
-      let resolvedStartTime = startTime;
-      if (hoursMatch) {
-        let hours = parseInt(hoursMatch[1], 10);
-        const minutes = parseInt(hoursMatch[2], 10);
-        const meridiem = hoursMatch[3].toLowerCase();
-        if (meridiem === "pm" && hours !== 12) hours += 12;
-        if (meridiem === "am" && hours === 12) hours = 0;
-        const d = new Date(startTime);
-        const yyyy = d.getUTCFullYear();
-        const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-        const dd = String(d.getUTCDate()).padStart(2, "0");
-        resolvedStartTime = `${yyyy}-${mm}-${dd}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
-      }
+      // Try extractDateTime first (DB rules → shared parsers → source handler)
+      const extracted = await extractDateTime(infoText, "gbtb");
+      const fromPipeline = extracted ? scheduleToISO(extracted) : null;
 
-      // Extract closing time for end_time (e.g. "9.00pm" from "9.00am - 9.00pm")
-      // Combine the series end DATE with the daily closing TIME
-      const closingMatch = infoText.match(
-        /(\d{1,2})[.:](\d{2})\s*(am|pm)\s*[-–]\s*(\d{1,2})[.:](\d{2})\s*(am|pm)/i,
-      );
-      let resolvedEndTime = endTime;
-      if (closingMatch && endTime) {
-        let closeHours = parseInt(closingMatch[4], 10);
-        const closeMinutes = parseInt(closingMatch[5], 10);
-        const closeMeridiem = closingMatch[6].toLowerCase();
-        if (closeMeridiem === "pm" && closeHours !== 12) closeHours += 12;
-        if (closeMeridiem === "am" && closeHours === 12) closeHours = 0;
-        // Use the series end date (not today) + daily closing time
-        const endDateObj = new Date(endTime);
-        const yyyy = endDateObj.getUTCFullYear();
-        const mm = String(endDateObj.getUTCMonth() + 1).padStart(2, "0");
-        const dd = String(endDateObj.getUTCDate()).padStart(2, "0");
-        resolvedEndTime = `${yyyy}-${mm}-${dd}T${String(closeHours).padStart(2, "0")}:${String(closeMinutes).padStart(2, "0")}:00+08:00`;
+      let resolvedStartTime: string;
+      let resolvedEndTime: string | null;
+
+      if (fromPipeline) {
+        // Pipeline returned date+time — use it directly
+        [resolvedStartTime, resolvedEndTime] = fromPipeline;
+      } else {
+        // Fallback: date-only parsing via parseDateRange
+        const [startTime, endTime] = parseDateRange(infoText);
+        resolvedStartTime = startTime;
+        resolvedEndTime = endTime;
       }
 
       const imageUrl = item.imagePath16x9

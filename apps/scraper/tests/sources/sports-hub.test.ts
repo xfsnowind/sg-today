@@ -5,6 +5,13 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
 
+const mockExtractDateTime = vi.fn();
+const mockScheduleToISO = vi.fn();
+vi.mock("../../src/lib/date-handler.js", () => ({
+  extractDateTime: (...args: unknown[]) => mockExtractDateTime(...args),
+  scheduleToISO: (...args: unknown[]) => mockScheduleToISO(...args),
+}));
+
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
@@ -85,6 +92,9 @@ const sampleCards = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Default: extractDateTime returns null (no pipeline match)
+  mockExtractDateTime.mockResolvedValue(null);
+  mockScheduleToISO.mockReturnValue(null);
 });
 
 describe("scrapeSportsHub", () => {
@@ -435,6 +445,44 @@ describe("scrapeSportsHub", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     // start_time should remain unchanged (midnight)
     expect(inserted[0].start_time).toContain("2026-05-28");
+  });
+
+  it("uses extractDateTime pipeline result when start time is available", async () => {
+    // When extractDateTime returns a result with start, the pipeline result
+    // should override the card-parsed start_time/end_time (lines 179-180)
+    const card = makeSportsHubCard({
+      href: "/events/pipeline-test-2026",
+      title: "Pipeline Time Event",
+      date: "14 Apr 2026",
+      imageUrl: "/sites/default/files/pipeline.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      return { ok: true, text: async () => "<html><body>empty</body></html>" };
+    });
+
+    // Mock extractDateTime to return a result with start time
+    mockExtractDateTime.mockResolvedValue({
+      date: "2026-04-14",
+      start: "19:30",
+      endDate: null,
+      end: "21:00",
+    });
+    mockScheduleToISO.mockReturnValue(["2026-04-14T19:30:00+08:00", "2026-04-14T21:00:00+08:00"]);
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Pipeline should override card-parsed times
+    expect(inserted[0].start_time).toBe("2026-04-14T19:30:00+08:00");
+    expect(inserted[0].end_time).toBe("2026-04-14T21:00:00+08:00");
   });
 });
 
