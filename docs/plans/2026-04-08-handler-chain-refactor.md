@@ -12,7 +12,7 @@
 
 **Prerequisites:** Self-healing system Tasks 1-13 are complete. DB migration applied. Admin pages built.
 
-**Status:** ALL TASKS COMPLETE. 187 tests passing.
+**Status:** ALL TASKS COMPLETE. 998 tests passing (100% line coverage).
 - [x] Task 1: date-handler.ts orchestrator (7 tests)
 - [x] Task 2: 5 source-specific handlers (sistic, sportshub, gbtb, nparks, onepa)
 - [x] Task 3: Migrated 4 scrapers to use shared handlers (sports-hub, gbtb, nparks, onepa)
@@ -21,6 +21,7 @@
 - [x] Task 6: Created shared `parseDateRangeString()` + 6 new handlers (esplanade, natgallery, stb, mandai, zouk, sentosa)
 - [x] Task 7: Updated test imports to use shared modules directly
 - [x] Task 8: Full integration test — 187 tests passing, 0 lint errors
+- [x] Task 9: Integrated `extractDateTime()` into 5 scrapers (GBTB, NParks, NatGallery, SportsHub, SISTIC) — DB rules tried first during scraping
 
 **Post-completion fixes (2026-04-09 — 2026-04-12):**
 
@@ -38,6 +39,21 @@ After running `audit-rules.ts` against all 1101 DB events, 5 extraction bugs wer
 | Audit borrow-time generalised (date-only → borrow stored time) | audit-rules.ts | Sports Hub + GBTB date-only results compared correctly |
 
 Audit accuracy after fixes: **93.8% (1033/1101)**. Remaining 68 mismatches are expected (SISTIC multi-session, recurring onepa/eventbrite use stored next-occurrence date).
+
+**Post-completion: Pipeline integration (2026-04-14):**
+
+5 scrapers with `raw_date_text` now call `extractDateTime()` as primary extraction path:
+- **GBTB**: Pipeline handles full date+time; redundant manual hour extraction removed
+- **NParks**: Post-parse enrichment loop; pipeline overrides when returning time
+- **NatGallery**: Pipeline tried first, falls back to `parseDateString()`
+- **SportsHub**: Post-parse enrichment loop; pipeline overrides when returning time
+- **SISTIC**: Pipeline tried first (time-only), falls back to `parseDateField()`
+
+Supporting changes:
+- `scheduleToISO()` added to date-handler.ts — converts ScheduleResult → ISO timestamp pair
+- `gbtb.handle()` fixed to return series end date (was setting `endDate: date` instead of series end)
+- `loadRules()` wrapped in try/catch for graceful degradation
+- 998 tests, 100% line coverage
 
 ---
 

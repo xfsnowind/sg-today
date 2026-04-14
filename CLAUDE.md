@@ -54,13 +54,20 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 
 ## Date/Time Extraction (Self-Healing System)
 
-Handler chain for date/time extraction (in priority order):
+Unified entry point: `extractDateTime()` in `date-handler.ts`, called by scrapers with `raw_date_text`.
 
-1. **DB Rules** (`rule-engine.ts`) — 10 dynamic rules in `date_format_rules` table
+Handler chain (in priority order):
+
+1. **DB Rules** (`rule-engine.ts`) — dynamic rules in `date_format_rules` table (regex + JS extract logic)
 2. **Shared Parsers** (`schedule-parser.ts`, `date-utils.ts`) — recurring schedules, multi-session, grouped dates
-3. **Source Handlers** (`lib/handlers/{source}.ts`) — SISTIC detail API, Sports Hub DOORS OPEN, etc.
-4. **DeepSeek Inline** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
-5. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
+3. **Source Handlers** (`lib/handlers/{source}.ts`) — per-source date parsing (GBTB date ranges, NParks cards, etc.)
+4. **Scraper Fallback** — manual parsing in scraper source files when pipeline returns incomplete results
+5. **DeepSeek Inline** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
+6. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
+
+Scrapers with `raw_date_text` (GBTB, NParks, NatGallery, SportsHub, SISTIC) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, Zouk, Mandai, STB, Esplanade) use their API fields directly.
+
+`scheduleToISO()` in `date-handler.ts` converts `ScheduleResult` → ISO timestamp pair for scraper use.
 
 DeepSeek is called during scraping when:
 
@@ -74,6 +81,7 @@ Frontend features:
 - Sold-out cards shown at 70% opacity with gray badge (not hidden)
 - "Ended" badge on past time sections
 - Same-source venue-suffix dedup (e.g., "Workshop @ Tampines" vs "Workshop @ Novena")
+- Search is global — bypasses category filter to search across all categories
 
 ## Database
 

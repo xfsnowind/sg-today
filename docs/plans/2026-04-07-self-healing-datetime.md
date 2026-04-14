@@ -10,7 +10,7 @@
 
 **Spec:** docs/specs/2026-04-06-self-healing-datetime-system.md
 
-**Status:** Tasks 1-13 COMPLETE. 187 tests passing. System fully operational.
+**Status:** Tasks 1-13 COMPLETE. 998 tests passing (100% line coverage). System fully operational.
 
 **Post-plan enhancements (completed since initial plan):**
 - DeepSeek integrated into 3 scrapers as inline fallback (SISTIC, Eventbrite, OnePA)
@@ -43,6 +43,12 @@
 - Audit report event titles now render as clickable markdown links using `source_url`
 - Audit script DB write-back — `deepseek_new` results with confidence ≥ 80 update `start_time`, `end_time`, `review_status = auto_resolved` in events table
 - Audit reports regenerated: 93.3% accuracy (1027/1101 match, 74 mismatches)
+- `extractDateTime()` pipeline integrated into 5 scrapers (GBTB, NParks, NatGallery, SportsHub, SISTIC) — DB rules are now tried first during scraping, not just in post-scrape validation
+- `scheduleToISO()` helper converts ScheduleResult → ISO timestamp pair for scraper use
+- `gbtb.handle()` fixed to return series end date (was losing endDate)
+- DB rule loading (`loadRules`) wrapped in try/catch for graceful degradation when Supabase unavailable (e.g. tests)
+- GBTB scraper simplified — redundant manual time extraction removed, pipeline handles date+time via handler
+- 998 tests across 45 files, 100% line coverage
 
 ---
 

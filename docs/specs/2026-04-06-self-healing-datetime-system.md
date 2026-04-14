@@ -1,7 +1,7 @@
 # Self-Healing Date/Time Extraction System
 
 **Date:** 2026-04-06  
-**Updated:** 2026-04-13  
+**Updated:** 2026-04-14  
 **Status:** Fully Operational
 
 **Implementation Plans:**
@@ -13,6 +13,7 @@
 - `saveRule()` uses upsert — re-running scrapers never creates duplicate rules
 - DeepSeek integrated into 3 scrapers (SISTIC, Eventbrite, OnePA) as fallback for arbitrary formats
 - 11 source-specific handlers in lib/handlers/ (sistic, sportshub, gbtb, nparks, onepa, zouk, mandai, sentosa, esplanade, natgallery, stb)
+- `extractDateTime()` in date-handler.ts called by 5 scrapers (GBTB, NParks, NatGallery, SportsHub, SISTIC) as primary extraction path; `scheduleToISO()` converts ScheduleResult → ISO timestamps
 - `parseISODateTime()` in date-utils.ts — Layer 0 fast path for ISO-format raw_date_text; converts non-SGT timezones to SGT
 - Shared `parseDateRangeString()` in date-utils.ts for common DD Mon YYYY range patterns
 - Admin review page: inline accordion (single-expand), `?filter=` URL state sync
@@ -20,7 +21,7 @@
 - Main page: `?category=` and `?date=` URL state sync
 - Email digest via Resend after each scrape run
 - Feedback page `/feedback` — public form with file/image attachments; sends email to admin via Resend
-- 187 unit tests across 11 test files
+- 998 unit tests across 45 test files (100% line coverage)
 - Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report; current accuracy: 93.8% (1033/1101 match, 68 mismatches)
 - Scraper upsert is bulk O(2) DB calls (one SELECT + one upsert) regardless of batch size; GitHub Actions timeout 45 min
 
@@ -177,18 +178,21 @@ Rules stored in `date_format_rules` table are checked first. Managed via admin p
 ### P3: Source-Specific Handlers for Edge Cases
 Things like SISTIC's detail API enrichment, Sports Hub's DOORS OPEN parsing, GBTB's `gbb-hours` span — too specific for a generic rule but still needed. Each lives in its own handler file under `lib/handlers/`.
 
-### P4: Scrapers Are Thin
-Scrapers only fetch raw data (API calls, HTML fetching). All date/time parsing is delegated to the handler chain. No parsing logic in scraper source files.
+### P4: Scrapers Prefer the Pipeline
+Scrapers with `raw_date_text` call `extractDateTime()` as their primary extraction path. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, etc.) use their API fields directly — no pipeline needed.
 
 ### Handler Chain
 
 ```
-dateHandler.extract(rawText, source)
-  0. parseISODateTime()               → if ISO format (YYYY-MM-DD[THH:MM][tz]), return (converts tz to SGT)
-  1. DB rules (rule-engine.ts)        → if match WITH date field, return (time-only rules skipped)
-  2. Shared parsers (schedule-parser.ts) → only if NO explicit calendar date in raw text
-  3. Source handler (handlers/{source}.ts) → if match, return
-  4. Return null → triggers DeepSeek auto-fix
+extractDateTime(rawText, source)                    ← called by GBTB, NParks, NatGallery, SportsHub, SISTIC
+  0. parseISODateTime()                              → if ISO format, return (converts tz to SGT)
+  1. DB rules (rule-engine.ts)                       → if match WITH date field, return
+  2. Shared parsers (schedule-parser.ts)              → only if NO explicit calendar date in raw text
+  3. Source handler (handlers/{source}.ts)            → if match, return
+  3.5 Shared parsers (retry for explicit-date text)  → if handler couldn't parse
+  4. Return null → scraper fallback logic or DeepSeek auto-fix
+
+scheduleToISO(result)                               ← converts ScheduleResult → [startISO, endISO]
 ```
 
 **Layer 1 note:** `tryRules()` requires `result.date` to be non-null. Time-only DB rules no longer block the source handler from running.
@@ -202,7 +206,7 @@ apps/scraper/src/lib/
   date-utils.ts            # Shared constants + basic parsers
   schedule-parser.ts       # Shared schedule parsers (recurring, multi-session, grouped)
   rule-engine.ts           # DB rule loader + executor
-  date-handler.ts          # Orchestrator: DB rules → shared → source handler → null
+  date-handler.ts          # Orchestrator: DB rules → shared → source handler → null; scheduleToISO() converter
   validator.ts             # Post-extraction validation
   deepseek.ts              # DeepSeek API client
   auto-fix.ts              # DeepSeek auto-fix decision tree
@@ -211,7 +215,7 @@ apps/scraper/src/lib/
   handlers/                # Source-specific edge case handlers
     sistic.ts              # parseSisticDate, parseDateField, handle() → date-only (time from detail API)
     sportshub.ts           # parseDateString, handle() → date-only (time from detail page)
-    gbtb.ts                # parseDateRange, handle() → date + time from multi-line info text
+    gbtb.ts                # parseDateRange, handle() → date + time from multi-line info text (incl. series end date)
     nparks.ts              # parseDateRange, handle() → date + time range
     onepa.ts               # handle() → "DD Mon YYYY [- DD Mon YYYY] H:MM AM" single or range
     zouk.ts                # parseDateFromEveId (EVE URL → date)
@@ -221,7 +225,7 @@ apps/scraper/src/lib/
     natgallery.ts          # parseDateString ("Now till" + ranges)
     stb.ts                 # parseDate (MM-DD-YYYY)
 
-apps/scraper/src/sources/  # Thin scrapers — fetch only, no parsing
+apps/scraper/src/sources/  # Scrapers: fetch + call extractDateTime() pipeline; fallback parsing for structured APIs
 ```
 
 ## Components
