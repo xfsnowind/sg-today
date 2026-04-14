@@ -197,7 +197,9 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
   });
 
   if (multiDay.length > 0) {
-    console.log(`[onepa] Fetching detail pages for ${Math.min(multiDay.length, MAX_DETAIL_FETCHES)} multi-day events...`);
+    console.log(
+      `[onepa] Fetching detail pages for ${Math.min(multiDay.length, MAX_DETAIL_FETCHES)} multi-day events...`,
+    );
 
     for (let i = 0; i < Math.min(multiDay.length, MAX_DETAIL_FETCHES); i += DETAIL_BATCH_SIZE) {
       const batch = multiDay.slice(i, i + DETAIL_BATCH_SIZE);
@@ -207,8 +209,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           try {
             const res = await fetch(event.source_url, {
               headers: {
-                "User-Agent":
-                  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
               },
             });
             if (!res.ok) return;
@@ -254,7 +255,9 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
     });
 
     if (stillMultiDay.length > 0) {
-      console.log(`[onepa] Checking ${stillMultiDay.length} remaining multi-day events with DeepSeek...`);
+      console.log(
+        `[onepa] Checking ${stillMultiDay.length} remaining multi-day events with DeepSeek...`,
+      );
       const { callDeepSeek } = await import("../lib/deepseek.js");
 
       for (const event of stillMultiDay.slice(0, 10)) {
