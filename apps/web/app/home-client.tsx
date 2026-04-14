@@ -183,11 +183,17 @@ function HomeClientInner({
             </div>
           </div>
         )}
-        <div className={loading ? "opacity-40 transition-opacity duration-200" : "transition-opacity duration-200"}>
+        <div
+          className={
+            loading
+              ? "opacity-40 transition-opacity duration-200"
+              : "transition-opacity duration-200"
+          }
+        >
           {events.length > 0 ? (
             <>
               <OpenToday events={events} />
-              <TimeSections events={events} />
+              <TimeSections events={events} dateFilter={date} />
             </>
           ) : loading ? null : (
             <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">

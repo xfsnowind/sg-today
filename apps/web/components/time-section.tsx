@@ -63,6 +63,15 @@ function CollapsibleSection({
   );
 }
 
+/** Whether a section should show "Ended" badge — only for today's events */
+export function isSectionEnded(
+  dateFilter: string,
+  sectionEndHour: number,
+  currentHour: number,
+): boolean {
+  return dateFilter === "today" && sectionEndHour <= currentHour;
+}
+
 function getCurrentSGTHour(): number {
   return parseInt(
     new Date().toLocaleString("en-US", {
@@ -74,8 +83,16 @@ function getCurrentSGTHour(): number {
   );
 }
 
-export function TimeSections({ events }: { events: Event[] }) {
+export function TimeSections({
+  events,
+  dateFilter = "today",
+}: {
+  events: Event[];
+  dateFilter?: string;
+}) {
   const currentHour = getCurrentSGTHour();
+  // Only show "Ended" badges for today's events — future dates can't have ended sections
+  const showEnded = dateFilter === "today";
 
   const sections = useMemo(() => {
     // Exclude no-time events (they go in OpenToday section)
@@ -93,17 +110,18 @@ export function TimeSections({ events }: { events: Event[] }) {
     }).filter((s) => s.events.length > 0);
 
     // Sort sections: current/upcoming time periods first, past periods last
-    result.sort((a, b) => {
-      const aIsPast = a.endHour <= currentHour;
-      const bIsPast = b.endHour <= currentHour;
-      // Current/upcoming sections come first
-      if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
-      // Among same group, sort by start hour
-      return a.startHour - b.startHour;
-    });
+    // Only sort by past/current for today's events
+    if (showEnded) {
+      result.sort((a, b) => {
+        const aIsPast = a.endHour <= currentHour;
+        const bIsPast = b.endHour <= currentHour;
+        if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
+        return a.startHour - b.startHour;
+      });
+    }
 
     return result;
-  }, [events, currentHour]);
+  }, [events, currentHour, showEnded]);
 
   if (sections.length === 0) return null;
 
@@ -115,7 +133,7 @@ export function TimeSections({ events }: { events: Event[] }) {
           icon={section.icon}
           label={section.label}
           events={section.events}
-          isPast={section.endHour <= currentHour}
+          isPast={isSectionEnded(dateFilter, section.endHour, currentHour)}
         />
       ))}
     </div>

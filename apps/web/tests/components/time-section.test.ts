@@ -1,5 +1,32 @@
 import { describe, it, expect } from "vitest";
 import { getSingaporeHour } from "@/lib/event-utils";
+import { isSectionEnded } from "@/components/time-section";
+
+describe("isSectionEnded", () => {
+  it("returns true for today when section end hour is past current hour", () => {
+    expect(isSectionEnded("today", 12, 14)).toBe(true);
+  });
+
+  it("returns false for today when section end hour is after current hour", () => {
+    expect(isSectionEnded("today", 18, 14)).toBe(false);
+  });
+
+  it("returns false for tomorrow even when section end hour is past current hour", () => {
+    expect(isSectionEnded("tomorrow", 12, 14)).toBe(false);
+  });
+
+  it("returns false for weekend even when section end hour is past current hour", () => {
+    expect(isSectionEnded("weekend", 10, 14)).toBe(false);
+  });
+
+  it("returns false for week filter", () => {
+    expect(isSectionEnded("week", 10, 14)).toBe(false);
+  });
+
+  it("returns true for today when section end hour equals current hour", () => {
+    expect(isSectionEnded("today", 14, 14)).toBe(true);
+  });
+});
 
 describe("getSingaporeHour", () => {
   it("midnight UTC returns 8 (8am SGT)", () => {
