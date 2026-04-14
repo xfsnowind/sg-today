@@ -57,7 +57,8 @@ export const EventCard = memo(function EventCard({ event }: { event: Event }) {
     >
       {/* Image — left side */}
       <div className="relative w-[160px] h-[115px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0">
-        {event.image_url && (event.image_url.startsWith("http") || event.image_url.startsWith("/")) ? (
+        {event.image_url &&
+        (event.image_url.startsWith("http") || event.image_url.startsWith("/")) ? (
           <Image
             src={event.image_url}
             alt={event.title}
@@ -77,17 +78,12 @@ export const EventCard = memo(function EventCard({ event }: { event: Event }) {
         )}
 
         {/* Badge on image */}
-        {(event.is_free || event.price_min === 0) && (
-          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/90 text-white">
-            Free
-          </span>
-        )}
         {sold && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
             Sold Out
           </span>
         )}
-        {!event.is_free && event.price_min !== 0 && !sold && isNew(event.created_at) && (
+        {!sold && isNew(event.created_at) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
             New
           </span>
