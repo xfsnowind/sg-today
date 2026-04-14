@@ -137,6 +137,7 @@ export const CATEGORIES = [
   { id: "family", label: "Family & Kids", icon: "👨‍👩‍👧" },
   { id: "free", label: "Free Events", icon: "🆓" },
   { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
+  { id: "others", label: "Others", icon: "📌" },
 ] as const;
 
 export const TIME_SECTIONS = [
@@ -153,4 +154,5 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   workshops: ["#fff0e0", "#fff5e0"],
   family: ["#ffe8f0", "#ffe0e8"],
   free: ["#e0fff5", "#e8fff0"],
+  others: ["#f0f0f0", "#e8e8e8"],
 };

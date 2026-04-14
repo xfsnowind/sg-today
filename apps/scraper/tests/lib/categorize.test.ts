@@ -97,9 +97,14 @@ describe("categorizeEvent", () => {
     expect(cats).toContain("free");
   });
 
-  it("does not add free when isFree is false", () => {
-    const cats = categorizeEvent("Community Event", null, false);
+  it("does not add free when isFree is false and has price", () => {
+    const cats = categorizeEvent("Community Event", null, false, undefined, 10, 20);
     expect(cats).not.toContain("free");
+  });
+
+  it("adds free when no price info (priceMin and priceMax are null)", () => {
+    const cats = categorizeEvent("Community Event", null, false);
+    expect(cats).toContain("free");
   });
 
   // Source-based defaults
@@ -118,9 +123,9 @@ describe("categorizeEvent", () => {
     expect(cats).toContain("workshops");
   });
 
-  it("defaults to 'arts' for unknown source", () => {
+  it("defaults to 'others' for unknown source", () => {
     const cats = categorizeEvent("Something Happening");
-    expect(cats).toContain("arts");
+    expect(cats).toContain("others");
   });
 
   // Description-based categorization
@@ -129,12 +134,12 @@ describe("categorizeEvent", () => {
   });
 
   // Word boundary - no false positives
-  it("defaults to arts for unrecognized text (not a false positive)", () => {
-    // "Start Your Day Right" has no keyword matches, falls back to default "arts"
+  it("defaults to others for unrecognized text (not a false positive)", () => {
+    // "Start Your Day Right" has no keyword matches, falls back to default "others"
     // This is expected behavior — \b prevents "art" matching inside "Start"
-    // but the fallback default is still "arts"
     const cats = categorizeEvent("Start Your Day Right");
-    expect(cats).toEqual(["arts"]); // default fallback, not a keyword match
+    expect(cats).toContain("others");
+    expect(cats).toContain("free"); // no price info = free
   });
 
   it("does not match 'run' in 'running' incorrectly", () => {

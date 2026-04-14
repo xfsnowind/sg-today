@@ -153,6 +153,8 @@ export function categorizeEvent(
   description?: string | null,
   isFree?: boolean,
   source?: string,
+  priceMin?: number | null,
+  priceMax?: number | null,
 ): string[] {
   const text = `${title} ${description ?? ""}`;
   const categories: string[] = [];
@@ -163,14 +165,15 @@ export function categorizeEvent(
     }
   }
 
-  // Add "free" category if the event is marked as free
-  if (isFree && !categories.includes("free")) {
+  // Add "free" category if explicitly free or has no price info
+  const effectivelyFree = isFree || (priceMin == null && priceMax == null);
+  if (effectivelyFree && !categories.includes("free")) {
     categories.push("free");
   }
 
-  // Use source-based default if no keywords matched
+  // Use source-based default if no keywords matched, fall back to "others"
   if (categories.length === 0 || (categories.length === 1 && categories[0] === "free")) {
-    const fallback = (source && SOURCE_DEFAULTS[source]) || "arts";
+    const fallback = (source && SOURCE_DEFAULTS[source]) || "others";
     categories.unshift(fallback);
   }
 

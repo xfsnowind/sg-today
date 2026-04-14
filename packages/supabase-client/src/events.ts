@@ -99,7 +99,8 @@ export async function getEvents(
 
   if (category && category !== "all") {
     if (category === "free") {
-      query = query.eq("is_free", true);
+      // Free = explicitly free OR no price info at all
+      query = query.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
     } else {
       query = query.contains("category", [category]);
     }
