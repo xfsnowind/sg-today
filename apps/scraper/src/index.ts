@@ -83,6 +83,38 @@ async function runValidationAndAutoFix(): Promise<void> {
     return;
   }
 
+  // Count validation failures first
+  let validCount = 0;
+  let failedCount = 0;
+  const failedEvents: typeof events = [];
+  for (const event of events) {
+    const validation = validateExtraction({
+      start_time: event.start_time,
+      end_time: event.end_time,
+      source: event.source,
+    });
+    if (validation.valid) {
+      validCount++;
+    } else {
+      failedCount++;
+      failedEvents.push(event);
+    }
+  }
+  console.log(
+    `[scheduler] Validated ${events.length} events: ${validCount} ok, ${failedCount} need fixing`,
+  );
+
+  if (failedEvents.length === 0) {
+    console.log("[scheduler] All events passed validation");
+    await sendScrapeDigest({
+      totalProcessed: events.length,
+      autoResolved: [],
+      needsReview: [],
+      newRules: 0,
+    });
+    return;
+  }
+
   const digest: ScrapeDigest = {
     totalProcessed: events.length,
     autoResolved: [],
@@ -90,14 +122,11 @@ async function runValidationAndAutoFix(): Promise<void> {
     newRules: 0,
   };
 
-  for (const event of events) {
-    const validation = validateExtraction({
-      start_time: event.start_time,
-      end_time: event.end_time,
-      source: event.source,
-    });
-
-    if (validation.valid) continue;
+  for (let i = 0; i < failedEvents.length; i++) {
+    const event = failedEvents[i];
+    console.log(
+      `[scheduler] Auto-fixing ${i + 1}/${failedEvents.length}: "${event.title.slice(0, 40)}" (${event.source})`,
+    );
 
     const fix = await processAutoFix(event.source, event.raw_date_text);
 
@@ -112,6 +141,9 @@ async function runValidationAndAutoFix(): Promise<void> {
         })
         .eq("id", event.id);
 
+      console.log(
+        `[scheduler]   → auto-resolved: ${fix.startTime}${fix.ruleSaved ? " (rule saved)" : ""}`,
+      );
       digest.autoResolved.push({
         title: event.title,
         source: event.source,
@@ -128,6 +160,9 @@ async function runValidationAndAutoFix(): Promise<void> {
         })
         .eq("id", event.id);
 
+      console.log(
+        `[scheduler]   → needs review (confidence: ${fix.deepseekResponse?.confidence ?? 0})`,
+      );
       digest.needsReview.push({
         title: event.title,
         source: event.source,
