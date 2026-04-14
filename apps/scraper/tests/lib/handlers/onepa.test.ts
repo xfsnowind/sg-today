@@ -3,6 +3,7 @@ import {
   parseOnePADate,
   parseOnePAEndDate,
   combineDateAndTime,
+  parseRecurringWithMonthRange,
   handle,
   parseAmPm,
 } from "../../../src/lib/handlers/onepa.js";
@@ -325,6 +326,56 @@ describe("onepa handler", () => {
 
     it("returns null for single date with unparseable start time", () => {
       expect(handle("15 Apr 2026 badtime")).toBeNull();
+    });
+  });
+
+  describe("parseRecurringWithMonthRange", () => {
+    it("parses 'Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM'", () => {
+      const result = parseRecurringWithMonthRange(
+        "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM",
+      );
+      expect(result).not.toBeNull();
+      expect(result!.start).toBe("19:30");
+      expect(result!.end).toBe("20:30");
+      // date should be a Thursday in Apr-Jun 2026
+      const d = new Date(result!.date!);
+      expect(d.getDay()).toBe(4); // Thursday
+      expect(result!.endDate).toBe("2026-06-30");
+    });
+
+    it("parses 'Every Saturday, July to September 2026 | 10:00 AM - 11:00 AM'", () => {
+      const result = parseRecurringWithMonthRange(
+        "Every Saturday, July to September 2026 | 10:00 AM - 11:00 AM",
+      );
+      expect(result).not.toBeNull();
+      expect(result!.start).toBe("10:00");
+      expect(result!.end).toBe("11:00");
+      const d = new Date(result!.date!);
+      expect(d.getDay()).toBe(6); // Saturday
+      expect(result!.endDate).toBe("2026-09-30");
+    });
+
+    it("returns null for non-matching text", () => {
+      expect(parseRecurringWithMonthRange("02 Apr 2026 - 25 Jun 2026")).toBeNull();
+    });
+
+    it("returns null for unknown day name", () => {
+      expect(
+        parseRecurringWithMonthRange("Every Funday, April to June 2026 | 7:30 PM - 8:30 PM"),
+      ).toBeNull();
+    });
+
+    it("returns null for unknown month", () => {
+      expect(
+        parseRecurringWithMonthRange("Every Thursday, Smarch to June 2026 | 7:30 PM - 8:30 PM"),
+      ).toBeNull();
+    });
+
+    it("returns null when range is entirely in the past", () => {
+      const result = parseRecurringWithMonthRange(
+        "Every Thursday, January to February 2020 | 7:30 PM - 8:30 PM",
+      );
+      expect(result).toBeNull();
     });
   });
 

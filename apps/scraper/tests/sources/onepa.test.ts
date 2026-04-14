@@ -286,6 +286,112 @@ describe("scrapeOnePA", () => {
     expect(inserted[0].end_time).toContain("2026-06-30");
   });
 
+  it("enriches multi-day events via detail page recurring schedule", async () => {
+    const multiDayResults = [
+      {
+        eventId: "RECUR-1",
+        title: "FitnessX Club (APR - JUN 2026)",
+        startDate: "02 Apr 2026 - 25 Jun 2026",
+        sessionTime: "7:30 PM - 8:30 PM",
+        outlet: "Limbang CC",
+        productUrl: "/events/fitnessx-limbang-83682681",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      // API search calls
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      // Detail page fetch
+      if (url.includes("fitnessx")) {
+        return {
+          ok: true,
+          text: async () =>
+            '<meta name="description" content="Date &amp; Time: Every Thursday, April to June 2026 | 7:30 PM - 8:30 PMLocation: Blk 792A" />',
+        };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should be enriched to next Thursday
+    const startDate = new Date(inserted[0].start_time);
+    expect(startDate.getDay()).toBe(4); // Thursday
+    expect(inserted[0].raw_date_text).toContain("Every Thursday");
+    expect(inserted[0].end_time).toContain("2026-06-30");
+  });
+
+  it("falls back when detail page has no Date & Time field", async () => {
+    const multiDayResults = [
+      {
+        eventId: "NO-DT-1",
+        title: "Long Event No Detail",
+        startDate: "02 Apr 2026 - 25 Jun 2026",
+        sessionTime: "7:30 PM - 8:30 PM",
+        outlet: "Some CC",
+        productUrl: "/events/no-detail-123",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      // Detail page with no Date & Time field
+      return { ok: true, text: async () => "<html><body>No schedule info</body></html>" };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should keep original dates
+    expect(inserted[0].start_time).toContain("2026-04-02");
+  });
+
+  it("handles detail page fetch failure gracefully", async () => {
+    const multiDayResults = [
+      {
+        eventId: "FAIL-DT-1",
+        title: "Detail Fetch Fail Event",
+        startDate: "02 Apr 2026 - 25 Jun 2026",
+        sessionTime: "7:30 PM - 8:30 PM",
+        outlet: "Some CC",
+        productUrl: "/events/fail-detail-456",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      // Detail page returns error
+      return { ok: false, status: 500 };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toContain("2026-04-02");
+  });
+
   it("enriches multi-day events with DeepSeek when API key is set", async () => {
     process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
 

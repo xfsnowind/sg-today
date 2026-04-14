@@ -1,7 +1,15 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
-import { parseOnePADate, parseOnePAEndDate, combineDateAndTime } from "../lib/handlers/onepa.js";
+import {
+  parseOnePADate,
+  parseOnePAEndDate,
+  combineDateAndTime,
+  parseRecurringWithMonthRange,
+} from "../lib/handlers/onepa.js";
 import type { EventInsert } from "@sg-today/types";
+
+const DETAIL_BATCH_SIZE = 5;
+const MAX_DETAIL_FETCHES = 20;
 
 const BASE_URL = "https://www.onepa.gov.sg";
 const API_URL = `${BASE_URL}/pacesapi/eventsearch/searchjson?events={KEYWORD}&aoi=&sort=new&pageSize=20&page={PAGE}`;
@@ -181,19 +189,75 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
     return { found: 0, created: 0, updated: 0 };
   }
 
-  // DeepSeek enrichment for multi-day events that might have weekly schedules
+  // Detail page enrichment for multi-day events — fetch "Date & Time" from detail page
+  const multiDay = inserts.filter((e) => {
+    if (!e.end_time) return false;
+    const days = (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 86400000;
+    return days > 7; // Spans more than a week — likely recurring
+  });
+
+  if (multiDay.length > 0) {
+    console.log(`[onepa] Fetching detail pages for ${Math.min(multiDay.length, MAX_DETAIL_FETCHES)} multi-day events...`);
+
+    for (let i = 0; i < Math.min(multiDay.length, MAX_DETAIL_FETCHES); i += DETAIL_BATCH_SIZE) {
+      const batch = multiDay.slice(i, i + DETAIL_BATCH_SIZE);
+      await Promise.allSettled(
+        batch.map(async (event) => {
+          if (!event.source_url) return;
+          try {
+            const res = await fetch(event.source_url, {
+              headers: {
+                "User-Agent":
+                  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+              },
+            });
+            if (!res.ok) return;
+            const html = await res.text();
+
+            // Extract "Date & Time:" field from the detail page
+            const dtMatch =
+              html.match(/Date\s*&amp;\s*Time[:\s]*([^<]+)/i) ||
+              html.match(/Date\s*&\s*Time[:\s]*([^<]+)/i);
+            if (!dtMatch) return;
+
+            const dateTimeText = dtMatch[1]
+              .replace(/Location:.*/i, "")
+              .replace(/Description:.*/i, "")
+              .trim();
+
+            // Try parsing recurring pattern: "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
+            const recurring = parseRecurringWithMonthRange(dateTimeText);
+            if (recurring?.start && recurring?.date) {
+              event.start_time = `${recurring.date}T${recurring.start}:00+08:00`;
+              if (recurring.end && recurring.endDate) {
+                event.end_time = `${recurring.endDate}T${recurring.end}:00+08:00`;
+              }
+              event.raw_date_text = dateTimeText;
+              console.log(
+                `[onepa] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time} (${dateTimeText.slice(0, 60)})`,
+              );
+            }
+          } catch {
+            // ignore individual fetch failures
+          }
+        }),
+      );
+    }
+  }
+
+  // DeepSeek fallback for remaining multi-day events that detail page didn't resolve
   if (process.env.DEEPSEEK_API_KEY) {
-    const multiDay = inserts.filter((e) => {
+    const stillMultiDay = inserts.filter((e) => {
       if (!e.end_time) return false;
       const days = (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 86400000;
-      return days > 7; // Spans more than a week — likely recurring
+      return days > 7;
     });
 
-    if (multiDay.length > 0) {
-      console.log(`[onepa] Checking ${multiDay.length} multi-day events with DeepSeek...`);
+    if (stillMultiDay.length > 0) {
+      console.log(`[onepa] Checking ${stillMultiDay.length} remaining multi-day events with DeepSeek...`);
       const { callDeepSeek } = await import("../lib/deepseek.js");
 
-      for (const event of multiDay.slice(0, 10)) {
+      for (const event of stillMultiDay.slice(0, 10)) {
         try {
           const rawText = `${event.title}. Schedule: ${event.raw_date_text ?? ""}. ${(event.description ?? "").slice(0, 200)}`;
           const ds = await callDeepSeek("onepa", rawText);

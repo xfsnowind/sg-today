@@ -3,8 +3,8 @@
  * Handles: date range parsing ("01 Jan 2026 - 31 Dec 2026"), sessionTime combination.
  */
 
-import { MONTH_MAP } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP, parseTimeRange } from "../date-utils.js";
+import { DAY_MAP, type ScheduleResult } from "../schedule-parser.js";
 
 export function parseOnePADate(raw: string): Date | null {
   const trimmed = raw.trim().replace(/[–—]/g, "-");
@@ -57,6 +57,51 @@ export function parseAmPm(s: string): string | null {
   if (m[3].toUpperCase() === "PM" && h !== 12) h += 12;
   if (m[3].toUpperCase() === "AM" && h === 12) h = 0;
   return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+/**
+ * Parse "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
+ * Returns the next occurrence of the given weekday within the month range.
+ */
+export function parseRecurringWithMonthRange(text: string): ScheduleResult | null {
+  const m = text.match(
+    /every\s+((?:mon|tue|wed|thu|fri|sat|sun)\w*)\s*,\s*([A-Za-z]+)\s+to\s+([A-Za-z]+)\s+(\d{4})\s*\|\s*(.+)/i,
+  );
+  if (!m) return null;
+
+  const [, dayName, startMonth, endMonth, yearStr, timePart] = m;
+  const targetDow = DAY_MAP[dayName.toLowerCase()];
+  if (targetDow === undefined) return null;
+
+  const startMi = MONTH_MAP[startMonth.slice(0, 3).toLowerCase()];
+  const endMi = MONTH_MAP[endMonth.slice(0, 3).toLowerCase()];
+  if (startMi === undefined || endMi === undefined) return null;
+
+  const year = parseInt(yearStr, 10);
+  const range = parseTimeRange(timePart.trim());
+  const start = range?.start ?? null;
+  const end = range?.end ?? null;
+
+  // Find the next occurrence of targetDow from today within the month range
+  const now = new Date();
+  const sgtNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
+  const rangeStart = new Date(year, startMi, 1);
+  const rangeEnd = new Date(year, endMi + 1, 0); // last day of end month
+
+  const searchFrom = sgtNow > rangeStart ? sgtNow : rangeStart;
+  const cursor = new Date(searchFrom);
+  cursor.setHours(0, 0, 0, 0);
+
+  // Find next target day of week
+  const daysAhead = (targetDow - cursor.getDay() + 7) % 7;
+  cursor.setDate(cursor.getDate() + (daysAhead === 0 ? 0 : daysAhead));
+
+  if (cursor > rangeEnd) return null; // past the range
+
+  const date = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+  const endDate = `${rangeEnd.getFullYear()}-${String(rangeEnd.getMonth() + 1).padStart(2, "0")}-${String(rangeEnd.getDate()).padStart(2, "0")}`;
+
+  return { start, end, date, endDate };
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
