@@ -98,7 +98,11 @@ export async function getEvents(
   }
 
   if (category && category !== "all") {
-    query = query.contains("category", [category]);
+    if (category === "free") {
+      query = query.eq("is_free", true);
+    } else {
+      query = query.contains("category", [category]);
+    }
   }
 
   if (search) {
