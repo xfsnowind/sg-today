@@ -75,7 +75,8 @@ function HomeClientInner({
       try {
         const { data, count } = await getEvents(getSupabase(), {
           date,
-          category: category === "all" ? undefined : category,
+          category:
+            search || category === "all" ? undefined : category,
           search: search || undefined,
           offset: newOffset,
           limit: PAGE_SIZE,
