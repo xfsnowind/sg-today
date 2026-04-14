@@ -107,13 +107,14 @@ export function buildImageUrl(node: MeetupEventNode): string | null {
 export function normalizeEvent(node: MeetupEventNode): EventInsert {
   const isFree =
     node.feeSettings == null || node.feeSettings.amount == null || node.feeSettings.amount === 0;
+  const description = node.description ? String(node.description).slice(0, 500) : null;
 
   return {
     title: node.title ?? "Untitled",
-    description: node.description ? String(node.description).slice(0, 500) : null,
+    description,
     start_time: node.dateTime ?? new Date().toISOString(),
     end_time: node.endTime ?? null,
-    category: categorizeEvent(node.title ?? "", node.description ?? "", isFree, "meetup"),
+    category: categorizeEvent(node.title ?? "", description, isFree, "meetup"),
     price_min: node.feeSettings?.amount ?? null,
     price_max: node.feeSettings?.amount ?? null,
     currency: node.feeSettings?.currency ?? "SGD",
