@@ -171,10 +171,9 @@ export function categorizeEvent(
     categories.push("free");
   }
 
-  // Use source-based default if no keywords matched, fall back to "others"
+  // If no real category matched (only "free" or empty), add "others"
   if (categories.length === 0 || (categories.length === 1 && categories[0] === "free")) {
-    const fallback = (source && SOURCE_DEFAULTS[source]) || "others";
-    categories.unshift(fallback);
+    categories.unshift("others");
   }
 
   return categories;

@@ -107,20 +107,20 @@ describe("categorizeEvent", () => {
     expect(cats).toContain("free");
   });
 
-  // Source-based defaults
-  it("defaults to 'music' for sportshub source", () => {
+  // No keyword match defaults to "others"
+  it("defaults to 'others' for sportshub source with no keywords", () => {
     const cats = categorizeEvent("Some Unknown Event", null, false, "sportshub");
-    expect(cats).toContain("music");
+    expect(cats).toContain("others");
   });
 
-  it("defaults to 'workshops' for onepa source", () => {
+  it("defaults to 'others' for onepa source with no keywords", () => {
     const cats = categorizeEvent("Community Activity", null, false, "onepa");
-    expect(cats).toContain("workshops");
+    expect(cats).toContain("others");
   });
 
-  it("defaults to 'workshops' for meetup source", () => {
+  it("defaults to 'others' for meetup source with no keywords", () => {
     const cats = categorizeEvent("Monthly Gathering", null, false, "meetup");
-    expect(cats).toContain("workshops");
+    expect(cats).toContain("others");
   });
 
   it("defaults to 'others' for unknown source", () => {
