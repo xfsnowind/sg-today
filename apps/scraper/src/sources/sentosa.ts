@@ -218,7 +218,12 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
         : new Date().toISOString();
       const endTime = f.endDate?.value ? parseSentosaDate(f.endDate.value) : null;
 
-      const imageUrl = f.image?.src ?? f.imageUrl?.value ?? null;
+      const rawImage = f.image?.src ?? f.imageUrl?.value ?? null;
+      const imageUrl = rawImage
+        ? rawImage.startsWith("http")
+          ? rawImage
+          : `${BASE_URL}/${rawImage.replace(/^\//, "")}`
+        : null;
 
       const detailPath = f.ctaLink?.href ?? f.detailPageUrl?.value ?? null;
       const sourceUrl = detailPath
