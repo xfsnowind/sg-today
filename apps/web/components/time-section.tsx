@@ -13,11 +13,13 @@ function CollapsibleSection({
   label,
   events,
   isPast,
+  dateFilter,
 }: {
   icon: string;
   label: string;
   events: Event[];
   isPast: boolean;
+  dateFilter?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   // Sort: active events first, sold out events at the bottom
@@ -58,7 +60,7 @@ function CollapsibleSection({
           </button>
         )}
       </div>
-      <EventGrid events={visible} />
+      <EventGrid events={visible} dateFilter={dateFilter} />
     </section>
   );
 }
@@ -134,6 +136,7 @@ export function TimeSections({
           label={section.label}
           events={section.events}
           isPast={isSectionEnded(dateFilter, section.endHour, currentHour)}
+          dateFilter={dateFilter}
         />
       ))}
     </div>

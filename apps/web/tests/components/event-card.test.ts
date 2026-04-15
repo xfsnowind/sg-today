@@ -116,6 +116,27 @@ describe("formatTime", () => {
     expect(result).toBeTruthy();
     expect(result).toMatch(/8[:\s]?00\s*am/i);
   });
+
+  // ---- Multi-day filter always shows date ----
+  it("adds date prefix for today's events when dateFilter is 'weekend'", () => {
+    // Same day as fake now (2026-04-15 SGT) — normally no date prefix
+    const result = formatTime("2026-04-15T06:00:00Z", null, "eventbrite", "weekend");
+    expect(result).toBeTruthy();
+    expect(result).toContain("\u00b7"); // middle dot — date prefix present
+    expect(result).toMatch(/Wed/i); // Apr 15 2026 is a Wednesday
+  });
+
+  it("adds date prefix for today's events when dateFilter is 'week'", () => {
+    const result = formatTime("2026-04-15T06:00:00Z", null, "eventbrite", "week");
+    expect(result).toBeTruthy();
+    expect(result).toContain("\u00b7");
+  });
+
+  it("no date prefix for today's events when dateFilter is 'today'", () => {
+    const result = formatTime("2026-04-15T06:00:00Z", null, "eventbrite", "today");
+    expect(result).toBeTruthy();
+    expect(result).not.toContain("\u00b7");
+  });
 });
 
 // ---------------------------------------------------------------------------

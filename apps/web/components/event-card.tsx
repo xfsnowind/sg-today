@@ -28,13 +28,19 @@ const CATEGORY_ICONS: Record<string, string> = {
   workshops: "🎓",
 };
 
-export const EventCard = memo(function EventCard({ event }: { event: Event }) {
+export const EventCard = memo(function EventCard({
+  event,
+  dateFilter,
+}: {
+  event: Event;
+  dateFilter?: string;
+}) {
   const sold = event.is_sold_out;
   const href = event.source_url ?? event.ticket_url ?? "#";
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
   const icon = CATEGORY_ICONS[cat] ?? "📅";
-  const timeDisplay = formatTime(event.start_time, event.end_time, event.source);
+  const timeDisplay = formatTime(event.start_time, event.end_time, event.source, dateFilter);
 
   let priceText = "";
   if (sold) priceText = "Sold Out";

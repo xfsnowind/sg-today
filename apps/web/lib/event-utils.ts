@@ -26,6 +26,7 @@ export function formatTime(
   startStr: string,
   endStr: string | null | undefined,
   source: string,
+  dateFilter?: string,
 ): string | null {
   const startDate = new Date(startStr);
   const now = new Date();
@@ -51,12 +52,14 @@ export function formatTime(
       timeZone: "Asia/Singapore",
     });
 
+  const isMultiDayFilter = dateFilter === "weekend" || dateFilter === "week";
+
   const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
   const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
 
   const isLongRunning = startDate.getTime() < now.getTime() - 86400000;
-  const isFutureDate = eventDay !== todayDay && !isLongRunning;
-  const datePrefix = isFutureDate ? `${dateFmt(startStr)} · ` : "";
+  const showDate = isMultiDayFilter || (eventDay !== todayDay && !isLongRunning);
+  const datePrefix = showDate ? `${dateFmt(startStr)} · ` : "";
 
   const startTime = timeFmt(startStr);
   if (endStr && !isMidnightUtc(endStr)) {
