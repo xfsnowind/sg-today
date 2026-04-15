@@ -515,7 +515,15 @@ describe("TimeSections", () => {
     });
 
     it("does NOT show 'Ended' badge for weekend filter", () => {
-      const events = [makeMorningEvent({ title: "Weekend Morning" })];
+      // Weekend uses date grouping — create events on Sat (2026-04-18)
+      const events = [
+        makeEvent({
+          id: "wknd-1",
+          title: "Weekend Morning",
+          start_time: "2026-04-18T01:00:00Z", // Sat 09:00 SGT
+          end_time: "2026-04-18T03:00:00Z",
+        }),
+      ];
       render(<TimeSections events={events} dateFilter="weekend" />);
 
       expect(screen.queryByText("Ended")).not.toBeInTheDocument();
@@ -605,6 +613,185 @@ describe("TimeSections", () => {
     it("returns null for empty events array", () => {
       const { container } = render(<TimeSections events={[]} dateFilter="today" />);
       expect(container.innerHTML).toBe("");
+    });
+  });
+
+  // FAKE_NOW = 2026-04-15 Wed 14:00 SGT
+  // Weekend = Sat 2026-04-18, Sun 2026-04-19
+  describe("date grouping for multi-day filters", () => {
+    it("groups events by date for weekend filter instead of time-of-day", () => {
+      const events = [
+        makeEvent({
+          id: "sat-morning",
+          title: "Saturday Yoga",
+          start_time: "2026-04-18T01:00:00Z", // Sat 09:00 SGT
+          end_time: "2026-04-18T03:00:00Z",
+        }),
+        makeEvent({
+          id: "sun-afternoon",
+          title: "Sunday Brunch",
+          start_time: "2026-04-19T06:00:00Z", // Sun 14:00 SGT
+          end_time: "2026-04-19T08:00:00Z",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="weekend" />);
+
+      // Should show date section labels, not time-of-day labels
+      expect(screen.getByLabelText(/Saturday/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Sunday/)).toBeInTheDocument();
+      expect(screen.queryByText("Early Birds")).not.toBeInTheDocument();
+      expect(screen.queryByText("Afternoon Plans")).not.toBeInTheDocument();
+    });
+
+    it("groups events by date for week filter", () => {
+      const events = [
+        makeEvent({
+          id: "wed-evt",
+          title: "Wednesday Talk",
+          start_time: "2026-04-15T06:00:00Z", // Wed 14:00 SGT (today)
+          end_time: "2026-04-15T08:00:00Z",
+        }),
+        makeEvent({
+          id: "thu-evt",
+          title: "Thursday Concert",
+          start_time: "2026-04-16T06:00:00Z", // Thu 14:00 SGT
+          end_time: "2026-04-16T08:00:00Z",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="week" />);
+
+      expect(screen.getByText("Today")).toBeInTheDocument();
+      expect(screen.getByText("Tomorrow")).toBeInTheDocument();
+      expect(screen.queryByText("Early Birds")).not.toBeInTheDocument();
+      expect(screen.queryByText("Afternoon Plans")).not.toBeInTheDocument();
+    });
+
+    it("labels today and tomorrow correctly in date sections", () => {
+      const events = [
+        makeEvent({
+          id: "today-evt",
+          title: "Today Event",
+          start_time: "2026-04-15T06:00:00Z", // Wed 14:00 SGT
+          end_time: "2026-04-15T08:00:00Z",
+        }),
+        makeEvent({
+          id: "tomorrow-evt",
+          title: "Tomorrow Event",
+          start_time: "2026-04-16T06:00:00Z", // Thu 14:00 SGT
+          end_time: "2026-04-16T08:00:00Z",
+        }),
+        makeEvent({
+          id: "fri-evt",
+          title: "Friday Event",
+          start_time: "2026-04-17T06:00:00Z", // Fri 14:00 SGT
+          end_time: "2026-04-17T08:00:00Z",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="week" />);
+
+      // Check section labels (aria-label on <section>)
+      expect(screen.getByLabelText("Today")).toBeInTheDocument();
+      expect(screen.getByLabelText("Tomorrow")).toBeInTheDocument();
+      expect(screen.getByLabelText(/Friday/)).toBeInTheDocument();
+    });
+
+    it("sorts date sections chronologically", () => {
+      // Pass events in reverse order to verify sorting
+      const events = [
+        makeEvent({
+          id: "sun-evt",
+          title: "Sunday Event",
+          start_time: "2026-04-19T06:00:00Z", // Sun
+          end_time: "2026-04-19T08:00:00Z",
+        }),
+        makeEvent({
+          id: "sat-evt",
+          title: "Saturday Event",
+          start_time: "2026-04-18T01:00:00Z", // Sat
+          end_time: "2026-04-18T03:00:00Z",
+        }),
+      ];
+      const { container } = render(<TimeSections events={events} dateFilter="weekend" />);
+
+      const sections = container.querySelectorAll("section");
+      expect(sections.length).toBe(2);
+      expect(within(sections[0]).getByText("Saturday Event")).toBeInTheDocument();
+      expect(within(sections[1]).getByText("Sunday Event")).toBeInTheDocument();
+    });
+
+    it("shows event count per date section", () => {
+      const events = [
+        makeEvent({
+          id: "sat-1",
+          title: "Sat Event 1",
+          start_time: "2026-04-18T01:00:00Z",
+          end_time: "2026-04-18T03:00:00Z",
+        }),
+        makeEvent({
+          id: "sat-2",
+          title: "Sat Event 2",
+          start_time: "2026-04-18T06:00:00Z",
+          end_time: "2026-04-18T08:00:00Z",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="weekend" />);
+
+      const section = screen.getByLabelText(/Saturday/);
+      expect(within(section).getByText("2")).toBeInTheDocument();
+    });
+
+    it("excludes all-day events from date grouping", () => {
+      const events = [
+        makeEvent({
+          id: "allday-wknd",
+          title: "Gallery Show",
+          start_time: "2026-04-18T00:00:00Z", // midnight UTC
+          end_time: null,
+          source: "natgallery",
+        }),
+        makeEvent({
+          id: "sat-timed",
+          title: "Saturday Concert",
+          start_time: "2026-04-18T10:00:00Z", // Sat 18:00 SGT
+          end_time: "2026-04-18T12:00:00Z",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="weekend" />);
+
+      expect(screen.queryByText("Gallery Show")).not.toBeInTheDocument();
+      expect(screen.getByText("Saturday Concert")).toBeInTheDocument();
+    });
+
+    it("returns null for weekend filter with only all-day events", () => {
+      const events = [
+        makeEvent({
+          id: "allday-only",
+          title: "Exhibition Only",
+          start_time: "2026-04-18T00:00:00Z",
+          end_time: null,
+          source: "natgallery",
+        }),
+      ];
+      const { container } = render(<TimeSections events={events} dateFilter="weekend" />);
+      expect(container.innerHTML).toBe("");
+    });
+
+    it("still uses time-of-day sections for today filter", () => {
+      const events = [
+        makeMorningEvent({ title: "Morning Event" }),
+        makeAfternoonEvent({ title: "Afternoon Event" }),
+      ];
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.getByText("Early Birds")).toBeInTheDocument();
+      expect(screen.getByText("Afternoon Plans")).toBeInTheDocument();
+    });
+
+    it("still uses time-of-day sections for tomorrow filter", () => {
+      const events = [makeAfternoonEvent({ title: "Tomorrow Afternoon" })];
+      render(<TimeSections events={events} dateFilter="tomorrow" />);
+
+      expect(screen.getByText("Afternoon Plans")).toBeInTheDocument();
     });
   });
 });
