@@ -100,7 +100,7 @@ beforeEach(() => {
 describe("scrapeSportsHub", () => {
   it("scrapes events successfully and calls upsertEvents with correct shape", async () => {
     let callCount = 0;
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation(async (_url: string) => {
       callCount++;
       // First page returns cards, second page returns empty
       if (callCount === 1) {

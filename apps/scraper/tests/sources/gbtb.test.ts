@@ -190,7 +190,7 @@ describe("scrapeGBTB", () => {
       json: async () => makeGBTBResponse([itemWithout16x9]),
     });
 
-    const result = await scrapeGBTB();
+    await scrapeGBTB();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].image_url).toContain("sakura-1x1.jpg");
   });
@@ -210,7 +210,7 @@ describe("scrapeGBTB", () => {
       json: async () => makeGBTBResponse([itemWithAbsoluteImage]),
     });
 
-    const result = await scrapeGBTB();
+    await scrapeGBTB();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].image_url).toBe("https://cdn.example.com/light-show.jpg");
   });
@@ -230,7 +230,7 @@ describe("scrapeGBTB", () => {
       json: async () => makeGBTBResponse([itemWithRelativeImage]),
     });
 
-    const result = await scrapeGBTB();
+    await scrapeGBTB();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].image_url).toBe(
       "https://www.gardensbythebay.com.sg/content/dam/gbtb/rhapsody.jpg",
@@ -248,7 +248,7 @@ describe("scrapeGBTB", () => {
       json: async () => makeGBTBResponse([itemWithoutUrl]),
     });
 
-    const result = await scrapeGBTB();
+    await scrapeGBTB();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].source_id).toBe("special-night-event");
   });
@@ -266,7 +266,7 @@ describe("scrapeGBTB", () => {
       json: async () => makeGBTBResponse([itemWithNoDate]),
     });
 
-    const result = await scrapeGBTB();
+    await scrapeGBTB();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].title).toBe("Mystery Event");
     // parseDateRange falls back to today's date when no date pattern is found

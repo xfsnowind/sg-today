@@ -110,7 +110,7 @@ export async function getEvents(
     query = query.textSearch("title", search, { type: "websearch" });
   }
 
-  const { data, error, count } = await query;
+  const { data, error } = await query;
   if (error) throw error;
 
   let filtered = (data ?? []) as Event[];

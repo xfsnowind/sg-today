@@ -1,0 +1,1320 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, within, fireEvent, act } from "@testing-library/react";
+import type { Event } from "@sg-today/types";
+import { CATEGORIES } from "@sg-today/types";
+
+// ---------------------------------------------------------------------------
+// Mocks — set up BEFORE importing components
+// ---------------------------------------------------------------------------
+
+// Mock next/navigation
+const mockRouterReplace = vi.fn();
+const mockSearchParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockRouterReplace }),
+  usePathname: () => "/",
+  useSearchParams: () => mockSearchParams,
+}));
+
+// Mock next/image — render a plain <img>
+vi.mock("next/image", () => ({
+  default: ({ src, alt, className }: Record<string, unknown>) => (
+    <img src={src as string} alt={alt as string} className={className as string} />
+  ),
+}));
+
+// Mock next/link — render a plain <a>
+vi.mock("next/link", () => ({
+  default: ({
+    children,
+    href,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+  } & Record<string, unknown>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+// Mock getSupabase — avoid real Supabase calls
+vi.mock("@/lib/supabase", () => ({
+  getSupabase: () => ({}),
+}));
+
+// Mock getEvents — controlled via mockGetEvents
+const mockGetEvents = vi.fn().mockResolvedValue({ data: [], count: 0 });
+vi.mock("@sg-today/supabase-client", () => ({
+  getEvents: (...args: unknown[]) => mockGetEvents(...args),
+}));
+
+// Mock museum-hours for OpenToday — default to "open"
+vi.mock("@/lib/museum-hours", () => ({
+  getOpenStatus: () => "open" as const,
+}));
+
+// ---------------------------------------------------------------------------
+// Import components AFTER mocks
+// ---------------------------------------------------------------------------
+import HomeClient from "@/app/home-client";
+import { TimeSections } from "@/components/time-section";
+import { OpenToday } from "@/components/open-today";
+import { EventCard } from "@/components/event-card";
+import { DatePills } from "@/components/date-pills";
+import { CategoryTabs } from "@/components/category-tabs";
+import { Nav } from "@/components/nav";
+import { LoadMore } from "@/components/load-more";
+import { Footer } from "@/components/footer";
+import { EventGrid } from "@/components/event-grid";
+
+// ---------------------------------------------------------------------------
+// Fake time: 2026-04-15 14:00 SGT (Wednesday) = 06:00 UTC
+// ---------------------------------------------------------------------------
+const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(FAKE_NOW);
+  mockRouterReplace.mockClear();
+  mockGetEvents.mockClear();
+  mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// ---------------------------------------------------------------------------
+// Mock data factory
+// ---------------------------------------------------------------------------
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: overrides.id ?? "evt-1",
+    title: overrides.title ?? "Test Event",
+    description: overrides.description ?? null,
+    language: "en",
+    start_time: overrides.start_time ?? "2026-04-15T08:00:00Z", // 16:00 SGT afternoon
+    end_time: overrides.end_time ?? "2026-04-15T10:00:00Z",
+    venue_id: overrides.venue_id ?? "v1",
+    category: overrides.category ?? ["music"],
+    price_min: overrides.price_min ?? null,
+    price_max: overrides.price_max ?? null,
+    currency: "SGD",
+    is_free: overrides.is_free ?? false,
+    is_sold_out: overrides.is_sold_out ?? false,
+    ticket_url: overrides.ticket_url ?? null,
+    image_url: overrides.image_url ?? "https://example.com/img.jpg",
+    source: overrides.source ?? "eventbrite",
+    source_id: overrides.source_id ?? "eb-123",
+    source_url: overrides.source_url ?? "https://example.com/event",
+    status: overrides.status ?? "active",
+    created_at: overrides.created_at ?? "2026-04-15T05:00:00Z",
+    updated_at: overrides.updated_at ?? "2026-04-15T05:00:00Z",
+    raw_date_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    venue: overrides.venue !== undefined ? overrides.venue : { id: "v1", name: "Marina Bay Sands", address: null, area: null, location: null, website: null },
+    ...overrides,
+  };
+}
+
+function makeMorningEvent(overrides: Partial<Event> = {}): Event {
+  return makeEvent({
+    id: `morning-${Math.random()}`,
+    start_time: "2026-04-15T01:00:00Z", // 09:00 SGT
+    end_time: "2026-04-15T03:00:00Z",
+    ...overrides,
+  });
+}
+
+function makeAfternoonEvent(overrides: Partial<Event> = {}): Event {
+  return makeEvent({
+    id: `afternoon-${Math.random()}`,
+    start_time: "2026-04-15T06:00:00Z", // 14:00 SGT
+    end_time: "2026-04-15T08:00:00Z",
+    ...overrides,
+  });
+}
+
+function makeEveningEvent(overrides: Partial<Event> = {}): Event {
+  return makeEvent({
+    id: `evening-${Math.random()}`,
+    start_time: "2026-04-15T12:00:00Z", // 20:00 SGT
+    end_time: "2026-04-15T14:00:00Z",
+    ...overrides,
+  });
+}
+
+function makeAllDayEvent(overrides: Partial<Event> = {}): Event {
+  return makeEvent({
+    id: `allday-${Math.random()}`,
+    start_time: "2026-04-15T00:00:00Z", // midnight UTC
+    end_time: null,
+    source: "natgallery",
+    category: ["arts"],
+    title: "National Gallery Exhibition",
+    ...overrides,
+  });
+}
+
+// ==========================================================================
+// HomeClient — full integration tests
+// ==========================================================================
+describe("HomeClient", () => {
+  describe("initial render", () => {
+    it("renders heading with 'today' as default date", () => {
+      const events = [makeAfternoonEvent()];
+      render(<HomeClient initialEvents={events} initialCount={1} />);
+
+      const heading = screen.getByRole("heading", { level: 1 });
+      expect(heading).toHaveTextContent("What's on");
+      expect(heading).toHaveTextContent("today");
+    });
+
+    it("displays event count", () => {
+      render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={42} />);
+      expect(screen.getByText("42 events across Singapore")).toBeInTheDocument();
+    });
+
+    it("shows 'Discover events across Singapore' when count is 0", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      expect(screen.getByText("Discover events across Singapore")).toBeInTheDocument();
+    });
+
+    it("shows 'No events found' when no events and not loading", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      expect(screen.getByText("No events found")).toBeInTheDocument();
+    });
+
+    it("renders events when provided", () => {
+      const events = [
+        makeAfternoonEvent({ id: "1", title: "Jazz Night" }),
+        makeAfternoonEvent({ id: "2", title: "Food Festival" }),
+      ];
+      render(<HomeClient initialEvents={events} initialCount={2} />);
+
+      expect(screen.getByText("Jazz Night")).toBeInTheDocument();
+      expect(screen.getByText("Food Festival")).toBeInTheDocument();
+    });
+
+    it("uses initialDate prop when provided", () => {
+      render(
+        <HomeClient
+          initialEvents={[]}
+          initialCount={0}
+          initialDate="past"
+        />,
+      );
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Past");
+    });
+
+    it("uses initialCategory prop when provided", () => {
+      render(
+        <HomeClient
+          initialEvents={[]}
+          initialCount={0}
+          initialCategory="music"
+        />,
+      );
+      // The music category tab should be active (different styling)
+      const musicTab = screen.getByRole("tab", { name: /Music/i });
+      expect(musicTab).toHaveAttribute("aria-selected", "true");
+    });
+  });
+
+  describe("heading text for different date filters", () => {
+    it("shows 'What's on today' for today filter", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="today" />);
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("What's on");
+    });
+
+    it("shows 'What's on tomorrow' for tomorrow filter", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="tomorrow" />);
+      expect(screen.getByText("tomorrow")).toBeInTheDocument();
+    });
+
+    it("shows 'What's on this weekend' for weekend filter", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="weekend" />);
+      expect(screen.getByText("this weekend")).toBeInTheDocument();
+    });
+
+    it("shows 'What's on this week' for week filter on a weekday", () => {
+      // FAKE_NOW is Wednesday
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="week" />);
+      expect(screen.getByText("this week")).toBeInTheDocument();
+    });
+
+    it("shows 'What's on next week' for week filter on a weekend day", () => {
+      // Saturday
+      vi.setSystemTime(new Date("2026-04-18T06:00:00Z"));
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="week" />);
+      expect(screen.getByText("next week")).toBeInTheDocument();
+    });
+
+    it("shows 'Past events' for past filter", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="past" />);
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Past");
+      expect(screen.getByText("events")).toBeInTheDocument();
+    });
+  });
+
+  describe("loading state", () => {
+    it("shows loading spinner when loading", async () => {
+      // Set up a fetch that never resolves to keep loading state
+      mockGetEvents.mockReturnValue(new Promise(() => {}));
+
+      render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={1} initialDate="today" />);
+
+      // Trigger a date change to start loading
+      const tomorrowPill = screen.getByRole("button", { name: "Tomorrow" });
+      await act(async () => {
+        fireEvent.click(tomorrowPill);
+      });
+
+      expect(screen.getByRole("status")).toBeInTheDocument();
+      expect(screen.getByText("Loading events…")).toBeInTheDocument();
+    });
+  });
+
+  describe("Load More button", () => {
+    it("shows Load More when events.length < totalCount", () => {
+      const events = Array.from({ length: 5 }, (_, i) =>
+        makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
+      );
+      render(<HomeClient initialEvents={events} initialCount={50} />);
+
+      expect(screen.getByRole("button", { name: /show more/i })).toBeInTheDocument();
+    });
+
+    it("hides Load More when all events are loaded", () => {
+      const events = [makeAfternoonEvent()];
+      render(<HomeClient initialEvents={events} initialCount={1} />);
+
+      expect(screen.queryByRole("button", { name: /show more/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("URL synchronization", () => {
+    it("updates URL when date changes", async () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const weekendPill = screen.getByRole("button", { name: "This Weekend" });
+      await act(async () => {
+        fireEvent.click(weekendPill);
+      });
+
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.stringContaining("date=weekend"),
+        { scroll: false },
+      );
+    });
+
+    it("updates URL when category changes", async () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const musicTab = screen.getByRole("tab", { name: /Music/i });
+      await act(async () => {
+        fireEvent.click(musicTab);
+      });
+
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        expect.stringContaining("category=music"),
+        { scroll: false },
+      );
+    });
+
+    it("removes default params from URL (today + all)", async () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="weekend" />);
+
+      // Switch back to today
+      const todayPill = screen.getByRole("button", { name: "Today" });
+      await act(async () => {
+        fireEvent.click(todayPill);
+      });
+
+      // Should be clean path without query params
+      expect(mockRouterReplace).toHaveBeenCalledWith("/", { scroll: false });
+    });
+  });
+
+  describe("data fetching", () => {
+    it("does NOT fetch on initial mount (uses server data)", async () => {
+      render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={1} />);
+
+      // Wait a tick to ensure no fetch happened
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).not.toHaveBeenCalled();
+    });
+
+    it("fetches when date filter changes", async () => {
+      mockGetEvents.mockResolvedValue({
+        data: [makeAfternoonEvent({ id: "new-1", title: "Tomorrow Event" })],
+        count: 1,
+      });
+
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const tomorrowPill = screen.getByRole("button", { name: "Tomorrow" });
+      await act(async () => {
+        fireEvent.click(tomorrowPill);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ date: "tomorrow" }),
+      );
+    });
+
+    it("fetches when category changes", async () => {
+      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const foodTab = screen.getByRole("tab", { name: /Food/i });
+      await act(async () => {
+        fireEvent.click(foodTab);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ category: "food" }),
+      );
+    });
+
+    it("passes undefined category when 'all' is selected", async () => {
+      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+
+      render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
+
+      const allTab = screen.getByRole("tab", { name: /All/i });
+      await act(async () => {
+        fireEvent.click(allTab);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ category: undefined }),
+      );
+    });
+  });
+});
+
+// ==========================================================================
+// TimeSections
+// ==========================================================================
+describe("TimeSections", () => {
+  describe("time bucketing", () => {
+    it("groups events into morning/afternoon/evening sections", () => {
+      const events = [
+        makeMorningEvent({ title: "Yoga Class" }),
+        makeAfternoonEvent({ title: "Lunch Talk" }),
+        makeEveningEvent({ title: "Jazz Night" }),
+      ];
+
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.getByText("Early Birds")).toBeInTheDocument();
+      expect(screen.getByText("Afternoon Plans")).toBeInTheDocument();
+      expect(screen.getByText("After Dark")).toBeInTheDocument();
+    });
+
+    it("does not render empty sections", () => {
+      const events = [makeAfternoonEvent({ title: "Only Afternoon" })];
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.getByText("Afternoon Plans")).toBeInTheDocument();
+      expect(screen.queryByText("Early Birds")).not.toBeInTheDocument();
+      expect(screen.queryByText("After Dark")).not.toBeInTheDocument();
+    });
+
+    it("shows event count in section header", () => {
+      const events = [
+        makeAfternoonEvent({ id: "a1", title: "Event 1" }),
+        makeAfternoonEvent({ id: "a2", title: "Event 2" }),
+        makeAfternoonEvent({ id: "a3", title: "Event 3" }),
+      ];
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      // The count "3" should appear in the section header
+      const section = screen.getByLabelText("Afternoon Plans");
+      expect(within(section).getByText("3")).toBeInTheDocument();
+    });
+  });
+
+  describe("all-day event filtering", () => {
+    it("excludes midnight UTC events from NO_TIME_SOURCES", () => {
+      const events = [
+        makeAllDayEvent({ title: "Gallery Exhibition" }),
+        makeAfternoonEvent({ title: "Concert" }),
+      ];
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.queryByText("Gallery Exhibition")).not.toBeInTheDocument();
+      expect(screen.getByText("Concert")).toBeInTheDocument();
+    });
+
+    it("excludes midnight UTC events from sistic", () => {
+      const events = [
+        makeEvent({
+          id: "sistic-1",
+          title: "SISTIC Show",
+          start_time: "2026-04-15T00:00:00Z",
+          source: "sistic",
+        }),
+        makeAfternoonEvent({ title: "Regular Event" }),
+      ];
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.queryByText("SISTIC Show")).not.toBeInTheDocument();
+      expect(screen.getByText("Regular Event")).toBeInTheDocument();
+    });
+
+    it("includes non-midnight events from NO_TIME_SOURCES", () => {
+      const events = [
+        makeEvent({
+          id: "ng-1",
+          title: "Gallery Talk",
+          start_time: "2026-04-15T06:00:00Z", // 14:00 SGT not midnight
+          source: "natgallery",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.getByText("Gallery Talk")).toBeInTheDocument();
+    });
+  });
+
+  describe("ended sections", () => {
+    it("shows 'Ended' badge for past morning section when it's afternoon (today)", () => {
+      // FAKE_NOW = 14:00 SGT, morning section ends at 12
+      const events = [
+        makeMorningEvent({ title: "Morning Yoga" }),
+        makeAfternoonEvent({ title: "Afternoon Talk" }),
+      ];
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.getByText("Ended")).toBeInTheDocument();
+    });
+
+    it("does NOT show 'Ended' badge for tomorrow filter", () => {
+      const events = [
+        makeMorningEvent({ title: "Tomorrow Morning" }),
+        makeAfternoonEvent({ title: "Tomorrow Afternoon" }),
+      ];
+      render(<TimeSections events={events} dateFilter="tomorrow" />);
+
+      expect(screen.queryByText("Ended")).not.toBeInTheDocument();
+    });
+
+    it("does NOT show 'Ended' badge for weekend filter", () => {
+      const events = [makeMorningEvent({ title: "Weekend Morning" })];
+      render(<TimeSections events={events} dateFilter="weekend" />);
+
+      expect(screen.queryByText("Ended")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("section ordering for today", () => {
+    it("sorts upcoming sections before ended sections", () => {
+      // 14:00 SGT — morning is ended (endHour 12), afternoon active, evening upcoming
+      const events = [
+        makeMorningEvent({ title: "Morning Event" }),
+        makeAfternoonEvent({ title: "Afternoon Event" }),
+        makeEveningEvent({ title: "Evening Event" }),
+      ];
+
+      const { container } = render(
+        <TimeSections events={events} dateFilter="today" />,
+      );
+
+      const sections = container.querySelectorAll("section");
+      // Afternoon (active) and Evening (upcoming) should come before Morning (ended)
+      expect(sections.length).toBe(3);
+      // Morning ended section should be last
+      const lastSection = sections[sections.length - 1];
+      expect(within(lastSection).getByText("Morning Event")).toBeInTheDocument();
+    });
+  });
+
+  describe("sold-out sorting", () => {
+    it("sorts sold-out events to the bottom within a section", () => {
+      const events = [
+        makeAfternoonEvent({ id: "sold", title: "Sold Out Show", is_sold_out: true }),
+        makeAfternoonEvent({ id: "active", title: "Available Show", is_sold_out: false }),
+      ];
+
+      const { container } = render(
+        <TimeSections events={events} dateFilter="today" />,
+      );
+
+      // Get all event titles in order
+      const titles = Array.from(container.querySelectorAll("h3")).map(
+        (el) => el.textContent,
+      );
+      const soldIndex = titles.indexOf("Sold Out Show");
+      const activeIndex = titles.indexOf("Available Show");
+      expect(activeIndex).toBeLessThan(soldIndex);
+    });
+  });
+
+  describe("collapsible sections", () => {
+    it("shows 'View all' button when more than 10 events", () => {
+      const events = Array.from({ length: 15 }, (_, i) =>
+        makeAfternoonEvent({ id: `evt-${i}`, title: `Event ${i}` }),
+      );
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.getByText(/View all 15/)).toBeInTheDocument();
+    });
+
+    it("does NOT show 'View all' button when 10 or fewer events", () => {
+      const events = Array.from({ length: 10 }, (_, i) =>
+        makeAfternoonEvent({ id: `evt-${i}`, title: `Event ${i}` }),
+      );
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      expect(screen.queryByText(/View all/)).not.toBeInTheDocument();
+    });
+
+    it("expands to show all events when 'View all' is clicked", async () => {
+      const events = Array.from({ length: 15 }, (_, i) =>
+        makeAfternoonEvent({ id: `evt-${i}`, title: `Event ${i}` }),
+      );
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      // Initially only 10 visible
+      expect(screen.queryByText("Event 14")).not.toBeInTheDocument();
+
+      // Click expand
+      fireEvent.click(screen.getByText(/View all 15/));
+
+      expect(screen.getByText("Event 14")).toBeInTheDocument();
+      expect(screen.getByText("Show less")).toBeInTheDocument();
+    });
+  });
+
+  describe("returns null", () => {
+    it("returns null when no timed events", () => {
+      const events = [makeAllDayEvent()]; // only all-day, filtered out
+      const { container } = render(
+        <TimeSections events={events} dateFilter="today" />,
+      );
+      expect(container.innerHTML).toBe("");
+    });
+
+    it("returns null for empty events array", () => {
+      const { container } = render(
+        <TimeSections events={[]} dateFilter="today" />,
+      );
+      expect(container.innerHTML).toBe("");
+    });
+  });
+});
+
+// ==========================================================================
+// OpenToday
+// ==========================================================================
+describe("OpenToday", () => {
+  it("renders exhibition section for all-day events from NO_TIME_SOURCES", () => {
+    const events = [
+      makeAllDayEvent({ title: "Art Exhibition" }),
+    ];
+    render(<OpenToday events={events} />);
+
+    expect(screen.getByLabelText("Exhibitions and Attractions")).toBeInTheDocument();
+    expect(screen.getByText("Art Exhibition")).toBeInTheDocument();
+  });
+
+  it("renders all-day sistic events in OpenToday", () => {
+    const events = [
+      makeEvent({
+        id: "sistic-allday",
+        title: "SISTIC Exhibition",
+        start_time: "2026-04-15T00:00:00Z",
+        source: "sistic",
+      }),
+    ];
+    render(<OpenToday events={events} />);
+
+    expect(screen.getByText("SISTIC Exhibition")).toBeInTheDocument();
+  });
+
+  it("does NOT render section when no all-day events", () => {
+    const events = [makeAfternoonEvent()]; // not midnight UTC
+    render(<OpenToday events={events} />);
+
+    expect(screen.queryByLabelText("Exhibitions and Attractions")).not.toBeInTheDocument();
+  });
+
+  it("shows 'Free' badge for free events", () => {
+    const events = [makeAllDayEvent({ is_free: true })];
+    render(<OpenToday events={events} />);
+
+    expect(screen.getByText("Free")).toBeInTheDocument();
+  });
+
+  it("shows venue name", () => {
+    const events = [
+      makeAllDayEvent({
+        venue: { id: "v1", name: "National Gallery Singapore", address: null, area: null, location: null, website: null },
+      }),
+    ];
+    render(<OpenToday events={events} />);
+
+    expect(screen.getByText("National Gallery Singapore")).toBeInTheDocument();
+  });
+
+  it("shows 'Singapore' when venue is null", () => {
+    const events = [makeAllDayEvent({ venue: null })];
+    render(<OpenToday events={events} />);
+
+    expect(screen.getByText("Singapore")).toBeInTheDocument();
+  });
+
+  it("limits display to 12 venues", () => {
+    const events = Array.from({ length: 15 }, (_, i) =>
+      makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
+    );
+    render(<OpenToday events={events} />);
+
+    // Only 12 should be rendered
+    expect(screen.getByText("Exhibition 0")).toBeInTheDocument();
+    expect(screen.getByText("Exhibition 11")).toBeInTheDocument();
+    expect(screen.queryByText("Exhibition 12")).not.toBeInTheDocument();
+  });
+
+  it("shows open count", () => {
+    const events = [
+      makeAllDayEvent({ id: "a1", title: "Exhibit 1" }),
+      makeAllDayEvent({ id: "a2", title: "Exhibit 2" }),
+    ];
+    render(<OpenToday events={events} />);
+
+    expect(screen.getByText("2 open now")).toBeInTheDocument();
+  });
+
+  it("renders image when image_url is provided", () => {
+    const events = [
+      makeAllDayEvent({ image_url: "https://example.com/art.jpg" }),
+    ];
+    render(<OpenToday events={events} />);
+
+    const img = screen.getByAltText("National Gallery Exhibition");
+    expect(img).toHaveAttribute("src", "https://example.com/art.jpg");
+  });
+
+  it("renders placeholder when no image_url", () => {
+    const events = [makeAllDayEvent({ image_url: null })];
+    render(<OpenToday events={events} />);
+
+    // Should have the placeholder emoji
+    expect(screen.getAllByText("🎨").length).toBeGreaterThan(0);
+  });
+});
+
+// ==========================================================================
+// EventCard
+// ==========================================================================
+describe("EventCard", () => {
+  describe("basic rendering", () => {
+    it("renders event title", () => {
+      render(<EventCard event={makeEvent({ title: "Live Concert" })} />);
+      expect(screen.getByText("Live Concert")).toBeInTheDocument();
+    });
+
+    it("renders venue name", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            venue: { id: "v1", name: "Esplanade", address: null, area: null, location: null, website: null },
+          })}
+        />,
+      );
+      expect(screen.getByText(/Esplanade/)).toBeInTheDocument();
+    });
+
+    it("renders 'Singapore' when venue is null", () => {
+      render(<EventCard event={makeEvent({ venue: null })} />);
+      expect(screen.getByText(/Singapore/)).toBeInTheDocument();
+    });
+
+    it("extracts venue from description starting with pin emoji", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            venue: null,
+            description: "📍 Marina Bay Sands — Great show",
+          })}
+        />,
+      );
+      expect(screen.getByText(/Marina Bay Sands/)).toBeInTheDocument();
+    });
+
+    it("links to source_url", () => {
+      render(
+        <EventCard
+          event={makeEvent({ source_url: "https://example.com/event-page" })}
+        />,
+      );
+      const link = screen.getByRole("link");
+      expect(link).toHaveAttribute("href", "https://example.com/event-page");
+      expect(link).toHaveAttribute("target", "_blank");
+    });
+
+    it("falls back to ticket_url when source_url is null", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            source_url: null,
+            ticket_url: "https://tickets.com/buy",
+          })}
+        />,
+      );
+      expect(screen.getByRole("link")).toHaveAttribute(
+        "href",
+        "https://tickets.com/buy",
+      );
+    });
+
+    it("falls back to # when both URLs are null", () => {
+      render(
+        <EventCard
+          event={makeEvent({ source_url: null, ticket_url: null })}
+        />,
+      );
+      expect(screen.getByRole("link")).toHaveAttribute("href", "#");
+    });
+  });
+
+  describe("image rendering", () => {
+    it("renders image when URL starts with http", () => {
+      render(
+        <EventCard
+          event={makeEvent({ image_url: "https://cdn.example.com/photo.jpg" })}
+        />,
+      );
+      expect(screen.getByAltText("Test Event")).toHaveAttribute(
+        "src",
+        "https://cdn.example.com/photo.jpg",
+      );
+    });
+
+    it("renders image when URL starts with /", () => {
+      render(
+        <EventCard event={makeEvent({ image_url: "/images/local.jpg" })} />
+      );
+      expect(screen.getByAltText("Test Event")).toHaveAttribute(
+        "src",
+        "/images/local.jpg",
+      );
+    });
+
+    it("renders gradient placeholder for null image_url", () => {
+      const { container } = render(
+        <EventCard event={makeEvent({ image_url: null })} />,
+      );
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      // Check for the emoji placeholder
+      expect(container.querySelector("span.text-3xl")).toBeInTheDocument();
+    });
+
+    it("renders gradient placeholder for invalid image_url", () => {
+      render(
+        <EventCard
+          event={makeEvent({ image_url: "data:image/png;base64,abc" })}
+        />,
+      );
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("price display", () => {
+    it("shows 'Free' for is_free events", () => {
+      render(<EventCard event={makeEvent({ is_free: true })} />);
+      expect(screen.getByText("Free")).toBeInTheDocument();
+    });
+
+    it("shows 'Free' when price_min is 0", () => {
+      render(<EventCard event={makeEvent({ price_min: 0 })} />);
+      expect(screen.getByText("Free")).toBeInTheDocument();
+    });
+
+    it("shows single price when price_min equals price_max", () => {
+      render(
+        <EventCard event={makeEvent({ price_min: 25, price_max: 25 })} />,
+      );
+      expect(screen.getByText("$25")).toBeInTheDocument();
+    });
+
+    it("shows price range when min and max differ", () => {
+      render(
+        <EventCard event={makeEvent({ price_min: 10, price_max: 50 })} />,
+      );
+      expect(screen.getByText("$10–$50")).toBeInTheDocument();
+    });
+
+    it("shows only price_min when price_max is null", () => {
+      render(
+        <EventCard event={makeEvent({ price_min: 15, price_max: null })} />,
+      );
+      expect(screen.getByText("$15")).toBeInTheDocument();
+    });
+
+    it("shows no price text when both price_min and price_max are null and not free", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            price_min: null,
+            price_max: null,
+            is_free: false,
+          })}
+        />,
+      );
+      expect(screen.queryByText("Free")).not.toBeInTheDocument();
+      expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("sold out state", () => {
+    it("shows 'Sold Out' text in price area", () => {
+      render(<EventCard event={makeEvent({ is_sold_out: true })} />);
+      const soldBadges = screen.getAllByText("Sold Out");
+      expect(soldBadges.length).toBeGreaterThan(0);
+    });
+
+    it("shows 'Sold Out' badge on image", () => {
+      render(
+        <EventCard event={makeEvent({ is_sold_out: true })} />,
+      );
+      // There should be a sold out badge overlaying the image
+      const badges = screen.getAllByText("Sold Out");
+      expect(badges.length).toBe(2); // one on image, one in price area
+    });
+
+    it("sold out takes priority over price display", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            is_sold_out: true,
+            is_free: true,
+            price_min: 25,
+          })}
+        />,
+      );
+      // Should not show "Free" or "$25"
+      expect(screen.queryByText("Free")).not.toBeInTheDocument();
+      expect(screen.queryByText("$25")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("new badge", () => {
+    it("shows 'New' badge for events created less than 24h ago", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            created_at: "2026-04-15T05:30:00Z", // 30 min ago
+            is_sold_out: false,
+          })}
+        />,
+      );
+      expect(screen.getByText("New")).toBeInTheDocument();
+    });
+
+    it("does NOT show 'New' badge for older events", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            created_at: "2026-04-13T05:00:00Z", // 2 days ago
+            is_sold_out: false,
+          })}
+        />,
+      );
+      expect(screen.queryByText("New")).not.toBeInTheDocument();
+    });
+
+    it("does NOT show 'New' badge when event is sold out", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            created_at: "2026-04-15T05:30:00Z",
+            is_sold_out: true,
+          })}
+        />,
+      );
+      expect(screen.queryByText("New")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("category tags", () => {
+    it("renders category tags", () => {
+      render(
+        <EventCard event={makeEvent({ category: ["music", "arts"] })} />,
+      );
+      expect(screen.getByText("music")).toBeInTheDocument();
+      expect(screen.getByText("arts")).toBeInTheDocument();
+    });
+
+    it("limits to 3 category tags", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            category: ["music", "arts", "food", "sports"],
+          })}
+        />,
+      );
+      expect(screen.getByText("music")).toBeInTheDocument();
+      expect(screen.getByText("arts")).toBeInTheDocument();
+      expect(screen.getByText("food")).toBeInTheDocument();
+      expect(screen.queryByText("sports")).not.toBeInTheDocument();
+    });
+
+    it("handles empty category array", () => {
+      render(<EventCard event={makeEvent({ category: [] })} />);
+      // No category spans should be rendered, but component should not crash
+      expect(screen.getByText("Test Event")).toBeInTheDocument();
+    });
+  });
+
+  describe("share button", () => {
+    it("has share button with aria-label", () => {
+      render(<EventCard event={makeEvent()} />);
+      expect(
+        screen.getByRole("button", { name: "Share event" }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("time display", () => {
+    it("shows formatted time for timed events", () => {
+      // 08:00 UTC = 16:00 SGT
+      render(
+        <EventCard
+          event={makeEvent({
+            start_time: "2026-04-15T08:00:00Z",
+            end_time: "2026-04-15T10:00:00Z",
+            source: "eventbrite",
+          })}
+        />,
+      );
+      // Should show time with pm
+      expect(screen.getByText(/4:00\s*pm/i)).toBeInTheDocument();
+    });
+  });
+});
+
+// ==========================================================================
+// DatePills
+// ==========================================================================
+describe("DatePills", () => {
+  it("renders all 5 date options", () => {
+    render(<DatePills active="today" onChange={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tomorrow" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "This Weekend" })).toBeInTheDocument();
+    // On Wednesday, it should show "This Week"
+    expect(screen.getByRole("button", { name: "This Week" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
+  });
+
+  it("shows 'Next Week' on weekends", () => {
+    // Saturday
+    vi.setSystemTime(new Date("2026-04-18T06:00:00Z"));
+    render(<DatePills active="today" onChange={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
+  });
+
+  it("calls onChange with the correct filter value", () => {
+    const onChange = vi.fn();
+    render(<DatePills active="today" onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+    expect(onChange).toHaveBeenCalledWith("tomorrow");
+
+    fireEvent.click(screen.getByRole("button", { name: "This Weekend" }));
+    expect(onChange).toHaveBeenCalledWith("weekend");
+  });
+
+  it("highlights the active pill", () => {
+    render(<DatePills active="weekend" onChange={vi.fn()} />);
+
+    const weekendBtn = screen.getByRole("button", { name: "This Weekend" });
+    const todayBtn = screen.getByRole("button", { name: "Today" });
+
+    // Active pill should have gradient/orange classes
+    expect(weekendBtn.className).toContain("bg-gradient");
+    expect(todayBtn.className).not.toContain("bg-gradient");
+  });
+});
+
+// ==========================================================================
+// CategoryTabs
+// ==========================================================================
+describe("CategoryTabs", () => {
+  it("renders all categories from CATEGORIES constant", () => {
+    render(<CategoryTabs active="all" onChange={vi.fn()} />);
+
+    for (const cat of CATEGORIES) {
+      expect(screen.getByRole("tab", { name: new RegExp(cat.label) })).toBeInTheDocument();
+    }
+  });
+
+  it("has proper ARIA tablist role", () => {
+    render(<CategoryTabs active="all" onChange={vi.fn()} />);
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
+  });
+
+  it("sets aria-selected correctly on active tab", () => {
+    render(<CategoryTabs active="music" onChange={vi.fn()} />);
+
+    const musicTab = screen.getByRole("tab", { name: /Music/i });
+    const allTab = screen.getByRole("tab", { name: /All/i });
+
+    expect(musicTab).toHaveAttribute("aria-selected", "true");
+    expect(allTab).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("calls onChange with category id", () => {
+    const onChange = vi.fn();
+    render(<CategoryTabs active="all" onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Sports/i }));
+    expect(onChange).toHaveBeenCalledWith("sports");
+  });
+
+  it("renders category icons", () => {
+    render(<CategoryTabs active="all" onChange={vi.fn()} />);
+
+    expect(screen.getByText("🎵")).toBeInTheDocument(); // music
+    expect(screen.getByText("🎨")).toBeInTheDocument(); // arts
+    expect(screen.getByText("🍜")).toBeInTheDocument(); // food
+    expect(screen.getByText("⚽")).toBeInTheDocument(); // sports
+  });
+});
+
+// ==========================================================================
+// Nav
+// ==========================================================================
+describe("Nav", () => {
+  it("renders logo with link to home", () => {
+    render(<Nav />);
+
+    const link = screen.getByRole("link", { name: /SG\s*today/i });
+    expect(link).toHaveAttribute("href", "/");
+  });
+
+  it("renders search input", () => {
+    render(<Nav onSearch={vi.fn()} />);
+    expect(
+      screen.getByRole("searchbox", { name: /search events/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders feedback link", () => {
+    render(<Nav />);
+    const feedbackLink = screen.getByRole("link", { name: /feedback/i });
+    expect(feedbackLink).toHaveAttribute("href", "/feedback");
+  });
+
+  it("has main navigation aria-label", () => {
+    render(<Nav />);
+    expect(screen.getByLabelText("Main navigation")).toBeInTheDocument();
+  });
+
+  it("calls onSearch with debounced value", async () => {
+    const onSearch = vi.fn();
+    render(<Nav onSearch={onSearch} />);
+
+    const input = screen.getByRole("searchbox", { name: /search events/i });
+    fireEvent.change(input, { target: { value: "jazz" } });
+
+    // Should not be called immediately
+    expect(onSearch).not.toHaveBeenCalled();
+
+    // Advance timer past the 300ms debounce
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+
+    expect(onSearch).toHaveBeenCalledWith("jazz");
+  });
+});
+
+// ==========================================================================
+// LoadMore
+// ==========================================================================
+describe("LoadMore", () => {
+  it("renders button with correct text", () => {
+    render(<LoadMore onClick={vi.fn()} />);
+    expect(
+      screen.getByRole("button", { name: /show more events/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows 'Loading...' when loading", () => {
+    render(<LoadMore onClick={vi.fn()} loading={true} />);
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+  });
+
+  it("is disabled when loading", () => {
+    render(<LoadMore onClick={vi.fn()} loading={true} />);
+    expect(screen.getByRole("button")).toBeDisabled();
+  });
+
+  it("calls onClick when clicked", () => {
+    const onClick = vi.fn();
+    render(<LoadMore onClick={onClick} />);
+
+    fireEvent.click(screen.getByRole("button"));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call onClick when disabled", () => {
+    const onClick = vi.fn();
+    render(<LoadMore onClick={onClick} loading={true} />);
+
+    fireEvent.click(screen.getByRole("button"));
+    expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+// ==========================================================================
+// Footer
+// ==========================================================================
+describe("Footer", () => {
+  it("renders copyright text", () => {
+    render(<Footer />);
+    expect(screen.getByText(/© 2026 SG Today/)).toBeInTheDocument();
+  });
+
+  it("renders all footer links", () => {
+    render(<Footer />);
+
+    expect(screen.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/feedback");
+    expect(screen.getByRole("link", { name: "This Weekend" })).toHaveAttribute("href", "/events/weekend");
+    expect(screen.getByRole("link", { name: "Free Events" })).toHaveAttribute("href", "/events/free");
+    expect(screen.getByRole("link", { name: "Family" })).toHaveAttribute("href", "/events/today/family");
+    expect(screen.getByRole("link", { name: "Concerts" })).toHaveAttribute("href", "/events/today/music");
+    expect(screen.getByRole("link", { name: "Workshops" })).toHaveAttribute("href", "/events/week/workshops");
+  });
+});
+
+// ==========================================================================
+// EventGrid
+// ==========================================================================
+describe("EventGrid", () => {
+  it("renders all events", () => {
+    const events = [
+      makeEvent({ id: "1", title: "Event A" }),
+      makeEvent({ id: "2", title: "Event B" }),
+      makeEvent({ id: "3", title: "Event C" }),
+    ];
+    render(<EventGrid events={events} />);
+
+    expect(screen.getByText("Event A")).toBeInTheDocument();
+    expect(screen.getByText("Event B")).toBeInTheDocument();
+    expect(screen.getByText("Event C")).toBeInTheDocument();
+  });
+
+  it("renders empty grid when no events", () => {
+    const { container } = render(<EventGrid events={[]} />);
+    expect(container.querySelector(".grid")).toBeInTheDocument();
+    expect(container.querySelector(".grid")?.children.length).toBe(0);
+  });
+});
+
+// ==========================================================================
+// Edge cases — integration
+// ==========================================================================
+describe("edge cases", () => {
+  it("handles events with all null optional fields", () => {
+    const event = makeEvent({
+      description: null,
+      end_time: null,
+      venue_id: null,
+      venue: null,
+      price_min: null,
+      price_max: null,
+      ticket_url: null,
+      image_url: null,
+      source_url: null,
+      raw_date_text: null,
+      review_status: null,
+      deepseek_response: null,
+      reviewed_at: null,
+    });
+    render(<EventCard event={event} />);
+    expect(screen.getByText("Test Event")).toBeInTheDocument();
+  });
+
+  it("handles mixed all-day and timed events correctly", () => {
+    const events = [
+      makeAllDayEvent({ id: "allday", title: "Gallery Show" }),
+      makeAfternoonEvent({ id: "timed", title: "Concert" }),
+    ];
+
+    // OpenToday should show the all-day event
+    const { unmount: u1 } = render(<OpenToday events={events} />);
+    expect(screen.getByText("Gallery Show")).toBeInTheDocument();
+    u1();
+
+    // TimeSections should show only the timed event
+    render(<TimeSections events={events} dateFilter="today" />);
+    expect(screen.getByText("Concert")).toBeInTheDocument();
+    expect(screen.queryByText("Gallery Show")).not.toBeInTheDocument();
+  });
+
+  it("handles very long event title (line clamping)", () => {
+    const longTitle =
+      "This Is An Extremely Long Event Title That Should Be Truncated By CSS Line Clamping To Prevent Layout Overflow Issues In The Event Card Component";
+    render(<EventCard event={makeEvent({ title: longTitle })} />);
+    expect(screen.getByText(longTitle)).toBeInTheDocument();
+    expect(screen.getByText(longTitle).className).toContain("line-clamp");
+  });
+
+  it("handles event with many categories (only shows first 3)", () => {
+    render(
+      <EventCard
+        event={makeEvent({
+          category: ["music", "arts", "food", "sports", "family"],
+        })}
+      />,
+    );
+    expect(screen.getByText("music")).toBeInTheDocument();
+    expect(screen.getByText("arts")).toBeInTheDocument();
+    expect(screen.getByText("food")).toBeInTheDocument();
+    expect(screen.queryByText("sports")).not.toBeInTheDocument();
+    expect(screen.queryByText("family")).not.toBeInTheDocument();
+  });
+
+  it("handles event with single category correctly for gradient", () => {
+    const { container } = render(
+      <EventCard
+        event={makeEvent({ category: ["food"], image_url: null })}
+      />,
+    );
+    // Should render the food gradient placeholder
+    const placeholder = container.querySelector("[style]");
+    expect(placeholder).toBeInTheDocument();
+  });
+
+  it("HomeClient renders Nav, DatePills, CategoryTabs, and Footer", () => {
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    expect(screen.getByLabelText("Main navigation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: /categories/i })).toBeInTheDocument();
+    expect(screen.getByText(/© 2026 SG Today/)).toBeInTheDocument();
+  });
+});

@@ -73,10 +73,6 @@ export function parseEventCards(html: string): EventInsert[] {
   }
 
   // Find all event-card-title links — each represents one event
-  const titleRegex = /event-card-title[^>]*href="([^"]+)"[^>]*title="([^"]*)"[^>]*>/gi;
-  const dateRegex = /event-card-particular[^>]*>([^<]+(?:<br\s*\/?>([^<]+))?)/gi;
-  const imgRegex = /event-card[^>]*>[\s\S]*?<img[^>]*src="([^"]+)"/gi;
-  const freeRegex = /<span[^>]*>Free<\/span>/gi;
 
   // Check for non-ASCII quotes
   const q = html.charAt(html.indexOf("event-card-title") - 1);

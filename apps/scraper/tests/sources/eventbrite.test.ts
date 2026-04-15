@@ -412,7 +412,7 @@ describe("scrapeEventbrite", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await scrapeEventbrite();
+    await scrapeEventbrite();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].is_sold_out).toBe(true);
   });

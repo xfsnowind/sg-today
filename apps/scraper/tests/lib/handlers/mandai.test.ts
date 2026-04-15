@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { parseMandaiDate, handle } from "../../../src/lib/handlers/mandai.js";
 
 describe("parseMandaiDate", () => {

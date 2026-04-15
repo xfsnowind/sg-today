@@ -125,7 +125,7 @@ describe("scrapeReddit", () => {
         json: () => Promise.resolve(emptyResponse),
       });
 
-    const result = await scrapeReddit();
+    await scrapeReddit();
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents[0].ticket_url).toBeNull();

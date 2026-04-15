@@ -139,14 +139,6 @@ for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
   CATEGORY_PATTERNS[cat] = keywords.map((kw) => new RegExp(`\\b${kw}\\b`, "i"));
 }
 
-// Source-based default categories when keyword matching fails
-const SOURCE_DEFAULTS: Record<string, string> = {
-  sportshub: "music", // mostly concerts
-  nlb: "workshops", // library programmes
-  onepa: "workshops", // community activities
-  zouk: "music", // nightclub
-  meetup: "workshops", // community meetups
-};
 
 export function categorizeEvent(
   title: string,

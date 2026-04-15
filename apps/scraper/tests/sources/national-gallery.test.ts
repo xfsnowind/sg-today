@@ -369,7 +369,7 @@ describe("scrapeNatGallery", () => {
       return { ok: true, json: async () => makeNGSResponse([], [], 1) };
     });
 
-    const result = await scrapeNatGallery();
+    await scrapeNatGallery();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].image_url).toBe(
       "https://www.nationalgallery.sg/content/dam/ngs/art-show.jpg",

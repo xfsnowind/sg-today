@@ -1,6 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
-import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import type { EventInsert } from "@sg-today/types";
 

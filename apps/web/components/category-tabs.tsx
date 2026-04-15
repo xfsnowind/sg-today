@@ -9,11 +9,7 @@ interface CategoryTabsProps {
 
 export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
   return (
-    <div
-      className="flex flex-row flex-wrap gap-2"
-      role="tablist"
-      aria-label="Event categories"
-    >
+    <div className="flex flex-row flex-wrap gap-2" role="tablist" aria-label="Event categories">
       {CATEGORIES.map((cat) => {
         const isActive = active === cat.id;
         return (

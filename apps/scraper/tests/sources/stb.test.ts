@@ -178,7 +178,6 @@ describe("scrapeVisitSG", () => {
       ctaUrl: "/festivals-events/art-music",
     });
     // Encode with HTML entities like the real page does
-    const encoded = cardJson.replace(/"/g, "&#34;").replace(/&/g, "&amp;");
     // But also include the raw version (after decodeEntities runs, &#34; -> ", &amp; -> &)
     const html = `<html><body>${cardJson}</body></html>`;
 

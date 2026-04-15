@@ -1,5 +1,5 @@
 import { supabase } from "./lib/supabase.js";
-import { normalise, wordSet, areDuplicates } from "./lib/dedup-utils.js";
+import { areDuplicates } from "./lib/dedup-utils.js";
 
 // Source priority — higher index = higher priority (keep this one when duplicating)
 const SOURCE_PRIORITY: string[] = [

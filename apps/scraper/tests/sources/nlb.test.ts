@@ -47,14 +47,6 @@ function makeNLBResponse(results: unknown[], hasNextPage = false, total?: number
   };
 }
 
-function mockFetchOk(body: unknown) {
-  return Promise.resolve({
-    ok: true,
-    status: 200,
-    json: () => Promise.resolve(body),
-    text: () => Promise.resolve(JSON.stringify(body)),
-  });
-}
 
 describe("scrapeNLB", () => {
   beforeEach(() => {

@@ -74,7 +74,7 @@ describe("parseDateString", () => {
 
   describe("single dates (delegated to parseDateRangeString)", () => {
     it("parses a single date '23 Aug 2026'", () => {
-      const [start, end] = parseDateString("23 Aug 2026");
+      const [start] = parseDateString("23 Aug 2026");
       // parseDateRangeString should handle single date — start is the date, end is null
       expect(start).toBeTruthy();
     });
