@@ -85,6 +85,48 @@ function getCurrentSGTHour(): number {
   );
 }
 
+function formatDateLabel(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const d = new Date(year, month - 1, day);
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
+
+  if (dateKey === todayStr) return "Today";
+  if (dateKey === tomorrowStr) return "Tomorrow";
+
+  const weekday = d.toLocaleDateString("en-SG", { weekday: "long" });
+  const dayMonth = d.toLocaleDateString("en-SG", { day: "numeric", month: "short" });
+  return `${weekday}, ${dayMonth}`;
+}
+
+const DAY_ICONS: Record<string, string> = {
+  Monday: "📅",
+  Tuesday: "📅",
+  Wednesday: "📅",
+  Thursday: "📅",
+  Friday: "🎉",
+  Saturday: "🎊",
+  Sunday: "☀️",
+};
+
+function getDayIcon(dateKey: string, label: string): string {
+  if (label === "Today") return "📍";
+  if (label === "Tomorrow") return "🔜";
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const d = new Date(year, month - 1, day);
+  const weekday = d.toLocaleDateString("en-US", { weekday: "long" });
+  return DAY_ICONS[weekday] ?? "📅";
+}
+
+function getSGTDateKey(dateStr: string): string {
+  return new Date(dateStr)
+    .toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })
+    .replace(/\//g, "-");
+}
+
 export function TimeSections({
   events,
   dateFilter = "today",
@@ -93,16 +135,17 @@ export function TimeSections({
   dateFilter?: string;
 }) {
   const currentHour = getCurrentSGTHour();
-  // Only show "Ended" badges for today's events — future dates can't have ended sections
-  const showEnded = dateFilter === "today";
+  const isMultiDay = dateFilter === "weekend" || dateFilter === "week";
 
-  const sections = useMemo(() => {
-    // Exclude no-time events (they go in OpenToday section)
+  const timeSections = useMemo(() => {
+    if (isMultiDay) return [];
+
     const timedEvents = events.filter(
       (e) =>
         !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
     );
 
+    const showEnded = dateFilter === "today";
     const result = TIME_SECTIONS.map((section) => {
       const sectionEvents = timedEvents.filter((e) => {
         const hour = getSingaporeHour(e.start_time);
@@ -111,8 +154,6 @@ export function TimeSections({
       return { ...section, events: sectionEvents };
     }).filter((s) => s.events.length > 0);
 
-    // Sort sections: current/upcoming time periods first, past periods last
-    // Only sort by past/current for today's events
     if (showEnded) {
       result.sort((a, b) => {
         const aIsPast = a.endHour <= currentHour;
@@ -123,13 +164,55 @@ export function TimeSections({
     }
 
     return result;
-  }, [events, currentHour, showEnded]);
+  }, [events, currentHour, dateFilter, isMultiDay]);
 
-  if (sections.length === 0) return null;
+  const dateSections = useMemo(() => {
+    if (!isMultiDay) return [];
+
+    const timedEvents = events.filter(
+      (e) =>
+        !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
+    );
+
+    const grouped = new Map<string, Event[]>();
+    for (const e of timedEvents) {
+      const key = getSGTDateKey(e.start_time);
+      const list = grouped.get(key);
+      if (list) list.push(e);
+      else grouped.set(key, [e]);
+    }
+
+    return [...grouped.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([dateKey, dateEvents]) => {
+        const label = formatDateLabel(dateKey);
+        return { id: dateKey, label, icon: getDayIcon(dateKey, label), events: dateEvents };
+      });
+  }, [events, isMultiDay]);
+
+  if (isMultiDay) {
+    if (dateSections.length === 0) return null;
+    return (
+      <div className="flex flex-col gap-14">
+        {dateSections.map((section) => (
+          <CollapsibleSection
+            key={section.id}
+            icon={section.icon}
+            label={section.label}
+            events={section.events}
+            isPast={false}
+            dateFilter={dateFilter}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (timeSections.length === 0) return null;
 
   return (
     <div className="flex flex-col gap-14">
-      {sections.map((section) => (
+      {timeSections.map((section) => (
         <CollapsibleSection
           key={section.id}
           icon={section.icon}
