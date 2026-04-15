@@ -47,7 +47,6 @@ function makeNLBResponse(results: unknown[], hasNextPage = false, total?: number
   };
 }
 
-
 describe("scrapeNLB", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -139,7 +139,6 @@ for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
   CATEGORY_PATTERNS[cat] = keywords.map((kw) => new RegExp(`\\b${kw}\\b`, "i"));
 }
 
-
 export function categorizeEvent(
   title: string,
   description?: string | null,

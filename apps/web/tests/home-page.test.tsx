@@ -117,7 +117,17 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     review_status: null,
     deepseek_response: null,
     reviewed_at: null,
-    venue: overrides.venue !== undefined ? overrides.venue : { id: "v1", name: "Marina Bay Sands", address: null, area: null, location: null, website: null },
+    venue:
+      overrides.venue !== undefined
+        ? overrides.venue
+        : {
+            id: "v1",
+            name: "Marina Bay Sands",
+            address: null,
+            area: null,
+            location: null,
+            website: null,
+          },
     ...overrides,
   };
 }
@@ -202,24 +212,12 @@ describe("HomeClient", () => {
     });
 
     it("uses initialDate prop when provided", () => {
-      render(
-        <HomeClient
-          initialEvents={[]}
-          initialCount={0}
-          initialDate="past"
-        />,
-      );
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="past" />);
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Past");
     });
 
     it("uses initialCategory prop when provided", () => {
-      render(
-        <HomeClient
-          initialEvents={[]}
-          initialCount={0}
-          initialCategory="music"
-        />,
-      );
+      render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
       // The music category tab should be active (different styling)
       const musicTab = screen.getByRole("tab", { name: /Music/i });
       expect(musicTab).toHaveAttribute("aria-selected", "true");
@@ -267,7 +265,9 @@ describe("HomeClient", () => {
       // Set up a fetch that never resolves to keep loading state
       mockGetEvents.mockReturnValue(new Promise(() => {}));
 
-      render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={1} initialDate="today" />);
+      render(
+        <HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={1} initialDate="today" />,
+      );
 
       // Trigger a date change to start loading
       const tomorrowPill = screen.getByRole("button", { name: "Tomorrow" });
@@ -307,10 +307,9 @@ describe("HomeClient", () => {
         fireEvent.click(weekendPill);
       });
 
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.stringContaining("date=weekend"),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("date=weekend"), {
+        scroll: false,
+      });
     });
 
     it("updates URL when category changes", async () => {
@@ -321,10 +320,9 @@ describe("HomeClient", () => {
         fireEvent.click(musicTab);
       });
 
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.stringContaining("category=music"),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("category=music"), {
+        scroll: false,
+      });
     });
 
     it("removes default params from URL (today + all)", async () => {
@@ -533,9 +531,7 @@ describe("TimeSections", () => {
         makeEveningEvent({ title: "Evening Event" }),
       ];
 
-      const { container } = render(
-        <TimeSections events={events} dateFilter="today" />,
-      );
+      const { container } = render(<TimeSections events={events} dateFilter="today" />);
 
       const sections = container.querySelectorAll("section");
       // Afternoon (active) and Evening (upcoming) should come before Morning (ended)
@@ -553,14 +549,10 @@ describe("TimeSections", () => {
         makeAfternoonEvent({ id: "active", title: "Available Show", is_sold_out: false }),
       ];
 
-      const { container } = render(
-        <TimeSections events={events} dateFilter="today" />,
-      );
+      const { container } = render(<TimeSections events={events} dateFilter="today" />);
 
       // Get all event titles in order
-      const titles = Array.from(container.querySelectorAll("h3")).map(
-        (el) => el.textContent,
-      );
+      const titles = Array.from(container.querySelectorAll("h3")).map((el) => el.textContent);
       const soldIndex = titles.indexOf("Sold Out Show");
       const activeIndex = titles.indexOf("Available Show");
       expect(activeIndex).toBeLessThan(soldIndex);
@@ -606,16 +598,12 @@ describe("TimeSections", () => {
   describe("returns null", () => {
     it("returns null when no timed events", () => {
       const events = [makeAllDayEvent()]; // only all-day, filtered out
-      const { container } = render(
-        <TimeSections events={events} dateFilter="today" />,
-      );
+      const { container } = render(<TimeSections events={events} dateFilter="today" />);
       expect(container.innerHTML).toBe("");
     });
 
     it("returns null for empty events array", () => {
-      const { container } = render(
-        <TimeSections events={[]} dateFilter="today" />,
-      );
+      const { container } = render(<TimeSections events={[]} dateFilter="today" />);
       expect(container.innerHTML).toBe("");
     });
   });
@@ -626,9 +614,7 @@ describe("TimeSections", () => {
 // ==========================================================================
 describe("OpenToday", () => {
   it("renders exhibition section for all-day events from NO_TIME_SOURCES", () => {
-    const events = [
-      makeAllDayEvent({ title: "Art Exhibition" }),
-    ];
+    const events = [makeAllDayEvent({ title: "Art Exhibition" })];
     render(<OpenToday events={events} />);
 
     expect(screen.getByLabelText("Exhibitions and Attractions")).toBeInTheDocument();
@@ -666,7 +652,14 @@ describe("OpenToday", () => {
   it("shows venue name", () => {
     const events = [
       makeAllDayEvent({
-        venue: { id: "v1", name: "National Gallery Singapore", address: null, area: null, location: null, website: null },
+        venue: {
+          id: "v1",
+          name: "National Gallery Singapore",
+          address: null,
+          area: null,
+          location: null,
+          website: null,
+        },
       }),
     ];
     render(<OpenToday events={events} />);
@@ -704,9 +697,7 @@ describe("OpenToday", () => {
   });
 
   it("renders image when image_url is provided", () => {
-    const events = [
-      makeAllDayEvent({ image_url: "https://example.com/art.jpg" }),
-    ];
+    const events = [makeAllDayEvent({ image_url: "https://example.com/art.jpg" })];
     render(<OpenToday events={events} />);
 
     const img = screen.getByAltText("National Gallery Exhibition");
@@ -736,7 +727,14 @@ describe("EventCard", () => {
       render(
         <EventCard
           event={makeEvent({
-            venue: { id: "v1", name: "Esplanade", address: null, area: null, location: null, website: null },
+            venue: {
+              id: "v1",
+              name: "Esplanade",
+              address: null,
+              area: null,
+              location: null,
+              website: null,
+            },
           })}
         />,
       );
@@ -761,11 +759,7 @@ describe("EventCard", () => {
     });
 
     it("links to source_url", () => {
-      render(
-        <EventCard
-          event={makeEvent({ source_url: "https://example.com/event-page" })}
-        />,
-      );
+      render(<EventCard event={makeEvent({ source_url: "https://example.com/event-page" })} />);
       const link = screen.getByRole("link");
       expect(link).toHaveAttribute("href", "https://example.com/event-page");
       expect(link).toHaveAttribute("target", "_blank");
@@ -780,29 +774,18 @@ describe("EventCard", () => {
           })}
         />,
       );
-      expect(screen.getByRole("link")).toHaveAttribute(
-        "href",
-        "https://tickets.com/buy",
-      );
+      expect(screen.getByRole("link")).toHaveAttribute("href", "https://tickets.com/buy");
     });
 
     it("falls back to # when both URLs are null", () => {
-      render(
-        <EventCard
-          event={makeEvent({ source_url: null, ticket_url: null })}
-        />,
-      );
+      render(<EventCard event={makeEvent({ source_url: null, ticket_url: null })} />);
       expect(screen.getByRole("link")).toHaveAttribute("href", "#");
     });
   });
 
   describe("image rendering", () => {
     it("renders image when URL starts with http", () => {
-      render(
-        <EventCard
-          event={makeEvent({ image_url: "https://cdn.example.com/photo.jpg" })}
-        />,
-      );
+      render(<EventCard event={makeEvent({ image_url: "https://cdn.example.com/photo.jpg" })} />);
       expect(screen.getByAltText("Test Event")).toHaveAttribute(
         "src",
         "https://cdn.example.com/photo.jpg",
@@ -810,30 +793,19 @@ describe("EventCard", () => {
     });
 
     it("renders image when URL starts with /", () => {
-      render(
-        <EventCard event={makeEvent({ image_url: "/images/local.jpg" })} />
-      );
-      expect(screen.getByAltText("Test Event")).toHaveAttribute(
-        "src",
-        "/images/local.jpg",
-      );
+      render(<EventCard event={makeEvent({ image_url: "/images/local.jpg" })} />);
+      expect(screen.getByAltText("Test Event")).toHaveAttribute("src", "/images/local.jpg");
     });
 
     it("renders gradient placeholder for null image_url", () => {
-      const { container } = render(
-        <EventCard event={makeEvent({ image_url: null })} />,
-      );
+      const { container } = render(<EventCard event={makeEvent({ image_url: null })} />);
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
       // Check for the emoji placeholder
       expect(container.querySelector("span.text-3xl")).toBeInTheDocument();
     });
 
     it("renders gradient placeholder for invalid image_url", () => {
-      render(
-        <EventCard
-          event={makeEvent({ image_url: "data:image/png;base64,abc" })}
-        />,
-      );
+      render(<EventCard event={makeEvent({ image_url: "data:image/png;base64,abc" })} />);
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
     });
   });
@@ -850,23 +822,17 @@ describe("EventCard", () => {
     });
 
     it("shows single price when price_min equals price_max", () => {
-      render(
-        <EventCard event={makeEvent({ price_min: 25, price_max: 25 })} />,
-      );
+      render(<EventCard event={makeEvent({ price_min: 25, price_max: 25 })} />);
       expect(screen.getByText("$25")).toBeInTheDocument();
     });
 
     it("shows price range when min and max differ", () => {
-      render(
-        <EventCard event={makeEvent({ price_min: 10, price_max: 50 })} />,
-      );
+      render(<EventCard event={makeEvent({ price_min: 10, price_max: 50 })} />);
       expect(screen.getByText("$10–$50")).toBeInTheDocument();
     });
 
     it("shows only price_min when price_max is null", () => {
-      render(
-        <EventCard event={makeEvent({ price_min: 15, price_max: null })} />,
-      );
+      render(<EventCard event={makeEvent({ price_min: 15, price_max: null })} />);
       expect(screen.getByText("$15")).toBeInTheDocument();
     });
 
@@ -893,9 +859,7 @@ describe("EventCard", () => {
     });
 
     it("shows 'Sold Out' badge on image", () => {
-      render(
-        <EventCard event={makeEvent({ is_sold_out: true })} />,
-      );
+      render(<EventCard event={makeEvent({ is_sold_out: true })} />);
       // There should be a sold out badge overlaying the image
       const badges = screen.getAllByText("Sold Out");
       expect(badges.length).toBe(2); // one on image, one in price area
@@ -957,9 +921,7 @@ describe("EventCard", () => {
 
   describe("category tags", () => {
     it("renders category tags", () => {
-      render(
-        <EventCard event={makeEvent({ category: ["music", "arts"] })} />,
-      );
+      render(<EventCard event={makeEvent({ category: ["music", "arts"] })} />);
       expect(screen.getByText("music")).toBeInTheDocument();
       expect(screen.getByText("arts")).toBeInTheDocument();
     });
@@ -988,9 +950,7 @@ describe("EventCard", () => {
   describe("share button", () => {
     it("has share button with aria-label", () => {
       render(<EventCard event={makeEvent()} />);
-      expect(
-        screen.getByRole("button", { name: "Share event" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Share event" })).toBeInTheDocument();
     });
   });
 
@@ -1116,9 +1076,7 @@ describe("Nav", () => {
 
   it("renders search input", () => {
     render(<Nav onSearch={vi.fn()} />);
-    expect(
-      screen.getByRole("searchbox", { name: /search events/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: /search events/i })).toBeInTheDocument();
   });
 
   it("renders feedback link", () => {
@@ -1157,9 +1115,7 @@ describe("Nav", () => {
 describe("LoadMore", () => {
   it("renders button with correct text", () => {
     render(<LoadMore onClick={vi.fn()} />);
-    expect(
-      screen.getByRole("button", { name: /show more events/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /show more events/i })).toBeInTheDocument();
   });
 
   it("shows 'Loading...' when loading", () => {
@@ -1202,11 +1158,26 @@ describe("Footer", () => {
     render(<Footer />);
 
     expect(screen.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/feedback");
-    expect(screen.getByRole("link", { name: "This Weekend" })).toHaveAttribute("href", "/events/weekend");
-    expect(screen.getByRole("link", { name: "Free Events" })).toHaveAttribute("href", "/events/free");
-    expect(screen.getByRole("link", { name: "Family" })).toHaveAttribute("href", "/events/today/family");
-    expect(screen.getByRole("link", { name: "Concerts" })).toHaveAttribute("href", "/events/today/music");
-    expect(screen.getByRole("link", { name: "Workshops" })).toHaveAttribute("href", "/events/week/workshops");
+    expect(screen.getByRole("link", { name: "This Weekend" })).toHaveAttribute(
+      "href",
+      "/events/weekend",
+    );
+    expect(screen.getByRole("link", { name: "Free Events" })).toHaveAttribute(
+      "href",
+      "/events/free",
+    );
+    expect(screen.getByRole("link", { name: "Family" })).toHaveAttribute(
+      "href",
+      "/events/today/family",
+    );
+    expect(screen.getByRole("link", { name: "Concerts" })).toHaveAttribute(
+      "href",
+      "/events/today/music",
+    );
+    expect(screen.getByRole("link", { name: "Workshops" })).toHaveAttribute(
+      "href",
+      "/events/week/workshops",
+    );
   });
 });
 
@@ -1300,9 +1271,7 @@ describe("edge cases", () => {
 
   it("handles event with single category correctly for gradient", () => {
     const { container } = render(
-      <EventCard
-        event={makeEvent({ category: ["food"], image_url: null })}
-      />,
+      <EventCard event={makeEvent({ category: ["food"], image_url: null })} />,
     );
     // Should render the food gradient placeholder
     const placeholder = container.querySelector("[style]");
