@@ -245,7 +245,7 @@ describe("EventListJsonLd schema", () => {
     it("defaults to 'Singapore' when venue is undefined", () => {
       const event = makeEvent();
       // Remove venue property entirely
-      delete (event as Record<string, unknown>).venue;
+      delete (event as unknown as Record<string, unknown>).venue;
       const schema = buildEventListSchema([event], "Test");
       expect(schema.itemListElement[0].item.location.name).toBe("Singapore");
     });
