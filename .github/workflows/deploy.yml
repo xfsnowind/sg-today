@@ -32,7 +32,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
       - name: Deploy to Cloudflare Pages
-        run: pnpm --filter @sg-today/web exec wrangler pages deploy apps/web/.vercel/output/static --project-name=sg-today --branch=main
+        run: pnpm --filter @sg-today/web exec wrangler pages deploy .vercel/output/static --project-name=sg-today --branch=main
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
