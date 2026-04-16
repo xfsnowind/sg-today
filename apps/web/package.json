@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "oxlint .",
     "test": "vitest run",
+    "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
@@ -34,6 +35,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "4",
     "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/ui": "^2.1.9",
     "jsdom": "^29.0.2",
     "postcss": "^8",
     "tailwindcss": "^4",
