@@ -13,3 +13,5 @@ dist/
 # Audit
 audit.db
 audit-result-*.json
+
+tsconfig.tsbuildinfo

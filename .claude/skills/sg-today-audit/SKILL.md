@@ -1,6 +1,6 @@
 ---
 name: sg-today-audit
-description: Run a full date/time accuracy audit — scrapes all sources, snapshots to SQLite, verifies events with 3 parallel subagents, and generates a report.
+description: Run a full date/time accuracy audit — scrapes all sources, snapshots to SQLite, verifies ALL events (100% coverage) with parallel subagents, and generates a report.
 ---
 
 # SG Today Date/Time Accuracy Audit
@@ -31,18 +31,48 @@ db.close();
 "
 ```
 
-## Phase 2: Partition Sources and Spawn 3 Subagents
+## Phase 2: Verify ALL Events
 
-Partition the sources into 3 balanced groups using greedy bin-packing: sort by event count descending, assign each source to the group with the smallest total.
+**Goal:** Verify every event in the database — no sampling. Every event must be checked.
 
-Then spawn **exactly 3 Agent subagents in a single message** (all 3 tool calls in one response). Each agent receives its assigned sources and writes results to a separate JSON file.
+### Partitioning Strategy
+
+Sources fall into three verification methods:
+
+1. **WebFetch sources** — fetch source_url and extract dates from HTML/JSON-LD/meta tags:
+   nlb, eventbrite, meetup, nparks, onepa, gbtb, natgallery, sportshub, zouk, visitsg, sentosa, esplanade, mandai, activesg
+2. **raw_date_text consistency** — SISTIC website is fully client-side rendered (WebFetch returns empty content). Fall back to comparing `raw_date_text` against stored `start_time`/`end_time` in the DB directly.
+3. **Date-only sources** — VisitSG stores midnight UTC with no time component. Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
+
+### Spawning Subagents
+
+Target **~150–200 events per agent**. Calculate the number of agents needed:
+
+- `num_agents = ceil(total_events / 175)`
+- Minimum 3 agents, no maximum
+
+**For large sources (300+ events like NLB), split them across multiple agents.** Write the event ID lists to temporary JSON files (e.g. `unchecked-nlb-a.json`, `unchecked-nlb-b.json`) so each agent reads only its assigned batch from the DB by ID.
+
+Partition sources into balanced groups using greedy bin-packing: sort by event count descending, assign each source to the group with the smallest total. If a single source exceeds 200 events, split it across 2+ agents.
+
+Spawn **all subagents in a single message** (all tool calls in one response). Each agent receives its assigned sources (or event ID list for split sources) and writes results to a separate JSON file (`audit-result-1.json`, `audit-result-2.json`, etc.).
+
+### Rate Limiting
+
+For sources with many events requiring WebFetch (e.g. nlb 300+, eventbrite 100+, meetup 80+), agents must pace their requests:
+
+- **Batch size:** Fetch 10 events, then pause briefly (use a shell `sleep 2` between batches)
+- **Per-domain:** No more than 1 request per second to the same domain
+- This prevents HTTP 429 (rate limit) errors and avoids getting blocked by source websites
+
+### Subagent Prompt Template
 
 Use this prompt template for each subagent (fill in `AGENT_ID`, `SOURCES_LIST`, and `SOURCES_JSON_ARRAY`):
 
 ````
 You are audit verification agent AGENT_ID for the SG Today project.
 
-Your task: verify the date/time accuracy of events from these sources: SOURCES_LIST.
+Your task: verify the date/time accuracy of ALL events from these sources: SOURCES_LIST.
 
 **Setup:**
 Read the SQLite database at /Users/huili/Projects/sg-today/apps/scraper/audit.db to get events for your assigned sources. Use this command:
@@ -61,12 +91,15 @@ db.close();
 1. Read the event's source_url
 2. If source_url is null, mark as "no_source_url" and skip
 3. Use WebFetch to fetch the source_url page content
-4. For SISTIC events: the detail API at https://cms.sistic.com.sg/sistic/docroot/api/event-detail/{source_id} returns structured JSON with event_date, event_date_notes. Fetch this API instead of the web page.
+4. For SISTIC events: WebFetch will fail (fully client-side rendered). Instead, compare `raw_date_text` against stored `start_time`/`end_time` directly — this is an internal consistency check, not a WebFetch verification. Parse the date range from raw_date_text and check if stored start_time falls within it.
 5. For Eventbrite events: fetch the source_url web page and look for date elements.
 6. For Meetup events: fetch the source_url web page and look for datetime elements or JSON-LD structured data.
-7. For all other HTML sources: look for date/time in the page text, structured data (JSON-LD), meta tags, or visible date elements.
-8. Compare stored start_time and end_time with what you extracted
-9. Classify: "correct" if dates match (within 1-day tolerance for recurring/multi-session events), "wrong_date" if date differs, "wrong_time" if date matches but time differs by more than 30 minutes, "unverifiable" if page has no clear date info, "fetch_failed" if HTTP error
+7. For VisitSG events: date-only storage (midnight UTC). Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
+8. For all other HTML sources: look for date/time in the page text, structured data (JSON-LD), meta tags, or visible date elements.
+9. Compare stored start_time and end_time with what you extracted
+10. Classify: "correct" if dates match (within 1-day tolerance for recurring/multi-session events), "wrong_date" if date differs, "wrong_time" if date matches but time differs by more than 30 minutes, "unverifiable" if page has no clear date info, "fetch_failed" if HTTP error
+
+**Rate limiting:** Process events in batches of 10. After each batch of WebFetch calls, run `sleep 2` to avoid rate limiting. Never make more than 1 request per second to the same domain.
 
 **Output:**
 Write a JSON file to /Users/huili/Projects/sg-today/apps/scraper/audit-result-AGENT_ID.json with this format:
@@ -97,30 +130,123 @@ Write a JSON file to /Users/huili/Projects/sg-today/apps/scraper/audit-result-AG
 }
 ```
 
-Process events in batches. For large sources (100+ events), sample up to 50 representative events rather than checking all. Prefer events with raw_date_text and source_url. Write the JSON file when done.
+Process ALL events — do not sample or cap. Every event assigned to you must appear in the results. Write the JSON file when done.
 ````
 
-## Phase 3: Generate Report
+## Phase 3: Merge Results and Generate Report
 
-After all 3 subagents complete, read the 3 result JSON files:
+After all subagents complete, read all result JSON files (`apps/scraper/audit-result-*.json`).
 
-- `apps/scraper/audit-result-1.json`
-- `apps/scraper/audit-result-2.json`
-- `apps/scraper/audit-result-3.json`
+### Merge with Source Resolution
 
-Merge the results and generate a Markdown report at `docs/audit/date-accuracy-report-YYYY-MM-DD.md` (use today's date).
+Some agents may not set the `source` field correctly. Use the audit DB as the source of truth:
+
+```bash
+cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx -e "
+import { readFileSync, readdirSync } from 'fs';
+import Database from 'better-sqlite3';
+
+// Build source lookup from DB
+const db = new Database('audit.db');
+const allEvents = db.prepare('SELECT id, source FROM events').all();
+const sourceMap = new Map();
+for (const e of allEvents) sourceMap.set(e.id, e.source);
+db.close();
+
+// Load all result files, later files override earlier (dedup by event_id)
+const files = readdirSync('.').filter(f => f.startsWith('audit-result-') && f.endsWith('.json')).sort();
+const resultMap = new Map();
+for (const f of files) {
+  const data = JSON.parse(readFileSync(f, 'utf8'));
+  for (const r of data.results) {
+    const src = r.source || sourceMap.get(r.event_id) || 'unknown';
+    resultMap.set(r.event_id, { ...r, source: src });
+  }
+}
+
+// Verify 100% coverage
+const unchecked = allEvents.filter(e => !resultMap.has(e.id));
+console.log('Total DB:', allEvents.length, 'Checked:', resultMap.size, 'Unchecked:', unchecked.length);
+// Aggregate by source...
+"
+```
+
+**If unchecked > 0:** Spawn additional agents for the missing events before generating the report.
+
+## Phase 4: Retry Unverifiable Events
+
+Events classified as "unverifiable" or "fetch_failed" in Phase 3 get a second chance. The goal is to reduce false "unverifiable" counts by trying alternative verification approaches.
+
+### Why retry?
+
+First-pass failures are often transient (HTTP timeouts, rate-limited responses) or caused by using the wrong verification method (e.g. WebFetch on a CSR page when raw_date_text was available). A dedicated retry pass with alternative strategies can resolve many of these.
+
+### Collect unverifiable events
+
+After the Phase 3 merge, extract all events with `issue` in `["unverifiable", "fetch_failed", "parse_unclear", "no_source_url"]` from the merged results. Group them by failure reason to plan retry strategies.
+
+### Retry strategies by failure type
+
+The retry agent should try these alternatives **in order**, stopping at the first success:
+
+1. **fetch_failed (HTTP error):** Retry the same URL after a 5-second delay. Transient 4xx/5xx errors often resolve on retry.
+2. **CSR page (SISTIC etc.):** Skip WebFetch entirely. Instead check if the event has `raw_date_text` in the DB — if so, do a raw_date_text consistency check (compare parsed date range against stored start_time/end_time).
+3. **No date on page:** Try searching the page for JSON-LD `<script type="application/ld+json">`, Open Graph `meta[property="og:*"]` tags, or `<time datetime="...">` elements that may have been missed on first pass.
+4. **Recurring/multi-date page (Eventbrite "Multiple dates"):** Look for the Eventbrite API endpoint pattern `https://www.eventbrite.sg/api/v3/destination/events/?event_ids=EVENT_ID` or check if the `raw_date_text` field in the DB contains usable date info.
+5. **Instagram/social media URLs:** These are inherently unverifiable — skip retry, confirm as permanently unverifiable.
+6. **Redirect/empty page:** Try fetching with `followRedirects: true` and a longer timeout.
+
+### Spawn retry agent
+
+Spawn a single retry agent with all unverifiable events. The agent writes `audit-result-retry.json`.
+
+Use this prompt template:
+
+```
+You are the retry verification agent for the SG Today audit.
+
+Your task: re-verify events that failed verification on the first pass. Try alternative methods before giving up.
+
+Events to retry (JSON): EVENTS_JSON
+
+For each event, try these strategies in order until one works:
+1. If previous issue was "fetch_failed": retry the same URL after `sleep 5`
+2. If source is "sistic" or page was CSR: query the audit DB for raw_date_text and do consistency check
+3. If page had no dates: re-fetch and specifically look for JSON-LD, og:tags, <time> elements
+4. If Eventbrite "Multiple dates": check raw_date_text in DB, or try Eventbrite API pattern
+5. If URL is Instagram/social media: mark as "permanently_unverifiable"
+6. If redirect/empty: retry with longer timeout
+
+Classify results as:
+- "correct" / "wrong_date" / "wrong_time" — if retry succeeded
+- "confirmed_unverifiable" — if both attempts failed (explain what was tried)
+
+Write to /Users/huili/Projects/sg-today/apps/scraper/audit-result-retry.json
+```
+
+### Merge retry results
+
+After the retry agent completes, merge `audit-result-retry.json` into the main results. Events that were reclassified (unverifiable → correct/wrong) update the totals. Events still unverifiable get `"confirmed_unverifiable"` status — meaning they failed verification on two independent attempts.
+
+### Generate Report
+
+Generate a Markdown report at `docs/audit/date-accuracy-report-YYYY-MM-DD.md` (use today's date).
 
 ### Report Format
 
-Use this structure (reference: `docs/audit/date-accuracy-report-2026-04-12.md`):
+Use this structure (reference: `docs/audit/date-accuracy-report-2026-04-17.md`):
 
 ```markdown
 # Event Date/Time Accuracy Report — DD Mon YYYY
 
-**Method:** /sg-today-audit skill — scrapers ran full pipeline, 3 subagents
-verified each event's source URL against DB stored values.
+**Method:** /sg-today-audit skill — scrapers ran full pipeline, N subagents
+verified each event's source URL against DB stored values. SISTIC verified
+via raw_date_text internal consistency check; VisitSG verified via WebFetch (date-only).
+Events classified as unverifiable were retried with alternative methods (raw_date_text
+fallback, retry with delay, JSON-LD/meta tag extraction). Only events that failed
+both attempts are reported as "confirmed unverifiable".
 **Total DB events:** N active
-**Events verified:** N (N correct, N wrong, N unverifiable)
+**Events verified:** N/N — 100% coverage (N correct, N wrong, N confirmed unverifiable)
 
 ---
 
@@ -137,7 +263,8 @@ verified each event's source URL against DB stored values.
 
 (For each source with errors: heading with source name + error count + error rate.
 Group wrong events by common root cause patterns.
-Within each group, show a table with: Title (as link to source_url), DB start_time, Actual start, Error detail.)
+Within each group, show a table with: Title as a markdown link to source_url (e.g. `[Event Name](https://source.url/path)`), DB start_time, Actual start, Error detail.
+IMPORTANT: List ALL wrong and unverifiable events individually — never summarize with "N more" or similar shorthand. Every title MUST be a clickable markdown link to its source_url.)
 
 ---
 
@@ -145,6 +272,15 @@ Within each group, show a table with: Title (as link to source_url), DB start_ti
 
 | Source | Verified | Notes |
 | ------ | -------- | ----- |
+
+---
+
+## Confirmed Unverifiable Events (N total)
+
+(These events failed verification on BOTH the initial pass AND the retry pass.
+For each source: heading with source name + count + reason category.
+List ALL confirmed unverifiable events individually in a table. Every title MUST be a clickable markdown link to its source_url.
+Include: what was tried on each attempt, and why both failed — e.g. "Attempt 1: WebFetch returned CSR shell. Attempt 2: raw_date_text check — empty raw_date_text".)
 
 ---
 
