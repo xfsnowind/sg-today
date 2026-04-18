@@ -7,8 +7,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
-import type { EventInsert } from "@sg-today/types";
-import type { OccurrenceInsert } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
 const EVENTS_URL = `${BASE_URL}/events`;
@@ -132,7 +131,7 @@ export async function scrapeSportsHub(): Promise<{
   created: number;
   updated: number;
 }> {
-  const inserts: EventInsert[] = [];
+  const inserts: ScraperEvent[] = [];
   const seen = new Set<string>();
 
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -314,7 +313,7 @@ export async function scrapeSportsHub(): Promise<{
 
       const parsed = parseOccurrenceText(scheduleText, scheduleText);
       if (parsed?.occurrences) {
-        (event as any)._pendingOccurrences = parsed.occurrences;
+        event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
         const occs = generateOccurrences({
           startDate: parsed.startDate,
@@ -324,7 +323,7 @@ export async function scrapeSportsHub(): Promise<{
           endTime: parsed.endTime,
         });
         if (occs.length > 0) {
-          (event as any)._pendingOccurrences = occs;
+          event._pendingOccurrences = occs;
         }
       }
     }
@@ -334,7 +333,7 @@ export async function scrapeSportsHub(): Promise<{
 
   // Persist occurrences for recurring events
   for (const ev of inserts) {
-    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
+    const pending = ev._pendingOccurrences;
     if (pending?.length && ev.source_id) {
       const { data } = await supabase
         .from("events")

@@ -1,5 +1,14 @@
 import { supabase } from "./supabase.js";
-import type { EventInsert, OccurrenceInsert } from "@sg-today/types";
+import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
+
+/** Strip transient scraper fields (prefixed with _) before DB upsert */
+function toEventInsert(ev: EventInsert | ScraperEvent): EventInsert {
+  if ("_pendingOccurrences" in ev) {
+    const { _pendingOccurrences, ...dbFields } = ev as ScraperEvent;
+    return dbFields;
+  }
+  return ev;
+}
 
 export async function upsertEvents(
   events: EventInsert[],
@@ -32,12 +41,14 @@ export async function upsertEvents(
   );
 
   // Preserve image_url from DB if the incoming event has null
+  // Strip transient scraper fields before sending to Supabase
   const toUpsert = dedupedEvents.map((ev) => {
+    const insert = toEventInsert(ev);
     const stored = existingMap.get(ev.source_id);
-    if (stored && !ev.image_url && stored.image_url) {
-      return { ...ev, image_url: stored.image_url };
+    if (stored && !insert.image_url && stored.image_url) {
+      return { ...insert, image_url: stored.image_url };
     }
-    return ev;
+    return insert;
   });
 
   const { error } = await supabase

@@ -8,7 +8,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
-import type { EventInsert } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
 /**
@@ -174,7 +174,7 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
  * fetching the SISTIC detail API.  Processes in batches of DETAIL_BATCH_SIZE.
  */
 export async function enrichWithDetailTimes(
-  inserts: EventInsert[],
+  inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
 ): Promise<void> {
   // Collect events that have midnight UTC time (i.e. no time info yet)
@@ -268,7 +268,7 @@ export async function enrichWithDetailTimes(
  * `_pendingOccurrences` on matching inserts.
  */
 export async function generateSisticOccurrences(
-  inserts: EventInsert[],
+  inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
@@ -338,13 +338,13 @@ export async function generateSisticOccurrences(
     }
 
     if (occurrences && occurrences.length > 0) {
-      (ev as any)._pendingOccurrences = occurrences;
+      ev._pendingOccurrences = occurrences;
     }
   }
 }
 
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
-  const inserts: EventInsert[] = [];
+  const inserts: ScraperEvent[] = [];
   const seen = new Set<string>();
   // Maps alias → index in inserts array, for use by enrichWithDetailTimes
   const aliasMap = new Map<string, number>();
@@ -457,7 +457,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Persist occurrences for recurring events
   for (const ev of validInserts) {
-    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
+    const pending = ev._pendingOccurrences;
     if (pending && pending.length > 0 && ev.source_id) {
       const { data } = await supabase
         .from("events")

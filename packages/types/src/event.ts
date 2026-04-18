@@ -105,6 +105,16 @@ export interface OccurrenceInsert {
   end_time?: string | null;
 }
 
+/**
+ * Scraper-internal type extending EventInsert with transient fields.
+ * Used during scraper runs to carry occurrence data from parsing to persistence.
+ * Transient fields (prefixed with _) are stripped before DB upsert.
+ */
+export interface ScraperEvent extends EventInsert {
+  /** Occurrences parsed from source, pending write to event_occurrences table */
+  _pendingOccurrences?: OccurrenceInsert[];
+}
+
 export interface DateFormatRule {
   id: string;
   source: string;

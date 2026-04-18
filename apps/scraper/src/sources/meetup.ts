@@ -4,8 +4,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
-import type { EventInsert } from "@sg-today/types";
-import type { OccurrenceInsert } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const GQL_ENDPOINT = "https://www.meetup.com/gql2";
 const MAX_PAGES = 5;
@@ -160,7 +159,7 @@ export async function scrapeMeetup(): Promise<{
   const rawNodes = await fetchAllEvents();
   console.log(`[meetup] Found ${rawNodes.length} events from gql2 API`);
 
-  const allEvents: EventInsert[] = rawNodes.map(normalizeEvent);
+  const allEvents: ScraperEvent[] = rawNodes.map(normalizeEvent);
 
   // Generate occurrences for recurring events
   for (const event of allEvents) {
@@ -178,7 +177,7 @@ export async function scrapeMeetup(): Promise<{
 
       const parsed = parseOccurrenceText(scheduleText, scheduleText);
       if (parsed?.occurrences) {
-        (event as any)._pendingOccurrences = parsed.occurrences;
+        event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
         const occs = generateOccurrences({
           startDate: parsed.startDate,
@@ -188,7 +187,7 @@ export async function scrapeMeetup(): Promise<{
           endTime: parsed.endTime,
         });
         if (occs.length > 0) {
-          (event as any)._pendingOccurrences = occs;
+          event._pendingOccurrences = occs;
         }
       }
     }
@@ -198,7 +197,7 @@ export async function scrapeMeetup(): Promise<{
 
   // Persist occurrences for recurring events
   for (const ev of allEvents) {
-    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
+    const pending = ev._pendingOccurrences;
     if (pending?.length && ev.source_id) {
       const { data } = await supabase
         .from("events")

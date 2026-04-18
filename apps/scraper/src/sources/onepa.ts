@@ -10,8 +10,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
-import type { EventInsert } from "@sg-today/types";
-import type { OccurrenceInsert } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const DETAIL_BATCH_SIZE = 5;
 const MAX_DETAIL_FETCHES = 20;
@@ -60,7 +59,7 @@ interface OnePAResponse {
 
 export async function scrapeOnePA(): Promise<{ found: number; created: number; updated: number }> {
   const seen = new Set<string>();
-  const inserts: EventInsert[] = [];
+  const inserts: ScraperEvent[] = [];
 
   for (const keyword of KEYWORDS) {
     for (let page = 1; page <= MAX_PAGES_PER_KEYWORD; page++) {
@@ -300,7 +299,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
 
       const parsed = parseOccurrenceText(scheduleText, scheduleText);
       if (parsed?.occurrences) {
-        (event as any)._pendingOccurrences = parsed.occurrences;
+        event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
         const occs = generateOccurrences({
           startDate: parsed.startDate,
@@ -310,7 +309,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           endTime: parsed.endTime,
         });
         if (occs.length > 0) {
-          (event as any)._pendingOccurrences = occs;
+          event._pendingOccurrences = occs;
         }
       }
     }
@@ -320,7 +319,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
 
   // Persist occurrences for recurring events
   for (const ev of inserts) {
-    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
+    const pending = ev._pendingOccurrences;
     if (pending?.length && ev.source_id) {
       const { data } = await supabase
         .from("events")

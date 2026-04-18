@@ -6,8 +6,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
-import type { EventInsert } from "@sg-today/types";
-import type { OccurrenceInsert } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
 const API_URL = `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
@@ -50,7 +49,7 @@ export function slugFromUrl(url: string): string {
 }
 
 export async function scrapeGBTB(): Promise<{ found: number; created: number; updated: number }> {
-  const inserts: EventInsert[] = [];
+  const inserts: ScraperEvent[] = [];
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
@@ -178,7 +177,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
       const parsed = parseOccurrenceText(scheduleText, scheduleText);
       if (parsed?.occurrences) {
-        (event as any)._pendingOccurrences = parsed.occurrences;
+        event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
         const occs = generateOccurrences({
           startDate: parsed.startDate,
@@ -188,7 +187,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
           endTime: parsed.endTime,
         });
         if (occs.length > 0) {
-          (event as any)._pendingOccurrences = occs;
+          event._pendingOccurrences = occs;
         }
       }
     }
@@ -198,7 +197,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   // Persist occurrences for recurring events
   for (const ev of inserts) {
-    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
+    const pending = ev._pendingOccurrences;
     if (pending?.length && ev.source_id) {
       const { data } = await supabase
         .from("events")

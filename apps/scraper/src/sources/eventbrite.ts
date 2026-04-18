@@ -5,8 +5,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
-import type { EventInsert } from "@sg-today/types";
-import type { OccurrenceInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
@@ -63,7 +62,7 @@ export async function scrapeEventbrite(): Promise<{
 }> {
   if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
 
-  const rawEvents: { eb: any; insert: EventInsert }[] = [];
+  const rawEvents: { eb: any; insert: ScraperEvent }[] = [];
   let continuation: string | null = null;
   let page = 0;
   const MAX_PAGES = 3;
@@ -260,7 +259,7 @@ export async function scrapeEventbrite(): Promise<{
           endTime: parsed.endTime,
         });
         if (occs.length > 0) {
-          (event as any)._pendingOccurrences = occs;
+          event._pendingOccurrences = occs;
         }
       }
     }
@@ -270,7 +269,7 @@ export async function scrapeEventbrite(): Promise<{
 
   // Persist occurrences for recurring events
   for (const ev of allEvents) {
-    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
+    const pending = ev._pendingOccurrences;
     if (pending?.length && ev.source_id) {
       const { data } = await supabase
         .from("events")
