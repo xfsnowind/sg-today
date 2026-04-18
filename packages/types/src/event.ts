@@ -24,7 +24,13 @@ export interface Event {
   review_status: string | null;
   deepseek_response: Record<string, unknown> | null;
   reviewed_at: string | null;
+  is_recurring: boolean;
+  recurrence_pattern: string | null;
   venue?: Venue | null;
+  /** Set by query layer for recurring events — the matched occurrence date */
+  _occurrence_date?: string;
+  /** Set by query layer for multi-day filters — all occurrences in range */
+  _occurrences?: { date: string; start_time: string | null; end_time: string | null }[];
 }
 
 export interface Venue {
@@ -88,6 +94,15 @@ export interface EventInsert {
   raw_date_text?: string | null;
   review_status?: string | null;
   deepseek_response?: Record<string, unknown> | null;
+  is_recurring?: boolean;
+  recurrence_pattern?: string | null;
+}
+
+export interface OccurrenceInsert {
+  event_id?: string;
+  date: string;
+  start_time?: string | null;
+  end_time?: string | null;
 }
 
 export interface DateFormatRule {
