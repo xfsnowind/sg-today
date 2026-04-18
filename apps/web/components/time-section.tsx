@@ -85,12 +85,13 @@ function getCurrentSGTHour(): number {
   );
 }
 
-function formatDateLabel(dateKey: string): string {
+function formatDateLabel(dateKey: string, mockNow?: Date): string {
   const [year, month, day] = dateKey.split("-").map(Number);
   const d = new Date(year, month - 1, day);
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const tomorrow = new Date(now);
+  const now = mockNow ?? new Date();
+  const sgt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
+  const todayStr = `${sgt.getFullYear()}-${String(sgt.getMonth() + 1).padStart(2, "0")}-${String(sgt.getDate()).padStart(2, "0")}`;
+  const tomorrow = new Date(sgt);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
 
@@ -188,7 +189,7 @@ export function TimeSections({
     return [...grouped.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([dateKey, dateEvents]) => {
-        const label = formatDateLabel(dateKey);
+        const label = formatDateLabel(dateKey, mockNow);
         return { id: dateKey, label, icon: getDayIcon(dateKey, label), events: dateEvents };
       });
   }, [events, isMultiDay]);

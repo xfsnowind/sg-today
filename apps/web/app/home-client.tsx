@@ -118,18 +118,17 @@ function HomeClientInner({
     void fetchEvents(true);
   }, [date, category, search]);
 
-  const dateLabel =
-    date === "today"
-      ? "today"
-      : date === "tomorrow"
-        ? "tomorrow"
-        : date === "weekend"
-          ? "this weekend"
-          : date === "next-week"
-            ? "next week"
-            : date === "week"
-              ? "this week"
-              : "this week";
+  const dateLabel = (() => {
+    const mockSuffix = validMockNow
+      ? ` (${validMockNow.toLocaleDateString("en-SG", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore" })})`
+      : "";
+    if (date === "today") return `today${mockSuffix}`;
+    if (date === "tomorrow") return `tomorrow${mockSuffix}`;
+    if (date === "weekend") return "this weekend";
+    if (date === "next-week") return "next week";
+    if (date === "week") return "this week";
+    return "this week";
+  })();
 
   return (
     <div className="min-h-screen bg-white">
