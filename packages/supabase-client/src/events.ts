@@ -47,9 +47,17 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
       return { start: saturday.toISOString(), end: monday.toISOString() };
     }
     case "week": {
-      const e = new Date(sod);
+      const dow = sg.getDay(); // 0=Sun, 6=Sat
+      const isWeekend = dow === 0 || dow === 6;
+      const s = new Date(sod);
+      if (isWeekend) {
+        // On weekends, "week" means next Mon-Sun
+        const daysToMon = dow === 0 ? 1 : 2; // Sun→+1, Sat→+2
+        s.setDate(s.getDate() + daysToMon);
+      }
+      const e = new Date(s);
       e.setDate(e.getDate() + 7);
-      return { start: sod.toISOString(), end: e.toISOString() };
+      return { start: s.toISOString(), end: e.toISOString() };
     }
     case "past": {
       const pastEnd = new Date(sod);
@@ -97,10 +105,17 @@ export async function getEvents(
   if (isPast) {
     q1 = q1.lt("start_time", end);
   } else {
-    const nowIso = serverNow.toISOString();
-    q1 = q1.or(
-      `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
-    );
+    // For "today" and "tomorrow": include ongoing events (started before now, still running)
+    // For "weekend" and "week": only include events that START within the range
+    const includeOngoing = date === "today" || date === "tomorrow";
+    if (includeOngoing) {
+      const nowIso = serverNow.toISOString();
+      q1 = q1.or(
+        `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
+      );
+    } else {
+      q1 = q1.gte("start_time", start).lt("start_time", end);
+    }
   }
 
   if (category && category !== "all") {

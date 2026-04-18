@@ -229,6 +229,66 @@ describe("getEvents", () => {
     });
   });
 
+  describe("week filter — next Mon-Sun range", () => {
+    it("on a Sunday, 'week' starts from next Monday", async () => {
+      // Sunday Apr 19, 2026 SGT
+      const sunday = new Date("2026-04-19T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: sunday });
+
+      await getEvents(client as never, { date: "week" });
+
+      // "week" on weekends uses .gte().lt() (no ongoing-event OR clause)
+      const gteCalls = eventsQuery.gte.mock.calls;
+      expect(gteCalls.length).toBeGreaterThan(0);
+      const gteArg = gteCalls.find((c: unknown[]) => c[0] === "start_time");
+      expect(gteArg).toBeDefined();
+      // Monday Apr 20 00:00 SGT = Apr 19 16:00 UTC
+      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z");
+    });
+
+    it("on a Saturday, 'week' starts from next Monday", async () => {
+      // Saturday Apr 18, 2026 SGT
+      const saturday = new Date("2026-04-18T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: saturday });
+
+      await getEvents(client as never, { date: "week" });
+
+      const gteCalls = eventsQuery.gte.mock.calls;
+      const gteArg = gteCalls.find((c: unknown[]) => c[0] === "start_time");
+      expect(gteArg).toBeDefined();
+      // Monday Apr 20 00:00 SGT = Apr 19 16:00 UTC
+      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z");
+    });
+
+    it("on a weekday, 'week' starts from today", async () => {
+      // Wednesday Apr 22, 2026 SGT
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { date: "week" });
+
+      const gteCalls = eventsQuery.gte.mock.calls;
+      const gteArg = gteCalls.find((c: unknown[]) => c[0] === "start_time");
+      expect(gteArg).toBeDefined();
+      // Wed Apr 22 00:00 SGT = Apr 21 16:00 UTC
+      expect(gteArg![1]).toBe("2026-04-21T16:00:00.000Z");
+    });
+
+    it("week filter does NOT include ongoing-event clause", async () => {
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { date: "week" });
+
+      // "week" should use .gte().lt() — no .or() with end_time clause
+      const orCalls = eventsQuery.or.mock.calls;
+      const hasEndTimeClause = orCalls.some(
+        (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("end_time.gt"),
+      );
+      expect(hasEndTimeClause).toBe(false);
+    });
+  });
+
   describe("past filter", () => {
     it("does not query event_occurrences for past filter", async () => {
       const { client } = createClient({
