@@ -117,6 +117,8 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     review_status: null,
     deepseek_response: null,
     reviewed_at: null,
+    is_recurring: false,
+    recurrence_pattern: null,
     venue:
       overrides.venue !== undefined
         ? overrides.venue
