@@ -14,15 +14,17 @@ async function getServerNow(client: SupabaseClient): Promise<Date> {
 
 /** Convert an ISO timestamp to a YYYY-MM-DD date string in SGT */
 function toSGTDate(isoStr: string): string {
-  const d = new Date(isoStr);
-  const sg = new Date(d.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  return `${sg.getFullYear()}-${String(sg.getMonth() + 1).padStart(2, "0")}-${String(sg.getDate()).padStart(2, "0")}`;
+  return new Date(isoStr).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
 }
 
 function getDateRange(filter: string, serverNow: Date): { start: string; end: string } {
-  const sg = new Date(serverNow.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  const sod = new Date(sg);
-  sod.setHours(0, 0, 0, 0);
+  // Compute SGT start-of-day as a timezone-independent UTC timestamp.
+  // Using toLocaleDateString with "en-CA" gives YYYY-MM-DD format in SGT,
+  // then we parse with explicit +08:00 so it works regardless of machine timezone.
+  const sgtDateStr = serverNow.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
+  // SGT day-of-week: parse from sgtDateStr (YYYY-MM-DD) to avoid local TZ issues
+  const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
 
   switch (filter) {
     case "today": {
@@ -38,7 +40,7 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
       return { start: s.toISOString(), end: e.toISOString() };
     }
     case "weekend": {
-      const dow = sg.getDay();
+      const dow = sgtDow;
       if (dow === 0) {
         // Sunday: show today only (Sunday → Monday)
         const e = new Date(sod);
@@ -61,7 +63,7 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
     }
     case "week": {
       // This week: today → this Sunday end-of-day
-      const dow = sg.getDay();
+      const dow = sgtDow;
       const daysToNextMon = (1 - dow + 7) % 7 || 7;
       const nextMon = new Date(sod);
       nextMon.setDate(nextMon.getDate() + daysToNextMon);
@@ -69,7 +71,7 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
     }
     case "next-week": {
       // Next week: next Monday → next Sunday end-of-day
-      const dow = sg.getDay();
+      const dow = sgtDow;
       const daysToMon = (1 - dow + 7) % 7 || 7; // days until next Monday
       const nextMon = new Date(sod);
       nextMon.setDate(nextMon.getDate() + daysToMon);
