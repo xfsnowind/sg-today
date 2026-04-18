@@ -186,4 +186,83 @@ describe("shouldGenerateOccurrences", () => {
       }),
     ).toBe(false);
   });
+
+  // GBTB daily exhibitions → false (NOT recurring)
+  it("returns false for GBTB daily exhibition with date range + operating hours", () => {
+    expect(
+      shouldGenerateOccurrences({
+        source: "gbtb",
+        start_time: "2026-04-24T01:00:00Z",
+        end_time: "2026-05-17T13:00:00Z",
+        raw_date_text: "Fri, 24 Apr - Sun, 17 May 2026\n9.00am - 9.00pm\nFlower Dome",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for GBTB exhibition with 'Ongoing' keyword", () => {
+    expect(
+      shouldGenerateOccurrences({
+        source: "gbtb",
+        start_time: "2026-04-19T01:00:00Z",
+        end_time: "2026-04-19T13:00:00Z",
+        raw_date_text: "Ongoing\n9.00am - 9.00pm\nCloud Forest",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for GBTB exhibition with 'Daily' keyword", () => {
+    expect(
+      shouldGenerateOccurrences({
+        source: "gbtb",
+        start_time: "2026-04-18T11:45:00Z",
+        end_time: null,
+        raw_date_text: "Daily\n7.45pm & 8.45pm\nSupertree Grove",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for GBTB exhibition with 'Coming soon' keyword", () => {
+    expect(
+      shouldGenerateOccurrences({
+        source: "gbtb",
+        start_time: "2026-04-01T01:00:00Z",
+        end_time: "2026-04-30T13:00:00Z",
+        raw_date_text: "Coming soon in April\n9.00am - 9.00pm\nIMBA Theatre",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for GBTB long-running exhibition (5 months)", () => {
+    expect(
+      shouldGenerateOccurrences({
+        source: "gbtb",
+        start_time: "2025-12-11T02:00:00Z",
+        end_time: "2026-05-31T13:00:00Z",
+        raw_date_text: "Thu, 11 Dec 2025 -\u00a0Sun, 31 May 2026\n10.00am - 9.00pm\nFloral Fantasy",
+      }),
+    ).toBe(false);
+  });
+
+  // GBTB recurring events → true (IS recurring)
+  it("returns true for GBTB 'Every Sat & Sun only'", () => {
+    expect(
+      shouldGenerateOccurrences({
+        source: "gbtb",
+        start_time: "2026-04-18T00:00:00Z",
+        end_time: null,
+        raw_date_text: "Every Sat & Sun only\nVarious timings\nGardens by the Bay",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true for GBTB 'Every Thurs'", () => {
+    expect(
+      shouldGenerateOccurrences({
+        source: "gbtb",
+        start_time: "2026-04-23T11:30:00Z",
+        end_time: "2026-04-23T12:30:00Z",
+        raw_date_text: "Every Thurs\n7.30pm - 8.30pm\nWaterfront Plaza, Active Garden",
+      }),
+    ).toBe(true);
+  });
 });
