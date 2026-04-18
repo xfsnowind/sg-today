@@ -1,0 +1,79 @@
+import { getEvents } from "@sg-today/supabase-client";
+import { getServerSupabase } from "@/lib/supabase-server";
+import type { Metadata } from "next";
+import type { Event } from "@sg-today/types";
+import HomeClient from "@/app/home-client";
+import { EventListJsonLd } from "@/components/json-ld";
+import { notFound } from "next/navigation";
+
+const DATES = ["today", "tomorrow", "weekend", "week"] as const;
+type DateParam = (typeof DATES)[number];
+
+const DATE_LABELS: Record<DateParam, string> = {
+  today: "Today",
+  tomorrow: "Tomorrow",
+  weekend: "This Weekend",
+  week: "This Week",
+};
+
+const DATE_DESCRIPTIONS: Record<DateParam, string> = {
+  today:
+    "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Updated daily.",
+  tomorrow:
+    "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more.",
+  weekend:
+    "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more.",
+  week: "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more.",
+};
+
+function isValidDate(d: string): d is DateParam {
+  return DATES.includes(d as DateParam);
+}
+
+export function generateStaticParams() {
+  return DATES.map((date) => ({ date }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ date: string }>;
+}): Promise<Metadata> {
+  const { date } = await params;
+  if (!isValidDate(date)) return {};
+
+  const title = `Singapore Events ${DATE_LABELS[date]}`;
+  const description = DATE_DESCRIPTIONS[date];
+
+  return {
+    title,
+    description,
+    openGraph: { title, description },
+  };
+}
+
+export default async function DatePage({ params }: { params: Promise<{ date: string }> }) {
+  const { date } = await params;
+  if (!isValidDate(date)) notFound();
+
+  let initialEvents: Event[] = [];
+  let initialCount = 0;
+
+  try {
+    const supabase = getServerSupabase();
+    const { data, count } = await getEvents(supabase, { date, limit: 200 });
+    initialEvents = data;
+    initialCount = count;
+  } catch {
+    // Client will fetch on mount if server-side prefetch fails
+  }
+
+  const pageTitle = `Singapore Events ${DATE_LABELS[date]}`;
+
+  return (
+    <>
+      <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
+      <HomeClient initialEvents={initialEvents} initialCount={initialCount} initialDate={date} />
+    </>
+  );
+}

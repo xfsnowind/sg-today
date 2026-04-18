@@ -250,7 +250,7 @@ export async function scrapeEventbrite(): Promise<{
 
       const parsed = parseOccurrenceText(scheduleText, scheduleText);
       if (parsed?.occurrences) {
-        (event as any)._pendingOccurrences = parsed.occurrences;
+        event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
         const occs = generateOccurrences({
           startDate: parsed.startDate,
