@@ -1,0 +1,174 @@
+import { describe, it, expect } from "vitest";
+import { generateOccurrences, type OccurrenceInput } from "../../src/lib/occurrence-generator.js";
+
+describe("generateOccurrences", () => {
+  it("generates weekly Friday occurrences excluding Labour Day", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-04-10",
+      endDate: "2026-05-08",
+      weekdays: [5],
+      excludeDates: ["2026-05-01"],
+      startTime: "19:00",
+      endTime: "20:00",
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(4);
+    expect(result[0]).toEqual({ date: "2026-04-10", start_time: "19:00", end_time: "20:00" });
+    expect(result[1]).toEqual({ date: "2026-04-17", start_time: null, end_time: null });
+    expect(result[2]).toEqual({ date: "2026-04-24", start_time: null, end_time: null });
+    expect(result[3]).toEqual({ date: "2026-05-08", start_time: null, end_time: null });
+    expect(result.map((o) => o.date)).not.toContain("2026-05-01");
+  });
+
+  it("generates 2nd and 4th Saturday occurrences", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-01-01",
+      endDate: "2026-06-30",
+      nthWeekday: { n: [2, 4], weekday: 6 },
+      startTime: "07:30",
+      endTime: "08:30",
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(12);
+    expect(result[0].date).toBe("2026-01-10");
+    expect(result[1].date).toBe("2026-01-24");
+    expect(result[11].date).toBe("2026-06-27");
+  });
+
+  it("generates last Friday of each month", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-03-01",
+      endDate: "2026-04-30",
+      nthWeekday: { n: [-1], weekday: 5 },
+      startTime: "10:00",
+      endTime: "12:00",
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toEqual({ date: "2026-03-27", start_time: "10:00", end_time: "12:00" });
+    expect(result[1]).toEqual({ date: "2026-04-24", start_time: null, end_time: null });
+  });
+
+  it("generates Tue+Fri occurrences", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-05-05",
+      endDate: "2026-05-22",
+      weekdays: [2, 5],
+      startTime: "12:30",
+      endTime: "13:00",
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(6);
+    expect(result[0].date).toBe("2026-05-05");
+    expect(result[5].date).toBe("2026-05-22");
+  });
+
+  it("generates weekend-only occurrences", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-04-18",
+      endDate: "2026-05-18",
+      weekdays: [0, 6],
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(10);
+    for (const occ of result) {
+      const day = new Date(occ.date + "T00:00:00Z").getUTCDay();
+      expect([0, 6]).toContain(day);
+    }
+  });
+
+  it("generates occurrences with time overrides", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-05-22",
+      endDate: "2026-05-24",
+      weekdays: [5, 6, 0],
+      timeOverrides: {
+        "2026-05-24": { start: "09:00", end: "18:00" },
+      },
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(3);
+    expect(result[0]).toEqual({ date: "2026-05-22", start_time: null, end_time: null });
+    expect(result[1]).toEqual({ date: "2026-05-23", start_time: null, end_time: null });
+    expect(result[2]).toEqual({ date: "2026-05-24", start_time: "09:00", end_time: "18:00" });
+  });
+
+  it("generates occurrences with all time overrides", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-07-03",
+      endDate: "2026-07-05",
+      weekdays: [5, 0],
+      timeOverrides: {
+        "2026-07-03": { start: "19:30", end: "22:00" },
+        "2026-07-05": { start: "15:00", end: "18:00" },
+      },
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toEqual({ date: "2026-07-03", start_time: "19:30", end_time: "22:00" });
+    expect(result[1]).toEqual({ date: "2026-07-05", start_time: "15:00", end_time: "18:00" });
+  });
+
+  it("generates monthly 2nd Friday occurrences", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-05-01",
+      endDate: "2026-08-31",
+      nthWeekday: { n: [2], weekday: 5 },
+      startTime: "19:00",
+      endTime: "21:45",
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(4);
+    expect(result[0]).toEqual({ date: "2026-05-08", start_time: "19:00", end_time: "21:45" });
+    expect(result[1]).toEqual({ date: "2026-06-12", start_time: null, end_time: null });
+    expect(result[2]).toEqual({ date: "2026-07-10", start_time: null, end_time: null });
+    expect(result[3]).toEqual({ date: "2026-08-14", start_time: null, end_time: null });
+  });
+
+  it("generates Wednesday occurrences with excluded dates", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-03-18",
+      endDate: "2026-06-03",
+      weekdays: [3],
+      excludeDates: ["2026-03-25", "2026-04-01", "2026-04-08", "2026-05-27"],
+      startTime: "10:00",
+      endTime: "11:00",
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(8);
+    expect(result.map((o) => o.date)).toEqual([
+      "2026-03-18",
+      "2026-04-15",
+      "2026-04-22",
+      "2026-04-29",
+      "2026-05-06",
+      "2026-05-13",
+      "2026-05-20",
+      "2026-06-03",
+    ]);
+  });
+
+  it("returns empty array when no weekdays match range", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-04-14",
+      endDate: "2026-04-15",
+      weekdays: [6],
+    };
+    expect(generateOccurrences(input)).toHaveLength(0);
+  });
+
+  it("generates from explicit dates list", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-04-10",
+      endDate: "2026-04-24",
+      explicitDates: [
+        { date: "2026-04-10", start: "16:00", end: "17:30" },
+        { date: "2026-04-19", start: "16:00", end: "17:30" },
+        { date: "2026-04-22", start: "16:00", end: "17:30" },
+      ],
+    };
+    const result = generateOccurrences(input);
+    expect(result).toHaveLength(3);
+    expect(result[0]).toEqual({ date: "2026-04-10", start_time: "16:00", end_time: "17:30" });
+  });
+});
