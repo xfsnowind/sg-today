@@ -4,6 +4,10 @@ vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
+vi.mock("../../src/lib/date-handler.js", () => ({
+  extractDateTime: vi.fn().mockResolvedValue(null),
+  scheduleToISO: vi.fn().mockReturnValue(null),
+}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
