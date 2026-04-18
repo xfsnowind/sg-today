@@ -338,7 +338,7 @@ export async function generateSisticOccurrences(
     }
 
     if (occurrences && occurrences.length > 0) {
-      (ev as Record<string, unknown>)._pendingOccurrences = occurrences;
+      (ev as any)._pendingOccurrences = occurrences;
     }
   }
 }
@@ -457,9 +457,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Persist occurrences for recurring events
   for (const ev of validInserts) {
-    const pending = (ev as Record<string, unknown>)._pendingOccurrences as
-      | OccurrenceInsert[]
-      | undefined;
+    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
     if (pending && pending.length > 0 && ev.source_id) {
       const { data } = await supabase
         .from("events")
