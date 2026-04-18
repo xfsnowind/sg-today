@@ -49,15 +49,20 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
     case "week": {
       const dow = sg.getDay(); // 0=Sun, 6=Sat
       const isWeekend = dow === 0 || dow === 6;
-      const s = new Date(sod);
       if (isWeekend) {
-        // On weekends, "week" means next Mon-Sun
+        // Weekend → next week: next Monday to next Sunday end-of-day
         const daysToMon = dow === 0 ? 1 : 2; // Sun→+1, Sat→+2
-        s.setDate(s.getDate() + daysToMon);
+        const nextMon = new Date(sod);
+        nextMon.setDate(nextMon.getDate() + daysToMon);
+        const nextMonEnd = new Date(nextMon);
+        nextMonEnd.setDate(nextMonEnd.getDate() + 7); // Mon+7 = next Monday 00:00 (covers Sun)
+        return { start: nextMon.toISOString(), end: nextMonEnd.toISOString() };
       }
-      const e = new Date(s);
-      e.setDate(e.getDate() + 7);
-      return { start: s.toISOString(), end: e.toISOString() };
+      // Weekday → this week: today to this Sunday end-of-day
+      const daysToNextMon = (1 - dow + 7) % 7 || 7; // days until next Monday
+      const nextMon = new Date(sod);
+      nextMon.setDate(nextMon.getDate() + daysToNextMon);
+      return { start: sod.toISOString(), end: nextMon.toISOString() };
     }
     case "past": {
       const pastEnd = new Date(sod);
