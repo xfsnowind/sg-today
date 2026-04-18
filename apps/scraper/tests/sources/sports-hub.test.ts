@@ -1,8 +1,35 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: () => Promise.resolve({ data: null }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+
+const mockShouldGenerate = vi.fn().mockReturnValue(false);
+const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
+const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
+
+vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
+}));
+vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
+}));
+vi.mock("../../src/lib/occurrence-generator.js", () => ({
+  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
 }));
 
 const mockExtractDateTime = vi.fn();
@@ -483,6 +510,80 @@ describe("scrapeSportsHub", () => {
     // Pipeline should override card-parsed times
     expect(inserted[0].start_time).toBe("2026-04-14T19:30:00+08:00");
     expect(inserted[0].end_time).toBe("2026-04-14T21:00:00+08:00");
+  });
+});
+
+describe("scrapeSportsHub occurrence integration", () => {
+  it("sets is_recurring and _pendingOccurrences for recurring events", async () => {
+    const recurringCard = makeSportsHubCard({
+      href: "/events/weekly-swim-2026",
+      title: "Weekly Swim Sessions",
+      date: "1 Apr 2026 - 30 Jun 2026",
+      imageUrl: "/sites/default/files/swim.jpg",
+    });
+    const page = makeSportsHubPage([recurringCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      return { ok: true, text: async () => "<html><body>empty</body></html>" };
+    });
+
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [6], // Saturday
+      startTime: "10:00",
+      endTime: "12:00",
+      startDate: "2026-04-01",
+      endDate: "2026-06-30",
+    });
+    mockGenerateOccurrences.mockReturnValue([
+      { date: "2026-04-04", start_time: "10:00", end_time: "12:00" },
+      { date: "2026-04-11", start_time: "10:00", end_time: "12:00" },
+    ]);
+
+    const result = await scrapeSportsHub();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBe(true);
+    expect(inserted[0].recurrence_pattern).toBeTruthy();
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending).toHaveLength(2);
+  });
+
+  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
+    const singleCard = makeSportsHubCard({
+      href: "/events/one-off-match-2026",
+      title: "One-off Football Match",
+      date: "15 May 2026",
+      imageUrl: "/sites/default/files/football.jpg",
+    });
+    const page = makeSportsHubPage([singleCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      return { ok: true, text: async () => "<html><body>empty</body></html>" };
+    });
+
+    mockShouldGenerate.mockReturnValue(false);
+
+    const result = await scrapeSportsHub();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBeUndefined();
+    expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
   });
 });
 

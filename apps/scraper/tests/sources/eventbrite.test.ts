@@ -6,9 +6,36 @@ vi.hoisted(() => {
   process.env.EVENTBRITE_API_KEY = "test-api-key";
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: () => Promise.resolve({ data: null }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+
+const mockShouldGenerate = vi.fn().mockReturnValue(false);
+const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
+const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
+
+vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
+}));
+vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
+}));
+vi.mock("../../src/lib/occurrence-generator.js", () => ({
+  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
 }));
 
 const mockFetch = vi.fn();
@@ -865,6 +892,96 @@ describe("scrapeEventbrite", () => {
     );
     const descCall = getCalls.find((c: [string]) => c[0].includes("/events/rec-desc-1"));
     expect(descCall).toBeDefined();
+  });
+});
+
+describe("scrapeEventbrite occurrence integration", () => {
+  it("sets is_recurring and _pendingOccurrences for recurring events", async () => {
+    const recurringEvent = [
+      {
+        id: "occ-rec-1",
+        name: "Every Saturday Morning Run",
+        summary: "Weekly running group every Saturday",
+        start_date: "2026-04-01",
+        start_time: "07:00",
+        end_date: "2026-06-30",
+        end_time: "08:30",
+        is_free: true,
+        image: { url: "https://img.evbuc.com/run.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(recurringEvent, null),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [6], // Saturday
+      startTime: "07:00",
+      endTime: "08:30",
+      startDate: "2026-04-01",
+      endDate: "2026-06-30",
+    });
+    mockGenerateOccurrences.mockReturnValue([
+      { date: "2026-04-04", start_time: "07:00", end_time: "08:30" },
+      { date: "2026-04-11", start_time: "07:00", end_time: "08:30" },
+    ]);
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBe(true);
+    expect(inserted[0].recurrence_pattern).toBeTruthy();
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending).toHaveLength(2);
+  });
+
+  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
+    const singleEvent = [
+      {
+        id: "occ-single-1",
+        name: "One-time Gala Dinner",
+        summary: "Annual gala dinner",
+        start_date: "2026-05-20",
+        start_time: "19:00",
+        end_date: "2026-05-20",
+        end_time: "23:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/gala.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(singleEvent, null),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    mockShouldGenerate.mockReturnValue(false);
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBeUndefined();
+    expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
   });
 });
 

@@ -1,8 +1,35 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: () => Promise.resolve({ data: null }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+
+const mockShouldGenerate = vi.fn().mockReturnValue(false);
+const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
+const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
+
+vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
+}));
+vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
+}));
+vi.mock("../../src/lib/occurrence-generator.js", () => ({
+  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
 }));
 
 const mockFetch = vi.fn();
@@ -272,6 +299,69 @@ describe("scrapeGBTB", () => {
     // parseDateRange falls back to today's date when no date pattern is found
     expect(inserted[0].start_time).toBeTruthy();
     expect(inserted[0].source_id).toBe("mystery");
+  });
+});
+
+describe("scrapeGBTB occurrence integration", () => {
+  it("sets is_recurring and _pendingOccurrences for recurring events", async () => {
+    const recurringItem = {
+      title: "Orchid Show",
+      info: '<span class="gbb-event">Fri, 1 May - Sun, 30 Jun 2026</span> <span class="gbb-hours">9.00am - 6.00pm</span>',
+      url: "/en/things-to-do/calendar-of-events/orchid-show.html",
+      note: "Every Friday to Sunday, Orchid exhibition",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([recurringItem]),
+    });
+
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [5, 6, 0], // Fri, Sat, Sun
+      startTime: "09:00",
+      endTime: "18:00",
+      startDate: "2026-05-01",
+      endDate: "2026-06-30",
+    });
+    mockGenerateOccurrences.mockReturnValue([
+      { date: "2026-05-01", start_time: "09:00", end_time: "18:00" },
+      { date: "2026-05-02", start_time: "09:00", end_time: "18:00" },
+    ]);
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBe(true);
+    expect(inserted[0].recurrence_pattern).toBeTruthy();
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending).toHaveLength(2);
+  });
+
+  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
+    const singleItem = {
+      title: "One Night Concert",
+      info: '<span class="gbb-event">20 May 2026</span> <span class="gbb-hours">7.00pm - 9.00pm</span>',
+      url: "/en/things-to-do/calendar-of-events/concert.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([singleItem]),
+    });
+
+    mockShouldGenerate.mockReturnValue(false);
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBeUndefined();
+    expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
   });
 });
 

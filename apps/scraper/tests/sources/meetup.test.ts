@@ -1,8 +1,35 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: () => Promise.resolve({ data: null }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+
+const mockShouldGenerate = vi.fn().mockReturnValue(false);
+const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
+const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
+
+vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
+}));
+vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
+}));
+vi.mock("../../src/lib/occurrence-generator.js", () => ({
+  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
 }));
 vi.mock("../../src/lib/categorize.js", () => ({
   categorizeEvent: vi.fn().mockReturnValue("community"),
@@ -242,6 +269,79 @@ describe("scrapeMeetup", () => {
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents[0].description).toHaveLength(500);
+  });
+});
+
+describe("scrapeMeetup occurrence integration", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockShouldGenerate.mockReturnValue(false);
+    mockParseOccurrenceText.mockReturnValue(null);
+    mockGenerateOccurrences.mockReturnValue([]);
+  });
+
+  it("sets is_recurring and _pendingOccurrences for recurring events", async () => {
+    const recurringNode = makeMeetupNode({
+      id: "rec-occ-1",
+      title: "Every Wednesday Board Games",
+      dateTime: "2026-04-01T19:00:00+08:00",
+      endTime: "2026-06-30T21:00:00+08:00",
+    });
+    const response = makeGqlResponse([recurringNode]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [3], // Wednesday
+      startTime: "19:00",
+      endTime: "21:00",
+      startDate: "2026-04-01",
+      endDate: "2026-06-30",
+    });
+    mockGenerateOccurrences.mockReturnValue([
+      { date: "2026-04-01", start_time: "19:00", end_time: "21:00" },
+      { date: "2026-04-08", start_time: "19:00", end_time: "21:00" },
+    ]);
+
+    const result = await scrapeMeetup();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBe(true);
+    expect(inserted[0].recurrence_pattern).toBeTruthy();
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending).toHaveLength(2);
+  });
+
+  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
+    const singleNode = makeMeetupNode({
+      id: "single-1",
+      title: "One-off Tech Talk",
+      dateTime: "2026-04-20T19:00:00+08:00",
+      endTime: "2026-04-20T21:00:00+08:00",
+    });
+    const response = makeGqlResponse([singleNode]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(response),
+    });
+
+    mockShouldGenerate.mockReturnValue(false);
+
+    const result = await scrapeMeetup();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBeUndefined();
+    expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
   });
 });
 

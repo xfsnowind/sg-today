@@ -1,7 +1,12 @@
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
+import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
+import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { supabase } from "../lib/supabase.js";
 import type { EventInsert } from "@sg-today/types";
+import type { OccurrenceInsert } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
@@ -229,6 +234,57 @@ export async function scrapeEventbrite(): Promise<{
     }
   }
 
+  // Generate occurrences for recurring events
+  for (const event of allEvents) {
+    if (
+      shouldGenerateOccurrences({
+        source: event.source,
+        start_time: event.start_time,
+        end_time: event.end_time,
+        raw_date_text: event.raw_date_text,
+      })
+    ) {
+      const scheduleText = event.raw_date_text ?? "";
+      event.is_recurring = true;
+      event.recurrence_pattern = scheduleText;
+
+      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      if (parsed?.occurrences) {
+        (event as Record<string, unknown>)._pendingOccurrences = parsed.occurrences;
+      } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
+        const occs = generateOccurrences({
+          startDate: parsed.startDate,
+          endDate: parsed.endDate,
+          weekdays: parsed.weekdays,
+          startTime: parsed.startTime,
+          endTime: parsed.endTime,
+        });
+        if (occs.length > 0) {
+          (event as Record<string, unknown>)._pendingOccurrences = occs;
+        }
+      }
+    }
+  }
+
   const { created, updated } = await upsertEvents(allEvents);
+
+  // Persist occurrences for recurring events
+  for (const ev of allEvents) {
+    const pending = (ev as Record<string, unknown>)._pendingOccurrences as
+      | OccurrenceInsert[]
+      | undefined;
+    if (pending?.length && ev.source_id) {
+      const { data } = await supabase
+        .from("events")
+        .select("id")
+        .eq("source", "eventbrite")
+        .eq("source_id", ev.source_id)
+        .single();
+      if (data?.id) {
+        await upsertOccurrences(data.id, pending);
+      }
+    }
+  }
+
   return { found: allEvents.length, created, updated };
 }

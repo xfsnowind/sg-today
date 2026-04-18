@@ -1,8 +1,13 @@
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
+import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/gbtb.js";
+import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { supabase } from "../lib/supabase.js";
 import type { EventInsert } from "@sg-today/types";
+import type { OccurrenceInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
 const API_URL = `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
@@ -157,6 +162,57 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     return { found: 0, created: 0, updated: 0 };
   }
 
+  // Generate occurrences for recurring events
+  for (const event of inserts) {
+    if (
+      shouldGenerateOccurrences({
+        source: event.source,
+        start_time: event.start_time,
+        end_time: event.end_time,
+        raw_date_text: event.raw_date_text,
+      })
+    ) {
+      const scheduleText = event.raw_date_text ?? "";
+      event.is_recurring = true;
+      event.recurrence_pattern = scheduleText;
+
+      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      if (parsed?.occurrences) {
+        (event as Record<string, unknown>)._pendingOccurrences = parsed.occurrences;
+      } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
+        const occs = generateOccurrences({
+          startDate: parsed.startDate,
+          endDate: parsed.endDate,
+          weekdays: parsed.weekdays,
+          startTime: parsed.startTime,
+          endTime: parsed.endTime,
+        });
+        if (occs.length > 0) {
+          (event as Record<string, unknown>)._pendingOccurrences = occs;
+        }
+      }
+    }
+  }
+
   const { created, updated } = await upsertEvents(inserts);
+
+  // Persist occurrences for recurring events
+  for (const ev of inserts) {
+    const pending = (ev as Record<string, unknown>)._pendingOccurrences as
+      | OccurrenceInsert[]
+      | undefined;
+    if (pending?.length && ev.source_id) {
+      const { data } = await supabase
+        .from("events")
+        .select("id")
+        .eq("source", "gbtb")
+        .eq("source_id", ev.source_id)
+        .single();
+      if (data?.id) {
+        await upsertOccurrences(data.id, pending);
+      }
+    }
+  }
+
   return { found: inserts.length, created, updated };
 }

@@ -1,8 +1,35 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: () => Promise.resolve({ data: null }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+
+const mockShouldGenerate = vi.fn().mockReturnValue(false);
+const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
+const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
+
+vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
+}));
+vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
+}));
+vi.mock("../../src/lib/occurrence-generator.js", () => ({
+  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
 }));
 
 const mockFetch = vi.fn();
@@ -593,5 +620,82 @@ describe("scrapeOnePA", () => {
     expect(inserted[0].start_time).toContain("2026-04-01");
 
     vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("sets is_recurring and _pendingOccurrences when shouldGenerateOccurrences returns true", async () => {
+    const recurringResults = [
+      {
+        eventId: "REC-OCC-1",
+        title: "Every Saturday Fitness",
+        startDate: "1 Apr 2026 - 30 Jun 2026",
+        sessionTime: "9:00 AM - 10:00 AM",
+        outlet: "Tampines CC",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(recurringResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [6], // Saturday
+      startTime: "09:00",
+      endTime: "10:00",
+      startDate: "2026-04-01",
+      endDate: "2026-06-30",
+    });
+    mockGenerateOccurrences.mockReturnValue([
+      { date: "2026-04-04", start_time: "09:00", end_time: "10:00" },
+      { date: "2026-04-11", start_time: "09:00", end_time: "10:00" },
+    ]);
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBe(true);
+    expect(inserted[0].recurrence_pattern).toBeTruthy();
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending).toHaveLength(2);
+    expect(pending[0].date).toBe("2026-04-04");
+  });
+
+  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
+    const normalResults = [
+      {
+        eventId: "NORM-1",
+        title: "One-off Workshop",
+        startDate: "15 Apr 2026",
+        sessionTime: "2:00 PM - 4:00 PM",
+        outlet: "Bishan CC",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(normalResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    mockShouldGenerate.mockReturnValue(false);
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBeUndefined();
+    expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
   });
 });
