@@ -23,7 +23,6 @@ import {
   normalizeOverflowTime,
   fetchDetailTime,
   enrichWithDetailTimes,
-  needsTimeEnrichment,
   isScheduleText,
   generateSisticOccurrences,
 } from "../../src/sources/sistic.js";
