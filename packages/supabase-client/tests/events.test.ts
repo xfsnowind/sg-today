@@ -229,6 +229,56 @@ describe("getEvents", () => {
     });
   });
 
+  describe("weekend filter", () => {
+    it("on Sunday, shows only Sunday (not past Saturday)", async () => {
+      // Sunday Apr 19, 2026 SGT
+      const sunday = new Date("2026-04-19T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: sunday });
+
+      await getEvents(client as never, { date: "weekend" });
+
+      // Should start from Sunday Apr 19, not Saturday Apr 18
+      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(gteArg).toBeDefined();
+      // Sunday Apr 19 00:00 SGT = Apr 18 16:00 UTC
+      expect(gteArg![1]).toBe("2026-04-18T16:00:00.000Z");
+
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(ltArg).toBeDefined();
+      // Monday Apr 20 00:00 SGT = Apr 19 16:00 UTC
+      expect(ltArg![1]).toBe("2026-04-19T16:00:00.000Z");
+    });
+
+    it("on Saturday, shows Sat-Sun", async () => {
+      // Saturday Apr 18, 2026 SGT
+      const saturday = new Date("2026-04-18T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: saturday });
+
+      await getEvents(client as never, { date: "weekend" });
+
+      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(gteArg).toBeDefined();
+      // Saturday Apr 18 00:00 SGT = Apr 17 16:00 UTC
+      expect(gteArg![1]).toBe("2026-04-17T16:00:00.000Z");
+
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      // Monday Apr 20 00:00 SGT = Apr 19 16:00 UTC
+      expect(ltArg![1]).toBe("2026-04-19T16:00:00.000Z");
+    });
+
+    it("on Wednesday, shows this coming Sat-Sun", async () => {
+      // Wednesday Apr 22, 2026 SGT
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { date: "weekend" });
+
+      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      // Saturday Apr 25 00:00 SGT = Apr 24 16:00 UTC
+      expect(gteArg![1]).toBe("2026-04-24T16:00:00.000Z");
+    });
+  });
+
   describe("week filter (this week: today → Sunday)", () => {
     it("on Wednesday, shows today through Sunday", async () => {
       const wednesday = new Date("2026-04-22T10:00:00+08:00");

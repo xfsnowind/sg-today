@@ -39,7 +39,20 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
     }
     case "weekend": {
       const dow = sg.getDay();
-      const daysToSat = dow === 0 ? -1 : 6 - dow;
+      if (dow === 0) {
+        // Sunday: show today only (Sunday → Monday)
+        const e = new Date(sod);
+        e.setDate(e.getDate() + 1);
+        return { start: sod.toISOString(), end: e.toISOString() };
+      }
+      if (dow === 6) {
+        // Saturday: show Sat-Sun (Saturday → Monday)
+        const monday = new Date(sod);
+        monday.setDate(monday.getDate() + 2);
+        return { start: sod.toISOString(), end: monday.toISOString() };
+      }
+      // Weekday: show this coming Sat-Sun
+      const daysToSat = 6 - dow;
       const saturday = new Date(sod);
       saturday.setDate(saturday.getDate() + daysToSat);
       const monday = new Date(saturday);

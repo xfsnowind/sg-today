@@ -248,10 +248,8 @@ describe("HomeClient", () => {
       expect(screen.getByText("this week")).toBeInTheDocument();
     });
 
-    it("shows 'What's on next week' for week filter on a weekend day", () => {
-      // Saturday
-      vi.setSystemTime(new Date("2026-04-18T06:00:00Z"));
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="week" />);
+    it("shows 'What's on next week' for next-week filter", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="next-week" />);
       expect(screen.getByText("next week")).toBeInTheDocument();
     });
 

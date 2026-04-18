@@ -135,7 +135,8 @@ export function TimeSections({
   dateFilter?: string;
 }) {
   const currentHour = getCurrentSGTHour();
-  const isMultiDay = dateFilter === "weekend" || dateFilter === "week";
+  const isMultiDay =
+    dateFilter === "weekend" || dateFilter === "week" || dateFilter === "next-week";
 
   const timeSections = useMemo(() => {
     if (isMultiDay) return [];
