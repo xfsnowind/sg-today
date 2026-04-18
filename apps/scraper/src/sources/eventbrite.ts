@@ -44,9 +44,18 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
   }
 }
 
-export function toISOTimestamp(date: string, time: string): string {
-  // date is "YYYY-MM-DD", time is "HH:MM" (local Singapore time)
-  // Treat as Singapore time (UTC+8) and convert to ISO UTC string
+export function toISOTimestamp(date: string, time: string, timezone?: string): string {
+  // When a non-Singapore timezone is provided, interpret the date/time in that
+  // timezone and convert to UTC.  For SGT (or when no timezone is given) we
+  // simply append the +08:00 offset.
+  if (timezone && timezone !== "Asia/Singapore") {
+    const localStr = `${date}T${time}:00`;
+    const utcGuess = new Date(localStr + "Z");
+    const utcFmt = utcGuess.toLocaleString("en-US", { timeZone: "UTC" });
+    const tzFmt = utcGuess.toLocaleString("en-US", { timeZone: timezone });
+    const offsetMs = new Date(tzFmt).getTime() - new Date(utcFmt).getTime();
+    return new Date(utcGuess.getTime() - offsetMs).toISOString();
+  }
   const localISO = `${date}T${time}:00+08:00`;
   return new Date(localISO).toISOString();
 }
@@ -90,8 +99,10 @@ export async function scrapeEventbrite(): Promise<{
     const pagination = data.events?.pagination ?? {};
 
     for (const eb of results) {
-      const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00");
-      const endTime = eb.end_date ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00") : null;
+      const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
+      const endTime = eb.end_date
+        ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
+        : null;
 
       // Extract price from ticket_availability or primary_venue_ticket
       const minPriceRaw = eb.ticket_availability?.minimum_ticket_price?.major_value;
@@ -188,7 +199,11 @@ export async function scrapeEventbrite(): Promise<{
       const parsedSchedule = parseRecurringSchedule(fullDesc) ?? parseMultiSessionNotes(fullDesc);
 
       if (parsedSchedule?.start) {
-        const baseDate = parsedSchedule.date ?? event.start_time.slice(0, 10);
+        const apiDate = rawEvents[idx].eb.start_date;
+        let baseDate = parsedSchedule.date ?? event.start_time.slice(0, 10);
+        if (apiDate && baseDate < apiDate) {
+          baseDate = apiDate; // Don't go before the series start
+        }
         const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
         event.start_time = new Date(newStart).toISOString();
         if (parsedSchedule.end) {

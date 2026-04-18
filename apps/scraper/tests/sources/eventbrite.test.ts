@@ -846,6 +846,103 @@ describe("scrapeEventbrite", () => {
     expect(inserted[0].end_time).toBeNull();
   });
 
+  it("converts non-SGT event times using the event timezone", async () => {
+    // An Australian event with timezone "Australia/Sydney"
+    // 13:00 AEST (UTC+10) = 03:00 UTC
+    const aestEvent = [
+      {
+        id: "au-evt-1",
+        name: "Sydney Tech Talk",
+        summary: "A tech talk in Sydney, Australia",
+        start_date: "2026-05-06",
+        start_time: "13:00",
+        end_date: "2026-05-06",
+        end_time: "15:00",
+        timezone: "Australia/Sydney",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/sydney.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(aestEvent, null),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // 13:00 AEST = 03:00 UTC
+    expect(inserted[0].start_time).toBe("2026-05-06T03:00:00.000Z");
+    // 15:00 AEST = 05:00 UTC
+    expect(inserted[0].end_time).toBe("2026-05-06T05:00:00.000Z");
+  });
+
+  it("does not set start date before API start_date for recurring events", async () => {
+    // parseRecurringSchedule may return a date earlier than the API's start_date
+    // (e.g., "every Tuesday" resolves to next Tuesday from today, but the series
+    // actually starts in May). The enrichment logic should clamp to the API date.
+    const recurringEvent = [
+      {
+        id: "clamp-rec-1",
+        name: "Free Lunchtime Meditation: Simply Meditate (May 2026)",
+        summary: "Weekly meditation session every Tuesday in May",
+        start_date: "2026-05-05",
+        start_time: "04:30",
+        end_date: "2026-05-26",
+        end_time: "05:00",
+        is_free: true,
+        image: { url: "https://img.evbuc.com/meditate.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse(recurringEvent, null),
+        };
+      }
+      // Description endpoint — use "Tuesday: 12:30pm to 1:00pm" format
+      // (colon-separated day:time) so the parser picks it up cleanly
+      if (typeof url === "string" && url.includes("/events/clamp-rec-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Every Tuesday: 12:30pm to 1:00pm\nSuitable for beginners. Bring your own mat if you prefer.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(1);
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // The parser would return the next Tuesday from today (2026-04-21), but
+    // the API says the series starts on 2026-05-05. The clamping should
+    // ensure the start date is not before the API's start_date.
+    const startISO = inserted[0].start_time;
+    const startDate = startISO.slice(0, 10);
+    // Start date in UTC could be May 4 (since 2026-05-05T04:30:00+08:00 = 2026-05-04T20:30Z)
+    // but the enriched date should NOT be before 2026-05-05 in SGT
+    // 12:30 SGT on 2026-05-05 = 2026-05-05T04:30:00Z
+    expect(new Date(startISO).getTime()).toBeGreaterThanOrEqual(
+      new Date("2026-05-05T04:30:00.000Z").getTime(),
+    );
+  });
+
   it("identifies multi-day recurring events from description matching RECURRING_PATTERN", async () => {
     const recurringDescEvent = [
       {
@@ -999,6 +1096,30 @@ describe("toISOTimestamp", () => {
   it("converts SGT midnight to previous day UTC", () => {
     // 00:00 SGT = 16:00 UTC previous day
     expect(toISOTimestamp("2026-04-20", "00:00")).toBe("2026-04-19T16:00:00.000Z");
+  });
+
+  it("converts AEST time correctly when timezone is provided", () => {
+    // 13:00 AEST (UTC+10) = 03:00 UTC
+    const result = toISOTimestamp("2026-05-06", "13:00", "Australia/Sydney");
+    expect(result).toBe("2026-05-06T03:00:00.000Z");
+  });
+
+  it("converts ADT time correctly when timezone is provided", () => {
+    // 09:00 ADT (UTC-3) = 12:00 UTC
+    const result = toISOTimestamp("2026-06-03", "09:00", "America/Halifax");
+    expect(result).toBe("2026-06-03T12:00:00.000Z");
+  });
+
+  it("defaults to SGT when no timezone provided", () => {
+    // 13:00 SGT (UTC+8) = 05:00 UTC
+    const result = toISOTimestamp("2026-05-06", "13:00");
+    expect(result).toBe("2026-05-06T05:00:00.000Z");
+  });
+
+  it("defaults to SGT when Asia/Singapore timezone is explicitly provided", () => {
+    // 13:00 SGT (UTC+8) = 05:00 UTC — same as no timezone
+    const result = toISOTimestamp("2026-05-06", "13:00", "Asia/Singapore");
+    expect(result).toBe("2026-05-06T05:00:00.000Z");
   });
 });
 
