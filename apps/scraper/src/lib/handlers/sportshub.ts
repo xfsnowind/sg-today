@@ -29,6 +29,20 @@ export function parseDateString(raw: string): [string | null, string | null] {
     }
   }
 
+  // Compact same-month range: "DD - DD Mon YYYY" (e.g. "22 - 24 May 2026, Friday to Sunday")
+  const compactRange = normalised.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+  if (compactRange) {
+    const [, startDay, endDay, mon, year] = compactRange;
+    const mi = MONTH_MAP[mon.toLowerCase()];
+    if (mi !== undefined) {
+      const startDate = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(startDay, 10)));
+      const endDate = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(endDay, 10)));
+      if (!isNaN(startDate.getTime()) && !isNaN(endDate.getTime())) {
+        return [startDate.toISOString(), endDate.toISOString()];
+      }
+    }
+  }
+
   const singleMatch = normalised.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
   if (singleMatch) {
     const [, day, mon, year] = singleMatch;

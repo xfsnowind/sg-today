@@ -75,6 +75,20 @@ describe("sportshub handler", () => {
       expect(start).toBe("2026-05-03T00:00:00.000Z");
       expect(end).toBe("2026-06-05T00:00:00.000Z");
     });
+
+    it("parses compact same-month range 'DD - DD Mon YYYY'", () => {
+      const [start, end] = parseDateString("22 - 24 May 2026, Friday to Sunday");
+      expect(new Date(start!).toISOString()).toContain("2026-05-22");
+      expect(end).not.toBeNull();
+      expect(new Date(end!).toISOString()).toContain("2026-05-24");
+    });
+
+    it("parses compact range '10 - 13 Dec 2026'", () => {
+      const [start, end] = parseDateString("10 - 13 Dec 2026, Thursday to Sunday");
+      expect(new Date(start!).toISOString()).toContain("2026-12-10");
+      expect(end).not.toBeNull();
+      expect(new Date(end!).toISOString()).toContain("2026-12-13");
+    });
   });
 
   describe("handle", () => {
@@ -123,6 +137,16 @@ describe("sportshub handler", () => {
       const result = handle("3 May 2026 - 5 May 2026");
       expect(result?.start).toBeNull();
       expect(result?.end).toBeNull();
+    });
+
+    it("extracts compact same-month date range", () => {
+      const result = handle("22 - 24 May 2026, Friday to Sunday");
+      expect(result).toEqual({
+        date: "2026-05-22",
+        start: null,
+        endDate: "2026-05-24",
+        end: null,
+      });
     });
   });
 });

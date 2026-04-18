@@ -207,7 +207,34 @@ export async function scrapeSportsHub(): Promise<{
             const html = await res.text();
             const text = html.replace(/<[^>]+>/g, " ");
 
+            // Strategy 0: "Event Time: XPM" or "Show Time: XPM"
+            const eventTimeMatch = text.match(
+              /(?:event|show)\s+time[:\s]+(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i,
+            );
+            if (eventTimeMatch) {
+              let h = parseInt(eventTimeMatch[1], 10);
+              const minMatch = eventTimeMatch[1].match(/[.:](\d{2})/);
+              const min = minMatch ? parseInt(minMatch[1], 10) : 0;
+              const pm = eventTimeMatch[2].toUpperCase() === "PM";
+              if (pm && h !== 12) h += 12;
+              if (!pm && h === 12) h = 0;
+              if (h <= 23 && min <= 59) {
+                const d = new Date(event.start_time);
+                const yyyy = d.getUTCFullYear();
+                const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+                const dd = String(d.getUTCDate()).padStart(2, "0");
+                event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
+                console.log(
+                  `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
+                );
+                return;
+              }
+            }
+
             // Strategy 1: Look for "DOORS OPEN TIME" section — the SECOND time after it is show time
+            // TODO: Known issue — when a detail page lists multiple shows (e.g. Xinyao concerts),
+            // Strategy 1 picks up the first show's time and applies it to all events. Fixing this
+            // requires matching the specific event title within the detail page's show listing.
             const doorSection = text.match(/DOORS?\s+OPEN\s+TIME[\s\S]{0,200}/i);
             if (doorSection) {
               const times = doorSection[0].match(/(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/gi);

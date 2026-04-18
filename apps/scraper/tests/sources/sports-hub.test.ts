@@ -441,6 +441,77 @@ describe("scrapeSportsHub", () => {
     expect(inserted[0].start_time).toContain("2026-05-25");
   });
 
+  it("enriches midnight-UTC events with Strategy 0: 'Event Time: 8PM'", async () => {
+    const midnightCard = makeSportsHubCard({
+      href: "/events/show-2026",
+      title: "Evening Show",
+      date: "15 May 2026",
+      imageUrl: "/sites/default/files/show.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      if (callCount === 2) {
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      }
+      // Detail page with "Event Time: 8PM" (no DOORS OPEN section)
+      if (typeof url === "string" && url.includes("show-2026")) {
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body>Event Time: 8PM. Come early for the best seats!</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Should be enriched to 20:00 SGT (not 08:00)
+    expect(inserted[0].start_time).toContain("20:00:00+08:00");
+  });
+
+  it("enriches midnight-UTC events with 'Show Time: 7.30PM'", async () => {
+    const midnightCard = makeSportsHubCard({
+      href: "/events/concert-show-2026",
+      title: "Concert Show",
+      date: "20 Jun 2026",
+      imageUrl: "/sites/default/files/concertshow.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, text: async () => page };
+      }
+      if (callCount === 2) {
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      }
+      if (typeof url === "string" && url.includes("concert-show-2026")) {
+        return {
+          ok: true,
+          text: async () => "<html><body>Show Time: 7.30PM. VIP doors open at 6PM.</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toContain("19:30:00+08:00");
+  });
+
   it("handles detail page returning !res.ok during enrichment", async () => {
     const midnightCard = makeSportsHubCard({
       href: "/events/notfound-2026",
