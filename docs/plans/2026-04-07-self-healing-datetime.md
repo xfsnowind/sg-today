@@ -28,7 +28,7 @@
 - Audit script `src/scripts/audit-rules.ts` — checks all DB events against current extraction chain; 93.8% accuracy (1033/1101 match); generates `docs/audit/rules-audit-report.md` (mismatches only) and `docs/audit/rules-audit-full-report.md` (all events)
 - Admin review page: inline accordion expand/collapse (single-expand), `?filter=` URL state
 - Main page: `?category=` and `?date=` URL state sync (bookmarkable filters)
-- "Open Today" section for exhibitions with live open/closed status
+- "Exhibitions & Attractions" section — always visible when exhibitions exist; shows live open/closed status (not hidden when all venues are closed)
 - Same-source venue-suffix dedup (42 duplicates cleaned)
 - Sold-out card redesign (70% opacity, gray badge)
 - GitHub Actions cron for scraper (every 6h)

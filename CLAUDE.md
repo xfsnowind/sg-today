@@ -65,7 +65,7 @@ Handler chain (in priority order):
 5. **DeepSeek Inline** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
 6. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
 
-Scrapers with `raw_date_text` (GBTB, NParks, NatGallery, SportsHub, SISTIC) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, Zouk, Mandai, STB, Esplanade) use their API fields directly.
+Scrapers with `raw_date_text` (GBTB, NParks, NatGallery, SportsHub, SISTIC) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, Mandai, STB, Esplanade) use their API fields directly.
 
 `scheduleToISO()` in `date-handler.ts` converts `ScheduleResult` → ISO timestamp pair for scraper use.
 
@@ -77,7 +77,7 @@ DeepSeek is called during scraping when:
 
 Frontend features:
 
-- "Open Today" section for exhibitions with live open/closed status based on museum hours
+- "Exhibitions & Attractions" section — always visible when exhibitions exist; shows live open/closed status based on museum hours (closed venues shown at 50% opacity)
 - Sold-out cards shown at 70% opacity with gray badge (not hidden)
 - "Ended" badge on past time sections — only shown for "Today" filter, not future dates
 - Same-source venue-suffix dedup (e.g., "Workshop @ Tampines" vs "Workshop @ Novena")

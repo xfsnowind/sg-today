@@ -37,8 +37,7 @@ export function OpenToday({ events }: { events: Event[] }) {
     return { sorted: s, openCount: s.filter((x) => x.status !== "closed").length };
   }, [events, tick]);
 
-  // Hide entire section when all venues are closed
-  if (sorted.length === 0 || openCount === 0) return null;
+  if (sorted.length === 0) return null;
 
   return (
     <section className="mb-10" aria-label="Exhibitions and Attractions">
