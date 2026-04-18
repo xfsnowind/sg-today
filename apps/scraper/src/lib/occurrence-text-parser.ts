@@ -107,7 +107,7 @@ const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu
  * Handles: separate <p>, <br>-separated, with/without comma, "to"/"-"/"–" separators,
  * &nbsp; entities, colon times (4:15PM), dot times (2.30PM), start-only times.
  */
-function tryParseExplicit(text: string, year: number): OccurrenceInsert[] | null {
+function tryParseExplicit(text: string): OccurrenceInsert[] | null {
   const re = new RegExp(
     String.raw`(?:\w{3},?\s+)?(\d{1,2})\s+(\w{3})\s+(\d{4}),?\s*(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
     "gi",
@@ -426,10 +426,7 @@ function tryParseGrouped(text: string, year: number): OccurrenceInsert[] | null 
  *   "Apr & May 2026"                               (month-only)
  *   "Daily"                                        (no date range)
  */
-function parseDateRangeFromEventDate(
-  eventDate: string,
-  year: number,
-): { startDate?: string; endDate?: string } {
+function parseDateRangeFromEventDate(eventDate: string): { startDate?: string; endDate?: string } {
   // Standard: "Day, DD Mon [YYYY] - Day, DD Mon YYYY"
   const startDayMatch = eventDate.match(/\w{3},\s+(\d{1,2})\s+(\w{3})(?:\s+(\d{4}))?/);
   const endDayMatch = eventDate.match(/-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/);
@@ -477,7 +474,7 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
   const year = extractYearFromEventDate(eventDate);
 
   // Try EXPLICIT first (most precise — individual date+time per session)
-  const explicit = tryParseExplicit(plain, year);
+  const explicit = tryParseExplicit(plain);
   if (explicit) return { occurrences: explicit };
 
   // Try GROUPED (specific dates grouped with shared times)
@@ -487,7 +484,7 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
   // Try RECURRING (weekday patterns)
   const recurring = tryParseRecurring(plain);
   if (recurring) {
-    const { startDate, endDate } = parseDateRangeFromEventDate(eventDate, year);
+    const { startDate, endDate } = parseDateRangeFromEventDate(eventDate);
     let weekdays = recurring.weekdays;
 
     // If no weekdays found in notes, try extracting from eventDate
