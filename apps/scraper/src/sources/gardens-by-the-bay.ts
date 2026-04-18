@@ -178,37 +178,36 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       const parsed = parseOccurrenceText(scheduleText, scheduleText);
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
-        // GBTB fix: if parser returned only 2 weekdays from date-range prefix
-        // (e.g., "Fri, 24 Apr - Sun, 17 May" → [5, 0]) but the event is actually
-        // daily (no "Every" keyword), use all 7 days instead
+      } else if (parsed?.startTime || parsed?.weekdays) {
+        // Determine date range and weekdays
         const hasEveryKeyword = /every/i.test(scheduleText);
-        const weekdays = hasEveryKeyword ? parsed.weekdays : [0, 1, 2, 3, 4, 5, 6];
-        const occs = generateOccurrences({
-          startDate: parsed.startDate,
-          endDate: parsed.endDate,
-          weekdays,
-          startTime: parsed.startTime,
-          endTime: parsed.endTime,
-        });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
-        }
-      } else if (parsed?.startTime && event.start_time && event.end_time) {
-        // Daily exhibitions with time but no date range from parser:
-        // "Ongoing\n9.00am - 9.00pm" or "Daily\n7.45pm & 8.45pm"
-        // Generate daily occurrences using event's own start/end date range
-        const startDate = new Date(event.start_time).toISOString().slice(0, 10);
-        const endDate = new Date(event.end_time).toISOString().slice(0, 10);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: [0, 1, 2, 3, 4, 5, 6],
-          startTime: parsed.startTime,
-          endTime: parsed.endTime,
-        });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
+        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
+        const endDate =
+          parsed.endDate ??
+          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+        const weekdays = hasEveryKeyword
+          ? (parsed.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
+          : [0, 1, 2, 3, 4, 5, 6];
+        const startTime = parsed.startTime;
+        const endTime = parsed.endTime;
+
+        // For GBTB: generate daily occurrences with explicit times on every day
+        // (not just the first), so each occurrence displays correctly in date views
+        if (startTime) {
+          const explicitDates: { date: string; start: string; end?: string }[] = [];
+          const cursor = new Date(startDate + "T00:00:00Z");
+          const endD = new Date(endDate + "T00:00:00Z");
+          const wdSet = new Set(weekdays);
+          while (cursor <= endD) {
+            if (wdSet.has(cursor.getUTCDay())) {
+              const d = `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, "0")}-${String(cursor.getUTCDate()).padStart(2, "0")}`;
+              explicitDates.push({ date: d, start: startTime, end: endTime });
+            }
+            cursor.setUTCDate(cursor.getUTCDate() + 1);
+          }
+          if (explicitDates.length > 0) {
+            event._pendingOccurrences = generateOccurrences({ startDate, endDate, explicitDates });
+          }
         }
       }
     }
