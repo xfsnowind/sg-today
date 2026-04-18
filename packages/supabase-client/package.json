@@ -4,11 +4,15 @@
   "private": true,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2"
   },
   "devDependencies": {
     "@sg-today/types": "workspace:*",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^2"
   }
 }

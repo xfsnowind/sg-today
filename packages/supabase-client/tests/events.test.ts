@@ -1,0 +1,246 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { getEvents } from "../src/events";
+
+// ---------------------------------------------------------------------------
+// Helpers to build a mock Supabase query-builder chain
+// ---------------------------------------------------------------------------
+
+/** Creates a chainable query mock that records calls and returns provided data */
+function createQueryMock(resolvedData: unknown[], count: number | null = null) {
+  const chain: Record<string, ReturnType<typeof vi.fn>> = {};
+  const methods = ["select", "eq", "gte", "lt", "or", "contains", "textSearch", "order", "range"];
+  for (const m of methods) {
+    chain[m] = vi.fn().mockReturnThis();
+  }
+  // Terminal — returns the promise
+  chain.then = undefined as never; // make it thenable via override below
+
+  const result = { data: resolvedData, error: null, count };
+  // Make the chain itself thenable so `await query` works
+  const proxy = new Proxy(chain, {
+    get(target, prop) {
+      if (prop === "then") {
+        return (resolve: (v: unknown) => void) => resolve(result);
+      }
+      return target[prop as string] ?? vi.fn().mockReturnValue(proxy);
+    },
+  });
+  return proxy;
+}
+
+function createClient({
+  eventsData = [] as unknown[],
+  occurrencesData = [] as unknown[],
+  serverNow = new Date("2026-04-18T08:00:00+08:00"),
+}: {
+  eventsData?: unknown[];
+  occurrencesData?: unknown[];
+  serverNow?: Date;
+} = {}) {
+  const eventsQuery = createQueryMock(eventsData);
+  const occurrencesQuery = createQueryMock(occurrencesData);
+
+  const client = {
+    rpc: vi.fn().mockResolvedValue({ data: serverNow.toISOString() }),
+    from: vi.fn().mockImplementation((table: string) => {
+      if (table === "event_occurrences") return occurrencesQuery;
+      return eventsQuery; // "events"
+    }),
+  };
+  return { client: client as unknown, eventsQuery, occurrencesQuery };
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("getEvents", () => {
+  describe("non-recurring events (backward compatibility)", () => {
+    it("returns non-recurring events from the events table", async () => {
+      const fakeEvent = {
+        id: "evt-1",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({ eventsData: [fakeEvent] });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].title).toBe("Concert");
+      // No _occurrence_date on non-recurring
+      expect(result.data[0]._occurrence_date).toBeUndefined();
+    });
+
+    it("filters by is_recurring=false on the events query", async () => {
+      const { client, eventsQuery } = createClient();
+
+      await getEvents(client as never, { date: "today" });
+
+      // The events query should have .eq("is_recurring", false) called
+      expect(eventsQuery.eq).toHaveBeenCalledWith("is_recurring", false);
+    });
+  });
+
+  describe("recurring events via event_occurrences", () => {
+    it("queries event_occurrences table for recurring events", async () => {
+      const { client } = createClient();
+
+      await getEvents(client as never, { date: "today" });
+
+      // Should query both tables
+      expect((client as any).from).toHaveBeenCalledWith("events");
+      expect((client as any).from).toHaveBeenCalledWith("event_occurrences");
+    });
+
+    it("returns recurring events with assembled timestamps and _occurrence_date", async () => {
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: "14:00:00",
+        end_time: "16:00:00",
+        event: {
+          id: "evt-rec-1",
+          title: "Weekly Yoga",
+          start_time: "2026-04-11T14:00:00+08:00",
+          end_time: "2026-04-11T16:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+
+      const { client } = createClient({ occurrencesData: [recurringOcc] });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      const recurring = result.data.find((e) => e.id === "evt-rec-1");
+      expect(recurring).toBeDefined();
+      expect(recurring!._occurrence_date).toBe("2026-04-18");
+      // Timestamps assembled from occurrence date + time
+      expect(recurring!.start_time).toBe("2026-04-18T14:00:00+08:00");
+      expect(recurring!.end_time).toBe("2026-04-18T16:00:00+08:00");
+    });
+
+    it("falls back to event start/end when occurrence has no time", async () => {
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: null,
+        end_time: null,
+        event: {
+          id: "evt-rec-2",
+          title: "Art Exhibition",
+          start_time: "2026-04-01T10:00:00+08:00",
+          end_time: "2026-04-30T18:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+
+      const { client } = createClient({ occurrencesData: [recurringOcc] });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      const recurring = result.data.find((e) => e.id === "evt-rec-2");
+      expect(recurring).toBeDefined();
+      expect(recurring!._occurrence_date).toBe("2026-04-18");
+      // Falls back to event's own timestamps
+      expect(recurring!.start_time).toBe("2026-04-01T10:00:00+08:00");
+      expect(recurring!.end_time).toBe("2026-04-30T18:00:00+08:00");
+    });
+  });
+
+  describe("merged results", () => {
+    it("merges non-recurring and recurring events", async () => {
+      const nonRecurring = {
+        id: "evt-1",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: "14:00:00",
+        end_time: "16:00:00",
+        event: {
+          id: "evt-rec-1",
+          title: "Weekly Yoga",
+          start_time: "2026-04-11T14:00:00+08:00",
+          end_time: "2026-04-11T16:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+
+      const { client } = createClient({
+        eventsData: [nonRecurring],
+        occurrencesData: [recurringOcc],
+      });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      expect(result.data).toHaveLength(2);
+      const titles = result.data.map((e) => e.title);
+      expect(titles).toContain("Concert");
+      expect(titles).toContain("Weekly Yoga");
+    });
+
+    it("count reflects total merged results", async () => {
+      const nonRecurring = {
+        id: "evt-1",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: "10:00:00",
+        end_time: "11:00:00",
+        event: {
+          id: "evt-rec-1",
+          title: "Morning Yoga",
+          start_time: "2026-04-11T10:00:00+08:00",
+          end_time: "2026-04-11T11:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+
+      const { client } = createClient({
+        eventsData: [nonRecurring],
+        occurrencesData: [recurringOcc],
+      });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      expect(result.count).toBe(result.data.length);
+    });
+  });
+
+  describe("past filter", () => {
+    it("does not query event_occurrences for past filter", async () => {
+      const { client } = createClient({
+        serverNow: new Date("2026-04-18T08:00:00+08:00"),
+      });
+
+      await getEvents(client as never, { date: "past" });
+
+      // For past filter, we still call from("events") but should skip occurrences
+      const fromCalls = (client as any).from.mock.calls.map((c: unknown[]) => c[0]);
+      expect(fromCalls).toContain("events");
+      expect(fromCalls).not.toContain("event_occurrences");
+    });
+  });
+});

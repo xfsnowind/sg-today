@@ -12,6 +12,13 @@ async function getServerNow(client: SupabaseClient): Promise<Date> {
   return new Date();
 }
 
+/** Convert an ISO timestamp to a YYYY-MM-DD date string in SGT */
+function toSGTDate(isoStr: string): string {
+  const d = new Date(isoStr);
+  const sg = new Date(d.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
+  return `${sg.getFullYear()}-${String(sg.getMonth() + 1).padStart(2, "0")}-${String(sg.getDate()).padStart(2, "0")}`;
+}
+
 function getDateRange(filter: string, serverNow: Date): { start: string; end: string } {
   const sg = new Date(serverNow.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
   const sod = new Date(sg);
@@ -78,48 +85,85 @@ export async function getEvents(
   const { start, end } = getDateRange(date, serverNow);
   const isPast = date === "past";
 
-  let query = client
+  // --- Query 1: non-recurring events (existing logic + is_recurring filter) ---
+  let q1 = client
     .from("events")
     .select("*, venue:venues(*)", { count: "exact" })
     .eq("status", "active")
+    .eq("is_recurring", false)
     .order("start_time", { ascending: !isPast })
     .range(offset, offset + limit - 1);
 
   if (isPast) {
-    query = query.lt("start_time", end);
+    q1 = q1.lt("start_time", end);
   } else {
-    // Include events that:
-    // 1. Start within the date range, OR
-    // 2. Started before now but still happening (end_time > now)
     const nowIso = serverNow.toISOString();
-    query = query.or(
+    q1 = q1.or(
       `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
     );
   }
 
   if (category && category !== "all") {
     if (category === "free") {
-      // Free = explicitly free OR no price info at all
-      query = query.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
+      q1 = q1.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
     } else {
-      query = query.contains("category", [category]);
+      q1 = q1.contains("category", [category]);
     }
   }
 
   if (search) {
-    query = query.textSearch("title", search, { type: "websearch" });
+    q1 = q1.textSearch("title", search, { type: "websearch" });
   }
 
-  const { data, error } = await query;
-  if (error) throw error;
-
-  let filtered = (data ?? []) as Event[];
-
+  // --- Query 2: recurring events via event_occurrences (skip for past filter) ---
   if (isPast) {
+    const r1 = await q1;
+    if (r1.error) throw r1.error;
+
+    let filtered = (r1.data ?? []) as Event[];
     filtered = filtered.filter((e) => isEventOver(e, nowMs));
-  } else {
-    filtered = filtered.filter((e) => !isEventOver(e, nowMs));
+    return { data: filtered, count: filtered.length };
   }
+
+  const startDate = toSGTDate(start);
+  const endDate = toSGTDate(end);
+  let q2 = client
+    .from("event_occurrences")
+    .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))")
+    .gte("date", startDate)
+    .lt("date", endDate)
+    .eq("event.status", "active");
+
+  if (category && category !== "all") {
+    if (category === "free") {
+      q2 = q2.or("event.is_free.eq.true,and(event.price_min.is.null,event.price_max.is.null)");
+    } else {
+      q2 = q2.contains("event.category", [category]);
+    }
+  }
+
+  if (search) {
+    q2 = q2.textSearch("event.title", search, { type: "websearch" });
+  }
+
+  // Run both queries in parallel
+  const [r1, r2] = await Promise.all([q1, q2]);
+  if (r1.error) throw r1.error;
+  if (r2.error) throw r2.error;
+
+  // Flatten recurring results — assemble full ISO timestamps from occurrence date + time
+  const recurringEvents = ((r2.data as unknown[]) ?? []).map((occ: any) => ({
+    ...occ.event,
+    start_time: occ.start_time ? `${occ.date}T${occ.start_time}+08:00` : occ.event.start_time,
+    end_time: occ.end_time ? `${occ.date}T${occ.end_time}+08:00` : occ.event.end_time,
+    _occurrence_date: occ.date,
+  }));
+
+  // Merge both result sets
+  const allData = [...((r1.data ?? []) as Event[]), ...recurringEvents] as Event[];
+
+  // Apply post-filters
+  const filtered = allData.filter((e) => !isEventOver(e, nowMs));
 
   return { data: filtered, count: filtered.length };
 }
