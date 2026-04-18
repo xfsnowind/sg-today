@@ -6,7 +6,7 @@ import type { Event } from "@sg-today/types";
 import { getOpenStatus } from "@/lib/museum-hours";
 import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
 
-export function OpenToday({ events }: { events: Event[] }) {
+export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date }) {
   const [tick, setTick] = useState(0);
 
   // Re-render every 10 minutes to update open/closed status
@@ -25,7 +25,7 @@ export function OpenToday({ events }: { events: Event[] }) {
     // Add open status to each event
     const withStatus = allDayEvents.map((e) => ({
       event: e,
-      status: getOpenStatus(e.title, e.source_url, e.description),
+      status: getOpenStatus(e.title, e.source_url, e.description, mockNow),
     }));
 
     // Show open/closing_soon first, then closed

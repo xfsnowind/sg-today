@@ -99,14 +99,25 @@ function isEventOver(e: Event, nowMs: number): boolean {
   return false;
 }
 
+/** Parse mockDate string (YYYY-MM-DDTHH:mm:ss treated as SGT) into a Date, or null if invalid */
+function parseMockDate(mockDate: string | undefined): Date | null {
+  if (!mockDate) return null;
+  // Treat as SGT (UTC+8)
+  const d = new Date(mockDate + "+08:00");
+  return isNaN(d.getTime()) ? null : d;
+}
+
 export async function getEvents(
   client: SupabaseClient,
   filters: EventFilters = {},
 ): Promise<{ data: Event[]; count: number }> {
-  const { category, date = "today", search, offset = 0, limit = 30 } = filters;
+  const { category, date = "today", search, offset = 0, limit = 30, mockDate } = filters;
 
-  // Use server time for all time-based logic
-  const serverNow = await getServerNow(client);
+  // Dev-only: allow overriding current datetime via mockDate param
+  const mockNow = process.env.NODE_ENV !== "production" ? parseMockDate(mockDate) : null;
+
+  // Use mock time or server time for all time-based logic
+  const serverNow = mockNow ?? (await getServerNow(client));
   const nowMs = serverNow.getTime();
   const { start, end } = getDateRange(date, serverNow);
   const isPast = date === "past";

@@ -41,8 +41,9 @@ export function getOpenStatus(
   title: string,
   sourceUrl: string | null,
   description: string | null,
+  mockNow?: Date,
 ): "open" | "closed" | "closing_soon" {
-  const now = new Date();
+  const now = mockNow ?? new Date();
   const sgt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
   const hour = sgt.getHours();
   const day = sgt.getDay(); // 0=Sun

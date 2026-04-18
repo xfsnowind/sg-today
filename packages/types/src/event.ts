@@ -70,6 +70,8 @@ export interface EventFilters {
   search?: string;
   offset?: number;
   limit?: number;
+  /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
+  mockDate?: string;
 }
 
 export interface EventInsert {

@@ -130,11 +130,13 @@ function getSGTDateKey(dateStr: string): string {
 export function TimeSections({
   events,
   dateFilter = "today",
+  mockNow,
 }: {
   events: Event[];
   dateFilter?: string;
+  mockNow?: Date;
 }) {
-  const currentHour = getCurrentSGTHour();
+  const currentHour = mockNow ? getSingaporeHour(mockNow.toISOString()) : getCurrentSGTHour();
   const isMultiDay =
     dateFilter === "weekend" || dateFilter === "week" || dateFilter === "next-week";
 

@@ -383,4 +383,81 @@ describe("getEvents", () => {
       expect(fromCalls).not.toContain("event_occurrences");
     });
   });
+
+  describe("mockDate (dev-only datetime override)", () => {
+    it("uses mockDate as serverNow when provided", async () => {
+      // Real server time is Apr 18, but mockDate says Apr 22 (Wednesday) 14:00 SGT
+      const { client, eventsQuery } = createClient({
+        serverNow: new Date("2026-04-18T08:00:00+08:00"),
+      });
+
+      await getEvents(client as never, {
+        date: "today",
+        mockDate: "2026-04-22T14:00:00",
+      });
+
+      // The "today" range should be based on Apr 22, not Apr 18
+      const orArg = eventsQuery.or.mock.calls[0]?.[0] as string;
+      // Apr 22 00:00 SGT = Apr 21 16:00 UTC
+      expect(orArg).toContain("2026-04-21T16:00:00.000Z");
+      // Should NOT contain Apr 18 dates
+      expect(orArg).not.toContain("2026-04-17T16:00:00.000Z");
+    });
+
+    it("mockDate affects week filter day-of-week logic", async () => {
+      // mockDate is Wednesday Apr 22 → "week" should be this week (today → Sunday)
+      const { client, eventsQuery } = createClient({
+        serverNow: new Date("2026-04-19T08:00:00+08:00"), // Sunday
+      });
+
+      await getEvents(client as never, {
+        date: "week",
+        mockDate: "2026-04-22T10:00:00", // Wednesday
+      });
+
+      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      // Should start from Wed Apr 22, not Sun Apr 19
+      expect(gteArg![1]).toBe("2026-04-21T16:00:00.000Z"); // Wed Apr 22 00:00 SGT
+    });
+
+    it("mockDate time affects isEventOver filtering", async () => {
+      // mockDate at 22:00 SGT — an event ending at 21:00 should be filtered out
+      const eveningEvent = {
+        id: "evt-1",
+        title: "Evening Show",
+        start_time: "2026-04-22T11:00:00Z", // 19:00 SGT
+        end_time: "2026-04-22T13:00:00Z", // 21:00 SGT
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        eventsData: [eveningEvent],
+        serverNow: new Date("2026-04-22T08:00:00+08:00"), // morning
+      });
+
+      const result = await getEvents(client as never, {
+        date: "today",
+        mockDate: "2026-04-22T22:00:00", // 22:00 SGT — after event ends
+      });
+
+      // Event ended at 21:00 SGT, mockDate is 22:00 SGT → should be filtered out
+      expect(result.data).toHaveLength(0);
+    });
+
+    it("ignores invalid mockDate format", async () => {
+      const { client, eventsQuery } = createClient({
+        serverNow: new Date("2026-04-18T08:00:00+08:00"),
+      });
+
+      await getEvents(client as never, {
+        date: "today",
+        mockDate: "not-a-date",
+      });
+
+      // Should fall back to real serverNow (Apr 18)
+      const orArg = eventsQuery.or.mock.calls[0]?.[0] as string;
+      expect(orArg).toContain("2026-04-17T16:00:00.000Z"); // Apr 18 00:00 SGT
+    });
+  });
 });

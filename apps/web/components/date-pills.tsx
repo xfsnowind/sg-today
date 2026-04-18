@@ -3,9 +3,7 @@
 import { useMemo } from "react";
 import type { DateFilter } from "@sg-today/types";
 
-function getDateLabels(): { value: DateFilter; label: string }[] {
-  const now = new Date();
-  // Get SGT day of week: 0=Sun, 6=Sat
+function getDateLabels(now: Date): { value: DateFilter; label: string }[] {
   const sgtDow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" })).getDay();
   const isWeekend = sgtDow === 0 || sgtDow === 6;
 
@@ -23,10 +21,11 @@ function getDateLabels(): { value: DateFilter; label: string }[] {
 interface DatePillsProps {
   active: DateFilter;
   onChange: (filter: DateFilter) => void;
+  mockNow?: Date;
 }
 
-export function DatePills({ active, onChange }: DatePillsProps) {
-  const options = useMemo(() => getDateLabels(), []);
+export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
+  const options = useMemo(() => getDateLabels(mockNow ?? new Date()), [mockNow]);
   return (
     <div className="flex flex-row gap-2 flex-wrap">
       {options.map((opt) => {

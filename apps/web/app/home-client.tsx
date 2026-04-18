@@ -47,6 +47,12 @@ function HomeClientInner({
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
 
+  // Dev-only: mock current datetime via ?mockDate=YYYY-MM-DDTHH:mm:ss (treated as SGT)
+  const mockDateParam =
+    process.env.NODE_ENV !== "production" ? (searchParams.get("mockDate") ?? undefined) : undefined;
+  const mockNow = mockDateParam ? new Date(mockDateParam + "+08:00") : undefined;
+  const validMockNow = mockNow && !isNaN(mockNow.getTime()) ? mockNow : undefined;
+
   // Skip first fetch — initial data is pre-loaded from server
   const hasMounted = useRef(false);
 
@@ -54,6 +60,7 @@ function HomeClientInner({
     const params = new URLSearchParams();
     if (newDate !== "today") params.set("date", newDate);
     if (newCategory !== "all") params.set("category", newCategory);
+    if (mockDateParam) params.set("mockDate", mockDateParam);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
@@ -79,6 +86,7 @@ function HomeClientInner({
           search: search || undefined,
           offset: newOffset,
           limit: PAGE_SIZE,
+          mockDate: mockDateParam,
         });
         if (reset) {
           setEvents(data);
@@ -94,7 +102,7 @@ function HomeClientInner({
         setLoading(false);
       }
     },
-    [date, category, search, offset],
+    [date, category, search, offset, mockDateParam],
   );
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,7 +151,7 @@ function HomeClientInner({
       </div>
 
       <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-5 space-y-3 pb-8 border-b border-[var(--color-border)]">
-        <DatePills active={date} onChange={setDate} />
+        <DatePills active={date} onChange={setDate} mockNow={validMockNow} />
         <CategoryTabs active={category} onChange={setCategory} />
       </div>
 
@@ -189,8 +197,8 @@ function HomeClientInner({
         >
           {events.length > 0 ? (
             <>
-              <OpenToday events={events} />
-              <TimeSections events={events} dateFilter={date} />
+              <OpenToday events={events} mockNow={validMockNow} />
+              <TimeSections events={events} dateFilter={date} mockNow={validMockNow} />
             </>
           ) : loading ? null : (
             <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
