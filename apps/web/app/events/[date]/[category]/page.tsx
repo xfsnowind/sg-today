@@ -6,7 +6,7 @@ import HomeClient from "@/app/home-client";
 import { EventListJsonLd } from "@/components/json-ld";
 import { notFound } from "next/navigation";
 
-const DATES = ["today", "tomorrow", "weekend", "week"] as const;
+const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
 const CATEGORIES = [
   "music",
   "arts",
@@ -26,6 +26,7 @@ const DATE_LABELS: Record<DateParam, string> = {
   tomorrow: "Tomorrow",
   weekend: "This Weekend",
   week: "This Week",
+  "next-week": "Next Week",
 };
 
 const CATEGORY_LABELS: Record<CategoryParam, string> = {

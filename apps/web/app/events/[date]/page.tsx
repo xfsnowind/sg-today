@@ -6,7 +6,7 @@ import HomeClient from "@/app/home-client";
 import { EventListJsonLd } from "@/components/json-ld";
 import { notFound } from "next/navigation";
 
-const DATES = ["today", "tomorrow", "weekend", "week"] as const;
+const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
 type DateParam = (typeof DATES)[number];
 
 const DATE_LABELS: Record<DateParam, string> = {
@@ -14,6 +14,7 @@ const DATE_LABELS: Record<DateParam, string> = {
   tomorrow: "Tomorrow",
   weekend: "This Weekend",
   week: "This Week",
+  "next-week": "Next Week",
 };
 
 const DATE_DESCRIPTIONS: Record<DateParam, string> = {
@@ -24,6 +25,8 @@ const DATE_DESCRIPTIONS: Record<DateParam, string> = {
   weekend:
     "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more.",
   week: "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more.",
+  "next-week":
+    "Plan ahead with events happening in Singapore next week — concerts, exhibitions, workshops, food events and more.",
 };
 
 function isValidDate(d: string): d is DateParam {

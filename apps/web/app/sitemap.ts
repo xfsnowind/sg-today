@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 const BASE_URL = "https://sgtoday.sg";
 
-const DATES = ["today", "tomorrow", "weekend", "week"] as const;
+const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
 const CATEGORIES = [
   "music",
   "arts",

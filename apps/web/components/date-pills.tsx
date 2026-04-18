@@ -13,7 +13,9 @@ function getDateLabels(): { value: DateFilter; label: string }[] {
     { value: "today", label: "Today" },
     { value: "tomorrow", label: "Tomorrow" },
     { value: "weekend", label: "This Weekend" },
-    { value: "week", label: isWeekend ? "Next Week" : "This Week" },
+    ...(isWeekend
+      ? [{ value: "next-week" as DateFilter, label: "Next Week" }]
+      : [{ value: "week" as DateFilter, label: "This Week" }]),
     { value: "past", label: "Past Events" },
   ];
 }

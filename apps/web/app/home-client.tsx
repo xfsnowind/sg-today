@@ -14,7 +14,7 @@ import { OpenToday } from "@/components/open-today";
 import { getSupabase } from "@/lib/supabase";
 
 const PAGE_SIZE = 200;
-const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "past"];
+const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
 
 interface HomeClientProps {
   initialEvents: Event[];
@@ -113,14 +113,11 @@ function HomeClientInner({
         ? "tomorrow"
         : date === "weekend"
           ? "this weekend"
-          : date === "week"
-            ? (() => {
-                const d = new Date(
-                  new Date().toLocaleString("en-US", { timeZone: "Asia/Singapore" }),
-                ).getDay();
-                return d === 0 || d === 6 ? "next week" : "this week";
-              })()
-            : "this week";
+          : date === "next-week"
+            ? "next week"
+            : date === "week"
+              ? "this week"
+              : "this week";
 
   return (
     <div className="min-h-screen bg-white">
