@@ -1,5 +1,5 @@
 import { supabase } from "./supabase.js";
-import type { EventInsert } from "@sg-today/types";
+import type { EventInsert, OccurrenceInsert } from "@sg-today/types";
 
 export async function upsertEvents(
   events: EventInsert[],
@@ -51,4 +51,25 @@ export async function upsertEvents(
   const updated = dedupedIds.length - created;
 
   return { created, updated };
+}
+
+export async function upsertOccurrences(
+  eventId: string,
+  occurrences: OccurrenceInsert[],
+): Promise<{ created: number }> {
+  await supabase.from("event_occurrences").delete().eq("event_id", eventId);
+
+  if (occurrences.length === 0) return { created: 0 };
+
+  const rows = occurrences.map((o) => ({
+    event_id: eventId,
+    date: o.date,
+    start_time: o.start_time ?? null,
+    end_time: o.end_time ?? null,
+  }));
+
+  const { error } = await supabase.from("event_occurrences").insert(rows);
+  if (error) throw error;
+
+  return { created: rows.length };
 }
