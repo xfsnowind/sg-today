@@ -17,6 +17,7 @@ import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
 import { dedup } from "./dedup.js";
 import { supabase } from "./lib/supabase.js";
+import { upsertOccurrences } from "./lib/upsert.js";
 import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
@@ -176,6 +177,60 @@ async function runValidationAndAutoFix(): Promise<void> {
   );
 }
 
+/** Generate occurrences for recurring events that have none, using DeepSeek fallback */
+async function runOccurrenceGeneration(): Promise<void> {
+  console.log("\n[scheduler] Running occurrence generation for unfilled recurring events...");
+
+  const { data: events } = await supabase
+    .from("events")
+    .select("id, title, raw_date_text, start_time, end_time, recurrence_pattern, source")
+    .eq("is_recurring", true)
+    .eq("status", "active");
+
+  if (!events || events.length === 0) {
+    console.log("[scheduler] No recurring events to process");
+    return;
+  }
+
+  let filled = 0;
+  let skipped = 0;
+  for (const event of events) {
+    const { count } = await supabase
+      .from("event_occurrences")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", event.id);
+
+    if (count && count > 0) {
+      skipped++;
+      continue;
+    }
+
+    // DeepSeek fallback for events with no occurrences
+    if (process.env.DEEPSEEK_API_KEY && event.raw_date_text) {
+      try {
+        const { callDeepSeek } = await import("./lib/deepseek.js");
+        const result = await callDeepSeek(event.source, event.raw_date_text);
+        if (result && result.confidence >= 80 && result.extracted.start_date) {
+          await upsertOccurrences(event.id, [
+            {
+              date: result.extracted.start_date,
+              start_time: result.extracted.start_time ?? null,
+              end_time: result.extracted.end_time ?? null,
+            },
+          ]);
+          filled++;
+        }
+      } catch {
+        // swallow DeepSeek errors
+      }
+    }
+  }
+
+  console.log(
+    `[scheduler] Occurrence generation: ${filled} filled via DeepSeek, ${skipped} already had occurrences`,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -191,6 +246,7 @@ if (mode === "once") {
   await runFastScrapers();
   await runDedup();
   await runValidationAndAutoFix();
+  await runOccurrenceGeneration();
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
 } else {
@@ -215,11 +271,16 @@ if (mode === "once") {
   cron.schedule("0 5 * * *", runValidationAndAutoFix, { timezone: "Asia/Singapore" });
   console.log("[scheduler] Validation: daily at 05:00 SGT");
 
+  // Occurrence generation: daily at 05:30 SGT (after validation)
+  cron.schedule("30 5 * * *", runOccurrenceGeneration, { timezone: "Asia/Singapore" });
+  console.log("[scheduler] Occurrence generation: daily at 05:30 SGT");
+
   // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
   runSlowScrapers()
     .then(runFastScrapers)
     .then(runDedup)
     .then(runValidationAndAutoFix)
+    .then(runOccurrenceGeneration)
     .catch(console.error);
 }
