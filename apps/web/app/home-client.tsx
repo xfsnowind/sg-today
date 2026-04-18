@@ -109,6 +109,10 @@ function HomeClientInner({
   useEffect(() => {
     if (!hasMounted.current) {
       hasMounted.current = true;
+      // When mockDate is present, SSR data is wrong — must re-fetch immediately
+      if (validMockNow) {
+        void fetchEvents(true);
+      }
       return;
     }
     void fetchEvents(true);

@@ -22,12 +22,8 @@ const RE_EXCLUDING = /excluding|except\s+(?:on|for)/i;
 const RE_OF_THE_MONTH = /of\s+(?:the|every|each)\s+month/i;
 const RE_SISTIC_RANGE = /(\w{3}),\s+(\d{1,2}\s+\w{3})\s+-\s+(\w{3}),\s+(\d{1,2}\s+\w{3})\s+\d{4}/;
 
-// Daily exhibitions: date range + operating hours only, no weekday specificity.
-// These are DAILY_RANGE events, NOT recurring — they don't need occurrences.
-const RE_DAILY_EXHIBITION = /(?:daily|ongoing|coming soon)/i;
-// Operating hours on their own line (multiline flag): e.g. "9.00am - 9.00pm"
-const RE_OPERATING_HOURS_LINE =
-  /^\d{1,2}[.:]\d{2}\s*(?:am|pm)\s*[-–&]\s*\d{1,2}[.:]\d{2}\s*(?:am|pm)$/im;
+// Daily exhibitions with date range + operating hours: these ARE recurring
+// with one occurrence per day. The occurrence generator handles daily time.
 
 export interface ClassifierInput {
   source: string;
@@ -48,12 +44,6 @@ export function shouldGenerateOccurrences(event: ClassifierInput): boolean {
   if (RE_CLOSED_DAY.test(text)) return true;
   if (RE_EXCLUDING.test(text)) return true;
   if (RE_OF_THE_MONTH.test(text)) return true;
-
-  // Daily exhibitions: "Daily", "Ongoing", "Coming soon", or a date range
-  // with operating hours on its own line (GBTB pattern). These run every day
-  // within the range and don't need individual occurrence records.
-  if (RE_DAILY_EXHIBITION.test(text)) return false;
-  if (RE_OPERATING_HOURS_LINE.test(text)) return false;
 
   const sisticRange = text.match(RE_SISTIC_RANGE);
   if (sisticRange && sisticRange[2] !== sisticRange[4]) return true;
