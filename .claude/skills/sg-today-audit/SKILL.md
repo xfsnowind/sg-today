@@ -37,12 +37,18 @@ db.close();
 
 ### Partitioning Strategy
 
-Sources fall into three verification methods:
+Sources fall into verification methods based on how their data is best accessed:
 
-1. **WebFetch sources** — fetch source_url and extract dates from HTML/JSON-LD/meta tags:
-   nlb, eventbrite, meetup, nparks, onepa, gbtb, natgallery, sportshub, visitsg, sentosa, esplanade, mandai, activesg
-2. **raw_date_text consistency** — SISTIC website is fully client-side rendered (WebFetch returns empty content). Fall back to comparing `raw_date_text` against stored `start_time`/`end_time` in the DB directly.
+1. **SISTIC** — CSR website, WebFetch returns empty. Use the **detail API** (`cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`) to fetch `event_date_notes`. Three formats exist:
+   - **EXPLICIT:** Individual date+time list (e.g., `"Wed, 15 Apr 2026 4PM - 5.30PM"`) — parse each line as an occurrence
+   - **RECURRING:** Weekday pattern (e.g., `"Every Saturdays : 2PM - 3PM"`, `"Tue - Fri: 7.30pm"`) — extract weekdays + times, generate occurrences within `event_date` range
+   - **GROUPED:** Date groups (e.g., `"Sun, 5 Apr & 26 Apr : 2PM - 5PM"`) — expand grouped dates into occurrences
+   - Also compare `raw_date_text` against stored `start_time`/`end_time` as consistency check
+2. **WebFetch sources** — fetch source_url and extract dates from HTML/JSON-LD/meta tags:
+   nlb, eventbrite, meetup, nparks, onepa, gbtb, natgallery, sportshub, sentosa, esplanade, mandai, activesg
 3. **Date-only sources** — VisitSG stores midnight UTC with no time component. Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
+
+For recurring/periodic events (identified by `is_recurring` flag or `shouldGenerateOccurrences()` patterns in `raw_date_text`), verify that individual occurrence dates match the source's schedule — not just the overall date range. Reference: `docs/superpowers/specs/2026-04-18-recurring-events-design.md` for full classification rules and `event_date_notes` format details.
 
 ### Spawning Subagents
 
@@ -88,16 +94,31 @@ db.close();
 ```
 
 **For each event:**
-1. Read the event's source_url
+1. Read the event's source_url and source
 2. If source_url is null, mark as "no_source_url" and skip
-3. Use WebFetch to fetch the source_url page content
-4. For SISTIC events: WebFetch will fail (fully client-side rendered). Instead, compare `raw_date_text` against stored `start_time`/`end_time` directly — this is an internal consistency check, not a WebFetch verification. Parse the date range from raw_date_text and check if stored start_time falls within it.
-5. For Eventbrite events: fetch the source_url web page and look for date elements.
-6. For Meetup events: fetch the source_url web page and look for datetime elements or JSON-LD structured data.
-7. For VisitSG events: date-only storage (midnight UTC). Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
-8. For all other HTML sources: look for date/time in the page text, structured data (JSON-LD), meta tags, or visible date elements.
-9. Compare stored start_time and end_time with what you extracted
-10. Classify: "correct" if dates match (within 1-day tolerance for recurring/multi-session events), "wrong_date" if date differs, "wrong_time" if date matches but time differs by more than 30 minutes, "unverifiable" if page has no clear date info, "fetch_failed" if HTTP error
+3. Apply source-specific verification strategy:
+
+   **SISTIC events:** WebFetch will fail (CSR site). Instead:
+   a. Extract the event alias from source_url (e.g., `lite_djworkshop28jan` from `https://www.sistic.com.sg/events/lite_djworkshop28jan`)
+   b. Fetch the detail API: `https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`
+   c. Parse `event_date_notes` to extract actual session dates and times:
+      - EXPLICIT format: individual date+time per `<p>` tag (e.g., `"Wed, 15 Apr 2026 4PM - 5.30PM"`)
+      - RECURRING format: weekday + time pattern (e.g., `"Every Saturdays : 2PM - 3PM"`)
+      - GROUPED format: date groups with shared times (e.g., `"Sun, 5 Apr & 26 Apr : 2PM - 5PM"`)
+   d. Compare stored `start_time` against the parsed session dates
+   e. Also compare `raw_date_text` against stored dates as consistency check
+
+   **Eventbrite events:** Fetch the source_url web page and look for date elements. For series events, check if multiple dates exist.
+
+   **Meetup events:** Fetch the source_url web page and look for datetime elements or JSON-LD structured data. Check for recurrence descriptions.
+
+   **VisitSG events:** Date-only storage (midnight UTC). Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
+
+   **All other HTML sources** (nlb, nparks, onepa, gbtb, natgallery, sportshub, sentosa, esplanade, mandai, activesg): Look for date/time in the page text, structured data (JSON-LD), meta tags, or visible date elements.
+
+4. Compare stored start_time and end_time with what you extracted
+5. For recurring/periodic events: verify that stored dates match the actual occurrence schedule, not just the overall range
+6. Classify: "correct" if dates match (within 1-day tolerance for recurring/multi-session events), "wrong_date" if date differs, "wrong_time" if date matches but time differs by more than 30 minutes, "unverifiable" if page has no clear date info, "fetch_failed" if HTTP error
 
 **Rate limiting:** Process events in batches of 10. After each batch of WebFetch calls, run `sleep 2` to avoid rate limiting. Never make more than 1 request per second to the same domain.
 
@@ -190,7 +211,7 @@ After the Phase 3 merge, extract all events with `issue` in `["unverifiable", "f
 The retry agent should try these alternatives **in order**, stopping at the first success:
 
 1. **fetch_failed (HTTP error):** Retry the same URL after a 5-second delay. Transient 4xx/5xx errors often resolve on retry.
-2. **CSR page (SISTIC etc.):** Skip WebFetch entirely. Instead check if the event has `raw_date_text` in the DB — if so, do a raw_date_text consistency check (compare parsed date range against stored start_time/end_time).
+2. **CSR page (SISTIC):** Skip WebFetch. Instead fetch the **SISTIC detail API** (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`) and parse `event_date_notes` for session dates/times (EXPLICIT, RECURRING, or GROUPED format). Also check `raw_date_text` consistency.
 3. **No date on page:** Try searching the page for JSON-LD `<script type="application/ld+json">`, Open Graph `meta[property="og:*"]` tags, or `<time datetime="...">` elements that may have been missed on first pass.
 4. **Recurring/multi-date page (Eventbrite "Multiple dates"):** Look for the Eventbrite API endpoint pattern `https://www.eventbrite.sg/api/v3/destination/events/?event_ids=EVENT_ID` or check if the `raw_date_text` field in the DB contains usable date info.
 5. **Instagram/social media URLs:** These are inherently unverifiable — skip retry, confirm as permanently unverifiable.
@@ -211,7 +232,7 @@ Events to retry (JSON): EVENTS_JSON
 
 For each event, try these strategies in order until one works:
 1. If previous issue was "fetch_failed": retry the same URL after `sleep 5`
-2. If source is "sistic" or page was CSR: query the audit DB for raw_date_text and do consistency check
+2. If source is "sistic": fetch the SISTIC detail API (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`) and parse `event_date_notes` for session dates/times (EXPLICIT, RECURRING, or GROUPED format). Also check `raw_date_text` in DB for consistency.
 3. If page had no dates: re-fetch and specifically look for JSON-LD, og:tags, <time> elements
 4. If Eventbrite "Multiple dates": check raw_date_text in DB, or try Eventbrite API pattern
 5. If URL is Instagram/social media: mark as "permanently_unverifiable"
