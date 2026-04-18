@@ -1,10 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const { mockExtractDateTime } = vi.hoisted(() => ({
+  mockExtractDateTime: vi.fn(),
+}));
+
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
+vi.mock("../../src/lib/date-handler.js", async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return { ...actual, extractDateTime: mockExtractDateTime };
+});
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -15,6 +23,7 @@ import {
   normalizeOverflowTime,
   fetchDetailTime,
   enrichWithDetailTimes,
+  needsTimeEnrichment,
   isScheduleText,
   generateSisticOccurrences,
 } from "../../src/sources/sistic.js";
@@ -76,6 +85,8 @@ const sampleEvents = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Default: extractDateTime returns null (so existing tests fall through to parseDateField)
+  mockExtractDateTime.mockResolvedValue(null);
   // Clear DEEPSEEK_API_KEY to avoid DeepSeek enrichment path
   delete process.env.DEEPSEEK_API_KEY;
 });
@@ -419,6 +430,69 @@ describe("scrapeSistic", () => {
     // start_time should fall back to parseDateField(null, start_date, end_date)
     expect(ev.start_time).toContain("2026-04-25");
   });
+
+  it("uses pipeline date even when start time is null", async () => {
+    // Bug fix: When extractDateTime returns { date: "2025-12-28", start: null }
+    // the scraper should use that date as start_time via scheduleToISO, NOT fall back
+    // to parseDateField. The old guard checked `extracted?.start` which discarded
+    // date-only pipeline results.
+    //
+    // Mock extractDateTime to return a date-only result (simulating a DB rule that
+    // parses the date but not the time). The event has null start_date/end_date, so
+    // parseDateField would fall back to new Date().toISOString() = today's date.
+    mockExtractDateTime.mockResolvedValue({
+      date: "2025-12-28",
+      start: null,
+      endDate: "2026-06-28",
+      end: null,
+    });
+
+    const dateOnlyEvent = [
+      {
+        id: "ART001",
+        title: "ArtScience Museum Forms of Life",
+        alias: "artscience-forms-of-life",
+        start_date: null,
+        end_date: null,
+        // Non-standard format that parseDateField cannot parse but a DB rule can
+        event_date: "December 28, 2025 to June 28, 2026",
+        venue_name: "ArtScience Museum",
+        primary_genre: "Exhibition",
+        min_price: "18.00",
+        max_price: "22.00",
+        thumb_image: null,
+        tag_name: null,
+        price: "From $18",
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0")) {
+          return { ok: true, json: async () => makeListResponse(dateOnlyEvent, 1) };
+        }
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail")) {
+        return { ok: true, json: async () => makeDetailResponse() };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeSistic();
+
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ev = inserted.find(
+      (e: Record<string, unknown>) => e.source_id === "artscience-forms-of-life",
+    );
+    expect(ev).toBeDefined();
+    // Should use 2025-12-28 from pipeline, NOT today's date
+    expect(ev.start_time).toContain("2025-12-28");
+    // End date should also be preserved
+    expect(ev.end_time).toContain("2026-06-28");
+  });
 });
 
 describe("fetchDetailTime", () => {
@@ -523,7 +597,40 @@ describe("enrichWithDetailTimes", () => {
     expect(inserts[0].start_time).toContain("2026-05-15");
   });
 
-  it("skips non-midnight events", async () => {
+  it("enriches events that have non-midnight start time from bad DB rule", async () => {
+    // Bug fix: An event with 03:00 SGT (not midnight UTC) should still be enriched
+    // via the detail API. A DB rule injected "03:00" but the detail API has the
+    // correct session times. The old gate only enriched midnight-UTC events.
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Seascape Knife Painting",
+        start_time: "2026-05-14T19:00:00.000Z", // 03:00 SGT next day = 19:00 UTC prev day
+        source_id: "seascape-painting",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["seascape-painting", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("seascape-painting")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Fri, 15 May 2026, 2pm",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // Should be enriched from 03:00 SGT to 14:00 SGT
+    expect(inserts[0].start_time).toContain("14:00:00+08:00");
+  });
+
+  it("skips events with confident non-suspicious times", async () => {
     const inserts: EventInsert[] = [
       makeInsert({
         title: "Already Has Time",
@@ -543,9 +650,9 @@ describe("enrichWithDetailTimes", () => {
 
     await enrichWithDetailTimes(inserts, aliasMap);
 
-    // Should remain unchanged — not midnight UTC, so not a candidate
+    // Should remain unchanged — 10:00 SGT is a confident time, not suspicious
     expect(inserts[0].start_time).toBe("2026-05-15T10:00:00+08:00");
-    // fetch should not have been called since there are no midnight candidates
+    // fetch should not have been called since there are no candidates
     expect(mockFetch).not.toHaveBeenCalled();
   });
 

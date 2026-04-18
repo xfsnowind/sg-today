@@ -170,25 +170,45 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
 }
 
 /**
- * Patch the start_time of events that currently have midnight UTC time by
- * fetching the SISTIC detail API.  Processes in batches of DETAIL_BATCH_SIZE.
+ * Check if a start_time looks like it has no real time info or a suspicious
+ * early-morning time (00:00–06:59 SGT).  These events need enrichment from
+ * the detail API which has authoritative session times.
+ *
+ * Covers: midnight UTC placeholders ("T00:00:00.000Z"), midnight SGT, and
+ * bad DB-rule times like 03:00 SGT.
+ */
+export function needsTimeEnrichment(startTime: string): boolean {
+  // Midnight UTC placeholder — no time info at all
+  if (startTime.endsWith("T00:00:00.000Z")) return true;
+
+  // Parse and check SGT hour: 00:00–06:59 SGT is suspicious
+  const d = new Date(startTime);
+  if (isNaN(d.getTime())) return true;
+  // Convert to SGT (UTC+8)
+  const sgtHour = (d.getUTCHours() + 8) % 24;
+  return sgtHour >= 0 && sgtHour < 7;
+}
+
+/**
+ * Patch the start_time of events that have no real time or a suspicious
+ * early-morning time by fetching the SISTIC detail API.
+ * Processes in batches of DETAIL_BATCH_SIZE.
  */
 export async function enrichWithDetailTimes(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
 ): Promise<void> {
-  // Collect events that have midnight UTC time (i.e. no time info yet)
+  // Collect events that need time enrichment (midnight or suspicious early-morning SGT)
   const candidates: { idx: number; alias: string }[] = [];
   for (const [alias, idx] of aliasMap) {
     if (candidates.length >= MAX_DETAIL_FETCHES) break;
     const ev = inserts[idx];
-    // Midnight UTC → ends with "T00:00:00.000Z"
-    if (ev.start_time.endsWith("T00:00:00.000Z")) {
+    if (needsTimeEnrichment(ev.start_time)) {
       candidates.push({ idx, alias });
     }
   }
 
-  console.log(`[sistic] Fetching detail times for ${candidates.length} events (midnight-UTC)`);
+  console.log(`[sistic] Fetching detail times for ${candidates.length} events (needs enrichment)`);
 
   for (let i = 0; i < candidates.length; i += DETAIL_BATCH_SIZE) {
     const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
@@ -391,9 +411,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       seen.add(sourceId);
 
       // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
-      // Only use pipeline when it returns time info; date-only results let enrichment handle time
+      // Use pipeline when it returns date info (even without time — scheduleToISO defaults to midnight)
       const extracted = ev.event_date ? await extractDateTime(ev.event_date, "sistic") : null;
-      const fromPipeline = extracted?.start ? scheduleToISO(extracted) : null;
+      const fromPipeline = extracted?.start || extracted?.date ? scheduleToISO(extracted) : null;
       const [startTime, endTime] =
         fromPipeline ?? parseDateField(ev.event_date, ev.start_date, ev.end_date);
 
