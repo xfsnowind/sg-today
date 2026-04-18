@@ -48,7 +48,12 @@ Sources fall into verification methods based on how their data is best accessed:
    nlb, eventbrite, meetup, nparks, onepa, gbtb, natgallery, sportshub, sentosa, esplanade, mandai, activesg
 3. **Date-only sources** — VisitSG stores midnight UTC with no time component. Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
 
-For recurring/periodic events (identified by `is_recurring` flag or `shouldGenerateOccurrences()` patterns in `raw_date_text`), verify that individual occurrence dates match the source's schedule — not just the overall date range. Reference: `docs/superpowers/specs/2026-04-18-recurring-events-design.md` for full classification rules and `event_date_notes` format details.
+**Recurring event verification:** All sources use the same three text formats for schedules (EXPLICIT date+time lists, RECURRING weekday patterns, GROUPED date groups). The unified parser `occurrence-text-parser.ts` handles all of these. For audit verification:
+- If event has `is_recurring = true`: verify individual occurrence dates match the source's schedule, not just the overall range
+- If event has `is_recurring = true` but no occurrences in `event_occurrences` table: the parser failed and DeepSeek fallback should have run — flag as needing investigation
+- Use `shouldGenerateOccurrences()` patterns (spec Section 2) to detect recurring events that weren't flagged
+
+Reference: `docs/superpowers/specs/2026-04-18-recurring-events-design.md` for full classification rules, `event_date_notes` format details, and all 50 SISTIC + 11 other-source test data.
 
 ### Spawning Subagents
 
@@ -108,16 +113,22 @@ db.close();
    d. Compare stored `start_time` against the parsed session dates
    e. Also compare `raw_date_text` against stored dates as consistency check
 
-   **Eventbrite events:** Fetch the source_url web page and look for date elements. For series events, check if multiple dates exist.
+   **Eventbrite events:** Fetch the source_url web page and look for date elements. For series/recurring events (has `recurrenceDescription` or "Every" pattern), extract the schedule text and verify against the same three formats used by the unified parser (EXPLICIT/RECURRING/GROUPED).
 
-   **Meetup events:** Fetch the source_url web page and look for datetime elements or JSON-LD structured data. Check for recurrence descriptions.
+   **Meetup events:** Fetch the source_url web page and look for datetime elements or JSON-LD structured data. Check for `recurrenceDescription` (e.g., "Every 2nd Friday of the month") — same RECURRING format as unified parser.
+
+   **OnePA events:** Fetch source_url detail page. Look for "Date & Time" section with patterns like "Every Wednesday", "Last Friday of the month", "Excluding 1 May", "Mon-Fri 6:30pm, Sat 10am" — same RECURRING format as unified parser.
+
+   **GBTB events:** Fetch source_url. Look for schedule spans with patterns like "Every Sat & Sun" — same RECURRING format.
+
+   **SportHub events:** Fetch source_url detail page. Look for per-day "DOORS OPEN" / "Event Time" sections. Multi-day events may have different times per day — same EXPLICIT format (date+time per session).
 
    **VisitSG events:** Date-only storage (midnight UTC). Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
 
-   **All other HTML sources** (nlb, nparks, onepa, gbtb, natgallery, sportshub, sentosa, esplanade, mandai, activesg): Look for date/time in the page text, structured data (JSON-LD), meta tags, or visible date elements.
+   **All other HTML sources** (nlb, natgallery, sentosa, esplanade, mandai, activesg): Look for date/time in the page text, structured data (JSON-LD), meta tags, or visible date elements.
 
 4. Compare stored start_time and end_time with what you extracted
-5. For recurring/periodic events: verify that stored dates match the actual occurrence schedule, not just the overall range
+5. For recurring/periodic events (identified by `is_recurring` flag, `event_occurrences` table, or schedule patterns in source text): verify that individual occurrence dates match the source's actual schedule — not just the overall date range. Check if `event_occurrences` entries exist and are accurate.
 6. Classify: "correct" if dates match (within 1-day tolerance for recurring/multi-session events), "wrong_date" if date differs, "wrong_time" if date matches but time differs by more than 30 minutes, "unverifiable" if page has no clear date info, "fetch_failed" if HTTP error
 
 **Rate limiting:** Process events in batches of 10. After each batch of WebFetch calls, run `sleep 2` to avoid rate limiting. Never make more than 1 request per second to the same domain.

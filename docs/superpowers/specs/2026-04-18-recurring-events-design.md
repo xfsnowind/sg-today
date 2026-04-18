@@ -53,30 +53,43 @@ Query-time assembly: `(o.date + o.start_time) AT TIME ZONE 'Asia/Singapore'` pro
 ### Three-layer pipeline
 
 ```
-Layer 1: Scraper-internal (deterministic, fast)
-  ↓ cannot identify
-Layer 2: Shared parser (occurrence-generator.ts)
+Layer 1: Scraper extracts text (source-specific data fetching)
+  ↓
+Layer 2: Unified text parser + occurrence generator (shared across ALL sources)
   ↓ cannot parse
 Layer 3: DeepSeek post-process (complex/natural language)
 ```
 
-### Layer 1: Source-specific parsers
+### Layer 1: Source-specific text extraction
 
-Each source has its own parser tailored to the data format available from that source's API or detail page. If a source-specific parser fails to extract occurrences, the event falls through to Layer 2 (shared parser), then Layer 3 (DeepSeek).
+Each scraper is responsible only for **fetching the right text** from its source's API or detail page. The actual parsing is done by the unified parser in Layer 2.
 
-| Source | Signal | Handling |
-|--------|--------|----------|
-| **SISTIC** | Detail API `event_date_notes` — 3 structured formats (see below) | Parse EXPLICIT/RECURRING/GROUPED formats directly |
-| **OnePA** | Detail page: "Every Thursday" / date list / "Excluding X" | Extend `parseRecurringWithMonthRange()` to return full occurrence list |
-| **Meetup** | GraphQL: `recurrenceDescription` ("Every 2nd Friday") | rrule-like generation |
-| **GBTB** | Info HTML: "Every Sat & Sun" | Extend `parseDateRange()` to generate occurrences |
-| **SportHub** | Detail page: per-day session list (Doors/Event time) | Extract each day's times from enrichment HTML |
-| **Eventbrite** | API: series events with recurring description | Parse `recurrenceDescription` or expand from date range |
-| **Other sources** | `raw_date_text` / `event_date` fields | `shouldGenerateOccurrences()` detection → Layer 2/3 |
+| Source | Text field to extract | How to get it |
+|--------|----------------------|---------------|
+| **SISTIC** | `event_date_notes` from detail API | `cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` |
+| **OnePA** | "Date & Time" field from detail page | Detail page HTML enrichment (already fetched) |
+| **Meetup** | `recurrenceDescription` from GraphQL | Already in GraphQL response |
+| **GBTB** | info HTML spans (date + hours) | Already parsed in scraper |
+| **SportHub** | "DOORS OPEN" / "Event Time" sections | Detail page HTML enrichment (already fetched) |
+| **Eventbrite** | `recurrenceDescription` or series description | API response or detail page |
+| **Other sources** | `raw_date_text` field | Already stored by scraper |
 
-#### SISTIC `event_date_notes` — three parseable formats
+Each scraper feeds the extracted text + `event_date` (date range context) into `parseOccurrenceText()` — the unified parser in Layer 2.
 
-The SISTIC detail API (`cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`) returns `event_date_notes` with structured session data for 49/50 wrong events. Three formats exist:
+### Layer 2: Unified text parser (`occurrence-text-parser.ts`) + occurrence generator
+
+**Single parser for ALL sources.** The text patterns are nearly identical across sources — the difference is where the text comes from, not how it's parsed. One unified `parseOccurrenceText(text, eventDate)` function handles all formats.
+
+The parser recognizes three formats (discovered from SISTIC's 50 wrong events, but the same patterns appear in OnePA, GBTB, Meetup, SportHub, and Eventbrite):
+
+```typescript
+// apps/scraper/src/lib/occurrence-text-parser.ts
+export function parseOccurrenceText(text: string, eventDate: string): OccurrenceTextResult | null
+```
+
+#### Three parseable formats
+
+SISTIC `event_date_notes` provided the richest test data (49/50 events parseable). The same formats cover all other sources:
 
 **Format A: EXPLICIT date+time list (14 events)** — individual sessions with full dates and times.
 
@@ -125,7 +138,9 @@ Parsing: Extract date groups (day + `&`-separated dates) + time → expand each 
 
 **1 event has empty `event_date_notes`:** [Travel Sketching with Colour Pencils](https://www.sistic.com.sg/events/lite_colourpencils01) — falls through to Layer 3 (DeepSeek).
 
-### Layer 2: Shared occurrence generator (new)
+#### Occurrence generator (`occurrence-generator.ts`)
+
+When the text parser returns RECURRING (weekdays + time), the occurrence generator expands it into concrete dates within the event's date range:
 
 ```typescript
 // apps/scraper/src/lib/occurrence-generator.ts
@@ -139,10 +154,16 @@ interface OccurrenceInput {
   startTime?: string;      // "19:00" — shared across all occurrences
   endTime?: string;        // "20:00"
   timeOverrides?: Record<string, { start: string; end: string }>;
+  explicitDates?: { date: string; start: string; end?: string }[];
 }
 
-function generateOccurrences(input: OccurrenceInput): EventOccurrence[]
+function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[]
 ```
+
+The text parser and generator work together:
+- EXPLICIT result → `generateOccurrences({ explicitDates: [...] })` (pass-through)
+- GROUPED result → `generateOccurrences({ explicitDates: [...] })` (pass-through)
+- RECURRING result → `generateOccurrences({ weekdays, startDate, endDate, startTime, endTime })` (expand)
 
 ### Layer 3: DeepSeek post-process (universal fallback for ALL sources)
 
@@ -389,21 +410,28 @@ Mock API responses with SISTIC raw_date_text fixtures. Validate output format.
 
 ### Phase 1: Schema + infrastructure (no business impact)
 1. Add migration: `events` new columns + `event_occurrences` table
-2. Implement `occurrence-generator.ts` + `shouldGenerateOccurrences()`
-3. Implement `upsertOccurrences()`
-4. All unit tests passing
+2. Update Event/EventInsert types + OccurrenceInsert
+3. Implement `occurrence-generator.ts` (date expansion from OccurrenceInput)
+4. Implement `occurrence-classifier.ts` (shouldGenerateOccurrences detection)
+5. Implement `occurrence-text-parser.ts` (unified parser for ALL sources — EXPLICIT/RECURRING/GROUPED)
+6. Implement `upsertOccurrences()`
+7. All unit tests passing
 
-### Phase 2: Scraper integration (incremental)
-5. SISTIC scraper — parse `event_date_notes` into occurrences (50 wrong events, 3 parseable formats, no DeepSeek needed)
-6. OnePA scraper (6 wrong events, clearest periodic patterns)
-7. Expand: GBTB → Meetup → SportHub → Eventbrite
-8. Add DeepSeek occurrence prompt + post-process step (only for events with empty/unparseable notes)
+### Phase 2: Scraper integration (all sources use unified parser)
+8. SISTIC scraper — extract `event_date_notes` from detail API → `parseOccurrenceText()` (50 wrong events)
+9. All other scrapers — extract text from their source → `parseOccurrenceText()`:
+   - OnePA: detail page "Date & Time" field (6 wrong events)
+   - GBTB: info HTML spans (1 wrong event)
+   - Meetup: `recurrenceDescription` from GraphQL (1 wrong event)
+   - SportHub: detail page session sections (2 wrong events)
+   - Eventbrite: series description / `recurrenceDescription` (1 wrong event)
+10. Add DeepSeek occurrence prompt + post-process step (fallback for unparseable text)
 
 ### Phase 3: Query layer + frontend
-9. Refactor `getEvents()` for dual-path query
-10. Update `Event` type
-11. Frontend: multi-occurrence card display
-12. End-to-end tests
+11. Refactor `getEvents()` for dual-path query
+12. Update `Event` type for frontend
+13. Frontend: multi-occurrence card display
+14. End-to-end tests
 
 **Backward compatible:** `is_recurring` defaults to `false`. All existing events behave identically. Occurrences are additive only.
 
