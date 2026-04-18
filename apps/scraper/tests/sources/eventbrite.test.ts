@@ -934,7 +934,6 @@ describe("scrapeEventbrite", () => {
     // the API says the series starts on 2026-05-05. The clamping should
     // ensure the start date is not before the API's start_date.
     const startISO = inserted[0].start_time;
-    const startDate = startISO.slice(0, 10);
     // Start date in UTC could be May 4 (since 2026-05-05T04:30:00+08:00 = 2026-05-04T20:30Z)
     // but the enriched date should NOT be before 2026-05-05 in SGT
     // 12:30 SGT on 2026-05-05 = 2026-05-05T04:30:00Z
