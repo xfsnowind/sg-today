@@ -1,13 +1,4 @@
-const TIME_SOURCES = new Set([
-  "sistic",
-  "nlb",
-  "meetup",
-  "eventbrite",
-  "gbtb",
-  "nparks",
-  "onepa",
-  "zouk",
-]);
+const TIME_SOURCES = new Set(["sistic", "nlb", "meetup", "eventbrite", "gbtb", "nparks", "onepa"]);
 
 interface ValidateInput {
   start_time: string;

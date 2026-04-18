@@ -12,7 +12,7 @@
 - DB rules in `date_format_rules` table with `UNIQUE(source, pattern_name)` constraint (no duplicates); RLS enabled (public read, service_role write)
 - `saveRule()` uses upsert — re-running scrapers never creates duplicate rules
 - DeepSeek integrated into 3 scrapers (SISTIC, Eventbrite, OnePA) as fallback for arbitrary formats
-- 11 source-specific handlers in lib/handlers/ (sistic, sportshub, gbtb, nparks, onepa, zouk, mandai, sentosa, esplanade, natgallery, stb)
+- 10 source-specific handlers in lib/handlers/ (sistic, sportshub, gbtb, nparks, onepa, mandai, sentosa, esplanade, natgallery, stb)
 - `extractDateTime()` in date-handler.ts called by 5 scrapers (GBTB, NParks, NatGallery, SportsHub, SISTIC) as primary extraction path; `scheduleToISO()` converts ScheduleResult → ISO timestamps
 - `parseISODateTime()` in date-utils.ts — Layer 0 fast path for ISO-format raw_date_text; converts non-SGT timezones to SGT
 - Shared `parseDateRangeString()` in date-utils.ts for common DD Mon YYYY range patterns
@@ -224,7 +224,6 @@ apps/scraper/src/lib/
     gbtb.ts                # parseDateRange, handle() → date + time from multi-line info text (incl. series end date)
     nparks.ts              # parseDateRange, handle() → date + time range
     onepa.ts               # handle() → "DD Mon YYYY [- DD Mon YYYY] H:MM AM" single or range
-    zouk.ts                # parseDateFromEveId (EVE URL → date)
     mandai.ts              # parseMandaiDate (dateLabels array)
     sentosa.ts             # parseSentosaDate (ISO+SGT)
     esplanade.ts           # Re-exports shared parseDateRangeString

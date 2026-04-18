@@ -11,7 +11,6 @@ import { scrapeSportsHub } from "./sources/sports-hub.js";
 import { scrapeEsplanade } from "./sources/esplanade.js";
 import { scrapeSistic } from "./sources/sistic.js";
 import { scrapeNLB } from "./sources/nlb.js";
-import { scrapeZouk } from "./sources/zouk.js";
 import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
 import { dedup } from "./dedup.js";
@@ -50,7 +49,6 @@ async function runSlowScrapers(): Promise<void> {
     runScraper("sportshub", scrapeSportsHub),
     runScraper("esplanade", scrapeEsplanade),
     runScraper("nlb", scrapeNLB),
-    runScraper("zouk", scrapeZouk),
     runScraper("mandai", scrapeMandai),
     runScraper("activesg", scrapeActiveSG),
   ]);

@@ -40,7 +40,7 @@ db.close();
 Sources fall into three verification methods:
 
 1. **WebFetch sources** — fetch source_url and extract dates from HTML/JSON-LD/meta tags:
-   nlb, eventbrite, meetup, nparks, onepa, gbtb, natgallery, sportshub, zouk, visitsg, sentosa, esplanade, mandai, activesg
+   nlb, eventbrite, meetup, nparks, onepa, gbtb, natgallery, sportshub, visitsg, sentosa, esplanade, mandai, activesg
 2. **raw_date_text consistency** — SISTIC website is fully client-side rendered (WebFetch returns empty content). Fall back to comparing `raw_date_text` against stored `start_time`/`end_time` in the DB directly.
 3. **Date-only sources** — VisitSG stores midnight UTC with no time component. Verify the date via WebFetch and classify time as "no_time_on_page" (expected).
 

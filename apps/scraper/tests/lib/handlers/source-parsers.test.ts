@@ -134,16 +134,6 @@ describe("NLB parsers", () => {
   });
 });
 
-// Zouk parser
-describe("Zouk parsers", () => {
-  it("zouk date from EVE ID pattern", () => {
-    const dateStr = "20260411";
-    expect(dateStr.slice(0, 4)).toBe("2026");
-    expect(dateStr.slice(4, 6)).toBe("04");
-    expect(dateStr.slice(6, 8)).toBe("11");
-  });
-});
-
 // OnePA parsers
 import { parseOnePADate, parseOnePAEndDate } from "../../../src/lib/handlers/onepa.js";
 

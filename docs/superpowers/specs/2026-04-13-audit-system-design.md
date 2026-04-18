@@ -139,7 +139,7 @@ Greedy bin-packing by event count. Example from last audit:
 
 | Agent | Sources | ~Events |
 |-------|---------|---------|
-| 1 | sistic, zouk, activesg | ~330 |
+| 1 | sistic, activesg | ~320 |
 | 2 | nlb, meetup, nparks, sentosa | ~320 |
 | 3 | eventbrite, onepa, gbtb, visitsg, natgallery, esplanade, sportshub, mandai | ~340 |
 
@@ -173,7 +173,7 @@ For each event in its assigned sources:
 ```json
 {
   "agent_id": 1,
-  "sources": ["sistic", "zouk", "activesg"],
+  "sources": ["sistic", "activesg"],
   "completed_at": "2026-04-13T15:30:00+08:00",
   "total_checked": 325,
   "total_correct": 260,

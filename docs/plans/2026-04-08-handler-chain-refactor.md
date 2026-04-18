@@ -18,7 +18,7 @@
 - [x] Task 3: Migrated 4 scrapers to use shared handlers (sports-hub, gbtb, nparks, onepa)
 - [x] Task 4: Migrated sistic.ts to import parseSisticDate/parseDateField from handler
 - [x] Task 5: Removed ~414 lines of duplicate code from sistic.ts (724→310 lines)
-- [x] Task 6: Created shared `parseDateRangeString()` + 6 new handlers (esplanade, natgallery, stb, mandai, zouk, sentosa)
+- [x] Task 6: Created shared `parseDateRangeString()` + 5 new handlers (esplanade, natgallery, stb, mandai, sentosa) _(zouk removed — moved to phase 2)_
 - [x] Task 7: Updated test imports to use shared modules directly
 - [x] Task 8: Full integration test — 187 tests passing, 0 lint errors
 - [x] Task 9: Integrated `extractDateTime()` into 5 scrapers (GBTB, NParks, NatGallery, SportsHub, SISTIC) — DB rules tried first during scraping
@@ -80,10 +80,10 @@ apps/scraper/src/sources/esplanade.ts          # Remove parseDateString (~60 lin
 apps/scraper/src/sources/national-gallery.ts   # Remove parseDateString (~50 lines)
 apps/scraper/src/sources/stb.ts               # Remove parseDate (~8 lines)
 apps/scraper/src/sources/mandai.ts            # Remove parseMandaiDate (~25 lines)
-apps/scraper/src/sources/zouk.ts              # Remove parseDateFromEveId (~17 lines)
+apps/scraper/src/sources/zouk.ts              # REMOVED — zouk moved to phase 2
 apps/scraper/src/sources/sentosa.ts           # Remove parseSentosaDate (~10 lines)
 apps/scraper/src/lib/date-utils.ts            # Add parseDateRangeString()
-apps/scraper/src/lib/handlers/zouk.ts         # New: parseDateFromEveId
+apps/scraper/src/lib/handlers/zouk.ts         # REMOVED — zouk moved to phase 2
 apps/scraper/src/lib/handlers/mandai.ts       # New: parseMandaiDate
 apps/scraper/src/lib/handlers/sentosa.ts      # New: parseSentosaDate
 apps/scraper/src/lib/handlers/esplanade.ts    # New: handle() using shared parseDateRangeString
@@ -115,7 +115,7 @@ sistic.ts (724 lines) still contains functions that were already extracted to sh
 | national-gallery.ts | `parseDateString()` | "Now till DD Mon YYYY", ranges | ~50 | handler (has "Now till" edge case) |
 | stb.ts | `parseDate()` | "MM-DD-YYYY" | ~8 | handler |
 | mandai.ts | `parseMandaiDate()` | dateLabels array, native Date() | ~25 | handler |
-| zouk.ts | `parseDateFromEveId()` | EVE URL → last 8 digits → YYYYMMDD | ~17 | handler |
+| ~~zouk.ts~~ | ~~`parseDateFromEveId()`~~ | ~~EVE URL → last 8 digits → YYYYMMDD~~ | ~~~17~~ | ~~handler~~ _(removed — phase 2)_ |
 | sentosa.ts | `parseSentosaDate()` | "YYYY-MM-DDT00:00:00" + SGT | ~10 | handler |
 
 ---
@@ -210,7 +210,6 @@ git commit -m "refactor: remove ~250 lines of duplicate parsing from sistic.ts, 
 
 **Files:**
 - Modify: `apps/scraper/src/lib/date-utils.ts` — add `parseDateRangeString()`
-- Create: `apps/scraper/src/lib/handlers/zouk.ts`
 - Create: `apps/scraper/src/lib/handlers/mandai.ts`
 - Create: `apps/scraper/src/lib/handlers/sentosa.ts`
 - Create: `apps/scraper/src/lib/handlers/esplanade.ts`
@@ -221,7 +220,6 @@ git commit -m "refactor: remove ~250 lines of duplicate parsing from sistic.ts, 
 - Modify: `apps/scraper/src/sources/national-gallery.ts` — remove parseDateString, import handler
 - Modify: `apps/scraper/src/sources/stb.ts` — remove parseDate, import handler
 - Modify: `apps/scraper/src/sources/mandai.ts` — remove parseMandaiDate, import handler
-- Modify: `apps/scraper/src/sources/zouk.ts` — remove parseDateFromEveId, import handler
 - Modify: `apps/scraper/src/sources/sentosa.ts` — remove parseSentosaDate, import handler
 
 - [ ] **Step 1: Add parseDateRangeString to date-utils.ts**
@@ -311,30 +309,7 @@ export function parseDateRangeString(raw: string): [string, string | null] {
 
 Each handler exports a `handle()` function and any source-specific parsing functions.
 
-**handlers/zouk.ts:**
-```typescript
-import type { ScheduleResult } from "../schedule-parser.js";
-
-/** Extract date from Zouk EVE URL: last 8 digits → YYYYMMDD */
-export function parseDateFromEveId(url: string): string | null {
-  const m = url.match(/EVE\d+?(\d{8})(?:\/|$)/);
-  if (!m) {
-    const m2 = url.match(/\/EVE(\d+)/);
-    if (!m2) return null;
-    const digits = m2[1];
-    if (digits.length >= 8) {
-      const datePart = digits.slice(-8);
-      return `${datePart.slice(0, 4)}-${datePart.slice(4, 6)}-${datePart.slice(6, 8)}`;
-    }
-    return null;
-  }
-  return `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`;
-}
-
-export function handle(_rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  return null; // Zouk uses parseDateFromEveId on URL, not raw text
-}
-```
+_(handlers/zouk.ts removed — zouk moved to phase 2)_
 
 **handlers/mandai.ts:**
 ```typescript
@@ -469,7 +444,6 @@ const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> =
   nparks: () => import("./handlers/nparks.js"),
   onepa: () => import("./handlers/onepa.js"),
   // New handlers:
-  zouk: () => import("./handlers/zouk.js"),
   mandai: () => import("./handlers/mandai.js"),
   sentosa: () => import("./handlers/sentosa.js"),
   esplanade: () => import("./handlers/esplanade.js"),
@@ -514,13 +488,7 @@ import { parseMandaiDate } from "../lib/handlers/mandai.js";
 // Calls stay the same: parseMandaiDate(dateLabels)
 ```
 
-**zouk.ts:**
-```typescript
-// Remove: function parseDateFromEveId() { ... } (~17 lines)
-// Add:
-import { parseDateFromEveId } from "../lib/handlers/zouk.js";
-// Calls stay the same: parseDateFromEveId(url)
-```
+_(zouk.ts removed — zouk moved to phase 2)_
 
 **sentosa.ts:**
 ```typescript

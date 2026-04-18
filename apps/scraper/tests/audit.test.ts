@@ -14,7 +14,6 @@ describe("audit", () => {
         { source: "gbtb", count: 24 },
         { source: "visitsg", count: 24 },
         { source: "sportshub", count: 23 },
-        { source: "zouk", count: 12 },
         { source: "mandai", count: 10 },
         { source: "natgallery", count: 6 },
         { source: "esplanade", count: 5 },

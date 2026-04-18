@@ -22,7 +22,6 @@ const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> =
   gbtb: () => import("./handlers/gbtb.js"),
   nparks: () => import("./handlers/nparks.js"),
   onepa: () => import("./handlers/onepa.js"),
-  zouk: () => import("./handlers/zouk.js"),
   mandai: () => import("./handlers/mandai.js"),
   sentosa: () => import("./handlers/sentosa.js"),
   esplanade: () => import("./handlers/esplanade.js"),

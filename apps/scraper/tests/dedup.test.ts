@@ -317,8 +317,8 @@ describe("dedup", () => {
 });
 
 describe("sourcePriority", () => {
-  it("returns correct index for sistic (index 14)", () => {
-    expect(sourcePriority("sistic")).toBe(14);
+  it("returns correct index for sistic (index 13)", () => {
+    expect(sourcePriority("sistic")).toBe(13);
   });
 
   it("returns correct index for activesg (index 0)", () => {

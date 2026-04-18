@@ -130,7 +130,7 @@ describe("runScraper", () => {
   it("handles non-Error throws gracefully", async () => {
     const fn = vi.fn().mockRejectedValue("string error");
 
-    await runScraper("zouk", fn);
+    await runScraper("mandai", fn);
 
     const updateCalls = (supabase.from as ReturnType<typeof vi.fn>).mock.results;
     const updateFromResult = updateCalls[1].value;

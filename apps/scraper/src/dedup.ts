@@ -6,7 +6,6 @@ const SOURCE_PRIORITY: string[] = [
   "activesg",
   "sentosa",
   "mandai",
-  "zouk",
   "natgallery",
   "esplanade",
   "onepa",
