@@ -136,7 +136,7 @@ In `EventInsert`, add as optional fields:
   recurrence_pattern?: string | null;
 ```
 
-- [ ] **Step 4: Export OccurrenceInsert type**
+- [ ] **Step 4: Export OccurrenceInsert and ScraperEvent types**
 
 Add at the end of the file:
 
@@ -146,6 +146,15 @@ export interface OccurrenceInsert {
   date: string;           // "2026-04-10" (DATE)
   start_time?: string | null;  // "19:00" (TIME), null = inherit parent
   end_time?: string | null;    // "20:00" (TIME), null = inherit parent
+}
+
+/**
+ * Scraper-internal type extending EventInsert with transient fields.
+ * Transient fields (prefixed with _) are stripped before DB upsert.
+ */
+export interface ScraperEvent extends EventInsert {
+  /** Occurrences parsed from source, pending write to event_occurrences table */
+  _pendingOccurrences?: OccurrenceInsert[];
 }
 ```
 
@@ -1990,7 +1999,7 @@ export async function generateSisticOccurrences(
 
       if (parsed.occurrences && parsed.occurrences.length > 0) {
         // EXPLICIT or GROUPED: direct occurrence list
-        (ev as any)._pendingOccurrences = parsed.occurrences;
+        ev._pendingOccurrences = parsed.occurrences;
         generated++;
       } else if (parsed.weekdays && parsed.startDate && parsed.endDate) {
         // RECURRING: generate from weekdays + date range
@@ -2002,7 +2011,7 @@ export async function generateSisticOccurrences(
           endTime: parsed.endTime,
         });
         if (occurrences.length > 0) {
-          (ev as any)._pendingOccurrences = occurrences;
+          ev._pendingOccurrences = occurrences;
           generated++;
         }
       }
@@ -2027,8 +2036,8 @@ After `upsertEvents(validInserts)` (line 367), add occurrence writing:
 ```typescript
   // Write occurrences for recurring events
   for (const ev of validInserts) {
-    const pending = (ev as any)._pendingOccurrences as OccurrenceInsert[] | undefined;
-    if (pending && pending.length > 0 && ev.source_id) {
+    const pending = ev._pendingOccurrences;
+    if (pending?.length && ev.source_id) {
       // Look up the event ID from the DB (upsert may have created or updated)
       const { data } = await supabase
         .from("events")
@@ -2294,14 +2303,14 @@ if (shouldGenerateOccurrences(event)) {
   // Try unified parser
   const parsed = parseOccurrenceText(scheduleText, event.raw_date_text ?? "");
   if (parsed?.occurrences) {
-    (event as any)._pendingOccurrences = parsed.occurrences;
+    event._pendingOccurrences = parsed.occurrences;
   } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
     const occurrences = generateOccurrences({
       startDate: parsed.startDate, endDate: parsed.endDate,
       weekdays: parsed.weekdays, startTime: parsed.startTime, endTime: parsed.endTime,
     });
     if (occurrences.length > 0) {
-      (event as any)._pendingOccurrences = occurrences;
+      event._pendingOccurrences = occurrences;
     }
   }
   // If parser returned null → no _pendingOccurrences → DeepSeek will try in post-process
@@ -2374,7 +2383,9 @@ git commit -m "feat: integrate unified occurrence parser into all scrapers"
 | 9 | 3 | 1 modified | — | Full suite check | DeepSeek fallback post-process |
 | 10 | 2b | 10 modified | new tests | Tests first → implement | All other scrapers: OnePA, GBTB, Meetup, SportHub, Eventbrite (11 wrong events) |
 
-**Total: 7 new files, 12 modified files, ~80+ tests**
+**Total: 7 new files, 12 modified files, ~108 tests**
+
+**Types:** `EventInsert` = pure DB columns. `ScraperEvent extends EventInsert` = adds `_pendingOccurrences` transient field. `upsertEvents()` strips transient fields before Supabase upsert. No `as any` casts.
 
 **Key simplification:** Tasks 10-14 (5 separate tasks) → Task 10 (1 task). All sources use the same `parseOccurrenceText()` from Task 6 — each scraper only needs ~10 lines of integration code to extract text and call the unified parser.
 

@@ -326,17 +326,32 @@ return { data: [...r1.data, ...recurringEvents], count: ... };
 
 **Dedup:** Group by `event_id` — single-day filters yield one entry; multi-day filters merge occurrences into one card.
 
-### Event type extension
+### Type design
 
 ```typescript
+// packages/types/src/event.ts
+
 interface Event {
   // ... existing fields
   is_recurring: boolean;
   recurrence_pattern: string | null;
-  _occurrence_date?: string;
-  _occurrences?: { date: string; start_time: string | null; end_time: string | null }[];  // time as "HH:MM" (TIME), not full timestamp
+  _occurrence_date?: string;       // set by query layer
+  _occurrences?: { date: string; start_time: string | null; end_time: string | null }[];
+}
+
+interface EventInsert {
+  // ... DB columns only (pure insert type for Supabase)
+  is_recurring?: boolean;
+  recurrence_pattern?: string | null;
+}
+
+/** Scraper-internal type — extends EventInsert with transient fields */
+interface ScraperEvent extends EventInsert {
+  _pendingOccurrences?: OccurrenceInsert[];  // stripped before DB upsert
 }
 ```
+
+**Key design:** `EventInsert` = pure DB columns. `ScraperEvent` = adds transient `_pendingOccurrences` for carrying occurrence data from parsing to persistence. `upsertEvents()` strips transient `_`-prefixed fields before sending to Supabase. No `as any` casts needed.
 
 ---
 
@@ -410,14 +425,14 @@ Mock API responses with SISTIC raw_date_text fixtures. Validate output format.
 
 ### Phase 1: Schema + infrastructure (no business impact)
 1. Add migration: `events` new columns + `event_occurrences` table
-2. Update Event/EventInsert types + OccurrenceInsert
+2. Update types: `Event`, `EventInsert` + new `OccurrenceInsert`, `ScraperEvent`
 3. Implement `occurrence-generator.ts` (date expansion from OccurrenceInput)
 4. Implement `occurrence-classifier.ts` (shouldGenerateOccurrences detection)
 5. Implement `occurrence-text-parser.ts` (unified parser for ALL sources — EXPLICIT/RECURRING/GROUPED)
-6. Implement `upsertOccurrences()`
+6. Implement `upsertOccurrences()` with transient field stripping
 7. All unit tests passing
 
-### Phase 2: Scraper integration (all sources use unified parser)
+### Phase 2: Scraper integration (all sources use unified parser + ScraperEvent type)
 8. SISTIC scraper — extract `event_date_notes` from detail API → `parseOccurrenceText()` (50 wrong events)
 9. All other scrapers — extract text from their source → `parseOccurrenceText()`:
    - OnePA: detail page "Date & Time" field (6 wrong events)
@@ -429,7 +444,7 @@ Mock API responses with SISTIC raw_date_text fixtures. Validate output format.
 
 ### Phase 3: Query layer + frontend
 11. Refactor `getEvents()` for dual-path query
-12. Update `Event` type for frontend
+12. SSG pages: dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (36 pages)
 13. Frontend: multi-occurrence card display
 14. End-to-end tests
 

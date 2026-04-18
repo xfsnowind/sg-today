@@ -28,8 +28,8 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
 - `apps/scraper/src/lib/` — Shared utilities: date parsing, rule engine, validation, DeepSeek
 - `apps/scraper/src/lib/handlers/` — Source-specific edge case handlers
-- `packages/types` — Shared types: `Event`, `Venue`, `EventInsert`, `DateFormatRule`, `DeepSeekResponse`
-- `packages/supabase-client` — `getEvents()` query wrapper with date/category/search filters
+- `packages/types` — Shared types: `Event`, `Venue`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `DateFormatRule`, `DeepSeekResponse`
+- `packages/supabase-client` — `getEvents()` dual-path query (non-recurring + occurrence-based recurring) with date/category/search filters
 - `packages/analytics` — GA4 tracking abstraction (`trackEvent()`)
 
 ## Code Conventions
@@ -46,7 +46,8 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 
 - Scrapers follow a common pattern: fetch → pass raw data to handler → `upsertEvents()`
 - Scrapers are thin — they fetch data only. All date/time parsing is in `lib/`
-- `upsertEvents()` in `apps/scraper/src/lib/upsert.ts` handles dedup via `UNIQUE(source, source_id)`
+- `upsertEvents()` in `apps/scraper/src/lib/upsert.ts` handles dedup via `UNIQUE(source, source_id)`; strips transient `_`-prefixed fields from `ScraperEvent` before DB upsert
+- **Recurring events pipeline:** `shouldGenerateOccurrences()` → `parseOccurrenceText()` (unified parser for all sources) → `generateOccurrences()` → `upsertOccurrences()`. DeepSeek fallback via `runOccurrenceGeneration()` for unparseable events. Types: `EventInsert` (DB-only) → `ScraperEvent` (adds transient `_pendingOccurrences`)
 - `categorizeEvent()` in `apps/scraper/src/lib/categorize.ts` assigns categories by keyword matching; no-keyword events get "others"; no-price events get "free"
 - `runScraper()` in `apps/scraper/src/runner.ts` wraps scraper execution with logging and `scraper_runs` tracking
 - Web app uses CSS custom properties for theming (defined in `globals.css`)
@@ -87,15 +88,18 @@ Frontend features:
 - Categories: All, Music, Arts, Food, Sports, Family, Free, Workshops, Others
 - "Free Events" filter uses `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
 - Event card image validates URL (must start with http or /) to prevent next/image errors
+- SEO: 36 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (4 dates × 8 categories + 4 date-only pages)
 
 ## Database
 
 - **Supabase PostgreSQL** with PostGIS extension
-- Main tables: `events`, `venues`, `categories`, `scraper_runs`, `date_format_rules`
+- Main tables: `events`, `venues`, `categories`, `scraper_runs`, `date_format_rules`, `event_occurrences`
 - `date_format_rules` — dynamic extraction rules per source (regex + JS logic)
 - `events.raw_date_text` — stores original date text for re-processing
 - `events.review_status` — null | needs_review | auto_resolved | confirmed
-- Events deduplicated by `UNIQUE(source, source_id)`
+- `events.is_recurring` — boolean flag for periodic events (workshops, tours, recurring shows)
+- `event_occurrences` — individual session dates/times for recurring events (DATE + TIME columns, FK to events with CASCADE delete)
+- Events deduplicated by `UNIQUE(source, source_id)`; occurrences by `UNIQUE(event_id, date)`
 - Migrations in `supabase/migrations/`
 
 ## Environment
