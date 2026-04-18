@@ -41,14 +41,15 @@ export async function upsertEvents(
   );
 
   // Preserve image_url from DB if the incoming event has null
-  // Strip transient scraper fields before sending to Supabase
+  // Strip transient scraper fields and ensure is_recurring has a value before sending to Supabase
   const toUpsert = dedupedEvents.map((ev) => {
     const insert = toEventInsert(ev);
+    const row = { ...insert, is_recurring: insert.is_recurring ?? false };
     const stored = existingMap.get(ev.source_id);
-    if (stored && !insert.image_url && stored.image_url) {
-      return { ...insert, image_url: stored.image_url };
+    if (stored && !row.image_url && stored.image_url) {
+      return { ...row, image_url: stored.image_url };
     }
-    return insert;
+    return row;
   });
 
   const { error } = await supabase

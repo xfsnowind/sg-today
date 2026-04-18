@@ -160,8 +160,11 @@ export function parseEventCards(html: string): EventInsert[] {
       const parseTime = (hhmm: string, mer: string) => {
         const [hh, mm] = hhmm.split(":").map(Number);
         let h = hh;
-        if (mer.toUpperCase() === "PM" && h !== 12) h += 12;
-        if (mer.toUpperCase() === "AM" && h === 12) h = 0;
+        // Guard against 24-hour values already having PM applied (e.g., "18:00PM" → 30)
+        if (h <= 12) {
+          if (mer.toUpperCase() === "PM" && h !== 12) h += 12;
+          if (mer.toUpperCase() === "AM" && h === 12) h = 0;
+        }
         return { h, m: mm };
       };
       const open = parseTime(openHHMM, openMer);
