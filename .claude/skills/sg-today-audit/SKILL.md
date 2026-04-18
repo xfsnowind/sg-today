@@ -324,5 +324,5 @@ Include: what was tried on each attempt, and why both failed — e.g. "Attempt 1
 - Wrong date: N
 - Wrong time: N
 - Unverifiable: N
-- Sources with issues: N/15
+- Sources with issues: N/14
 ```
