@@ -1,10 +1,15 @@
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
+import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "../lib/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField } from "../lib/handlers/sistic.js";
+import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { supabase } from "../lib/supabase.js";
 import type { EventInsert } from "@sg-today/types";
+import type { OccurrenceInsert } from "@sg-today/types";
 
 /**
  * Normalize times with hours >= 24 (e.g. "27:00" for 3 AM next day).
@@ -257,6 +262,87 @@ export async function enrichWithDetailTimes(
   }
 }
 
+/**
+ * For each recurring SISTIC event, fetch the detail API and generate occurrences
+ * from `event_date_notes`. Sets `is_recurring`, `recurrence_pattern`, and
+ * `_pendingOccurrences` on matching inserts.
+ */
+export async function generateSisticOccurrences(
+  inserts: EventInsert[],
+  aliasMap: Map<string, number>,
+): Promise<void> {
+  for (const [alias, idx] of aliasMap) {
+    const ev = inserts[idx];
+
+    // Check if this event should have occurrences generated
+    if (
+      !shouldGenerateOccurrences({
+        source: ev.source,
+        start_time: ev.start_time,
+        end_time: ev.end_time,
+        raw_date_text: ev.raw_date_text,
+      })
+    ) {
+      continue;
+    }
+
+    // Mark as recurring regardless of whether we can parse occurrences
+    ev.is_recurring = true;
+    ev.recurrence_pattern = ev.raw_date_text ?? null;
+
+    // Fetch the detail API to get event_date_notes
+    let notes: string | null = null;
+    try {
+      const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
+      const res = await fetch(url, {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        },
+      });
+      if (res.ok) {
+        const detail = (await res.json()) as SisticDetailResponse;
+        notes = detail.event_date_notes ?? null;
+      }
+    } catch {
+      // Network failure — event still has is_recurring=true for DeepSeek fallback later
+      continue;
+    }
+
+    if (!notes) continue;
+
+    const eventDate = ev.raw_date_text ?? "";
+    const parsed = parseOccurrenceText(notes, eventDate);
+    if (!parsed) continue;
+
+    let occurrences: OccurrenceInsert[] | undefined;
+
+    if (parsed.occurrences) {
+      // EXPLICIT or GROUPED — occurrences are already materialized
+      occurrences = parsed.occurrences;
+    } else if (parsed.weekdays && parsed.weekdays.length > 0) {
+      // RECURRING — need to generate via date range expansion
+      // Derive start/end dates from event's start_time/end_time
+      const startDate = parsed.startDate ?? new Date(ev.start_time).toISOString().slice(0, 10);
+      const endDate =
+        parsed.endDate ??
+        (ev.end_time ? new Date(ev.end_time).toISOString().slice(0, 10) : startDate);
+
+      occurrences = generateOccurrences({
+        startDate,
+        endDate,
+        weekdays: parsed.weekdays,
+        startTime: parsed.startTime,
+        endTime: parsed.endTime,
+      });
+    }
+
+    if (occurrences && occurrences.length > 0) {
+      (ev as Record<string, unknown>)._pendingOccurrences = occurrences;
+    }
+  }
+}
+
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
   const inserts: EventInsert[] = [];
   const seen = new Set<string>();
@@ -355,6 +441,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // Enrich events that have midnight-UTC times by fetching the detail API
   await enrichWithDetailTimes(inserts, aliasMap);
 
+  // Generate occurrences for recurring events
+  await generateSisticOccurrences(inserts, aliasMap);
+
   // Filter out expired events (end_time in the past)
   const nowMs = Date.now();
   const validInserts = inserts.filter((e) => {
@@ -365,5 +454,24 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   if (expired > 0) console.log(`[sistic] Filtered out ${expired} expired events`);
 
   const { created, updated } = await upsertEvents(validInserts);
+
+  // Persist occurrences for recurring events
+  for (const ev of validInserts) {
+    const pending = (ev as Record<string, unknown>)._pendingOccurrences as
+      | OccurrenceInsert[]
+      | undefined;
+    if (pending && pending.length > 0 && ev.source_id) {
+      const { data } = await supabase
+        .from("events")
+        .select("id")
+        .eq("source", "sistic")
+        .eq("source_id", ev.source_id)
+        .single();
+      if (data?.id) {
+        await upsertOccurrences(data.id, pending);
+      }
+    }
+  }
+
   return { found: validInserts.length, created, updated };
 }

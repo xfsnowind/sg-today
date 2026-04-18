@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 
 const mockFetch = vi.fn();
@@ -15,6 +16,7 @@ import {
   fetchDetailTime,
   enrichWithDetailTimes,
   isScheduleText,
+  generateSisticOccurrences,
 } from "../../src/sources/sistic.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -1336,5 +1338,231 @@ describe("normalizeOverflowTime", () => {
       date: "2026-04-20",
       time: "23:59",
     });
+  });
+});
+
+describe("generateSisticOccurrences", () => {
+  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+    return {
+      title: "Test Event",
+      start_time: "2026-04-10T00:00:00.000Z",
+      end_time: "2026-05-30T00:00:00.000Z",
+      category: ["arts"],
+      is_free: false,
+      source: "sistic",
+      source_id: "test-event",
+      raw_date_text: "Fri, 10 Apr - Sat, 30 May 2026",
+      ...overrides,
+    };
+  }
+
+  it("sets is_recurring and generates occurrences for EXPLICIT event_date_notes", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Explicit Session Workshop",
+        source_id: "explicit-workshop",
+        raw_date_text: "Fri, 10 Apr - Fri, 24 Apr 2026",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["explicit-workshop", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("explicit-workshop")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDateNotes:
+                "<p>Fri, 10 Apr 2026 11AM - 12.30PM</p><p>Fri, 24 Apr 2026 11AM - 12.30PM</p>",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await generateSisticOccurrences(inserts, aliasMap);
+
+    expect(inserts[0].is_recurring).toBe(true);
+    expect(inserts[0].recurrence_pattern).toBeTruthy();
+
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending.length).toBe(2);
+    expect(pending[0].date).toBe("2026-04-10");
+    expect(pending[0].start_time).toBe("11:00");
+    expect(pending[0].end_time).toBe("12:30");
+    expect(pending[1].date).toBe("2026-04-24");
+    expect(pending[1].start_time).toBe("11:00");
+    expect(pending[1].end_time).toBe("12:30");
+  });
+
+  it("generates occurrences for RECURRING event_date_notes via generateOccurrences", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Every Saturday Show",
+        source_id: "recurring-show",
+        start_time: "2026-04-04T00:00:00.000Z",
+        end_time: "2026-04-25T00:00:00.000Z",
+        raw_date_text: "Sat, 4 Apr - Sat, 25 Apr 2026",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["recurring-show", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("recurring-show")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDateNotes: "<p>Every Saturday, 2PM - 3PM</p>",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await generateSisticOccurrences(inserts, aliasMap);
+
+    expect(inserts[0].is_recurring).toBe(true);
+    expect(inserts[0].recurrence_pattern).toBeTruthy();
+
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending.length).toBeGreaterThanOrEqual(3); // 4 Saturdays in April
+    // First occurrence should be 2026-04-04 (Saturday)
+    expect(pending[0].date).toBe("2026-04-04");
+    expect(pending[0].start_time).toBe("14:00");
+    expect(pending[0].end_time).toBe("15:00");
+  });
+
+  it("still sets is_recurring when notes are empty but classifier detects recurring", async () => {
+    // Long date span (>14 days) triggers shouldGenerateOccurrences even without notes
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Long Exhibition",
+        source_id: "long-exhibition",
+        start_time: "2026-04-01T00:00:00.000Z",
+        end_time: "2026-06-30T00:00:00.000Z",
+        raw_date_text: "Wed, 1 Apr - Tue, 30 Jun 2026",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["long-exhibition", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("long-exhibition")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDateNotes: null,
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await generateSisticOccurrences(inserts, aliasMap);
+
+    // Classifier should detect it as recurring due to >14 day span
+    expect(inserts[0].is_recurring).toBe(true);
+    // No occurrences because no notes to parse
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences;
+    expect(pending).toBeUndefined();
+  });
+
+  it("skips events not detected as recurring by the classifier", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Single Day Event",
+        source_id: "single-day-event",
+        start_time: "2026-04-20T14:00:00+08:00",
+        end_time: null,
+        raw_date_text: "Sat, 20 Apr 2026",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["single-day-event", 0]]);
+
+    // Should not even fetch detail API for non-recurring events
+    await generateSisticOccurrences(inserts, aliasMap);
+
+    expect(inserts[0].is_recurring).toBeUndefined();
+    expect((inserts[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
+    // No detail API calls should be made
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("handles fetch failure gracefully without crashing", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Network Fail Event",
+        source_id: "network-fail",
+        start_time: "2026-04-01T00:00:00.000Z",
+        end_time: "2026-06-30T00:00:00.000Z",
+        raw_date_text: "Wed, 1 Apr - Tue, 30 Jun 2026",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["network-fail", 0]]);
+
+    mockFetch.mockRejectedValue(new Error("ECONNREFUSED"));
+
+    await generateSisticOccurrences(inserts, aliasMap);
+
+    // Should still set is_recurring (classifier runs before fetch)
+    expect(inserts[0].is_recurring).toBe(true);
+    // No occurrences due to network failure
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences;
+    expect(pending).toBeUndefined();
+  });
+
+  it("generates GROUPED occurrences from date-grouped notes", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Grouped Session Event",
+        source_id: "grouped-event",
+        start_time: "2026-04-05T00:00:00.000Z",
+        end_time: "2026-04-26T00:00:00.000Z",
+        raw_date_text: "Sun, 5 Apr - Sun, 26 Apr 2026",
+      }),
+    ];
+    const aliasMap = new Map<string, number>([["grouped-event", 0]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail") && urlStr.includes("grouped-event")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDateNotes: "<p>Sun, 05 Apr & 26 Apr : 2PM - 3PM</p>",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await generateSisticOccurrences(inserts, aliasMap);
+
+    expect(inserts[0].is_recurring).toBe(true);
+
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending.length).toBe(2);
+    expect(pending[0].date).toBe("2026-04-05");
+    expect(pending[1].date).toBe("2026-04-26");
   });
 });
