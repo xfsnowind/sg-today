@@ -18,8 +18,11 @@ cd apps/web && pnpm build         # Next.js production build
 
 # Scraper
 cd apps/scraper && pnpm test      # Run scraper tests
+cd apps/scraper && pnpm test:coverage  # Run with coverage report
 cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 ```
+
+**Test coverage (1,370 tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. Date accuracy: 99.3% verifiable (audit 2026-04-19).
 
 ## Architecture
 

@@ -132,3 +132,28 @@
 | SportHub accuracy | 55.6% | 55.6% | **100%** | **+44.4%** |
 | Wrong events | 82 | 17 | **7** | **-75 (-91%)** |
 | Unverifiable | 12 | 15 | **3** | **-9 (-75%)** |
+
+## Test Coverage
+
+| Package | Statements | Branches | Functions | Lines | Tests |
+|---------|-----------|----------|-----------|-------|-------|
+| scraper | 98.2% | 86.5% | 94.4% | 98.2% | 1,097 |
+| web | 100% | 100% | 100% | 100% | 251 |
+| supabase-client | — | — | — | — | 22 |
+| **Total** | | | | | **1,370** |
+
+## Root Cause Analysis of Wrong Events
+
+| # | Event | Source | Root Cause | Fixable? |
+|---|-------|--------|-----------|----------|
+| 1 | Temple by Tuan Andrew Nguyen (end date) | NatGallery | API structured data DD/MM discrepancy | ❌ Upstream |
+| 2 | FRAMED: A Murder Mystery (end date) | NatGallery | Stale data — API returned 2028, now shows 2027 | ⚠️ Re-scrape |
+| 3 | Aquatic Movement Training (end date) | Eventbrite | API collapsed end_date to start_date | ✅ **Fixed** — title date range extraction |
+| 4 | Free Lunchtime Meditation (time) | Eventbrite | API returns 13:00 instead of 12:30 | ⚠️ Enrichment may fix |
+| 5 | ArtScience Museum Forms of Life (date) | SISTIC | Enrichment overwrites expired date with today, null end_time bypasses filter | ✅ **Fixed** — publish_end_date_time fallback |
+| 6 | Seascape Knife Painting (time) | SISTIC | DB rule injected wrong time 03:00 | ✅ **Fixed** — needsTimeEnrichment expanded |
+| 7 | Hari Raya Haji (date) | VisitSG | API has wrong Islamic calendar date | ❌ Upstream |
+| 8 | Grand Prix Season (start date) | VisitSG | API uses broader "season" dates vs race weekend | ❌ Semantic |
+| 9 | Singapore Retail Festival (end date) | VisitSG | API end date off by 4 days vs CFP | ❌ Upstream |
+
+**Summary:** 3 code bugs fixed (#3, #5, #6). 5 upstream API data issues. 1 stale data issue.
