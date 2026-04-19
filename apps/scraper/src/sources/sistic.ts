@@ -219,7 +219,8 @@ export async function enrichWithDetailTimes(
 
         const existing = inserts[idx].start_time;
         const dateObj = new Date(existing);
-        const existingDateStr = `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(2, "0")}`;
+        // Extract date in SGT (UTC+8), not UTC — avoids off-by-1-day when timestamp is midnight SGT
+        const existingDateStr = dateObj.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
 
         // Determine the start date:
         // - If multi-session/recurring returned a specific date, use it
@@ -250,10 +251,9 @@ export async function enrichWithDetailTimes(
           const endDateSource =
             result.endDate ??
             (inserts[idx].end_time
-              ? (() => {
-                  const d = new Date(inserts[idx].end_time!);
-                  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-                })()
+              ? new Date(inserts[idx].end_time!).toLocaleDateString("en-CA", {
+                  timeZone: "Asia/Singapore",
+                })
               : normStartDate);
           const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
             endDateSource,
