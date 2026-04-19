@@ -205,8 +205,15 @@ export async function getEvents(
     _occurrence_date: occ.date,
   }));
 
-  // Merge both result sets
-  const allData = [...((r1.data ?? []) as Event[]), ...recurringEvents] as Event[];
+  // Merge both result sets, dedup by event id
+  const seen = new Set<string>();
+  const allData: Event[] = [];
+  for (const e of [...((r1.data ?? []) as Event[]), ...recurringEvents]) {
+    if (!seen.has(e.id)) {
+      seen.add(e.id);
+      allData.push(e);
+    }
+  }
 
   // Apply post-filters
   const filtered = allData.filter((e) => !isEventOver(e, nowMs));
