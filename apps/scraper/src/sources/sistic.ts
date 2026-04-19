@@ -215,7 +215,35 @@ export async function enrichWithDetailTimes(
     await Promise.all(
       batch.map(async ({ idx, alias }) => {
         const result = await fetchDetailTime(alias);
-        if (!result || !result.start) return;
+
+        // Also fetch publish_end_date_time for end_time fallback
+        let publishEnd: string | null = null;
+        try {
+          const detailUrl = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
+          const detailRes = await fetch(detailUrl, {
+            headers: {
+              Accept: "application/json",
+              "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+            },
+          });
+          if (detailRes.ok) {
+            const d = (await detailRes.json()) as SisticDetailResponse;
+            publishEnd = d.publish_end_date_time ?? null;
+          }
+        } catch {
+          /* swallow */
+        }
+
+        if (!result || !result.start) {
+          // No time info, but use publish_end_date_time as end_time fallback
+          if (publishEnd && !inserts[idx].end_time) {
+            const pubEnd = new Date(publishEnd);
+            if (!isNaN(pubEnd.getTime()) && pubEnd.getTime() > Date.now()) {
+              inserts[idx].end_time = pubEnd.toISOString();
+            }
+          }
+          return;
+        }
 
         const existing = inserts[idx].start_time;
         const dateObj = new Date(existing);
@@ -269,6 +297,14 @@ export async function enrichWithDetailTimes(
           const newEnd = new Date(inserts[idx].end_time!).getTime();
           if (newEnd <= newStart) {
             inserts[idx].end_time = null;
+          }
+        }
+
+        // Fallback: if end_time is still null after enrichment, use publish_end_date_time
+        if (!inserts[idx].end_time && publishEnd) {
+          const pubEnd = new Date(publishEnd);
+          if (!isNaN(pubEnd.getTime()) && pubEnd.getTime() > Date.now()) {
+            inserts[idx].end_time = pubEnd.toISOString();
           }
         }
 

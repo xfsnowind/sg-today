@@ -1672,3 +1672,45 @@ describe("generateSisticOccurrences", () => {
     expect(pending[1].date).toBe("2026-04-26");
   });
 });
+
+describe("enrichWithDetailTimes — publish_end_date_time fallback", () => {
+  it("uses publish_end_date_time as end_time when enrichment clears it", async () => {
+    // Simulates: ArtScience Museum "Daily" event with expired start/end dates
+    // but publish_end_date_time is Dec 2026 (still active)
+    const inserts: any[] = [
+      {
+        title: "ArtScience Museum Exhibition",
+        start_time: "2025-12-28T00:00:00.000Z", // midnight UTC — triggers enrichment
+        end_time: "2025-12-28T00:00:00.000Z",
+        raw_date_text: "Sun, 28 Dec - Sun, 28 Dec 2025",
+        source: "sistic",
+        source_id: "test-museum",
+      },
+    ];
+    const aliasMap = new Map([["test-museum", 0]]);
+
+    // Mock detail API — called twice: once by fetchDetailTime, once for publishEnd
+    const detailResponse = {
+      ok: true,
+      json: async () => ({
+        event_date_notes: "<p>Sun - Thu: 10am - 7pm</p>",
+        event_date: "Daily",
+        publish_end_date_time: "2026-12-28T23:59:00",
+      }),
+    };
+    mockFetch.mockResolvedValueOnce(detailResponse); // fetchDetailTime
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        publish_end_date_time: "2026-12-28T23:59:00",
+      }),
+    }); // publishEnd fetch
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    // end_time should be set from publish_end_date_time, not null
+    expect(inserts[0].end_time).not.toBeNull();
+    // Should contain 2026-12-28
+    expect(inserts[0].end_time).toContain("2026-12-28");
+  });
+});

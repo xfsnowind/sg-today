@@ -1248,3 +1248,45 @@ describe("fetchEventbriteDescription", () => {
     expect(calledUrl).toContain("token=test-api-key");
   });
 });
+
+describe("title-based end_date fix", () => {
+  it("extracts end_date from title when API end_date equals start_date", async () => {
+    // Simulates: "Aquatic Movement Teacher Training (22-25 June 2026)"
+    // API returns end_date = start_date (collapsed)
+    const event = {
+      id: "multi-day-1",
+      name: "Aquatic Movement Teacher Training Singapore — Foundation (22-25 June 2026)",
+      start_date: "2026-06-22",
+      end_date: "2026-06-22",
+      start_time: "04:00",
+      end_time: "13:00",
+      timezone: "Asia/Singapore",
+      primary_venue: { address: { country: "SG" } },
+      image_id: null,
+      summary: "4-day training",
+      ticket_availability: {},
+      tag_name: null,
+    };
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        events: {
+          results: [event],
+          pagination: { has_more_items: false },
+        },
+      }),
+    });
+
+    await scrapeEventbrite();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+    expect(inserted).toBeDefined();
+    expect(inserted.length).toBe(1);
+
+    // End time should be Jun 25, not Jun 22
+    const endDate = new Date(inserted[0].end_time);
+    const endSGT = endDate.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+    expect(endSGT).toBe("2026-06-25");
+  });
+});

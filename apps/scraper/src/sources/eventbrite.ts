@@ -100,9 +100,49 @@ export async function scrapeEventbrite(): Promise<{
 
     for (const eb of results) {
       const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
-      const endTime = eb.end_date
+      let endTime = eb.end_date
         ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
         : null;
+
+      // Fix: when API collapses end_date to start_date for multi-day events,
+      // try extracting the actual end date from the title (e.g., "22-25 June 2026")
+      const MONTH_NAMES: Record<string, string> = {
+        jan: "01",
+        feb: "02",
+        mar: "03",
+        apr: "04",
+        may: "05",
+        jun: "06",
+        jul: "07",
+        aug: "08",
+        sep: "09",
+        oct: "10",
+        nov: "11",
+        dec: "12",
+        january: "01",
+        february: "02",
+        march: "03",
+        april: "04",
+        june: "06",
+        july: "07",
+        august: "08",
+        september: "09",
+        october: "10",
+        november: "11",
+        december: "12",
+      };
+      if (eb.end_date && eb.end_date === eb.start_date) {
+        const titleRange = (eb.name ?? "").match(
+          /(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/,
+        );
+        if (titleRange) {
+          const mm = MONTH_NAMES[titleRange[3].toLowerCase()];
+          if (mm) {
+            const endDateStr = `${titleRange[4]}-${mm}-${titleRange[2].padStart(2, "0")}`;
+            endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
+          }
+        }
+      }
 
       // Extract price from ticket_availability or primary_venue_ticket
       const minPriceRaw = eb.ticket_availability?.minimum_ticket_price?.major_value;
