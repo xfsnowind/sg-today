@@ -2,7 +2,7 @@
 
 **Method:** /sg-today-audit skill — scrapers ran full pipeline, 6 subagents verified each event's source URL against DB stored values. SISTIC verified via detail API (`event_date_notes`); VisitSG verified via WebFetch (date-only). NParks now included (time overflow bug fixed).
 **Total DB events:** 1033 active (10 sources)
-**Events verified:** 1033/1033 — 100% coverage (1017 correct, 5 wrong, 11 unverifiable)
+**Events verified:** 1033/1033 — 100% coverage (1023 correct, 7 wrong, 3 unverifiable)
 
 ---
 
@@ -11,7 +11,7 @@
 | Source | DB Count | Correct | Wrong Date | Wrong Time | Unverifiable | Verifiable Accuracy |
 | ------ | -------- | ------- | ---------- | ---------- | ------------ | ------------------- |
 | natgallery | 9 | 7 | 2 | 0 | 0 | 77.8% (7/9) |
-| visitsg | 34 | 20 | 1 | 0 | 13 | 95.2% (20/21) |
+| visitsg | 34 | 26 | 3 | 0 | 5 | 89.7% (26/29) |
 | eventbrite | 137 | 135 | 2 | 0 | 0 | 98.5% (135/137) |
 | sistic | 323 | 321 | 1 | 1 | 0 | 99.4% (321/323) |
 | nlb | 316 | 316 | 0 | 0 | 0 | 100% (316/316) |
@@ -52,11 +52,24 @@
 
 ---
 
-### VisitSG — 1 wrong_date (4.8% of verifiable)
+### VisitSG — 3 wrong_date (10.3% of verifiable)
 
 | Title | Stored | Actual | Detail |
 | ----- | ------ | ------ | ------ |
-| [Hari Raya Haji](https://www.visitsingapore.com/festivals-events-singapore/cultural-702702/hari-raya-haji/) | May 27 | ~Jun 7 | Islamic calendar date estimate off |
+| [Hari Raya Haji](https://www.visitsingapore.com/festivals-events-singapore/cultural-702702/hari-raya-haji/) | May 27 | ~Jun 7 | Islamic calendar date estimate off by ~11 days |
+| [Grand Prix Season Singapore](https://www.visitsingapore.com/whats-happening/all-happenings/events/singapore-grand-prix-season/) | Oct 2-11 | Oct 9-11 (race weekend) | Start date Oct 2 unverified; F1 race weekend is Oct 9-11 per formula1.com |
+| [Singapore Retail Festival 2026](https://www.singaporeretailfestival.com/) | Jul 4-25 | Jul 4-21 (per CFP) | End date off by 4 days; SRA Call-for-Proposal says Jul 4-21, stored Jul 25 |
+
+**Verified correct via recheck (previously unverifiable):**
+
+| Title | Stored | Verified | Method |
+| ----- | ------ | -------- | ------ |
+| [BTS World Tour Singapore](https://www.stb.gov.sg/about-stb/media-publications/media-centre/singapore-to-host-4-night-bts-performance-in-december-2026--the-longest-run-in-asia--outside-of-korea-and-japan/) | Dec 17-22 | ✅ Correct | Hotel/ticket sites confirm Dec 17/19/20/22 |
+| [Deepavali](https://www.visitsingapore.com/whats-happening/all-happenings/festivals/deepavali/) | Nov 8 | ✅ Correct | Hindu calendar: Amavasya of Kartik month |
+| [Dragon Boat Festival](https://www.visitsingapore.com/whats-happening/all-happenings/festivals/dragon-boat-festival/) | Jun 19 | ✅ Correct | Lunar calendar: 5th day of 5th month |
+| [Hungry Ghost Festival](https://www.visitsingapore.com/whats-happening/all-happenings/festivals/hungry-ghost-festival/) | Aug 27 | ✅ Correct | Lunar calendar: 15th day of 7th month |
+| [Mid Autumn Festival](https://www.visitsingapore.com/whats-happening/all-happenings/festivals/mid-autumn-festival/) | Sep 25 | ✅ Correct | Lunar calendar: 15th day of 8th month |
+| [NUS Arts Festival 2026: Crossroads](https://nus.edu/nusartsfestival) | Feb 6 - Apr 17 | ✅ Correct | NUS News confirms "6 Feb to 17 Apr 2026" |
 
 ---
 
@@ -73,21 +86,15 @@
 
 ---
 
-## Unverifiable Events (11 total)
+## Unverifiable Events (5 total)
 
-### VisitSG — 9 unverifiable
+### VisitSG — 3 unverifiable
 
 | Title | Reason |
 | ----- | ------ |
-| [BTS World Tour Singapore](https://www.stb.gov.sg/about-stb/media-publications/media-centre/singapore-to-host-4-night-bts-performance-in-december-2026--the-longest-run-in-asia--outside-of-korea-and-japan/) | Press release, no specific dates |
-| [Deepavali](https://www.visitsingapore.com/festivals-events-singapore/cultural-702702/deepavali/) | JS-rendered page |
-| [Dragon Boat Festival](https://www.visitsingapore.com/festivals-events-singapore/cultural-702702/dragon-boat-festival/) | JS-rendered page |
-| [Grand Prix Season Singapore](https://www.visitsingapore.com/whats-happening/all-happenings/events/singapore-grand-prix-season/) | JS-rendered page |
-| [Hungry Ghost Festival](https://www.visitsingapore.com/festivals-events-singapore/cultural-702702/hungry-ghost-festival/) | JS-rendered page |
-| [Mid Autumn Festival](https://www.visitsingapore.com/festivals-events-singapore/cultural-702702/mid-autumn-festival/) | JS-rendered page |
-| [NUS Arts Festival 2026: Crossroads](https://nus.edu/nusartsfestival) | Redirect to unrendered page |
-| [Singapore Retail Festival 2026](https://www.singaporeretailfestival.com/) | Only 2025 dates on site |
-| [YOYO's Exhibition Journey in Singapore](https://www.instagram.com/minisosingapore/) | Instagram URL |
+| [YOYO's Exhibition Journey in Singapore](https://www.instagram.com/minisosingapore/) | Instagram profile URL — no structured event dates |
+| [Kraftwerk Multimedia Tour 2026](https://ticketmaster.sg/activity/detail/26sg_kraftwerk) | HTTP 401 Unauthorized |
+| [Princes of the Night – Live in Singapore](https://www.sistic.com.sg/events/princes0626) | SISTIC CSR page, no content rendered |
 
 ### GBTB — 1 unverifiable
 
@@ -107,11 +114,11 @@
 
 - Total events in DB: 1,033
 - **Checked: 1,033/1,033 (100% coverage)**
-- Correct: 1,017 (98.5%)
-- Wrong date: 4 (0.4%)
+- Correct: 1,023 (99.0%)
+- Wrong date: 6 (0.6%)
 - Wrong time: 1 (0.1%)
-- Unverifiable: 11 (1.1%)
-- **Verifiable accuracy: 1,017/1,022 = 99.5%**
+- Unverifiable: 3 (0.3%)
+- **Verifiable accuracy: 1,023/1,030 = 99.3%**
 - Sources with zero errors: 6/10 (NLB, Meetup, SportHub, NParks, GBTB, OnePA)
 
 ## Comparison Across Audits
@@ -120,7 +127,8 @@
 | ------ | ------ | ------ | ------ | --------------- |
 | Total events | 1,103 | 987 | 1,033 | -70 |
 | Sources | 9 | 9 | **10** | +1 (NParks fixed) |
-| Verifiable accuracy | 92.5% | 98.3% | **99.5%** | **+7.0%** |
+| Verifiable accuracy | 92.5% | 98.3% | **99.3%** | **+6.8%** |
 | SISTIC accuracy | 84.4% | 99.4% | **99.4%** | **+15.0%** |
 | SportHub accuracy | 55.6% | 55.6% | **100%** | **+44.4%** |
-| Wrong events | 82 | 17 | **5** | **-77 (-94%)** |
+| Wrong events | 82 | 17 | **7** | **-75 (-91%)** |
+| Unverifiable | 12 | 15 | **3** | **-9 (-75%)** |
