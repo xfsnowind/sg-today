@@ -18,7 +18,7 @@
     "typescript": "^5"
   },
   "lint-staged": {
-    "*.{ts,tsx,js,jsx,mjs,cjs,json,css,md}": "oxfmt --write"
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write"
   },
   "packageManager": "pnpm@10.0.0",
   "pnpm": {
