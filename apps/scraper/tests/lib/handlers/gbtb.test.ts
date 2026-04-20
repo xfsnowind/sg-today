@@ -89,6 +89,41 @@ describe("gbtb handler", () => {
       expect(end).toBeNull();
     });
 
+    it("parses 'Every Sat & Sun only' multi-weekday pattern", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("Every Sat & Sun only");
+      const resultDate = new Date(start);
+      // Should be Saturday (6) or Sunday (0)
+      expect([0, 6]).toContain(resultDate.getUTCDay());
+      // Should be today or in the future
+      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
+      // Should be within 7 days
+      expect(resultDate.getTime()).toBeLessThan(today.getTime() + 7 * 86400000);
+      expect(end).toBeNull();
+    });
+
+    it("parses 'Every Sat and Sun' multi-weekday pattern", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("Every Sat and Sun");
+      const resultDate = new Date(start);
+      expect([0, 6]).toContain(resultDate.getUTCDay());
+      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
+      expect(end).toBeNull();
+    });
+
+    it("parses 'Every Tue, Thu & Sat' multi-weekday pattern", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const [start, end] = parseDateRange("Every Tue, Thu & Sat");
+      const resultDate = new Date(start);
+      // Should be Tue (2), Thu (4), or Sat (6)
+      expect([2, 4, 6]).toContain(resultDate.getUTCDay());
+      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
+      expect(end).toBeNull();
+    });
+
     it("falls back to today for invalid input", () => {
       const today = new Date();
       today.setUTCHours(0, 0, 0, 0);

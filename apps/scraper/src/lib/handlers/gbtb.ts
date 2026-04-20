@@ -57,14 +57,27 @@ export function parseDateRange(raw: string): [string, string | null] {
     }
   }
 
-  // Recurring weekday: "Every Thu", "Every Thursday", "Every Thursdays"
-  const recurringMatch = raw.match(/\bEvery\s+([A-Za-z]+)/i);
+  // Recurring weekday: "Every Thu", "Every Sat & Sun only", "Every Sat and Sun"
+  const recurringMatch = raw.match(
+    /\bEvery\s+([A-Za-z]+(?:\s*[&,]\s*[A-Za-z]+|\s+and\s+[A-Za-z]+)*)/i,
+  );
   if (recurringMatch) {
-    const dayKey = recurringMatch[1].toLowerCase();
-    const targetDay = WEEKDAY_MAP[dayKey] ?? WEEKDAY_MAP[dayKey.replace(/s$/, "")];
-    if (targetDay !== undefined) {
-      const daysAhead = (targetDay - today.getUTCDay() + 7) % 7;
-      const next = new Date(today.getTime() + daysAhead * 86400000);
+    // Extract all weekday names from the match (e.g., "Sat & Sun" → ["sat", "sun"])
+    const parts = recurringMatch[1].split(/\s*[&,]\s*|\s+and\s+/i);
+    const targetDays: number[] = [];
+    for (const part of parts) {
+      const key = part.trim().toLowerCase();
+      const day = WEEKDAY_MAP[key] ?? WEEKDAY_MAP[key.replace(/s$/, "")];
+      if (day !== undefined) targetDays.push(day);
+    }
+    if (targetDays.length > 0) {
+      // Pick the nearest valid weekday (including today)
+      let minAhead = 7;
+      for (const target of targetDays) {
+        const ahead = (target - today.getUTCDay() + 7) % 7;
+        if (ahead < minAhead) minAhead = ahead;
+      }
+      const next = new Date(today.getTime() + minAhead * 86400000);
       return [next.toISOString(), null];
     }
   }
