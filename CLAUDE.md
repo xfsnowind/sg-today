@@ -22,7 +22,7 @@ cd apps/scraper && pnpm test:coverage  # Run with coverage report
 cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 ```
 
-**Test coverage (1,370 tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. Date accuracy: 99.1% verifiable (audit 2026-04-20).
+**Test coverage (1,373 tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. Date accuracy: 99.1% verifiable (audit 2026-04-20).
 
 ## Architecture
 
@@ -64,7 +64,7 @@ Handler chain (in priority order):
 
 1. **DB Rules** (`rule-engine.ts`) — dynamic rules in `date_format_rules` table (regex + JS extract logic)
 2. **Shared Parsers** (`schedule-parser.ts`, `date-utils.ts`) — recurring schedules, multi-session, grouped dates
-3. **Source Handlers** (`lib/handlers/{source}.ts`) — per-source date parsing (GBTB date ranges, NParks cards, etc.)
+3. **Source Handlers** (`lib/handlers/{source}.ts`) — per-source date parsing (GBTB date ranges + multi-weekday recurring, NParks cards, etc.)
 4. **Scraper Fallback** — manual parsing in scraper source files when pipeline returns incomplete results
 5. **DeepSeek Inline** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
 6. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
@@ -92,6 +92,7 @@ Frontend features:
 - "Free Events" filter uses `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
 - Event card image validates URL (must start with http or /) to prevent next/image errors
 - SEO: 36 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (4 dates × 8 categories + 4 date-only pages)
+- Report event issue: flag icon on event cards opens bottom-sheet modal with 7 issue types (wrong date/time/venue/price, cancelled, sold out, other); sends structured email to admin via Resend (`/api/report-event`)
 
 ## Database
 

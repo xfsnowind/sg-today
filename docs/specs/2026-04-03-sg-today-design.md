@@ -54,6 +54,8 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - WhatsApp share button on event cards (Web Share API)
 - Scraper bulk upsert (O(2) DB calls per batch); GitHub Actions timeout 45 min
 - Supabase RLS on `date_format_rules` table
+- Recurring events pipeline: `event_occurrences` table, unified text parser, DeepSeek fallback
+- Report event issue: flag button on cards → bottom-sheet modal → email to admin via Resend (`/api/report-event`)
 
 ### Phase 1.5
 

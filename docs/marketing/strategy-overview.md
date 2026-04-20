@@ -197,8 +197,8 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 - **Launch post:** "Show r/singapore" — "I built a site that aggregates all Singapore events from 14 sources into one page"
   - Include screenshot of the homepage
   - Mention the tech stack briefly (Next.js, Supabase, TypeScript)
-  - Highlight: "We verify every event date — 99.3% accuracy"
-  - Ask for feedback: "What sources are we missing?"
+  - Highlight: "We verify every event date — 99.1% accuracy"
+  - Ask for feedback: "What sources are we missing? See wrong info? Flag it with one tap"
 - **Ongoing engagement:**
   - Monitor r/singapore for "things to do", "what to do this weekend", "events" posts
   - Reply with genuine, specific suggestions + link to relevant sgtoday.sg page

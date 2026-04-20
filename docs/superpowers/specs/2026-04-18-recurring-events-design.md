@@ -69,7 +69,7 @@ Each scraper is responsible only for **fetching the right text** from its source
 | **SISTIC** | `event_date_notes` from detail API | `cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` |
 | **OnePA** | "Date & Time" field from detail page | Detail page HTML enrichment (already fetched) |
 | **Meetup** | `recurrenceDescription` from GraphQL | Already in GraphQL response |
-| **GBTB** | info HTML spans (date + hours) | Already parsed in scraper |
+| **GBTB** | info HTML spans (date + hours) | Already parsed in scraper. Handler supports multi-weekday patterns ("Every Sat & Sun", "Every Tue, Thu & Sat") via regex split on `&`, `,`, `and` |
 | **SportHub** | "DOORS OPEN" / "Event Time" sections | Detail page HTML enrichment (already fetched) |
 | **Eventbrite** | `recurrenceDescription` or series description | API response or detail page |
 | **Other sources** | `raw_date_text` field | Already stored by scraper |

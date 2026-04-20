@@ -39,6 +39,7 @@ Test coverage must not decrease. Run `pnpm test` after every task to verify.
 - `apps/scraper/src/sources/sistic.ts` — extract `event_date_notes` → call unified parser
 - `apps/scraper/src/sources/onepa.ts` — extract detail page text → call unified parser
 - `apps/scraper/src/sources/gardens-by-the-bay.ts` — extract info HTML → call unified parser
+- `apps/scraper/src/lib/handlers/gbtb.ts` — multi-weekday recurring patterns ("Every Sat & Sun") via regex split on `&`, `,`, `and`
 - `apps/scraper/src/sources/meetup.ts` — extract `recurrenceDescription` → call unified parser
 - `apps/scraper/src/sources/sports-hub.ts` — extract session sections → call unified parser
 - `apps/scraper/src/sources/eventbrite.ts` — extract series description → call unified parser
