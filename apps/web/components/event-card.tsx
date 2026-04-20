@@ -1,10 +1,11 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState, useCallback } from "react";
 import Image from "next/image";
 import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
 import { formatTime, isNew } from "@/lib/event-utils";
+import { ReportModal } from "./report-modal";
 
 function handleShare(e: React.MouseEvent, event: Event) {
   e.preventDefault();
@@ -35,6 +36,14 @@ export const EventCard = memo(function EventCard({
   event: Event;
   dateFilter?: string;
 }) {
+  const [reportOpen, setReportOpen] = useState(false);
+  const openReport = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setReportOpen(true);
+  }, []);
+  const closeReport = useCallback(() => setReportOpen(false), []);
+
   const sold = event.is_sold_out;
   const href = event.source_url ?? event.ticket_url ?? "#";
   const cat = event.category[0] ?? "arts";
@@ -158,31 +167,54 @@ export const EventCard = memo(function EventCard({
           ) : (
             <span />
           )}
-          <button
-            onClick={(e) => handleShare(e, event)}
-            aria-label="Share event"
-            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          <div className="flex items-center gap-0.5">
+            <button
+              onClick={openReport}
+              aria-label="Report event issue"
+              className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
-              <circle cx="18" cy="5" r="3" />
-              <circle cx="6" cy="12" r="3" />
-              <circle cx="18" cy="19" r="3" />
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-            </svg>
-          </button>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                <line x1="4" y1="22" x2="4" y2="15" />
+              </svg>
+            </button>
+            <button
+              onClick={(e) => handleShare(e, event)}
+              aria-label="Share event"
+              className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
+      {reportOpen && <ReportModal event={event} open={reportOpen} onClose={closeReport} />}
     </a>
   );
 });

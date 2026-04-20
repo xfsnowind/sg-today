@@ -1,0 +1,278 @@
+"use client";
+
+import { useState, useEffect, useCallback, useRef } from "react";
+import type { Event } from "@sg-today/types";
+import { formatTime } from "@/lib/event-utils";
+
+const ISSUE_TYPES = [
+  { id: "wrong_date", label: "Wrong date", icon: "📅" },
+  { id: "wrong_time", label: "Wrong time", icon: "🕐" },
+  { id: "wrong_venue", label: "Wrong venue", icon: "📍" },
+  { id: "wrong_price", label: "Wrong price", icon: "💰" },
+  { id: "cancelled", label: "Event cancelled", icon: "🚫" },
+  { id: "sold_out", label: "Already sold out", icon: "🎟️" },
+  { id: "other", label: "Other issue", icon: "💬" },
+] as const;
+
+type IssueType = (typeof ISSUE_TYPES)[number]["id"];
+
+export function ReportModal({
+  event,
+  open,
+  onClose,
+}: {
+  event: Event;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [selected, setSelected] = useState<Set<IssueType>>(new Set());
+  const [details, setDetails] = useState("");
+  const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Reset state when modal opens
+  useEffect(() => {
+    if (open) {
+      setSelected(new Set());
+      setDetails("");
+      setStatus("idle");
+    }
+  }, [open]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [open, onClose]);
+
+  // Lock body scroll
+  useEffect(() => {
+    if (!open) return;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+
+  const toggle = useCallback((id: IssueType) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleSubmit = async () => {
+    if (selected.size === 0) return;
+    setStatus("sending");
+    try {
+      const res = await fetch("/api/report-event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_id: event.id,
+          event_title: event.title,
+          event_source: event.source,
+          event_source_url: event.source_url,
+          event_start_time: event.start_time,
+          event_end_time: event.end_time,
+          event_venue: event.venue?.name ?? null,
+          issues: [...selected],
+          details: details.trim() || null,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      setStatus("done");
+    } catch {
+      setStatus("error");
+    }
+  };
+
+  if (!open) return null;
+
+  const timeStr = formatTime(event.start_time, event.end_time, event.source);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
+        style={{ animation: "fadeIn 200ms ease-out" }}
+      />
+
+      {/* Panel */}
+      <div
+        ref={panelRef}
+        className="relative w-full sm:max-w-[440px] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        style={{ animation: "slideUp 250ms cubic-bezier(0.16, 1, 0.3, 1)" }}
+      >
+        {/* Drag handle (mobile) */}
+        <div className="sm:hidden flex justify-center pt-3 pb-1">
+          <div className="w-10 h-1 rounded-full bg-gray-200" />
+        </div>
+
+        {/* Header */}
+        <div className="px-5 pt-4 pb-3 flex items-start justify-between">
+          <div>
+            <h2 className="font-[family-name:var(--font-display)] font-bold text-lg text-[var(--color-text-primary)]">
+              Report an issue
+            </h2>
+            <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
+              Help us keep event info accurate
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-full hover:bg-[var(--color-surface)] transition-colors text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
+            aria-label="Close"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Event summary */}
+        <div className="mx-5 px-3.5 py-2.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]">
+          <p className="font-[family-name:var(--font-display)] font-semibold text-sm text-[var(--color-text-primary)] line-clamp-1">
+            {event.title}
+          </p>
+          <div className="flex items-center gap-3 mt-1 text-xs text-[var(--color-text-secondary)]">
+            {timeStr && <span className="text-[var(--color-orange)] font-medium">{timeStr}</span>}
+            {event.venue?.name && <span className="truncate">📍 {event.venue.name}</span>}
+          </div>
+        </div>
+
+        {status === "done" ? (
+          /* Success state */
+          <div className="px-5 py-10 text-center">
+            <div className="w-14 h-14 mx-auto mb-3 rounded-full bg-emerald-50 flex items-center justify-center">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#10b981"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+            <p className="font-[family-name:var(--font-display)] font-bold text-[var(--color-text-primary)]">
+              Thanks for reporting!
+            </p>
+            <p className="text-sm text-[var(--color-text-muted)] mt-1">
+              We&apos;ll review and fix this soon.
+            </p>
+            <button
+              onClick={onClose}
+              className="mt-5 px-6 py-2 rounded-full text-sm font-semibold text-[var(--color-orange)] bg-orange-50 hover:bg-orange-100 transition-colors"
+            >
+              Done
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Issue type chips */}
+            <div className="px-5 pt-4 pb-2">
+              <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-2.5">
+                What&apos;s wrong?
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {ISSUE_TYPES.map((t) => {
+                  const active = selected.has(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => toggle(t.id)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-150 ${
+                        active
+                          ? "bg-[var(--color-orange)] text-white shadow-sm shadow-orange-200"
+                          : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-gray-100"
+                      }`}
+                    >
+                      <span className="text-xs">{t.icon}</span>
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Details text area */}
+            <div className="px-5 pt-2 pb-3">
+              <textarea
+                value={details}
+                onChange={(e) => setDetails(e.target.value)}
+                placeholder="Correct info or extra details (optional)"
+                rows={2}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-white text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)]/30 focus:border-[var(--color-orange)]/50 transition-shadow"
+              />
+            </div>
+
+            {/* Submit */}
+            <div className="px-5 pb-5 pt-1">
+              {status === "error" && (
+                <p className="text-xs text-red-500 mb-2 text-center">
+                  Something went wrong. Please try again.
+                </p>
+              )}
+              <button
+                onClick={handleSubmit}
+                disabled={selected.size === 0 || status === "sending"}
+                className="w-full py-2.5 rounded-xl font-[family-name:var(--font-display)] font-semibold text-sm text-white bg-[var(--color-orange)] hover:bg-[var(--color-orange-light)] disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 active:scale-[0.98]"
+              >
+                {status === "sending" ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Sending...
+                  </span>
+                ) : (
+                  "Submit Report"
+                )}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* Safe area padding (iOS) */}
+        <div className="h-[env(safe-area-inset-bottom)]" />
+      </div>
+
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes slideUp {
+          from { opacity: 0; transform: translateY(40px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
+    </div>
+  );
+}
