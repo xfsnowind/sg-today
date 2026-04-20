@@ -111,31 +111,86 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 
 | Platform | Audience | Why | Priority |
 |----------|----------|-----|----------|
-| Telegram | Locals, expats | SG's most active channel ecosystem; deals/events channels have 10K-100K subs | P1 |
-| Reddit | Tech-savvy locals, expats | r/singapore is highly active; "building in public" resonates | P1 |
+| Xiaohongshu (小红书) | Chinese tourists, local Chinese, young professionals | Fastest-growing platform in SG; visual event discovery; high engagement for lifestyle content | **P1** |
+| Reddit | Tech-savvy locals, expats | r/singapore is highly active; "building in public" resonates | **P1** |
 | Instagram | Young locals, tourists | Visual-first; event discovery is highly visual | P2 |
-| Xiaohongshu | Chinese tourists, local Chinese | Fastest-growing platform in SG for travel content | P3 |
 
-### Telegram Plan
+### Xiaohongshu (小红书) Plan
 
-- **Channel:** @SGTodayEvents
-- **Content schedule:**
-  - Mon 8AM: "This Week Highlights" (top 5-7 events with images)
-  - Wed 8AM: "Family Wednesday" (free/family events this week)
-  - Fri 8AM: "Weekend Preview" (10 best events for Sat+Sun)
-  - Sat 9AM: "Free This Weekend" (free events only)
-  - Daily 8AM: "Today's Top 5" curated picks
-- **Format:** Event title + emoji + time + venue + link to sgtoday.sg
-- **Phase 2:** Telegram bot with commands:
-  - `/today` — top events today
-  - `/free` — free events this week
-  - `/weekend` — weekend preview
-  - `/search [keyword]` — search events
-- **Growth tactics:**
-  - Cross-post to @sgWhereTo, SG Weekend Plans, SG Expats groups
-  - Pin a "Welcome + How to Use" message with sgtoday.sg link
-  - Weekly polls: "What type of events do you want more of?"
-  - Forward interesting events from the channel to relevant topic groups
+**Account setup:**
+- Register via phone number on the 小红书 app
+- Web publishing: https://creator.xiaohongshu.com/publish/publish
+- Profile name: SG Today 新加坡活动日历
+- Bio: 新加坡活动一站式发现平台 🇸🇬 每日更新 | 免费活动 | 周末好去处 | sgtoday.sg
+
+**Content pillars (笔记类型):**
+
+| Pillar | Frequency | Format | Example Title |
+|--------|-----------|--------|--------------|
+| 🆓 免费活动攻略 | 2x/week | 图文 (6-9 images) | "新加坡本周5个免费活动！不花钱也能玩得开心 🎉" |
+| 🌴 周末去哪玩 | Every Friday | 图文 carousel | "这个周末新加坡最值得去的8个活动 📅" |
+| 👨‍👩‍👧 亲子活动推荐 | 1x/week | 图文 | "带娃去哪？新加坡本周亲子活动合集 👶" |
+| 🎨 展览/演出种草 | 2x/week | 图文 + video | "新加坡国家美术馆新展太绝了！免费入场 🖼️" |
+| 📍 隐藏好去处 | 1x/week | 图文 | "本地人才知道的新加坡小众活动 🤫" |
+| 🎵 演唱会/音乐节 | As needed | 图文 | "BTS新加坡演唱会全攻略：时间+票价+交通 🎤" |
+
+**Content schedule:**
+
+| Day | Time (SGT) | Content |
+|-----|-----------|---------|
+| Monday | 12:00 PM | 本周活动预览 (This Week Preview) |
+| Wednesday | 12:00 PM | 亲子/家庭活动 (Family Events) |
+| Friday | 11:00 AM | 周末活动攻略 (Weekend Guide) — **best performing slot** |
+| Saturday | 10:00 AM | 免费活动合集 (Free Events Roundup) |
+| Sunday | 6:00 PM | 下周值得期待 (Next Week Preview) |
+
+**Post format best practices:**
+- **Cover image:** Bright, clean, with Chinese text overlay. Use Canva templates.
+  - Size: 1080×1440px (3:4 ratio, best for 小红书 feed)
+  - Include event photo + title text + emoji
+  - Avoid pure text covers — low CTR
+- **Body text:** 300-800 Chinese characters. Structure:
+  - Hook line (emoji + question or exclamation)
+  - Event details: 📍地点 | 🕐时间 | 💰费用 | 🔗链接
+  - Personal tip or recommendation
+  - CTA: "收藏这篇笔记，周末就靠它了！"
+- **Images:** 6-9 per post. Mix event photos + infographics + screenshots from sgtoday.sg
+- **Tags:** 15-20 tags per post (小红书 allows up to 20)
+
+**Tag strategy (标签):**
+
+| Category | Tags |
+|----------|------|
+| Core | #新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 #SGToday |
+| Events | #新加坡活动 #新加坡周末 #新加坡展览 #新加坡演唱会 |
+| Free | #免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略 |
+| Family | #新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃 |
+| Lifestyle | #周末去哪玩 #新加坡探店 #新加坡打卡 #小众景点 |
+| Seasonal | #新加坡周末好去处 #今天做什么 #下雨天去哪 |
+
+**Growth tactics:**
+- **SEO within 小红书:** Use high-search keywords in title (first 20 chars are critical for search ranking)
+- **Engagement bait:** Ask questions in the post — "你最想去哪个？评论区告诉我！"
+- **Cross-platform:** Add sgtoday.sg watermark on images; mention "更多活动在 sgtoday.sg"
+- **KOC collaborations:** Partner with 1K-10K followers accounts (SGD 50-300/post) for authentic reviews
+  - Target: SG lifestyle bloggers, expat mom accounts, student accounts
+  - Format: they attend a free event → post about it → tag @SGToday
+- **Comment engagement:** Reply to every comment within 2 hours (algorithm boost)
+- **Collection boards (收藏夹):** Create themed boards: "免费活动", "亲子好去处", "展览推荐"
+
+**Metrics to track:**
+- Impressions per post (目标: >1K average)
+- Engagement rate (目标: >5% — 小红书 average is 3-8%)
+- Profile visits from posts
+- Website clicks from bio link
+- Followers growth rate (目标: +200/month first 3 months)
+
+**Publishing workflow:**
+1. Monday AM: batch-create 5 posts for the week using sgtoday.sg event data
+2. Use Canva to design cover images (keep templates consistent)
+3. Schedule via 小红书 creator center web (draft → review → publish)
+4. URL: https://creator.xiaohongshu.com/publish/publish
+5. After publishing: share to WeChat moments for initial engagement boost
 
 ### Reddit Plan
 
@@ -153,17 +208,11 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 
 ### Instagram Plan
 
-- Account: @sgtoday.sg
-- Pillars: "Today's Pick" stories, "Free This Weekend" reels, "This Week in SG" carousels, "Hidden Gem" posts
-- Hashtags: #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree
-- UGC: encourage #SGToday tagging, repost user content
-
-### Xiaohongshu Plan
-
-- Chinese-language content targeting tourist + local Chinese segments
-- High-performing content types: free activities, family events, weekend guides
-- KOC collaborations (1K-10K followers, SGD 50-300/post) for authentic promotion
-- Keywords: 新加坡周末, 新加坡亲子活动, 新加坡免费景点
+- **Account:** @sgtoday.sg
+- **Pillars:** "Today's Pick" stories, "Free This Weekend" reels, "This Week in SG" carousels, "Hidden Gem" posts
+- **Hashtags:** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree
+- **UGC:** encourage #SGToday tagging, repost user content
+- **Cross-post:** Repurpose 小红书 content for Instagram (translate to English, adjust format to 1080×1080 or 9:16 reels)
 
 ---
 
@@ -197,7 +246,7 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 - Platform: Buttondown (free tier to start)
 - Every Monday 8AM SGT
 - Format: 1 highlight + free events + category sections + CTA to website
-- Collection points: website banner, mobile scroll trigger, footer, Telegram pinned message
+- Collection points: website banner, mobile scroll trigger, footer, social media bio links
 
 ### Content Series
 
@@ -269,7 +318,7 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 | **P0** | Event schema JSON-LD + sitemap | Technical | ✅ Done | Rich results in Google |
 | **P0** | Recurring events + date accuracy | Technical | ✅ Done (99.3%) | Trust signal, correct display |
 | **P1** | Open Graph + WhatsApp share | Technical | ✅ Done | 3-5x share conversion |
-| **P1** | Telegram channel launch | Marketing | 🔲 Next | Fastest path to initial audience |
+| **P1** | Xiaohongshu (小红书) account launch | Marketing | 🔲 Next | Chinese tourist/local segment, high engagement |
 | **P1** | Reddit "Show r/singapore" post | Marketing | 🔲 Next | One-time burst + ongoing engagement |
 | **P1** | Google Search Console setup + monitoring | Technical | 🔲 Next | Track indexing + rankings |
 | **P2** | Instagram account + content rhythm | Marketing | 🔲 Planned | Brand building |
@@ -294,7 +343,7 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 | Event page views | 50K/month | 200K/month | GA4 |
 | Avg. session duration | > 2 min | > 3 min | GA4 |
 | Bounce rate | < 50% | < 40% | GA4 |
-| Telegram subscribers | 500 | 2K | Telegram analytics |
+| Xiaohongshu followers | 500 | 2K | 小红书 creator analytics |
 | Newsletter subscribers | 200 | 1K | Buttondown |
 | Core Web Vitals | All green | All green | PageSpeed Insights |
 
@@ -330,7 +379,7 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 - STB Joint Promotion: https://www.stb.gov.sg/partnerships/joint-promotion
 - SECB Event Services: https://www.visitsingapore.com/mice/en/why-singapore/about-secb/
 - Fever Business Model: https://canvasbusinessmodel.com/blogs/how-it-works/fever-how-it-works
-- SG Telegram Channels: https://thesmartlocal.com/read/telegram-channels-bots/
+- Xiaohongshu Creator Center: https://creator.xiaohongshu.com/
 - Xiaohongshu KOL Marketing: https://hashmeta.com/xiaohongshu-marketing/
 - SG Influencer Stats: https://www.goviralglobal.com/post/singapore-influencer-marketing-kol-statistics-2025
 - Event SEO Guide: https://www.eventcube.io/blog/simple-seo-guide-for-effective-event-marketing
