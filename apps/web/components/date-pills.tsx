@@ -3,17 +3,13 @@
 import { useMemo } from "react";
 import type { DateFilter } from "@sg-today/types";
 
-function getDateLabels(now: Date): { value: DateFilter; label: string }[] {
-  const sgtDow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" })).getDay();
-  const isWeekend = sgtDow === 0 || sgtDow === 6;
-
+function getDateLabels(): { value: DateFilter; label: string }[] {
   return [
     { value: "today", label: "Today" },
     { value: "tomorrow", label: "Tomorrow" },
     { value: "weekend", label: "This Weekend" },
-    ...(isWeekend
-      ? [{ value: "next-week" as DateFilter, label: "Next Week" }]
-      : [{ value: "week" as DateFilter, label: "This Week" }]),
+    { value: "week", label: "This Week" },
+    { value: "next-week", label: "Next Week" },
     { value: "past", label: "Past Events" },
   ];
 }
@@ -21,11 +17,10 @@ function getDateLabels(now: Date): { value: DateFilter; label: string }[] {
 interface DatePillsProps {
   active: DateFilter;
   onChange: (filter: DateFilter) => void;
-  mockNow?: Date;
 }
 
-export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
-  const options = useMemo(() => getDateLabels(mockNow ?? new Date()), [mockNow]);
+export function DatePills({ active, onChange }: DatePillsProps) {
+  const options = useMemo(() => getDateLabels(), []);
   return (
     <div className="flex flex-row gap-2 flex-wrap">
       {options.map((opt) => {

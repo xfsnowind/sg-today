@@ -1163,23 +1163,15 @@ describe("EventCard", () => {
 // DatePills
 // ==========================================================================
 describe("DatePills", () => {
-  it("renders all 5 date options", () => {
+  it("renders all 6 date options including both This Week and Next Week", () => {
     render(<DatePills active="today" onChange={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tomorrow" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "This Weekend" })).toBeInTheDocument();
-    // On Wednesday, it should show "This Week"
     expect(screen.getByRole("button", { name: "This Week" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
-  });
-
-  it("shows 'Next Week' on weekends", () => {
-    // Saturday
-    vi.setSystemTime(new Date("2026-04-18T06:00:00Z"));
-    render(<DatePills active="today" onChange={vi.fn()} />);
-
     expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
   });
 
   it("calls onChange with the correct filter value", () => {

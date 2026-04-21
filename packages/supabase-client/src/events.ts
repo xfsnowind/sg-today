@@ -62,19 +62,23 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
       return { start: saturday.toISOString(), end: monday.toISOString() };
     }
     case "week": {
-      // This week: today → this Sunday end-of-day
+      // This week: this Monday → next Monday (Mon-Sun calendar week)
       const dow = sgtDow;
-      const daysToNextMon = (1 - dow + 7) % 7 || 7;
-      const nextMon = new Date(sod);
-      nextMon.setDate(nextMon.getDate() + daysToNextMon);
-      return { start: sod.toISOString(), end: nextMon.toISOString() };
+      const daysSinceMon = (dow - 1 + 7) % 7; // 0 for Mon, 6 for Sun
+      const thisMon = new Date(sod);
+      thisMon.setDate(thisMon.getDate() - daysSinceMon);
+      const nextMon = new Date(thisMon);
+      nextMon.setDate(nextMon.getDate() + 7);
+      return { start: thisMon.toISOString(), end: nextMon.toISOString() };
     }
     case "next-week": {
-      // Next week: next Monday → next Sunday end-of-day
+      // Next week: next Monday → Monday after (Mon-Sun calendar week)
       const dow = sgtDow;
-      const daysToMon = (1 - dow + 7) % 7 || 7; // days until next Monday
-      const nextMon = new Date(sod);
-      nextMon.setDate(nextMon.getDate() + daysToMon);
+      const daysSinceMon = (dow - 1 + 7) % 7;
+      const thisMon = new Date(sod);
+      thisMon.setDate(thisMon.getDate() - daysSinceMon);
+      const nextMon = new Date(thisMon);
+      nextMon.setDate(nextMon.getDate() + 7);
       const nextMonEnd = new Date(nextMon);
       nextMonEnd.setDate(nextMonEnd.getDate() + 7);
       return { start: nextMon.toISOString(), end: nextMonEnd.toISOString() };

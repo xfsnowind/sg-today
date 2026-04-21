@@ -154,7 +154,7 @@ function HomeClientInner({
       </div>
 
       <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-5 space-y-3 pb-8 border-b border-[var(--color-border)]">
-        <DatePills active={date} onChange={setDate} mockNow={validMockNow} />
+        <DatePills active={date} onChange={setDate} />
         <CategoryTabs active={category} onChange={setCategory} />
       </div>
 
