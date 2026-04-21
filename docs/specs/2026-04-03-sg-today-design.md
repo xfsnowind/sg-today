@@ -143,6 +143,10 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - STB TIH API (shut down July 2025, replaced by Visit Singapore scraper)
 - Peatix (API doesn't filter by SG)
 
+**Evaluated and rejected:**
+
+- Klook (1,030 SG listings, but ~96% are permanent attraction tickets — zoo, theme parks, restaurant vouchers — not time-specific events. API: `klook.com/v2/usrcsrv/search/country/15/activities`. Kept as affiliate partner only.)
+
 ### Data Quality
 
 - Data quality rules documented in `docs/data-quality-rules.md`
@@ -379,7 +383,7 @@ Gradient palettes per category (light mode — soft pastels):
 4. NParks + TimeOut + e27 + Peatix scrapers
 5. OnePA + ActiveSG + university scrapers
 6. Mall event pages — **site launches live here**
-7. Klook + CNA + Telegram (post-launch)
+7. CNA + Telegram (post-launch) — Klook evaluated and rejected as data source (attractions, not events; kept as affiliate only)
 
 ---
 
