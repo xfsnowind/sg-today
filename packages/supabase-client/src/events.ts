@@ -202,9 +202,13 @@ export async function getEvents(
   if (r2.error) throw r2.error;
 
   // Flatten recurring results — assemble full ISO timestamps from occurrence date + time
+  // When occurrence has no time, use the occurrence date at midnight SGT (not the parent's start_time
+  // which may be a different date entirely — e.g., parent starts Apr 21 but occurrence is Apr 19)
   const recurringEvents = ((r2.data as unknown[]) ?? []).map((occ: any) => ({
     ...occ.event,
-    start_time: occ.start_time ? `${occ.date}T${occ.start_time}+08:00` : occ.event.start_time,
+    start_time: occ.start_time
+      ? `${occ.date}T${occ.start_time}+08:00`
+      : `${occ.date}T00:00:00+08:00`,
     end_time: occ.end_time ? `${occ.date}T${occ.end_time}+08:00` : occ.event.end_time,
     _occurrence_date: occ.date,
   }));

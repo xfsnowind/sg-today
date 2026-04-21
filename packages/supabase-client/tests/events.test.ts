@@ -125,7 +125,7 @@ describe("getEvents", () => {
       expect(recurring!.end_time).toBe("2026-04-18T16:00:00+08:00");
     });
 
-    it("falls back to event start/end when occurrence has no time", async () => {
+    it("uses occurrence date at midnight SGT when occurrence has no time", async () => {
       const recurringOcc = {
         date: "2026-04-18",
         start_time: null,
@@ -148,8 +148,9 @@ describe("getEvents", () => {
       const recurring = result.data.find((e) => e.id === "evt-rec-2");
       expect(recurring).toBeDefined();
       expect(recurring!._occurrence_date).toBe("2026-04-18");
-      // Falls back to event's own timestamps
-      expect(recurring!.start_time).toBe("2026-04-01T10:00:00+08:00");
+      // start_time uses occurrence date at midnight SGT, not parent's start_time
+      expect(recurring!.start_time).toBe("2026-04-18T00:00:00+08:00");
+      // end_time still falls back to parent (no occurrence end_time)
       expect(recurring!.end_time).toBe("2026-04-30T18:00:00+08:00");
     });
   });
