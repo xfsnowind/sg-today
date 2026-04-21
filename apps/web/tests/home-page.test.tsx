@@ -1163,15 +1163,40 @@ describe("EventCard", () => {
 // DatePills
 // ==========================================================================
 describe("DatePills", () => {
-  it("renders all 6 date options including both This Week and Next Week", () => {
+  it("renders 5 date options with 'This Week' on weekdays", () => {
+    // Wednesday
+    vi.setSystemTime(new Date("2026-04-22T06:00:00Z"));
     render(<DatePills active="today" onChange={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tomorrow" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "This Weekend" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "This Week" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next Week" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
+  });
+
+  it("renders 5 date options with 'Next Week' on weekends", () => {
+    // Saturday
+    vi.setSystemTime(new Date("2026-04-18T06:00:00Z"));
+    render(<DatePills active="today" onChange={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tomorrow" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "This Weekend" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "This Week" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
+  });
+
+  it("uses mockNow to determine weekday/weekend for pill selection", () => {
+    // System time is Wednesday, but mockNow is Saturday
+    vi.setSystemTime(new Date("2026-04-22T06:00:00Z"));
+    const saturday = new Date("2026-04-25T10:00:00+08:00");
+    render(<DatePills active="today" onChange={vi.fn()} mockNow={saturday} />);
+
+    expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "This Week" })).not.toBeInTheDocument();
   });
 
   it("calls onChange with the correct filter value", () => {
