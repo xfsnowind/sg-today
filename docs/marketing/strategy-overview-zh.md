@@ -214,6 +214,31 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 - **UGC：** 鼓励用户使用 #SGToday 标签，转发用户内容
 - **跨平台：** 复用小红书内容（翻译为英文，调整为 1080×1080 或 9:16 Reels 格式）
 
+### 自动化内容生成（每周热点分析）
+
+利用抓取的活动数据自动生成每周社交媒体内容。每周一早上，系统分析本周活动数据，识别热门分类、热门场馆和亮点事件。
+
+**流程：**
+
+1. **数据提取** — 从 Supabase 查询本周活动，按分类/场馆/日期分组
+2. **热点分析** — 按活动数量增长排名分类；识别亮点事件（新场馆、高票价演出、免费活动周末）；检测时间模式（"本周六5个免费活动"、"3个新展览开幕"）
+3. **内容生成** — 使用 Claude API 生成：
+   - **Instagram（英文）：** 每周5张带文字图片帖。格式：活动照片背景 + 粗体英文标题 + 日期/场馆副标题。尺寸：1080×1080（信息流）或 1080×1920（动态/Reels）
+   - **小红书（中文）：** 每周5篇图文。格式：活动照片 + 中文标题 + 表情符号。尺寸：1080×1440（3:4）。正文300-500字含活动详情、个人推荐、CTA
+4. **图片生成** — 使用 Canva API 或 sharp/canvas 库将活动图片与文字叠加，使用品牌字体（Outfit）和橙色（#FF6B35）强调色
+5. **审核队列** — 生成内容保存为草稿（JSON + 图片文件），人工审核后发布
+
+**热点输出示例：**
+
+| 本周模式 | Instagram 帖子 | 小红书帖子 |
+|---------|----------------|-----------|
+| 本周末8个免费活动 | "🆓 8 Free Things To Do This Weekend in SG" | "新加坡这周末8个免费活动！省钱又好玩 🎉" |
+| BTS 演唱会周 | "BTS Singapore Dec 17-22: Everything You Need to Know" | "BTS新加坡演唱会全攻略🎤 时间票价交通一篇搞定" |
+| 3个新艺术展 | "3 New Art Exhibitions Opening This Week" | "本周新开3个艺术展！免费入场的也有 🖼️" |
+| 花园活动激增 | "Gardens by the Bay Has 5 Events This Week" | "滨海湾花园本周5个活动 有免费的！🌿" |
+
+**排期：** 内容周一 6AM SGT 生成 → 10AM 前人工审核 → 通过平台 API 自动发布（Instagram Graph API、小红书创作者中心）
+
 ---
 
 ## 三、合作伙伴策略
@@ -224,18 +249,52 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 - SECB 提供活动日历上架和 CBD/乌节路街道横幅广告服务
 - STB 近期签署了7份旅游合作备忘录
 - **合作切入点：** SG Today 帮助 STB 实现"一站式活动发现"的目标，双方互利
+- **具体诉求：**
+  - 在 VisitSingapore.com "规划行程" 板块推荐 SG Today
+  - 交叉推广：STB 在邮件 Newsletter（10万+ 订阅者）中分享 SG Today 链接
+  - 数据合作：提前获取 STB 策划的重大活动日历
+- **我们提供给 STB 的价值：**
+  - 覆盖14个数据源的实时活动数据 API（比人工策划更全面）
+  - 双语覆盖（英文 + 中文/小红书）触达两大游客群体
+  - 可嵌入 VisitSingapore.com 活动页面的组件
 
 ### 酒店与青旅
 
-- 在前台放置二维码展示架（牛车水、小印度、Bugis 区域的青旅）
-- 成本：约 $40（20个 A5 展架打印费）
-- 价值主张：减少住客 "今天做什么" 的重复咨询
+- **第一阶段（低成本）：** 前台二维码展示架
+  - 目标：牛车水、小印度、Bugis、克拉码头、圣淘沙区域的30家酒店/青旅
+  - 成本：约 $60（30个 A5 亚克力展架）
+  - 价值主张：减少住客 "今天做什么" 的重复咨询
+  - 二维码链接：`sgtoday.sg/?utm_source=hotel&utm_medium=qr&utm_campaign={hotel_name}`
+- **第二阶段（合作）：** 客房平板/电视集成
+  - 提供轻量 Web 视图（`sgtoday.sg/embed?filter=today`）用于酒店客房平板
+  - 收入分成：通过酒店二维码产生的票务购买，酒店获得联盟佣金
+- **第三阶段（高级）：** 礼宾 API
+  - 酒店将 SG Today API 集成到礼宾应用/聊天机器人
+  - 定价：免费层（100次/天）、付费（$50/月，无限制 + 优先支持）
 
 ### 社区中心（OnePA）
 
-- 我们已在抓取他们的活动数据 — 以此证明合作价值
-- 提供二维码海报换取在社区中心公告栏的展示位
-- 询问是否有未在 OnePA 上线的活动/课程
+- 我们已在抓取他们的46个活动 — 以此证明合作价值
+- **推介材料内容：**
+  - 截图展示 OnePA 活动在 sgtoday.sg 上的精美展示效果
+  - 我们平台上 OnePA 活动的月度浏览量
+  - 提议：为全部108个社区中心公告栏提供二维码海报，换取推荐位
+- **深度合作：** 询问是否有未公开的活动/课程（非公开工作坊、老年活动）可独家收录
+- **联系方式：** OnePA 数字服务团队 https://www.onepa.gov.sg/contact-us
+
+### 场馆合作（新增）
+
+- **目标场馆：** 滨海艺术中心、艺术科学博物馆、国家美术馆、滨海湾花园、新加坡动物园/万态
+- **我们提供：** 免费"Powered by SG Today"活动组件，在其官网展示即将到来的活动
+- **诉求：** 在"合作伙伴"页面展示 Logo，在活动邮件中交叉推广
+- **收入角度：** 其售票活动的联盟链接（SISTIC/Klook 集成）
+
+### 大学与学生合作（新增）
+
+- **NUS、NTU、SMU、SUTD** — 学生会和社团有活动日历，但没有聚合平台
+- **我们提供：** 学生组织免费活动上架；专属 `/events/student` 着陆页
+- **推广渠道：** 学生休息室海报，分享到大学 Telegram 群组
+- **价值：** 学生是高互动群体（免费活动、工作坊、社交活动）
 
 ---
 
@@ -243,19 +302,48 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 ### 周刊邮件 — "SG This Week"
 
-- 平台：Buttondown（免费层起步）
-- 每周一早上8点（SGT）发送
-- 格式：1个精选推荐 + 免费活动 + 分类推荐 + 网站引导
-- 邮箱收集点：网站顶部横幅、手机端滚动触发弹窗、页脚表单、社交媒体简介链接
+- **平台：** Buttondown（免费层起步，超过1K订阅者迁移到 Resend）
+- **排期：** 每周一早上8点（SGT）
+- **格式：**
+  - 主题行："🇸🇬 SG This Week: {亮点活动} + {N} 个免费活动"
+  - 第一部分：编辑精选（1个亮点活动，配图 + 个人推荐）
+  - 第二部分：本周免费活动（前5个，含日期/场馆/链接）
+  - 第三部分：按分类（音乐、艺术、美食、亲子 — 各2-3个）
+  - 第四部分：本周新增（最近7天新增的活动）
+  - 页脚："发现错误信息？在 sgtoday.sg 一键举报" + 社交链接
+- **个性化（第二阶段）：** 按兴趣分组（注册时选择）。分类：免费活动、亲子、音乐、艺术、美食
+- **收集点：**
+  - 网站：移动端底部粘性横幅（30秒后出现）、活动网格后内联 CTA
+  - 社交：Instagram 和小红书简介链接；Telegram 置顶消息
+  - 邮件签名："发现新加坡活动 → sgtoday.sg/newsletter"
+- **自动化：** 使用 Supabase Edge Function 每周一 6AM 从活动数据生成 Newsletter 内容，通过 Resend API 发送
+- **增长目标：** 3个月内200订阅者，6个月内1K
 
 ### 内容系列
 
-| 系列名 | 目标受众 | 频率 |
-|--------|---------|------|
-| "Free This Weekend" 本周末免费活动 | 学生、预算敏感群体 | 每周五 |
-| "Family Fun Guide" 亲子活动指南 | 家长 | 每周三 |
-| "Tourist Quick Guide" 游客快速指南 | 游客 | 每天 |
-| "Date Night Picks" 约会精选 | 情侣 | 每周四 |
+| 系列名 | 目标受众 | 频率 | 分发渠道 | 格式 |
+|--------|---------|------|---------|------|
+| "Free This Weekend" 免费周末 | 学生、预算敏感群体 | 每周五 | Newsletter、Instagram、小红书、Reddit | 5-8个活动配图 + 地图 |
+| "Family Fun Guide" 亲子指南 | 家长 | 每周三 | Newsletter、小红书、Instagram | 按年龄分组（幼儿/儿童/青少年） |
+| "Tourist Quick Guide" 游客指南 | 游客 | 每天 | Instagram 动态、酒店二维码 | 今日 Top 5 + 天气适配建议 |
+| "Date Night Picks" 约会精选 | 情侣 | 每周四 | Instagram、Newsletter | 按价位分组（经济/中档/奢华） |
+| "Hidden Gems" 隐藏宝藏 | 本地人、外籍人士 | 双周 | Reddit、小红书、Newsletter | 小众活动 + 内行贴士 |
+| "Week in Review" 一周回顾 | 所有用户 | 每周日 | Newsletter、社交 | 最热活动、热门分类、新增内容 |
+
+### 博客/SEO 内容（新增）
+
+面向自然搜索流量的长篇常青内容：
+
+| 文章 | 目标关键词 | 预估字数 | 更新频率 |
+|------|-----------|---------|---------|
+| "Complete Guide to Free Events in Singapore" | free events singapore | 2,500 | 每月 |
+| "Singapore Weekend Activities: 50+ Ideas" | weekend activities singapore | 3,000 | 每月 |
+| "Best Family Activities in Singapore 2026" | family activities singapore | 2,000 | 每季 |
+| "Singapore Night Markets & Food Events Guide" | singapore food events | 1,500 | 每月 |
+| "Art Exhibitions in Singapore: What's On Now" | art exhibitions singapore | 1,500 | 每周（从活动数据自动更新） |
+
+- **实现：** `/blog/[slug]` 下的静态 MDX 页面，使用 `generateStaticParams()`
+- **自动更新：** 引用当前活动的文章每周使用活动数据 + Claude API 重新生成
 
 ---
 
@@ -265,47 +353,110 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 - 每个活动支持 Google Calendar / ICS 导出
 - 用户添加到共享日历后，朋友/家人自动看到 → 免费传播
+- **实现：** 在活动卡片上添加"添加到日历"按钮（紧邻分享 + 举报按钮）
+- **格式：** `.ics` 文件下载，包含活动标题、开始/结束时间、场馆、描述和 `sgtoday.sg` 链接
+- **Google Calendar 深链：** `https://calendar.google.com/calendar/render?action=TEMPLATE&text={title}&dates={start}/{end}&location={venue}&details={url}`
+- **病毒机制：** 共享 Google 日历向所有成员展示活动；活动描述包含"发现自 sgtoday.sg"作为归因
 
 ### "分享计划" 功能（未来）
 
 - 用户选择多个活动 → 生成可分享的 "周末计划" 链接
 - 朋友打开链接 → 看到策划好的计划 → 转化为新用户
 - 类似 Pinterest 的增长飞轮
+- **实现：** `/plan/[id]` 页面，SSR + OG 图片展示活动缩略图
+- **分享：** WhatsApp 预览显示"周末计划：新加坡4个活动"配合组合图片
 
 ### 可嵌入组件（未来）
 
 - 为场馆/博客提供嵌入代码：`<sg-today venue="esplanade" />`
 - 每次嵌入展示 = 免费回流到 SG Today
+- **技术：** Iframe 或 Web Component，加载按场馆/分类筛选的迷你活动列表
+- **定制：** 品牌颜色匹配、最大活动数、日期范围、分类筛选
+- **追踪：** 每次嵌入包含 `utm_source=embed&utm_medium={domain}` 用于归因
 
 ### WhatsApp 分享优化
 
 - 确保 Open Graph 标签完善（预览显示活动图片 + 标题 + 时间）
 - 每个活动卡片添加分享按钮（Web Share API）
 - 在新加坡至关重要 — WhatsApp 是主流通讯工具
+- **WhatsApp 频道（新增）：** 创建官方 WhatsApp 频道进行广播式更新
+  - 每日 8AM："今日新加坡：{N} 个活动，{M} 个免费" + 链接
+  - 每周五 6PM："周末预览：Top 10 活动" + 轮播式消息
+
+### 推荐计划（未来）
+
+- 用户分享唯一推荐链接 → 被推荐用户订阅 Newsletter → 推荐人提前1天获取每周精选
+- **实现：** URL 查询参数中的推荐码，在 Supabase `user_referrals` 表中追踪
+- **游戏化：** 月度推荐排行榜；冠军获得"本月策展人"徽章
+
+### SEO 外链策略（新增）
+
+- **客座文章：** 为外籍人士博客（ExpatLiving、TheHoneyCombers、SmartLocal）撰写"新加坡活动"专栏
+- **资源页面：** 加入"新加坡旅游资源"汇总页面
+- **数据引用：** 向报道新加坡旅游的记者提供活动统计（"据 sgtoday.sg，新加坡每周有 X 个免费活动"）
 
 ---
 
 ## 六、变现路径
 
-| 模式 | 说明 | 时机 |
-|------|------|------|
-| 联盟链接 | 在 Eventbrite/Klook 票务链接中附加追踪参数 | 现在就申请 |
-| Google Ads | 活动页面展示广告 | 有稳定流量后 |
-| 付费置顶 | 活动主办方付费购买首页推荐位 | 月活 > 10K |
-| B2B API | 酒店/旅行社调用 SG Today 的活动数据接口 | Phase 3 |
+| 模式 | 说明 | 时机 | 预估月收入 |
+|------|------|------|----------|
+| 联盟链接 | 在 Eventbrite/Klook 票务链接中附加追踪参数 | 现在就申请 | SGD 100-500 |
+| Google Ads | 活动页面展示广告（AdSense 或直投） | 月访问量 > 10K 后 | SGD 200-1,000 |
+| 付费置顶 | 活动主办方付费购买首页推荐位 | 月活 > 10K | SGD 500-2,000 |
+| Newsletter 赞助 | 周报中的赞助板块 | 订阅者 > 1K 后 | SGD 200-500 |
+| B2B API | 酒店/旅行社调用 SG Today 活动数据接口 | Phase 3 | SGD 500-2,000 |
 
 ### 联盟计划详情
 
-| 平台 | 佣金比例 | 平均客单价 | 每100次点击预估收入 |
-|------|---------|-----------|-------------------|
-| Eventbrite | 5-10% | SGD 30-80 | SGD 15-80 |
-| Klook | 最高 5% | SGD 20-60 | SGD 10-30 |
-| SISTIC | 待确认（申请中） | SGD 30-150 | SGD 15-75 |
-| Trip.com | 3-5% | SGD 40-100 | SGD 12-50 |
+| 平台 | 项目 | 佣金比例 | Cookie 时长 | 平均客单价 | 每100次点击预估收入 |
+|------|------|---------|------------|-----------|-------------------|
+| Eventbrite | Eventbrite Affiliate Program | 5-10% | 30天 | SGD 30-80 | SGD 15-80 |
+| Klook | Klook Affiliate Partner | 最高 5% | 30天 | SGD 20-60 | SGD 10-30 |
+| SISTIC | 待确认（申请 partner@sistic.com.sg） | 待确认 | 待确认 | SGD 30-150 | SGD 15-75 |
+| Trip.com | Trip.com Affiliate | 3-5% | 14天 | SGD 40-100 | SGD 12-50 |
 
-- **实现方式：** 在抓取器写入 Supabase 前，给 `ticket_url` 和 `source_url` 添加联盟追踪参数
-- **追踪：** 使用 UTM 参数按数据源衡量各活动类型的转化率
-- **优先级：** 先接入 Eventbrite（注册最简单），再接入 Klook（游客活动）
+### 追踪标签实现
+
+联盟追踪在抓取器管道中实现，在写入 Supabase 前给 URL 添加标签。
+
+**Eventbrite：**
+- 项目：https://www.eventbrite.com/platform/affiliate
+- 标签格式：在 `ticket_url` 后追加 `?aff=sgtoday`（Eventbrite 内置联盟参数）
+- 或者：Impact Radius 集成 — `https://eventbrite.pxf.io/c/{publisher_id}/{creative_id}?u={encoded_event_url}`
+- 申请：在 Impact Radius 注册 → 搜索"Eventbrite" → 获取 publisher ID
+- 追踪面板：Impact Radius 报表（点击、转化、收入）
+
+**Klook：**
+- 项目：https://affiliate.klook.com/
+- 标签格式：在任何 `klook.com` URL 后追加 `?aid={affiliate_id}`
+- 深链：`https://www.klook.com/activity/{id}/?aid={affiliate_id}&aff_adid={creative_id}`
+- 申请：填写 Klook 联盟表单 → 3-5个工作日审批 → 获取 affiliate ID
+- 追踪面板：Klook 联盟后台（实时点击 + 确认预订）
+
+**UTM 追踪（所有数据源）：**
+- 给所有 `source_url` 和 `ticket_url` 追加：`?utm_source=sgtoday&utm_medium=event_card&utm_campaign={source}`
+- 示例：`https://www.eventbrite.sg/e/12345?aff=sgtoday&utm_source=sgtoday&utm_medium=event_card&utm_campaign=eventbrite`
+- GA4 自动追踪 UTM 参数用于转化归因
+
+**代码实现：**
+```typescript
+// 在 apps/scraper/src/lib/upsert.ts 中，写入数据库前：
+function tagAffiliateUrl(url: string, source: string): string {
+  const u = new URL(url);
+  if (source === 'eventbrite') u.searchParams.set('aff', 'sgtoday');
+  if (source === 'klook') u.searchParams.set('aid', KLOOK_AFFILIATE_ID);
+  u.searchParams.set('utm_source', 'sgtoday');
+  u.searchParams.set('utm_medium', 'event_card');
+  u.searchParams.set('utm_campaign', source);
+  return u.toString();
+}
+```
+
+**收入追踪：**
+- 月度对账：交叉比对 Impact Radius/Klook 报表与 GA4 event_card_click 事件
+- 归因窗口：Eventbrite 30天，Trip.com 14天
+- 收入目标：前3个月 SGD 100/月（需约2K月点击联盟链接，2%转化率）
 
 ---
 

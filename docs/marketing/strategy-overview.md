@@ -214,6 +214,31 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 - **UGC:** encourage #SGToday tagging, repost user content
 - **Cross-post:** Repurpose 小红书 content for Instagram (translate to English, adjust format to 1080×1080 or 9:16 reels)
 
+### Automated Content Generation (Weekly Hotspot Analysis)
+
+Leverage scraped event data to auto-generate weekly social media content. Every Monday morning, the system analyses the week's events to identify trending categories, popular venues, and notable highlights.
+
+**Pipeline:**
+
+1. **Data extraction** — Query the week's events from Supabase, group by category/venue/date
+2. **Hotspot analysis** — Rank categories by event count growth vs last week; identify standout events (new venues, high-ticket shows, free festival weekends); detect time-based patterns ("5 free events this Saturday", "3 new exhibitions opening")
+3. **Content generation** — Use Claude API to generate:
+   - **Instagram (English):** 5 image-with-text posts per week. Format: event photo background + bold English title overlay + date/venue subtitle. Size: 1080×1080 (feed) or 1080×1920 (stories/reels)
+   - **Xiaohongshu (Chinese):** 5 图文 posts per week. Format: event photo + Chinese title overlay + emoji. Size: 1080×1440 (3:4). Body text: 300-500 chars with event details, personal tip, CTA
+4. **Image generation** — Canva API or sharp/canvas library to composite event images with text overlays using brand fonts (Outfit) and orange (#FF6B35) accent
+5. **Review queue** — Generated content is saved as drafts (JSON + image files) for human review before posting
+
+**Example hotspot outputs:**
+
+| Week Pattern | Instagram Post | 小红书 Post |
+|-------------|----------------|-------------|
+| 8 free events this weekend | "🆓 8 Free Things To Do This Weekend in SG" | "新加坡这周末8个免费活动！省钱又好玩 🎉" |
+| BTS concert week | "BTS Singapore Dec 17-22: Everything You Need to Know" | "BTS新加坡演唱会全攻略🎤 时间票价交通一篇搞定" |
+| 3 new art exhibitions | "3 New Art Exhibitions Opening This Week" | "本周新开3个艺术展！免费入场的也有 🖼️" |
+| Garden events surge | "Gardens by the Bay Has 5 Events This Week" | "滨海湾花园本周5个活动 有免费的！🌿" |
+
+**Scheduling:** Content generated Monday 6AM SGT → human review by 10AM → auto-publish via platform APIs (Instagram Graph API, 小红书 creator center)
+
 ---
 
 ## 3. Partnership Strategy
@@ -224,18 +249,52 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 - SECB offers event listing on Visit Singapore calendar and street banner advertising
 - STB recently signed 7 MoUs for tourism partnerships
 - **Pitch:** SG Today helps STB achieve "one-stop event discovery" for tourists — mutual benefit
+- **Specific asks:**
+  - Feature on VisitSingapore.com "Plan Your Trip" section as recommended tool
+  - Cross-promotion: STB shares SG Today link in email newsletters (100K+ subscribers)
+  - Data partnership: access to STB's curated major events calendar for early coverage
+- **What we offer STB:**
+  - Real-time event data API covering 14 sources (more comprehensive than their manual curation)
+  - Bilingual coverage (English + Chinese via 小红书) reaching both tourist segments
+  - Embeddable widget for VisitSingapore.com event pages
 
 ### Hotels & Hostels
 
-- QR code stands at front desks (Chinatown, Little India, Bugis hostels)
-- Cost: ~$40 for 20 printed A5 stands
-- Value prop: reduces "what should I do today?" questions from guests
+- **Phase 1 (low cost):** QR code stands at front desks
+  - Target: 30 properties in Chinatown, Little India, Bugis, Clarke Quay, Sentosa
+  - Cost: ~$60 for 30 printed A5 acrylic stands
+  - Value prop: reduces "what should I do today?" questions from guests
+  - QR code links to `sgtoday.sg/?utm_source=hotel&utm_medium=qr&utm_campaign={hotel_name}`
+- **Phase 2 (partnership):** In-room tablet/TV integration
+  - Provide a lightweight web view (`sgtoday.sg/embed?filter=today`) for hotel room tablets
+  - Revenue share: hotels get affiliate commission on ticket purchases made through their QR codes
+- **Phase 3 (premium):** Concierge API
+  - Hotels integrate SG Today API into their concierge apps/chatbots
+  - Pricing: free tier (100 req/day), paid ($50/month for unlimited + priority support)
 
 ### Community Centres (OnePA)
 
-- We already scrape their events — leverage this as proof of value
-- Offer QR code posters for CC notice boards in exchange for promotion
-- Ask about unlisted events/classes
+- We already scrape their 46 events — leverage this as proof of value
+- **Pitch deck contents:**
+  - Screenshot showing their events beautifully displayed on sgtoday.sg
+  - Monthly view counts for OnePA events on our platform
+  - Offer: QR code posters for all 108 CC notice boards in exchange for featured placement
+- **Deeper integration:** Ask if they have unlisted events/classes (non-public workshops, senior activities) that we could exclusively feature
+- **Contact:** OnePA Digital Services team via https://www.onepa.gov.sg/contact-us
+
+### Venue Partnerships (New)
+
+- **Target venues:** Esplanade, ArtScience Museum, National Gallery, Gardens by the Bay, Singapore Zoo/Mandai
+- **Offer:** Free "Powered by SG Today" event widget for their websites showing upcoming events
+- **Ask:** Logo placement on their "Partners" page, cross-promotion in event emails
+- **Revenue angle:** Affiliate links for their ticketed events (SISTIC/Klook integration)
+
+### University & Student Partnerships (New)
+
+- **NUS, NTU, SMU, SUTD** — student unions and clubs have event calendars not aggregated anywhere
+- **Offer:** Free event listing for student organizations; dedicated `/events/student` landing page
+- **Distribution:** Poster in student lounges, share in university Telegram groups
+- **Value:** Students are a high-engagement demographic (free events, workshops, social activities)
 
 ---
 
@@ -243,19 +302,48 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 
 ### Weekly Newsletter — "SG This Week"
 
-- Platform: Buttondown (free tier to start)
-- Every Monday 8AM SGT
-- Format: 1 highlight + free events + category sections + CTA to website
-- Collection points: website banner, mobile scroll trigger, footer, social media bio links
+- **Platform:** Buttondown (free tier to start, migrate to Resend when >1K subscribers)
+- **Schedule:** Every Monday 8AM SGT
+- **Format:**
+  - Subject line: "🇸🇬 SG This Week: {highlight event} + {N} free events"
+  - Section 1: Editor's Pick (1 standout event with image + personal recommendation)
+  - Section 2: Free Events This Week (top 5 with date/venue/link)
+  - Section 3: By Category (Music, Arts, Food, Family — 2-3 events each)
+  - Section 4: New This Week (events added in last 7 days)
+  - Footer: "Found wrong info? Report it with one tap on sgtoday.sg" + social links
+- **Personalization (Phase 2):** Segment by interests (selected during signup). Categories: Free Events, Family, Music, Arts, Food
+- **Collection points:**
+  - Website: sticky bottom banner on mobile (appears after 30s), inline CTA after event grid
+  - Social: bio links on Instagram and 小红书; pinned Telegram message
+  - Email signature: "Discover SG events → sgtoday.sg/newsletter"
+- **Automation:** Use Supabase edge function to generate newsletter content from event data every Monday 6AM, send via Resend API
+- **Growth target:** 200 subscribers in 3 months, 1K in 6 months
 
 ### Content Series
 
-| Series | Target Audience | Frequency |
-|--------|----------------|-----------|
-| "Free This Weekend" | Students, budget-conscious | Weekly (Friday) |
-| "Family Fun Guide" | Parents | Weekly (Wednesday) |
-| "Tourist Quick Guide" | Visitors | Daily |
-| "Date Night Picks" | Couples | Weekly (Thursday) |
+| Series | Target Audience | Frequency | Distribution | Format |
+|--------|----------------|-----------|-------------|--------|
+| "Free This Weekend" | Students, budget-conscious | Weekly (Friday) | Newsletter, Instagram, 小红书, Reddit | 5-8 events with images, map |
+| "Family Fun Guide" | Parents | Weekly (Wednesday) | Newsletter, 小红书, Instagram | Age-appropriate groupings (toddler/kids/teens) |
+| "Tourist Quick Guide" | Visitors | Daily | Instagram stories, hotel QR | Top 5 today + weather-appropriate suggestions |
+| "Date Night Picks" | Couples | Weekly (Thursday) | Instagram, Newsletter | Price-range grouped (budget/mid/splurge) |
+| "Hidden Gems" | Locals, expats | Biweekly | Reddit, 小红书, Newsletter | Off-the-beaten-path events with insider tips |
+| "Week in Review" | All | Weekly (Sunday) | Newsletter, social | Most-viewed events, trending categories, new additions |
+
+### Blog / SEO Content (New)
+
+Long-form evergreen content for organic search traffic:
+
+| Article | Target Keyword | Est. Words | Update Frequency |
+|---------|---------------|-----------|-----------------|
+| "Complete Guide to Free Events in Singapore" | free events singapore | 2,500 | Monthly |
+| "Singapore Weekend Activities: 50+ Ideas" | weekend activities singapore | 3,000 | Monthly |
+| "Best Family Activities in Singapore 2026" | family activities singapore | 2,000 | Quarterly |
+| "Singapore Night Markets & Food Events Guide" | singapore food events | 1,500 | Monthly |
+| "Art Exhibitions in Singapore: What's On Now" | art exhibitions singapore | 1,500 | Weekly (auto-updated from event data) |
+
+- **Implementation:** Static MDX pages under `/blog/[slug]` with `generateStaticParams()`
+- **Auto-update:** Articles referencing current events are regenerated weekly using event data + Claude API
 
 ---
 
@@ -265,47 +353,113 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 
 - Google Calendar / ICS export per event
 - When users add events to shared calendars, friends/family see them → free distribution
+- **Implementation:** Add "Add to Calendar" button on event cards (next to share + report buttons)
+- **Format:** `.ics` file download with event title, start/end time, venue, description, and `sgtoday.sg` link
+- **Google Calendar deep link:** `https://calendar.google.com/calendar/render?action=TEMPLATE&text={title}&dates={start}/{end}&location={venue}&details={url}`
+- **Viral mechanic:** Shared Google calendars show the event to all calendar members; the event description includes "Discovered on sgtoday.sg" as attribution
 
 ### "Share Plan" Feature (Future)
 
 - User selects multiple events → generates shareable "weekend plan" link
 - Friends open link → see curated plan → convert to new users
 - Pinterest-style growth flywheel
+- **Implementation:** `/plan/[id]` page with SSR + OG image showing event thumbnails
+- **Sharing:** WhatsApp preview shows "Weekend Plan: 4 events in Singapore" with composite image
 
 ### Embeddable Widget (Future)
 
 - Venues/bloggers embed `<sg-today venue="esplanade" />` on their sites
 - Every embed = free traffic back to SG Today
+- **Technical:** Iframe or Web Component that loads a mini event list filtered by venue/category
+- **Customization:** Brand color matching, max events, date range, category filter
+- **Tracking:** Each embed includes `utm_source=embed&utm_medium={domain}` for attribution
 
 ### WhatsApp Share Optimization
 
 - Ensure Open Graph tags are perfect (image + title + time in preview)
 - Add share button to every event card using Web Share API
 - Critical for Singapore — WhatsApp is the dominant messaging app
+- **WhatsApp Channel (New):** Create an official WhatsApp Channel for broadcast-style updates
+  - Daily 8AM: "Today in SG: {N} events, {M} free" with link
+  - Friday 6PM: "Weekend Preview: Top 10 Events" with carousel-style message
+
+### Referral Program (Future)
+
+- Users share a unique referral link → referred user signs up for newsletter → referrer gets "priority access" to weekly picks 1 day early
+- **Implementation:** Referral code in URL query param, tracked in Supabase `user_referrals` table
+- **Gamification:** Monthly leaderboard of top referrers; winner gets featured "Curator of the Month" badge
+
+### SEO Backlink Strategy (New)
+
+- **Guest posts:** Write "What's On in Singapore" columns for expat blogs (ExpatLiving, TheHoneyCombers, SmartLocal)
+- **Resource pages:** Get listed on "Singapore Travel Resources" roundup pages
+- **Data citations:** Provide event statistics to journalists covering Singapore tourism ("According to sgtoday.sg, there are X free events per week in Singapore")
+- **Wikipedia:** Add sgtoday.sg as an external link on relevant Singapore culture/events Wikipedia pages (if meets notability guidelines)
 
 ---
 
 ## 6. Monetization Path
 
-| Model | Description | When |
-|-------|-------------|------|
-| Affiliate links | Append tracking tags to Eventbrite/Klook ticket URLs | Now (apply immediately) |
-| Google Ads | Display ads on event pages | After stable traffic |
-| Featured placement | Event organizers pay for promoted card position | Monthly active users > 10K |
-| B2B API | Hotels/travel apps consume SG Today event data | Phase 3 |
+| Model | Description | When | Est. Monthly Revenue |
+|-------|-------------|------|---------------------|
+| Affiliate links | Append tracking tags to Eventbrite/Klook ticket URLs | Now (apply immediately) | SGD 100-500 |
+| Google Ads | Display ads on event pages (AdSense or direct) | After 10K monthly visitors | SGD 200-1,000 |
+| Featured placement | Event organizers pay for promoted card position | Monthly active users > 10K | SGD 500-2,000 |
+| Newsletter sponsorship | Sponsored section in weekly email | After 1K subscribers | SGD 200-500 |
+| B2B API | Hotels/travel apps consume SG Today event data | Phase 3 | SGD 500-2,000 |
 
 ### Affiliate Details
 
-| Platform | Commission | Avg. Ticket | Est. Revenue per 100 clicks |
-|----------|-----------|-------------|---------------------------|
-| Eventbrite | 5-10% | SGD 30-80 | SGD 15-80 |
-| Klook | up to 5% | SGD 20-60 | SGD 10-30 |
-| SISTIC | TBD (apply) | SGD 30-150 | SGD 15-75 |
-| Trip.com | 3-5% | SGD 40-100 | SGD 12-50 |
+| Platform | Program | Commission | Cookie Duration | Avg. Ticket | Est. Revenue per 100 clicks |
+|----------|---------|-----------|----------------|-------------|---------------------------|
+| Eventbrite | Eventbrite Affiliate Program | 5-10% of ticket price | 30 days | SGD 30-80 | SGD 15-80 |
+| Klook | Klook Affiliate Partner | up to 5% | 30 days | SGD 20-60 | SGD 10-30 |
+| SISTIC | TBD (apply via partner@sistic.com.sg) | TBD | TBD | SGD 30-150 | SGD 15-75 |
+| Trip.com | Trip.com Affiliate | 3-5% | 14 days | SGD 40-100 | SGD 12-50 |
 
-- **Implementation:** Tag `ticket_url` and `source_url` with affiliate tracking params in the scraper pipeline before Supabase upsert
-- **Tracking:** Use UTM parameters per source to measure conversion by event type
-- **Priority:** Start with Eventbrite (easiest signup), then Klook (tourist events)
+### Tracking Tag Implementation
+
+Affiliate tracking is implemented in the scraper pipeline, tagging URLs before Supabase upsert.
+
+**Eventbrite:**
+- Program: https://www.eventbrite.com/platform/affiliate
+- Tag format: append `?aff=sgtoday` to `ticket_url` (Eventbrite's built-in affiliate param)
+- Alternatively: Impact Radius integration — `https://eventbrite.pxf.io/c/{publisher_id}/{creative_id}?u={encoded_event_url}`
+- Apply: Sign up at Impact Radius → search "Eventbrite" → get publisher ID
+- Tracking dashboard: Impact Radius reports (clicks, conversions, revenue)
+
+**Klook:**
+- Program: https://affiliate.klook.com/
+- Tag format: append `?aid={affiliate_id}` to any `klook.com` URL
+- Deep linking: `https://www.klook.com/activity/{id}/?aid={affiliate_id}&aff_adid={creative_id}`
+- Apply: Fill Klook affiliate form → approval in 3-5 business days → get affiliate ID
+- Tracking dashboard: Klook affiliate portal (real-time clicks + confirmed bookings)
+
+**UTM tracking (all sources):**
+- Append to all `source_url` and `ticket_url`: `?utm_source=sgtoday&utm_medium=event_card&utm_campaign={source}`
+- Example: `https://www.eventbrite.sg/e/12345?aff=sgtoday&utm_source=sgtoday&utm_medium=event_card&utm_campaign=eventbrite`
+- GA4 tracks UTM params automatically for conversion attribution
+
+**Implementation in code:**
+```typescript
+// In apps/scraper/src/lib/upsert.ts, before DB write:
+function tagAffiliateUrl(url: string, source: string): string {
+  const u = new URL(url);
+  // Affiliate params
+  if (source === 'eventbrite') u.searchParams.set('aff', 'sgtoday');
+  if (source === 'klook') u.searchParams.set('aid', KLOOK_AFFILIATE_ID);
+  // UTM params (all sources)
+  u.searchParams.set('utm_source', 'sgtoday');
+  u.searchParams.set('utm_medium', 'event_card');
+  u.searchParams.set('utm_campaign', source);
+  return u.toString();
+}
+```
+
+**Revenue tracking:**
+- Monthly reconciliation: cross-reference Impact Radius/Klook reports with GA4 event_card_click events
+- Attribution window: 30 days for Eventbrite, 14 days for Trip.com
+- Revenue target: SGD 100/month in first 3 months (requires ~2K monthly clicks to affiliate links at 2% conversion)
 
 ---
 
