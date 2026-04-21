@@ -153,6 +153,41 @@ describe("getEvents", () => {
       // end_time still falls back to parent (no occurrence end_time)
       expect(recurring!.end_time).toBe("2026-04-30T18:00:00+08:00");
     });
+
+    it("weekend filter does not show recurring events from other days (null time regression)", async () => {
+      // Regression: occurrence on Apr 19 (Sunday) had null start_time,
+      // fell back to parent's start_time on Apr 21 (Tuesday),
+      // causing an Apr 21 event to appear in the weekend view.
+      const sunday = new Date("2026-04-19T10:00:00+08:00");
+      const recurringOcc = {
+        date: "2026-04-19",
+        start_time: null,
+        end_time: null,
+        event: {
+          id: "evt-wrong-day",
+          title: "Tuesday Workshop",
+          start_time: "2026-04-21T10:00:00+08:00", // parent starts on Tuesday
+          end_time: "2026-04-21T12:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          category: ["others"],
+          venue: null,
+        },
+      };
+
+      const { client } = createClient({
+        serverNow: sunday,
+        occurrencesData: [recurringOcc],
+      });
+
+      const result = await getEvents(client as never, { date: "weekend" });
+
+      const event = result.data.find((e) => e.id === "evt-wrong-day");
+      expect(event).toBeDefined();
+      // start_time must reflect the occurrence date (Apr 19), NOT the parent (Apr 21)
+      expect(event!.start_time).toBe("2026-04-19T00:00:00+08:00");
+      expect(event!._occurrence_date).toBe("2026-04-19");
+    });
   });
 
   describe("merged results", () => {
