@@ -11,6 +11,8 @@ import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { OpenToday } from "@/components/open-today";
+import { ScrollToTop } from "@/components/scroll-to-top";
+import { MobileFilters } from "@/components/mobile-filters";
 import { getSupabase } from "@/lib/supabase";
 
 const PAGE_SIZE = 200;
@@ -153,9 +155,22 @@ function HomeClientInner({
         </p>
       </div>
 
-      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-5 space-y-3 pb-8 border-b border-[var(--color-border)]">
-        <DatePills active={date} onChange={setDate} mockNow={validMockNow} />
-        <CategoryTabs active={category} onChange={setCategory} />
+      <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2 sm:py-4">
+          <div className="sm:hidden">
+            <MobileFilters
+              date={date}
+              category={category}
+              onDateChange={setDate}
+              onCategoryChange={setCategory}
+              mockNow={validMockNow}
+            />
+          </div>
+          <div className="hidden sm:block space-y-3">
+            <DatePills active={date} onChange={setDate} mockNow={validMockNow} />
+            <CategoryTabs active={category} onChange={setCategory} />
+          </div>
+        </div>
       </div>
 
       <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-8 relative">
@@ -218,6 +233,7 @@ function HomeClientInner({
       )}
 
       <Footer />
+      <ScrollToTop />
     </div>
   );
 }
