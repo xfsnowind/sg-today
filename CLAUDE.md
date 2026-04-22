@@ -15,6 +15,8 @@ pnpm test             # vitest across all apps
 # Web app
 cd apps/web && pnpm dev           # Next.js dev (Turbopack)
 cd apps/web && pnpm build         # Next.js production build
+cd apps/web && pnpm test:e2e      # Playwright E2E tests (auto-starts dev server)
+cd apps/web && pnpm test:e2e:ui   # Playwright interactive UI mode
 
 # Scraper
 cd apps/scraper && pnpm test      # Run scraper tests
@@ -22,7 +24,7 @@ cd apps/scraper && pnpm test:coverage  # Run with coverage report
 cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 ```
 
-**Test coverage (1,373 tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. Date accuracy: 99.1% verifiable (audit 2026-04-20).
+**Test coverage (1,373+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 15 Playwright tests across 5 specs. Date accuracy: 99.1% verifiable (audit 2026-04-20).
 
 ## Architecture
 
@@ -33,6 +35,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `apps/scraper/src/lib/handlers/` — Source-specific edge case handlers
 - `packages/types` — Shared types: `Event`, `Venue`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `DateFormatRule`, `DeepSeekResponse`
 - `packages/supabase-client` — `getEvents()` dual-path query (non-recurring + occurrence-based recurring) with date/category/search filters
+- `apps/web/e2e/` — Playwright E2E tests (5 spec files, `playwright.config.ts`)
 - `packages/analytics` — GA4 tracking abstraction (`trackEvent()`)
 
 ## Code Conventions
@@ -87,12 +90,25 @@ Frontend features:
 - Same-source venue-suffix dedup (e.g., "Workshop @ Tampines" vs "Workshop @ Novena")
 - Search is global — bypasses category filter to search across all categories
 - Loading spinner overlay when switching category/date/search filters
-- Category tabs wrap to multiple lines instead of horizontal scrolling
+- **Sticky filter bar:** Date pills + category tabs stick below nav (top-14, z-40) with glassmorphism (bg-white/90 backdrop-blur-md) on scroll
+- **Mobile filters:** Two compact `<select>` dropdowns in a single row (date: orange gradient, category: dark bg) replace desktop pill/tab strips on <640px. Component: `MobileFilters` in `mobile-filters.tsx`
+- **Desktop filters:** Date pills (flex-wrap) + category tabs (flex-wrap) on >=640px
+- **Scroll-to-top:** Floating orange button (bottom-right, fixed) appears when scrollY > 500px, smooth scrolls to top. Component: `ScrollToTop` in `scroll-to-top.tsx`
 - Categories: All, Music, Arts, Food, Sports, Family, Free, Workshops, Others
 - "Free Events" filter uses `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
 - Event card image validates URL (must start with http or /) to prevent next/image errors
 - SEO: 36 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (4 dates × 8 categories + 4 date-only pages)
 - Report event issue: flag icon on event cards opens bottom-sheet modal with 7 issue types (wrong date/time/venue/price, cancelled, sold out, other); sends structured email to admin via Resend (`/api/report-event`)
+
+## E2E Testing (Playwright)
+
+- **Config:** `apps/web/playwright.config.ts` — Chromium, desktop (1280x800) + mobile (375x812) projects
+- **Spec:** `docs/e2e-test-spec.md` — 5 comprehensive test cases covering all page states
+- **Test files:** `apps/web/e2e/test{1-5}-*.spec.ts` (15 total assertions)
+- **Dev server:** Auto-started via `webServer` config on port 3000
+- **Mock dates:** Tests use `?mockDate=YYYY-MM-DDTHH:mm:ss` to control SGT time (Wed 8am/2pm/8pm, Sat/Sun)
+- **Vitest exclusion:** `e2e/` directory excluded from vitest via `vitest.config.ts`
+- **Skill:** `/sg-today-e2e-audit` runs the full Playwright suite and reports results
 
 ## Database
 

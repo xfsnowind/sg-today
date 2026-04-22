@@ -64,7 +64,19 @@ sg-today/
 │   │   │   ├── time-section.tsx
 │   │   │   ├── load-more.tsx
 │   │   │   ├── ga4-script.tsx
+│   │   │   ├── scroll-to-top.tsx
+│   │   │   ├── mobile-filters.tsx
+│   │   │   ├── report-modal.tsx
+│   │   │   ├── open-today.tsx
+│   │   │   ├── json-ld.tsx
 │   │   │   └── footer.tsx
+│   │   ├── e2e/
+│   │   │   ├── test1-morning-audit.spec.ts
+│   │   │   ├── test2-evening-audit.spec.ts
+│   │   │   ├── test3-filters-search-modal.spec.ts
+│   │   │   ├── test4-mobile.spec.ts
+│   │   │   └── test5-ssg-routes.spec.ts
+│   │   ├── playwright.config.ts
 │   │   └── lib/
 │   │       └── supabase-server.ts
 │   └── scraper/

@@ -56,6 +56,10 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - Supabase RLS on `date_format_rules` table
 - Recurring events pipeline: `event_occurrences` table, unified text parser, DeepSeek fallback
 - Report event issue: flag button on cards → bottom-sheet modal → email to admin via Resend (`/api/report-event`)
+- Sticky filter bar: date pills + category tabs stick below nav on scroll (glassmorphism)
+- Mobile responsive filters: two compact dropdown selects (date + category) in single row on <640px
+- Scroll-to-top button: floating orange button, appears on scroll, smooth scroll back to top
+- Playwright E2E tests: 5 comprehensive specs (15 assertions) covering all page states and interactions
 
 ### Phase 1.5
 
@@ -269,22 +273,41 @@ Constraints: `UNIQUE(source, source_id)`
 
 ### 6.2 Page Layout
 
-**Desktop (768px+):**
+**Desktop (>=640px):**
 
 ```
-[Sticky Nav: Logo | Search | Feedback]
-[Hero Headline: "What's on today" + event count]
-[Date pills: Today | Tomorrow | This Weekend | This Week]
-[Category tabs: scrollable pills with fade indicator]
-[---border---]
-[Section: Current time-of-day first — 2-column horizontal card list]
+[Sticky Nav: Logo | Search (inline input) | Feedback]              ← sticky top-0 z-50
+[Hero Headline: "What's on today" + event count]                    ← scrolls away
+[Sticky Filter Bar]                                                 ← sticky top-14 z-40, glassmorphism
+  [Date pills: Today | Tomorrow | This Weekend | This Week | Past]  ← flex-wrap
+  [Category tabs: All | Music | Arts | Food | ... | Others]         ← flex-wrap
+[Exhibitions & Attractions — horizontal scroll]
+[Section: Current time-of-day — 2-column horizontal card list]
 [Section: Next time-of-day — 2-column horizontal card list]
 [Section: Past time-of-day — 2-column horizontal card list]
 [Load more button]
 [Footer]
+[Scroll-to-top button]                                              ← fixed bottom-right, appears on scroll
 ```
 
-**Mobile (<768px):** Single-column horizontal card list
+**Mobile (<640px):**
+
+```
+[Sticky Nav: Logo | Search (icon) | Feedback]                      ← sticky top-0 z-50
+[Hero Headline: "What's on today" + event count]                    ← scrolls away
+[Sticky Filter Bar]                                                 ← sticky top-14 z-40, glassmorphism
+  [Date dropdown (orange) | Category dropdown (dark)]               ← single row, two <select> elements
+[Exhibitions & Attractions — horizontal scroll]
+[Section: Current time-of-day — 1-column card list]
+[Section: Next time-of-day — 1-column card list]
+[Load more button]
+[Footer]
+[Scroll-to-top button]                                              ← fixed bottom-right, appears on scroll
+```
+
+**Sticky filter bar:** Both date and category filters stick below the nav (top: 56px) with glassmorphism background (`bg-white/90 backdrop-blur-md`). On desktop, filters render as pill/tab buttons with flex-wrap. On mobile, filters collapse into two compact `<select>` dropdowns side by side — date dropdown with orange gradient, category dropdown with dark background.
+
+**Scroll-to-top button:** Orange circular button at bottom-right (fixed position). Hidden at top (opacity-0, pointer-events-none). Fades in with slide-up animation when scrollY > 500px. Smooth-scrolls to top on click.
 
 **Time-of-day section priority:** Sections are sorted by current SGT time — current/upcoming periods appear first, past periods move to the bottom. Example: at 3pm, order is Afternoon Plans → After Dark → Early Birds.
 
