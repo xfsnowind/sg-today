@@ -1,0 +1,352 @@
+# SG Today Home Page — E2E Test Specification
+
+## Overview
+
+Comprehensive end-to-end tests for the SG Today home page. Each test case maximizes coverage by verifying all features relevant to a given context (mockDate + viewport). Uses Playwright with `?mockDate=YYYY-MM-DDTHH:mm:ss` to control the SGT date/time.
+
+## Test Environment
+
+- **Framework:** Playwright
+- **Base URL:** `http://localhost:3000` (auto-started via `webServer` config)
+- **Viewports:**
+  - Desktop: 1280x800
+  - Mobile: 375x812 (iPhone 13/14, with touch emulation)
+
+## Mock Date Reference
+
+| Alias | mockDate param | Day & Time (SGT) | Purpose |
+|-------|---------------|-------------------|---------|
+| WED_MORNING | 2026-04-22T08:00:00 | Wed 8am | All sections upcoming, exhibitions open |
+| WED_AFTERNOON | 2026-04-22T14:00:00 | Wed 2pm | Default daytime, filter interactions |
+| WED_EVENING | 2026-04-22T20:00:00 | Wed 8pm | "Ended" badges, exhibitions closed |
+| SAT_AFTERNOON | 2026-04-25T14:00:00 | Sat 2pm | Weekend pill behavior |
+| SUN_AFTERNOON | 2026-04-26T14:00:00 | Sun 2pm | Weekend pill behavior |
+
+---
+
+## Test 1: Desktop — Weekday morning full page audit
+
+**Context:** WED_MORNING, desktop viewport, default filters (today/all)
+**URL:** `/?mockDate=2026-04-22T08:00:00`
+
+This is the most comprehensive single test — verifies the entire page structure in a clean morning state where all sections are active.
+
+### Nav bar
+- SGtoday logo visible (link to `/`)
+- Search bar visible as inline input (not icon-only)
+- Feedback link visible
+
+### Header
+- h1 contains "What's on" and "today" with "(Wed, 22 Apr)" mock date suffix
+- Subtitle text matches pattern "X events across Singapore" where X > 0
+
+### Date pills (weekday set)
+- 5 pills visible: Today, Tomorrow, This Weekend, **This Week**, Past Events
+- "This Week" present (NOT "Next Week" — it's a weekday)
+- "Today" pill has orange gradient background (active state)
+- All other pills have gray surface background (inactive state)
+
+### Category tabs
+- 9 tabs visible: All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Free Events, Workshops & Classes, Others
+- Each tab has emoji icon + label text
+- "All" tab has dark background (active state)
+- All other tabs have gray surface background (inactive state)
+
+### Time-of-day sections
+- Events grouped by time: Early Birds (0-12), Afternoon Plans (12-18), After Dark (18+)
+- Each section header has: emoji icon + section name + event count
+- **No "Ended" badge** on any section (8am — all sections upcoming)
+- Sections appear in chronological order
+
+### Exhibitions & Attractions
+- Section header "Exhibitions & Attractions" visible (if exhibition events exist)
+- Horizontal scrollable card row
+- Header shows count: "X open now" (during morning opening hours, some should be open)
+- Exhibition cards have: image, title, venue, status badge (Open/Closed)
+- Open venues: green pulsing badge
+- Closed venues: reduced opacity with "Closed now" text
+
+### Event card structure
+- At least 1 event card visible
+- Card anatomy: image (or gradient placeholder), time badge (orange left border), title (max 2 lines), venue with pin icon, category tags (up to 3)
+- If any free events: green "Free" badge visible
+- If any paid events: price shown as "$X" or "$X – $Y"
+- If any events without image: gradient placeholder with category emoji
+
+### Section collapse/expand
+- If any section has >10 events: only 10 shown initially
+- "View all X" link visible at bottom
+- Click → expands to show all events
+- "Show less" link appears → click collapses back to 10
+
+### Sticky header
+- Scroll down 500px
+- Nav bar remains fixed at top (top: 0)
+- Filter section (date pills + category tabs) sticks below nav (top: ~56px)
+- Filter section has glassmorphism background (backdrop-blur, translucent white)
+- Date pills are in flex-wrap layout on desktop
+- Category tabs are in flex-wrap layout on desktop
+
+### Scroll-to-top button
+- At page top: button with `aria-label="Scroll to top"` exists but is invisible (opacity-0, pointer-events-none)
+- After scrolling 500px+: button becomes visible (opacity-100)
+- Click button → page scrolls to top (scrollY ≈ 0)
+- Button becomes invisible again
+
+---
+
+## Test 2: Desktop — Wednesday evening full audit
+
+**Context:** WED_EVENING, desktop viewport, default filters (today/all)
+**URL:** `/?mockDate=2026-04-22T20:00:00`
+
+Comprehensive evening audit — verifies all time-sensitive states that differ from the morning view: ended sections, section reordering, closed exhibitions, and After Dark as the primary active section.
+
+### Header & subtitle
+- h1 contains "What's on" and "today" with "(Wed, 22 Apr)" mock date suffix
+- Subtitle shows event count: "X events across Singapore" (X > 0)
+- Date pills: Today (active), Tomorrow, This Weekend, This Week, Past Events (weekday set, same as morning)
+
+### "Ended" badge behavior
+- Early Birds section (if has events): "Ended" text visible, section at reduced opacity (opacity-60)
+- Afternoon Plans section (if has events): "Ended" text visible, section at reduced opacity
+- After Dark section: **no** "Ended" badge (8pm is within 18-24 range), full opacity, active
+- Active sections (After Dark) appear **before** ended sections in DOM order
+
+### After Dark as primary section
+- After Dark section is the first visible section (not pushed below ended ones)
+- Section has events with valid cards: title, time badge, venue, category tags
+- Event times are in the evening range (18:00+)
+- Section collapse/expand works if >10 events
+
+### Exhibitions all closed
+- Exhibitions section header shows "All closed now" (not "X open now")
+- Exhibition cards at reduced opacity (50%)
+- "Closed now" overlay text on cards
+- No green "Open" or yellow "Closing soon" badges visible
+
+### Sold-out event cards (if any)
+- Sold-out cards have "Sold Out" badge on image
+- Card at 70% opacity with grayscale filter
+- Sold-out events sorted to bottom of their section
+
+### Tomorrow has no "Ended"
+- Navigate to `/?date=tomorrow&mockDate=2026-04-22T20:00:00`
+- Verify: **no** "Ended" badge on any section (badge only applies to "today" filter)
+- Time sections are all active (full opacity)
+- All sections in chronological order (Early Birds → Afternoon → After Dark)
+
+### Sticky header at evening
+- Scroll down 500px
+- Sticky filter bar visible with date pills and category tabs
+- Click "After Dark" section — verify it's interactable while sticky header is present
+- Scroll-to-top button visible after scrolling
+
+---
+
+## Test 3: Desktop — Filters, search, multi-day, report modal
+
+**Context:** WED_AFTERNOON, desktop viewport
+**URL:** `/?mockDate=2026-04-22T14:00:00`
+
+The biggest test — covers all interactive features in a single Wednesday afternoon desktop session: filter switching with URL sync, multi-day grouping verification, search behavior, pagination, and report modal lifecycle.
+
+### Date pill switching — Tomorrow
+- Click "Tomorrow" pill:
+  - URL updates to contain `date=tomorrow` (and `mockDate` preserved)
+  - h1 updates to "What's on tomorrow"
+  - "Tomorrow" pill becomes active (orange), "Today" becomes inactive (gray)
+
+### Date pill switching — Weekend (+ multi-day grouping)
+- Click "This Weekend" pill:
+  - URL contains `date=weekend`
+  - h1 shows "this weekend"
+  - Events switch to **multi-day grouping** (NOT time-of-day sections)
+  - Date group headers visible for Saturday and Sunday
+  - Each header has: day-of-week icon + day name + full date + event count
+  - Saturday icon: party/celebration emoji; Sunday icon: sun emoji
+  - No time-of-day sections (Early Birds/Afternoon/After Dark) within date groups
+  - Exhibitions & Attractions section should **NOT** appear
+
+### Date pill switching — Week (+ multi-day grouping)
+- Click "This Week" pill:
+  - URL contains `date=week`
+  - Multi-day grouping with day-of-week headers for Mon-Sun
+  - Wednesday (today's date): pin icon + "Today" label
+  - Thursday: arrow icon + "Tomorrow" label
+  - Friday: party emoji
+  - Saturday: celebration emoji; Sunday: sun emoji
+  - Exhibitions & Attractions section should **NOT** appear
+
+### Date pill switching — Past
+- Click "Past Events" pill:
+  - URL contains `date=past`
+  - h1 shows "Past events" (with "events" in muted color, different from other headings)
+
+### Category switching
+- Click "Today" to return to today view
+- Click "Arts & Culture" tab:
+  - URL contains `category=arts`
+  - Tab becomes active (dark bg, white text)
+  - "All" tab becomes inactive
+  - Event cards show arts-related category tags
+
+### Combined filter (category + multi-day)
+- Click "This Weekend" pill (with "Arts & Culture" still active):
+  - URL contains both `date=weekend` and `category=arts`
+  - Events are multi-day grouped AND filtered to arts category
+  - Both "This Weekend" pill (orange) and "Arts & Culture" tab (dark) visually active
+
+### Reset to defaults
+- Click "Today" pill then "All" tab:
+  - URL becomes clean: only `mockDate` param remains (no `date=` or `category=`)
+  - Both "Today" (orange) and "All" (dark) are active
+
+### Weekend day-of-week — "Next Week" pill
+- Navigate to `/?mockDate=2026-04-25T14:00:00` (Saturday)
+- Date pills show: Today, Tomorrow, This Weekend, **Next Week**, Past Events
+- "Next Week" present (NOT "This Week" — it's a weekend day)
+- h1 contains "(Sat, 25 Apr)"
+- Navigate to `/?mockDate=2026-04-26T14:00:00` (Sunday)
+- Same pill set with "Next Week"
+- h1 contains "(Sun, 26 Apr)"
+- Navigate back to `/?mockDate=2026-04-22T14:00:00` (Wednesday) for remaining tests
+
+### Loading overlay
+- During any filter switch: loading overlay appears
+  - Spinner + "Loading events..." text
+  - Content behind at reduced opacity (40%)
+  - Overlay dismisses when data loads
+
+### Search flow
+- Click "Today" + "All" to reset filters first
+- Search input in nav bar is visible and focusable
+- Click search bar (or press `/` keyboard shortcut)
+- Type a search term (e.g., "music")
+- Wait 400ms (300ms debounce + buffer)
+- Events update: count in subtitle changes
+- Category filter is bypassed — results come from all categories
+
+### Search overrides category
+- Clear search, select "Music & Nightlife" category
+- Then search for "workshop"
+- Results should include workshop events even though music tab appears selected
+- Clear search text → events revert to music-only filtered results
+
+### Empty results
+- Search for "xyznonexistent12345678"
+- Wait for debounce
+- "No events found" text visible (centered)
+- No time sections visible
+- No exhibitions section visible
+- Subtitle shows "Discover events across Singapore" (0 events fallback text)
+
+### Pagination (load more)
+- Clear search, click "All" category
+- Click "This Week" pill (week filter has many events)
+- If total events > 200: "Load More" button visible below event list
+- Click Load More → more events appended below existing ones
+- Event count increases
+- If all events loaded: "Load More" button disappears
+
+### Report modal — open
+- Click "Today" + "All" to reset filters
+- Hover over the first event card
+- Report/flag icon becomes visible
+- Click the report icon
+- Bottom-sheet modal slides up from bottom
+
+### Report modal — content & submit
+- Event title shown in modal header
+- 7 issue type chips visible: Wrong date, Wrong time, Wrong venue, Wrong price, Event cancelled, Already sold out, Other issue
+- Each chip has emoji icon + label text
+- Details textarea (optional) visible
+- Click "Wrong date" chip → selected state (visually highlighted)
+- Click "Wrong time" chip → also selected (multi-select works)
+- Type "Event moved to next week" in details textarea
+- Click Submit
+- Button shows loading state (disabled + spinner)
+- Success state appears: green checkmark icon + "Thanks for reporting!" text
+- "Done" button visible
+
+### Report modal — close (3 methods)
+- Click "Done" → modal closes
+- Reopen modal, press Escape → modal closes
+- Reopen modal, click backdrop (area outside modal) → modal closes
+- After each close: modal is no longer in DOM or is hidden
+
+---
+
+## Test 4: Mobile — Full mobile experience
+
+**Context:** WED_AFTERNOON, mobile viewport (375x812, touch)
+**URL:** `/?mockDate=2026-04-22T14:00:00`
+
+Tests everything unique to the mobile layout in one flow.
+
+### Mobile filter dropdowns
+- Two `<select>` dropdowns visible side by side in a single row (NOT pill strips)
+- Date dropdown: orange gradient background, shows "Today" as current value
+- Category dropdown: dark background, shows "All" with icon as current value
+- Desktop pill components (DatePills, CategoryTabs) are **hidden** on mobile
+- Change date dropdown to "Tomorrow" → events refresh, h1 updates
+- Change category dropdown to "music" → events filter to music
+
+### Sticky filter bar
+- Scroll down 400px past the h1 header
+- Nav bar stays at top (sticky)
+- Filter dropdown row sticks below nav (~56px from top)
+- Sticky bar has glassmorphism (backdrop-blur, translucent white background)
+- h1 has scrolled away and is no longer visible
+
+### Single-column event grid
+- Event cards render in 1-column layout (not 2-column)
+- Cards span full width
+
+### Mobile search
+- Search appears as icon button in nav (not inline input)
+- Tap search icon → overlay slides in
+- Overlay has full-width input with backdrop blur
+- Type query → events filter after debounce
+- Press Escape → overlay closes
+
+### Scroll-to-top on mobile
+- Scroll down 800px
+- Scroll-to-top button element exists with `opacity-100` class (visible)
+- Tap button → page scrolls to top
+
+---
+
+## Test 5: SSG routes load correctly
+
+**Context:** Desktop viewport, no mockDate
+
+Verifies that the pre-generated static pages at `/events/[date]/[category]` load with correct content.
+
+### Route list
+Test each route returns a valid page (HTTP 200, has h1, has event content or empty state):
+- `/events/today/music` → h1 contains "today", Music tab active
+- `/events/tomorrow/arts` → h1 contains "tomorrow", Arts tab active
+- `/events/weekend/food` → h1 contains "this weekend", Food tab active
+- `/events/week/sports` → h1 contains "this week", Sports tab active
+- `/events/next-week/family` → h1 contains "next week", Family tab active
+- `/events/today/free` → h1 contains "today", Free Events tab active
+- `/events/today/workshops` → h1 contains "today", Workshops tab active
+- `/events/today/others` → h1 contains "today", Others tab active
+
+### Route consistency
+- Each page has proper nav bar, footer, and filter components
+- Active date pill matches the route's date param
+- Active category tab matches the route's category param
+
+---
+
+## Test Summary
+
+| # | Test Name | mockDate | Viewport | Key Coverage |
+|---|-----------|----------|----------|-------------|
+| 1 | Weekday morning full audit | Wed 8am | Desktop | Nav, header, weekday pills, categories, time sections (no Ended), exhibitions open, event cards, collapse/expand, sticky, scroll-to-top |
+| 2 | Evening full audit | Wed 8pm | Desktop | Header, Ended badges, section reordering, After Dark primary, exhibitions all closed, sold-out cards, tomorrow no Ended, sticky, scroll-to-top |
+| 3 | Filters, search, multi-day, modal | Wed 2pm + Sat/Sun | Desktop | All date/category switches, URL sync, weekend/week grouping, Sat/Sun "Next Week" pill, search, empty state, pagination, loading overlay, report modal |
+| 4 | Mobile full experience | Wed 2pm | Mobile | Dropdown filters, sticky, single-column grid, mobile search overlay, scroll-to-top |
+| 5 | SSG route parity | — | Desktop | 8 static routes load with correct active filters |

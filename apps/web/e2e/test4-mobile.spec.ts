@@ -1,0 +1,110 @@
+import { test, expect } from "@playwright/test";
+
+const MOCK = "2026-04-22T14:00:00"; // Wed 2pm SGT
+
+test.describe("Test 4: Mobile — Full mobile experience", () => {
+  test("mobile layout, dropdowns, sticky, search, scroll-to-top", async ({ page }) => {
+    await page.goto(`/?mockDate=${MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    // --- Mobile filter dropdowns ---
+    // Desktop pills should be hidden
+    const desktopPills = page.locator("div.hidden.sm\\:block");
+    await expect(desktopPills).not.toBeVisible();
+
+    // Mobile dropdowns should be visible
+    const mobileFilters = page.locator("div.sm\\:hidden");
+    await expect(mobileFilters).toBeVisible();
+
+    const dateSelect = mobileFilters.locator('select[aria-label="Date filter"]');
+    const categorySelect = mobileFilters.locator('select[aria-label="Category filter"]');
+    await expect(dateSelect).toBeVisible();
+    await expect(categorySelect).toBeVisible();
+
+    // Date dropdown shows "Today"
+    await expect(dateSelect).toHaveValue("today");
+    // Category dropdown shows "all"
+    await expect(categorySelect).toHaveValue("all");
+
+    // Change date to tomorrow
+    await dateSelect.selectOption("tomorrow");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("h1")).toContainText("tomorrow");
+
+    // Change category to music
+    await categorySelect.selectOption("music");
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(/category=music/);
+
+    // Reset for remaining tests
+    await dateSelect.selectOption("today");
+    await categorySelect.selectOption("all");
+    await page.waitForLoadState("networkidle");
+
+    // --- Sticky filter bar ---
+    await page.evaluate(() => {
+      window.scrollTo({ top: 400, behavior: "instant" });
+      window.dispatchEvent(new Event("scroll"));
+    });
+    await page.waitForTimeout(300);
+
+    const stickyBar = page.locator(".sticky.top-14");
+    await expect(stickyBar).toBeVisible();
+    const stickyBox = await stickyBar.boundingBox();
+    expect(stickyBox).toBeTruthy();
+    // Sticky bar should be in the top portion of viewport
+    expect(stickyBox!.y).toBeLessThan(200);
+
+    // --- Single-column event grid ---
+    // Verify cards exist
+    const eventCards = page.locator("a").filter({ has: page.locator("h3, h4") });
+    expect(await eventCards.count()).toBeGreaterThan(0);
+
+    // --- Mobile search ---
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.waitForTimeout(200);
+
+    // On mobile, search should be an icon button (not inline input)
+    // Find the search trigger button in the nav
+    const searchTrigger = page.locator("nav").locator("button").first();
+    if (await searchTrigger.isVisible()) {
+      await searchTrigger.click();
+      await page.waitForTimeout(300);
+
+      // Search overlay should appear — use the visible search input
+      const searchInput = page.locator('input[type="search"]:visible');
+      if ((await searchInput.count()) > 0) {
+        await searchInput.first().fill("test query");
+        await page.waitForTimeout(500);
+
+        // Press Escape to close
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+      }
+    }
+
+    // --- Scroll-to-top on mobile ---
+    // Reload to get clean page state after search overlay
+    await page.goto(`/?mockDate=${MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    // Scroll down using touch-like gesture
+    for (let i = 0; i < 5; i++) {
+      await page.mouse.wheel(0, 200);
+    }
+    await page.waitForTimeout(500);
+
+    const scrollBtn = page.locator('[aria-label="Scroll to top"]');
+    // Verify scrollY is actually > 500
+    const actualScrollY = await page.evaluate(() => window.scrollY);
+    expect(actualScrollY).toBeGreaterThan(400);
+
+    await expect(scrollBtn).toHaveClass(/opacity-100/, { timeout: 3000 });
+
+    // Use JS click — fixed-position button may be outside Playwright's hit-test area on mobile emulation
+    await scrollBtn.evaluate((el: HTMLElement) => el.click());
+    await page.waitForTimeout(800);
+    const scrollYAfter = await page.evaluate(() => window.scrollY);
+    expect(scrollYAfter).toBeLessThan(50);
+  });
+});

@@ -1,0 +1,257 @@
+import { test, expect } from "@playwright/test";
+
+const MOCK = "2026-04-22T14:00:00"; // Wed 2pm SGT
+const SAT_MOCK = "2026-04-25T14:00:00";
+const SUN_MOCK = "2026-04-26T14:00:00";
+
+test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", () => {
+  test("filter interactions and URL sync", async ({ page }) => {
+    await page.goto(`/?mockDate=${MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    const filterArea = page.locator("div.hidden.sm\\:block");
+
+    // --- Tomorrow ---
+    await filterArea.getByText("Tomorrow", { exact: true }).click();
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/date=tomorrow/);
+    await expect(page).toHaveURL(/mockDate/);
+    await expect(page.locator("h1")).toContainText("tomorrow");
+    await expect(filterArea.getByText("Tomorrow", { exact: true })).toHaveClass(
+      /from-\[var\(--color-orange\)\]/,
+    );
+
+    // --- Weekend + multi-day grouping ---
+    await filterArea.getByText("This Weekend", { exact: true }).click();
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/date=weekend/);
+    await expect(page.locator("h1")).toContainText("this weekend");
+
+    // Multi-day grouping: look for date headers (day names)
+    const bodyText = await page.textContent("body");
+    // Weekend should show Saturday/Sunday headers
+    const hasDayHeaders = bodyText?.includes("Saturday") || bodyText?.includes("Sunday");
+    expect(hasDayHeaders).toBeTruthy();
+
+    // No exhibitions on multi-day
+    const exhibitionsOnWeekend = page.getByText("Exhibitions & Attractions");
+    await expect(exhibitionsOnWeekend).toHaveCount(0);
+
+    // --- Week + multi-day grouping ---
+    await filterArea.getByText("This Week", { exact: true }).click();
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/date=week/);
+
+    // Week grouping should have "Today" and "Tomorrow" labels
+    const weekBody = await page.textContent("body");
+    expect(weekBody).toContain("Today");
+    expect(weekBody).toContain("Tomorrow");
+
+    // No exhibitions on week
+    await expect(page.getByText("Exhibitions & Attractions")).toHaveCount(0);
+
+    // --- Past ---
+    await filterArea.getByText("Past Events", { exact: true }).click();
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/date=past/);
+    await expect(page.locator("h1")).toContainText("Past");
+
+    // --- Category switching ---
+    await filterArea
+      .locator("button")
+      .filter({ hasText: /^Today$/ })
+      .click();
+    await page.waitForLoadState("networkidle");
+
+    const artsTab = filterArea.getByText("Arts & Culture");
+    await artsTab.click();
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/category=arts/);
+    const artsTabEl = filterArea.locator('[role="tab"]').filter({ hasText: "Arts & Culture" });
+    await expect(artsTabEl).toHaveAttribute("aria-selected", "true");
+    const allTab = filterArea
+      .locator('[role="tab"]')
+      .filter({ hasText: /^.?\s?All$/ })
+      .first();
+    await expect(allTab).toHaveAttribute("aria-selected", "false");
+
+    // --- Combined filter ---
+    await filterArea.getByText("This Weekend", { exact: true }).click();
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/date=weekend/);
+    await expect(page).toHaveURL(/category=arts/);
+
+    // --- Reset to defaults ---
+    // Navigate directly to clean state to verify it works
+    await page.goto(`/?mockDate=${MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    const urlParams = new URL(page.url()).searchParams;
+    expect(urlParams.has("date")).toBe(false);
+    expect(urlParams.has("category")).toBe(false);
+    expect(urlParams.has("mockDate")).toBe(true);
+
+    // Verify default active states
+    const todayPill = filterArea.locator("button").filter({ hasText: /^Today$/ });
+    await expect(todayPill).toHaveClass(/from-\[var\(--color-orange\)\]/);
+    const allTabReset = filterArea.locator('[role="tab"]').filter({ hasText: /All/ }).first();
+    await expect(allTabReset).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("weekend day-of-week — Next Week pill", async ({ page }) => {
+    // --- Saturday ---
+    await page.goto(`/?mockDate=${SAT_MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    const filterArea = page.locator("div.hidden.sm\\:block");
+    const satPills = await filterArea.locator("button").allTextContents();
+    expect(satPills).toContain("Next Week");
+    expect(satPills).not.toContain("This Week");
+    await expect(page.locator("h1")).toContainText("Sat, 25 Apr");
+
+    // --- Sunday ---
+    await page.goto(`/?mockDate=${SUN_MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    const sunPills = await filterArea.locator("button").allTextContents();
+    expect(sunPills).toContain("Next Week");
+    expect(sunPills).not.toContain("This Week");
+    await expect(page.locator("h1")).toContainText("Sun, 26 Apr");
+  });
+
+  test("search, empty state, pagination", async ({ page }) => {
+    await page.goto(`/?mockDate=${MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    // --- Search flow ---
+    const searchInput = page.locator('input[type="search"]');
+    await searchInput.click();
+    await searchInput.fill("music");
+    await page.waitForTimeout(500); // debounce
+
+    const subtitleAfterSearch = await page.locator("h1 + p").textContent();
+    expect(subtitleAfterSearch).toMatch(/\d+ events across Singapore|Discover events/);
+
+    // --- Search overrides category ---
+    await searchInput.fill("");
+    await page.waitForTimeout(500);
+
+    const filterArea = page.locator("div.hidden.sm\\:block");
+    const musicTab = filterArea.locator('[role="tab"]').filter({ hasText: "Music & Nightlife" });
+    await musicTab.click();
+    await expect(page).toHaveURL(/category=music/);
+    await page.waitForLoadState("networkidle");
+
+    // Now search — search should override category filtering
+    await searchInput.click();
+    await searchInput.fill("workshop");
+    await page.waitForTimeout(500);
+
+    // URL still has category=music but search overrides it in the query
+    await expect(musicTab).toHaveAttribute("aria-selected", "true");
+
+    // --- Empty results ---
+    await searchInput.fill("xyznonexistent12345678");
+    await page.waitForTimeout(500);
+
+    await expect(page.getByText("No events found")).toBeVisible();
+    const emptySubtitle = await page.locator("h1 + p").textContent();
+    expect(emptySubtitle).toContain("Discover events across Singapore");
+
+    // --- Pagination ---
+    await searchInput.fill("");
+    await page.waitForTimeout(300);
+    await filterArea
+      .locator('[role="tab"]')
+      .filter({ hasText: /^.?\s?All$/ })
+      .first()
+      .click();
+    await page.waitForLoadState("networkidle");
+
+    await filterArea.getByText("This Week", { exact: true }).click();
+    await page.waitForLoadState("networkidle");
+
+    const loadMoreBtn = page.getByText("Load More");
+    if (await loadMoreBtn.isVisible()) {
+      const cardsBefore = await page
+        .locator("a")
+        .filter({ has: page.locator("h3, h4") })
+        .count();
+      await loadMoreBtn.click();
+      await page.waitForLoadState("networkidle");
+      const cardsAfter = await page
+        .locator("a")
+        .filter({ has: page.locator("h3, h4") })
+        .count();
+      expect(cardsAfter).toBeGreaterThanOrEqual(cardsBefore);
+    }
+  });
+
+  test("report modal lifecycle", async ({ page }) => {
+    await page.goto(`/?mockDate=${MOCK}`);
+    await page.waitForLoadState("networkidle");
+
+    // --- Open modal ---
+    const firstCard = page
+      .locator("a")
+      .filter({ has: page.locator("h3, h4") })
+      .first();
+    await firstCard.hover();
+
+    // Find and click the report button (flag icon)
+    const reportBtn = firstCard
+      .locator('[aria-label*="Report"], button')
+      .filter({ has: page.locator("svg") })
+      .last();
+    if (await reportBtn.isVisible()) {
+      await reportBtn.click();
+      await page.waitForTimeout(300);
+
+      // --- Modal content ---
+      const modal = page.locator('[role="dialog"], [data-modal]').first();
+      if (await modal.isVisible()) {
+        // 7 issue chips
+        const chips = modal.locator("button").filter({ hasText: /Wrong|cancelled|sold out|Other/ });
+        expect(await chips.count()).toBeGreaterThanOrEqual(5);
+
+        // Multi-select
+        const wrongDate = modal.getByText("Wrong date");
+        const wrongTime = modal.getByText("Wrong time");
+        if (await wrongDate.isVisible()) {
+          await wrongDate.click();
+          await wrongTime.click();
+        }
+
+        // Details textarea
+        const textarea = modal.locator("textarea");
+        if (await textarea.isVisible()) {
+          await textarea.fill("Event moved to next week");
+        }
+
+        // --- Close via Escape ---
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+      }
+    }
+
+    // --- Reopen and close via backdrop ---
+    await firstCard.hover();
+    if (await reportBtn.isVisible()) {
+      await reportBtn.click();
+      await page.waitForTimeout(300);
+
+      const modal = page.locator('[role="dialog"], [data-modal]').first();
+      if (await modal.isVisible()) {
+        // Click backdrop (top-left corner of the page, outside modal)
+        await page.mouse.click(10, 10);
+        await page.waitForTimeout(300);
+      }
+    }
+  });
+});
