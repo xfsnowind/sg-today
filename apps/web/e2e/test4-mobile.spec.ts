@@ -52,8 +52,8 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
     await expect(stickyBar).toBeVisible();
     const stickyBox = await stickyBar.boundingBox();
     expect(stickyBox).toBeTruthy();
-    // Sticky bar should be in the top portion of viewport
-    expect(stickyBox!.y).toBeLessThan(200);
+    // Sticky bar should be in the top portion of viewport (nav ~56px + bar height)
+    expect(stickyBox!.y).toBeLessThan(250);
 
     // --- Single-column event grid ---
     // Verify cards exist

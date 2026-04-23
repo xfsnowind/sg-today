@@ -35,6 +35,14 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     const hasDayHeaders = bodyText?.includes("Saturday") || bodyText?.includes("Sunday");
     expect(hasDayHeaders).toBeTruthy();
 
+    // No earlier-date sections: weekday headers must NOT appear in weekend view
+    const weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+    const sectionHeaders = await page.locator("section[aria-label] h2").allTextContents();
+    for (const day of weekdayNames) {
+      const hasDay = sectionHeaders.some((h) => h.includes(day));
+      expect(hasDay, `Weekend view should NOT have ${day} section`).toBe(false);
+    }
+
     // No exhibitions on multi-day
     const exhibitionsOnWeekend = page.getByText("Exhibitions & Attractions");
     await expect(exhibitionsOnWeekend).toHaveCount(0);
@@ -49,6 +57,18 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     const weekBody = await page.textContent("body");
     expect(weekBody).toContain("Today");
     expect(weekBody).toContain("Tomorrow");
+
+    // No earlier-date sections: on Wednesday, Monday and Tuesday must NOT appear
+    // (their events have all ended and are filtered out by isEventOver)
+    const weekHeaders = await page.locator("section[aria-label] h2").allTextContents();
+    expect(
+      weekHeaders.some((h) => h.includes("Monday")),
+      "This Week on Wed should NOT have Monday section",
+    ).toBe(false);
+    expect(
+      weekHeaders.some((h) => h.includes("Tuesday")),
+      "This Week on Wed should NOT have Tuesday section",
+    ).toBe(false);
 
     // No exhibitions on week
     await expect(page.getByText("Exhibitions & Attractions")).toHaveCount(0);
@@ -104,7 +124,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await expect(allTabReset).toHaveAttribute("aria-selected", "true");
   });
 
-  test("weekend day-of-week — Next Week pill", async ({ page }) => {
+  test("weekend day-of-week — Next Week pill and date range", async ({ page }) => {
     // --- Saturday ---
     await page.goto(`/?mockDate=${SAT_MOCK}`);
     await page.waitForLoadState("networkidle");
@@ -114,6 +134,37 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     expect(satPills).toContain("Next Week");
     expect(satPills).not.toContain("This Week");
     await expect(page.locator("h1")).toContainText("Sat, 25 Apr");
+
+    // --- Click Next Week and verify date range ---
+    await filterArea.getByText("Next Week", { exact: true }).click();
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/date=next-week/);
+
+    // Next Week from Saturday Apr 25 should only show Apr 27 (Mon) – May 3 (Sun)
+    // No current-week sections: Saturday 25 Apr and Sunday 26 Apr must NOT appear
+    const nextWeekHeaders = await page.locator("section[aria-label] h2").allTextContents();
+    expect(
+      nextWeekHeaders.some((h) => h.includes("25 Apr")),
+      "Next Week should NOT have current Saturday (25 Apr)",
+    ).toBe(false);
+    expect(
+      nextWeekHeaders.some((h) => h.includes("26 Apr")),
+      "Next Week should NOT have current Sunday (26 Apr)",
+    ).toBe(false);
+
+    // Should have at least one section with a next-week date (Apr 27 – May 3)
+    const hasNextWeekDate = nextWeekHeaders.some(
+      (h) =>
+        h.includes("27 Apr") ||
+        h.includes("28 Apr") ||
+        h.includes("29 Apr") ||
+        h.includes("30 Apr") ||
+        h.includes("1 May") ||
+        h.includes("2 May") ||
+        h.includes("3 May"),
+    );
+    expect(hasNextWeekDate, "Next Week should have dates from Apr 27 – May 3").toBe(true);
 
     // --- Sunday ---
     await page.goto(`/?mockDate=${SUN_MOCK}`);

@@ -166,16 +166,19 @@ The biggest test — covers all interactive features in a single Wednesday after
   - Each header has: day-of-week icon + day name + full date + event count
   - Saturday icon: party/celebration emoji; Sunday icon: sun emoji
   - No time-of-day sections (Early Birds/Afternoon/After Dark) within date groups
+  - **No earlier-date sections:** weekday headers (Monday–Friday) must NOT appear — weekend view only shows Saturday/Sunday
   - Exhibitions & Attractions section should **NOT** appear
 
 ### Date pill switching — Week (+ multi-day grouping)
 - Click "This Week" pill:
   - URL contains `date=week`
-  - Multi-day grouping with day-of-week headers for Mon-Sun
+  - Multi-day grouping with day-of-week headers
+  - **No earlier-date sections:** past days within the week must NOT appear. On Wednesday, Monday and Tuesday sections must be absent (all their events have ended and are filtered out by `isEventOver()`)
   - Wednesday (today's date): pin icon + "Today" label
   - Thursday: arrow icon + "Tomorrow" label
   - Friday: party emoji
   - Saturday: celebration emoji; Sunday: sun emoji
+  - Only dates from today (Wednesday) onward should have section headers
   - Exhibitions & Attractions section should **NOT** appear
 
 ### Date pill switching — Past
@@ -207,6 +210,11 @@ The biggest test — covers all interactive features in a single Wednesday after
 - Date pills show: Today, Tomorrow, This Weekend, **Next Week**, Past Events
 - "Next Week" present (NOT "This Week" — it's a weekend day)
 - h1 contains "(Sat, 25 Apr)"
+- Click "Next Week" pill:
+  - URL contains `date=next-week`
+  - Multi-day grouping with headers only for next week's dates (Mon Apr 27 – Sun May 3)
+  - **No current-week sections:** Saturday Apr 25 and Sunday Apr 26 headers must NOT appear — next-week view only shows the following Monday–Sunday
+  - Section headers should include "Monday", "Tuesday", etc. for next week
 - Navigate to `/?mockDate=2026-04-26T14:00:00` (Sunday)
 - Same pill set with "Next Week"
 - h1 contains "(Sun, 26 Apr)"
