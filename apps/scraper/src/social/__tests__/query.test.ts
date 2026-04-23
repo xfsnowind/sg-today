@@ -1,0 +1,134 @@
+import { describe, it, expect } from "vitest";
+import { scoreEvent, selectEvents, formatEventTime, formatEventPrice } from "../query.js";
+import type { Event } from "@sg-today/types";
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "1",
+    title: "Test Event",
+    description: null,
+    language: "en",
+    start_time: "2026-04-25T19:30:00+08:00",
+    end_time: "2026-04-25T21:30:00+08:00",
+    venue_id: null,
+    category: ["music"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: true,
+    is_sold_out: false,
+    ticket_url: null,
+    image_url: null,
+    source: "test",
+    source_id: "t1",
+    source_url: "https://example.com",
+    status: "active",
+    created_at: "2026-04-20T00:00:00Z",
+    updated_at: "2026-04-20T00:00:00Z",
+    raw_date_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    venue: {
+      id: "v1",
+      name: "Test Venue",
+      address: null,
+      area: null,
+      location: null,
+      website: null,
+    },
+    _occurrence_date: "",
+    _occurrences: [],
+    ...overrides,
+  } as Event;
+}
+
+describe("scoreEvent", () => {
+  it("scores higher for events with images", () => {
+    const withImg = makeEvent({ image_url: "https://example.com/img.jpg" });
+    const noImg = makeEvent({ image_url: null });
+    expect(scoreEvent(withImg)).toBeGreaterThan(scoreEvent(noImg));
+  });
+
+  it("scores higher for free events", () => {
+    const free = makeEvent({ is_free: true });
+    const paid = makeEvent({ is_free: false, price_min: 50 });
+    expect(scoreEvent(free)).toBeGreaterThan(scoreEvent(paid));
+  });
+
+  it("scores higher for well-known venues", () => {
+    const known = makeEvent({
+      venue: {
+        id: "v1",
+        name: "Esplanade",
+        address: null,
+        area: null,
+        location: null,
+        website: null,
+      },
+    });
+    const unknown = makeEvent({
+      venue: {
+        id: "v2",
+        name: "Random CC",
+        address: null,
+        area: null,
+        location: null,
+        website: null,
+      },
+    });
+    expect(scoreEvent(known)).toBeGreaterThan(scoreEvent(unknown));
+  });
+});
+
+describe("selectEvents", () => {
+  it("returns at most maxEvents events", () => {
+    const events = Array.from({ length: 20 }, (_, i) =>
+      makeEvent({ id: String(i), source_id: String(i) }),
+    );
+    const selected = selectEvents(events, 8);
+    expect(selected).toHaveLength(8);
+  });
+
+  it("excludes sold-out events", () => {
+    const events = [
+      makeEvent({ id: "1", source_id: "1", is_sold_out: true }),
+      makeEvent({ id: "2", source_id: "2", is_sold_out: false }),
+    ];
+    const selected = selectEvents(events, 8);
+    expect(selected.every((e) => !e.is_sold_out)).toBe(true);
+  });
+
+  it("prefers events with images", () => {
+    const events = [
+      makeEvent({ id: "1", source_id: "1", image_url: null, title: "No Image" }),
+      makeEvent({ id: "2", source_id: "2", image_url: "https://img.jpg", title: "Has Image" }),
+    ];
+    const selected = selectEvents(events, 2);
+    expect(selected[0].title).toBe("Has Image");
+  });
+});
+
+describe("formatEventTime", () => {
+  it("formats a time with day and hour", () => {
+    const result = formatEventTime("2026-04-25T19:30:00+08:00");
+    expect(result).toContain("Sat");
+    expect(result).toContain("7:30");
+  });
+});
+
+describe("formatEventPrice", () => {
+  it("returns Free for free events", () => {
+    expect(formatEventPrice(true, null, null)).toBe("Free");
+  });
+
+  it("returns price range", () => {
+    expect(formatEventPrice(false, 20, 80)).toBe("$20–$80");
+  });
+
+  it("returns single price", () => {
+    expect(formatEventPrice(false, 50, 50)).toBe("$50");
+  });
+});
