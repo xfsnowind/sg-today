@@ -19,3 +19,6 @@ tsconfig.tsbuildinfo
 # Playwright
 test-results/
 playwright-report/
+
+# Social media output
+apps/scraper/output/

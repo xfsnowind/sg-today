@@ -14,10 +14,13 @@
     "audit": "tsx --env-file=../../.env src/audit.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.90.0",
+    "@napi-rs/canvas": "^0.1.99",
     "@sg-today/types": "workspace:*",
     "@supabase/supabase-js": "^2",
     "better-sqlite3": "^12.9.0",
-    "node-cron": "^3"
+    "node-cron": "^3",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
