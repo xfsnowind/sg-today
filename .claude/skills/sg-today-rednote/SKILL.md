@@ -29,15 +29,59 @@ All commands must be run from `/Users/huili/Projects/sg-today`.
 
 ## Workflow
 
-1. Run the CLI command
-2. Wait for completion — the script queries Supabase, generates images via sharp, and generates text via Claude API
-3. Report results to the user:
-   - Post title and hook style
-   - Number of events selected
-   - Number of images generated
-   - Output directory path
-   - If any events had no image (used gradient placeholder)
-4. Open the generated `post.json` and display the caption text and tags for easy copy-paste
+### Step 1: Generate images
+
+Run the CLI command. It queries Supabase events, selects the best ones, and generates all images (cover, event slides, CTA). Text in post.json will be placeholder.
+
+### Step 2: Read event data
+
+Read the generated `post.json` from the output directory. Extract the `events` array — this is the data you'll use to write the caption.
+
+### Step 3: Generate dynamic caption (YOU do this — not an API call)
+
+Using the event data from post.json, write a fresh Xiaohongshu caption in Chinese. Follow these rules:
+
+**Format:**
+- 300-800 Chinese characters
+- Use numbered emoji list for events (1️⃣ 2️⃣ etc.)
+- Each event: title, 📍 venue, 🕐 time, 💰 price
+- End with a CTA encouraging saves (收藏)
+- Mention "更多活动 👉 sgtoday.sg"
+
+**Style — vary every time:**
+- Write as a friendly local who loves discovering events
+- Randomly pick a hook style for the opening line:
+  - Question: "你知道这周有几个免费活动吗？"
+  - Exclamation: "这个周末也太丰富了吧！"
+  - Data: "8个活动，5个免费，全在地铁站旁边"
+  - Suspense: "有一个活动99%的人都不知道..."
+- Vary the CTA each time — don't always use the same ending
+- Identify what makes THIS set of events special and build the narrative around it
+- Include a personal tip or recommendation
+
+**Tags:** Select 15-20 from this pool (pick a different subset each time):
+```
+#新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 #SGToday
+#新加坡活动 #新加坡周末 #新加坡展览 #新加坡演唱会
+#免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略
+#新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃
+#周末去哪玩 #新加坡探店 #新加坡打卡 #小众景点
+#新加坡周末好去处 #今天做什么 #下雨天去哪
+```
+
+### Step 4: Update post.json
+
+Write the generated `title`, `text`, `tags`, `hook_style`, and `highlight_event` back into post.json, replacing the placeholder values.
+
+### Step 5: Report to user
+
+Display:
+- Post title and hook style
+- Number of events selected and images generated
+- Output directory path
+- The full caption text (for copy-paste)
+- The tags (for copy-paste)
+- Note if any events used gradient placeholders (no original image)
 
 ## Output Location
 
@@ -46,5 +90,4 @@ All commands must be run from `/Users/huili/Projects/sg-today`.
 ## Requirements
 
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`
-- `ANTHROPIC_API_KEY` in `.env` (optional — falls back to basic text if missing)
-- Chinese font (Noto Sans CJK SC) installed for image text rendering
+- Chinese font (Noto Sans CJK SC) installed for image text rendering (`brew install font-noto-sans-cjk-sc`)
