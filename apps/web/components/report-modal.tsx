@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Event } from "@sg-today/types";
+import { trackEvent } from "@sg-today/analytics";
 import { formatTime } from "@/lib/event-utils";
 
 const ISSUE_TYPES = [
@@ -87,6 +88,11 @@ export function ReportModal({
         }),
       });
       if (!res.ok) throw new Error("Failed");
+      trackEvent("submit_report", {
+        event_title: event.title,
+        event_source: event.source,
+        issues: [...selected].join(","),
+      });
       setStatus("done");
     } catch {
       setStatus("error");

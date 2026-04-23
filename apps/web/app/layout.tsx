@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Outfit, DM_Sans } from "next/font/google";
 import { GA4Script } from "@/components/ga4-script";
+import { AnalyticsInit } from "@/components/analytics-init";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -40,6 +41,9 @@ export const metadata: Metadata = {
     "Singapore concerts",
     "family events Singapore",
   ],
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION && {
+    verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },
+  }),
   openGraph: {
     type: "website",
     locale: "en_SG",
@@ -68,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-[family-name:var(--font-body)] bg-white text-[var(--color-text-primary)]">
         {children}
         {ga4Id && <GA4Script measurementId={ga4Id} />}
+        {ga4Id && <AnalyticsInit />}
       </body>
     </html>
   );

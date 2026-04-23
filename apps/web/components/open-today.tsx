@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import type { Event } from "@sg-today/types";
+import { trackEvent } from "@sg-today/analytics";
 import { getOpenStatus } from "@/lib/museum-hours";
 import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
 
@@ -59,6 +60,14 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
             href={event.source_url || event.ticket_url || "#"}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() =>
+              trackEvent("exhibition_card_click", {
+                event_title: event.title,
+                event_source: event.source,
+                is_free: event.is_free,
+                open_status: status,
+              })
+            }
             className={`group shrink-0 w-[200px] sm:w-[220px] rounded-xl overflow-hidden bg-white border border-[var(--color-border)] hover:shadow-md transition-shadow ${status === "closed" ? "opacity-50" : ""}`}
           >
             {/* Image */}

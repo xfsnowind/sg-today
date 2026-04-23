@@ -4,12 +4,19 @@ import { memo, useState, useCallback } from "react";
 import Image from "next/image";
 import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
+import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isNew } from "@/lib/event-utils";
 import { ReportModal } from "./report-modal";
 
 function handleShare(e: React.MouseEvent, event: Event) {
   e.preventDefault();
   e.stopPropagation();
+  trackEvent("share_event", {
+    event_title: event.title,
+    event_source: event.source,
+    event_category: event.category[0] ?? "unknown",
+    method: typeof navigator !== "undefined" && "share" in navigator ? "native" : "whatsapp",
+  });
   const url = event.source_url ?? `https://sgtoday.sg/?q=${encodeURIComponent(event.title)}`;
   const text = `${event.title}\n${url}`;
   if (typeof navigator !== "undefined" && navigator.share) {
@@ -37,11 +44,18 @@ export const EventCard = memo(function EventCard({
   dateFilter?: string;
 }) {
   const [reportOpen, setReportOpen] = useState(false);
-  const openReport = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setReportOpen(true);
-  }, []);
+  const openReport = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      trackEvent("open_report", {
+        event_title: event.title,
+        event_source: event.source,
+      });
+      setReportOpen(true);
+    },
+    [event.title, event.source],
+  );
   const closeReport = useCallback(() => setReportOpen(false), []);
 
   const sold = event.is_sold_out;
@@ -66,6 +80,15 @@ export const EventCard = memo(function EventCard({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={() =>
+        trackEvent("event_card_click", {
+          event_title: event.title,
+          event_source: event.source,
+          event_category: cat,
+          is_free: event.is_free,
+          link_url: href,
+        })
+      }
       className={`group flex gap-5 p-4 rounded-xl transition-colors duration-200 ${
         sold ? "opacity-70 grayscale-[30%]" : "hover:bg-[var(--color-surface)] cursor-pointer"
       }`}
