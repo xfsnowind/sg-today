@@ -107,14 +107,82 @@ export async function queryEvents(
 ): Promise<{ events: Event[]; dateRange: string }> {
   // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
   const { supabase } = await import("../lib/supabase.js");
-  const { getEvents } = await import("@sg-today/supabase-client");
-  const { data } = await getEvents(supabase, {
-    date: theme.dateFilter,
-    category: theme.categoryFilter === "all" ? undefined : theme.categoryFilter,
-    limit: 200,
-  });
 
-  const selected = selectEvents(data, maxEvents);
+  // Query events directly from Supabase (scraper doesn't have supabase-client package)
+  let q = supabase
+    .from("events")
+    .select("*, venue:venues(*)")
+    .eq("status", "active")
+    .order("start_time", { ascending: true })
+    .limit(200);
+
+  // Date filter: compute SGT date range
+  const now = new Date();
+  const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
+  const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
+
+  let start: Date;
+  let end: Date;
+
+  switch (theme.dateFilter) {
+    case "weekend": {
+      if (sgtDow === 0) {
+        start = sod;
+        end = new Date(sod);
+        end.setDate(end.getDate() + 1);
+      } else if (sgtDow === 6) {
+        start = sod;
+        end = new Date(sod);
+        end.setDate(end.getDate() + 2);
+      } else {
+        const daysToSat = 6 - sgtDow;
+        start = new Date(sod);
+        start.setDate(start.getDate() + daysToSat);
+        end = new Date(start);
+        end.setDate(end.getDate() + 2);
+      }
+      break;
+    }
+    case "week": {
+      const daysSinceMon = (sgtDow - 1 + 7) % 7;
+      start = new Date(sod);
+      start.setDate(start.getDate() - daysSinceMon);
+      end = new Date(start);
+      end.setDate(end.getDate() + 7);
+      break;
+    }
+    case "next-week": {
+      const daysSinceMon = (sgtDow - 1 + 7) % 7;
+      const thisMon = new Date(sod);
+      thisMon.setDate(thisMon.getDate() - daysSinceMon);
+      start = new Date(thisMon);
+      start.setDate(start.getDate() + 7);
+      end = new Date(start);
+      end.setDate(end.getDate() + 7);
+      break;
+    }
+    default: {
+      start = sod;
+      end = new Date(sod);
+      end.setDate(end.getDate() + 1);
+    }
+  }
+
+  q = q.gte("start_time", start.toISOString()).lt("start_time", end.toISOString());
+
+  if (theme.categoryFilter !== "all") {
+    if (theme.categoryFilter === "free") {
+      q = q.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
+    } else {
+      q = q.contains("category", [theme.categoryFilter]);
+    }
+  }
+
+  const { data, error } = await q;
+  if (error) throw error;
+
+  const selected = selectEvents((data ?? []) as Event[], maxEvents);
 
   // Compute date range string from the events
   let dateRange = "";

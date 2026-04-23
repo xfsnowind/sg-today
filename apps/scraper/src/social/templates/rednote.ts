@@ -1,5 +1,15 @@
 import type { SelectedEvent, GeneratedText, PostOutput } from "../types.js";
-import { CATEGORY_GRADIENTS } from "@sg-today/types";
+
+const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
+  music: ["#f0e8ff", "#e8f0ff"],
+  food: ["#fff5e0", "#fff0e0"],
+  sports: ["#e0fff5", "#e0f5ff"],
+  arts: ["#e0f0ff", "#ece0ff"],
+  workshops: ["#fff0e0", "#fff5e0"],
+  family: ["#ffe8f0", "#ffe0e8"],
+  free: ["#e0fff5", "#e8fff0"],
+  others: ["#f0f0f0", "#e8e8e8"],
+};
 import {
   createCoverImage,
   createEventSlide,
