@@ -22,6 +22,10 @@ cd apps/web && pnpm test:e2e:ui   # Playwright interactive UI mode
 cd apps/scraper && pnpm test      # Run scraper tests
 cd apps/scraper && pnpm test:coverage  # Run with coverage report
 cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
+
+# Social media post generation
+cd apps/scraper && pnpm generate:social -- --platform rednote --theme weekend-free
+cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 ```
 
 **Test coverage (1,373+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 15 Playwright tests across 5 specs. Date accuracy: 99.1% verifiable (audit 2026-04-20).
@@ -37,6 +41,8 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `packages/supabase-client` — `getEvents()` dual-path query (non-recurring + occurrence-based recurring) with date/category/search filters
 - `apps/web/e2e/` — Playwright E2E tests (5 spec files, `playwright.config.ts`)
 - `packages/analytics` — GA4 tracking abstraction (`trackEvent()`)
+- `apps/scraper/src/social/` — Social media post generator: images (sharp + @napi-rs/canvas) + text (Claude API)
+- `apps/scraper/output/social/` — Generated social posts (gitignored)
 
 ## Code Conventions
 
@@ -109,6 +115,15 @@ Frontend features:
 - **Mock dates:** Tests use `?mockDate=YYYY-MM-DDTHH:mm:ss` to control SGT time (Wed 8am/2pm/8pm, Sat/Sun)
 - **Vitest exclusion:** `e2e/` directory excluded from vitest via `vitest.config.ts`
 - **Skill:** `/sg-today-e2e-audit` runs the full Playwright suite and reports results
+
+## Social Media Post Generator
+
+- **Skills:** `/sg-today-rednote`, `/sg-today-instagram`
+- **CLI:** `cd apps/scraper && pnpm generate:social -- --platform <rednote|instagram> --theme <theme> [--batch] [--max-events N]`
+- **Themes:** `week-preview`, `family`, `weekend-free`, `weekend-guide`, `next-week`
+- **Output:** `apps/scraper/output/social/{date}/{platform}/{theme}/` — cover.png, event-*.png, cta.png, post.json
+- **Dependencies:** sharp (image composition), @napi-rs/canvas (text rendering), @anthropic-ai/sdk (Claude API)
+- **Env vars:** `ANTHROPIC_API_KEY` (optional, falls back to basic text)
 
 ## Database
 

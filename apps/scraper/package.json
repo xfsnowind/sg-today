@@ -11,7 +11,8 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "lint": "oxlint .",
-    "audit": "tsx --env-file=../../.env src/audit.ts"
+    "audit": "tsx --env-file=../../.env src/audit.ts",
+    "generate:social": "tsx --env-file=../../.env src/social/generate.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",
