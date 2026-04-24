@@ -172,4 +172,63 @@ describe("upsertEvents", () => {
     // With null existing data, all events are treated as new
     expect(result).toEqual({ created: 1, updated: 0 });
   });
+
+  // ---- Affiliate URL tagging ----
+  describe("affiliate URL tagging", () => {
+    it("tags source_url with UTM params before upsert", async () => {
+      const events = [
+        makeEvent({
+          source: "eventbrite",
+          source_id: "eb-1",
+          source_url: "https://www.eventbrite.sg/e/12345",
+        }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsert.mockResolvedValue({ error: null });
+
+      await upsertEvents(events);
+
+      const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
+      const url = new URL(upsertedData[0].source_url!);
+      expect(url.searchParams.get("aff")).toBe("sgtoday");
+      expect(url.searchParams.get("utm_source")).toBe("sgtoday");
+      expect(url.searchParams.get("utm_campaign")).toBe("eventbrite");
+    });
+
+    it("tags ticket_url with UTM params before upsert", async () => {
+      const events = [
+        makeEvent({
+          source: "sistic",
+          source_id: "ss-1",
+          ticket_url: "https://www.sistic.com.sg/event/abc",
+        }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsert.mockResolvedValue({ error: null });
+
+      await upsertEvents(events);
+
+      const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
+      const url = new URL(upsertedData[0].ticket_url!);
+      expect(url.searchParams.get("utm_source")).toBe("sgtoday");
+      expect(url.searchParams.get("utm_medium")).toBe("event_card");
+    });
+
+    it("preserves null source_url and ticket_url", async () => {
+      const events = [
+        makeEvent({ source_id: "ev-null", source_url: undefined, ticket_url: undefined }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsert.mockResolvedValue({ error: null });
+
+      await upsertEvents(events);
+
+      const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
+      expect(upsertedData[0].source_url).toBeNull();
+      expect(upsertedData[0].ticket_url).toBeNull();
+    });
+  });
 });

@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { tagAffiliateUrl } from "./affiliate.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
 /** Strip transient scraper fields (prefixed with _) before DB upsert */
@@ -44,7 +45,12 @@ export async function upsertEvents(
   // Strip transient scraper fields and ensure is_recurring has a value before sending to Supabase
   const toUpsert = dedupedEvents.map((ev) => {
     const insert = toEventInsert(ev);
-    const row = { ...insert, is_recurring: insert.is_recurring ?? false };
+    const row = {
+      ...insert,
+      is_recurring: insert.is_recurring ?? false,
+      source_url: tagAffiliateUrl(insert.source_url ?? null, source),
+      ticket_url: tagAffiliateUrl(insert.ticket_url ?? null, source),
+    };
     const stored = existingMap.get(ev.source_id);
     if (stored && !row.image_url && stored.image_url) {
       return { ...row, image_url: stored.image_url };
