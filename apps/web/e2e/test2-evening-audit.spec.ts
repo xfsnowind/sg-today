@@ -60,15 +60,27 @@ test.describe("Test 2: Desktop — Friday evening full audit", () => {
       }
     }
 
-    // --- Exhibitions all closed (conditional on data) ---
+    // --- Exhibitions status (conditional on data) ---
+    // At 8pm, some venues may still be open (e.g. Friday extended hours, Gardens by the Bay 9pm, Esplanade 10pm)
     const exhibitionsHeader = page.getByText("Exhibitions & Attractions");
     if (await exhibitionsHeader.isVisible()) {
-      const closedText = page.getByText("All closed now");
-      await expect(closedText).toBeVisible();
+      const allClosedText = page.getByText("All closed now");
+      const openNowText = page.getByText(/\d+ open now/);
 
-      // Closed cards should be present
-      const closedNowCards = page.getByText("Closed now");
-      expect(await closedNowCards.count()).toBeGreaterThan(0);
+      // Either "All closed now" or "X open now" should be visible
+      const allClosed = (await allClosedText.count()) > 0 && (await allClosedText.isVisible());
+      const someOpen = (await openNowText.count()) > 0 && (await openNowText.isVisible());
+      expect(allClosed || someOpen).toBe(true);
+
+      if (allClosed) {
+        // All venues closed — every card should have "Closed now" overlay
+        const closedNowCards = page.getByText("Closed now");
+        expect(await closedNowCards.count()).toBeGreaterThan(0);
+      } else {
+        // Some venues still open — at least some should be closed at 8pm (default closes at 6pm)
+        const closedNowCards = page.getByText("Closed now");
+        expect(await closedNowCards.count()).toBeGreaterThan(0);
+      }
     }
 
     // --- Sold-out event cards (conditional on data) ---

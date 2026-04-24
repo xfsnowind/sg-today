@@ -119,11 +119,11 @@ Comprehensive evening audit — verifies all time-sensitive states that differ f
 - Event times are in the evening range (18:00+)
 - Section collapse/expand works if >10 events
 
-### Exhibitions all closed
-- Exhibitions section header shows "All closed now" (not "X open now")
-- Exhibition cards at reduced opacity (50%)
-- "Closed now" overlay text on cards
-- No green "Open" or yellow "Closing soon" badges visible
+### Exhibitions evening status
+- Exhibitions section header shows either "All closed now" or "X open now"
+  - On Fridays at 8pm, some venues have extended hours (ACM/Peranakan to 9pm, Gardens by the Bay to 9pm, Esplanade to 10pm) so not all may be closed
+- At least some exhibition cards should show "Closed now" overlay (default venues close at 6pm)
+- Closed cards at reduced opacity (50%)
 
 ### Sold-out event cards (if any)
 - Sold-out cards have "Sold Out" badge on image
