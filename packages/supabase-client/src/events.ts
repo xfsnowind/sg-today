@@ -12,6 +12,24 @@ async function getServerNow(client: SupabaseClient): Promise<Date> {
   return new Date();
 }
 
+/**
+ * Extract the SGT time portion (HH:MM:SS) from an ISO timestamp.
+ * Returns null if the timestamp is null/invalid or the time is midnight (no meaningful time).
+ */
+function extractSGTTime(isoTimestamp: string | null): string | null {
+  if (!isoTimestamp) return null;
+  const d = new Date(isoTimestamp);
+  if (isNaN(d.getTime())) return null;
+  // Convert to SGT (UTC+8) using UTC arithmetic
+  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
+  const sgt = new Date(sgtMs);
+  const h = sgt.getUTCHours();
+  const m = sgt.getUTCMinutes();
+  const s = sgt.getUTCSeconds();
+  if (h === 0 && m === 0 && s === 0) return null;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
 /** Convert an ISO timestamp to a YYYY-MM-DD date string in SGT */
 function toSGTDate(isoStr: string): string {
   return new Date(isoStr).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
@@ -201,17 +219,29 @@ export async function getEvents(
   if (r1.error) throw r1.error;
   if (r2.error) throw r2.error;
 
-  // Flatten recurring results — assemble full ISO timestamps from occurrence date + time
-  // When occurrence has no time, use the occurrence date at midnight SGT (not the parent's start_time
-  // which may be a different date entirely — e.g., parent starts Apr 21 but occurrence is Apr 19)
-  const recurringEvents = ((r2.data as unknown[]) ?? []).map((occ: any) => ({
-    ...occ.event,
-    start_time: occ.start_time
-      ? `${occ.date}T${occ.start_time}+08:00`
-      : `${occ.date}T00:00:00+08:00`,
-    end_time: occ.end_time ? `${occ.date}T${occ.end_time}+08:00` : occ.event.end_time,
-    _occurrence_date: occ.date,
-  }));
+  // Flatten recurring results — assemble full ISO timestamps from occurrence date + time.
+  // When occurrence has no time, extract the TIME portion from the parent event's timestamp
+  // and combine with the occurrence DATE. This avoids showing "12:00 AM" for events that
+  // actually have known times (e.g., "Every Thursday 9pm"). Falls back to midnight only
+  // when the parent's time is also midnight (all-day events with no specific time).
+  const recurringEvents = ((r2.data as unknown[]) ?? []).map((occ: any) => {
+    const parentStartTime = extractSGTTime(occ.event.start_time);
+    const parentEndTime = extractSGTTime(occ.event.end_time);
+    return {
+      ...occ.event,
+      start_time: occ.start_time
+        ? `${occ.date}T${occ.start_time}+08:00`
+        : parentStartTime
+          ? `${occ.date}T${parentStartTime}+08:00`
+          : `${occ.date}T00:00:00+08:00`,
+      end_time: occ.end_time
+        ? `${occ.date}T${occ.end_time}+08:00`
+        : parentEndTime
+          ? `${occ.date}T${parentEndTime}+08:00`
+          : (occ.event.end_time ?? null),
+      _occurrence_date: occ.date,
+    };
+  });
 
   // Merge both result sets, dedup by event id
   const seen = new Set<string>();

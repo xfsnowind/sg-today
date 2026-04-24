@@ -125,7 +125,7 @@ describe("getEvents", () => {
       expect(recurring!.end_time).toBe("2026-04-18T16:00:00+08:00");
     });
 
-    it("uses occurrence date at midnight SGT when occurrence has no time", async () => {
+    it("extracts time from parent event when occurrence has no time", async () => {
       const recurringOcc = {
         date: "2026-04-18",
         start_time: null,
@@ -148,16 +148,43 @@ describe("getEvents", () => {
       const recurring = result.data.find((e) => e.id === "evt-rec-2");
       expect(recurring).toBeDefined();
       expect(recurring!._occurrence_date).toBe("2026-04-18");
-      // start_time uses occurrence date at midnight SGT, not parent's start_time
-      expect(recurring!.start_time).toBe("2026-04-18T00:00:00+08:00");
-      // end_time still falls back to parent (no occurrence end_time)
-      expect(recurring!.end_time).toBe("2026-04-30T18:00:00+08:00");
+      // Extract time from parent (10:00 SGT), combine with occurrence date
+      expect(recurring!.start_time).toBe("2026-04-18T10:00:00+08:00");
+      // Extract end time from parent (18:00 SGT), combine with occurrence date
+      expect(recurring!.end_time).toBe("2026-04-18T18:00:00+08:00");
     });
 
-    it("weekend filter does not show recurring events from other days (null time regression)", async () => {
-      // Regression: occurrence on Apr 19 (Sunday) had null start_time,
-      // fell back to parent's start_time on Apr 21 (Tuesday),
-      // causing an Apr 21 event to appear in the weekend view.
+    it("falls back to midnight when parent start_time is also midnight", async () => {
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: null,
+        end_time: null,
+        event: {
+          id: "evt-midnight",
+          title: "All Day Event",
+          start_time: "2026-04-01T00:00:00+08:00",
+          end_time: "2026-04-30T00:00:00+08:00", // midnight-to-midnight = all-day
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+
+      const { client } = createClient({ occurrencesData: [recurringOcc] });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      const recurring = result.data.find((e) => e.id === "evt-midnight");
+      expect(recurring).toBeDefined();
+      // Parent is midnight = no meaningful time info, fall back to midnight
+      expect(recurring!.start_time).toBe("2026-04-18T00:00:00+08:00");
+      // Parent end_time is also midnight, use raw parent end_time as final fallback
+      expect(recurring!.end_time).toBe("2026-04-30T00:00:00+08:00");
+    });
+
+    it("uses occurrence date with parent time for correct day (null time regression)", async () => {
+      // Regression: occurrence on Apr 19 (Sunday) had null start_time.
+      // Must use occurrence DATE + parent TIME (not parent's full timestamp).
       const sunday = new Date("2026-04-19T10:00:00+08:00");
       const recurringOcc = {
         date: "2026-04-19",
@@ -184,8 +211,9 @@ describe("getEvents", () => {
 
       const event = result.data.find((e) => e.id === "evt-wrong-day");
       expect(event).toBeDefined();
-      // start_time must reflect the occurrence date (Apr 19), NOT the parent (Apr 21)
-      expect(event!.start_time).toBe("2026-04-19T00:00:00+08:00");
+      // Uses occurrence date (Apr 19) + parent time (10:00), NOT parent's full timestamp
+      expect(event!.start_time).toBe("2026-04-19T10:00:00+08:00");
+      expect(event!.end_time).toBe("2026-04-19T12:00:00+08:00");
       expect(event!._occurrence_date).toBe("2026-04-19");
     });
   });
