@@ -16,9 +16,9 @@ Comprehensive end-to-end tests for the SG Today home page. Each test case maximi
 
 | Alias | mockDate param | Day & Time (SGT) | Purpose |
 |-------|---------------|-------------------|---------|
-| WED_MORNING | 2026-04-22T08:00:00 | Wed 8am | All sections upcoming, exhibitions open |
-| WED_AFTERNOON | 2026-04-22T14:00:00 | Wed 2pm | Default daytime, filter interactions |
-| WED_EVENING | 2026-04-22T20:00:00 | Wed 8pm | "Ended" badges, exhibitions closed |
+| THU_MORNING | 2026-04-24T08:00:00 | Thu 8am | All sections upcoming, exhibitions open |
+| THU_AFTERNOON | 2026-04-24T14:00:00 | Thu 2pm | Default daytime, filter interactions |
+| THU_EVENING | 2026-04-24T20:00:00 | Thu 8pm | "Ended" badges, exhibitions closed |
 | SAT_AFTERNOON | 2026-04-25T14:00:00 | Sat 2pm | Weekend pill behavior |
 | SUN_AFTERNOON | 2026-04-26T14:00:00 | Sun 2pm | Weekend pill behavior |
 
@@ -26,7 +26,7 @@ Comprehensive end-to-end tests for the SG Today home page. Each test case maximi
 
 ## Test 1: Desktop — Weekday morning full page audit
 
-**Context:** WED_MORNING, desktop viewport, default filters (today/all)
+**Context:** THU_MORNING, desktop viewport, default filters (today/all)
 **URL:** `/?mockDate=2026-04-22T08:00:00`
 
 This is the most comprehensive single test — verifies the entire page structure in a clean morning state where all sections are active.
@@ -37,7 +37,7 @@ This is the most comprehensive single test — verifies the entire page structur
 - Feedback link visible
 
 ### Header
-- h1 contains "What's on" and "today" with "(Wed, 22 Apr)" mock date suffix
+- h1 contains "What's on" and "today" with "(Thu, 24 Apr)" mock date suffix
 - Subtitle text matches pattern "X events across Singapore" where X > 0
 
 ### Date pills (weekday set)
@@ -95,15 +95,15 @@ This is the most comprehensive single test — verifies the entire page structur
 
 ---
 
-## Test 2: Desktop — Wednesday evening full audit
+## Test 2: Desktop — Thursday evening full audit
 
-**Context:** WED_EVENING, desktop viewport, default filters (today/all)
+**Context:** THU_EVENING, desktop viewport, default filters (today/all)
 **URL:** `/?mockDate=2026-04-22T20:00:00`
 
 Comprehensive evening audit — verifies all time-sensitive states that differ from the morning view: ended sections, section reordering, closed exhibitions, and After Dark as the primary active section.
 
 ### Header & subtitle
-- h1 contains "What's on" and "today" with "(Wed, 22 Apr)" mock date suffix
+- h1 contains "What's on" and "today" with "(Thu, 24 Apr)" mock date suffix
 - Subtitle shows event count: "X events across Singapore" (X > 0)
 - Date pills: Today (active), Tomorrow, This Weekend, This Week, Past Events (weekday set, same as morning)
 
@@ -146,10 +146,10 @@ Comprehensive evening audit — verifies all time-sensitive states that differ f
 
 ## Test 3: Desktop — Filters, search, multi-day, report modal
 
-**Context:** WED_AFTERNOON, desktop viewport
+**Context:** THU_AFTERNOON, desktop viewport
 **URL:** `/?mockDate=2026-04-22T14:00:00`
 
-The biggest test — covers all interactive features in a single Wednesday afternoon desktop session: filter switching with URL sync, multi-day grouping verification, search behavior, pagination, and report modal lifecycle.
+The biggest test — covers all interactive features in a single Thursday afternoon desktop session: filter switching with URL sync, multi-day grouping verification, search behavior, pagination, and report modal lifecycle.
 
 ### Date pill switching — Tomorrow
 - Click "Tomorrow" pill:
@@ -173,12 +173,12 @@ The biggest test — covers all interactive features in a single Wednesday after
 - Click "This Week" pill:
   - URL contains `date=week`
   - Multi-day grouping with day-of-week headers
-  - **No earlier-date sections:** past days within the week must NOT appear. On Wednesday, Monday and Tuesday sections must be absent (all their events have ended and are filtered out by `isEventOver()`)
-  - Wednesday (today's date): pin icon + "Today" label
+  - **No earlier-date sections:** past days within the week must NOT appear. On Thursday, Monday/Tuesday/Wednesday sections must be absent (all their events have ended and are filtered out by `isEventOver()`)
+  - Thursday (today's date): pin icon + "Today" label
   - Thursday: arrow icon + "Tomorrow" label
   - Friday: party emoji
   - Saturday: celebration emoji; Sunday: sun emoji
-  - Only dates from today (Wednesday) onward should have section headers
+  - Only dates from today (Thursday) onward should have section headers
   - Exhibitions & Attractions section should **NOT** appear
 
 ### Date pill switching — Past
@@ -218,7 +218,7 @@ The biggest test — covers all interactive features in a single Wednesday after
 - Navigate to `/?mockDate=2026-04-26T14:00:00` (Sunday)
 - Same pill set with "Next Week"
 - h1 contains "(Sun, 26 Apr)"
-- Navigate back to `/?mockDate=2026-04-22T14:00:00` (Wednesday) for remaining tests
+- Navigate back to `/?mockDate=2026-04-24T14:00:00` (Thursday) for remaining tests
 
 ### Loading overlay
 - During any filter switch: loading overlay appears
@@ -293,7 +293,7 @@ The biggest test — covers all interactive features in a single Wednesday after
 
 ## Test 4: Mobile — Full mobile experience
 
-**Context:** WED_AFTERNOON, mobile viewport (375x812, touch)
+**Context:** THU_AFTERNOON, mobile viewport (375x812, touch)
 **URL:** `/?mockDate=2026-04-22T14:00:00`
 
 Tests everything unique to the mobile layout in one flow.
@@ -369,8 +369,8 @@ Test each route returns a valid page (HTTP 200, has h1, has event content or emp
 
 | # | Test Name | mockDate | Viewport | Key Coverage |
 |---|-----------|----------|----------|-------------|
-| 1 | Weekday morning full audit | Wed 8am | Desktop | Nav, header, weekday pills, categories, time sections (no Ended), exhibitions open, event cards, collapse/expand, sticky, scroll-to-top |
-| 2 | Evening full audit | Wed 8pm | Desktop | Header, Ended badges, section reordering, After Dark primary, exhibitions all closed, sold-out cards, tomorrow no Ended, sticky, scroll-to-top |
-| 3 | Filters, search, multi-day, modal | Wed 2pm + Sat/Sun | Desktop | All date/category switches, URL sync, weekend/week grouping, Sat/Sun "Next Week" pill, search, empty state, pagination, loading overlay, report modal |
-| 4 | Mobile full experience | Wed 2pm | Mobile | Dropdown filters, sticky, single-column grid, mobile search overlay, scroll-to-top |
+| 1 | Weekday morning full audit | Thu 8am | Desktop | Nav, header, weekday pills, categories, time sections (no Ended), exhibitions open, event cards, collapse/expand, sticky, scroll-to-top |
+| 2 | Evening full audit | Thu 8pm | Desktop | Header, Ended badges, section reordering, After Dark primary, exhibitions all closed, sold-out cards, tomorrow no Ended, sticky, scroll-to-top |
+| 3 | Filters, search, multi-day, modal | Thu 2pm + Sat/Sun | Desktop | All date/category switches, URL sync, weekend/week grouping, Sat/Sun "Next Week" pill, search, empty state, pagination, loading overlay, report modal, calendar button |
+| 4 | Mobile full experience | Thu 2pm | Mobile | Dropdown filters, sticky, single-column grid, mobile search overlay, scroll-to-top |
 | 5 | SSG route parity | — | Desktop | 8 static routes load with correct active filters |

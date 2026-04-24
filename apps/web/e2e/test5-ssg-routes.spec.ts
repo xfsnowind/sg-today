@@ -15,6 +15,7 @@ test.describe("Test 5: SSG routes load correctly", () => {
   for (const route of ROUTES) {
     test(`${route.path} loads with correct filters`, async ({ page }) => {
       const response = await page.goto(route.path);
+      await page.waitForLoadState("networkidle");
 
       // HTTP 200
       expect(response?.status()).toBe(200);
@@ -23,11 +24,12 @@ test.describe("Test 5: SSG routes load correctly", () => {
       const h1 = page.locator("h1");
       await expect(h1).toContainText(route.dateText, { ignoreCase: true });
 
-      // Nav bar present
-      await expect(page.locator("nav")).toBeVisible();
+      // Top nav bar present (the one with logo + search, not RelatedLinks nav)
+      const topNav = page.locator("nav").filter({ has: page.locator('a[href="/"]') });
+      await expect(topNav).toBeVisible();
 
       // Footer present
-      await expect(page.locator("footer")).toBeVisible();
+      await expect(page.locator("footer")).toBeVisible({ timeout: 5000 });
 
       // Active category tab matches route
       const activeTab = page.locator('[role="tab"][aria-selected="true"]');
