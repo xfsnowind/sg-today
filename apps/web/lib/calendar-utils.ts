@@ -1,0 +1,107 @@
+import type { Event } from "@sg-today/types";
+
+/**
+ * Format a Date or ISO string to Google Calendar / ICS format: YYYYMMDDTHHmmssZ
+ */
+function toCalendarDate(iso: string): string {
+  return iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+/**
+ * Add hours to an ISO timestamp and return the new ISO string.
+ */
+function addHours(iso: string, hours: number): string {
+  const d = new Date(iso);
+  d.setUTCHours(d.getUTCHours() + hours);
+  return d.toISOString();
+}
+
+/**
+ * Get the effective end time — uses end_time if present, otherwise start_time + 2 hours.
+ */
+function getEndTime(event: Event): string {
+  return event.end_time ?? addHours(event.start_time, 2);
+}
+
+/**
+ * Get venue name or fallback to "Singapore".
+ */
+function getLocation(event: Event): string {
+  return event.venue?.name || "Singapore";
+}
+
+/**
+ * Escape text fields per ICS RFC 5545: backslash-escape commas and semicolons.
+ */
+function escapeICS(text: string): string {
+  return text.replace(/\\/g, "\\\\").replace(/,/g, "\\,").replace(/;/g, "\\;");
+}
+
+/**
+ * Build a Google Calendar deep link for an event.
+ */
+export function buildGoogleCalendarUrl(event: Event): string {
+  const start = toCalendarDate(event.start_time);
+  const end = toCalendarDate(getEndTime(event));
+  const location = getLocation(event);
+  const details = event.source_url ? `Event details: ${event.source_url}` : "Event from SG Today";
+
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: event.title,
+    dates: `${start}/${end}`,
+    location,
+    details,
+  });
+
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/**
+ * Generate an ICS (iCalendar) file string for an event.
+ * RFC 5545 compliant with CRLF line endings.
+ */
+export function generateICS(event: Event): string {
+  const start = toCalendarDate(event.start_time);
+  const end = toCalendarDate(getEndTime(event));
+  const location = getLocation(event);
+  const uid = `${event.id}-${Date.now()}@sgtoday.sg`;
+  const now = toCalendarDate(new Date().toISOString());
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//SG Today//Event//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${now}`,
+    `DTSTART:${start}`,
+    `DTEND:${end}`,
+    `SUMMARY:${escapeICS(event.title)}`,
+    `LOCATION:${escapeICS(location)}`,
+    ...(event.source_url ? [`URL:${event.source_url}`] : []),
+    ...(event.description ? [`DESCRIPTION:${escapeICS(event.description)}`] : []),
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ];
+
+  return lines.join("\r\n") + "\r\n";
+}
+
+/**
+ * Download an ICS file for an event (browser-only).
+ */
+export function downloadICS(event: Event): void {
+  const ics = generateICS(event);
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${event.title.replace(/[^a-zA-Z0-9]/g, "-").replace(/-+/g, "-")}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
