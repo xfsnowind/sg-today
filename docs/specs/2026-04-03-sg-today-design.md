@@ -50,7 +50,7 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - Self-healing date/time extraction system (DB rules + handler chain + DeepSeek fallback)
 - Admin panel: review flagged events, manage rules, scraper run history with extraction reports
 - Feedback page (`/feedback`) with email delivery via Resend
-- SEO foundation: SSR homepage, 6 keyword-targeted landing pages, JSON-LD schema, `sitemap.ts`, `robots.ts`, OG/Twitter metadata, `next/font` migration
+- SEO foundation: SSR homepage, 6 keyword-targeted landing pages, JSON-LD schema (WebSite + ItemList + Event + BreadcrumbList), `sitemap.ts`, `robots.ts`, OG/Twitter metadata, `next/font` migration
 - WhatsApp share button on event cards (Web Share API)
 - Scraper bulk upsert (O(2) DB calls per batch); GitHub Actions timeout 45 min
 - Supabase RLS on `date_format_rules` table
@@ -64,7 +64,12 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 ### Phase 1.5
 
 - Google Ads integration
-- Calendar export (Google Calendar / ICS)
+- ✅ Calendar export (Google Calendar deep link + ICS download on event cards)
+- ✅ Affiliate URL tagging (Eventbrite `aff=sgtoday`, Klook `aid=sgtoday`, UTM params on all outbound links)
+- ✅ BreadcrumbList JSON-LD on SSG pages
+- ✅ Internal cross-links on SSG pages (same-date/same-category navigation)
+- ✅ WhatsApp share UTM tracking (`utm_source=whatsapp_share`)
+- ✅ GA4 conversion funnel events (`filter_change`, `report_event_submit`, `calendar_add`)
 
 ### Phase 2
 
@@ -378,14 +383,19 @@ Gradient palettes per category (light mode — soft pastels):
 
 ### Events to track
 
-| Event               | Parameters                           |
-| ------------------- | ------------------------------------ |
-| `tab_click`         | category, source_page                |
-| `event_card_click`  | event_id, category, position, source |
-| `date_pill_click`   | date_value                           |
-| `search_query`      | query, results_count                 |
-| `load_more_click`   | section, offset                      |
-| `ticket_link_click` | event_id, ticket_url, source         |
+| Event                  | Parameters                                                    |
+| ---------------------- | ------------------------------------------------------------- |
+| `tab_click`            | category, source_page                                         |
+| `event_card_click`     | event_title, event_source, event_category, is_free, link_url  |
+| `date_pill_click`      | date_value                                                    |
+| `search_query`         | query, results_count                                          |
+| `load_more_click`      | section, offset                                               |
+| `ticket_link_click`    | event_id, ticket_url, source                                  |
+| `share_event`          | event_title, event_source, event_category, method             |
+| `filter_change`        | filter_type, old_value, new_value                             |
+| `report_event_submit`  | event_title, event_source, issue_types                        |
+| `calendar_add`         | event_title, calendar_type (google \| ics)                    |
+| `affiliate_link_click` | event_title, source, link_url, affiliate_program              |
 
 ---
 
@@ -427,11 +437,29 @@ Gradient palettes per category (light mode — soft pastels):
 
 ---
 
-## 10. Future Considerations (Not in Scope)
+## 10. Monetization (Phase 1.5)
+
+### Affiliate URL Tagging
+
+Applied in the scraper pipeline (`apps/scraper/src/lib/affiliate.ts`) before Supabase upsert:
+
+- **Eventbrite:** `?aff=sgtoday` (built-in affiliate param)
+- **Klook:** `?aid=sgtoday`
+- **All sources:** UTM params `utm_source=sgtoday&utm_medium=event_card&utm_campaign={source}`
+
+Integrated into `upsertEvents()` — tags `source_url` and `ticket_url` automatically for all events.
+
+### SEO Enhancements
+
+- **BreadcrumbList JSON-LD** on all 36 SSG pages (Home → Date → Category)
+- **Internal cross-links** at bottom of SSG pages (same-date other-categories + same-category other-dates)
+
+---
+
+## 11. Future Considerations (Not in Scope)
 
 - RSS feed of daily events
 - Email newsletter (daily digest)
 - Telegram bot for event notifications
 - Event organizer dashboard
-- Revenue sharing with ticketing platforms (affiliate links)
 - API for third-party integrations (hotels, travel apps)

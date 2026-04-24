@@ -283,6 +283,12 @@ The biggest test — covers all interactive features in a single Wednesday after
 - Reopen modal, click backdrop (area outside modal) → modal closes
 - After each close: modal is no longer in DOM or is hidden
 
+### Calendar button — Add to Calendar interaction
+- Hover over first event card → calendar button appears (aria-label "Add to Calendar")
+- Click calendar button → dropdown/popover shows "Google Calendar" and "Download .ics"
+- Verify "Google Calendar" option links to `calendar.google.com` URL
+- Verify "Download .ics" option triggers a download
+
 ---
 
 ## Test 4: Mobile — Full mobile experience
@@ -346,6 +352,16 @@ Test each route returns a valid page (HTTP 200, has h1, has event content or emp
 - Each page has proper nav bar, footer, and filter components
 - Active date pill matches the route's date param
 - Active category tab matches the route's category param
+
+### BreadcrumbList JSON-LD
+- Each SSG page contains a `<script type="application/ld+json">` with `@type: "BreadcrumbList"`
+- Breadcrumb items: Home → Date → Category (3 levels for date+category pages)
+
+### Related links section
+- Each SSG page has a "Related Events" nav section at the bottom
+- Contains links to other categories for the same date
+- Contains links to other dates for the same category
+- Links use correct `/events/[date]/[category]` paths
 
 ---
 

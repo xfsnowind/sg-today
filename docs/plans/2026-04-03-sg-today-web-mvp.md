@@ -1109,6 +1109,21 @@ git commit -m "feat: SG Today MVP complete — web + 4 scrapers"
 
 ---
 
+---
+
+### Task 18: Marketing & Growth Features (Phase 1.5)
+
+Implements action items from marketing review (`docs/marketing/review-2026-04-24.md`).
+
+- [x] **Affiliate URL tagging** — `tagAffiliateUrl()` in `apps/scraper/src/lib/affiliate.ts`, integrated into `upsertEvents()`. Eventbrite `aff=sgtoday`, Klook `aid=sgtoday`, UTM params on all sources.
+- [x] **WhatsApp share UTM** — `buildShareUrl()` in `apps/web/lib/url-utils.ts`, appends `utm_source=whatsapp_share` to shared URLs.
+- [x] **GA4 conversion events** — Added `filter_change` tracking in `home-client.tsx`, `report_event_submit` in `report-modal.tsx`.
+- [x] **Calendar export** — `buildGoogleCalendarUrl()` + `generateICS()` in `apps/web/lib/calendar-utils.ts`. Calendar button on event cards with Google Calendar + ICS download.
+- [x] **BreadcrumbList JSON-LD** — `BreadcrumbListJsonLd` component in `json-ld.tsx`. Renders Home → Date → Category breadcrumbs on all SSG pages.
+- [x] **Internal cross-links** — `RelatedLinks` component with same-date and same-category navigation on all SSG pages.
+
+---
+
 ## Subsequent Plans
 
 - **Plan 2: Scraper Expansion** — Week 3-8 sources (SISTIC, Esplanade, NLB, NParks, TimeOut, e27, Peatix, OnePA, ActiveSG, universities, malls, Klook, CNA, Telegram)
