@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { generateOccurrences, type OccurrenceInput } from "../../src/lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  type OccurrenceInput,
+} from "../../src/lib/occurrence-generator.js";
 
 describe("generateOccurrences", () => {
   it("generates weekly Friday occurrences excluding Labour Day", () => {
@@ -14,9 +18,9 @@ describe("generateOccurrences", () => {
     const result = generateOccurrences(input);
     expect(result).toHaveLength(4);
     expect(result[0]).toEqual({ date: "2026-04-10", start_time: "19:00", end_time: "20:00" });
-    expect(result[1]).toEqual({ date: "2026-04-17", start_time: null, end_time: null });
-    expect(result[2]).toEqual({ date: "2026-04-24", start_time: null, end_time: null });
-    expect(result[3]).toEqual({ date: "2026-05-08", start_time: null, end_time: null });
+    expect(result[1]).toEqual({ date: "2026-04-17", start_time: "19:00", end_time: "20:00" });
+    expect(result[2]).toEqual({ date: "2026-04-24", start_time: "19:00", end_time: "20:00" });
+    expect(result[3]).toEqual({ date: "2026-05-08", start_time: "19:00", end_time: "20:00" });
     expect(result.map((o) => o.date)).not.toContain("2026-05-01");
   });
 
@@ -46,7 +50,7 @@ describe("generateOccurrences", () => {
     const result = generateOccurrences(input);
     expect(result).toHaveLength(2);
     expect(result[0]).toEqual({ date: "2026-03-27", start_time: "10:00", end_time: "12:00" });
-    expect(result[1]).toEqual({ date: "2026-04-24", start_time: null, end_time: null });
+    expect(result[1]).toEqual({ date: "2026-04-24", start_time: "10:00", end_time: "12:00" });
   });
 
   it("generates Tue+Fri occurrences", () => {
@@ -120,9 +124,9 @@ describe("generateOccurrences", () => {
     const result = generateOccurrences(input);
     expect(result).toHaveLength(4);
     expect(result[0]).toEqual({ date: "2026-05-08", start_time: "19:00", end_time: "21:45" });
-    expect(result[1]).toEqual({ date: "2026-06-12", start_time: null, end_time: null });
-    expect(result[2]).toEqual({ date: "2026-07-10", start_time: null, end_time: null });
-    expect(result[3]).toEqual({ date: "2026-08-14", start_time: null, end_time: null });
+    expect(result[1]).toEqual({ date: "2026-06-12", start_time: "19:00", end_time: "21:45" });
+    expect(result[2]).toEqual({ date: "2026-07-10", start_time: "19:00", end_time: "21:45" });
+    expect(result[3]).toEqual({ date: "2026-08-14", start_time: "19:00", end_time: "21:45" });
   });
 
   it("generates Wednesday occurrences with excluded dates", () => {
@@ -170,5 +174,32 @@ describe("generateOccurrences", () => {
     const result = generateOccurrences(input);
     expect(result).toHaveLength(3);
     expect(result[0]).toEqual({ date: "2026-04-10", start_time: "16:00", end_time: "17:30" });
+  });
+});
+
+describe("extractTimeFromISO", () => {
+  it("extracts HH:MM from a +08:00 timestamp", () => {
+    expect(extractTimeFromISO("2026-04-21T21:00:00+08:00")).toBe("21:00");
+  });
+
+  it("extracts HH:MM from a UTC timestamp (converts to SGT)", () => {
+    // 02:00 UTC = 10:00 SGT
+    expect(extractTimeFromISO("2026-04-21T02:00:00Z")).toBe("10:00");
+  });
+
+  it("returns null for midnight SGT (no meaningful time)", () => {
+    // 00:00+08:00 = 16:00 UTC previous day → SGT midnight
+    expect(extractTimeFromISO("2026-04-21T00:00:00+08:00")).toBeNull();
+    // 16:00 UTC = 00:00 SGT next day
+    expect(extractTimeFromISO("2026-04-20T16:00:00Z")).toBeNull();
+  });
+
+  it("returns null for null/undefined input", () => {
+    expect(extractTimeFromISO(null)).toBeNull();
+    expect(extractTimeFromISO(undefined)).toBeNull();
+  });
+
+  it("returns null for invalid date string", () => {
+    expect(extractTimeFromISO("not-a-date")).toBeNull();
   });
 });

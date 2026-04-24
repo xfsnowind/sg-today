@@ -1,5 +1,22 @@
 import type { OccurrenceInsert } from "@sg-today/types";
 
+/**
+ * Extract the SGT time portion (HH:MM) from an ISO timestamp.
+ * Returns null if the timestamp is null/invalid or the time is midnight (no meaningful time).
+ */
+export function extractTimeFromISO(isoTimestamp: string | null | undefined): string | null {
+  if (!isoTimestamp) return null;
+  const d = new Date(isoTimestamp);
+  if (isNaN(d.getTime())) return null;
+  // Convert to SGT (UTC+8) using UTC arithmetic
+  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
+  const sgt = new Date(sgtMs);
+  const h = sgt.getUTCHours();
+  const m = sgt.getUTCMinutes();
+  if (h === 0 && m === 0) return null;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
 export interface ExplicitDate {
   date: string;
   start: string;
@@ -53,7 +70,6 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
     input;
   const excludeSet = new Set(excludeDates ?? []);
   const results: OccurrenceInsert[] = [];
-  let isFirst = true;
 
   if (explicitDates && explicitDates.length > 0) {
     for (const ed of explicitDates) {
@@ -81,10 +97,9 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
             const override = timeOverrides?.[dateStr];
             results.push({
               date: dateStr,
-              start_time: override ? override.start : isFirst ? (startTime ?? null) : null,
-              end_time: override ? override.end : isFirst ? (endTime ?? null) : null,
+              start_time: override ? override.start : (startTime ?? null),
+              end_time: override ? override.end : (endTime ?? null),
             });
-            isFirst = false;
           }
         }
       }
@@ -104,10 +119,9 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
         const override = timeOverrides?.[dateStr];
         results.push({
           date: dateStr,
-          start_time: override ? override.start : isFirst ? (startTime ?? null) : null,
-          end_time: override ? override.end : isFirst ? (endTime ?? null) : null,
+          start_time: override ? override.start : (startTime ?? null),
+          end_time: override ? override.end : (endTime ?? null),
         });
-        isFirst = false;
       }
     }
     cursor.setUTCDate(cursor.getUTCDate() + 1);
