@@ -28,9 +28,13 @@ vi.mock("../../src/lib/occurrence-classifier.js", () => ({
 vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", () => ({
-  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
-}));
+vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+  return {
+    ...actual,
+    generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
+  };
+});
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -341,6 +345,48 @@ describe("scrapeGBTB occurrence integration", () => {
     }>;
     expect(pending).toBeDefined();
     expect(pending).toHaveLength(2);
+  });
+
+  it("generates occurrences even when parser returns weekdays but no time", async () => {
+    const recurringItem = {
+      title: "Nature Walk",
+      info: '<span class="gbb-event">Mon, 1 Jun - Sun, 30 Jun 2026</span>',
+      url: "/en/things-to-do/calendar-of-events/nature-walk.html",
+      note: "Every Saturday and Sunday",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([recurringItem]),
+    });
+
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [0, 6], // Sat, Sun
+      startTime: undefined, // no time parsed
+      endTime: undefined,
+      startDate: "2026-06-01",
+      endDate: "2026-06-30",
+    });
+    mockGenerateOccurrences.mockReturnValue([
+      { date: "2026-06-06", start_time: null, end_time: null },
+      { date: "2026-06-07", start_time: null, end_time: null },
+    ]);
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBe(true);
+    // Should still have occurrences even without parsed time
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending).toHaveLength(2);
+    // generateOccurrences should have been called
+    expect(mockGenerateOccurrences).toHaveBeenCalled();
   });
 
   it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {

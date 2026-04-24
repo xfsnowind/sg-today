@@ -28,9 +28,13 @@ vi.mock("../../src/lib/occurrence-classifier.js", () => ({
 vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", () => ({
-  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
-}));
+vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+  return {
+    ...actual,
+    generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
+  };
+});
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -668,6 +672,54 @@ describe("scrapeOnePA", () => {
     expect(pending).toBeDefined();
     expect(pending).toHaveLength(2);
     expect(pending[0].date).toBe("2026-04-04");
+  });
+
+  it("falls back to event dates when parser returns weekdays but no date range", async () => {
+    const recurringResults = [
+      {
+        eventId: "REC-NODATE-1",
+        title: "Weekly Yoga",
+        startDate: "1 May 2026 - 30 Jun 2026",
+        sessionTime: "Every Thursday, 7:00 PM - 8:00 PM",
+        outlet: "Ang Mo Kio CC",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(recurringResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [4], // Thursday
+      startTime: "19:00",
+      endTime: "20:00",
+      startDate: undefined, // parser couldn't extract date range
+      endDate: undefined,
+    });
+    mockGenerateOccurrences.mockReturnValue([
+      { date: "2026-05-07", start_time: "19:00", end_time: "20:00" },
+    ]);
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_recurring).toBe(true);
+    // Should still generate occurrences by falling back to event start_time/end_time
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending).toHaveLength(1);
+    // Verify generateOccurrences was called with fallback dates
+    expect(mockGenerateOccurrences).toHaveBeenCalled();
   });
 
   it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {

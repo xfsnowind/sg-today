@@ -3,7 +3,7 @@ import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/gbtb.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -191,8 +191,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         const startTime = parsed.startTime;
         const endTime = parsed.endTime;
 
-        // For GBTB: generate daily occurrences with explicit times on every day
-        // (not just the first), so each occurrence displays correctly in date views
+        // Generate occurrences for the date range.
+        // When time is available, use explicitDates so every occurrence has the time.
+        // When time is missing, use weekday-based generation (frontend extracts time from parent).
         if (startTime) {
           const explicitDates: { date: string; start: string; end?: string }[] = [];
           const cursor = new Date(startDate + "T00:00:00Z");
@@ -207,6 +208,17 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
           }
           if (explicitDates.length > 0) {
             event._pendingOccurrences = generateOccurrences({ startDate, endDate, explicitDates });
+          }
+        } else {
+          const occs = generateOccurrences({
+            startDate,
+            endDate,
+            weekdays,
+            startTime: extractTimeFromISO(event.start_time) ?? undefined,
+            endTime: extractTimeFromISO(event.end_time) ?? undefined,
+          });
+          if (occs.length > 0) {
+            event._pendingOccurrences = occs;
           }
         }
       }

@@ -1,7 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -178,13 +178,17 @@ export async function scrapeMeetup(): Promise<{
       const parsed = parseOccurrenceText(scheduleText, scheduleText);
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays && parsed.startDate && parsed.endDate) {
+      } else if (parsed?.weekdays) {
+        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
+        const endDate =
+          parsed.endDate ??
+          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
         const occs = generateOccurrences({
-          startDate: parsed.startDate,
-          endDate: parsed.endDate,
+          startDate,
+          endDate,
           weekdays: parsed.weekdays,
-          startTime: parsed.startTime,
-          endTime: parsed.endTime,
+          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
+          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
         });
         if (occs.length > 0) {
           event._pendingOccurrences = occs;
