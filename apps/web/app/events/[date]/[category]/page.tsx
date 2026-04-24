@@ -3,42 +3,17 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
-import { EventListJsonLd } from "@/components/json-ld";
+import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
+import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
-
-const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
-const CATEGORIES = [
-  "music",
-  "arts",
-  "food",
-  "sports",
-  "family",
-  "free",
-  "workshops",
-  "others",
-] as const;
-
-type DateParam = (typeof DATES)[number];
-type CategoryParam = (typeof CATEGORIES)[number];
-
-const DATE_LABELS: Record<DateParam, string> = {
-  today: "Today",
-  tomorrow: "Tomorrow",
-  weekend: "This Weekend",
-  week: "This Week",
-  "next-week": "Next Week",
-};
-
-const CATEGORY_LABELS: Record<CategoryParam, string> = {
-  music: "Music & Nightlife",
-  arts: "Arts & Culture",
-  food: "Food & Drink",
-  sports: "Sports & Fitness",
-  family: "Family & Kids",
-  free: "Free",
-  workshops: "Workshops & Classes",
-  others: "Other",
-};
+import {
+  DATES,
+  CATEGORIES,
+  DATE_LABELS,
+  CATEGORY_LABELS,
+  type DateParam,
+  type CategoryParam,
+} from "@/lib/ssg-constants";
 
 const CATEGORY_KEYWORDS: Record<CategoryParam, string> = {
   music: "concerts, live music, gigs, jazz, DJs, nightlife",
@@ -122,12 +97,14 @@ export default async function DateCategoryPage({
   return (
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
+      <BreadcrumbListJsonLd date={date} category={category} />
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
         initialDate={date}
         initialCategory={category}
       />
+      <RelatedLinks date={date} category={category} />
     </>
   );
 }

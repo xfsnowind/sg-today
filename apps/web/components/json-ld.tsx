@@ -1,5 +1,5 @@
 import type { Event } from "@sg-today/types";
-import { buildEventSchema, escapeJsonLd } from "@/lib/event-utils";
+import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/event-utils";
 
 // JSON-LD helpers for Google Rich Results structured data.
 // Content is server-generated from our own data (not user input) — no XSS risk.
@@ -53,4 +53,8 @@ export function EventListJsonLd({ events, pageTitle }: { events: Event[]; pageTi
       }}
     />
   );
+}
+
+export function BreadcrumbListJsonLd({ date, category }: { date: string; category?: string }) {
+  return <JsonLd schema={buildBreadcrumbSchema(date, category)} />;
 }

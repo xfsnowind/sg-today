@@ -3,19 +3,10 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
-import { EventListJsonLd } from "@/components/json-ld";
+import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
+import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
-
-const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
-type DateParam = (typeof DATES)[number];
-
-const DATE_LABELS: Record<DateParam, string> = {
-  today: "Today",
-  tomorrow: "Tomorrow",
-  weekend: "This Weekend",
-  week: "This Week",
-  "next-week": "Next Week",
-};
+import { DATES, DATE_LABELS, type DateParam } from "@/lib/ssg-constants";
 
 const DATE_DESCRIPTIONS: Record<DateParam, string> = {
   today:
@@ -76,7 +67,9 @@ export default async function DatePage({ params }: { params: Promise<{ date: str
   return (
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
+      <BreadcrumbListJsonLd date={date} />
       <HomeClient initialEvents={initialEvents} initialCount={initialCount} initialDate={date} />
+      <RelatedLinks date={date} />
     </>
   );
 }

@@ -108,3 +108,39 @@ export function buildEventSchema(event: {
 export function escapeJsonLd(json: string): string {
   return json.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
 }
+
+import {
+  DATE_LABELS,
+  CATEGORY_LABELS,
+  type DateParam,
+  type CategoryParam,
+} from "@/lib/ssg-constants";
+
+const BASE_URL = "https://sgtoday.sg";
+
+export function buildBreadcrumbSchema(date: string, category?: string) {
+  const items: { name: string; url: string }[] = [
+    { name: "Home", url: BASE_URL },
+    { name: DATE_LABELS[date as DateParam] ?? date, url: `${BASE_URL}/events/${date}` },
+  ];
+
+  if (category) {
+    items.push({
+      name: CATEGORY_LABELS[category as CategoryParam] ?? category,
+      url: `${BASE_URL}/events/${date}/${category}`,
+    });
+  }
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      item: {
+        "@id": item.url,
+        name: item.name,
+      },
+    })),
+  };
+}

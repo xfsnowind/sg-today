@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Event } from "@sg-today/types";
-import { buildEventSchema, escapeJsonLd } from "@/lib/event-utils";
+import { buildEventSchema, escapeJsonLd, buildBreadcrumbSchema } from "@/lib/event-utils";
 
 /**
  * Tests for the JSON-LD schema-building and serialization logic.
@@ -389,5 +389,79 @@ describe("EventListJsonLd schema", () => {
       expect(parsed["@type"]).toBe("ItemList");
       expect(parsed.itemListElement[0].item.name).toBe("Live Music <Unplugged>");
     });
+  });
+});
+
+describe("BreadcrumbListJsonLd schema", () => {
+  it("produces BreadcrumbList schema with @context and @type", () => {
+    const schema = buildBreadcrumbSchema("today");
+    expect(schema["@context"]).toBe("https://schema.org");
+    expect(schema["@type"]).toBe("BreadcrumbList");
+  });
+
+  it("generates 3-level breadcrumb for date+category page (Home -> Date -> Category)", () => {
+    const schema = buildBreadcrumbSchema("today", "music");
+    expect(schema.itemListElement).toHaveLength(3);
+    expect(schema.itemListElement[0].item.name).toBe("Home");
+    expect(schema.itemListElement[1].item.name).toBe("Today");
+    expect(schema.itemListElement[2].item.name).toBe("Music & Nightlife");
+  });
+
+  it("generates 2-level breadcrumb for date-only page (Home -> Date)", () => {
+    const schema = buildBreadcrumbSchema("weekend");
+    expect(schema.itemListElement).toHaveLength(2);
+    expect(schema.itemListElement[0].item.name).toBe("Home");
+    expect(schema.itemListElement[1].item.name).toBe("This Weekend");
+  });
+
+  it("uses 1-based position numbering", () => {
+    const schema = buildBreadcrumbSchema("today", "arts");
+    expect(schema.itemListElement[0].position).toBe(1);
+    expect(schema.itemListElement[1].position).toBe(2);
+    expect(schema.itemListElement[2].position).toBe(3);
+  });
+
+  it("uses sgtoday.sg domain in breadcrumb URLs", () => {
+    const schema = buildBreadcrumbSchema("today", "music");
+    for (const item of schema.itemListElement) {
+      expect(item.item["@id"]).toContain("sgtoday.sg");
+    }
+  });
+
+  it("maps date params to human labels (today->Today, weekend->This Weekend)", () => {
+    const todaySchema = buildBreadcrumbSchema("today");
+    expect(todaySchema.itemListElement[1].item.name).toBe("Today");
+
+    const weekendSchema = buildBreadcrumbSchema("weekend");
+    expect(weekendSchema.itemListElement[1].item.name).toBe("This Weekend");
+
+    const nextWeekSchema = buildBreadcrumbSchema("next-week");
+    expect(nextWeekSchema.itemListElement[1].item.name).toBe("Next Week");
+  });
+
+  it("maps category params to human labels (music->Music & Nightlife)", () => {
+    const schema = buildBreadcrumbSchema("today", "music");
+    expect(schema.itemListElement[2].item.name).toBe("Music & Nightlife");
+
+    const artsSchema = buildBreadcrumbSchema("today", "arts");
+    expect(artsSchema.itemListElement[2].item.name).toBe("Arts & Culture");
+
+    const workshopsSchema = buildBreadcrumbSchema("today", "workshops");
+    expect(workshopsSchema.itemListElement[2].item.name).toBe("Workshops & Classes");
+  });
+
+  it("home item links to https://sgtoday.sg", () => {
+    const schema = buildBreadcrumbSchema("today");
+    expect(schema.itemListElement[0].item["@id"]).toBe("https://sgtoday.sg");
+  });
+
+  it("date item links to /events/{date}", () => {
+    const schema = buildBreadcrumbSchema("weekend");
+    expect(schema.itemListElement[1].item["@id"]).toBe("https://sgtoday.sg/events/weekend");
+  });
+
+  it("category item links to /events/{date}/{category}", () => {
+    const schema = buildBreadcrumbSchema("today", "food");
+    expect(schema.itemListElement[2].item["@id"]).toBe("https://sgtoday.sg/events/today/food");
   });
 });
