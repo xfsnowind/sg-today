@@ -6,6 +6,16 @@
 
 ---
 
+## Positioning
+
+**For Singapore residents and visitors, SG Today is the event discovery platform that aggregates 14+ verified sources into one page — no event left behind.**
+
+- **Category:** Event aggregation & discovery
+- **Differentiator:** Comprehensive coverage (14 sources), verified accuracy (99.3%), real-time updates (every 6 hours)
+- **Proof:** Only platform combining Eventbrite + OnePA + NParks + GBTB + NLB + Meetup + SISTIC + university events simultaneously
+
+---
+
 ## Competitive Landscape
 
 | Competitor | Strength | Gap SG Today Fills |
@@ -15,6 +25,7 @@
 | TimeOut SG | Editorial brand authority | ~5 events/day editorial output; can't cover hundreds |
 | Visit Singapore | Official government backing | Tourist-focused only, not local/expat-friendly |
 | TripAdvisor/Viator | High domain authority for "things to do" | Static attraction lists, not real-time events |
+| Telegram Channels (SG Free Events, SG Kiasu Deals) | Real-time notifications, active SG community | Text-only, no filtering, no event verification, chronological feed (hard to browse by date/category) |
 
 **SG Today's moat:** The only platform aggregating Eventbrite + OnePA community centres + NParks + university events + Reddit + Meetup + Gardens by the Bay + National Gallery simultaneously.
 
@@ -56,7 +67,7 @@
 - ✅ **OG / Twitter metadata** — Full `openGraph` + `twitter` metadata in `layout.tsx` with `metadataBase: new URL("https://sgtoday.sg")`.
 - ✅ **next/font migration** — Fonts now loaded via `next/font/google` (zero CLS) instead of external `<link>` tag.
 - ✅ **Meta title template** — Per-page `title` and `description` with month/year freshness signals.
-- ✅ **Landing pages (45 SSG pages)** — Dynamic routes via `generateStaticParams()`:
+- ✅ **Landing pages (36 SSG pages)** — Dynamic routes via `generateStaticParams()`:
   - `/events/[date]` — 5 date-only pages (today, tomorrow, weekend, week, next-week)
   - `/events/[date]/[category]` — 40 date×category combinations (5 dates × 8 categories)
   - All pre-rendered at build time with SEO metadata, JSON-LD, and sitemap entries
@@ -86,7 +97,7 @@ SG Today's data accuracy is a core differentiator. Automated audits verify every
 
 ### SEO Content Velocity
 
-The 45 SSG pages create a content matrix that scales automatically:
+The 36 SSG pages create a content matrix that scales automatically:
 
 | Date | Music | Arts | Food | Sports | Family | Free | Workshops | Others |
 |------|-------|------|------|--------|--------|------|-----------|--------|
@@ -468,7 +479,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | Priority | Action | Type | Status | Expected Impact |
 |----------|--------|------|--------|----------------|
 | **P0** | Homepage SSR + SEO foundation | Technical | ✅ Done | Unlocks all organic search traffic |
-| **P0** | 45 SSG landing pages (date × category) | Technical | ✅ Done | Low-competition search keywords |
+| **P0** | 36 SSG landing pages (date × category) | Technical | ✅ Done | Low-competition search keywords |
 | **P0** | Event schema JSON-LD + sitemap | Technical | ✅ Done | Rich results in Google |
 | **P0** | Recurring events + date accuracy | Technical | ✅ Done (99.3%) | Trust signal, correct display |
 | **P1** | Open Graph + WhatsApp share | Technical | ✅ Done | 3-5x share conversion |

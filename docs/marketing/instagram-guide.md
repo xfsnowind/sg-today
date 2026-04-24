@@ -329,6 +329,56 @@ Once you have 500+ followers:
 
 ---
 
+## Step 9: Negative Comment Response Templates
+
+How to handle negative comments professionally. Reply within 2 hours to minimise damage and show the algorithm that your comment section is active.
+
+### 9.1 Wrong Event Information
+
+**Situation:** A user comments that an event date, time, venue, or price is wrong.
+
+**Template response:**
+```
+Thanks for flagging this! We're checking it right now. Could you share where you saw the correct info? We verify events across 14 sources and update every 6 hours, but occasional delays can happen. You can also tap the flag icon on any event card at sgtoday.sg to report an issue directly — helps us fix it faster!
+```
+
+**Explanation:** Acknowledge the error, ask for the correct info (shows you care), mention your data pipeline as a trust signal, and point them to the report feature on the site.
+
+### 9.2 General Complaint
+
+**Situation:** A user says something like "these events are boring" or "nothing useful here".
+
+**Template response:**
+```
+Appreciate the feedback! Everyone's got different tastes — what kind of events are you into? Music, art, food, outdoor? We aggregate from 14 sources so there's a lot more than what fits in one post. Check out sgtoday.sg and filter by category — you might find something that's more your vibe!
+```
+
+**Explanation:** Do not argue or get defensive. Redirect by asking what they like, which opens a conversation, boosts comment count (algorithm signal), and gives you a chance to demonstrate value.
+
+### 9.3 Competitor Comparison
+
+**Situation:** A user says another platform is better, e.g., "Just use Fever/Eventbrite/TimeOut".
+
+**Template response:**
+```
+Those are great platforms! The difference is they each cover a slice of what's happening. We pull from Eventbrite + OnePA community centres + NParks + National Gallery + NLB + 9 more sources into one view — especially the free community events that don't get listed anywhere else. Worth a look at sgtoday.sg to compare!
+```
+
+**Explanation:** Compliment the competitor (never trash-talk), then clearly state your unique value — aggregation breadth and free/community events that competitors miss. End with a soft CTA.
+
+### 9.4 Spam or Irrelevant Comment
+
+**Situation:** A user posts promotional spam, unrelated content, or offensive language.
+
+**Template response:**
+```
+This doesn't seem related to the post — but if you have any questions about events in Singapore, we'd love to help! Drop us a comment anytime.
+```
+
+**Explanation:** Keep it polite and brief. Do not engage with the spam content. If the comment is offensive, report it via Instagram (tap the comment → swipe left → report) and then reply with this neutral message. Never delete comments unless they are truly abusive — deleted comments look bad to other users.
+
+---
+
 ## Template: Quick Post Checklist
 
 Before hitting publish, check every item:

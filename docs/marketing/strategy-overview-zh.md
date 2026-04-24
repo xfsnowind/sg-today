@@ -15,6 +15,7 @@
 | TimeOut SG | 编辑品牌影响力强 | 每天仅推荐约5个活动，无法覆盖数百个 |
 | Visit Singapore | 政府官方背书 | 仅面向游客的大型活动，不贴近本地生活 |
 | TripAdvisor/Viator | "things to do" 类关键词域名权重高 | 静态景点列表，非实时活动信息 |
+| Telegram 频道 (SG Free Events, SG Kiasu Deals) | 实时推送，新加坡社群活跃 | 纯文字、无筛选、无活动验证、按时间排列（难以按日期/分类浏览） |
 
 **SG Today 的护城河：** 唯一同时聚合 Eventbrite + OnePA 社区中心 + NParks + 大学活动 + Reddit + Meetup + 滨海湾花园 + 国家美术馆的平台。
 
@@ -56,7 +57,7 @@
 - ✅ **OG / Twitter 元数据** — `layout.tsx` 已添加完整 `openGraph` + `twitter` 元数据，`metadataBase` 指向 `https://sgtoday.sg`
 - ✅ **next/font 迁移** — 字体改用 `next/font/google` 加载（零 CLS），移除外部 `<link>` 标签
 - ✅ **Meta 标题模板** — 每页独立 `title` 和 `description`，含月份时效信号
-- ✅ **着陆页（45 个 SSG 页面）** — 通过 `generateStaticParams()` 动态生成：
+- ✅ **着陆页（36 个 SSG 页面）** — 通过 `generateStaticParams()` 动态生成：
   - `/events/[date]` — 5 个纯日期页（today、tomorrow、weekend、week、next-week）
   - `/events/[date]/[category]` — 40 个日期×分类组合（5 个日期 × 8 个分类）
   - 全部构建时预渲染，含 SEO 元数据、JSON-LD 和 sitemap 条目
@@ -86,7 +87,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 ### SEO 内容矩阵
 
-45 个 SSG 页面构成自动扩展的内容矩阵：
+36 个 SSG 页面构成自动扩展的内容矩阵：
 
 | 日期 | 音乐 | 艺术 | 美食 | 体育 | 亲子 | 免费 | 工作坊 | 其他 |
 |------|------|------|------|------|------|------|--------|------|
@@ -197,7 +198,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 - **首发帖：** "Show r/singapore" — "我做了一个聚合新加坡20+数据源活动的网站"
   - 附首页截图
   - 简要提及技术栈（Next.js、Supabase、TypeScript）
-  - 亮点："我们验证每一条活动日期 — 99.1% 准确率"
+  - 亮点："我们验证每一条活动日期 — 99.3% 准确率"
   - 征求反馈："还缺哪些数据源？看到错误信息？一键举报"
 - **持续参与：**
   - 监控 r/singapore 中 "things to do"、"what to do this weekend"、"events" 类帖子
@@ -465,7 +466,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | 优先级 | 行动 | 类型 | 状态 | 预期效果 |
 |--------|------|------|------|---------|
 | **P0** | 首页 SSR + SEO 基础设施 | 技术 | ✅ 已完成 | 打通全部自然搜索流量 |
-| **P0** | 45 个 SSG 着陆页（日期 × 分类） | 技术 | ✅ 已完成 | 低竞争搜索词流量入口 |
+| **P0** | 36 个 SSG 着陆页（日期 × 分类） | 技术 | ✅ 已完成 | 低竞争搜索词流量入口 |
 | **P0** | Event Schema JSON-LD + sitemap | 技术 | ✅ 已完成 | Google 富文本结果 |
 | **P0** | 周期性活动 + 日期准确率 | 技术 | ✅ 已完成 (99.3%) | 信任信号，正确展示 |
 | **P1** | Open Graph + WhatsApp 分享 | 技术 | ✅ 已完成 | 分享转化率提升 3-5 倍 |
