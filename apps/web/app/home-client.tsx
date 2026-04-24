@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { getEvents } from "@sg-today/supabase-client";
+import { trackEvent } from "@sg-today/analytics";
 import type { Event, DateFilter } from "@sg-today/types";
 import { Nav } from "@/components/nav";
 import { DatePills } from "@/components/date-pills";
@@ -68,11 +69,17 @@ function HomeClientInner({
   }
 
   function setDate(newDate: DateFilter) {
+    trackEvent("filter_change", { filter_type: "date", old_value: date, new_value: newDate });
     setDateState(newDate);
     updateURL(newDate, category);
   }
 
   function setCategory(newCategory: string) {
+    trackEvent("filter_change", {
+      filter_type: "category",
+      old_value: category,
+      new_value: newCategory,
+    });
     setCategoryState(newCategory);
     updateURL(date, newCategory);
   }

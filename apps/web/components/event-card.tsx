@@ -1,11 +1,13 @@
 "use client";
 
-import { memo, useState, useCallback } from "react";
+import { memo, useState, useCallback, useRef, useEffect } from "react";
 import Image from "next/image";
 import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isNew } from "@/lib/event-utils";
+import { buildShareUrl } from "@/lib/url-utils";
+import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { ReportModal } from "./report-modal";
 
 function handleShare(e: React.MouseEvent, event: Event) {
@@ -17,7 +19,7 @@ function handleShare(e: React.MouseEvent, event: Event) {
     event_category: event.category[0] ?? "unknown",
     method: typeof navigator !== "undefined" && "share" in navigator ? "native" : "whatsapp",
   });
-  const url = event.source_url ?? `https://sgtoday.sg/?q=${encodeURIComponent(event.title)}`;
+  const url = buildShareUrl(event.source_url, event.title);
   const text = `${event.title}\n${url}`;
   if (typeof navigator !== "undefined" && navigator.share) {
     void navigator.share({ title: event.title, text, url });
@@ -44,6 +46,8 @@ export const EventCard = memo(function EventCard({
   dateFilter?: string;
 }) {
   const [reportOpen, setReportOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarRef = useRef<HTMLDivElement>(null);
   const openReport = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
@@ -57,6 +61,52 @@ export const EventCard = memo(function EventCard({
     [event.title, event.source],
   );
   const closeReport = useCallback(() => setReportOpen(false), []);
+
+  const toggleCalendar = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCalendarOpen((prev) => !prev);
+  }, []);
+
+  const handleGoogleCalendar = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      trackEvent("calendar_add", {
+        event_title: event.title,
+        calendar_type: "google",
+      });
+      window.open(buildGoogleCalendarUrl(event), "_blank", "noopener");
+      setCalendarOpen(false);
+    },
+    [event],
+  );
+
+  const handleDownloadICS = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      trackEvent("calendar_add", {
+        event_title: event.title,
+        calendar_type: "ics",
+      });
+      downloadICS(event);
+      setCalendarOpen(false);
+    },
+    [event],
+  );
+
+  // Close calendar dropdown on outside click
+  useEffect(() => {
+    if (!calendarOpen) return;
+    function handleClickOutside(e: MouseEvent) {
+      if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
+        setCalendarOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [calendarOpen]);
 
   const sold = event.is_sold_out;
   const href = event.source_url ?? event.ticket_url ?? "#";
@@ -211,6 +261,48 @@ export const EventCard = memo(function EventCard({
                 <line x1="4" y1="22" x2="4" y2="15" />
               </svg>
             </button>
+            <div className="relative" ref={calendarRef}>
+              <button
+                onClick={toggleCalendar}
+                aria-label="Add to Calendar"
+                className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                  <line x1="12" y1="14" x2="12" y2="18" />
+                  <line x1="10" y1="16" x2="14" y2="16" />
+                </svg>
+              </button>
+              {calendarOpen && (
+                <div className="absolute right-0 bottom-full mb-1 z-50 bg-white rounded-lg shadow-lg border border-gray-100 py-1 min-w-[160px]">
+                  <button
+                    onClick={handleGoogleCalendar}
+                    className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
+                    Google Calendar
+                  </button>
+                  <button
+                    onClick={handleDownloadICS}
+                    className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
+                    Download .ics
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               onClick={(e) => handleShare(e, event)}
               aria-label="Share event"

@@ -88,10 +88,10 @@ export function ReportModal({
         }),
       });
       if (!res.ok) throw new Error("Failed");
-      trackEvent("submit_report", {
+      trackEvent("report_event_submit", {
         event_title: event.title,
         event_source: event.source,
-        issues: [...selected].join(","),
+        issue_types: [...selected].join(","),
       });
       setStatus("done");
     } catch {
