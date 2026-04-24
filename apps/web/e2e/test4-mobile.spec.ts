@@ -55,11 +55,6 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
     // Sticky bar should be in the top portion of viewport (nav ~56px + bar height)
     expect(stickyBox!.y).toBeLessThan(250);
 
-    // --- Single-column event grid (conditional on data) ---
-    const eventCards = page.locator("a").filter({ has: page.locator("h3, h4") });
-    const cardCount = await eventCards.count();
-    // Cards may be 0 if no events — that's OK, structure tests still pass
-
     // --- Mobile search ---
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.waitForTimeout(200);

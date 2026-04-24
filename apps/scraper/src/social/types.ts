@@ -1,5 +1,3 @@
-import type { Event } from "@sg-today/types";
-
 export type Platform = "rednote" | "instagram";
 
 export type ThemeKey = "week-preview" | "family" | "weekend-free" | "weekend-guide" | "next-week";
