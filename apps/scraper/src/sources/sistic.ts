@@ -5,7 +5,7 @@ import { parseMultiSessionNotes, type ScheduleResult } from "../lib/schedule-par
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField } from "../lib/handlers/sistic.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -388,8 +388,8 @@ export async function generateSisticOccurrences(
         startDate,
         endDate,
         weekdays: parsed.weekdays,
-        startTime: parsed.startTime,
-        endTime: parsed.endTime,
+        startTime: parsed.startTime ?? extractTimeFromISO(ev.start_time) ?? undefined,
+        endTime: parsed.endTime ?? extractTimeFromISO(ev.end_time) ?? undefined,
       });
     }
 

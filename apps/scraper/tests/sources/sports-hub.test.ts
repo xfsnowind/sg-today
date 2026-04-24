@@ -28,9 +28,13 @@ vi.mock("../../src/lib/occurrence-classifier.js", () => ({
 vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", () => ({
-  generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
-}));
+vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+  return {
+    ...actual,
+    generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
+  };
+});
 
 const mockExtractDateTime = vi.fn();
 const mockScheduleToISO = vi.fn();
