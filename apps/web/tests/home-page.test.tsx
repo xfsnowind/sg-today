@@ -197,8 +197,12 @@ describe("HomeClient", () => {
       expect(screen.getByText("Discover events across Singapore")).toBeInTheDocument();
     });
 
-    it("shows 'No events found' when no events and not loading", () => {
+    it("shows 'No events found' when no events and not loading", async () => {
+      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
       expect(screen.getByText("No events found")).toBeInTheDocument();
     });
 
@@ -281,11 +285,15 @@ describe("HomeClient", () => {
   });
 
   describe("Load More button", () => {
-    it("shows Load More when events.length < totalCount", () => {
+    it("shows Load More when events.length < totalCount", async () => {
       const events = Array.from({ length: 5 }, (_, i) =>
         makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
       );
+      mockGetEvents.mockResolvedValue({ data: events, count: 50 });
       render(<HomeClient initialEvents={events} initialCount={50} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
 
       expect(screen.getByRole("button", { name: /show more/i })).toBeInTheDocument();
     });
@@ -340,15 +348,22 @@ describe("HomeClient", () => {
   });
 
   describe("data fetching", () => {
-    it("does NOT fetch on initial mount (uses server data)", async () => {
+    it("fetches fresh data on initial mount to avoid stale cache", async () => {
+      mockGetEvents.mockResolvedValue({
+        data: [makeAfternoonEvent()],
+        count: 1,
+      });
+
       render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={1} />);
 
-      // Wait a tick to ensure no fetch happened
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
       });
 
-      expect(mockGetEvents).not.toHaveBeenCalled();
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ date: "today" }),
+      );
     });
 
     it("fetches when date filter changes", async () => {

@@ -114,17 +114,15 @@ function HomeClientInner({
     [date, category, search, offset, mockDateParam],
   );
 
+  // Always fetch fresh data on mount and when filters change.
+  // SSR data (initialEvents) is shown instantly for fast first paint,
+  // but the client fetch ensures data is never stale after a page refresh.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!hasMounted.current) {
       hasMounted.current = true;
-      // When mockDate is present, SSR data is wrong — must re-fetch immediately
-      if (validMockNow) {
-        void fetchEvents(true);
-      }
-      return;
     }
-    void fetchEvents(true);
+    fetchEvents(true);
   }, [date, category, search]);
 
   const dateLabel = (() => {

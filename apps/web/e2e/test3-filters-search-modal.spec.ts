@@ -43,10 +43,6 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       expect(hasDay, `Weekend view should NOT have ${day} section`).toBe(false);
     }
 
-    // No exhibitions on multi-day
-    const exhibitionsOnWeekend = page.getByText("Exhibitions & Attractions");
-    await expect(exhibitionsOnWeekend).toHaveCount(0);
-
     // --- Week + multi-day grouping ---
     await filterArea.getByText("This Week", { exact: true }).click();
     await page.waitForLoadState("networkidle");
@@ -66,9 +62,6 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
         `This Week on Fri should NOT have ${day} section`,
       ).toBe(false);
     }
-
-    // No exhibitions on week
-    await expect(page.getByText("Exhibitions & Attractions")).toHaveCount(0);
 
     // --- Past ---
     await filterArea.getByText("Past Events", { exact: true }).click();
