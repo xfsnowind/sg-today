@@ -136,8 +136,10 @@ describe("categorizeEvent", () => {
   });
 
   // New keywords — workshops
-  it("categorizes conferences as workshops", () => {
-    expect(categorizeEvent("Tech Summit Singapore 2026")).toContain("workshops");
+  it("does NOT tag conferences/summits as workshops", () => {
+    const cats = categorizeEvent("Tech Summit Singapore 2026");
+    expect(cats).not.toContain("workshops");
+    expect(cats).toContain("others");
   });
 
   it("categorizes craft events as workshops", () => {
@@ -291,5 +293,234 @@ describe("categorizeEvent", () => {
     // But "running" doesn't appear here, "run" keyword itself has \b
     const cats = categorizeEvent("Fun Run Marathon 2026");
     expect(cats).toContain("sports");
+  });
+
+  // ============================================================
+  // Audit round 3 fixes (2026-04-25) — 108 issues, 5 root causes
+  // ============================================================
+
+  // --- Issue 1: Paid events incorrectly tagged "free" (21 events) ---
+  describe("free category — paid event false positives", () => {
+    it("does NOT tag as free when is_free=false and prices exist", () => {
+      const cats = categorizeEvent("Isles in Aria", null, false, "sistic", 50, null);
+      expect(cats).not.toContain("free");
+    });
+
+    it("does NOT tag as free when is_free=false even with null prices", () => {
+      // Already covered above, but re-confirm for clarity
+      const cats = categorizeEvent("Function Room Rental Singapore", null, false, "eventbrite");
+      expect(cats).not.toContain("free");
+    });
+
+    it("does NOT tag [Paid Event] as free", () => {
+      const cats = categorizeEvent(
+        "[Paid Event] GopherCon Singapore 2026",
+        null,
+        false,
+        "meetup",
+        25,
+        25,
+      );
+      expect(cats).not.toContain("free");
+    });
+  });
+
+  // --- Issue 2: Music events missing "music" category (23 events) ---
+  describe("music — concert/tour pattern recognition", () => {
+    it("categorizes 'Live in Singapore' as music", () => {
+      expect(categorizeEvent("Shaggy Live in Singapore")).toContain("music");
+    });
+
+    it("categorizes 'Live in Singapore' with prefix as music", () => {
+      expect(categorizeEvent("Thee Sacred Souls Live in Singapore")).toContain("music");
+    });
+
+    it("categorizes K-pop tour as music", () => {
+      expect(categorizeEvent("2025-26 TREASURE TOUR [PULSE ON] IN SINGAPORE")).toContain("music");
+    });
+
+    it("categorizes 'Tour in Singapore' as music", () => {
+      expect(categorizeEvent("Daniel Caesar - Son of Spergy Tour in Singapore")).toContain("music");
+    });
+
+    it("categorizes sing-along as music", () => {
+      expect(categorizeEvent("Happy Sing-Along 欢喜来唱歌 2026")).toContain("music");
+    });
+
+    it("categorizes 'Daft Funk Live' as music", () => {
+      expect(categorizeEvent("LAMC Presents Daft Funk Live in Singapore")).toContain("music");
+    });
+
+    it("categorizes 'melodies' events as music", () => {
+      expect(categorizeEvent("PASSIONARTS CACC - I.AM.LIVE - GOLDEN MELODIES 2026")).toContain(
+        "music",
+      );
+    });
+
+    it("categorizes 'Harmonies for Hope' as music", () => {
+      expect(categorizeEvent("Harmonies for Hope")).toContain("music");
+    });
+
+    it("categorizes 'Tintinnabuli' choir concert as music", () => {
+      expect(categorizeEvent("TPCC Presents: Tintinnabuli!")).toContain("music");
+    });
+  });
+
+  // --- Issue 3: Non-sports events tagged "sports" (16 events) ---
+  describe("sports — false positive prevention", () => {
+    it("does NOT tag storytime as sports", () => {
+      const cats = categorizeEvent("Storytime at Queenstown Library");
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag book rangers club as sports", () => {
+      const cats = categorizeEvent("BOOK RANGERS CLUB! / புத்தகப் படையினர்");
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag tech talk as sports", () => {
+      const cats = categorizeEvent(
+        "[Tech Talk] First Responder: A system-aware AI agent for root cause analysis",
+      );
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag heritage stories as sports", () => {
+      const cats = categorizeEvent("Heritage Stories At The Singapore Botanic Gardens");
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag JB jalan jalan trip as sports", () => {
+      const cats = categorizeEvent("Iskandar JB Jalan Jalan & Makan Makan");
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag perfume workshop as sports", () => {
+      const cats = categorizeEvent("Perfume Making Workshop By Scentopia");
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag Once Upon a Care Journey as sports", () => {
+      const cats = categorizeEvent("Once Upon a Care Journey: Healthcare Stories Brought to Life");
+      expect(cats).not.toContain("sports");
+    });
+  });
+
+  // --- Issue 4: Conference/summit/symposium should NOT be workshops ---
+  describe("workshops — conference/summit false positives", () => {
+    it("does NOT tag finance conference as workshops", () => {
+      const cats = categorizeEvent("Finance Magnates Singapore");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it("does NOT tag REITs symposium as workshops", () => {
+      const cats = categorizeEvent("REITs Symposium 2026");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it("does NOT tag tech conference as workshops", () => {
+      const cats = categorizeEvent("Singapore Testing Conference");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it("does NOT tag VC summit as workshops", () => {
+      const cats = categorizeEvent("Singapore 2027 Venture Capital World Summit");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it("does NOT tag religious conference as workshops", () => {
+      const cats = categorizeEvent("ASIA PROPHETIC & REVIVAL CONFERENCE - SINGAPORE 2026");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it("still tags actual workshops correctly", () => {
+      expect(categorizeEvent("Pottery Workshop for Beginners")).toContain("workshops");
+      expect(categorizeEvent("Batik Painting Experience")).toContain("workshops");
+    });
+  });
+
+  // --- Issue 5: Events missing "arts" category (11 events) ---
+  describe("arts — missing category for exhibitions and art events", () => {
+    it("categorizes Botero exhibition as arts (with description)", () => {
+      expect(
+        categorizeEvent("Botero: A Life in Fullness", "sculpture exhibition at Gardens by the Bay"),
+      ).toContain("arts");
+    });
+
+    it("categorizes David Hockney exhibition as arts (with description)", () => {
+      expect(
+        categorizeEvent("David Hockney: Bigger & Closer", "immersive art exhibition"),
+      ).toContain("arts");
+    });
+
+    it("categorizes PassionArt events as arts", () => {
+      expect(categorizeEvent("SWRN PASSIONART 13 JUN 26")).toContain("arts");
+    });
+
+    it("categorizes Nagomi Arts as arts", () => {
+      expect(categorizeEvent("Toa Payoh East Zone 7 RN Nagomi Arts")).toContain("arts");
+    });
+
+    it("categorizes Odissi dance festival as arts", () => {
+      expect(categorizeEvent("Odissi Festival 2026")).toContain("arts");
+    });
+
+    it("categorizes stained glass as arts", () => {
+      expect(categorizeEvent("Stained Glass Soldering")).toContain("arts");
+    });
+
+    it("categorizes Esplanade Tapestry Talk as arts", () => {
+      expect(
+        categorizeEvent("Esplanade Presents / Tapestry Talk: Introduction to Kurokawa Noh"),
+      ).toContain("arts");
+    });
+
+    it("categorizes Myles show as arts", () => {
+      expect(categorizeEvent("Myles – Soulmate in a Box", "A one-man show performance")).toContain(
+        "arts",
+      );
+    });
+  });
+
+  // --- Issue 6: Other miscategorizations (15 events) ---
+  describe("other miscategorizations from audit", () => {
+    it("categorizes fitness club as sports", () => {
+      expect(categorizeEvent("North West FitnessX Club - Limbang CSN")).toContain("sports");
+    });
+
+    it("categorizes running club as sports", () => {
+      expect(categorizeEvent("Founders Running Club :: Singapore")).toContain("sports");
+    });
+
+    it("categorizes polo as sports", () => {
+      expect(categorizeEvent("Cosmopolitan Polo 2026")).toContain("sports");
+    });
+
+    it("does NOT tag badminton as music", () => {
+      const cats = categorizeEvent("KFF Singapore Badminton Open 2026");
+      expect(cats).toContain("sports");
+      expect(cats).not.toContain("music");
+    });
+
+    it("does NOT tag cardio dance fitness as arts", () => {
+      const cats = categorizeEvent("BGRN - Cardio Dance Health & Fitness 25 April 2026");
+      expect(cats).toContain("sports");
+      expect(cats).not.toContain("arts");
+    });
+
+    it("categorizes K!DZ Pop Con as family", () => {
+      expect(categorizeEvent("K!DZ Pop Con Asia 2026")).toContain("family");
+    });
+
+    it("does NOT tag singles night as music", () => {
+      const cats = categorizeEvent("Multilingual Singles Night @ Harbour Place");
+      expect(cats).not.toContain("music");
+    });
+
+    it("categorizes barista workshop as food not arts", () => {
+      const cats = categorizeEvent("Barista Workshop");
+      expect(cats).toContain("food");
+      expect(cats).not.toContain("arts");
+    });
   });
 });

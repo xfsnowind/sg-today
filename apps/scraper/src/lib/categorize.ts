@@ -27,6 +27,16 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "asia tour",
     "unplugged",
     "tribute",
+    "live in singapore",
+    "live in sg",
+    "tour in singapore",
+    "sing-along",
+    "sing along",
+    "melodies",
+    "harmonies",
+    "k-pop",
+    "kpop",
+    "tintinnabuli",
   ],
   arts: [
     "art",
@@ -60,6 +70,13 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "脱口秀",
     "德云社",
     "kebaya",
+    "passionart",
+    "nagomi",
+    "odissi",
+    "stained glass",
+    "tapestry",
+    "noh",
+    "one-man show",
   ],
   food: [
     "food festival",
@@ -122,6 +139,9 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "dragon boat",
     "esport",
     "esports",
+    "running club",
+    "polo",
+    "fitnessx",
   ],
   family: [
     "family",
@@ -151,6 +171,7 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "kidsread",
     "kids club",
     "小小书迷",
+    "kidz",
   ],
   free: ["free admission", "free entry", "free event", "complimentary"],
   workshops: [
@@ -170,9 +191,6 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "pottery",
     "letterpress",
     "sketching",
-    "conference",
-    "summit",
-    "symposium",
     "craft",
     "sewing",
     "upcycling",
@@ -195,16 +213,33 @@ const FALSE_POSITIVE_PHRASES = [
   /\bboard games?\b/gi, // strip "board game" so food/supper in desc won't trigger food
   /\bcard games?\b/gi, // same for card games at venues
   /\bphoto walk\b/gi, // photography walk → not sports
+  /\bstorytime\b/gi, // "Storytime at Library" → family, not sports
+  /\bsingles night\b/gi, // dating event → not music
+  /\bjalan jalan\b/gi, // Malay for stroll/trip → not sports
+  /\bcardio dance\b/gi, // "Cardio Dance Fitness" → sports, not arts (strip "dance")
+  /\bdance health\b/gi, // "Dance Health & Fitness" → sports, not arts
+  /\bperfume making\b/gi, // "Perfume Making Workshop" → workshops, not sports
 ];
+
+// Extra regex patterns per category (for patterns too complex for simple keywords)
+const EXTRA_PATTERNS: Record<string, RegExp[]> = {
+  music: [
+    /\btour\b.*\bin singapore\b/i, // "XXX Tour [anything] in Singapore" → music
+  ],
+  family: [
+    /k.?dz/i, // "K!DZ", "KIDZ" etc. — stylized "kids"
+  ],
+};
 
 // Use word boundary regex for each keyword to avoid substring false positives.
 // CJK keywords don't need word boundaries — they match as-is.
 const CJK_RANGE = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/;
 const CATEGORY_PATTERNS: Record<string, RegExp[]> = {};
 for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-  CATEGORY_PATTERNS[cat] = keywords.map((kw) =>
+  const kwPatterns = keywords.map((kw) =>
     CJK_RANGE.test(kw) ? new RegExp(kw, "i") : new RegExp(`\\b${kw}\\b`, "i"),
   );
+  CATEGORY_PATTERNS[cat] = [...kwPatterns, ...(EXTRA_PATTERNS[cat] ?? [])];
 }
 
 export function categorizeEvent(
@@ -216,6 +251,8 @@ export function categorizeEvent(
   priceMax?: number | null,
 ): string[] {
   let text = `${title} ${description ?? ""}`;
+  // Normalize punctuation inside words so "K!DZ" → "KIDZ" for matching
+  text = text.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
   // Strip known false-positive phrases before matching
   for (const re of FALSE_POSITIVE_PHRASES) {
     text = text.replace(re, "");
