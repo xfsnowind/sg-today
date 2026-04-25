@@ -22,6 +22,7 @@ import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
+import { runCategoryFix } from "./lib/category-fix.js";
 
 // ---------------------------------------------------------------------------
 // Scraper groups
@@ -177,6 +178,17 @@ async function runValidationAndAutoFix(): Promise<void> {
   );
 }
 
+/** Post-scrape: use DeepSeek to fix suspicious categories (others-only, arts-only from sistic) */
+async function runCategoryFixStep(): Promise<void> {
+  if (!process.env.DEEPSEEK_API_KEY) {
+    console.log("\n[scheduler] Skipping category fix (no DEEPSEEK_API_KEY)");
+    return;
+  }
+  console.log("\n[scheduler] Running category fix via DeepSeek...");
+  const { fixed, total } = await runCategoryFix();
+  console.log(`[scheduler] Category fix: ${fixed} fixed out of ${total} suspicious events`);
+}
+
 /** Generate occurrences for recurring events that have none, using DeepSeek fallback */
 async function runOccurrenceGeneration(): Promise<void> {
   console.log("\n[scheduler] Running occurrence generation for unfilled recurring events...");
@@ -246,6 +258,7 @@ if (mode === "once") {
   await runFastScrapers();
   await runDedup();
   await runValidationAndAutoFix();
+  await runCategoryFixStep();
   await runOccurrenceGeneration();
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
