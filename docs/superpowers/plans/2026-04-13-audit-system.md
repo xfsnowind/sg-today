@@ -882,6 +882,9 @@ async function main(): Promise<void> {
   // Phase 1c: Validation + auto-fix
   await runValidationAndAutoFix();
 
+  // Phase 1c2: Category fix (DeepSeek)
+  await runCategoryFixStep();
+
   // Phase 1d: Snapshot to SQLite
   const { total, sources } = await snapshotToSQLite();
 

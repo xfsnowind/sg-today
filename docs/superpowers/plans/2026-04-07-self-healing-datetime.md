@@ -50,7 +50,8 @@
 - GBTB scraper simplified — redundant manual time extraction removed, pipeline handles date+time via handler
 - OnePA detail page enrichment: `parseRecurringWithMonthRange()` for "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
 - OnePA scraper fetches detail pages for multi-day events (>7 days) before falling back to DeepSeek
-- `categorizeEvent()` — removed SOURCE_DEFAULTS; no-keyword events default to "others"; no-price events get "free"
+- `categorizeEvent()` — removed SOURCE_DEFAULTS; multi-layer matching with word-boundary keywords, EXTRA_PATTERNS, TITLE_ONLY_KEYWORDS, FALSE_POSITIVE_PHRASES, source-aware defaults, description price detection. No-keyword events default to "others"; no-price events get "free"
+- `runCategoryFix()` in `category-fix.ts` — DeepSeek post-scrape category correction for suspicious events. Reduced "others" by 48%
 - Added "Others" (📌) category for uncategorized events
 - "Free Events" badge uses: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
 - Meetup scraper fixed: categorizes with truncated 500-char description (matches stored description)

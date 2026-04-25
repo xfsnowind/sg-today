@@ -21,10 +21,11 @@
 - Main page: `?category=` and `?date=` URL state sync
 - Email digest via Resend after each scrape run
 - Feedback page `/feedback` — public form with file/image attachments; sends email to admin via Resend
-- 1008 scraper unit tests + 133 web tests (100% line coverage)
+- 1247 scraper unit tests + 295 web tests (100% line coverage)
 - OnePA detail page enrichment for recurring events: `parseRecurringWithMonthRange()` parses "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
-- `categorizeEvent()` — no-keyword events default to "others"; no-price events automatically get "free"; no source-based defaults
-- Categories: music, arts, food, sports, family, workshops, others
+- `categorizeEvent()` — multi-layer matching: word-boundary keywords, EXTRA_PATTERNS (complex regex), TITLE_ONLY_KEYWORDS (title-only for generic words like `walk`/`run`), FALSE_POSITIVE_PHRASES, source-aware defaults (gbtb/natgallery→arts, sistic/sportshub tour/live→music), description price detection. No-keyword events default to "others"; no-price events automatically get "free"
+- `runCategoryFix()` in `category-fix.ts` — DeepSeek-powered post-scrape category correction for suspicious events (batches of 20). Reduced "others" by 48%
+- Categories: music, arts, food, sports, family, workshops, others. Category accuracy: 92.7%
 - "Free Events" badge uses: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
 - Meetup scraper categorizes with truncated description (same 500 chars stored in DB)
 - Validation/auto-fix phase logs per-event progress

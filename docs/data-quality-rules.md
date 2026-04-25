@@ -86,13 +86,23 @@ These rules must be validated after every scraper change or feature update.
 
 ## Rule 10: Category Accuracy
 
-- Categories are auto-assigned by keyword matching in `categorizeEvent()` using **word boundary regex** (not substring matching)
-- Keywords must use `\b` word boundaries to avoid false positives (e.g., "art" should not match "start", "eat" should not match "create")
+- Categories are auto-assigned by multi-layer matching in `categorizeEvent()`:
+  1. **Word-boundary keyword regex** (not substring matching) — keywords use `\b` boundaries to avoid false positives (e.g., "art" should not match "start")
+  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., `\btour\b.*\bin singapore\b` for music, `k.?dz` for family)
+  3. **TITLE_ONLY_KEYWORDS** — generic words (`walk`, `run`) match only against title to prevent false matches from description phrases like "will walk through a demo"
+  4. **FALSE_POSITIVE_PHRASES** — excluded patterns: `storytime`, `singles night`, `jalan jalan`, `cardio dance`, `dance health`, `perfume making`
+  5. **Source-aware defaults** — gbtb/natgallery events default to "arts"; sistic/sportshub events with "tour"/"live" in title get "music" added
+  6. **Description price detection** — scans description for `$XX`, `SGD XX`, `fee: $XX` patterns to prevent false "free" tagging
+  7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`)
+- **DeepSeek category fix** (`category-fix.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
 - `is_free` field is still set by the categorizer for database queries, but "Free" is not a frontend filter tab
+- `conference`, `summit`, `symposium` are NOT workshop keywords (these are large events, categorized as "others")
+- `meditation` and `meditate` are workshop keywords (not sports)
 - NLB events should NOT be tagged as "food" unless they are genuinely food-related
-- Default fallback category is `["arts"]` — this is acceptable but should be minimized
+- Default fallback category is `["others"]` — minimized via DeepSeek category fix
 - Esplanade scraper must NOT pick up series/festival overview pages — only individual events matching `/whats-on/YYYY/slug`
 - OnePA scraper must filter out non-events: "[NOT EVENT]", "Facility Rental", "Facility Access"
+- **Category accuracy: 92.7%** (round 6, 69 issues / 939 events)
 
 ## Rule 11: Long-Running Event Display
 

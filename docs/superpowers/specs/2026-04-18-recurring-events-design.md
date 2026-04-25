@@ -390,7 +390,8 @@ runSlowScrapers()          — simple occurrences generated inline
 runFastScrapers()          — same
 runDedup()                 — unchanged
 runValidationAndAutoFix()  — unchanged
-runOccurrenceGeneration()  — NEW: DeepSeek fills missing occurrences
+runCategoryFixStep()       — DeepSeek-powered category correction for suspicious events
+runOccurrenceGeneration()  — DeepSeek fills missing occurrences
 ```
 
 ---

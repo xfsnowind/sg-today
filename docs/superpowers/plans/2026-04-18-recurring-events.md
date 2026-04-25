@@ -2242,10 +2242,11 @@ async function runOccurrenceGeneration(): Promise<void> {
 
 - [ ] **Step 2: Add to execution order**
 
-In the "once" mode block and the cron startup block, add `runOccurrenceGeneration()` after `runValidationAndAutoFix()`:
+In the "once" mode block and the cron startup block, add `runOccurrenceGeneration()` after `runCategoryFixStep()` (which itself runs after `runValidationAndAutoFix()`):
 
 ```typescript
   await runValidationAndAutoFix();
+  await runCategoryFixStep();
   await runOccurrenceGeneration();
 ```
 

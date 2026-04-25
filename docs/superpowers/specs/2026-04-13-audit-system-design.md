@@ -62,6 +62,7 @@ Steps:
 3. Run `runFastScrapers()` — 4 API scrapers in parallel
 4. Run `dedup()` — cross-source deduplication
 5. Run `runValidationAndAutoFix()` — validate + DeepSeek auto-fix
+5b. Run `runCategoryFixStep()` — DeepSeek-powered category correction for suspicious events
 6. Query all active events from Supabase (`status = 'active'`)
 7. Insert into SQLite `events` table
 8. Print summary: total events, per-source counts

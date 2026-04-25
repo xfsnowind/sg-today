@@ -28,14 +28,14 @@ cd apps/scraper && pnpm generate:social -- --platform rednote --theme weekend-fr
 cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 ```
 
-**Test coverage (1,373+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 14 Playwright tests across 5 specs. Date accuracy: 99.1% verifiable (audit 2026-04-20).
+**Test coverage (1,542+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 14 Playwright tests across 5 specs. Date accuracy: 99.1% verifiable (audit 2026-04-20). Category accuracy: 92.7% (round 6).
 
 ## Architecture
 
 - `apps/web` — Next.js 15 App Router frontend, Tailwind v4, client-side Supabase
 - `apps/web/app/admin/` — Admin panel (Supabase Auth): review flagged events, manage rules
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
-- `apps/scraper/src/lib/` — Shared utilities: date parsing, rule engine, validation, DeepSeek
+- `apps/scraper/src/lib/` — Shared utilities: date parsing, rule engine, validation, categorization, DeepSeek
 - `apps/scraper/src/lib/handlers/` — Source-specific edge case handlers
 - `packages/types` — Shared types: `Event`, `Venue`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `DateFormatRule`, `DeepSeekResponse`
 - `packages/supabase-client` — `getEvents()` dual-path query (non-recurring + occurrence-based recurring) with date/category/search filters
@@ -60,7 +60,8 @@ cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 - Scrapers are thin — they fetch data only. All date/time parsing is in `lib/`
 - `upsertEvents()` in `apps/scraper/src/lib/upsert.ts` handles dedup via `UNIQUE(source, source_id)`; strips transient `_`-prefixed fields from `ScraperEvent` before DB upsert
 - **Recurring events pipeline:** `shouldGenerateOccurrences()` → `parseOccurrenceText()` (unified parser for all sources) → `generateOccurrences()` → `upsertOccurrences()`. DeepSeek fallback via `runOccurrenceGeneration()` for unparseable events. Types: `EventInsert` (DB-only) → `ScraperEvent` (adds transient `_pendingOccurrences`)
-- `categorizeEvent()` in `apps/scraper/src/lib/categorize.ts` assigns categories by keyword matching; no-keyword events get "others". Recalculated on every upsert with full price context
+- `categorizeEvent()` in `apps/scraper/src/lib/categorize.ts` assigns categories via multi-layer matching: word-boundary keyword regex, `EXTRA_PATTERNS` (complex regex per category), `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title only), `FALSE_POSITIVE_PHRASES` (e.g., `storytime`, `cardio dance`), source-aware defaults (gbtb/natgallery→arts, sistic/sportshub tour/live→music), and description price detection (`$XX`/`SGD XX` prevents false "free"). Text normalization strips in-word punctuation (`K!DZ`→`KDZ`). No-keyword events get "others". Recalculated on every upsert with full price context
+- `runCategoryFix()` in `apps/scraper/src/lib/category-fix.ts` — DeepSeek-powered post-scrape category correction. Detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge (artist names, venue types). Runs after validation, before occurrence generation. Skipped when `DEEPSEEK_API_KEY` not set. Reduced "others" category by 48%
 - `runScraper()` in `apps/scraper/src/runner.ts` wraps scraper execution with logging and `scraper_runs` tracking
 - Web app uses CSS custom properties for theming (defined in `globals.css`)
 - Supabase client is initialized client-side with `NEXT_PUBLIC_` env vars
@@ -87,6 +88,7 @@ DeepSeek is called during scraping when:
 - SISTIC: `event_date_notes` parsers all fail (step 4 in `fetchDetailTime`)
 - Eventbrite: multi-day events (>2 days) with recurring keywords in title
 - OnePA: detail page enrichment for recurring events ("Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"); falls back to DeepSeek for multi-day events (>7 days)
+- **Category fix** (post-scrape): suspicious events sent to DeepSeek for reclassification using world knowledge (artist names, venue types, event series)
 
 Frontend features:
 

@@ -23,8 +23,8 @@ function buildCategoryPrompt(
 ): string {
   const eventList = events
     .map(
-      (e, i) =>
-        `${i + 1}. [${e.source}] "${e.title}"${e.description ? ` — ${e.description.substring(0, 200)}` : ""}`,
+      (e) =>
+        `- id="${e.id}" [${e.source}] "${e.title}"${e.description ? ` — ${e.description.substring(0, 200)}` : ""}`,
     )
     .join("\n");
 
@@ -33,18 +33,15 @@ function buildCategoryPrompt(
 Events:
 ${eventList}
 
-Return JSON array:
-[
-  { "id": "<event id>", "category": ["cat1", "cat2"] },
-  ...
-]
+Return JSON object with "results" array. Use the exact id from each event:
+{ "results": [ { "id": "exact-event-id", "category": ["cat1", "cat2"] }, ... ] }
 
 Rules:
 - Use your world knowledge: artist names, venue types, event series
 - A concert by a known musician/band → include "music"
 - A comedy show/standup → "arts" (not "music")
 - If truly uncategorizable → ["others"]
-- Be concise, return only the JSON array`;
+- Be concise, return only the JSON`;
 }
 
 interface CategoryFixResult {
@@ -93,13 +90,17 @@ async function callDeepSeekCategory(
     const results: CategoryFixResult[] = Array.isArray(parsed) ? parsed : (parsed.results ?? []);
 
     // Validate: only keep results with valid categories
-    return results.filter(
+    const valid = results.filter(
       (r) =>
         r.id &&
         Array.isArray(r.category) &&
         r.category.length > 0 &&
         r.category.every((c: string) => VALID_CATEGORIES.includes(c)),
     );
+    console.log(
+      `[category-fix] DeepSeek returned ${results.length} results, ${valid.length} valid`,
+    );
+    return valid;
   } catch (err) {
     console.error(`[category-fix] Error: ${err}`);
     return [];
@@ -194,5 +195,6 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
     }
   }
 
+  console.log(`[category-fix] Done: ${totalFixed} categories updated`);
   return { fixed: totalFixed, total: suspicious.length };
 }
