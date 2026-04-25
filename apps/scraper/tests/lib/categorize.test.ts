@@ -16,8 +16,12 @@ describe("categorizeEvent", () => {
   });
 
   // Food
-  it("categorizes food festivals as food", () => {
+  it("categorizes hawker events as food", () => {
     expect(categorizeEvent("Hawker Food Festival")).toContain("food");
+  });
+
+  it("categorizes food tours as food", () => {
+    expect(categorizeEvent("Singapore Street Food Tour")).toContain("food");
   });
 
   it("categorizes cooking events as food", () => {
@@ -85,12 +89,20 @@ describe("categorizeEvent", () => {
   });
 
   // New keywords — music
-  it("categorizes comedy shows as music", () => {
-    expect(categorizeEvent("Eddie Izzard Stand Up Comedy Tour")).toContain("music");
+  it("categorizes comedy shows as arts", () => {
+    expect(categorizeEvent("Eddie Izzard Stand Up Comedy Tour")).toContain("arts");
   });
 
   it("categorizes musicals as music", () => {
     expect(categorizeEvent("Legally Blonde — The Musical")).toContain("music");
+  });
+
+  it("categorizes live at venues as music", () => {
+    expect(categorizeEvent("Live at Cool Cats Jazz Club")).toContain("music");
+  });
+
+  it("categorizes Asia Tour as music", () => {
+    expect(categorizeEvent("AVENGED SEVENFOLD ASIA TOUR 2026")).toContain("music");
   });
 
   // New keywords — arts
@@ -144,6 +156,40 @@ describe("categorizeEvent", () => {
 
   it("categorizes pokémon with accent as family", () => {
     expect(categorizeEvent("Pokémon Day Adventure")).toContain("family");
+  });
+
+  // New: Fantastical Tales → family
+  it("categorizes Fantastical Tales as family", () => {
+    expect(categorizeEvent("Fantastical Tales | Bukit Panjang Library")).toContain("family");
+  });
+
+  // New: MakeIT → workshops
+  it("categorizes MakeIT sessions as workshops", () => {
+    expect(categorizeEvent("3D Starter Session @ Punggol Library | MakeIT")).toContain("workshops");
+  });
+
+  it("categorizes Get Crafty as workshops", () => {
+    expect(categorizeEvent("Get Crafty! @ Woodlands Library")).toContain("workshops");
+  });
+
+  // New: Board games should NOT be food
+  it("does NOT tag board game meetups as food", () => {
+    const cats = categorizeEvent(
+      "Weekend Card & Board Games Session",
+      "Enjoy food and drinks while playing",
+    );
+    expect(cats).not.toContain("food");
+  });
+
+  // New: Mentor Walks should NOT be sports
+  it("does NOT tag Mentor Walks as sports", () => {
+    const cats = categorizeEvent("Mentor Walks Singapore: Get guidance and grow your network");
+    expect(cats).not.toContain("sports");
+  });
+
+  // New: Chinese comedy → arts
+  it("categorizes Chinese stand-up comedy as arts", () => {
+    expect(categorizeEvent("鸭绒脱口秀")).toContain("arts");
   });
 
   // Multiple categories

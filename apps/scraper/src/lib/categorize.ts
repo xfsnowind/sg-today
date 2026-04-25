@@ -22,11 +22,11 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "singer",
     "rapper",
     "hip hop",
-    "comedy",
-    "comedian",
-    "stand up",
     "musical",
-    "crosstalk",
+    "live at",
+    "asia tour",
+    "unplugged",
+    "tribute",
   ],
   arts: [
     "art",
@@ -53,9 +53,17 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "导读",
     "读书会",
     "guided tour",
+    "comedy",
+    "comedian",
+    "stand up",
+    "crosstalk",
+    "脱口秀",
+    "德云社",
+    "kebaya",
   ],
   food: [
-    "food",
+    "food festival",
+    "food tour",
     "hawker",
     "dining",
     "restaurant",
@@ -63,15 +71,17 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "cooking",
     "tasting",
     "brunch",
-    "supper",
     "cocktail",
-    "wine",
     "baking",
     "chef",
     "popiah",
     "pastry",
     "pub crawl",
     "dinner cruise",
+    "sake",
+    "barista",
+    "fish ball",
+    "banana pie",
   ],
   sports: [
     "run",
@@ -136,6 +146,11 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "儿童",
     "亲子",
     "绘本",
+    "fantastical tales",
+    "fractured fairytales",
+    "kidsread",
+    "kids club",
+    "小小书迷",
   ],
   free: ["free admission", "free entry", "free event", "complimentary"],
   workshops: [
@@ -162,6 +177,11 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "sewing",
     "upcycling",
     "toastmasters",
+    "makeit",
+    "laser cutting",
+    "3d printing",
+    "starter session",
+    "get crafty",
   ],
 };
 
@@ -171,6 +191,10 @@ const FALSE_POSITIVE_PHRASES = [
   /\bfirst run\b/gi, // "since its first run" → not sports
   /\bstretch band\b/gi, // "stretch band" → not music
   /\bresistance band\b/gi, // "resistance band" → not music
+  /\bmentor walks?\b/gi, // "Mentor Walks Singapore" → networking, not sports
+  /\bboard games?\b/gi, // strip "board game" so food/supper in desc won't trigger food
+  /\bcard games?\b/gi, // same for card games at venues
+  /\bphoto walk\b/gi, // photography walk → not sports
 ];
 
 // Use word boundary regex for each keyword to avoid substring false positives.
