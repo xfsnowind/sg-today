@@ -48,7 +48,7 @@ Build a reusable audit system that scrapes all event sources, snapshots results 
 |------|---------|
 | `apps/scraper/src/audit.ts` | Phase 1 entry: run scrapers + export to SQLite |
 | `apps/scraper/src/lib/audit-db.ts` | SQLite operations: init, clear, import, query |
-| `.claude/skills/sg-today-audit.md` | Claude Code skill: orchestrate all 3 phases |
+| `.agents/skills/sg-today/sg-today-audit/SKILL.md` | Claude Code skill: orchestrate all 3 phases |
 
 ## Phase 1: Scrape + Snapshot Script
 
@@ -119,7 +119,7 @@ export function getVerificationResults(db: Database): VerificationResult[]
 
 ## Phase 2: Subagent Verification
 
-### Skill Orchestration (`.claude/skills/sg-today-audit.md`)
+### Skill Orchestration (`.agents/skills/sg-today/sg-today-audit/SKILL.md`)
 
 The skill instructs Claude to:
 

@@ -16,7 +16,7 @@
 |------|---------------|
 | `apps/scraper/src/lib/audit-db.ts` | SQLite CRUD: init, clear, import events, query by source, read/write verification results |
 | `apps/scraper/src/audit.ts` | Phase 1 entry: run all scrapers, dedup, validate, export Supabase → SQLite |
-| `.claude/skills/sg-today-audit.md` | Claude Code skill: orchestrate Phase 1 → Phase 2 (3 subagents) → Phase 3 (report) |
+| `.agents/skills/sg-today/sg-today-audit/SKILL.md` | Claude Code skill: orchestrate Phase 1 → Phase 2 (3 subagents) → Phase 3 (report) |
 | `apps/scraper/tests/lib/audit-db.test.ts` | Unit tests for audit-db.ts |
 | `apps/scraper/tests/audit.test.ts` | Unit tests for audit.ts |
 
@@ -956,17 +956,17 @@ git commit -m "chore: exclude audit.ts from vitest coverage"
 ### Task 5: Create the Claude Code skill — `/sg-today-audit`
 
 **Files:**
-- Create: `.claude/skills/sg-today-audit.md`
+- Create: `.agents/skills/sg-today/sg-today-audit/SKILL.md`
 
 - [ ] **Step 1: Create the skills directory**
 
 ```bash
-mkdir -p /Users/huili/Projects/sg-today/.claude/skills
+mkdir -p .agents/skills/sg-today
 ```
 
 - [ ] **Step 2: Create the skill file**
 
-Create `.claude/skills/sg-today-audit.md`:
+Create `.agents/skills/sg-today/sg-today-audit/SKILL.md`:
 
 ````markdown
 ---
@@ -1139,7 +1139,7 @@ Use the reference report at `docs/audit/date-accuracy-report-2026-04-12.md` for 
 Start a new Claude Code session and check that `/sg-today-audit` appears in the skill list. Alternatively, verify the file is valid Markdown with proper YAML frontmatter:
 
 ```bash
-head -5 /Users/huili/Projects/sg-today/.claude/skills/sg-today-audit.md
+head -5 /Users/huili/Projects/sg-today/.agents/skills/sg-today/sg-today-audit/SKILL.md
 ```
 
 Expected output:
@@ -1153,7 +1153,7 @@ description: Run a full date/time accuracy audit — scrapes all sources, snapsh
 - [ ] **Step 4: Commit**
 
 ```bash
-git add .claude/skills/sg-today-audit.md
+git add .agents/skills/sg-today/sg-today-audit/SKILL.md
 git commit -m "feat: add /sg-today-audit Claude Code skill for date accuracy audits"
 ```
 

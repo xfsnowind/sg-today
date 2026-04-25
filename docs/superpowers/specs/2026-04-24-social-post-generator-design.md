@@ -11,7 +11,7 @@
 ### File Structure
 
 ```
-.claude/skills/
+.agents/skills/sg-today/
 ├── sg-today-rednote/SKILL.md       # Xiaohongshu skill
 └── sg-today-instagram/SKILL.md     # Instagram skill
 

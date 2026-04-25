@@ -1,7 +1,7 @@
 # Marketing Agent Skills Overview
 
-**Location:** `.agents/skills/`
-**Total:** 38 skills
+**Location:** `.agents/skills/marketing/`
+**Total:** 38 skills (organized in 7 subcategories: seo, content, conversion, strategy, analytics, email, product)
 
 These are reusable marketing agent skills available for SG Today. Each skill is a self-contained SKILL.md with instructions, templates, and evaluation criteria.
 
@@ -102,13 +102,13 @@ These are reusable marketing agent skills available for SG Today. Each skill is 
 ## How to Use
 
 ```bash
-# These are .agents/ skills, invoked differently from .claude/ skills.
+# These are .agents/ skills, organized by category under .agents/skills/marketing/.
 # Read the SKILL.md for instructions, then follow the workflow manually
 # or use them as reference when working on marketing tasks.
 
 # Example: read the SEO audit skill
-cat .agents/skills/seo-audit/SKILL.md
+cat .agents/skills/marketing/seo/seo-audit/SKILL.md
 
 # Example: read the launch strategy skill
-cat .agents/skills/launch-strategy/SKILL.md
+cat .agents/skills/marketing/strategy/launch-strategy/SKILL.md
 ```

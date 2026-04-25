@@ -1562,8 +1562,8 @@ git commit -m "feat(social): add CLI entry point for post generation"
 ### Task 8: Create skill files
 
 **Files:**
-- Create: `.claude/skills/sg-today-rednote/SKILL.md`
-- Create: `.claude/skills/sg-today-instagram/SKILL.md`
+- Create: `.agents/skills/sg-today/sg-today-rednote/SKILL.md`
+- Create: `.agents/skills/sg-today/sg-today-instagram/SKILL.md`
 
 - [ ] **Step 1: Create the rednote skill**
 
@@ -1675,7 +1675,7 @@ Optional flags the user may specify:
 - [ ] **Step 3: Commit**
 
 ```bash
-git add .claude/skills/sg-today-rednote/SKILL.md .claude/skills/sg-today-instagram/SKILL.md
+git add .agents/skills/sg-today/sg-today-rednote/SKILL.md .agents/skills/sg-today/sg-today-instagram/SKILL.md
 git commit -m "feat: add sg-today-rednote and sg-today-instagram skills"
 ```
 
