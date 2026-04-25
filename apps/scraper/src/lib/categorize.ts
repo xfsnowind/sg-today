@@ -22,6 +22,11 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "singer",
     "rapper",
     "hip hop",
+    "comedy",
+    "comedian",
+    "stand up",
+    "musical",
+    "crosstalk",
   ],
   arts: [
     "art",
@@ -41,6 +46,13 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "drama",
     "ballet",
     "cultural",
+    "heritage",
+    "book club",
+    "literary",
+    "peranakan",
+    "导读",
+    "读书会",
+    "guided tour",
   ],
   food: [
     "food",
@@ -52,14 +64,14 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "tasting",
     "brunch",
     "supper",
-    "cafe",
     "cocktail",
     "wine",
-    "coffee",
     "baking",
     "chef",
     "popiah",
     "pastry",
+    "pub crawl",
+    "dinner cruise",
   ],
   sports: [
     "run",
@@ -92,6 +104,14 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "martial",
     "kayak",
     "fishing",
+    "tai chi",
+    "volleyball",
+    "pickleball",
+    "bowling",
+    "golf",
+    "dragon boat",
+    "esport",
+    "esports",
   ],
   family: [
     "family",
@@ -107,10 +127,15 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "storytime",
     "pony",
     "pokemon",
+    "pokémon",
     "pinkfong",
     "baby shark",
     "lego",
     "brick",
+    "小朋友",
+    "儿童",
+    "亲子",
+    "绘本",
   ],
   free: ["free admission", "free entry", "free event", "complimentary"],
   workshops: [
@@ -130,13 +155,32 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "pottery",
     "letterpress",
     "sketching",
+    "conference",
+    "summit",
+    "symposium",
+    "craft",
+    "sewing",
+    "upcycling",
+    "toastmasters",
   ],
 };
 
-// Use word boundary regex for each keyword to avoid substring false positives
+// Phrases to strip from text before keyword matching (prevents false positives)
+const FALSE_POSITIVE_PHRASES = [
+  /\bwalk[- ]?in\b/gi, // "walk-in programme" → not sports
+  /\bfirst run\b/gi, // "since its first run" → not sports
+  /\bstretch band\b/gi, // "stretch band" → not music
+  /\bresistance band\b/gi, // "resistance band" → not music
+];
+
+// Use word boundary regex for each keyword to avoid substring false positives.
+// CJK keywords don't need word boundaries — they match as-is.
+const CJK_RANGE = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/;
 const CATEGORY_PATTERNS: Record<string, RegExp[]> = {};
 for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-  CATEGORY_PATTERNS[cat] = keywords.map((kw) => new RegExp(`\\b${kw}\\b`, "i"));
+  CATEGORY_PATTERNS[cat] = keywords.map((kw) =>
+    CJK_RANGE.test(kw) ? new RegExp(kw, "i") : new RegExp(`\\b${kw}\\b`, "i"),
+  );
 }
 
 export function categorizeEvent(
@@ -147,7 +191,11 @@ export function categorizeEvent(
   priceMin?: number | null,
   priceMax?: number | null,
 ): string[] {
-  const text = `${title} ${description ?? ""}`;
+  let text = `${title} ${description ?? ""}`;
+  // Strip known false-positive phrases before matching
+  for (const re of FALSE_POSITIVE_PHRASES) {
+    text = text.replace(re, "");
+  }
   const categories: string[] = [];
 
   for (const [category, patterns] of Object.entries(CATEGORY_PATTERNS)) {
@@ -156,8 +204,9 @@ export function categorizeEvent(
     }
   }
 
-  // Add "free" category if explicitly free or has no price info
-  const effectivelyFree = isFree || (priceMin == null && priceMax == null);
+  // Add "free" category: explicit isFree=true, or unknown pricing (isFree not set AND no prices)
+  const effectivelyFree =
+    isFree === true || (isFree == null && priceMin == null && priceMax == null);
   if (effectivelyFree && !categories.includes("free")) {
     categories.push("free");
   }

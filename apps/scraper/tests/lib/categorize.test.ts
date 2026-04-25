@@ -84,6 +84,68 @@ describe("categorizeEvent", () => {
     expect(categorizeEvent("Museum Night Tour")).toContain("arts");
   });
 
+  // New keywords — music
+  it("categorizes comedy shows as music", () => {
+    expect(categorizeEvent("Eddie Izzard Stand Up Comedy Tour")).toContain("music");
+  });
+
+  it("categorizes musicals as music", () => {
+    expect(categorizeEvent("Legally Blonde — The Musical")).toContain("music");
+  });
+
+  // New keywords — arts
+  it("categorizes Chinese book readings (导读) as arts", () => {
+    expect(categorizeEvent("馆员导读：新加坡文学")).toContain("arts");
+  });
+
+  it("categorizes heritage tours as arts", () => {
+    expect(categorizeEvent("Peranakan Heritage Walking Tour")).toContain("arts");
+  });
+
+  it("categorizes book clubs as arts", () => {
+    expect(categorizeEvent("Monthly Book Club Meeting")).toContain("arts");
+  });
+
+  // New keywords — sports
+  it("categorizes tai chi as sports", () => {
+    expect(categorizeEvent("Tai Chi For Healthy Longevity")).toContain("sports");
+  });
+
+  it("categorizes pickleball as sports", () => {
+    expect(categorizeEvent("Weekend Pickleball Social")).toContain("sports");
+  });
+
+  it("categorizes volleyball as sports", () => {
+    expect(categorizeEvent("Beach Volleyball Clinic")).toContain("sports");
+  });
+
+  it("categorizes esports as sports", () => {
+    expect(categorizeEvent("PGL Major Copenhagen Esports")).toContain("sports");
+  });
+
+  // New keywords — workshops
+  it("categorizes conferences as workshops", () => {
+    expect(categorizeEvent("Tech Summit Singapore 2026")).toContain("workshops");
+  });
+
+  it("categorizes craft events as workshops", () => {
+    expect(categorizeEvent("Sewing and Upcycling Craft Session")).toContain("workshops");
+  });
+
+  // New keywords — food
+  it("categorizes pub crawl as food", () => {
+    expect(categorizeEvent("Friday Night Pub Crawl")).toContain("food");
+  });
+
+  // New keywords — family (Chinese)
+  it("categorizes Chinese children events as family", () => {
+    expect(categorizeEvent("小朋友绘本故事会")).toContain("family");
+  });
+
+  it("categorizes pokémon with accent as family", () => {
+    expect(categorizeEvent("Pokémon Day Adventure")).toContain("family");
+  });
+
   // Multiple categories
   it("assigns multiple categories when applicable", () => {
     const cats = categorizeEvent("Kids Dance Workshop");
@@ -102,8 +164,13 @@ describe("categorizeEvent", () => {
     expect(cats).not.toContain("free");
   });
 
-  it("adds free when no price info (priceMin and priceMax are null)", () => {
+  it("does NOT add free when isFree is explicitly false (even without prices)", () => {
     const cats = categorizeEvent("Community Event", null, false);
+    expect(cats).not.toContain("free");
+  });
+
+  it("adds free when isFree is undefined and no price info", () => {
+    const cats = categorizeEvent("Community Event");
     expect(cats).toContain("free");
   });
 
@@ -128,6 +195,20 @@ describe("categorizeEvent", () => {
     expect(cats).toContain("others");
   });
 
+  // False positive edge cases
+  it("does NOT match 'stretch band' as music", () => {
+    const cats = categorizeEvent("BGRN Health & Fitness Stretch Band");
+    expect(cats).not.toContain("music");
+  });
+
+  it("does NOT match 'resistance band' as music", () => {
+    const cats = categorizeEvent(
+      "Resistance Band Workout",
+      "Build strength with resistance band exercises",
+    );
+    expect(cats).not.toContain("music");
+  });
+
   // Description-based categorization
   it("uses description for categorization", () => {
     expect(categorizeEvent("Evening Event", "live jazz performance")).toContain("music");
@@ -140,6 +221,22 @@ describe("categorizeEvent", () => {
     const cats = categorizeEvent("Start Your Day Right");
     expect(cats).toContain("others");
     expect(cats).toContain("free"); // no price info = free
+  });
+
+  it("does NOT match 'walk-in programme' as sports", () => {
+    const cats = categorizeEvent("Fantastical Tales", "This is a walk-in programme.");
+    expect(cats).not.toContain("sports");
+  });
+
+  it("does NOT match 'first run' as sports", () => {
+    const cats = categorizeEvent("Tapestry of Sacred Music", "since its first run in 2008");
+    expect(cats).not.toContain("sports");
+  });
+
+  it("still matches actual walking/running events", () => {
+    expect(categorizeEvent("Nature Walking Tour")).toContain("sports");
+    expect(categorizeEvent("Fun Run Marathon 2026")).toContain("sports");
+    expect(categorizeEvent("Morning Walk at Botanic Gardens")).toContain("sports");
   });
 
   it("does not match 'run' in 'running' incorrectly", () => {
