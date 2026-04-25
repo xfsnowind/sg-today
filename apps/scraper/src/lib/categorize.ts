@@ -101,7 +101,6 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "banana pie",
   ],
   sports: [
-    "run",
     "marathon",
     "yoga",
     "fitness",
@@ -122,8 +121,6 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "workout",
     "hiit",
     "jog",
-    "walk",
-    "meditation",
     "pilates",
     "zumba",
     "kpopx",
@@ -200,7 +197,16 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "3d printing",
     "starter session",
     "get crafty",
+    "meditation",
+    "meditate",
   ],
+};
+
+// Keywords that should ONLY match against the title (not description).
+// Generic words like "walk", "run" cause too many false positives in descriptions
+// (e.g., "will walk through a demo", "the programme will run for 6 months").
+const TITLE_ONLY_KEYWORDS: Record<string, string[]> = {
+  sports: ["walk", "run"],
 };
 
 // Phrases to strip from text before keyword matching (prevents false positives)
@@ -231,6 +237,27 @@ const EXTRA_PATTERNS: Record<string, RegExp[]> = {
   ],
 };
 
+// Sources whose events are almost always arts/exhibitions
+const ARTS_SOURCES = new Set(["gbtb", "natgallery"]);
+
+// Sources that primarily host music concerts — used for music hinting
+const MUSIC_SOURCES = new Set(["sistic", "sportshub"]);
+
+// Detect prices mentioned in description text (e.g., "$10", "SGD 25", "from $30")
+// Returns true if the description likely mentions a non-zero price
+const PRICE_PATTERNS = [
+  /\$\s*[1-9]\d*/i, // "$10", "$ 25", "$100"
+  /\bsgd\s*[1-9]\d*/i, // "SGD 25", "SGD10"
+  /\bfrom\s+\$\s*[1-9]\d*/i, // "from $30"
+  /\bfee[:\s]+\$\s*[1-9]\d*/i, // "fee: $15"
+  /\bcost[:\s]+\$\s*[1-9]\d*/i, // "cost: $20"
+  /\bprice[:\s]+\$\s*[1-9]\d*/i, // "price: $50"
+];
+
+function descriptionMentionsPrice(description: string): boolean {
+  return PRICE_PATTERNS.some((re) => re.test(description));
+}
+
 // Use word boundary regex for each keyword to avoid substring false positives.
 // CJK keywords don't need word boundaries — they match as-is.
 const CJK_RANGE = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/;
@@ -242,6 +269,12 @@ for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
   CATEGORY_PATTERNS[cat] = [...kwPatterns, ...(EXTRA_PATTERNS[cat] ?? [])];
 }
 
+// Build title-only patterns separately
+const TITLE_ONLY_PATTERNS: Record<string, RegExp[]> = {};
+for (const [cat, keywords] of Object.entries(TITLE_ONLY_KEYWORDS)) {
+  TITLE_ONLY_PATTERNS[cat] = keywords.map((kw) => new RegExp(`\\b${kw}\\b`, "i"));
+}
+
 export function categorizeEvent(
   title: string,
   description?: string | null,
@@ -251,12 +284,20 @@ export function categorizeEvent(
   priceMax?: number | null,
 ): string[] {
   let text = `${title} ${description ?? ""}`;
-  // Normalize punctuation inside words so "K!DZ" → "KIDZ" for matching
+  // Normalize punctuation inside words so "K!DZ" → "KDZ" for matching
   text = text.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
   // Strip known false-positive phrases before matching
   for (const re of FALSE_POSITIVE_PHRASES) {
     text = text.replace(re, "");
   }
+
+  // Also prepare title-only text with same preprocessing
+  let titleText = title;
+  titleText = titleText.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+  for (const re of FALSE_POSITIVE_PHRASES) {
+    titleText = titleText.replace(re, "");
+  }
+
   const categories: string[] = [];
 
   for (const [category, patterns] of Object.entries(CATEGORY_PATTERNS)) {
@@ -265,9 +306,36 @@ export function categorizeEvent(
     }
   }
 
+  // Check title-only keywords (generic words that cause false positives in descriptions)
+  for (const [category, patterns] of Object.entries(TITLE_ONLY_PATTERNS)) {
+    if (!categories.includes(category) && patterns.some((re) => re.test(titleText))) {
+      categories.push(category);
+    }
+  }
+
+  // Source-aware: gbtb/natgallery events default to arts
+  if (source && ARTS_SOURCES.has(source) && !categories.includes("arts")) {
+    categories.push("arts");
+  }
+
+  // Source-aware: sistic/sportshub events with tour/live in title likely need "music"
+  // Applies when not already tagged music, and title suggests a concert/tour
+  if (
+    source &&
+    MUSIC_SOURCES.has(source) &&
+    !categories.includes("music") &&
+    /\b(tour|live)\b/i.test(title)
+  ) {
+    categories.push("music");
+  }
+
+  // Detect prices in description to prevent false "free" tagging
+  const descHasPrice = description ? descriptionMentionsPrice(description) : false;
+
   // Add "free" category: explicit isFree=true, or unknown pricing (isFree not set AND no prices)
+  // But NOT if description mentions actual prices
   const effectivelyFree =
-    isFree === true || (isFree == null && priceMin == null && priceMax == null);
+    isFree === true || (isFree == null && priceMin == null && priceMax == null && !descHasPrice);
   if (effectivelyFree && !categories.includes("free")) {
     categories.push("free");
   }

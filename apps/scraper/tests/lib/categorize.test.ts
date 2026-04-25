@@ -41,8 +41,8 @@ describe("categorizeEvent", () => {
     expect(categorizeEvent("Quick HIIT Workout")).toContain("sports");
   });
 
-  it("categorizes meditation as sports", () => {
-    expect(categorizeEvent("Free Guided Meditation")).toContain("sports");
+  it("categorizes meditation as workshops", () => {
+    expect(categorizeEvent("Free Guided Meditation")).toContain("workshops");
   });
 
   it("categorizes fishing as sports", () => {
@@ -521,6 +521,179 @@ describe("categorizeEvent", () => {
       const cats = categorizeEvent("Barista Workshop");
       expect(cats).toContain("food");
       expect(cats).not.toContain("arts");
+    });
+  });
+
+  // ============================================================
+  // Audit round 4 fixes — 145 issues, 5 improvements
+  // ============================================================
+
+  // --- Fix 1: Description price detection prevents false "free" ---
+  describe("free — description price detection", () => {
+    it("does NOT tag as free when description mentions dollar price", () => {
+      const cats = categorizeEvent(
+        "Board Games Night",
+        "Entry fee: $10 per person",
+        undefined,
+        "meetup",
+      );
+      expect(cats).not.toContain("free");
+    });
+
+    it("does NOT tag as free when description mentions SGD price", () => {
+      const cats = categorizeEvent("Hiking Trip", "Cost: SGD 25 per pax", undefined, "meetup");
+      expect(cats).not.toContain("free");
+    });
+
+    it("does NOT tag as free when description mentions 'from $XX'", () => {
+      const cats = categorizeEvent("Volleyball Clinic", "Tickets from $30", undefined, "meetup");
+      expect(cats).not.toContain("free");
+    });
+
+    it("still tags as free when description has no price and isFree is null", () => {
+      const cats = categorizeEvent(
+        "Community Meetup",
+        "Join us for a fun evening",
+        undefined,
+        "meetup",
+      );
+      expect(cats).toContain("free");
+    });
+
+    it("still tags as free when description mentions $0", () => {
+      const cats = categorizeEvent("Free Workshop", "Cost: $0", undefined, "meetup");
+      expect(cats).toContain("free");
+    });
+
+    it("does NOT tag as free when description mentions price range", () => {
+      const cats = categorizeEvent(
+        "Pickleball Social",
+        "Fee: $15-$22 per session",
+        undefined,
+        "meetup",
+      );
+      expect(cats).not.toContain("free");
+    });
+  });
+
+  // --- Fix 2: Source-aware gbtb/natgallery → arts ---
+  describe("source-aware — gbtb/natgallery default to arts", () => {
+    it("tags gbtb event as arts even without arts keywords", () => {
+      const cats = categorizeEvent("Botero: A Life in Fullness", null, false, "gbtb");
+      expect(cats).toContain("arts");
+    });
+
+    it("tags gbtb event as arts for Blue Beauties", () => {
+      const cats = categorizeEvent("Blue Beauties", null, false, "gbtb");
+      expect(cats).toContain("arts");
+    });
+
+    it("tags natgallery event as arts even without keywords", () => {
+      const cats = categorizeEvent("Temple by Tuan Andrew Nguyen", null, false, "natgallery");
+      expect(cats).toContain("arts");
+    });
+
+    it("does not double-add arts if already matched by keyword", () => {
+      const cats = categorizeEvent("Photography Exhibition", null, false, "gbtb");
+      expect(cats).toContain("arts");
+      expect(cats.filter((c: string) => c === "arts").length).toBe(1);
+    });
+  });
+
+  // --- Fix 3: Source-aware sistic/sportshub + tour/live → music ---
+  describe("source-aware — sistic/sportshub music hinting", () => {
+    it("tags sistic arts-only event with 'tour' as music", () => {
+      const cats = categorizeEvent(
+        'Simple Plan "The Bigger Than You Think!" Tour',
+        null,
+        false,
+        "sportshub",
+      );
+      expect(cats).toContain("music");
+    });
+
+    it("tags sistic event with 'Live in Singapore' in title as music", () => {
+      const cats = categorizeEvent("Mitski Live in Singapore", null, false, "sistic");
+      expect(cats).toContain("music");
+    });
+
+    it("does NOT add music to sistic event without tour/live in title", () => {
+      const cats = categorizeEvent("WALI x UNGU : Satu Cinta, Seribu Doa", null, false, "sistic");
+      // No "tour" or "live" in title — source hinting doesn't apply
+      expect(cats).not.toContain("music");
+    });
+
+    it("does NOT add music to sistic theatre shows", () => {
+      const cats = categorizeEvent(
+        "The Phantom of the Opera",
+        "A stunning theatre production",
+        false,
+        "sistic",
+      );
+      expect(cats).toContain("arts");
+      // Theatre shows should keep arts, not get music added
+    });
+  });
+
+  // --- Fix 4: Meditation → workshops instead of sports ---
+  describe("meditation — should be workshops not sports", () => {
+    it("categorizes meditation as workshops", () => {
+      const cats = categorizeEvent("Free Lunchtime Meditation: Simply Meditate");
+      expect(cats).toContain("workshops");
+    });
+
+    it("does NOT tag meditation as sports", () => {
+      const cats = categorizeEvent("Free Online Guided Meditation- Beginners and Above");
+      expect(cats).not.toContain("sports");
+    });
+
+    it("categorizes Let's Meditate as workshops", () => {
+      const cats = categorizeEvent("Let's Meditate Singapore: Free On-line Guided");
+      expect(cats).toContain("workshops");
+    });
+  });
+
+  // --- Fix 5: walk/run in description should NOT trigger sports ---
+  describe("walk/run — title-only matching for generic sports words", () => {
+    it("does NOT tag tech talk as sports when 'walk' is in description", () => {
+      const cats = categorizeEvent(
+        "[Tech Talk] First Responder",
+        "he will walk through a live demo",
+      );
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag storytime as sports when 'walk' is in description", () => {
+      const cats = categorizeEvent(
+        "Storytime at Yishun Library",
+        "This is a walk-in programme for children",
+      );
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag book rangers as sports when 'run' is in description", () => {
+      const cats = categorizeEvent(
+        "BOOK RANGERS CLUB!",
+        "will commence in Feb 2026 and will run for 6 months",
+      );
+      expect(cats).not.toContain("sports");
+    });
+
+    it("does NOT tag Mentor Walks as sports when 'walk' is in description", () => {
+      const cats = categorizeEvent(
+        "Mentor Walks Singapore: Get guidance",
+        "An hour walk and talk mentoring session",
+      );
+      expect(cats).not.toContain("sports");
+    });
+
+    it("still matches actual walking events by title", () => {
+      expect(categorizeEvent("Morning Walk at Botanic Gardens")).toContain("sports");
+      expect(categorizeEvent("Fun Run Marathon 2026")).toContain("sports");
+    });
+
+    it("still matches walking tour by title", () => {
+      expect(categorizeEvent("Singapore Walking Tour")).toContain("sports");
     });
   });
 });
