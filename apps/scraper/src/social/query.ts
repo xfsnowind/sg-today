@@ -33,7 +33,7 @@ export function scoreEvent(event: Event): number {
 }
 
 export function selectEvents(events: Event[], maxEvents: number): Event[] {
-  const active = events.filter((e) => !e.is_sold_out && e.status === "active");
+  const active = events.filter((e) => !e.is_sold_out && e.status === "active" && e.image_url);
   const scored = active.map((e) => ({ event: e, score: scoreEvent(e) }));
   scored.sort((a, b) => b.score - a.score);
 

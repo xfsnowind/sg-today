@@ -81,6 +81,18 @@ export async function compositeOnBase(
   return pipeline.png().toBuffer();
 }
 
+// --- Strip emoji (canvas can't render them) ---
+
+function stripEmoji(text: string): string {
+  return text
+    .replace(
+      /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2702}-\u{27B0}\u{200D}\u{20E3}\u{FE0F}]/gu,
+      "",
+    )
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 // --- Word wrap helper ---
 
 function wrapText(
@@ -88,21 +100,38 @@ function wrapText(
   text: string,
   maxWidth: number,
 ): string[] {
-  const chars = text.split("");
+  // Split into segments: CJK characters are individually wrappable,
+  // Latin words wrap at spaces/hyphens to avoid mid-word breaks.
+  const segments: string[] = [];
+  // Match runs of CJK chars individually, or runs of non-CJK (latin words/spaces)
+  const regex =
+    /([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])|([^\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]+)/g;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    if (match[1]) {
+      // Single CJK character
+      segments.push(match[1]);
+    } else {
+      // Latin text: split at spaces but keep spaces attached to preceding word
+      const words = match[2].split(/(?<=\s)/);
+      segments.push(...words);
+    }
+  }
+
   const lines: string[] = [];
   let currentLine = "";
 
-  for (const char of chars) {
-    const testLine = currentLine + char;
+  for (const segment of segments) {
+    const testLine = currentLine + segment;
     const metrics = ctx.measureText(testLine);
     if (metrics.width > maxWidth && currentLine.length > 0) {
-      lines.push(currentLine);
-      currentLine = char;
+      lines.push(currentLine.trimEnd());
+      currentLine = segment.trimStart();
     } else {
       currentLine = testLine;
     }
   }
-  if (currentLine) lines.push(currentLine);
+  if (currentLine.trim()) lines.push(currentLine.trimEnd());
   return lines;
 }
 
@@ -140,7 +169,7 @@ export async function createCoverImage(
     ctx.textBaseline = "middle";
     ctx.font = `bold 64px ${fontFamily}`;
 
-    const lines = wrapText(ctx, title, w - 120);
+    const lines = wrapText(ctx, stripEmoji(title), w - 120);
     const lineHeight = 80;
     const startY = h / 2 - ((lines.length - 1) * lineHeight) / 2;
     for (let i = 0; i < lines.length; i++) {
@@ -172,90 +201,159 @@ export async function createEventSlide(
   price: string,
   eventImageBuffer: Buffer | null,
   gradientColors: [string, string],
-  categoryEmoji: string,
+  _categoryEmoji: string,
 ): Promise<Buffer> {
   const { width, height } = PLATFORM_DIMENSIONS[platform];
-  const imageHeight = Math.round(height * 0.6);
-  const panelHeight = height - imageHeight;
+  const cardMargin = 40;
+  const cardWidth = width - cardMargin * 2;
+  const cardHeight = platform === "rednote" ? 340 : 320;
+  const cardTop = height - cardHeight - cardMargin;
+  const cardRadius = 24;
+  const fontFamily = platform === "rednote" ? "Noto Sans CJK SC, sans-serif" : "Outfit, sans-serif";
 
-  // Top: event image or gradient
-  let topPart: Buffer;
+  // Layer 0: Full-bleed event image (or gradient fallback)
+  // For landscape images (aspect ratio > 1.3), use blurred background + centered original
+  // to avoid heavy cropping that makes the image unrecognizable.
+  let fullImage: Buffer;
   if (eventImageBuffer) {
-    topPart = await sharp(eventImageBuffer).resize(width, imageHeight, { fit: "cover" }).toBuffer();
+    const meta = await sharp(eventImageBuffer).metadata();
+    const srcW = meta.width ?? width;
+    const srcH = meta.height ?? height;
+    const isLandscape = srcW / srcH > 1.3;
+
+    if (isLandscape) {
+      // Blurred full-bleed background
+      const blurBg = await sharp(eventImageBuffer)
+        .resize(width, height, { fit: "cover" })
+        .blur(30)
+        .toBuffer();
+      const darkOverlay = await sharp({
+        create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0.3 } },
+      })
+        .png()
+        .toBuffer();
+      // Original image fitted inside canvas (with padding for the card area)
+      const fitHeight = cardTop - 40; // leave space above card
+      const fitted = await sharp(eventImageBuffer)
+        .resize(width - 80, fitHeight, { fit: "inside" })
+        .toBuffer();
+      const fittedMeta = await sharp(fitted).metadata();
+      const fittedW = fittedMeta.width ?? 0;
+      const fittedH = fittedMeta.height ?? 0;
+      const offsetLeft = Math.round((width - fittedW) / 2);
+      const offsetTop = Math.round((cardTop - fittedH) / 2);
+      fullImage = await compositeOnBase(blurBg, [
+        { input: darkOverlay },
+        { input: fitted, top: offsetTop, left: offsetLeft },
+      ]);
+    } else {
+      fullImage = await sharp(eventImageBuffer).resize(width, height, { fit: "cover" }).toBuffer();
+    }
   } else {
-    const gradBuf = await createGradientBuffer(
-      width,
-      imageHeight,
-      gradientColors[0],
-      gradientColors[1],
-    );
-    const emojiLayer = renderText(width, imageHeight, (ctx, w, h) => {
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "120px sans-serif";
-      ctx.globalAlpha = 0.2;
-      ctx.fillText(categoryEmoji, w / 2, h / 2);
-    });
-    topPart = await compositeOnBase(gradBuf, [{ input: emojiLayer }]);
+    fullImage = await createGradientBuffer(width, height, gradientColors[0], gradientColors[1]);
   }
 
-  // Bottom: white panel with text
-  const panelBase = await sharp({
-    create: {
-      width,
-      height: panelHeight,
-      channels: 4,
-      background: { r: 255, g: 255, b: 255, alpha: 1 },
-    },
-  })
-    .png()
-    .toBuffer();
-
-  const fontFamily = platform === "rednote" ? "Noto Sans CJK SC, sans-serif" : "Outfit, sans-serif";
-  const panelText = renderText(width, panelHeight, (ctx, w) => {
-    ctx.fillStyle = "#1a1a1a";
-    ctx.textAlign = "left";
-
-    ctx.font = `bold 44px ${fontFamily}`;
-    const lines = wrapText(ctx, title, w - 100);
-    for (let i = 0; i < Math.min(lines.length, 2); i++) {
-      ctx.fillText(lines[i], 50, 70 + i * 56);
-    }
-
-    ctx.font = `32px ${fontFamily}`;
-    ctx.fillStyle = "#666";
-    const infoY = 70 + Math.min(lines.length, 2) * 56 + 30;
-    ctx.fillText(`📍 ${venue}`, 50, infoY);
-    ctx.fillText(`🕐 ${time}`, 50, infoY + 48);
-    ctx.fillText(`💰 ${price}`, 50, infoY + 96);
+  // Layer 1: Bottom gradient scrim (transparent → dark)
+  const scrimHeight = Math.round(height / 2);
+  const scrimLayer = renderText(width, scrimHeight, (ctx, w, h) => {
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0.6)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
   });
 
-  const panelFinal = await compositeOnBase(panelBase, [{ input: panelText }]);
-
-  // Number badge
-  const badgeLayer = renderText(width, height, (ctx) => {
-    ctx.fillStyle = BRAND_ORANGE;
+  // Layer 2: Floating card with all text/shapes
+  const cardLayer = renderText(cardWidth, cardHeight, (ctx, w, h) => {
+    // Card background
     ctx.beginPath();
-    ctx.arc(60, 60, 32, 0, Math.PI * 2);
+    ctx.roundRect(0, 0, w, h, cardRadius);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    ctx.fill();
+
+    // Left accent bar
+    ctx.fillStyle = BRAND_ORANGE;
+    ctx.fillRect(0, cardRadius, 5, h - cardRadius * 2);
+    // Round the accent into the card corners
+    ctx.beginPath();
+    ctx.roundRect(0, 0, 5, h, [cardRadius, 0, 0, cardRadius]);
+    ctx.fillStyle = BRAND_ORANGE;
+    ctx.fill();
+
+    // Number pill badge (top-right)
+    const pillText = `${index}/${total}`;
+    const pillW = 76;
+    const pillH = 34;
+    const pillX = w - pillW - 20;
+    const pillY = 18;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+    ctx.fillStyle = BRAND_ORANGE;
     ctx.fill();
     ctx.fillStyle = "white";
-    ctx.font = "bold 22px sans-serif";
+    ctx.font = `bold 20px ${fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`${index}/${total}`, 60, 60);
+    ctx.fillText(pillText, pillX + pillW / 2, pillY + pillH / 2);
+
+    // Title (max 2 lines)
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "white";
+    ctx.font = `bold 42px ${fontFamily}`;
+    const cleanTitle = stripEmoji(title);
+    const titleMaxW = w - 24 - 20 - pillW - 30; // left pad + right pad + pill area
+    const lines = wrapText(ctx, cleanTitle, titleMaxW);
+    const titleLines = lines.slice(0, 2);
+    // Add ellipsis if truncated
+    if (lines.length > 2) {
+      titleLines[1] = titleLines[1].slice(0, -1) + "...";
+    }
+    const lineHeight = 54;
+    for (let i = 0; i < titleLines.length; i++) {
+      ctx.fillText(titleLines[i], 24, 20 + i * lineHeight);
+    }
+
+    // Divider line
+    const dividerY = 20 + titleLines.length * lineHeight + 12;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+    ctx.fillRect(24, dividerY, w - 48, 1);
+
+    // Info items with orange dot prefix
+    const infoStartY = dividerY + 24;
+    ctx.font = `30px ${fontFamily}`;
+    ctx.textBaseline = "middle";
+
+    const infoItems = [
+      { label: venue, color: "rgba(255, 255, 255, 0.85)" },
+      { label: time, color: "rgba(255, 255, 255, 0.85)" },
+      { label: price, color: price === "Free" ? "#4ade80" : "rgba(255, 255, 255, 0.85)" },
+    ];
+
+    for (let i = 0; i < infoItems.length; i++) {
+      const y = infoStartY + i * 42;
+      // Orange dot
+      ctx.beginPath();
+      ctx.arc(36, y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = BRAND_ORANGE;
+      ctx.fill();
+      // Text
+      ctx.fillStyle = infoItems[i].color;
+      ctx.fillText(infoItems[i].label, 52, y);
+    }
+
+    // Watermark
+    ctx.font = `18px ${fontFamily}`;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("sgtoday.sg", w - 20, h - 14);
   });
 
-  // Compose: top image + bottom panel + badge
-  const combined = await sharp({
-    create: { width, height, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } },
-  })
-    .png()
-    .toBuffer();
-
-  return compositeOnBase(combined, [
-    { input: topPart, top: 0, left: 0 },
-    { input: panelFinal, top: imageHeight, left: 0 },
-    { input: badgeLayer, top: 0, left: 0 },
+  // Composite: full image → scrim → floating card
+  return compositeOnBase(fullImage, [
+    { input: scrimLayer, top: height - scrimHeight, left: 0 },
+    { input: cardLayer, top: cardTop, left: cardMargin },
   ]);
 }
 
@@ -267,7 +365,7 @@ export async function createCtaImage(platform: Platform): Promise<Buffer> {
   const fontFamily = isRednote ? "Noto Sans CJK SC, sans-serif" : "Outfit, sans-serif";
   const ctaLine1 = isRednote ? "收藏这篇笔记！" : "Save this post!";
   const ctaLine2 = isRednote ? "关注 @SGToday" : "Follow @sgtoday.sg";
-  const urlLine = isRednote ? "更多活动 👉 sgtoday.sg" : "More events → sgtoday.sg";
+  const urlLine = "更多活动 → sgtoday.sg";
 
   const textLayer = renderText(width, height, (ctx, w, h) => {
     ctx.fillStyle = "white";

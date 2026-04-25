@@ -86,7 +86,7 @@ describe("scoreEvent", () => {
 describe("selectEvents", () => {
   it("returns at most maxEvents events", () => {
     const events = Array.from({ length: 20 }, (_, i) =>
-      makeEvent({ id: String(i), source_id: String(i) }),
+      makeEvent({ id: String(i), source_id: String(i), image_url: "https://img.jpg" }),
     );
     const selected = selectEvents(events, 8);
     expect(selected).toHaveLength(8);
@@ -94,19 +94,20 @@ describe("selectEvents", () => {
 
   it("excludes sold-out events", () => {
     const events = [
-      makeEvent({ id: "1", source_id: "1", is_sold_out: true }),
-      makeEvent({ id: "2", source_id: "2", is_sold_out: false }),
+      makeEvent({ id: "1", source_id: "1", is_sold_out: true, image_url: "https://img.jpg" }),
+      makeEvent({ id: "2", source_id: "2", is_sold_out: false, image_url: "https://img.jpg" }),
     ];
     const selected = selectEvents(events, 8);
     expect(selected.every((e) => !e.is_sold_out)).toBe(true);
   });
 
-  it("prefers events with images", () => {
+  it("excludes events without images", () => {
     const events = [
       makeEvent({ id: "1", source_id: "1", image_url: null, title: "No Image" }),
       makeEvent({ id: "2", source_id: "2", image_url: "https://img.jpg", title: "Has Image" }),
     ];
-    const selected = selectEvents(events, 2);
+    const selected = selectEvents(events, 8);
+    expect(selected).toHaveLength(1);
     expect(selected[0].title).toBe("Has Image");
   });
 });

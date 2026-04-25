@@ -40,11 +40,17 @@ export async function generateInstagramPost(
 ): Promise<PostOutput> {
   ensureOutputDir(outputDir);
 
-  const imageBuffers = await Promise.all(
+  // Download all event images in parallel, then filter out events with failed downloads
+  const rawBuffers = await Promise.all(
     events.map((e) => (e.image_url ? downloadImage(e.image_url) : Promise.resolve(null))),
   );
+  const validPairs = events
+    .map((e, i) => ({ event: e, buffer: rawBuffers[i] }))
+    .filter((p) => p.buffer !== null);
+  events = validPairs.map((p) => p.event);
+  const imageBuffers = validPairs.map((p) => p.buffer);
 
-  const firstImage = imageBuffers.find((b) => b !== null) ?? null;
+  const firstImage = imageBuffers[0] ?? null;
   const coverBuf = await createCoverImage("instagram", text.title, dateRange, firstImage);
   writeFileSync(join(outputDir, "cover.png"), coverBuf);
 
