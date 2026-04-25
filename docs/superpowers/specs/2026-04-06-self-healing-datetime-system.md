@@ -24,8 +24,8 @@
 - 1008 scraper unit tests + 133 web tests (100% line coverage)
 - OnePA detail page enrichment for recurring events: `parseRecurringWithMonthRange()` parses "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
 - `categorizeEvent()` — no-keyword events default to "others"; no-price events automatically get "free"; no source-based defaults
-- Categories: music, arts, food, sports, family, free, workshops, others
-- "Free Events" filter: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
+- Categories: music, arts, food, sports, family, workshops, others
+- "Free Events" badge uses: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
 - Meetup scraper categorizes with truncated description (same 500 chars stored in DB)
 - Validation/auto-fix phase logs per-event progress
 - Audit script: `src/scripts/audit-rules.ts` — re-runs extraction on all DB events, generates mismatch report + full report

@@ -63,7 +63,7 @@ What it does:
 - Aggregates events from 14 sources (Eventbrite, SISTIC, NLB, 
   OnePA, NParks, Esplanade, National Gallery, etc.)
 - Filter by date (today/tomorrow/weekend/this week) and 
-  category (free, music, arts, family, etc.)
+  category (music, arts, food, family, workshops, etc.)
 - We verify every event date — 99.3% accuracy rate
 - Completely free, no signup needed
 

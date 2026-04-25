@@ -38,10 +38,10 @@
 | Keyword | Est. Monthly Search | Competition | Approach |
 |---------|-------------------|-------------|----------|
 | things to do in singapore today | 40K+ | Very High | Homepage SSR + schema markup |
-| free events singapore | 8K | Medium | `/events/today/free` |
+| free events singapore | 8K | Medium | Homepage with free events visible |
 | singapore events this weekend | 12K | High | `/events/weekend` |
 | family events singapore | 3K | Low | `/events/today/family` |
-| free things to do in singapore this weekend | 6K | Medium | `/events/weekend/free` |
+| free things to do in singapore this weekend | 6K | Medium | `/events/weekend` |
 | workshops singapore | 2K | Low | `/events/week/workshops` |
 | concerts singapore today | 1.5K | Medium | `/events/today/music` |
 | singapore events tomorrow | 5K | Medium | `/events/tomorrow` |
@@ -62,17 +62,17 @@
 
 - ✅ **SSR migration** — Homepage is now a Server Component; initial events fetched server-side, then hydrated client-side. Invisible-to-Google CSR eliminated.
 - ✅ **Event Schema (JSON-LD)** — `WebsiteJsonLd` and `EventListJsonLd` components on all SSR pages; Google Rich Results eligible.
-- ✅ **Dynamic sitemap** — `app/sitemap.ts` generates 46 URLs (homepage + 5 date pages + 40 date×category pages) with `changeFrequency` and `priority`.
+- ✅ **Dynamic sitemap** — `app/sitemap.ts` generates 41 URLs (homepage + 5 date pages + 35 date×category pages) with `changeFrequency` and `priority`.
 - ✅ **robots.ts** — `app/robots.ts` allows all crawlers and points to sitemap.
 - ✅ **OG / Twitter metadata** — Full `openGraph` + `twitter` metadata in `layout.tsx` with `metadataBase: new URL("https://sgtoday.sg")`.
 - ✅ **next/font migration** — Fonts now loaded via `next/font/google` (zero CLS) instead of external `<link>` tag.
 - ✅ **Meta title template** — Per-page `title` and `description` with month/year freshness signals.
-- ✅ **Landing pages (36 SSG pages)** — Dynamic routes via `generateStaticParams()`:
+- ✅ **Landing pages (35 SSG pages)** — Dynamic routes via `generateStaticParams()`:
   - `/events/[date]` — 5 date-only pages (today, tomorrow, weekend, week, next-week)
-  - `/events/[date]/[category]` — 40 date×category combinations (5 dates × 8 categories)
+  - `/events/[date]/[category]` — 35 date×category combinations (5 dates × 7 categories)
   - All pre-rendered at build time with SEO metadata, JSON-LD, and sitemap entries
   - Each page has unique `<title>`, `<meta description>`, and Open Graph tags
-  - Examples: `/events/weekend/free`, `/events/tomorrow/music`, `/events/next-week/workshops`
+  - Examples: `/events/tomorrow/music`, `/events/next-week/workshops`, `/events/weekend/family`
 - ✅ **WhatsApp share button** — Share icon on event cards uses Web Share API with WhatsApp fallback.
 - ✅ **Date accuracy: 99.3%** — Automated audit system verifies all 1,033 events against source websites. See `docs/audit/date-accuracy-report-2026-04-19.md`.
 - ✅ **Recurring event system** — Workshops, tours, and performances display with correct per-day times via `event_occurrences` table. Unified text parser handles all sources.
@@ -97,20 +97,20 @@ SG Today's data accuracy is a core differentiator. Automated audits verify every
 
 ### SEO Content Velocity
 
-The 36 SSG pages create a content matrix that scales automatically:
+The 35 SSG pages create a content matrix that scales automatically:
 
-| Date | Music | Arts | Food | Sports | Family | Free | Workshops | Others |
-|------|-------|------|------|--------|--------|------|-----------|--------|
-| **Today** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Tomorrow** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Weekend** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **This Week** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Next Week** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Date | Music | Arts | Food | Sports | Family | Workshops | Others |
+|------|-------|------|------|--------|--------|-----------|--------|
+| **Today** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Tomorrow** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Weekend** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **This Week** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Next Week** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Every page has unique metadata, e.g.:
-- Title: "Free Events in Singapore This Weekend"
-- Description: "Discover free events happening in Singapore this weekend — outdoor festivals, museum open days, community events..."
-- URL: `sgtoday.sg/events/weekend/free`
+- Title: "Family Events in Singapore This Weekend"
+- Description: "Discover family events happening in Singapore this weekend — outdoor festivals, museum activities, kids workshops..."
+- URL: `sgtoday.sg/events/weekend/family`
 
 As events update daily, these pages stay fresh — a strong signal for Google.
 
@@ -479,7 +479,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | Priority | Action | Type | Status | Expected Impact |
 |----------|--------|------|--------|----------------|
 | **P0** | Homepage SSR + SEO foundation | Technical | ✅ Done | Unlocks all organic search traffic |
-| **P0** | 36 SSG landing pages (date × category) | Technical | ✅ Done | Low-competition search keywords |
+| **P0** | 35 SSG landing pages (date × category) | Technical | ✅ Done | Low-competition search keywords |
 | **P0** | Event schema JSON-LD + sitemap | Technical | ✅ Done | Rich results in Google |
 | **P0** | Recurring events + date accuracy | Technical | ✅ Done (99.3%) | Trust signal, correct display |
 | **P1** | Open Graph + WhatsApp share | Technical | ✅ Done | 3-5x share conversion |
@@ -516,7 +516,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 
 | Metric | Current | Target |
 |--------|---------|--------|
-| Indexed pages | ~46 (SSG) | 46+ (all indexed) |
+| Indexed pages | ~41 (SSG) | 41+ (all indexed) |
 | Avg. position for "events singapore" | Not ranking | Top 20 |
 | Avg. position for "free events singapore" | Not ranking | Top 10 |
 | Click-through rate | — | > 3% |

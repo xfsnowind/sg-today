@@ -332,7 +332,6 @@ export const CATEGORIES = [
   { id: "food", label: "Food & Drink", icon: "🍜" },
   { id: "sports", label: "Sports & Fitness", icon: "⚽" },
   { id: "family", label: "Family & Kids", icon: "👨‍👩‍👧" },
-  { id: "free", label: "Free Events", icon: "🆓" },
   { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
 ] as const;
 
@@ -349,7 +348,6 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   arts: ["#e0f0ff", "#ece0ff"],
   workshops: ["#fff0e0", "#fff5e0"],
   family: ["#ffe8f0", "#ffe0e8"],
-  free: ["#e0fff5", "#e8fff0"],
 };
 ```
 
@@ -437,8 +435,7 @@ insert into categories (id, label, icon, sort_order) values
   ('food', 'Food & Drink', '🍜', 3),
   ('sports', 'Sports & Fitness', '⚽', 4),
   ('family', 'Family & Kids', '👨‍👩‍👧', 5),
-  ('free', 'Free Events', '🆓', 6),
-  ('workshops', 'Workshops & Classes', '🎓', 7);
+  ('workshops', 'Workshops & Classes', '🎓', 6);
 
 create table scraper_runs (
   id uuid primary key default gen_random_uuid(),

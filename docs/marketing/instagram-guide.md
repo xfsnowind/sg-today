@@ -43,7 +43,7 @@ Instagram only allows one link in bio. Options:
 - **Simple (start here):** Direct link to `sgtoday.sg`
 - **Later:** Use Linktree or similar to add multiple links:
   - sgtoday.sg (main site)
-  - sgtoday.sg/events/weekend/free (free weekend events)
+  - sgtoday.sg/events/weekend (weekend events)
   - Newsletter signup
   - 小红书 profile
 

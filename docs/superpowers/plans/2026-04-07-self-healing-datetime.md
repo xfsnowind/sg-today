@@ -52,7 +52,7 @@
 - OnePA scraper fetches detail pages for multi-day events (>7 days) before falling back to DeepSeek
 - `categorizeEvent()` — removed SOURCE_DEFAULTS; no-keyword events default to "others"; no-price events get "free"
 - Added "Others" (📌) category for uncategorized events
-- "Free Events" filter: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
+- "Free Events" badge uses: `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
 - Meetup scraper fixed: categorizes with truncated 500-char description (matches stored description)
 - Sentosa JSS fallback: resolve relative image paths to absolute URLs
 - Event card: validate image_url format (must start with http or /) to prevent next/image crashes

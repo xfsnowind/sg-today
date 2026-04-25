@@ -28,10 +28,10 @@
 | 关键词 | 预估月搜索量 | 竞争度 | 策略 |
 |--------|------------|--------|------|
 | things to do in singapore today | 40K+ | 极高 | 首页 SSR + Schema 结构化数据 |
-| free events singapore | 8K | 中等 | `/events/today/free` |
+| free events singapore | 8K | 中等 | 首页展示免费活动 |
 | singapore events this weekend | 12K | 高 | `/events/weekend` |
 | family events singapore | 3K | 低 | `/events/today/family` |
-| free things to do in singapore this weekend | 6K | 中等 | `/events/weekend/free` |
+| free things to do in singapore this weekend | 6K | 中等 | `/events/weekend` |
 | workshops singapore | 2K | 低 | `/events/week/workshops` |
 | concerts singapore today | 1.5K | 中等 | `/events/today/music` |
 | singapore events tomorrow | 5K | 中等 | `/events/tomorrow` |
@@ -52,17 +52,17 @@
 
 - ✅ **SSR 迁移** — 首页已改为 Server Component，服务端预取活动数据后客户端 hydrate，彻底消除 CSR 不可爬取问题
 - ✅ **Event Schema（JSON-LD）** — `WebsiteJsonLd` 和 `EventListJsonLd` 组件已部署到所有 SSR 页面，符合 Google Rich Results 要求
-- ✅ **动态 sitemap** — `app/sitemap.ts` 自动生成 46 条 URL（首页 + 5 个日期页 + 40 个日期×分类页），含 `changeFrequency` 和 `priority`
+- ✅ **动态 sitemap** — `app/sitemap.ts` 自动生成 41 条 URL（首页 + 5 个日期页 + 35 个日期×分类页），含 `changeFrequency` 和 `priority`
 - ✅ **robots.ts** — `app/robots.ts` 允许全部爬虫并指向 sitemap
 - ✅ **OG / Twitter 元数据** — `layout.tsx` 已添加完整 `openGraph` + `twitter` 元数据，`metadataBase` 指向 `https://sgtoday.sg`
 - ✅ **next/font 迁移** — 字体改用 `next/font/google` 加载（零 CLS），移除外部 `<link>` 标签
 - ✅ **Meta 标题模板** — 每页独立 `title` 和 `description`，含月份时效信号
-- ✅ **着陆页（36 个 SSG 页面）** — 通过 `generateStaticParams()` 动态生成：
+- ✅ **着陆页（35 个 SSG 页面）** — 通过 `generateStaticParams()` 动态生成：
   - `/events/[date]` — 5 个纯日期页（today、tomorrow、weekend、week、next-week）
-  - `/events/[date]/[category]` — 40 个日期×分类组合（5 个日期 × 8 个分类）
+  - `/events/[date]/[category]` — 35 个日期×分类组合（5 个日期 × 7 个分类）
   - 全部构建时预渲染，含 SEO 元数据、JSON-LD 和 sitemap 条目
   - 每页独立 `<title>`、`<meta description>` 和 Open Graph 标签
-  - 示例：`/events/weekend/free`、`/events/tomorrow/music`、`/events/next-week/workshops`
+  - 示例：`/events/tomorrow/music`、`/events/next-week/workshops`、`/events/weekend/family`
 - ✅ **WhatsApp 分享按钮** — 活动卡片上的分享图标，优先使用 Web Share API，降级为 WhatsApp 链接
 - ✅ **日期准确率：99.3%** — 自动化审计系统验证全部 1,033 个活动与源网站数据一致。详见 `docs/audit/date-accuracy-report-2026-04-19.md`
 - ✅ **周期性活动系统** — 工作坊、导览、演出通过 `event_occurrences` 表按天显示正确时间。统一文本解析器覆盖所有数据源
@@ -87,20 +87,20 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 ### SEO 内容矩阵
 
-36 个 SSG 页面构成自动扩展的内容矩阵：
+35 个 SSG 页面构成自动扩展的内容矩阵：
 
-| 日期 | 音乐 | 艺术 | 美食 | 体育 | 亲子 | 免费 | 工作坊 | 其他 |
-|------|------|------|------|------|------|------|--------|------|
-| **今天** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **明天** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **周末** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **本周** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **下周** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 日期 | 音乐 | 艺术 | 美食 | 体育 | 亲子 | 工作坊 | 其他 |
+|------|------|------|------|------|------|--------|------|
+| **今天** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **明天** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **周末** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **本周** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **下周** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 每页独立元数据，例如：
-- 标题："Free Events in Singapore This Weekend"
-- 描述："Discover free events happening in Singapore this weekend — outdoor festivals, museum open days, community events..."
-- URL：`sgtoday.sg/events/weekend/free`
+- 标题："Family Events in Singapore This Weekend"
+- 描述："Discover family events happening in Singapore this weekend — outdoor festivals, museum activities, kids workshops..."
+- URL：`sgtoday.sg/events/weekend/family`
 
 活动每天更新，页面保持新鲜 — 对 Google 是强排名信号。
 
@@ -466,7 +466,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | 优先级 | 行动 | 类型 | 状态 | 预期效果 |
 |--------|------|------|------|---------|
 | **P0** | 首页 SSR + SEO 基础设施 | 技术 | ✅ 已完成 | 打通全部自然搜索流量 |
-| **P0** | 36 个 SSG 着陆页（日期 × 分类） | 技术 | ✅ 已完成 | 低竞争搜索词流量入口 |
+| **P0** | 35 个 SSG 着陆页（日期 × 分类） | 技术 | ✅ 已完成 | 低竞争搜索词流量入口 |
 | **P0** | Event Schema JSON-LD + sitemap | 技术 | ✅ 已完成 | Google 富文本结果 |
 | **P0** | 周期性活动 + 日期准确率 | 技术 | ✅ 已完成 (99.3%) | 信任信号，正确展示 |
 | **P1** | Open Graph + WhatsApp 分享 | 技术 | ✅ 已完成 | 分享转化率提升 3-5 倍 |
@@ -503,7 +503,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 
 | 指标 | 当前 | 目标 |
 |------|------|------|
-| 已索引页面 | ~46（SSG） | 46+（全部索引） |
+| 已索引页面 | ~41（SSG） | 41+（全部索引） |
 | "events singapore" 平均排名 | 未上榜 | 前 20 |
 | "free events singapore" 平均排名 | 未上榜 | 前 10 |
 | 点击率 | — | > 3% |

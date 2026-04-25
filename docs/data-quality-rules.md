@@ -88,7 +88,7 @@ These rules must be validated after every scraper change or feature update.
 
 - Categories are auto-assigned by keyword matching in `categorizeEvent()` using **word boundary regex** (not substring matching)
 - Keywords must use `\b` word boundaries to avoid false positives (e.g., "art" should not match "start", "eat" should not match "create")
-- "free" category should be tagged for all events where `is_free = true`
+- `is_free` field is still set by the categorizer for database queries, but "Free" is not a frontend filter tab
 - NLB events should NOT be tagged as "food" unless they are genuinely food-related
 - Default fallback category is `["arts"]` — this is acceptable but should be minimized
 - Esplanade scraper must NOT pick up series/festival overview pages — only individual events matching `/whats-on/YYYY/slug`

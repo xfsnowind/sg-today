@@ -444,7 +444,7 @@ Mock API responses with SISTIC raw_date_text fixtures. Validate output format.
 
 ### Phase 3: Query layer + frontend
 11. Refactor `getEvents()` for dual-path query
-12. SSG pages: dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (36 pages)
+12. SSG pages: dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (35 pages)
 13. Frontend: multi-occurrence card display
 14. End-to-end tests
 

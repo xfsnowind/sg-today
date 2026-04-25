@@ -24,7 +24,7 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 
 - Event listing website (responsive, horizontal card layout — Plan B)
 - 2-column horizontal card grid (image left, info right) on desktop, 1-column on mobile
-- 8 category tabs (scrollable pills with fade indicator): All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Free Events, Workshops & Classes
+- 8 category tabs (scrollable pills with fade indicator): All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Workshops & Classes, Others
 - 5 date pills: Today / Tomorrow / This Weekend / This Week / Past Events
 - Full-text search with debounce
 - Instant filtering (no page reloads)
@@ -59,7 +59,7 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 - Sticky filter bar: date pills + category tabs stick below nav on scroll (glassmorphism)
 - Mobile responsive filters: two compact dropdown selects (date + category) in single row on <640px
 - Scroll-to-top button: floating orange button, appears on scroll, smooth scroll back to top
-- Playwright E2E tests: 5 comprehensive specs (15 assertions) covering all page states and interactions
+- Playwright E2E tests: 5 comprehensive specs (14 assertions) covering all page states and interactions
 
 ### Phase 1.5
 
@@ -184,7 +184,7 @@ SG Today is an event discovery platform for Singapore, serving both tourists and
 | start_time  | timestamptz        |                                           |
 | end_time    | timestamptz        |                                           |
 | venue_id    | uuid FK → venues   |                                           |
-| category    | text[]             | Array: ["music", "free"] — multi-category |
+| category    | text[]             | Array: ["music"] — multi-category         |
 | price_min   | decimal            | null = not listed                         |
 | price_max   | decimal            |                                           |
 | currency    | text DEFAULT 'SGD' |                                           |
@@ -246,8 +246,8 @@ Constraints: `UNIQUE(source, source_id)`
 | food      | Food & Drink        |
 | sports    | Sports & Fitness    |
 | family    | Family & Kids       |
-| free      | Free Events         |
 | workshops | Workshops & Classes |
+| others    | Others              |
 
 ---
 
@@ -451,7 +451,7 @@ Integrated into `upsertEvents()` — tags `source_url` and `ticket_url` automati
 
 ### SEO Enhancements
 
-- **BreadcrumbList JSON-LD** on all 36 SSG pages (Home → Date → Category)
+- **BreadcrumbList JSON-LD** on all 35 SSG pages (Home → Date → Category)
 - **Internal cross-links** at bottom of SSG pages (same-date other-categories + same-category other-dates)
 
 ---
