@@ -117,8 +117,7 @@ export const EventCard = memo(function EventCard({
 
   let priceText = "";
   if (sold) priceText = "Sold Out";
-  else if (event.is_free || event.price_min === 0) priceText = "Free";
-  else if (event.price_min != null) {
+  else if (event.price_min != null && event.price_min > 0) {
     priceText =
       event.price_max && event.price_max !== event.price_min
         ? `$${event.price_min}–$${event.price_max}`
@@ -192,11 +191,7 @@ export const EventCard = memo(function EventCard({
           {priceText && (
             <span
               className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                sold
-                  ? "bg-gray-100 text-gray-400"
-                  : event.is_free || event.price_min === 0
-                    ? "bg-emerald-50 text-emerald-600"
-                    : "bg-amber-50 text-amber-700"
+                sold ? "bg-gray-100 text-gray-400" : "bg-amber-50 text-amber-700"
               }`}
             >
               {priceText}
@@ -228,14 +223,17 @@ export const EventCard = memo(function EventCard({
         <div className="flex items-center justify-between mt-1.5">
           {event.category.length > 0 ? (
             <div className="flex gap-1.5">
-              {event.category.slice(0, 3).map((c) => (
-                <span
-                  key={c}
-                  className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]"
-                >
-                  {c}
-                </span>
-              ))}
+              {event.category
+                .filter((c) => c !== "free")
+                .slice(0, 3)
+                .map((c) => (
+                  <span
+                    key={c}
+                    className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]"
+                  >
+                    {c}
+                  </span>
+                ))}
             </div>
           ) : (
             <span />

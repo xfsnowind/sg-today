@@ -1013,14 +1013,14 @@ describe("EventCard", () => {
   });
 
   describe("price display", () => {
-    it("shows 'Free' for is_free events", () => {
+    it("does NOT show 'Free' badge for free events", () => {
       render(<EventCard event={makeEvent({ is_free: true })} />);
-      expect(screen.getByText("Free")).toBeInTheDocument();
+      expect(screen.queryByText("Free")).not.toBeInTheDocument();
     });
 
-    it("shows 'Free' when price_min is 0", () => {
+    it("does NOT show 'Free' badge when price_min is 0", () => {
       render(<EventCard event={makeEvent({ price_min: 0 })} />);
-      expect(screen.getByText("Free")).toBeInTheDocument();
+      expect(screen.queryByText("Free")).not.toBeInTheDocument();
     });
 
     it("shows single price when price_min equals price_max", () => {
@@ -1128,17 +1128,24 @@ describe("EventCard", () => {
       expect(screen.getByText("arts")).toBeInTheDocument();
     });
 
-    it("limits to 3 category tags", () => {
+    it("does NOT render 'free' category tag", () => {
+      render(<EventCard event={makeEvent({ category: ["music", "free"] })} />);
+      expect(screen.getByText("music")).toBeInTheDocument();
+      expect(screen.queryByText("free")).not.toBeInTheDocument();
+    });
+
+    it("limits to 3 category tags (excluding free)", () => {
       render(
         <EventCard
           event={makeEvent({
-            category: ["music", "arts", "food", "sports"],
+            category: ["music", "arts", "free", "food", "sports"],
           })}
         />,
       );
       expect(screen.getByText("music")).toBeInTheDocument();
       expect(screen.getByText("arts")).toBeInTheDocument();
       expect(screen.getByText("food")).toBeInTheDocument();
+      expect(screen.queryByText("free")).not.toBeInTheDocument();
       expect(screen.queryByText("sports")).not.toBeInTheDocument();
     });
 
