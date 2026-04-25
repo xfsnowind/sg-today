@@ -5,6 +5,8 @@ description: Run a full date/time accuracy audit — scrapes all sources, snapsh
 
 # SG Today Date/Time Accuracy Audit
 
+> **Warning:** This is the most token-intensive skill. It spawns multiple AI subagents that fetch and verify every event's source URL (1000+ events). Expect significant token usage and 10-20 minutes of runtime.
+
 Run a full audit of event date/time accuracy across all sources.
 
 ## Phase 1: Scrape + Snapshot

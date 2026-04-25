@@ -5,6 +5,8 @@ description: Audit event categories in the Supabase database using AI subagents 
 
 # SG Today — Category Audit
 
+> **Warning:** This skill uses AI subagents to review every event and consumes significant tokens. Expect 3 parallel agents processing ~300 events each.
+
 Uses parallel subagents to review ALL events in the database and verify their categories are correct based on the event's actual content (title + description), not just keyword matching.
 
 ## Valid Categories

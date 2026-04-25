@@ -7,6 +7,8 @@ description: Run all SG Today audits — E2E frontend tests, date/time accuracy 
 
 Runs all three audit skills in sequence to give a complete health check of the system.
 
+> **Warning:** This skill uses AI subagents extensively and consumes significant tokens. The date/time audit spawns multiple parallel agents that fetch hundreds of URLs. Use "quick" mode for routine checks.
+
 ## Audit Components
 
 | # | Audit | Skill | What it checks |
