@@ -28,7 +28,7 @@ cd apps/scraper && pnpm generate:social -- --platform rednote --theme weekend-fr
 cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 ```
 
-**Test coverage (1,373+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 15 Playwright tests across 5 specs. Date accuracy: 99.1% verifiable (audit 2026-04-20).
+**Test coverage (1,373+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 14 Playwright tests across 5 specs. Date accuracy: 99.1% verifiable (audit 2026-04-20).
 
 ## Architecture
 
@@ -60,7 +60,7 @@ cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 - Scrapers are thin — they fetch data only. All date/time parsing is in `lib/`
 - `upsertEvents()` in `apps/scraper/src/lib/upsert.ts` handles dedup via `UNIQUE(source, source_id)`; strips transient `_`-prefixed fields from `ScraperEvent` before DB upsert
 - **Recurring events pipeline:** `shouldGenerateOccurrences()` → `parseOccurrenceText()` (unified parser for all sources) → `generateOccurrences()` → `upsertOccurrences()`. DeepSeek fallback via `runOccurrenceGeneration()` for unparseable events. Types: `EventInsert` (DB-only) → `ScraperEvent` (adds transient `_pendingOccurrences`)
-- `categorizeEvent()` in `apps/scraper/src/lib/categorize.ts` assigns categories by keyword matching; no-keyword events get "others"; no-price events get "free"
+- `categorizeEvent()` in `apps/scraper/src/lib/categorize.ts` assigns categories by keyword matching; no-keyword events get "others". Recalculated on every upsert with full price context
 - `runScraper()` in `apps/scraper/src/runner.ts` wraps scraper execution with logging and `scraper_runs` tracking
 - Web app uses CSS custom properties for theming (defined in `globals.css`)
 - Supabase client is initialized client-side with `NEXT_PUBLIC_` env vars
@@ -100,17 +100,16 @@ Frontend features:
 - **Mobile filters:** Two compact `<select>` dropdowns in a single row (date: orange gradient, category: dark bg) replace desktop pill/tab strips on <640px. Component: `MobileFilters` in `mobile-filters.tsx`
 - **Desktop filters:** Date pills (flex-wrap) + category tabs (flex-wrap) on >=640px
 - **Scroll-to-top:** Floating orange button (bottom-right, fixed) appears when scrollY > 500px, smooth scrolls to top. Component: `ScrollToTop` in `scroll-to-top.tsx`
-- Categories: All, Music, Arts, Food, Sports, Family, Free, Workshops, Others
-- "Free Events" filter uses `is_free=true OR (price_min IS NULL AND price_max IS NULL)`
+- Categories: All, Music, Arts, Food, Sports, Family, Workshops, Others (no "Free" filter — free events show price as empty, paid events show price badge)
 - Event card image validates URL (must start with http or /) to prevent next/image errors
-- SEO: 36 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (4 dates × 8 categories + 4 date-only pages)
+- SEO: 35 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (5 dates × 7 categories)
 - Report event issue: flag icon on event cards opens bottom-sheet modal with 7 issue types (wrong date/time/venue/price, cancelled, sold out, other); sends structured email to admin via Resend (`/api/report-event`)
 
 ## E2E Testing (Playwright)
 
 - **Config:** `apps/web/playwright.config.ts` — Chromium, desktop (1280x800) + mobile (375x812) projects
 - **Spec:** `docs/e2e-test-spec.md` — 5 comprehensive test cases covering all page states
-- **Test files:** `apps/web/e2e/test{1-5}-*.spec.ts` (15 total assertions)
+- **Test files:** `apps/web/e2e/test{1-5}-*.spec.ts` (14 total assertions)
 - **Dev server:** Auto-started via `webServer` config on port 3000
 - **Mock dates:** Tests use `?mockDate=YYYY-MM-DDTHH:mm:ss` to control SGT time (Wed 8am/2pm/8pm, Sat/Sun)
 - **Vitest exclusion:** `e2e/` directory excluded from vitest via `vitest.config.ts`

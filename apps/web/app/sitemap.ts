@@ -3,16 +3,7 @@ import type { MetadataRoute } from "next";
 const BASE_URL = "https://sgtoday.sg";
 
 const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
-const CATEGORIES = [
-  "music",
-  "arts",
-  "food",
-  "sports",
-  "family",
-  "free",
-  "workshops",
-  "others",
-] as const;
+const CATEGORIES = ["music", "arts", "food", "sports", "family", "workshops", "others"] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();

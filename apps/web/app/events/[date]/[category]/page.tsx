@@ -21,7 +21,6 @@ const CATEGORY_KEYWORDS: Record<CategoryParam, string> = {
   food: "food festivals, markets, dining, tastings, cooking classes",
   sports: "fitness, runs, tournaments, outdoor activities, yoga",
   family: "kids activities, family fun, playgrounds, shows, workshops",
-  free: "free events, community activities, museum visits, outdoor markets",
   workshops: "classes, workshops, learning, courses, masterclasses",
   others: "events, activities, happenings",
 };

@@ -47,7 +47,7 @@ This is the most comprehensive single test — verifies the entire page structur
 - All other pills have gray surface background (inactive state)
 
 ### Category tabs
-- 9 tabs visible: All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Free Events, Workshops & Classes, Others
+- 8 tabs visible: All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Workshops & Classes, Others
 - Each tab has emoji icon + label text
 - "All" tab has dark background (active state)
 - All other tabs have gray surface background (inactive state)
@@ -69,8 +69,8 @@ This is the most comprehensive single test — verifies the entire page structur
 ### Event card structure
 - At least 1 event card visible
 - Card anatomy: image (or gradient placeholder), time badge (orange left border), title (max 2 lines), venue with pin icon, category tags (up to 3)
-- If any free events: green "Free" badge visible
-- If any paid events: price shown as "$X" or "$X – $Y"
+- Free events: no price badge shown (price area empty)
+- Paid events: price shown as "$X" or "$X – $Y" (amber badge)
 - If any events without image: gradient placeholder with category emoji
 
 ### Section collapse/expand
@@ -344,7 +344,6 @@ Test each route returns a valid page (HTTP 200, has h1, has event content or emp
 - `/events/weekend/food` → h1 contains "this weekend", Food tab active
 - `/events/week/sports` → h1 contains "this week", Sports tab active
 - `/events/next-week/family` → h1 contains "next week", Family tab active
-- `/events/today/free` → h1 contains "today", Free Events tab active
 - `/events/today/workshops` → h1 contains "today", Workshops tab active
 - `/events/today/others` → h1 contains "today", Others tab active
 
@@ -373,4 +372,4 @@ Test each route returns a valid page (HTTP 200, has h1, has event content or emp
 | 2 | Evening full audit | Thu 8pm | Desktop | Header, Ended badges, section reordering, After Dark primary, exhibitions all closed, sold-out cards, tomorrow no Ended, sticky, scroll-to-top |
 | 3 | Filters, search, multi-day, modal | Thu 2pm + Sat/Sun | Desktop | All date/category switches, URL sync, weekend/week grouping, Sat/Sun "Next Week" pill, search, empty state, pagination, loading overlay, report modal, calendar button |
 | 4 | Mobile full experience | Thu 2pm | Mobile | Dropdown filters, sticky, single-column grid, mobile search overlay, scroll-to-top |
-| 5 | SSG route parity | — | Desktop | 8 static routes load with correct active filters |
+| 5 | SSG route parity | — | Desktop | 7 static routes load with correct active filters |

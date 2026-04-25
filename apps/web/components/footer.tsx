@@ -3,7 +3,6 @@ import Link from "next/link";
 const LINKS = [
   { label: "Feedback", href: "/feedback" },
   { label: "This Weekend", href: "/events/weekend" },
-  { label: "Free Events", href: "/events/free" },
   { label: "Family", href: "/events/today/family" },
   { label: "Concerts", href: "/events/today/music" },
   { label: "Workshops", href: "/events/week/workshops" },

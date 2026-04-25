@@ -44,7 +44,7 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     // --- Category tabs ---
     const tabs = filterSection.locator('div.hidden.sm\\:block [role="tab"]');
     const tabTexts = await tabs.allTextContents();
-    expect(tabTexts.length).toBe(9);
+    expect(tabTexts.length).toBe(8);
     expect(tabTexts.join("|")).toContain("All");
     expect(tabTexts.join("|")).toContain("Music & Nightlife");
     expect(tabTexts.join("|")).toContain("Arts & Culture");

@@ -34,7 +34,6 @@ const CATEGORY_ICONS: Record<string, string> = {
   arts: "🎨",
   sports: "⚽",
   family: "👨‍👩‍👧",
-  free: "🆓",
   workshops: "🎓",
 };
 

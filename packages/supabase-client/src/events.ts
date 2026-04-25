@@ -172,11 +172,7 @@ export async function getEvents(
   }
 
   if (category && category !== "all") {
-    if (category === "free") {
-      q1 = q1.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
-    } else {
-      q1 = q1.contains("category", [category]);
-    }
+    q1 = q1.contains("category", [category]);
   }
 
   if (search) {
@@ -203,11 +199,7 @@ export async function getEvents(
     .eq("event.status", "active");
 
   if (category && category !== "all") {
-    if (category === "free") {
-      q2 = q2.or("event.is_free.eq.true,and(event.price_min.is.null,event.price_max.is.null)");
-    } else {
-      q2 = q2.contains("event.category", [category]);
-    }
+    q2 = q2.contains("event.category", [category]);
   }
 
   if (search) {

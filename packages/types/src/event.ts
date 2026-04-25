@@ -162,7 +162,6 @@ export const CATEGORIES = [
   { id: "food", label: "Food & Drink", icon: "🍜" },
   { id: "sports", label: "Sports & Fitness", icon: "⚽" },
   { id: "family", label: "Family & Kids", icon: "👨‍👩‍👧" },
-  { id: "free", label: "Free Events", icon: "🆓" },
   { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
   { id: "others", label: "Others", icon: "📌" },
 ] as const;

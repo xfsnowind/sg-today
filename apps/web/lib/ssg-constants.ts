@@ -7,7 +7,6 @@ export const CATEGORIES = [
   "food",
   "sports",
   "family",
-  "free",
   "workshops",
   "others",
 ] as const;
@@ -27,7 +26,6 @@ export const CATEGORY_LABELS: Record<CategoryParam, string> = {
   food: "Food & Drink",
   sports: "Sports & Fitness",
   family: "Family & Kids",
-  free: "Free",
   workshops: "Workshops & Classes",
   others: "Other",
 };

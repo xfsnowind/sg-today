@@ -1388,10 +1388,6 @@ describe("Footer", () => {
       "href",
       "/events/weekend",
     );
-    expect(screen.getByRole("link", { name: "Free Events" })).toHaveAttribute(
-      "href",
-      "/events/free",
-    );
     expect(screen.getByRole("link", { name: "Family" })).toHaveAttribute(
       "href",
       "/events/today/family",

@@ -6,7 +6,6 @@ const ROUTES = [
   { path: "/events/weekend/food", dateText: "this weekend", category: "Food" },
   { path: "/events/week/sports", dateText: "this week", category: "Sports" },
   { path: "/events/next-week/family", dateText: "next week", category: "Family" },
-  { path: "/events/today/free", dateText: "today", category: "Free" },
   { path: "/events/today/workshops", dateText: "today", category: "Workshops" },
   { path: "/events/today/others", dateText: "today", category: "Others" },
 ];
