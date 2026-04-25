@@ -10,23 +10,35 @@ if (!url || !key) {
 
 const supabase = createClient(url, key, { auth: { persistSession: false } });
 
-const { data, error } = await supabase
-  .from("events")
-  .select("id, title, category, source, description, is_free, price_min, price_max")
-  .eq("status", "active")
-  .order("title");
+// Paginate to get ALL events (Supabase default limit is 1000)
+const PAGE_SIZE = 1000;
+const allData: unknown[] = [];
+let offset = 0;
 
-if (error) {
-  console.error(error);
-  process.exit(1);
+while (true) {
+  const { data, error } = await supabase
+    .from("events")
+    .select("id, title, category, source, description, is_free, price_min, price_max")
+    .eq("status", "active")
+    .order("title")
+    .range(offset, offset + PAGE_SIZE - 1);
+
+  if (error) {
+    console.error(error);
+    process.exit(1);
+  }
+  if (!data || data.length === 0) break;
+  allData.push(...data);
+  if (data.length < PAGE_SIZE) break;
+  offset += PAGE_SIZE;
 }
 
-writeFileSync("/tmp/sg-today-events-audit.json", JSON.stringify(data, null, 2));
-console.log("Total events:", data!.length);
+writeFileSync("/tmp/sg-today-events-audit.json", JSON.stringify(allData, null, 2));
+console.log("Total events:", allData.length);
 
 const cats: Record<string, number> = {};
-for (const e of data!) {
-  for (const c of (e.category as string[]) || []) {
+for (const e of allData as Array<{ category: string[] }>) {
+  for (const c of e.category || []) {
     cats[c] = (cats[c] || 0) + 1;
   }
 }
