@@ -173,6 +173,50 @@ describe("upsertEvents", () => {
     expect(result).toEqual({ created: 1, updated: 0 });
   });
 
+  // ---- Category recalculation ----
+  it("recalculates category using latest categorizeEvent logic on upsert", async () => {
+    // Event has stale category ["others", "free"] but title clearly says "Jazz Concert"
+    const events = [
+      makeEvent({
+        source_id: "ev-stale",
+        title: "Jazz Concert at Esplanade",
+        category: ["others", "free"],
+        is_free: true,
+      }),
+    ];
+
+    mockIn.mockResolvedValue({ data: [], error: null });
+    mockUpsert.mockResolvedValue({ error: null });
+
+    await upsertEvents(events);
+
+    const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
+    expect(upsertedData[0].category).toContain("music");
+    expect(upsertedData[0].category).toContain("free");
+  });
+
+  it("recalculates is_free=false for paid events that were wrongly marked free", async () => {
+    const events = [
+      makeEvent({
+        source_id: "ev-paid",
+        title: "Some Concert",
+        is_free: true,
+        price_min: 50,
+        price_max: 100,
+        category: ["music", "free"],
+      }),
+    ];
+
+    mockIn.mockResolvedValue({ data: [], error: null });
+    mockUpsert.mockResolvedValue({ error: null });
+
+    await upsertEvents(events);
+
+    const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
+    expect(upsertedData[0].is_free).toBe(false);
+    expect(upsertedData[0].category).not.toContain("free");
+  });
+
   // ---- Affiliate URL tagging ----
   describe("affiliate URL tagging", () => {
     it("tags source_url with UTM params before upsert", async () => {

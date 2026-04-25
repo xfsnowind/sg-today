@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
+import { categorizeEvent } from "./categorize.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
 /** Strip transient scraper fields (prefixed with _) before DB upsert */
@@ -43,10 +44,27 @@ export async function upsertEvents(
 
   // Preserve image_url from DB if the incoming event has null
   // Strip transient scraper fields and ensure is_recurring has a value before sending to Supabase
+  // Recalculate category and is_free using latest logic with full price context
   const toUpsert = dedupedEvents.map((ev) => {
     const insert = toEventInsert(ev);
+    // Correct is_free: if event has prices > 0, it's not free
+    const hasPrices =
+      (insert.price_min != null && insert.price_min > 0) ||
+      (insert.price_max != null && insert.price_max > 0);
+    const isFree = hasPrices ? false : insert.is_free;
+    // Recalculate category with correct is_free and price info
+    const category = categorizeEvent(
+      insert.title,
+      insert.description,
+      isFree,
+      source,
+      insert.price_min,
+      insert.price_max,
+    );
     const row = {
       ...insert,
+      is_free: isFree,
+      category,
       is_recurring: insert.is_recurring ?? false,
       source_url: tagAffiliateUrl(insert.source_url ?? null, source),
       ticket_url: tagAffiliateUrl(insert.ticket_url ?? null, source),
