@@ -6,6 +6,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
@@ -58,8 +59,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     try {
       const res = await fetch(url, {
         headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "User-Agent": SGTODAY_UA,
           Accept: "application/json, */*",
         },
       });

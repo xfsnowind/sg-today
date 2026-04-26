@@ -7,13 +7,12 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
 const EVENTS_URL = `${BASE_URL}/events`;
 const MAX_PAGES = 3;
-const UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 // parseDateString imported from lib/handlers/sportshub.ts
 
@@ -141,7 +140,7 @@ export async function scrapeSportsHub(): Promise<{
     try {
       const res = await fetch(url, {
         headers: {
-          "User-Agent": UA,
+          "User-Agent": SGTODAY_UA,
           Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
           "Accept-Language": "en-US,en;q=0.9",
         },
@@ -200,7 +199,7 @@ export async function scrapeSportsHub(): Promise<{
           try {
             const res = await fetch(event.source_url, {
               headers: {
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+                "User-Agent": SGTODAY_UA,
               },
             });
             if (!res.ok) return;

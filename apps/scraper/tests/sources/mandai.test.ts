@@ -289,7 +289,7 @@ describe("scrapeMandai", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url, options] = mockFetch.mock.calls[0];
     expect(url).toBe("https://www.mandai.com/en/discover-mandai/events.html");
-    expect(options.headers["User-Agent"]).toContain("Mozilla");
+    expect(options.headers["User-Agent"]).toContain("SGToday");
   });
 
   it("strips HTML from descriptions", async () => {

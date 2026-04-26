@@ -8,6 +8,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -97,7 +98,7 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
     const res = await fetch(url, {
       headers: {
         Accept: "application/json",
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        "User-Agent": SGTODAY_UA,
       },
     });
     if (!res.ok) return null;
@@ -223,7 +224,7 @@ export async function enrichWithDetailTimes(
           const detailRes = await fetch(detailUrl, {
             headers: {
               Accept: "application/json",
-              "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+              "User-Agent": SGTODAY_UA,
             },
           });
           if (detailRes.ok) {
@@ -353,7 +354,7 @@ export async function generateSisticOccurrences(
       const res = await fetch(url, {
         headers: {
           Accept: "application/json",
-          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+          "User-Agent": SGTODAY_UA,
         },
       });
       if (res.ok) {
@@ -417,7 +418,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       const res = await fetch(url, {
         headers: {
           Accept: "application/json",
-          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+          "User-Agent": SGTODAY_UA,
         },
       });
       if (!res.ok) {

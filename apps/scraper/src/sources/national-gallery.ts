@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateString } from "../lib/handlers/natgallery.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.nationalgallery.sg";
@@ -56,8 +57,7 @@ export async function scrapeNatGallery(): Promise<{
     try {
       const res = await fetch(url, {
         headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "User-Agent": SGTODAY_UA,
           Accept: "application/json, */*",
         },
       });

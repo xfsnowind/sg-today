@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
 const APIM_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";
@@ -9,8 +10,7 @@ const BASE_URL = "https://www.sentosa.com.sg";
 const EVENTS_PAGE = "https://www.sentosa.com.sg/en/things-to-do/events/";
 
 const BROWSER_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
   "Accept-Language": "en-US,en;q=0.9",
 };

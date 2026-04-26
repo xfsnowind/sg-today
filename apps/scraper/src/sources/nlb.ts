@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
@@ -65,8 +66,7 @@ async function fetchPage(
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent": SGTODAY_UA,
       },
       body: JSON.stringify({
         offset,

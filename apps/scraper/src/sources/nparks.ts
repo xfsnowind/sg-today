@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.nparks.gov.sg";
@@ -37,8 +38,7 @@ async function fetchPage(page: number): Promise<string> {
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       "X-SF-ANTIFORGERY-REQUEST": "1",
-      "User-Agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      "User-Agent": SGTODAY_UA,
       Accept: "text/html, */*",
       Referer: `${BASE_URL}/visit/events`,
     },
