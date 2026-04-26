@@ -143,8 +143,7 @@ export const EventCard = memo(function EventCard({
     >
       {/* Image — left side */}
       <div className="relative w-[160px] h-[115px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0">
-        {event.image_url &&
-        (event.image_url.startsWith("http") || event.image_url.startsWith("/")) ? (
+        {event.image_url && event.image_url.startsWith("http") ? (
           <Image
             src={event.image_url}
             alt={event.title}

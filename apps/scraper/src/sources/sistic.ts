@@ -476,7 +476,11 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         is_free: isFree,
         is_sold_out: false,
         ticket_url: `https://www.sistic.com.sg/events/${sourceId}`,
-        image_url: ev.thumb_image || null,
+        image_url: ev.thumb_image
+          ? ev.thumb_image.startsWith("http")
+            ? ev.thumb_image
+            : `https://www.sistic.com.sg${ev.thumb_image}`
+          : null,
         source: "sistic",
         source_id: sourceId,
         source_url: `https://www.sistic.com.sg/events/${sourceId}`,

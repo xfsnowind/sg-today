@@ -994,9 +994,12 @@ describe("EventCard", () => {
       );
     });
 
-    it("renders image when URL starts with /", () => {
-      render(<EventCard event={makeEvent({ image_url: "/images/local.jpg" })} />);
-      expect(screen.getByAltText("Test Event")).toHaveAttribute("src", "/images/local.jpg");
+    it("renders gradient placeholder for relative path (not http)", () => {
+      const { container } = render(
+        <EventCard event={makeEvent({ image_url: "/images/local.jpg" })} />,
+      );
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(container.querySelector("span.text-3xl")).toBeInTheDocument();
     });
 
     it("renders gradient placeholder for null image_url", () => {
