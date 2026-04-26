@@ -6,6 +6,7 @@
  */
 
 import sharp from "sharp";
+import { createCanvas } from "@napi-rs/canvas";
 import { mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -151,6 +152,113 @@ async function writeJpg(filename: string, svg: string, quality = 92) {
   console.log(`✓ ${filename}`);
 }
 
+function drawTLogo(
+  ctx: ReturnType<ReturnType<typeof createCanvas>["getContext"]>,
+  x: number,
+  y: number,
+  size: number,
+  bg: string,
+  fg: string,
+) {
+  const radius = size * 0.22;
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(x, y, size, size, radius);
+  ctx.fill();
+  const padding = size * 0.16;
+  const inner = size - padding * 2;
+  const top = y + padding + inner * 0.18;
+  const barWidth = inner * 0.72;
+  const barHeight = inner * 0.16;
+  const stemWidth = inner * 0.26;
+  const stemHeight = inner * 0.7;
+  ctx.fillStyle = fg;
+  ctx.fillRect(x + padding + (inner - barWidth) / 2, top, barWidth, barHeight);
+  ctx.fillRect(x + padding + (inner - stemWidth) / 2, top, stemWidth, stemHeight);
+}
+
+async function writeRedNoteBanner(filename: string, width: number, height: number) {
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+
+  const gradient = ctx.createLinearGradient(0, 0, width, height);
+  gradient.addColorStop(0, ORANGE);
+  gradient.addColorStop(0.6, ORANGE_LIGHT);
+  gradient.addColorStop(1, ORANGE_GLOW);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.beginPath();
+  ctx.arc(width * 0.92, height * 0.1, height * 0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.beginPath();
+  ctx.arc(width * 0.05, height * 0.95, height * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+
+  const cnFontStack =
+    '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif';
+
+  // Vertical layout (top → bottom): logo → SG Today → 新加坡每日活动指南 → 类别 → URL pill
+  const cx = width / 2;
+  const logoSize = Math.min(height * 0.26, 180);
+  const titleSize = Math.round(height * 0.11);
+  const taglineSize = Math.round(height * 0.075);
+  const catSize = Math.round(height * 0.05);
+  const pillFontSize = Math.round(height * 0.065);
+  const pillH = pillFontSize * 1.9;
+
+  const gap1 = height * 0.06; // logo → title
+  const gap2 = height * 0.07; // title → tagline
+  const gap3 = height * 0.06; // tagline → categories
+  const gap4 = height * 0.06; // categories → pill
+
+  const totalH = logoSize + gap1 + titleSize + gap2 + taglineSize + gap3 + catSize + gap4 + pillH;
+  let y = (height - totalH) / 2;
+
+  drawTLogo(ctx, cx - logoSize / 2, y, logoSize, "white", ORANGE);
+  y += logoSize + gap1;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "white";
+  ctx.font = `900 ${titleSize}px ${cnFontStack}`;
+  ctx.fillText("SG Today", cx, y);
+  y += titleSize + gap2;
+
+  ctx.font = `700 ${taglineSize}px ${cnFontStack}`;
+  ctx.fillStyle = "rgba(255,255,255,0.98)";
+  ctx.fillText("新加坡每日活动指南", cx, y);
+  y += taglineSize + gap3;
+
+  ctx.font = `500 ${catSize}px ${cnFontStack}`;
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  ctx.fillText("演唱会  ·  展览  ·  美食  ·  亲子", cx, y);
+  y += catSize + gap4;
+
+  // URL pill
+  const pillText = "sgtoday.sg";
+  ctx.font = `700 ${pillFontSize}px ${cnFontStack}`;
+  const metrics = ctx.measureText(pillText);
+  const pillW = metrics.width + pillH;
+  const pillX = cx - pillW / 2;
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.beginPath();
+  ctx.roundRect(pillX, y, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.fillStyle = "white";
+  ctx.textBaseline = "middle";
+  ctx.fillText(pillText, cx, y + pillH / 2);
+
+  const out = resolve(OUT_DIR, filename);
+  await sharp(canvas.toBuffer("image/png"))
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 92, mozjpeg: true })
+    .toFile(out);
+  console.log(`✓ ${filename}`);
+}
+
 async function writePng(filename: string, svg: string) {
   const out = resolve(OUT_DIR, filename);
   await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toFile(out);
@@ -179,6 +287,10 @@ async function main() {
   await writeJpg("twitter-header.jpg", bannerSvg(1500, 500), 90);
   await writeJpg("facebook-cover.jpg", bannerSvg(820, 312), 90);
   await writeJpg("linkedin-banner.jpg", bannerSvg(1584, 396), 90);
+
+  // RedNote (小红书) profile banner — Chinese text, rendered via canvas
+  await writeRedNoteBanner("rednote-banner.jpg", 1125, 633);
+  await writeRedNoteBanner("rednote-cover.jpg", 1080, 1080);
 
   console.log(`\nAll assets written to ${OUT_DIR}`);
 }
