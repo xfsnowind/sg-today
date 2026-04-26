@@ -176,7 +176,7 @@ export async function getEvents(
   }
 
   if (search) {
-    q1 = q1.textSearch("title", search, { type: "websearch" });
+    q1 = q1.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
   }
 
   // --- Query 2: recurring events via event_occurrences (skip for past filter) ---
@@ -203,7 +203,9 @@ export async function getEvents(
   }
 
   if (search) {
-    q2 = q2.textSearch("event.title", search, { type: "websearch" });
+    q2 = q2.or(`title.ilike.%${search}%,description.ilike.%${search}%`, {
+      referencedTable: "events",
+    });
   }
 
   // Run both queries in parallel
