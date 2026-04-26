@@ -1,0 +1,84 @@
+/**
+ * POST /api/contact
+ * JSON body: { name?, email, category, message }
+ * Sends a categorised email to the admin via Resend.
+ */
+
+import { NextResponse } from "next/server";
+import { isValidIssueCategory, labelForCategory } from "@/app/contact/issue-categories";
+
+export const runtime = "edge";
+
+const FROM_EMAIL = "SG Today Contact <onboarding@resend.dev>";
+const ADMIN_EMAIL_DEFAULT = "xfsnowind@gmail.com";
+
+interface ContactPayload {
+  name?: string;
+  email?: string;
+  category?: string;
+  message?: string;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export async function POST(request: Request) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
+  }
+
+  let body: ContactPayload;
+  try {
+    body = (await request.json()) as ContactPayload;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const email = body.email?.trim() ?? "";
+  const message = body.message?.trim() ?? "";
+  const category = body.category ?? "";
+  const name = body.name?.trim() ?? "";
+
+  if (!email) return NextResponse.json({ error: "email is required" }, { status: 400 });
+  if (!message) return NextResponse.json({ error: "message is required" }, { status: 400 });
+  if (!isValidIssueCategory(category)) {
+    return NextResponse.json({ error: "invalid category" }, { status: 400 });
+  }
+
+  const adminEmail = process.env.ADMIN_EMAIL ?? ADMIN_EMAIL_DEFAULT;
+  const categoryLabel = labelForCategory(category);
+
+  const html = `
+<p><strong>Issue type:</strong> ${escapeHtml(categoryLabel)} <code>(${escapeHtml(category)})</code></p>
+<p><strong>From:</strong> ${escapeHtml(name || "Anonymous")} &lt;${escapeHtml(email)}&gt;</p>
+<hr/>
+<div style="white-space:pre-wrap">${escapeHtml(message)}</div>
+`.trim();
+
+  const payload = {
+    from: FROM_EMAIL,
+    to: adminEmail,
+    reply_to: email,
+    subject: `[SG Today Contact / ${category}] ${categoryLabel}`,
+    html,
+  };
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const err = (await res.text()).slice(0, 200);
+    console.error(`[contact] Resend error ${res.status}: ${err}`);
+    return NextResponse.json({ error: "Failed to send email" }, { status: 502 });
+  }
+
+  return NextResponse.json({ ok: true });
+}

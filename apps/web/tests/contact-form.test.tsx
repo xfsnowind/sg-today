@@ -1,0 +1,87 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ContactForm } from "@/app/contact/contact-form";
+
+const originalFetch = global.fetch;
+
+beforeEach(() => {
+  global.fetch = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ ok: true }),
+  });
+});
+
+afterEach(() => {
+  global.fetch = originalFetch;
+  vi.restoreAllMocks();
+});
+
+describe("ContactForm", () => {
+  it("renders a category dropdown that includes 'Data source / takedown'", () => {
+    render(<ContactForm />);
+    const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
+    expect(select).toBeInTheDocument();
+    const options = Array.from(select.options).map((o) => o.value);
+    expect(options).toContain("data-source");
+  });
+
+  it("requires email and message before submit is enabled", () => {
+    render(<ContactForm />);
+    const submit = screen.getByRole("button", { name: /send|submit/i }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "user@example.com" } });
+    fireEvent.change(screen.getByLabelText(/message/i), { target: { value: "Hello" } });
+
+    expect(submit.disabled).toBe(false);
+  });
+
+  it("posts JSON to /api/contact with selected category, email, message", async () => {
+    render(<ContactForm />);
+
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "u@example.com" } });
+    fireEvent.change(screen.getByLabelText(/message/i), {
+      target: { value: "Take down X please" },
+    });
+    fireEvent.change(screen.getByLabelText(/issue type|category/i), {
+      target: { value: "data-source" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /send|submit/i }));
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+
+    const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe("/api/contact");
+    expect(init.method).toBe("POST");
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({
+      email: "u@example.com",
+      message: "Take down X please",
+      category: "data-source",
+    });
+  });
+
+  it("shows a success state after a successful submit", async () => {
+    render(<ContactForm />);
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "u@example.com" } });
+    fireEvent.change(screen.getByLabelText(/message/i), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: /send|submit/i }));
+
+    await waitFor(() => expect(screen.getByText(/thank|sent|received/i)).toBeInTheDocument());
+  });
+
+  it("shows an error when the server returns non-OK", async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: "Service down" }),
+    });
+
+    render(<ContactForm />);
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "u@example.com" } });
+    fireEvent.change(screen.getByLabelText(/message/i), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: /send|submit/i }));
+
+    await waitFor(() => expect(screen.getByText(/service down|error|failed/i)).toBeInTheDocument());
+  });
+});
