@@ -34,7 +34,6 @@ async function runFastScrapers(): Promise<void> {
   console.log("\n[scheduler] Running fast scrapers...");
   await Promise.allSettled([
     runScraper("eventbrite", scrapeEventbrite),
-    runScraper("meetup", scrapeMeetup),
     runScraper("sistic", scrapeSistic),
     runScraper("onepa", scrapeOnePA),
   ]);
@@ -43,7 +42,12 @@ async function runFastScrapers(): Promise<void> {
   console.log("[scheduler] Fast scrapers complete.");
 }
 
-/** Slow scrapers: HTML-heavy, paginated, or rate-limited — run daily */
+/**
+ * Slow scrapers: HTML-heavy, paginated, or rate-limited — run daily.
+ * Meetup is in this group (not fast) per docs/legal-compliance-audit.md:
+ * its ToS §5.4 forbids commercial scraping and robots.txt blocks /gql*.
+ * Once-daily reduces volume + visibility while we keep the source enabled.
+ */
 async function runSlowScrapers(): Promise<void> {
   console.log("\n[scheduler] Running slow scrapers...");
   await Promise.allSettled([
@@ -57,6 +61,7 @@ async function runSlowScrapers(): Promise<void> {
     runScraper("nlb", scrapeNLB),
     runScraper("mandai", scrapeMandai),
     runScraper("activesg", scrapeActiveSG),
+    runScraper("meetup", scrapeMeetup),
     // runScraper("reddit", scrapeReddit), // Temporarily disabled
   ]);
   console.log("[scheduler] Slow scrapers complete.");
