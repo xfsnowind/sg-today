@@ -79,7 +79,9 @@ Handler chain (in priority order):
 5. **DeepSeek Inline** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
 6. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
 
-Scrapers with `raw_date_text` (GBTB, NParks, NatGallery, SportsHub, SISTIC) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, Mandai, STB, Esplanade) use their API fields directly.
+Scrapers with `raw_date_text` (GBTB, NParks, SportsHub, SISTIC) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, Mandai, STB, Esplanade, NatGallery) use their API fields directly.
+
+NatGallery uses a **sitemap + schema.org JSON-LD** pipeline (`lib/sitemap-parser.ts` + `lib/jsonld-extractor.ts`): fetch sitemap.xml → filter `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html` → parse Event JSON-LD from each detail page → map to EventInsert. ISO dates with `+08:00` come pre-baked, no extraction needed.
 
 `scheduleToISO()` in `date-handler.ts` converts `ScheduleResult` → ISO timestamp pair for scraper use.
 

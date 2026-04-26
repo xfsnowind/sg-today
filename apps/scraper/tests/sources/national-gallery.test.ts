@@ -5,459 +5,285 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
 
-const mockParseDateString = vi.fn();
-vi.mock("../../src/lib/handlers/natgallery.js", () => ({
-  parseDateString: (...args: unknown[]) => mockParseDateString(...args),
-}));
-
-const mockExtractDateTime = vi.fn();
-const mockScheduleToISO = vi.fn();
-vi.mock("../../src/lib/date-handler.js", () => ({
-  extractDateTime: (...args: unknown[]) => mockExtractDateTime(...args),
-  scheduleToISO: (...args: unknown[]) => mockScheduleToISO(...args),
-}));
-
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeNatGallery, slugFromRedirectUrl } from "../../src/sources/national-gallery.js";
+import { scrapeNatGallery, slugFromUrl } from "../../src/sources/national-gallery.js";
 
-function makeNGSResponse(
-  events: Record<string, unknown>[],
-  activities: Record<string, unknown>[] = [],
-  total?: number,
-): {
-  events: Record<string, unknown>[];
-  activities: Record<string, unknown>[];
-  total: number;
-} {
-  return {
-    events,
-    activities,
-    total: total ?? events.length + activities.length,
-  };
+const SITEMAP_URL = "https://www.nationalgallery.sg/sitemap.xml";
+
+function sitemapXml(urls: string[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
+</urlset>`;
 }
 
-const sampleEvents = [
-  {
-    title: "Impressions of Singapore",
-    description: "A major exhibition exploring the nation's art heritage",
-    date: "Now till 23 Aug 2026",
-    time: "10am - 7pm",
-    imgUrl: "/content/dam/ngs/impressions.jpg",
-    categories: ["Exhibition"],
-    redirectUrl: "https://www.nationalgallery.sg/whats-on/impressions-of-singapore",
-  },
-  {
-    title: "Free Art Talk: Watercolours",
-    description: "Complimentary guided tour of watercolour artworks",
-    date: "25 Apr 2026",
-    time: "2pm - 3pm",
-    imgUrl: "https://cdn.nationalgallery.sg/watercolours.jpg",
-    categories: ["Talk"],
-    redirectUrl: "https://www.nationalgallery.sg/whats-on/art-talk-watercolours",
-  },
-];
+function detailHtml(event: Record<string, unknown>): string {
+  const ld = [
+    { "@type": "Organization", name: "NGS" },
+    { "@type": "BreadcrumbList", itemListElement: [] },
+    { "@type": "Event", "@context": "https://schema.org", ...event },
+  ];
+  return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body></body></html>`;
+}
 
-const sampleActivities = [
-  {
-    title: "Kids Art Workshop",
-    description: "Creative art session for children aged 5-12",
-    date: "1 Apr - 30 Jun 2026",
-    time: "10am - 12pm",
-    imgUrl: "/content/dam/ngs/kids-workshop.jpg",
-    categories: ["Workshop"],
-    redirectUrl: "https://www.nationalgallery.sg/whats-on/kids-art-workshop",
+const teoEngSengEvent = {
+  name: "Teo Eng Seng: We're Happy. Are You Happy?",
+  startDate: "2024-09-06T00:00:00.000+08:00",
+  endDate: "2025-02-02T00:00:00.000+08:00",
+  description:
+    "This exhibition celebrates the ever-evolving artistic life of the inventive and prolific Singaporean artist Teo Eng Seng.",
+  location: {
+    "@type": "Place",
+    name: "Level 3, Singtel Special Exhibition Gallery 1",
+    address: { streetAddress: "1 St Andrew's Road" },
   },
-];
+  image: [
+    "https://www.nationalgallery.sg/content/dam/whats-on/exhibitions/teo-eng-seng/thumb.webp",
+  ],
+};
+
+const artAliveWorkshop = {
+  name: "Art Alive!: National Language Class",
+  startDate: "2026-03-21T11:00:00.000+08:00",
+  endDate: "2026-03-21T13:00:00.000+08:00",
+  description: "Family workshop using drama and storytelling.",
+  location: { "@type": "Place", name: "City Hall Wing, Level 2", address: {} },
+  image: ["https://www.nationalgallery.sg/content/dam/art-alive.jpg"],
+};
+
+const childrensCarnival = {
+  name: "Children's Carnival ", // trailing whitespace - real-world quirk
+  startDate: "2025-11-01T11:00:00.000+08:00",
+  endDate: "2025-11-01T18:00:00.000+08:00",
+  description: "School holiday carnival.",
+  location: { "@type": "Place", name: "Various locations" },
+  image: ["https://www.nationalgallery.sg/content/dam/childrens-carnival.png"],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Default: extractDateTime returns null (no pipeline match), fall back to parseDateString
-  mockExtractDateTime.mockResolvedValue(null);
-  mockScheduleToISO.mockReturnValue(null);
-  // Default: parseDateString returns a reasonable start/end based on the raw string
-  mockParseDateString.mockImplementation((raw: string) => {
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    const nowIso = today.toISOString();
-    // "Now till DD Mon YYYY"
-    const nowTill = raw.match(/^now\s+(?:till|to|-)\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i);
-    if (nowTill) {
-      const months: Record<string, number> = {
-        jan: 0,
-        feb: 1,
-        mar: 2,
-        apr: 3,
-        may: 4,
-        jun: 5,
-        jul: 6,
-        aug: 7,
-        sep: 8,
-        oct: 9,
-        nov: 10,
-        dec: 11,
-      };
-      const mon = months[nowTill[2].toLowerCase()];
-      if (mon !== undefined) {
-        const end = new Date(Date.UTC(parseInt(nowTill[3], 10), mon, parseInt(nowTill[1], 10)));
-        return [nowIso, end.toISOString()];
-      }
-    }
-    // "DD Mon YYYY"
-    const single = raw.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
-    if (single) {
-      const months: Record<string, number> = {
-        jan: 0,
-        feb: 1,
-        mar: 2,
-        apr: 3,
-        may: 4,
-        jun: 5,
-        jul: 6,
-        aug: 7,
-        sep: 8,
-        oct: 9,
-        nov: 10,
-        dec: 11,
-      };
-      const mon = months[single[2].toLowerCase()];
-      if (mon !== undefined) {
-        const d = new Date(Date.UTC(parseInt(single[3], 10), mon, parseInt(single[1], 10)));
-        return [d.toISOString(), null];
-      }
-    }
-    // "DD Mon - DD Mon YYYY"
-    const range = raw.match(
-      /(\d{1,2})\s+([A-Za-z]{3})(?:\s+\d{4})?\s*[-–]\s*(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
-    );
-    if (range) {
-      const months: Record<string, number> = {
-        jan: 0,
-        feb: 1,
-        mar: 2,
-        apr: 3,
-        may: 4,
-        jun: 5,
-        jul: 6,
-        aug: 7,
-        sep: 8,
-        oct: 9,
-        nov: 10,
-        dec: 11,
-      };
-      const sMon = months[range[2].toLowerCase()];
-      const eMon = months[range[4].toLowerCase()];
-      if (sMon !== undefined && eMon !== undefined) {
-        const yr = parseInt(range[5], 10);
-        const start = new Date(Date.UTC(yr, sMon, parseInt(range[1], 10)));
-        const end = new Date(Date.UTC(yr, eMon, parseInt(range[3], 10)));
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-    return [nowIso, null];
-  });
 });
 
-describe("scrapeNatGallery", () => {
-  it("scrapes events and activities, calls upsertEvents with correct shape", async () => {
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          ok: true,
-          json: async () => makeNGSResponse(sampleEvents, sampleActivities, 3),
-        };
+describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
+  it("fetches sitemap, filters event URLs, parses JSON-LD, and upserts events", async () => {
+    const urls = [
+      "https://www.nationalgallery.sg/sg/en/exhibitions/teo-eng-seng-we-are-happy-are-you-happy.html",
+      "https://www.nationalgallery.sg/sg/en/workshops/art-alive.html",
+      "https://www.nationalgallery.sg/sg/en/about.html", // should be filtered out
+    ];
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL) {
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
       }
-      // Page 2 returns empty
-      return {
-        ok: true,
-        json: async () => makeNGSResponse([], [], 3),
-      };
+      if (url.endsWith("/teo-eng-seng-we-are-happy-are-you-happy.html")) {
+        return { ok: true, status: 200, url, text: async () => detailHtml(teoEngSengEvent) };
+      }
+      if (url.endsWith("/art-alive.html")) {
+        return { ok: true, status: 200, url, text: async () => detailHtml(artAliveWorkshop) };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
     });
 
     const result = await scrapeNatGallery();
 
-    expect(result.found).toBe(3);
+    expect(result.found).toBe(2);
     expect(upsertEvents).toHaveBeenCalledTimes(1);
 
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted).toHaveLength(3);
+    expect(inserted).toHaveLength(2);
 
-    // Verify first event — "Now till" date pattern
-    const ev1 = inserted[0];
-    expect(ev1.title).toBe("Impressions of Singapore");
-    expect(ev1.source).toBe("natgallery");
-    expect(ev1.source_id).toBe("impressions-of-singapore");
-    expect(ev1.end_time).toContain("2026-08-23");
-    expect(ev1.is_free).toBe(false);
-    expect(ev1.is_sold_out).toBe(false);
-    expect(ev1.image_url).toContain("impressions.jpg");
-    expect(ev1.source_url).toContain("nationalgallery.sg");
-    expect(ev1.description).toContain("art heritage");
-    expect(ev1.raw_date_text).toBe("Now till 23 Aug 2026");
-    expect(Array.isArray(ev1.category)).toBe(true);
+    const teo = inserted.find((e: { source_id: string }) => e.source_id.startsWith("teo-eng-seng"));
+    expect(teo).toBeDefined();
+    expect(teo.title).toBe("Teo Eng Seng: We're Happy. Are You Happy?");
+    expect(teo.start_time).toBe("2024-09-06T00:00:00.000+08:00");
+    expect(teo.end_time).toBe("2025-02-02T00:00:00.000+08:00");
+    expect(teo.image_url).toContain("teo-eng-seng/thumb.webp");
+    expect(teo.source).toBe("natgallery");
+    expect(teo.source_url).toContain("teo-eng-seng");
+    expect(teo.raw_date_text).toContain("2024-09-06");
 
-    // Verify second event — free event detected from description
-    const ev2 = inserted[1];
-    expect(ev2.title).toBe("Free Art Talk: Watercolours");
-    expect(ev2.start_time).toContain("2026-04-25");
-    expect(ev2.is_free).toBe(true); // "Free" in title + "Complimentary" in desc
-    expect(ev2.image_url).toBe("https://cdn.nationalgallery.sg/watercolours.jpg");
-
-    // Verify activity (from activities array)
-    const ev3 = inserted[2];
-    expect(ev3.title).toBe("Kids Art Workshop");
-    expect(ev3.source_id).toBe("kids-art-workshop");
+    const aa = inserted.find((e: { source_id: string }) => e.source_id === "art-alive");
+    expect(aa.title).toBe("Art Alive!: National Language Class");
+    expect(aa.start_time).toBe("2026-03-21T11:00:00.000+08:00");
   });
 
-  it("returns zeros when no events found", async () => {
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => makeNGSResponse([], [], 0),
-    });
+  it("trims whitespace from name (real-world: 'Children's Carnival ')", async () => {
+    const urls = ["https://www.nationalgallery.sg/sg/en/festivals/Children-s-Carnival.html"];
 
-    const result = await scrapeNatGallery();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles HTTP error gracefully", async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-    });
-
-    const result = await scrapeNatGallery();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles network failure gracefully", async () => {
-    mockFetch.mockRejectedValue(new Error("Network error"));
-
-    const result = await scrapeNatGallery();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("skips events without a date field", async () => {
-    const noDateEvent = [
-      {
-        title: "TBD Event",
-        description: "Date to be announced",
-        // No date field
-        imgUrl: "/images/tbd.jpg",
-      },
-    ];
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => makeNGSResponse(noDateEvent, [], 1),
-    });
-
-    const result = await scrapeNatGallery();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("deduplicates events by source_id", async () => {
-    const duplicateEvents = [sampleEvents[0], sampleEvents[0]];
-
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          ok: true,
-          json: async () => makeNGSResponse(duplicateEvents, [], 2),
-        };
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL) {
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
       }
-      return { ok: true, json: async () => makeNGSResponse([], [], 2) };
-    });
-
-    const result = await scrapeNatGallery();
-
-    expect(result.found).toBe(1); // Only one unique event
-  });
-
-  it("paginates through multiple pages", async () => {
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
-        // Return exactly PAGE_SIZE (20) items to trigger next page fetch
-        const manyEvents = Array.from({ length: 20 }, (_, i) => ({
-          title: `Event ${i + 1}`,
-          description: `Description ${i + 1}`,
-          date: `${i + 1} Apr 2026`,
-          redirectUrl: `https://www.nationalgallery.sg/whats-on/event-${i + 1}`,
-        }));
-        return {
-          ok: true,
-          json: async () => makeNGSResponse(manyEvents, [], 25),
-        };
-      }
-      if (callCount === 2) {
-        const moreEvents = Array.from({ length: 5 }, (_, i) => ({
-          title: `Event ${21 + i}`,
-          description: `Description ${21 + i}`,
-          date: `${21 + i} May 2026`,
-          redirectUrl: `https://www.nationalgallery.sg/whats-on/event-${21 + i}`,
-        }));
-        return {
-          ok: true,
-          json: async () => makeNGSResponse(moreEvents, [], 25),
-        };
-      }
-      return { ok: true, json: async () => makeNGSResponse([], [], 25) };
-    });
-
-    const result = await scrapeNatGallery();
-
-    expect(result.found).toBe(25);
-    expect(callCount).toBe(2);
-  });
-
-  it("skips events where parseDateString returns null startTime", async () => {
-    const unparsableEvent = [
-      {
-        title: "Unparsable Date Event",
-        description: "Some description",
-        date: "TBC - Coming Soon",
-        imgUrl: "/content/dam/ngs/tbc.jpg",
-        redirectUrl: "https://www.nationalgallery.sg/whats-on/unparsable",
-      },
-    ];
-
-    // Override the default mock: return null startTime for this specific date
-    mockParseDateString.mockReturnValueOnce([null, null]);
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => makeNGSResponse(unparsableEvent, [], 1),
-    });
-
-    const result = await scrapeNatGallery();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("resolves relative image URLs", async () => {
-    const relativeImageEvent = [
-      {
-        title: "Art Show",
-        date: "10 May 2026",
-        imgUrl: "/content/dam/ngs/art-show.jpg",
-        redirectUrl: "https://www.nationalgallery.sg/whats-on/art-show",
-      },
-    ];
-
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
-        return { ok: true, json: async () => makeNGSResponse(relativeImageEvent, [], 1) };
-      }
-      return { ok: true, json: async () => makeNGSResponse([], [], 1) };
+      return { ok: true, status: 200, url, text: async () => detailHtml(childrensCarnival) };
     });
 
     await scrapeNatGallery();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].image_url).toBe(
-      "https://www.nationalgallery.sg/content/dam/ngs/art-show.jpg",
-    );
+    expect(inserted[0].title).toBe("Children's Carnival");
+    // Slug preserves case from URL
+    expect(inserted[0].source_id).toBe("Children-s-Carnival");
   });
 
-  it("uses extractDateTime pipeline result when available (line 99)", async () => {
-    const pipelineEvent = [
-      {
-        title: "Pipeline Exhibition",
-        description: "Testing pipeline date extraction",
-        date: "15 May 2026",
-        imgUrl: "/content/dam/ngs/pipeline.jpg",
-        redirectUrl: "https://www.nationalgallery.sg/whats-on/pipeline-exhibition",
-      },
+  it("truncates description to 500 characters", async () => {
+    const longDesc = "X".repeat(800);
+    const urls = ["https://www.nationalgallery.sg/sg/en/exhibitions/long.html"];
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      return {
+        ok: true,
+        status: 200,
+        url,
+        text: async () =>
+          detailHtml({
+            ...teoEngSengEvent,
+            description: longDesc,
+          }),
+      };
+    });
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].description).toHaveLength(500);
+  });
+
+  it("skips URLs that return non-200", async () => {
+    const urls = [
+      "https://www.nationalgallery.sg/sg/en/exhibitions/ok.html",
+      "https://www.nationalgallery.sg/sg/en/exhibitions/missing.html",
     ];
-
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
-        return { ok: true, json: async () => makeNGSResponse(pipelineEvent, [], 1) };
-      }
-      return { ok: true, json: async () => makeNGSResponse([], [], 1) };
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      if (url.endsWith("/ok.html"))
+        return { ok: true, status: 200, url, text: async () => detailHtml(teoEngSengEvent) };
+      return { ok: false, status: 404, url, text: async () => "Not Found" };
     });
-
-    // Mock pipeline to return a result with time info
-    mockExtractDateTime.mockResolvedValue({
-      date: "2026-05-15",
-      start: "10:00",
-      endDate: null,
-      end: "18:00",
-    });
-    mockScheduleToISO.mockReturnValue(["2026-05-15T10:00:00+08:00", "2026-05-15T18:00:00+08:00"]);
 
     const result = await scrapeNatGallery();
-
     expect(result.found).toBe(1);
+  });
+
+  it("skips URLs with no Event JSON-LD (festival hub pages)", async () => {
+    const urls = [
+      "https://www.nationalgallery.sg/sg/en/festivals/painting-with-light-2025.html",
+      "https://www.nationalgallery.sg/sg/en/exhibitions/real.html",
+    ];
+    const hubHtml = `<html><head><script type="application/ld+json">
+[{"@type":"Organization","name":"NGS"},{"@type":"BreadcrumbList"}]
+</script></head><body></body></html>`;
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      if (url.includes("painting-with-light"))
+        return { ok: true, status: 200, url, text: async () => hubHtml };
+      return { ok: true, status: 200, url, text: async () => detailHtml(teoEngSengEvent) };
+    });
+
+    const result = await scrapeNatGallery();
+    expect(result.found).toBe(1);
+  });
+
+  it("returns zeros and does not call upsert when sitemap fetch fails", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+    const result = await scrapeNatGallery();
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("returns zeros when sitemap is empty", async () => {
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      url: SITEMAP_URL,
+      text: async () => sitemapXml([]),
+    }));
+    const result = await scrapeNatGallery();
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("returns zeros when no URLs survive filtering", async () => {
+    const urls = [
+      "https://www.nationalgallery.sg/sg/en/about.html",
+      "https://www.nationalgallery.sg/sg/en/visit.html",
+    ];
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () => sitemapXml(urls),
+    }));
+    const result = await scrapeNatGallery();
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("uses the final URL after redirect for source_url and source_id", async () => {
+    const urls = ["https://www.nationalgallery.sg/sg/en/festivals/light-to-night-2026.html"];
+    const finalUrl =
+      "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2026.html";
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      // Simulate redirect followed: response.url is the final URL
+      return {
+        ok: true,
+        status: 200,
+        url: finalUrl,
+        text: async () => detailHtml(teoEngSengEvent),
+      };
+    });
+
+    await scrapeNatGallery();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Pipeline result should be used instead of parseDateString
-    expect(inserted[0].start_time).toBe("2026-05-15T10:00:00+08:00");
-    expect(inserted[0].end_time).toBe("2026-05-15T18:00:00+08:00");
+    expect(inserted[0].source_url).toBe(finalUrl);
+    expect(inserted[0].source_id).toBe("light-to-night-singapore-2026");
+  });
+
+  it("includes exhibition+talks+workshops+festivals+guided-tours category prefixes", async () => {
+    const urls = [
+      "https://www.nationalgallery.sg/sg/en/exhibitions/e.html",
+      "https://www.nationalgallery.sg/sg/en/talks/t.html",
+      "https://www.nationalgallery.sg/sg/en/workshops/w.html",
+      "https://www.nationalgallery.sg/sg/en/festivals/f.html",
+      "https://www.nationalgallery.sg/sg/en/guided-tours/g.html",
+    ];
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      return { ok: true, status: 200, url, text: async () => detailHtml(teoEngSengEvent) };
+    });
+    const result = await scrapeNatGallery();
+    expect(result.found).toBe(5);
   });
 });
 
-describe("slugFromRedirectUrl", () => {
-  it("extracts last path segment from a valid URL", () => {
-    expect(
-      slugFromRedirectUrl(
-        "https://www.nationalgallery.sg/whats-on/impressions-of-singapore",
-        "fallback",
-      ),
-    ).toBe("impressions-of-singapore");
+describe("slugFromUrl", () => {
+  it("extracts the .html slug from a NatGallery event URL", () => {
+    expect(slugFromUrl("https://www.nationalgallery.sg/sg/en/exhibitions/teo-eng-seng.html")).toBe(
+      "teo-eng-seng",
+    );
   });
 
-  it("extracts slug from a URL with deeper path", () => {
+  it("preserves case (Children-s-Carnival)", () => {
     expect(
-      slugFromRedirectUrl(
-        "https://www.nationalgallery.sg/whats-on/exhibitions/art-show",
-        "fallback",
-      ),
-    ).toBe("art-show");
+      slugFromUrl("https://www.nationalgallery.sg/sg/en/festivals/Children-s-Carnival.html"),
+    ).toBe("Children-s-Carnival");
   });
 
-  it("truncates slug to 120 characters", () => {
+  it("truncates to 120 characters", () => {
     const longSlug = "a".repeat(200);
-    expect(slugFromRedirectUrl(`https://example.com/${longSlug}`, "fallback")).toHaveLength(120);
+    expect(
+      slugFromUrl(`https://www.nationalgallery.sg/sg/en/exhibitions/${longSlug}.html`),
+    ).toHaveLength(120);
   });
 
-  it("falls back to sanitized title when URL is invalid", () => {
-    expect(slugFromRedirectUrl("not-a-url", "Art Exhibition 2026")).toBe("art-exhibition-2026");
-  });
-
-  it("falls back to sanitized title when URL is empty", () => {
-    expect(slugFromRedirectUrl("", "My Art Show")).toBe("my-art-show");
-  });
-
-  it("strips leading and trailing dashes from fallback", () => {
-    expect(slugFromRedirectUrl("", "---Hello World---")).toBe("hello-world");
-  });
-
-  it("truncates fallback to 120 characters", () => {
-    const longTitle = "word ".repeat(50);
-    const result = slugFromRedirectUrl("", longTitle);
-    expect(result.length).toBeLessThanOrEqual(120);
-  });
-
-  it("replaces non-alphanumeric characters with dashes in fallback", () => {
-    expect(slugFromRedirectUrl("", "Art & Design: Exhibition!")).toBe("art-design-exhibition");
+  it("returns empty string for invalid URL", () => {
+    expect(slugFromUrl("not-a-url")).toBe("");
+    expect(slugFromUrl("")).toBe("");
   });
 });
