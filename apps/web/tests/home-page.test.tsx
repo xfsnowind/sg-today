@@ -809,6 +809,60 @@ describe("TimeSections", () => {
       expect(screen.getByText("Afternoon Plans")).toBeInTheDocument();
     });
   });
+
+  describe("past events — date grouping descending", () => {
+    it("uses date-based grouping for past events (not time-of-day)", () => {
+      const events = [
+        makeEvent({
+          id: "p1",
+          title: "Yesterday Concert",
+          start_time: "2026-04-24T10:00:00+08:00",
+        }),
+        makeEvent({
+          id: "p2",
+          title: "Two Days Ago Show",
+          start_time: "2026-04-23T14:00:00+08:00",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="past" />);
+
+      // Should NOT show time-of-day sections
+      expect(screen.queryByText("Early Birds")).not.toBeInTheDocument();
+      expect(screen.queryByText("Afternoon Plans")).not.toBeInTheDocument();
+      expect(screen.queryByText("After Dark")).not.toBeInTheDocument();
+    });
+
+    it("sorts past date groups in descending order (newest first)", () => {
+      const events = [
+        makeEvent({
+          id: "p1",
+          title: "Older Event",
+          start_time: "2026-04-20T10:00:00+08:00",
+        }),
+        makeEvent({
+          id: "p2",
+          title: "Newer Event",
+          start_time: "2026-04-24T14:00:00+08:00",
+        }),
+        makeEvent({
+          id: "p3",
+          title: "Middle Event",
+          start_time: "2026-04-22T18:00:00+08:00",
+        }),
+      ];
+      const { container } = render(<TimeSections events={events} dateFilter="past" />);
+
+      // Get all section headings in order
+      const sections = container.querySelectorAll("section");
+      const labels = [...sections].map((s) => s.querySelector("h2")?.textContent ?? "");
+
+      // Should be newest date first (Apr 24 before Apr 22 before Apr 20)
+      expect(labels.length).toBe(3);
+      expect(labels[0]).toContain("24");
+      expect(labels[1]).toContain("22");
+      expect(labels[2]).toContain("20");
+    });
+  });
 });
 
 // ==========================================================================

@@ -139,7 +139,10 @@ export function TimeSections({
 }) {
   const currentHour = mockNow ? getSingaporeHour(mockNow.toISOString()) : getCurrentSGTHour();
   const isMultiDay =
-    dateFilter === "weekend" || dateFilter === "week" || dateFilter === "next-week";
+    dateFilter === "weekend" ||
+    dateFilter === "week" ||
+    dateFilter === "next-week" ||
+    dateFilter === "past";
 
   const timeSections = useMemo(() => {
     if (isMultiDay) return [];
@@ -186,13 +189,14 @@ export function TimeSections({
       else grouped.set(key, [e]);
     }
 
+    const ascending = dateFilter !== "past";
     return [...grouped.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => (ascending ? a.localeCompare(b) : b.localeCompare(a)))
       .map(([dateKey, dateEvents]) => {
         const label = formatDateLabel(dateKey, mockNow);
         return { id: dateKey, label, icon: getDayIcon(dateKey, label), events: dateEvents };
       });
-  }, [events, isMultiDay]);
+  }, [events, isMultiDay, dateFilter]);
 
   if (isMultiDay) {
     if (dateSections.length === 0) return null;
