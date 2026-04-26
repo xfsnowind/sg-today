@@ -23,6 +23,7 @@ import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
 import { runCategoryFix } from "./lib/category-fix.js";
+import { purgePastEventbriteEvents } from "./lib/cleanup-eventbrite.js";
 
 // ---------------------------------------------------------------------------
 // Scraper groups
@@ -37,6 +38,8 @@ async function runFastScrapers(): Promise<void> {
     runScraper("sistic", scrapeSistic),
     runScraper("onepa", scrapeOnePA),
   ]);
+  // Eventbrite ToS §3.1: must purge past-event data on each refresh.
+  await purgePastEventbriteEvents();
   console.log("[scheduler] Fast scrapers complete.");
 }
 
