@@ -1440,6 +1440,9 @@ describe("Footer", () => {
   it("renders all footer links", () => {
     render(<Footer />);
 
+    expect(screen.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
+    expect(screen.getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "/faq");
+    expect(screen.getByRole("link", { name: "Contact" })).toHaveAttribute("href", "/contact");
     expect(screen.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/feedback");
     expect(screen.getByRole("link", { name: "This Weekend" })).toHaveAttribute(
       "href",
@@ -1452,10 +1455,6 @@ describe("Footer", () => {
     expect(screen.getByRole("link", { name: "Concerts" })).toHaveAttribute(
       "href",
       "/events/today/music",
-    );
-    expect(screen.getByRole("link", { name: "Workshops" })).toHaveAttribute(
-      "href",
-      "/events/week/workshops",
     );
   });
 });

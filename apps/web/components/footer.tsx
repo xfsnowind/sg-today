@@ -2,12 +2,12 @@ import Link from "next/link";
 
 const LINKS = [
   { label: "About", href: "/about" },
+  { label: "FAQ", href: "/faq" },
   { label: "Contact", href: "/contact" },
   { label: "Feedback", href: "/feedback" },
   { label: "This Weekend", href: "/events/weekend" },
   { label: "Family", href: "/events/today/family" },
   { label: "Concerts", href: "/events/today/music" },
-  { label: "Workshops", href: "/events/week/workshops" },
 ];
 
 export function Footer() {

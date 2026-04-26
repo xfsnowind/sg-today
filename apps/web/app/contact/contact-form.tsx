@@ -2,12 +2,20 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ISSUE_CATEGORIES } from "./issue-categories";
+import { ISSUE_CATEGORIES, isValidIssueCategory } from "./issue-categories";
 
-export function ContactForm() {
+export interface ContactFormProps {
+  initialCategory?: string;
+}
+
+export function ContactForm({ initialCategory }: ContactFormProps = {}) {
+  const defaultCategory = isValidIssueCategory(initialCategory ?? "")
+    ? (initialCategory as string)
+    : ISSUE_CATEGORIES[0].value;
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [category, setCategory] = useState<string>(ISSUE_CATEGORIES[0].value);
+  const [category, setCategory] = useState<string>(defaultCategory);
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");

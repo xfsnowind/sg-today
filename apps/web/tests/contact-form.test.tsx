@@ -25,6 +25,18 @@ describe("ContactForm", () => {
     expect(options).toContain("data-source");
   });
 
+  it("preselects the dropdown when initialCategory is a valid value", () => {
+    render(<ContactForm initialCategory="data-source" />);
+    const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
+    expect(select.value).toBe("data-source");
+  });
+
+  it("falls back to the first option when initialCategory is unknown", () => {
+    render(<ContactForm initialCategory="bogus-xxx" />);
+    const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
+    expect(select.value).toBe("general");
+  });
+
   it("requires email and message before submit is enabled", () => {
     render(<ContactForm />);
     const submit = screen.getByRole("button", { name: /send|submit/i }) as HTMLButtonElement;
