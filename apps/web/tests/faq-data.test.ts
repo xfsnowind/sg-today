@@ -1,0 +1,58 @@
+import { describe, it, expect } from "vitest";
+import { FAQ_SECTIONS, findFaqItem } from "@/app/faq/faq-data";
+
+describe("FAQ_SECTIONS", () => {
+  it("has three top-level sections: visitors, publishers, partners", () => {
+    const ids = FAQ_SECTIONS.map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(["visitors", "publishers", "partners"]));
+  });
+
+  it("each section has at least 3 items", () => {
+    for (const s of FAQ_SECTIONS) {
+      expect(s.items.length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("all item ids are unique across all sections (used as URL anchors)", () => {
+    const allIds = FAQ_SECTIONS.flatMap((s) => s.items.map((i) => i.id));
+    expect(new Set(allIds).size).toBe(allIds.length);
+  });
+
+  it("each item has non-empty question and answer", () => {
+    for (const s of FAQ_SECTIONS) {
+      for (const i of s.items) {
+        expect(i.id).toMatch(/^[a-z0-9-]+$/);
+        expect(i.question.trim().length).toBeGreaterThan(5);
+        // answer can be a string or ReactNode — at minimum non-null
+        expect(i.answer).toBeTruthy();
+      }
+    }
+  });
+
+  it("publishers section contains a takedown question", () => {
+    const publishers = FAQ_SECTIONS.find((s) => s.id === "publishers")!;
+    const takedown = publishers.items.find((i) =>
+      /takedown|remove|cease/i.test(i.question + " " + i.id),
+    );
+    expect(takedown).toBeDefined();
+  });
+
+  it("publishers section mentions robots.txt compliance", () => {
+    const publishers = FAQ_SECTIONS.find((s) => s.id === "publishers")!;
+    const allText = JSON.stringify(publishers);
+    expect(allText.toLowerCase()).toMatch(/robots\.txt/);
+  });
+});
+
+describe("findFaqItem", () => {
+  it("finds an item by its id across all sections", () => {
+    // Use the first item of the first section as a known anchor
+    const first = FAQ_SECTIONS[0].items[0];
+    const found = findFaqItem(first.id);
+    expect(found?.id).toBe(first.id);
+  });
+
+  it("returns undefined for unknown ids", () => {
+    expect(findFaqItem("does-not-exist-xyz")).toBeUndefined();
+  });
+});

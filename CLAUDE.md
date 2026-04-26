@@ -108,8 +108,9 @@ Frontend features:
 - Event card image validates URL (must start with http or /) to prevent next/image errors
 - SEO: 35 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (5 dates × 7 categories)
 - Report event issue: flag icon on event cards opens bottom-sheet modal with 7 issue types (wrong date/time/venue/price, cancelled, sold out, other); sends structured email to admin via Resend (`/api/report-event`)
-- `/about` — non-commercial mission, data sources list, compliance posture, link to contact
-- `/contact` — general inbox with categorised dropdown (general / bug / **data source / takedown** / partnership / press / other); sends to admin via Resend (`/api/contact`). Issue categories shared between form UI and API validator at `app/contact/issue-categories.ts`
+- `/about` — slim mission page; defers data-source list, compliance details, takedown/partnership procedure to `/faq`
+- `/faq` — three audience-based sections (visitors / publishers / partners) using native `<details>` accordion. Anchor links per item (e.g. `/faq#takedown`). Source: `app/faq/faq-data.tsx`. Takedown answer deep-links to `/contact?category=data-source`
+- `/contact` — general inbox with categorised dropdown (general / bug / **data source / takedown** / partnership / press / other); supports `?category=` querystring to preselect dropdown (e.g. from FAQ deep links). Sends to admin via Resend (`/api/contact`). Issue categories shared between form UI and API validator at `app/contact/issue-categories.ts`
 
 ## E2E Testing (Playwright)
 

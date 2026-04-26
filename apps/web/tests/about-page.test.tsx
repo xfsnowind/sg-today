@@ -16,19 +16,26 @@ describe("/about page", () => {
     expect(text.toLowerCase()).toMatch(/non-commercial|aggregat|public interest/);
   });
 
-  it("lists data sources", () => {
+  it("names a few representative data sources (full list lives in /faq)", () => {
     render(<AboutPage />);
     const text = document.body.textContent ?? "";
-    // At least a few representative sources should be named
     expect(text).toMatch(/Eventbrite/);
     expect(text).toMatch(/SISTIC/i);
     expect(text).toMatch(/National Gallery/i);
   });
 
-  it("links to /contact for takedown / questions", () => {
+  it("links to /faq for detailed questions", () => {
     render(<AboutPage />);
-    const link = screen.getByRole("link", { name: /contact/i }) as HTMLAnchorElement;
-    expect(link.getAttribute("href")).toBe("/contact");
+    const links = Array.from(document.querySelectorAll("a"));
+    const faqLink = links.find((a) => a.getAttribute("href") === "/faq");
+    expect(faqLink).toBeDefined();
+  });
+
+  it("links to /contact for direct outreach", () => {
+    render(<AboutPage />);
+    const links = Array.from(document.querySelectorAll("a"));
+    const contactLink = links.find((a) => a.getAttribute("href") === "/contact");
+    expect(contactLink).toBeDefined();
   });
 
   it("mentions attribution / linking back to source", () => {
