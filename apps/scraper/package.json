@@ -12,7 +12,8 @@
     "test:coverage": "vitest run --coverage",
     "lint": "oxlint .",
     "audit": "tsx --env-file=../../.env src/audit.ts",
-    "generate:social": "tsx --env-file=../../.env src/social/generate.ts"
+    "generate:social": "tsx --env-file=../../.env src/social/generate.ts",
+    "generate:brand": "tsx scripts/generate-brand-images.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",
