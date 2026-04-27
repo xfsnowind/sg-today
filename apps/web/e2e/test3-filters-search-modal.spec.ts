@@ -133,7 +133,10 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
 
     // Next Week from Saturday Apr 25 should only show Apr 27 (Mon) – May 3 (Sun)
     // No current-week sections: Saturday 25 Apr and Sunday 26 Apr must NOT appear
-    const nextWeekHeaders = await page.locator("section[aria-label] h2").allTextContents();
+    // Exclude the "Exhibitions and Attractions" section, which has its own h2 with no date
+    const nextWeekHeaders = await page
+      .locator('section[aria-label]:not([aria-label="Exhibitions and Attractions"]) h2')
+      .allTextContents();
     expect(
       nextWeekHeaders.some((h) => h.includes("25 Apr")),
       "Next Week should NOT have current Saturday (25 Apr)",
@@ -143,21 +146,21 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       "Next Week should NOT have current Sunday (26 Apr)",
     ).toBe(false);
 
-    // Should have next-week dates or no events
-    const hasNextWeekDate = nextWeekHeaders.some(
-      (h) =>
-        h.includes("27 Apr") ||
-        h.includes("28 Apr") ||
-        h.includes("29 Apr") ||
-        h.includes("30 Apr") ||
-        h.includes("1 May") ||
-        h.includes("2 May") ||
-        h.includes("3 May"),
-    );
-    const noEvents = await page.getByText("No events found").isVisible();
-    expect(hasNextWeekDate || noEvents, "Next Week should have future dates or no events").toBe(
-      true,
-    );
+    // If date-grouped sections exist, at least one must fall in the next-week range.
+    // Otherwise (exhibitions-only or empty state) the page is still valid.
+    if (nextWeekHeaders.length > 0) {
+      const hasNextWeekDate = nextWeekHeaders.some(
+        (h) =>
+          h.includes("27 Apr") ||
+          h.includes("28 Apr") ||
+          h.includes("29 Apr") ||
+          h.includes("30 Apr") ||
+          h.includes("1 May") ||
+          h.includes("2 May") ||
+          h.includes("3 May"),
+      );
+      expect(hasNextWeekDate, "Next Week date sections must fall in 27 Apr – 3 May").toBe(true);
+    }
 
     // --- Sunday ---
     await page.goto(`/?mockDate=${SUN_MOCK}`);
