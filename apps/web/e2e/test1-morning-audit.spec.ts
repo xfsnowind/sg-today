@@ -8,7 +8,7 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     await page.waitForLoadState("networkidle");
 
     // --- Nav bar ---
-    const nav = page.locator("nav");
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
     await expect(nav).toBeVisible();
     await expect(nav.locator('a[href="/"]')).toBeVisible(); // logo link
     await expect(nav.locator('input[type="search"]')).toBeVisible(); // inline search
