@@ -11,9 +11,13 @@
 
 import sharp from "sharp";
 import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+
+async function loadLocalImage(path: string): Promise<Image> {
+  return loadImage(await readFile(path));
+}
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = resolve(__dirname, "../../web/public/brand");
@@ -184,27 +188,27 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("???", 0, 0);
   ctx.restore();
 
-  // Tabs
+  // Tabs — BIGGER (320×60 / 28px)
   const tabs = [
-    { x: 30, y: 660, txt: "eventbrite.sg", rot: -8 },
-    { x: 70, y: 720, txt: "sistic.com.sg", rot: 5 },
-    { x: 30, y: 780, txt: "Instagram", rot: -4 },
-    { x: 70, y: 840, txt: "小红书", rot: 4 },
-    { x: 30, y: 900, txt: "??? ???", rot: -6 },
+    { x: 10, y: 620, txt: "eventbrite.sg", rot: -8 },
+    { x: 60, y: 690, txt: "sistic.com.sg", rot: 5 },
+    { x: 10, y: 760, txt: "Instagram", rot: -4 },
+    { x: 60, y: 830, txt: "小红书", rot: 4 },
+    { x: 10, y: 900, txt: "??? ???", rot: -6 },
   ];
   for (const t of tabs) {
     ctx.save();
-    ctx.translate(t.x + 130, t.y + 25);
+    ctx.translate(t.x + 160, t.y + 30);
     ctx.rotate((t.rot * Math.PI) / 180);
     ctx.fillStyle = "white";
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(-130, -25, 260, 50, 8);
+    ctx.roundRect(-160, -30, 320, 60, 10);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = `700 22px ${CN_SANS}`;
+    ctx.font = `700 28px ${CN_SANS}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(t.txt, 0, 1);
@@ -221,11 +225,11 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("一个", size / 2 + 50, 130);
   ctx.fillText("网页", size / 2 + 50, 240);
 
-  // Browser mockup
+  // Browser mockup — taller for bigger interior content
   const browserX = size / 2 + 60;
-  const browserY = 380;
+  const browserY = 320;
   const browserW = size / 2 - 120;
-  const browserH = 600;
+  const browserH = 660;
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
@@ -258,43 +262,43 @@ async function slide1Hook(bored: Image) {
   ctx.roundRect(browserX + 80, browserY + 8, browserW - 100, 22, 11);
   ctx.fill();
   ctx.fillStyle = INK;
-  ctx.font = `600 13px ${CN_SANS}`;
+  ctx.font = `700 16px ${CN_SANS}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("sgtoday.sg", browserX + browserW / 2, browserY + 19);
 
-  drawTLogo(ctx, browserX + 24, browserY + 60, 48, ORANGE, "white");
+  drawTLogo(ctx, browserX + 24, browserY + 60, 56, ORANGE, "white");
   ctx.fillStyle = INK;
-  ctx.font = `900 32px ${CN_SANS}`;
+  ctx.font = `900 38px ${CN_SANS}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("SG Today", browserX + 84, browserY + 73);
+  ctx.fillText("SG Today", browserX + 92, browserY + 75);
 
   ctx.fillStyle = INK;
-  ctx.font = `900 44px ${CN_SANS}`;
-  ctx.fillText("今日狮城", browserX + 24, browserY + 140);
+  ctx.font = `900 52px ${CN_SANS}`;
+  ctx.fillText("今日狮城", browserX + 24, browserY + 150);
   ctx.fillStyle = ORANGE;
-  ctx.fillText("103 场活动", browserX + 24, browserY + 192);
+  ctx.fillText("103 场活动", browserX + 24, browserY + 210);
 
-  // Event rows — Chinese
+  // Event rows — bigger Chinese fonts so the content pops
   const rows = [
     { time: "11:00", title: "水彩明信片工作坊", color: PINK },
     { time: "14:00", title: "亲子故事会", color: TEAL },
     { time: "19:00", title: "实用哲学读书会", color: SKY },
     { time: "20:00", title: "悲惨世界·新加坡场", color: ORANGE_DEEP },
   ];
-  let ry = browserY + 290;
+  let ry = browserY + 320;
   for (const r of rows) {
     ctx.fillStyle = r.color;
-    ctx.fillRect(browserX + 24, ry, 6, 50);
+    ctx.fillRect(browserX + 24, ry, 8, 64);
     ctx.fillStyle = ORANGE;
-    ctx.font = `900 22px ${CN_SANS}`;
+    ctx.font = `900 26px ${CN_SANS}`;
     ctx.textBaseline = "top";
-    ctx.fillText(r.time, browserX + 42, ry);
+    ctx.fillText(r.time, browserX + 46, ry);
     ctx.fillStyle = INK;
-    ctx.font = `700 26px ${CN_SANS}`;
-    ctx.fillText(r.title, browserX + 42, ry + 24);
-    ry += 70;
+    ctx.font = `800 28px ${CN_SANS}`;
+    ctx.fillText(r.title, browserX + 46, ry + 30);
+    ry += 76;
   }
 
   // Divider + arrow
@@ -315,8 +319,8 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("→", size / 2, size / 2 + 4);
 
   ctx.fillStyle = INK;
-  ctx.font = `800 24px ${CN_SANS}`;
-  ctx.fillText("sgtoday.sg", size / 2, size - 30);
+  ctx.font = `900 36px ${CN_SANS}`;
+  ctx.fillText("sgtoday.sg", size / 2, size - 36);
 
   await writeJpg(c, "rn-1-hook.jpg");
 }
@@ -887,15 +891,15 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
 
-  const bored = await loadImage(resolve(PHOTOS, "bored.jpg"));
-  const sgMarinaNight = await loadImage(resolve(PHOTOS, "sg-marina2.jpg"));
-  const sgHawker = await loadImage(resolve(PHOTOS, "sg-hawker.jpg"));
-  const sgSportshub = await loadImage(resolve(PHOTOS, "sg-sportshub.jpg"));
-  const museum = await loadImage(resolve(PHOTOS, "museum.jpg"));
-  const workshop = await loadImage(resolve(PHOTOS, "workshop.jpg"));
+  const bored = await loadLocalImage(resolve(PHOTOS, "bored.jpg"));
+  const sgMarinaNight = await loadLocalImage(resolve(PHOTOS, "sg-marina2.jpg"));
+  const sgHawker = await loadLocalImage(resolve(PHOTOS, "sg-hawker.jpg"));
+  const sgSportshub = await loadLocalImage(resolve(PHOTOS, "sg-sportshub.jpg"));
+  const museum = await loadLocalImage(resolve(PHOTOS, "museum.jpg"));
+  const workshop = await loadLocalImage(resolve(PHOTOS, "workshop.jpg"));
 
-  const home = await loadImage(resolve(PUBLIC, "screenshot-home.png"));
-  const weekend = await loadImage(resolve(PUBLIC, "screenshot-weekend.png"));
+  const home = await loadLocalImage(resolve(PUBLIC, "screenshot-home.png"));
+  const weekend = await loadLocalImage(resolve(PUBLIC, "screenshot-weekend.png"));
 
   await slide1Hook(bored);
   await slide2Drama(sgMarinaNight, museum, workshop);

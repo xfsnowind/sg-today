@@ -15,9 +15,13 @@
 
 import sharp from "sharp";
 import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+
+async function loadLocalImage(path: string): Promise<Image> {
+  return loadImage(await readFile(path));
+}
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = resolve(__dirname, "../../web/public/brand");
@@ -183,27 +187,27 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("???", 0, 0);
   ctx.restore();
 
-  // Tabs
+  // Tabs — BIGGER (was 260×50 / 22px → now 320×60 / 28px)
   const tabs = [
-    { x: 30, y: 660, txt: "eventbrite.sg", rot: -8 },
-    { x: 70, y: 720, txt: "sistic.com.sg", rot: 5 },
-    { x: 30, y: 780, txt: "instagram", rot: -4 },
-    { x: 70, y: 840, txt: "telegram", rot: 4 },
-    { x: 30, y: 900, txt: "?? ?? ??", rot: -6 },
+    { x: 10, y: 620, txt: "eventbrite.sg", rot: -8 },
+    { x: 60, y: 690, txt: "sistic.com.sg", rot: 5 },
+    { x: 10, y: 760, txt: "instagram", rot: -4 },
+    { x: 60, y: 830, txt: "telegram", rot: 4 },
+    { x: 10, y: 900, txt: "?? ?? ??", rot: -6 },
   ];
   for (const t of tabs) {
     ctx.save();
-    ctx.translate(t.x + 130, t.y + 25);
+    ctx.translate(t.x + 160, t.y + 30);
     ctx.rotate((t.rot * Math.PI) / 180);
     ctx.fillStyle = "white";
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(-130, -25, 260, 50, 8);
+    ctx.roundRect(-160, -30, 320, 60, 10);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = `700 22px Helvetica, Arial, sans-serif`;
+    ctx.font = `700 28px Helvetica, Arial, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(t.txt, 0, 1);
@@ -220,11 +224,11 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("One open", size / 2 + 50, 130);
   ctx.fillText("tab.", size / 2 + 50, 220);
 
-  // Browser mockup — bigger, more prominent rows inside
+  // Browser mockup — taller to fit bigger interior content
   const browserX = size / 2 + 60;
-  const browserY = 380;
+  const browserY = 320;
   const browserW = size / 2 - 120;
-  const browserH = 600;
+  const browserH = 660;
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
@@ -257,43 +261,45 @@ async function slide1Hook(bored: Image) {
   ctx.roundRect(browserX + 80, browserY + 8, browserW - 100, 22, 11);
   ctx.fill();
   ctx.fillStyle = INK;
-  ctx.font = `600 13px Helvetica, Arial, sans-serif`;
+  ctx.font = `700 16px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("sgtoday.sg", browserX + browserW / 2, browserY + 19);
 
-  drawTLogo(ctx, browserX + 24, browserY + 60, 48, ORANGE, "white");
+  // Bigger logo + brand name inside the frame
+  drawTLogo(ctx, browserX + 24, browserY + 60, 56, ORANGE, "white");
   ctx.fillStyle = INK;
-  ctx.font = `900 32px Helvetica, Arial, sans-serif`;
+  ctx.font = `900 38px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("SG Today", browserX + 84, browserY + 73);
+  ctx.fillText("SG Today", browserX + 92, browserY + 75);
 
+  // Bigger headline
   ctx.fillStyle = INK;
-  ctx.font = `900 44px Helvetica, Arial, sans-serif`;
-  ctx.fillText("What's on", browserX + 24, browserY + 140);
+  ctx.font = `900 52px Helvetica, Arial, sans-serif`;
+  ctx.fillText("What's on", browserX + 24, browserY + 150);
   ctx.fillStyle = ORANGE;
-  ctx.fillText("today.", browserX + 24, browserY + 192);
+  ctx.fillText("today.", browserX + 24, browserY + 210);
 
-  // Event rows — BIGGER fonts so the items inside the card pop
+  // Event rows — much bigger so the content is the hero
   const rows = [
     { time: "11am", title: "Watercolour Workshop", color: PINK },
     { time: "2pm", title: "Family Storytime", color: TEAL },
     { time: "7pm", title: "Practical Philosophy", color: SKY },
     { time: "8pm", title: "Les Misérables", color: ORANGE_DEEP },
   ];
-  let ry = browserY + 290;
+  let ry = browserY + 320;
   for (const r of rows) {
     ctx.fillStyle = r.color;
-    ctx.fillRect(browserX + 24, ry, 6, 50);
+    ctx.fillRect(browserX + 24, ry, 8, 64);
     ctx.fillStyle = ORANGE;
-    ctx.font = `900 22px Helvetica, Arial, sans-serif`;
+    ctx.font = `900 26px Helvetica, Arial, sans-serif`;
     ctx.textBaseline = "top";
-    ctx.fillText(r.time, browserX + 42, ry);
+    ctx.fillText(r.time, browserX + 46, ry);
     ctx.fillStyle = INK;
-    ctx.font = `700 26px Helvetica, Arial, sans-serif`;
-    ctx.fillText(r.title, browserX + 42, ry + 24);
-    ry += 70;
+    ctx.font = `800 30px Helvetica, Arial, sans-serif`;
+    ctx.fillText(r.title, browserX + 46, ry + 30);
+    ry += 76;
   }
 
   // Divider + arrow
@@ -314,8 +320,8 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("→", size / 2, size / 2 + 4);
 
   ctx.fillStyle = INK;
-  ctx.font = `800 24px Helvetica, Arial, sans-serif`;
-  ctx.fillText("sgtoday.sg", size / 2, size - 30);
+  ctx.font = `900 36px Helvetica, Arial, sans-serif`;
+  ctx.fillText("sgtoday.sg", size / 2, size - 36);
 
   await writeJpg(c, "ig-1-hook.jpg");
 }
@@ -904,17 +910,17 @@ async function main() {
   await mkdir(OUT_DIR, { recursive: true });
 
   // Photos
-  const bored = await loadImage(resolve(PHOTOS, "bored.jpg"));
-  const sgMarinaNight = await loadImage(resolve(PHOTOS, "sg-marina2.jpg"));
-  const sgHawker = await loadImage(resolve(PHOTOS, "sg-hawker.jpg"));
-  const sgSportshub = await loadImage(resolve(PHOTOS, "sg-sportshub.jpg"));
-  const museum = await loadImage(resolve(PHOTOS, "museum.jpg"));
-  const workshop = await loadImage(resolve(PHOTOS, "workshop.jpg"));
+  const bored = await loadLocalImage(resolve(PHOTOS, "bored.jpg"));
+  const sgMarinaNight = await loadLocalImage(resolve(PHOTOS, "sg-marina2.jpg"));
+  const sgHawker = await loadLocalImage(resolve(PHOTOS, "sg-hawker.jpg"));
+  const sgSportshub = await loadLocalImage(resolve(PHOTOS, "sg-sportshub.jpg"));
+  const museum = await loadLocalImage(resolve(PHOTOS, "museum.jpg"));
+  const workshop = await loadLocalImage(resolve(PHOTOS, "workshop.jpg"));
 
   // Real screenshots (mobile-emulated, captured via chrome-devtools MCP)
-  const home = await loadImage(resolve(PUBLIC, "screenshot-home.png"));
+  const home = await loadLocalImage(resolve(PUBLIC, "screenshot-home.png"));
   // weekend screenshot also used elsewhere
-  const weekend = await loadImage(resolve(PUBLIC, "screenshot-weekend.png"));
+  const weekend = await loadLocalImage(resolve(PUBLIC, "screenshot-weekend.png"));
 
   await slide1Hook(bored);
   await slide2Drama(sgMarinaNight, museum, workshop);
