@@ -34,10 +34,11 @@ const GOLD = "#ffd166";
 const PINK = "#ef476f";
 const SKY = "#118ab2";
 
-// Chinese-friendly font stack
+// Chinese font stack — prefer native macOS PingFang + open-source Source Han fallbacks
 const CN_SANS =
-  '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif';
-const CN_SERIF = '"Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif';
+  '"PingFang SC", "Heiti SC", "Source Han Sans CN", "Noto Sans SC", "AlibabaPuHuiTi-Regular", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+const CN_SERIF =
+  '"Songti SC", "STSongti", "Source Han Serif SC", "Noto Serif SC", "STKaiti", Georgia, serif';
 
 type Ctx = ReturnType<ReturnType<typeof createCanvas>["getContext"]>;
 
@@ -223,7 +224,7 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("现在", size / 2 + 50, 70);
   ctx.font = `900 88px ${CN_SANS}`;
   ctx.fillText("一个", size / 2 + 50, 130);
-  ctx.fillText("网页", size / 2 + 50, 240);
+  ctx.fillText("网站", size / 2 + 50, 240);
 
   // Browser mockup — taller for bigger interior content
   const browserX = size / 2 + 60;
@@ -366,9 +367,9 @@ async function slide2Drama(music: Image, arts: Image, workshops: Image) {
   ctx.fillText("等你的周末。", size / 2, 370);
 
   const cols = [
-    { eyebrow: "音 乐", count: "11", note: "演唱会、Live", img: music },
-    { eyebrow: "艺 文", count: "32", note: "讲座、展览、导览", img: arts },
-    { eyebrow: "课 程", count: "29", note: "动手工作坊", img: workshops },
+    { eyebrow: "音乐", count: "11", note: "演唱会、Live", img: music },
+    { eyebrow: "艺文", count: "32", note: "讲座、展览、导览", img: arts },
+    { eyebrow: "课程", count: "29", note: "动手工作坊", img: workshops },
   ];
 
   const colW = (size - 160) / 3;
@@ -413,7 +414,7 @@ async function slide2Drama(music: Image, arts: Image, workshops: Image) {
   ctx.fillStyle = INK;
   ctx.font = `600 22px ${CN_SERIF}`;
   ctx.textAlign = "left";
-  ctx.fillText("详情请打开手机 →", 80, 960);
+  ctx.fillText("完整列表 → 上网站", 80, 960);
   ctx.font = `900 24px ${CN_SANS}`;
   ctx.textAlign = "right";
   ctx.fillText("sgtoday.sg", size - 80, 960);
@@ -552,8 +553,8 @@ async function slide4Proof(home: Image) {
   ctx.font = `800 26px ${CN_SANS}`;
   ctx.fillText("今日新加坡", 70, 290);
   ctx.font = `900 80px ${CN_SANS}`;
-  ctx.fillText("103 件", 70, 330);
-  ctx.fillText("好玩的", 70, 430);
+  ctx.fillText("103 个", 70, 330);
+  ctx.fillText("好去处", 70, 430);
 
   ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.font = `500 26px ${CN_SANS}`;
@@ -680,7 +681,7 @@ async function slide5Spotlight(eventPhoto: Image) {
   ctx.font = `900 64px ${CN_SANS}`;
   ctx.fillText("悲惨世界", cardX + 32, infoY + 32);
   ctx.font = `900 56px ${CN_SANS}`;
-  ctx.fillText("巡演新加坡场", cardX + 32, infoY + 120);
+  ctx.fillText("新加坡巡演", cardX + 32, infoY + 120);
 
   ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.font = `700 22px ${CN_SANS}`;
@@ -796,9 +797,9 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   ctx.font = `900 28px ${CN_SANS}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("今晚 · 轮到你出门了", 80, 200);
+  ctx.fillText("今晚 · 该出门啦", 80, 200);
   ctx.font = `900 56px ${CN_SANS}`;
-  ctx.fillText("就在,今晚。", 80, 240);
+  ctx.fillText("今晚,出发。", 80, 240);
 
   // Headline below photo
   ctx.fillStyle = INK;
@@ -809,7 +810,7 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   ctx.fillText("出门走。", 80, photoH + 150);
 
   // 3-step checklist — Chinese
-  const steps = ["收藏这条小红书笔记", "打开 sgtoday.sg", "出门前刷一下,不踩雷"];
+  const steps = ["收藏这条笔记", "打开 sgtoday.sg", "出门前刷一下,不踩雷"];
   const checkY = photoH + 270;
   steps.forEach((step, i) => {
     const y = checkY + i * 56;
@@ -881,7 +882,7 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   ctx.font = `700 22px ${CN_SANS}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
-  ctx.fillText("↑ 浏览器输入访问", px, py - 12);
+  ctx.fillText("↑ 浏览器打开访问", px, py - 12);
 
   await writeJpg(c, "rn-7-cta.jpg");
 }
