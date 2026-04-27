@@ -24,6 +24,10 @@ const PUBLIC = resolve(__dirname, "../../web/public/brand");
 const OUT_DIR = PUBLIC;
 const PHOTOS = resolve(PUBLIC, "photos");
 
+// Xiaohongshu (RedNote) feed: 1080×1440 portrait (3:4) — recommended aspect ratio
+const CANVAS_W = 1080;
+const CANVAS_H = 1440;
+
 const ORANGE = "#ff6b35";
 const ORANGE_DEEP = "#e85a26";
 const CREAM = "#fff5ed";
@@ -148,36 +152,37 @@ function drawPhoneMockup(ctx: Ctx, opts: PhoneOpts) {
 // ─── Slide 1: Hook (Before/After) ───────────────────────────────────────────
 
 async function slide1Hook(bored: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   // LEFT — bored photo
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, size / 2, size);
+  ctx.rect(0, 0, size / 2, H);
   ctx.clip();
-  drawCover(ctx, bored, 0, 0, size / 2, size);
-  const leftGrad = ctx.createLinearGradient(0, 0, 0, size);
+  drawCover(ctx, bored, 0, 0, size / 2, H);
+  const leftGrad = ctx.createLinearGradient(0, 0, 0, H);
   leftGrad.addColorStop(0, "rgba(243, 234, 216, 0.45)");
   leftGrad.addColorStop(1, "rgba(243, 234, 216, 0.20)");
   ctx.fillStyle = leftGrad;
-  ctx.fillRect(0, 0, size / 2, size);
+  ctx.fillRect(0, 0, size / 2, H);
   ctx.restore();
 
   // RIGHT — orange
   ctx.fillStyle = ORANGE;
-  ctx.fillRect(size / 2, 0, size / 2, size);
+  ctx.fillRect(size / 2, 0, size / 2, H);
 
   // LEFT text — Chinese
   ctx.fillStyle = INK;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `900 36px ${CN_SANS}`;
+  ctx.font = `900 44px ${CN_SANS}`;
   ctx.fillText("之前", 50, 70);
-  ctx.font = `900 88px ${CN_SANS}`;
-  ctx.fillText("周末", 50, 130);
-  ctx.fillText("躺平?", 50, 240);
+  ctx.font = `900 100px ${CN_SANS}`;
+  ctx.fillText("周末", 50, 140);
+  ctx.fillText("躺平?", 50, 260);
 
   // ??? floating
   ctx.save();
@@ -209,7 +214,7 @@ async function slide1Hook(bored: Image) {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = `700 28px ${CN_SANS}`;
+    ctx.font = `700 32px ${CN_SANS}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(t.txt, 0, 1);
@@ -220,17 +225,17 @@ async function slide1Hook(bored: Image) {
   ctx.fillStyle = "white";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `900 36px ${CN_SANS}`;
+  ctx.font = `900 44px ${CN_SANS}`;
   ctx.fillText("现在", size / 2 + 50, 70);
-  ctx.font = `900 88px ${CN_SANS}`;
-  ctx.fillText("一个", size / 2 + 50, 130);
-  ctx.fillText("网站", size / 2 + 50, 240);
+  ctx.font = `900 100px ${CN_SANS}`;
+  ctx.fillText("一个", size / 2 + 50, 140);
+  ctx.fillText("网站", size / 2 + 50, 260);
 
   // Browser mockup — taller for bigger interior content
   const browserX = size / 2 + 60;
   const browserY = 320;
   const browserW = size / 2 - 120;
-  const browserH = 660;
+  const browserH = 1010;
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
@@ -276,52 +281,53 @@ async function slide1Hook(bored: Image) {
   ctx.fillText("SG Today", browserX + 92, browserY + 75);
 
   ctx.fillStyle = INK;
-  ctx.font = `900 52px ${CN_SANS}`;
+  ctx.font = `900 60px ${CN_SANS}`;
   ctx.fillText("今日狮城", browserX + 24, browserY + 150);
   ctx.fillStyle = ORANGE;
-  ctx.fillText("103 场活动", browserX + 24, browserY + 210);
+  ctx.fillText("103 场活动", browserX + 24, browserY + 220);
 
-  // Event rows — bigger Chinese fonts so the content pops
+  // Event rows — 5 rows fill the taller browser frame
   const rows = [
+    { time: "10:00", title: "植物水彩明信片", color: GOLD },
     { time: "11:00", title: "水彩明信片工作坊", color: PINK },
     { time: "14:00", title: "亲子故事会", color: TEAL },
     { time: "19:00", title: "实用哲学读书会", color: SKY },
     { time: "20:00", title: "悲惨世界·新加坡场", color: ORANGE_DEEP },
   ];
-  let ry = browserY + 320;
+  let ry = browserY + 340;
   for (const r of rows) {
     ctx.fillStyle = r.color;
-    ctx.fillRect(browserX + 24, ry, 8, 64);
+    ctx.fillRect(browserX + 24, ry, 10, 78);
     ctx.fillStyle = ORANGE;
-    ctx.font = `900 26px ${CN_SANS}`;
+    ctx.font = `900 30px ${CN_SANS}`;
     ctx.textBaseline = "top";
-    ctx.fillText(r.time, browserX + 46, ry);
+    ctx.fillText(r.time, browserX + 50, ry);
     ctx.fillStyle = INK;
-    ctx.font = `800 28px ${CN_SANS}`;
-    ctx.fillText(r.title, browserX + 46, ry + 30);
-    ry += 76;
+    ctx.font = `800 34px ${CN_SANS}`;
+    ctx.fillText(r.title, browserX + 50, ry + 36);
+    ry += 116;
   }
 
-  // Divider + arrow
+  // Divider + arrow — center on canvas
   ctx.strokeStyle = INK;
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size / 2, size);
+  ctx.lineTo(size / 2, H);
   ctx.stroke();
   ctx.fillStyle = ORANGE;
   ctx.beginPath();
-  ctx.arc(size / 2, size / 2, 60, 0, Math.PI * 2);
+  ctx.arc(size / 2, H / 2, 60, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "white";
   ctx.font = `900 60px ${CN_SANS}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("→", size / 2, size / 2 + 4);
+  ctx.fillText("→", size / 2, H / 2 + 4);
 
   ctx.fillStyle = INK;
-  ctx.font = `900 36px ${CN_SANS}`;
-  ctx.fillText("sgtoday.sg", size / 2, size - 36);
+  ctx.font = `900 42px ${CN_SANS}`;
+  ctx.fillText("sgtoday.sg", size / 2, H - 40);
 
   await writeJpg(c, "rn-1-hook.jpg");
 }
@@ -329,42 +335,43 @@ async function slide1Hook(bored: Image) {
 // ─── Slide 2: Drama (Newspaper) ────────────────────────────────────────────
 
 async function slide2Drama(music: Image, arts: Image, workshops: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   ctx.fillStyle = "#f8f3e8";
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   // Masthead — Chinese serif
   ctx.fillStyle = INK;
-  ctx.font = `900 110px ${CN_SERIF}`;
+  ctx.font = `900 124px ${CN_SERIF}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText("今日狮城", size / 2, 60);
-  ctx.font = `500 22px ${CN_SERIF}`;
+  ctx.font = `500 28px ${CN_SERIF}`;
   ctx.fillStyle = "#555";
-  ctx.fillText("新加坡每日活动指南 · 2026 年 4 月 26 日 周日", size / 2, 200);
+  ctx.fillText("新加坡每日活动指南 · 2026 年 4 月 26 日 周日", size / 2, 220);
 
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(80, 240);
-  ctx.lineTo(size - 80, 240);
+  ctx.moveTo(80, 270);
+  ctx.lineTo(size - 80, 270);
   ctx.stroke();
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(80, 250);
-  ctx.lineTo(size - 80, 250);
+  ctx.moveTo(80, 280);
+  ctx.lineTo(size - 80, 280);
   ctx.stroke();
 
   ctx.fillStyle = INK;
-  ctx.font = `900 78px ${CN_SANS}`;
+  ctx.font = `900 92px ${CN_SANS}`;
   ctx.textAlign = "center";
-  ctx.fillText("103 场活动", size / 2, 290);
-  ctx.font = `900 78px ${CN_SERIF}`;
+  ctx.fillText("103 场活动", size / 2, 320);
+  ctx.font = `900 92px ${CN_SERIF}`;
   ctx.fillStyle = ORANGE;
-  ctx.fillText("等你的周末。", size / 2, 370);
+  ctx.fillText("等你的周末。", size / 2, 420);
 
   const cols = [
     { eyebrow: "音乐", count: "11", note: "演唱会、Live", img: music },
@@ -375,49 +382,49 @@ async function slide2Drama(music: Image, arts: Image, workshops: Image) {
   const colW = (size - 160) / 3;
   cols.forEach((col, i) => {
     const x = 80 + i * colW;
-    const photoH = 240;
+    const photoH = 360;
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x + 16, 480, colW - 32, photoH, 8);
+    ctx.roundRect(x + 16, 540, colW - 32, photoH, 12);
     ctx.clip();
-    drawCover(ctx, col.img, x + 16, 480, colW - 32, photoH);
+    drawCover(ctx, col.img, x + 16, 540, colW - 32, photoH);
     ctx.restore();
 
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x + 16, 740);
-    ctx.lineTo(x + colW - 16, 740);
+    ctx.moveTo(x + 16, 920);
+    ctx.lineTo(x + colW - 16, 920);
     ctx.stroke();
 
     ctx.fillStyle = ORANGE;
-    ctx.font = `900 22px ${CN_SANS}`;
+    ctx.font = `900 38px ${CN_SANS}`;
     ctx.textAlign = "left";
-    ctx.fillText(col.eyebrow, x + 16, 758);
+    ctx.fillText(col.eyebrow, x + 16, 944);
 
     ctx.fillStyle = INK;
-    ctx.font = `900 70px ${CN_SANS}`;
-    ctx.fillText(col.count, x + 16, 788);
+    ctx.font = `900 104px ${CN_SANS}`;
+    ctx.fillText(col.count, x + 16, 994);
 
-    ctx.font = `500 20px ${CN_SERIF}`;
+    ctx.font = `500 32px ${CN_SERIF}`;
     ctx.fillStyle = "#555";
-    ctx.fillText(col.note, x + 16, 870);
+    ctx.fillText(col.note, x + 16, 1116);
   });
 
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(80, 920);
-  ctx.lineTo(size - 80, 920);
+  ctx.moveTo(80, H - 110);
+  ctx.lineTo(size - 80, H - 110);
   ctx.stroke();
 
   ctx.fillStyle = INK;
-  ctx.font = `600 22px ${CN_SERIF}`;
+  ctx.font = `600 28px ${CN_SERIF}`;
   ctx.textAlign = "left";
-  ctx.fillText("完整列表 → 上网站", 80, 960);
-  ctx.font = `900 24px ${CN_SANS}`;
+  ctx.fillText("完整列表 → 上网站", 80, H - 70);
+  ctx.font = `900 30px ${CN_SANS}`;
   ctx.textAlign = "right";
-  ctx.fillText("sgtoday.sg", size - 80, 960);
+  ctx.fillText("sgtoday.sg", size - 80, H - 70);
 
   await writeJpg(c, "rn-2-drama.jpg");
 }
@@ -434,26 +441,27 @@ interface TilePhotos {
 }
 
 async function slide3Density(photos: TilePhotos) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   ctx.fillStyle = CREAM;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   drawHeader(ctx, INK, INK, "white");
 
   ctx.fillStyle = ORANGE;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `800 26px ${CN_SANS}`;
+  ctx.font = `800 32px ${CN_SANS}`;
   ctx.fillText("4 月 26 日 · 周日", 80, 200);
   ctx.fillStyle = INK;
-  ctx.font = `900 78px ${CN_SANS}`;
-  ctx.fillText("103 场活动", 80, 240);
-  ctx.font = `900 78px ${CN_SERIF}`;
+  ctx.font = `900 92px ${CN_SANS}`;
+  ctx.fillText("103 场活动", 80, 250);
+  ctx.font = `900 92px ${CN_SERIF}`;
   ctx.fillStyle = ORANGE;
-  ctx.fillText("任你挑。", 80, 320);
+  ctx.fillText("任你挑。", 80, 360);
 
   const tiles = [
     { color: ORANGE, label: "音乐", count: "11", img: photos.music },
@@ -465,8 +473,8 @@ async function slide3Density(photos: TilePhotos) {
   ];
 
   const tileW = 290;
-  const tileH = 200;
-  const gap = 18;
+  const tileH = 320;
+  const gap = 30;
   const totalW = tileW * 3 + gap * 2;
   const startX = (size - totalW) / 2;
   const startY = 480;
@@ -499,17 +507,17 @@ async function slide3Density(photos: TilePhotos) {
     ctx.fillStyle = "white";
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
-    ctx.font = `700 28px ${CN_SANS}`;
-    ctx.fillText(tile.label, x + 24, y + 24);
-    ctx.font = `900 110px ${CN_SANS}`;
-    ctx.fillText(tile.count, x + 24, y + 60);
+    ctx.font = `800 40px ${CN_SANS}`;
+    ctx.fillText(tile.label, x + 28, y + 26);
+    ctx.font = `900 150px ${CN_SANS}`;
+    ctx.fillText(tile.count, x + 28, y + 130);
   });
 
   ctx.fillStyle = INK;
-  ctx.font = `800 28px ${CN_SANS}`;
+  ctx.font = `800 34px ${CN_SANS}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("→ sgtoday.sg", 80, size - 70);
+  ctx.fillText("→ sgtoday.sg", 80, H - 70);
 
   await writeJpg(c, "rn-3-density.jpg");
 }
@@ -517,24 +525,25 @@ async function slide3Density(photos: TilePhotos) {
 // ─── Slide 4: Proof 1 (Phone home) ─────────────────────────────────────────
 
 async function slide4Proof(home: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   ctx.fillStyle = ORANGE;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
   ctx.fillStyle = CREAM;
   ctx.beginPath();
-  ctx.moveTo(0, size * 0.62);
-  ctx.lineTo(size, size * 0.5);
-  ctx.lineTo(size, size);
-  ctx.lineTo(0, size);
+  ctx.moveTo(0, H * 0.65);
+  ctx.lineTo(size, H * 0.55);
+  ctx.lineTo(size, H);
+  ctx.lineTo(0, H);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = "rgba(255,255,255,0.10)";
   ctx.beginPath();
-  ctx.arc(size * 0.95, size * 0.05, 280, 0, Math.PI * 2);
+  ctx.arc(size * 0.95, H * 0.04, 280, 0, Math.PI * 2);
   ctx.fill();
 
   drawHeader(ctx, "white");
@@ -542,33 +551,33 @@ async function slide4Proof(home: Image) {
   drawPhoneMockup(ctx, {
     screenshot: home,
     cx: size * 0.7,
-    cy: size / 2 + 40,
-    width: 380,
+    cy: H * 0.5,
+    width: 440,
     tilt: -5,
   });
 
   ctx.fillStyle = "white";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `800 26px ${CN_SANS}`;
+  ctx.font = `800 36px ${CN_SANS}`;
   ctx.fillText("今日新加坡", 70, 290);
-  ctx.font = `900 80px ${CN_SANS}`;
-  ctx.fillText("103 个", 70, 330);
-  ctx.fillText("好去处", 70, 430);
+  ctx.font = `900 96px ${CN_SANS}`;
+  ctx.fillText("103 个", 70, 340);
+  ctx.fillText("好去处", 70, 450);
 
-  ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.font = `500 26px ${CN_SANS}`;
-  ctx.fillText("演唱会 · 工作坊", 70, 580);
-  ctx.fillText("展览 · 亲子 · 免费", 70, 612);
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.font = `600 40px ${CN_SANS}`;
+  ctx.fillText("演唱会 · 工作坊", 70, 640);
+  ctx.fillText("展览 · 亲子 · 免费", 70, 700);
 
   // Footer URL pill
   const pillText = "sgtoday.sg";
-  ctx.font = `800 32px ${CN_SANS}`;
+  ctx.font = `800 38px ${CN_SANS}`;
   const m = ctx.measureText(pillText);
-  const pillH = 60;
+  const pillH = 72;
   const pillW = m.width + pillH;
   const px = (size - pillW) / 2;
-  const py = size - 130;
+  const py = H - 140;
   ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
@@ -584,29 +593,30 @@ async function slide4Proof(home: Image) {
 // ─── Slide 5: Spotlight (Marina Bay event card) ────────────────────────────
 
 async function slide5Spotlight(eventPhoto: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   // Cream + warm gradient
-  const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+  const bgGrad = ctx.createLinearGradient(0, 0, size, H);
   bgGrad.addColorStop(0, CREAM);
   bgGrad.addColorStop(1, "#ffe8d6");
   ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   ctx.fillStyle = "rgba(255, 107, 53, 0.10)";
   ctx.beginPath();
-  ctx.arc(size * 0.92, size * 0.08, 240, 0, Math.PI * 2);
+  ctx.arc(size * 0.92, H * 0.06, 240, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(size * 0.05, size * 0.95, 280, 0, Math.PI * 2);
+  ctx.arc(size * 0.05, H * 0.96, 280, 0, Math.PI * 2);
   ctx.fill();
 
   drawHeader(ctx, INK, INK, "white");
 
   ctx.fillStyle = ORANGE;
-  ctx.font = `900 28px ${CN_SANS}`;
+  ctx.font = `900 36px ${CN_SANS}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText("今晚精选 · 8PM", 80, 200);
@@ -614,8 +624,8 @@ async function slide5Spotlight(eventPhoto: Image) {
   const cardX = 80;
   const cardY = 280;
   const cardW = size - 160;
-  const cardH = 620;
-  const photoH = 360;
+  const cardH = 900;
+  const photoH = 540;
   const cornerR = 32;
 
   ctx.fillStyle = "rgba(0,0,0,0.30)";
@@ -678,24 +688,24 @@ async function slide5Spotlight(eventPhoto: Image) {
   ctx.fillStyle = "white";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `900 64px ${CN_SANS}`;
-  ctx.fillText("悲惨世界", cardX + 32, infoY + 32);
-  ctx.font = `900 56px ${CN_SANS}`;
-  ctx.fillText("新加坡巡演", cardX + 32, infoY + 120);
+  ctx.font = `900 78px ${CN_SANS}`;
+  ctx.fillText("悲惨世界", cardX + 32, infoY + 36);
+  ctx.font = `900 62px ${CN_SANS}`;
+  ctx.fillText("新加坡巡演", cardX + 32, infoY + 142);
 
   ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.font = `700 22px ${CN_SANS}`;
-  ctx.fillText("4 月 26 日 周日 · 国家室内体育馆", cardX + 32, infoY + 200);
+  ctx.font = `700 28px ${CN_SANS}`;
+  ctx.fillText("4 月 26 日 周日 · 国家室内体育馆", cardX + 32, infoY + 240);
 
   ctx.fillStyle = INK;
-  ctx.font = `700 24px ${CN_SANS}`;
+  ctx.font = `700 32px ${CN_SANS}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("+ 102 场活动尽在 SG Today", size / 2, 940);
+  ctx.fillText("+ 102 场活动尽在 SG Today", size / 2, H - 140);
 
-  ctx.font = `900 30px ${CN_SANS}`;
+  ctx.font = `900 38px ${CN_SANS}`;
   ctx.fillStyle = ORANGE;
-  ctx.fillText("→ sgtoday.sg", size / 2, size - 40);
+  ctx.fillText("→ sgtoday.sg", size / 2, H - 70);
 
   await writeJpg(c, "rn-5-spotlight.jpg");
 }
@@ -703,24 +713,25 @@ async function slide5Spotlight(eventPhoto: Image) {
 // ─── Slide 6: Proof 2 (Phone weekend) ──────────────────────────────────────
 
 async function slide6Proof2(weekend: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   ctx.fillStyle = NAVY;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
   ctx.fillStyle = ORANGE;
   ctx.beginPath();
   ctx.moveTo(size * 0.55, 0);
   ctx.lineTo(size, 0);
-  ctx.lineTo(size, size);
-  ctx.lineTo(size * 0.4, size);
+  ctx.lineTo(size, H);
+  ctx.lineTo(size * 0.4, H);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = "rgba(255,255,255,0.10)";
   ctx.beginPath();
-  ctx.arc(size * 0.95, size * 0.05, 280, 0, Math.PI * 2);
+  ctx.arc(size * 0.95, H * 0.04, 280, 0, Math.PI * 2);
   ctx.fill();
 
   drawHeader(ctx, "white");
@@ -728,33 +739,33 @@ async function slide6Proof2(weekend: Image) {
   drawPhoneMockup(ctx, {
     screenshot: weekend,
     cx: size * 0.7,
-    cy: size / 2 + 40,
-    width: 380,
+    cy: H * 0.5,
+    width: 440,
     tilt: -3,
   });
 
   ctx.fillStyle = "white";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `800 26px ${CN_SANS}`;
+  ctx.font = `800 36px ${CN_SANS}`;
   ctx.fillText("提前规划", 70, 290);
-  ctx.font = `900 76px ${CN_SANS}`;
-  ctx.fillText("周末", 70, 330);
-  ctx.fillText("全搞定", 70, 420);
+  ctx.font = `900 96px ${CN_SANS}`;
+  ctx.fillText("周末", 70, 340);
+  ctx.fillText("全搞定", 70, 450);
 
-  ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.font = `500 26px ${CN_SANS}`;
-  ctx.fillText("周六 + 周日 76 场", 70, 540);
-  ctx.fillText("按家庭/音乐/免费筛选", 70, 572);
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.font = `600 40px ${CN_SANS}`;
+  ctx.fillText("周六 + 周日 76 场", 70, 620);
+  ctx.fillText("按家庭/音乐/免费筛选", 70, 680);
 
   // Footer URL pill
   const pillText = "sgtoday.sg";
-  ctx.font = `800 32px ${CN_SANS}`;
+  ctx.font = `800 38px ${CN_SANS}`;
   const m = ctx.measureText(pillText);
-  const pillH = 60;
+  const pillH = 72;
   const pillW = m.width + pillH;
   const px = 70;
-  const py = size - 130;
+  const py = H - 140;
   ctx.fillStyle = "white";
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
@@ -770,12 +781,13 @@ async function slide6Proof2(weekend: Image) {
 // ─── Slide 7: CTA (with photo) ─────────────────────────────────────────────
 
 async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   ctx.fillStyle = CREAM;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   // Hero photo banner top
   const photoH = 420;
@@ -794,47 +806,77 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   drawHeader(ctx, "white", "white", ORANGE);
 
   ctx.fillStyle = "white";
-  ctx.font = `900 28px ${CN_SANS}`;
+  ctx.font = `900 36px ${CN_SANS}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText("今晚 · 该出门啦", 80, 200);
-  ctx.font = `900 56px ${CN_SANS}`;
-  ctx.fillText("今晚,出发。", 80, 240);
+  ctx.font = `900 68px ${CN_SANS}`;
+  ctx.fillText("今晚,出发。", 80, 248);
 
   // Headline below photo
   ctx.fillStyle = INK;
-  ctx.font = `900 80px ${CN_SANS}`;
+  ctx.font = `900 96px ${CN_SANS}`;
   ctx.textBaseline = "top";
   ctx.fillText("放下手机,", 80, photoH + 50);
   ctx.fillStyle = ORANGE;
-  ctx.fillText("出门走。", 80, photoH + 150);
+  ctx.fillText("出门走。", 80, photoH + 170);
 
-  // 3-step checklist — Chinese
+  // Stats strip — fills the void between headline and steps
+  const statsY = photoH + 320;
+  const stats = [
+    { num: "103", label: "今日活动" },
+    { num: "14", label: "数据来源" },
+    { num: "免费", label: "随手筛选" },
+  ];
+  const statW = (size - 160) / 3;
+  stats.forEach((s, i) => {
+    const sx = 80 + i * statW + statW / 2;
+    ctx.fillStyle = ORANGE;
+    ctx.font = `900 64px ${CN_SANS}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(s.num, sx, statsY);
+    ctx.fillStyle = INK;
+    ctx.font = `600 26px ${CN_SANS}`;
+    ctx.fillText(s.label, sx, statsY + 80);
+  });
+  // dividers between stats
+  ctx.strokeStyle = "rgba(26,26,26,0.18)";
+  ctx.lineWidth = 2;
+  for (let i = 1; i < stats.length; i++) {
+    const dx = 80 + i * statW;
+    ctx.beginPath();
+    ctx.moveTo(dx, statsY + 8);
+    ctx.lineTo(dx, statsY + 100);
+    ctx.stroke();
+  }
+
+  // 3-step checklist — Chinese, bigger
   const steps = ["收藏这条笔记", "打开 sgtoday.sg", "出门前刷一下,不踩雷"];
-  const checkY = photoH + 270;
+  const checkY = statsY + 180;
   steps.forEach((step, i) => {
-    const y = checkY + i * 56;
+    const y = checkY + i * 78;
     ctx.fillStyle = ORANGE;
     ctx.beginPath();
-    ctx.arc(110, y + 16, 22, 0, Math.PI * 2);
+    ctx.arc(120, y + 22, 30, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "white";
-    ctx.font = `900 22px ${CN_SANS}`;
+    ctx.font = `900 30px ${CN_SANS}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`${i + 1}`, 110, y + 17);
+    ctx.fillText(`${i + 1}`, 120, y + 23);
     ctx.fillStyle = INK;
-    ctx.font = `700 26px ${CN_SANS}`;
+    ctx.font = `700 34px ${CN_SANS}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(step, 152, y + 16);
+    ctx.fillText(step, 172, y + 22);
   });
 
   // Polaroid accent
-  const polW = 200;
-  const polH = 240;
+  const polW = 220;
+  const polH = 260;
   const polX = size - polW - 60;
-  const polY = size - polH - 60;
+  const polY = H - polH - 80;
   ctx.save();
   ctx.translate(polX + polW / 2, polY + polH / 2);
   ctx.rotate(0.08);
@@ -853,7 +895,7 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   drawCover(ctx, accentPhoto, -polW / 2 + 12, -polH / 2 + 12, polW - 24, polH - 60);
   ctx.restore();
   ctx.fillStyle = ORANGE;
-  ctx.font = `700 18px ${CN_SERIF}`;
+  ctx.font = `700 22px ${CN_SERIF}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("狮城见", 0, polH / 2 - 24);
@@ -863,12 +905,12 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
 
   // URL pill bottom-left
   const pillText = "sgtoday.sg";
-  ctx.font = `900 40px ${CN_SANS}`;
+  ctx.font = `900 46px ${CN_SANS}`;
   const m = ctx.measureText(pillText);
-  const pillH = 72;
+  const pillH = 84;
   const pillW = m.width + pillH;
   const px = 80;
-  const py = size - pillH - 80;
+  const py = H - pillH - 90;
   ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
@@ -879,10 +921,10 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   ctx.fillText(pillText, px + pillW / 2, py + pillH / 2 + 2);
 
   ctx.fillStyle = INK;
-  ctx.font = `700 22px ${CN_SANS}`;
+  ctx.font = `700 26px ${CN_SANS}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
-  ctx.fillText("↑ 浏览器打开访问", px, py - 12);
+  ctx.fillText("↑ 浏览器打开访问", px, py - 14);
 
   await writeJpg(c, "rn-7-cta.jpg");
 }
