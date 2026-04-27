@@ -29,7 +29,7 @@ import { purgePastEventbriteEvents } from "./lib/cleanup-eventbrite.js";
 // Scraper groups
 // ---------------------------------------------------------------------------
 
-/** Fast scrapers: lightweight paginated APIs — run every 6 hours */
+/** Fast scrapers: lightweight paginated APIs — run twice a day */
 async function runFastScrapers(): Promise<void> {
   console.log("\n[scheduler] Running fast scrapers...");
   await Promise.allSettled([
@@ -276,9 +276,9 @@ if (mode === "once") {
   console.log(`Started at ${new Date().toISOString()}`);
   console.log("Scheduling jobs (timezone: Asia/Singapore)...\n");
 
-  // Fast scrapers: every 6 hours at :00 — 00:00, 06:00, 12:00, 18:00 SGT
-  cron.schedule("0 */6 * * *", runFastScrapers, { timezone: "Asia/Singapore" });
-  console.log("[scheduler] Fast scrapers: every 6 hours (0:00, 6:00, 12:00, 18:00 SGT)");
+  // Fast scrapers: twice a day at 00:00 and 12:00 SGT
+  cron.schedule("0 0,12 * * *", runFastScrapers, { timezone: "Asia/Singapore" });
+  console.log("[scheduler] Fast scrapers: twice a day (00:00, 12:00 SGT)");
 
   // Slow scrapers: daily at 03:00 SGT
   cron.schedule("0 3 * * *", runSlowScrapers, { timezone: "Asia/Singapore" });
