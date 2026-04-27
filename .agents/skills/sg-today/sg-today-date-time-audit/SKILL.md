@@ -1,5 +1,5 @@
 ---
-name: sg-today-audit
+name: sg-today-date-time-audit
 description: Run a full date/time accuracy audit — scrapes all sources, snapshots to SQLite, verifies ALL events (100% coverage) with parallel subagents, and generates a report.
 ---
 
@@ -273,7 +273,7 @@ Use this structure (reference: `docs/audit/date-accuracy-report-2026-04-17.md`):
 ```markdown
 # Event Date/Time Accuracy Report — DD Mon YYYY
 
-**Method:** /sg-today-audit skill — scrapers ran full pipeline, N subagents
+**Method:** /sg-today-date-time-audit skill — scrapers ran full pipeline, N subagents
 verified each event's source URL against DB stored values. SISTIC verified
 via raw_date_text internal consistency check; VisitSG verified via WebFetch (date-only).
 Events classified as unverifiable were retried with alternative methods (raw_date_text
