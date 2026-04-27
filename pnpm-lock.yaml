@@ -173,6 +173,9 @@ importers:
       '@sg-today/types':
         specifier: workspace:*
         version: link:../types
+      '@types/node':
+        specifier: ^22
+        version: 22.19.17
       typescript:
         specifier: ^5
         version: 5.9.3
