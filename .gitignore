@@ -27,3 +27,9 @@ apps/scraper/output/
 .claude/skills/
 # Local design experiments — not needed in production
 apps/web/public/brand/samples/
+
+# Local IG carousel design experiments
+apps/scraper/scripts/generate-ig-design-samples.ts
+apps/scraper/scripts/generate-ig-style-samples.ts
+apps/scraper/scripts/generate-ig-style-samples-v2.ts
+apps/scraper/scripts/generate-ig-style-samples-v3.ts
