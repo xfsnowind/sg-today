@@ -28,6 +28,10 @@ const PUBLIC = resolve(__dirname, "../../web/public/brand");
 const OUT_DIR = PUBLIC;
 const PHOTOS = resolve(PUBLIC, "photos");
 
+// Instagram feed: 1080×1350 portrait (4:5) — recommended aspect ratio
+const CANVAS_W = 1080;
+const CANVAS_H = 1350;
+
 const ORANGE = "#ff6b35";
 const ORANGE_DEEP = "#e85a26";
 const CREAM = "#fff5ed";
@@ -146,26 +150,27 @@ function drawPhoneMockup(ctx: Ctx, opts: PhoneOpts) {
 // ─── Slide 1: Hook (O Before/After) ────────────────────────────────────────
 
 async function slide1Hook(bored: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   // LEFT — bored photo
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, size / 2, size);
+  ctx.rect(0, 0, size / 2, H);
   ctx.clip();
-  drawCover(ctx, bored, 0, 0, size / 2, size);
-  const leftGrad = ctx.createLinearGradient(0, 0, 0, size);
+  drawCover(ctx, bored, 0, 0, size / 2, H);
+  const leftGrad = ctx.createLinearGradient(0, 0, 0, H);
   leftGrad.addColorStop(0, "rgba(243, 234, 216, 0.45)");
   leftGrad.addColorStop(1, "rgba(243, 234, 216, 0.20)");
   ctx.fillStyle = leftGrad;
-  ctx.fillRect(0, 0, size / 2, size);
+  ctx.fillRect(0, 0, size / 2, H);
   ctx.restore();
 
   // RIGHT — orange
   ctx.fillStyle = ORANGE;
-  ctx.fillRect(size / 2, 0, size / 2, size);
+  ctx.fillRect(size / 2, 0, size / 2, H);
 
   // LEFT text — title smaller (was over-dominant), one line per word fits comfortably
   ctx.fillStyle = INK;
@@ -228,7 +233,7 @@ async function slide1Hook(bored: Image) {
   const browserX = size / 2 + 60;
   const browserY = 320;
   const browserW = size / 2 - 120;
-  const browserH = 660;
+  const browserH = 920;
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
@@ -281,8 +286,9 @@ async function slide1Hook(bored: Image) {
   ctx.fillStyle = ORANGE;
   ctx.fillText("today.", browserX + 24, browserY + 210);
 
-  // Event rows — much bigger so the content is the hero
+  // Event rows — 5 rows fill the taller browser frame
   const rows = [
+    { time: "10am", title: "Botanical Postcards", color: GOLD },
     { time: "11am", title: "Watercolour Workshop", color: PINK },
     { time: "2pm", title: "Family Storytime", color: TEAL },
     { time: "7pm", title: "Practical Philosophy", color: SKY },
@@ -299,29 +305,29 @@ async function slide1Hook(bored: Image) {
     ctx.fillStyle = INK;
     ctx.font = `800 30px Helvetica, Arial, sans-serif`;
     ctx.fillText(r.title, browserX + 46, ry + 30);
-    ry += 76;
+    ry += 102;
   }
 
-  // Divider + arrow
+  // Divider + arrow — center on canvas
   ctx.strokeStyle = INK;
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size / 2, size);
+  ctx.lineTo(size / 2, H);
   ctx.stroke();
   ctx.fillStyle = ORANGE;
   ctx.beginPath();
-  ctx.arc(size / 2, size / 2, 60, 0, Math.PI * 2);
+  ctx.arc(size / 2, H / 2, 60, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "white";
   ctx.font = `900 60px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("→", size / 2, size / 2 + 4);
+  ctx.fillText("→", size / 2, H / 2 + 4);
 
   ctx.fillStyle = INK;
   ctx.font = `900 36px Helvetica, Arial, sans-serif`;
-  ctx.fillText("sgtoday.sg", size / 2, size - 36);
+  ctx.fillText("sgtoday.sg", size / 2, H - 36);
 
   await writeJpg(c, "ig-1-hook.jpg");
 }
@@ -329,12 +335,13 @@ async function slide1Hook(bored: Image) {
 // ─── Slide 2: Drama (M Newspaper) ──────────────────────────────────────────
 
 async function slide2Drama(music: Image, arts: Image, workshops: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   ctx.fillStyle = "#f8f3e8";
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   ctx.fillStyle = INK;
   ctx.font = `italic 900 110px Georgia, "Times New Roman", serif`;
@@ -374,49 +381,49 @@ async function slide2Drama(music: Image, arts: Image, workshops: Image) {
   const colW = (size - 160) / 3;
   cols.forEach((col, i) => {
     const x = 80 + i * colW;
-    const photoH = 240;
+    const photoH = 320;
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x + 16, 460, colW - 32, photoH, 8);
+    ctx.roundRect(x + 16, 480, colW - 32, photoH, 12);
     ctx.clip();
-    drawCover(ctx, col.img, x + 16, 460, colW - 32, photoH);
+    drawCover(ctx, col.img, x + 16, 480, colW - 32, photoH);
     ctx.restore();
 
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x + 16, 720);
-    ctx.lineTo(x + colW - 16, 720);
+    ctx.moveTo(x + 16, 820);
+    ctx.lineTo(x + colW - 16, 820);
     ctx.stroke();
 
     ctx.fillStyle = ORANGE;
-    ctx.font = `900 18px Helvetica, Arial, sans-serif`;
+    ctx.font = `900 28px Helvetica, Arial, sans-serif`;
     ctx.textAlign = "left";
-    ctx.fillText(col.eyebrow, x + 16, 738);
+    ctx.fillText(col.eyebrow, x + 16, 840);
 
     ctx.fillStyle = INK;
-    ctx.font = `900 70px Helvetica, Arial, sans-serif`;
-    ctx.fillText(col.count, x + 16, 768);
+    ctx.font = `900 96px Helvetica, Arial, sans-serif`;
+    ctx.fillText(col.count, x + 16, 884);
 
-    ctx.font = `italic 500 18px Georgia, "Times New Roman", serif`;
+    ctx.font = `italic 500 26px Georgia, "Times New Roman", serif`;
     ctx.fillStyle = "#555";
-    ctx.fillText(col.note, x + 16, 850);
+    ctx.fillText(col.note, x + 16, 1000);
   });
 
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(80, 900);
-  ctx.lineTo(size - 80, 900);
+  ctx.moveTo(80, H - 110);
+  ctx.lineTo(size - 80, H - 110);
   ctx.stroke();
 
   ctx.fillStyle = INK;
   ctx.font = `italic 600 22px Georgia, "Times New Roman", serif`;
   ctx.textAlign = "left";
-  ctx.fillText("Continued in your phone →", 80, 940);
+  ctx.fillText("Continued in your phone →", 80, H - 70);
   ctx.font = `900 24px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "right";
-  ctx.fillText("sgtoday.sg", size - 80, 940);
+  ctx.fillText("sgtoday.sg", size - 80, H - 70);
 
   await writeJpg(c, "ig-2-drama.jpg");
 }
@@ -433,12 +440,13 @@ interface TilePhotos {
 }
 
 async function slide3Density(photos: TilePhotos) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   ctx.fillStyle = CREAM;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   drawHeader(ctx, INK, INK, "white");
 
@@ -464,8 +472,8 @@ async function slide3Density(photos: TilePhotos) {
   ];
 
   const tileW = 290;
-  const tileH = 200;
-  const gap = 18;
+  const tileH = 280;
+  const gap = 26;
   const totalW = tileW * 3 + gap * 2;
   const startX = (size - totalW) / 2;
   const startY = 480;
@@ -508,7 +516,7 @@ async function slide3Density(photos: TilePhotos) {
   ctx.font = `800 28px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("→ sgtoday.sg", 80, size - 70);
+  ctx.fillText("→ sgtoday.sg", 80, H - 70);
 
   await writeJpg(c, "ig-3-density.jpg");
 }
@@ -516,25 +524,26 @@ async function slide3Density(photos: TilePhotos) {
 // ─── Slide 4: Proof 1 (B Phone home) ───────────────────────────────────────
 
 async function slide4Proof(home: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   // Diagonal split: orange top, cream bottom
   ctx.fillStyle = ORANGE;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
   ctx.fillStyle = CREAM;
   ctx.beginPath();
-  ctx.moveTo(0, size * 0.62);
-  ctx.lineTo(size, size * 0.5);
-  ctx.lineTo(size, size);
-  ctx.lineTo(0, size);
+  ctx.moveTo(0, H * 0.65);
+  ctx.lineTo(size, H * 0.55);
+  ctx.lineTo(size, H);
+  ctx.lineTo(0, H);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = "rgba(255,255,255,0.10)";
   ctx.beginPath();
-  ctx.arc(size * 0.95, size * 0.05, 280, 0, Math.PI * 2);
+  ctx.arc(size * 0.95, H * 0.04, 280, 0, Math.PI * 2);
   ctx.fill();
 
   drawHeader(ctx, "white");
@@ -543,8 +552,8 @@ async function slide4Proof(home: Image) {
   drawPhoneMockup(ctx, {
     screenshot: home,
     cx: size * 0.7,
-    cy: size / 2 + 40,
-    width: 380,
+    cy: H * 0.5,
+    width: 420,
     tilt: -5,
   });
 
@@ -560,10 +569,10 @@ async function slide4Proof(home: Image) {
   ctx.font = `italic 900 64px Georgia, "Times New Roman", serif`;
   ctx.fillText("do.", 70, 490);
 
-  ctx.fillStyle = "rgba(255,255,255,0.88)";
-  ctx.font = `500 26px Helvetica, Arial, sans-serif`;
-  ctx.fillText("Concerts, workshops,", 70, 600);
-  ctx.fillText("family days, free events.", 70, 632);
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.font = `600 36px Helvetica, Arial, sans-serif`;
+  ctx.fillText("Concerts, workshops,", 70, 620);
+  ctx.fillText("family days, free events.", 70, 670);
 
   // Footer URL pill
   const pillText = "sgtoday.sg";
@@ -572,7 +581,7 @@ async function slide4Proof(home: Image) {
   const pillH = 60;
   const pillW = m.width + pillH;
   const px = (size - pillW) / 2;
-  const py = size - 130;
+  const py = H - 130;
   ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
@@ -588,24 +597,25 @@ async function slide4Proof(home: Image) {
 // ─── Slide 5: Spotlight (K Marina Bay event card) ──────────────────────────
 
 async function slide5Spotlight(eventPhoto: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   // Cream background with soft warm gradient (replaces dark)
-  const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+  const bgGrad = ctx.createLinearGradient(0, 0, size, H);
   bgGrad.addColorStop(0, CREAM);
   bgGrad.addColorStop(1, "#ffe8d6");
   ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   // Decorative orange semi-circles for visual interest
   ctx.fillStyle = "rgba(255, 107, 53, 0.10)";
   ctx.beginPath();
-  ctx.arc(size * 0.92, size * 0.08, 240, 0, Math.PI * 2);
+  ctx.arc(size * 0.92, H * 0.06, 240, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(size * 0.05, size * 0.95, 280, 0, Math.PI * 2);
+  ctx.arc(size * 0.05, H * 0.96, 280, 0, Math.PI * 2);
   ctx.fill();
 
   drawHeader(ctx, INK, INK, "white");
@@ -619,8 +629,8 @@ async function slide5Spotlight(eventPhoto: Image) {
   const cardX = 80;
   const cardY = 280;
   const cardW = size - 160;
-  const cardH = 620;
-  const photoH = 360;
+  const cardH = 820;
+  const photoH = 480;
   const cornerR = 32;
 
   ctx.fillStyle = "rgba(0,0,0,0.55)";
@@ -693,11 +703,11 @@ async function slide5Spotlight(eventPhoto: Image) {
   ctx.font = `700 24px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("+ 102 more events on SG Today", size / 2, 940);
+  ctx.fillText("+ 102 more events on SG Today", size / 2, H - 130);
 
   ctx.font = `900 30px Helvetica, Arial, sans-serif`;
   ctx.fillStyle = ORANGE;
-  ctx.fillText("→ sgtoday.sg", size / 2, size - 40);
+  ctx.fillText("→ sgtoday.sg", size / 2, H - 60);
 
   await writeJpg(c, "ig-5-spotlight.jpg");
 }
@@ -705,25 +715,26 @@ async function slide5Spotlight(eventPhoto: Image) {
 // ─── Slide 6: Proof 2 (B Phone weekend/family) ─────────────────────────────
 
 async function slide6Proof2(weekend: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   // Navy + orange split
   ctx.fillStyle = NAVY;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
   ctx.fillStyle = ORANGE;
   ctx.beginPath();
   ctx.moveTo(size * 0.55, 0);
   ctx.lineTo(size, 0);
-  ctx.lineTo(size, size);
-  ctx.lineTo(size * 0.4, size);
+  ctx.lineTo(size, H);
+  ctx.lineTo(size * 0.4, H);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = "rgba(255,255,255,0.10)";
   ctx.beginPath();
-  ctx.arc(size * 0.95, size * 0.05, 280, 0, Math.PI * 2);
+  ctx.arc(size * 0.95, H * 0.04, 280, 0, Math.PI * 2);
   ctx.fill();
 
   drawHeader(ctx, "white");
@@ -732,8 +743,8 @@ async function slide6Proof2(weekend: Image) {
   drawPhoneMockup(ctx, {
     screenshot: weekend,
     cx: size * 0.7,
-    cy: size / 2 + 40,
-    width: 380,
+    cy: H * 0.5,
+    width: 420,
     tilt: -3,
   });
 
@@ -748,10 +759,10 @@ async function slide6Proof2(weekend: Image) {
   ctx.font = `italic 900 64px Georgia, "Times New Roman", serif`;
   ctx.fillText("sorted.", 70, 410);
 
-  ctx.fillStyle = "rgba(255,255,255,0.88)";
-  ctx.font = `500 26px Helvetica, Arial, sans-serif`;
-  ctx.fillText("76 events Saturday + Sunday.", 70, 540);
-  ctx.fillText("Filter by family, music, free.", 70, 572);
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.font = `600 36px Helvetica, Arial, sans-serif`;
+  ctx.fillText("76 events Saturday + Sunday.", 70, 600);
+  ctx.fillText("Filter by family, music, free.", 70, 650);
 
   // Footer URL pill
   const pillText = "sgtoday.sg";
@@ -760,7 +771,7 @@ async function slide6Proof2(weekend: Image) {
   const pillH = 60;
   const pillW = m.width + pillH;
   const px = 70;
-  const py = size - 130;
+  const py = H - 130;
   ctx.fillStyle = "white";
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
@@ -776,13 +787,14 @@ async function slide6Proof2(weekend: Image) {
 // ─── Slide 7: CTA ──────────────────────────────────────────────────────────
 
 async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
-  const size = 1080;
-  const c = createCanvas(size, size);
+  const size = CANVAS_W;
+  const H = CANVAS_H;
+  const c = createCanvas(size, H);
   const ctx = c.getContext("2d");
 
   // Cream background
   ctx.fillStyle = CREAM;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, size, H);
 
   // Hero photo banner across top (Marina Bay night = "this could be your night")
   const photoH = 420;
@@ -820,32 +832,32 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   ctx.font = `900 80px Helvetica, Arial, sans-serif`;
   ctx.fillText("Start going.", 80, photoH + 140);
 
-  // 3-step checklist
+  // 3-step checklist — bigger
   const steps = ["Tap the link in bio", "Bookmark sgtoday.sg", "Open before you head out"];
-  const checkY = photoH + 270;
+  const checkY = photoH + 290;
   steps.forEach((step, i) => {
-    const y = checkY + i * 56;
+    const y = checkY + i * 78;
     ctx.fillStyle = ORANGE;
     ctx.beginPath();
-    ctx.arc(110, y + 16, 22, 0, Math.PI * 2);
+    ctx.arc(120, y + 22, 30, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "white";
-    ctx.font = `900 22px Helvetica, Arial, sans-serif`;
+    ctx.font = `900 30px Helvetica, Arial, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`${i + 1}`, 110, y + 17);
+    ctx.fillText(`${i + 1}`, 120, y + 23);
     ctx.fillStyle = INK;
-    ctx.font = `700 26px Helvetica, Arial, sans-serif`;
+    ctx.font = `700 36px Helvetica, Arial, sans-serif`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(step, 152, y + 16);
+    ctx.fillText(step, 172, y + 22);
   });
 
-  // Polaroid accent photo (bottom-right)
-  const polW = 200;
-  const polH = 240;
+  // Polaroid accent photo (bottom-right) — bigger
+  const polW = 280;
+  const polH = 330;
   const polX = size - polW - 60;
-  const polY = size - polH - 60;
+  const polY = H - polH - 80;
   ctx.save();
   ctx.translate(polX + polW / 2, polY + polH / 2);
   ctx.rotate(0.08);
@@ -868,10 +880,10 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   ctx.restore();
   // Caption
   ctx.fillStyle = ORANGE;
-  ctx.font = `italic 700 16px Georgia, "Times New Roman", serif`;
+  ctx.font = `italic 700 22px Georgia, "Times New Roman", serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("see you out there", 0, polH / 2 - 24);
+  ctx.fillText("see you out there", 0, polH / 2 - 28);
   // Tape
   ctx.fillStyle = "rgba(255, 209, 102, 0.7)";
   ctx.fillRect(-30, -polH / 2 - 8, 60, 14);
@@ -884,7 +896,7 @@ async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   const pillH = 72;
   const pillW = m.width + pillH;
   const px = 80;
-  const py = size - pillH - 80;
+  const py = H - pillH - 100;
   ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
