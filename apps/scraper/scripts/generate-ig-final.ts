@@ -163,34 +163,33 @@ async function slide1Hook(bored: Image) {
   ctx.fillStyle = ORANGE;
   ctx.fillRect(size / 2, 0, size / 2, size);
 
-  // LEFT text — bigger but fits inside half-column (max width ~430px at 50px padding both sides)
+  // LEFT text — title smaller (was over-dominant), one line per word fits comfortably
   ctx.fillStyle = INK;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `900 42px Helvetica, Arial, sans-serif`;
-  ctx.fillText("BEFORE", 50, 60);
-  ctx.font = `italic 900 96px Georgia, "Times New Roman", serif`;
-  ctx.fillText("Stuck", 50, 130);
-  ctx.fillText("on the", 50, 240);
-  ctx.fillText("couch?", 50, 350);
+  ctx.font = `900 36px Helvetica, Arial, sans-serif`;
+  ctx.fillText("BEFORE", 50, 70);
+  ctx.font = `italic 900 76px Georgia, "Times New Roman", serif`;
+  ctx.fillText("Stuck on", 50, 130);
+  ctx.fillText("the couch?", 50, 220);
 
   // ??? floating
   ctx.save();
-  ctx.translate(380, 540);
+  ctx.translate(380, 470);
   ctx.rotate(-0.15);
   ctx.fillStyle = ORANGE_DEEP;
-  ctx.font = `900 180px Georgia, "Times New Roman", serif`;
+  ctx.font = `900 150px Georgia, "Times New Roman", serif`;
   ctx.textAlign = "center";
   ctx.fillText("???", 0, 0);
   ctx.restore();
 
   // Tabs
   const tabs = [
-    { x: 30, y: 720, txt: "eventbrite.sg", rot: -8 },
-    { x: 70, y: 780, txt: "sistic.com.sg", rot: 5 },
-    { x: 30, y: 840, txt: "instagram", rot: -4 },
-    { x: 70, y: 900, txt: "telegram", rot: 4 },
-    { x: 30, y: 960, txt: "?? ?? ??", rot: -6 },
+    { x: 30, y: 660, txt: "eventbrite.sg", rot: -8 },
+    { x: 70, y: 720, txt: "sistic.com.sg", rot: 5 },
+    { x: 30, y: 780, txt: "instagram", rot: -4 },
+    { x: 70, y: 840, txt: "telegram", rot: 4 },
+    { x: 30, y: 900, txt: "?? ?? ??", rot: -6 },
   ];
   for (const t of tabs) {
     ctx.save();
@@ -211,22 +210,21 @@ async function slide1Hook(bored: Image) {
     ctx.restore();
   }
 
-  // RIGHT text — bigger but fits half column
+  // RIGHT text
   ctx.fillStyle = "white";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `900 42px Helvetica, Arial, sans-serif`;
-  ctx.fillText("AFTER", size / 2 + 50, 60);
-  ctx.font = `900 96px Helvetica, Arial, sans-serif`;
-  ctx.fillText("One", size / 2 + 50, 130);
-  ctx.fillText("open", size / 2 + 50, 240);
-  ctx.fillText("tab.", size / 2 + 50, 350);
+  ctx.font = `900 36px Helvetica, Arial, sans-serif`;
+  ctx.fillText("AFTER", size / 2 + 50, 70);
+  ctx.font = `900 76px Helvetica, Arial, sans-serif`;
+  ctx.fillText("One open", size / 2 + 50, 130);
+  ctx.fillText("tab.", size / 2 + 50, 220);
 
-  // Browser mockup — pushed down to make room for bigger headline
+  // Browser mockup — bigger, more prominent rows inside
   const browserX = size / 2 + 60;
-  const browserY = 510;
+  const browserY = 380;
   const browserW = size / 2 - 120;
-  const browserH = 470;
+  const browserH = 600;
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
@@ -264,37 +262,38 @@ async function slide1Hook(bored: Image) {
   ctx.textBaseline = "middle";
   ctx.fillText("sgtoday.sg", browserX + browserW / 2, browserY + 19);
 
-  drawTLogo(ctx, browserX + 24, browserY + 60, 40, ORANGE, "white");
+  drawTLogo(ctx, browserX + 24, browserY + 60, 48, ORANGE, "white");
   ctx.fillStyle = INK;
-  ctx.font = `900 28px Helvetica, Arial, sans-serif`;
+  ctx.font = `900 32px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("SG Today", browserX + 76, browserY + 70);
+  ctx.fillText("SG Today", browserX + 84, browserY + 73);
 
   ctx.fillStyle = INK;
-  ctx.font = `900 36px Helvetica, Arial, sans-serif`;
-  ctx.fillText("What's on", browserX + 24, browserY + 130);
+  ctx.font = `900 44px Helvetica, Arial, sans-serif`;
+  ctx.fillText("What's on", browserX + 24, browserY + 140);
   ctx.fillStyle = ORANGE;
-  ctx.fillText("today.", browserX + 24, browserY + 175);
+  ctx.fillText("today.", browserX + 24, browserY + 192);
 
+  // Event rows — BIGGER fonts so the items inside the card pop
   const rows = [
     { time: "11am", title: "Watercolour Workshop", color: PINK },
     { time: "2pm", title: "Family Storytime", color: TEAL },
     { time: "7pm", title: "Practical Philosophy", color: SKY },
     { time: "8pm", title: "Les Misérables", color: ORANGE_DEEP },
   ];
-  let ry = browserY + 250;
+  let ry = browserY + 290;
   for (const r of rows) {
     ctx.fillStyle = r.color;
-    ctx.fillRect(browserX + 24, ry, 4, 32);
+    ctx.fillRect(browserX + 24, ry, 6, 50);
     ctx.fillStyle = ORANGE;
-    ctx.font = `800 16px Helvetica, Arial, sans-serif`;
+    ctx.font = `900 22px Helvetica, Arial, sans-serif`;
     ctx.textBaseline = "top";
-    ctx.fillText(r.time, browserX + 36, ry);
+    ctx.fillText(r.time, browserX + 42, ry);
     ctx.fillStyle = INK;
-    ctx.font = `600 18px Helvetica, Arial, sans-serif`;
-    ctx.fillText(r.title, browserX + 36, ry + 18);
-    ry += 56;
+    ctx.font = `700 26px Helvetica, Arial, sans-serif`;
+    ctx.fillText(r.title, browserX + 42, ry + 24);
+    ry += 70;
   }
 
   // Divider + arrow
@@ -770,76 +769,116 @@ async function slide6Proof2(weekend: Image) {
 
 // ─── Slide 7: CTA ──────────────────────────────────────────────────────────
 
-async function slide7Cta() {
+async function slide7Cta(heroPhoto: Image, accentPhoto: Image) {
   const size = 1080;
   const c = createCanvas(size, size);
   const ctx = c.getContext("2d");
 
-  // Cream paper background
+  // Cream background
   ctx.fillStyle = CREAM;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle dot grid texture
-  ctx.fillStyle = "rgba(255, 107, 53, 0.10)";
-  for (let x = 60; x < size; x += 60) {
-    for (let y = 60; y < size; y += 60) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  // Hero photo banner across top (Marina Bay night = "this could be your night")
+  const photoH = 420;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, size, photoH);
+  ctx.clip();
+  drawCover(ctx, heroPhoto, 0, 0, size, photoH);
+  // Bottom fade so photo blends into cream
+  const fade = ctx.createLinearGradient(0, photoH - 120, 0, photoH);
+  fade.addColorStop(0, "rgba(255, 245, 237, 0)");
+  fade.addColorStop(1, "rgba(255, 245, 237, 1)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, photoH - 120, size, 120);
+  ctx.restore();
 
-  drawHeader(ctx, INK, INK, "white");
+  // White header on top of photo
+  drawHeader(ctx, "white", "white", ORANGE);
 
-  // Eyebrow
-  ctx.fillStyle = ORANGE;
+  // Eyebrow + caption on photo
+  ctx.fillStyle = "white";
   ctx.font = `900 28px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("YOUR TURN", 80, 200);
+  ctx.fillText("YOUR TURN — TONIGHT", 80, 200);
+  ctx.font = `italic 900 56px Georgia, "Times New Roman", serif`;
+  ctx.fillText("This. Tonight.", 80, 240);
 
-  // Big italic serif headline
+  // Big headline below photo
   ctx.fillStyle = INK;
-  ctx.font = `italic 900 130px Georgia, "Times New Roman", serif`;
-  ctx.fillText("Stop", 80, 240);
-  ctx.fillText("scrolling.", 80, 360);
-
+  ctx.font = `italic 900 80px Georgia, "Times New Roman", serif`;
+  ctx.textBaseline = "top";
+  ctx.fillText("Stop scrolling.", 80, photoH + 50);
   ctx.fillStyle = ORANGE;
-  ctx.font = `900 130px Helvetica, Arial, sans-serif`;
-  ctx.fillText("Start", 80, 480);
-  ctx.fillText("going.", 80, 600);
+  ctx.font = `900 80px Helvetica, Arial, sans-serif`;
+  ctx.fillText("Start going.", 80, photoH + 140);
 
   // 3-step checklist
-  const steps = ["Tap the link in bio", "Bookmark sgtoday.sg", "Open it before you go out"];
-  const checkY = 770;
+  const steps = ["Tap the link in bio", "Bookmark sgtoday.sg", "Open before you head out"];
+  const checkY = photoH + 270;
   steps.forEach((step, i) => {
-    const y = checkY + i * 60;
-    // Round number badge
+    const y = checkY + i * 56;
     ctx.fillStyle = ORANGE;
     ctx.beginPath();
-    ctx.arc(110, y + 18, 22, 0, Math.PI * 2);
+    ctx.arc(110, y + 16, 22, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "white";
     ctx.font = `900 22px Helvetica, Arial, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`${i + 1}`, 110, y + 19);
-    // Text
+    ctx.fillText(`${i + 1}`, 110, y + 17);
     ctx.fillStyle = INK;
-    ctx.font = `700 28px Helvetica, Arial, sans-serif`;
+    ctx.font = `700 26px Helvetica, Arial, sans-serif`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(step, 152, y + 18);
+    ctx.fillText(step, 152, y + 16);
   });
 
-  // Big URL pill bottom-right
+  // Polaroid accent photo (bottom-right)
+  const polW = 200;
+  const polH = 240;
+  const polX = size - polW - 60;
+  const polY = size - polH - 60;
+  ctx.save();
+  ctx.translate(polX + polW / 2, polY + polH / 2);
+  ctx.rotate(0.08);
+  // Shadow
+  ctx.fillStyle = "rgba(0,0,0,0.20)";
+  ctx.beginPath();
+  ctx.roundRect(-polW / 2 + 6, -polH / 2 + 10, polW, polH, 4);
+  ctx.fill();
+  // White frame
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.roundRect(-polW / 2, -polH / 2, polW, polH, 4);
+  ctx.fill();
+  // Photo inside frame
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-polW / 2 + 12, -polH / 2 + 12, polW - 24, polH - 60);
+  ctx.clip();
+  drawCover(ctx, accentPhoto, -polW / 2 + 12, -polH / 2 + 12, polW - 24, polH - 60);
+  ctx.restore();
+  // Caption
+  ctx.fillStyle = ORANGE;
+  ctx.font = `italic 700 16px Georgia, "Times New Roman", serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("see you out there", 0, polH / 2 - 24);
+  // Tape
+  ctx.fillStyle = "rgba(255, 209, 102, 0.7)";
+  ctx.fillRect(-30, -polH / 2 - 8, 60, 14);
+  ctx.restore();
+
+  // URL pill bottom-left
   const pillText = "sgtoday.sg";
-  ctx.font = `900 44px Helvetica, Arial, sans-serif`;
+  ctx.font = `900 40px Helvetica, Arial, sans-serif`;
   const m = ctx.measureText(pillText);
-  const pillH = 78;
+  const pillH = 72;
   const pillW = m.width + pillH;
-  const px = size - pillW - 80;
-  const py = 200;
+  const px = 80;
+  const py = size - pillH - 80;
   ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
@@ -849,12 +888,12 @@ async function slide7Cta() {
   ctx.textBaseline = "middle";
   ctx.fillText(pillText, px + pillW / 2, py + pillH / 2 + 2);
 
-  // Bottom: "↑ link in bio" arrow + tagline
+  // tiny "↑ link in bio" hint above pill
   ctx.fillStyle = INK;
-  ctx.font = `italic 600 26px Georgia, "Times New Roman", serif`;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  ctx.fillText("Singapore, today.", size - 80, size - 60);
+  ctx.font = `700 22px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "bottom";
+  ctx.fillText("↑ link in bio", px, py - 12);
 
   await writeJpg(c, "ig-7-cta.jpg");
 }
@@ -890,7 +929,7 @@ async function main() {
   await slide4Proof(home);
   await slide5Spotlight(sgMarinaNight);
   await slide6Proof2(weekend);
-  await slide7Cta();
+  await slide7Cta(sgMarinaNight, sgHawker);
 
   console.log(`\n7-slide carousel written to ${OUT_DIR}`);
 }
