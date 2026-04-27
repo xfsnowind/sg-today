@@ -163,33 +163,34 @@ async function slide1Hook(bored: Image) {
   ctx.fillStyle = ORANGE;
   ctx.fillRect(size / 2, 0, size / 2, size);
 
-  // LEFT text
+  // LEFT text — bigger but fits inside half-column (max width ~430px at 50px padding both sides)
   ctx.fillStyle = INK;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `900 32px Helvetica, Arial, sans-serif`;
-  ctx.fillText("BEFORE", 60, 70);
-  ctx.font = `italic 900 84px Georgia, "Times New Roman", serif`;
-  ctx.fillText("Stuck on", 60, 120);
-  ctx.fillText("the couch?", 60, 210);
+  ctx.font = `900 42px Helvetica, Arial, sans-serif`;
+  ctx.fillText("BEFORE", 50, 60);
+  ctx.font = `italic 900 96px Georgia, "Times New Roman", serif`;
+  ctx.fillText("Stuck", 50, 130);
+  ctx.fillText("on the", 50, 240);
+  ctx.fillText("couch?", 50, 350);
 
   // ??? floating
   ctx.save();
-  ctx.translate(360, 380);
+  ctx.translate(380, 540);
   ctx.rotate(-0.15);
   ctx.fillStyle = ORANGE_DEEP;
-  ctx.font = `900 170px Georgia, "Times New Roman", serif`;
+  ctx.font = `900 180px Georgia, "Times New Roman", serif`;
   ctx.textAlign = "center";
   ctx.fillText("???", 0, 0);
   ctx.restore();
 
   // Tabs
   const tabs = [
-    { x: 30, y: 680, txt: "eventbrite.sg", rot: -8 },
-    { x: 70, y: 740, txt: "sistic.com.sg", rot: 5 },
-    { x: 30, y: 800, txt: "instagram", rot: -4 },
-    { x: 70, y: 860, txt: "telegram", rot: 4 },
-    { x: 30, y: 920, txt: "?? ?? ??", rot: -6 },
+    { x: 30, y: 720, txt: "eventbrite.sg", rot: -8 },
+    { x: 70, y: 780, txt: "sistic.com.sg", rot: 5 },
+    { x: 30, y: 840, txt: "instagram", rot: -4 },
+    { x: 70, y: 900, txt: "telegram", rot: 4 },
+    { x: 30, y: 960, txt: "?? ?? ??", rot: -6 },
   ];
   for (const t of tabs) {
     ctx.save();
@@ -210,21 +211,22 @@ async function slide1Hook(bored: Image) {
     ctx.restore();
   }
 
-  // RIGHT text
+  // RIGHT text — bigger but fits half column
   ctx.fillStyle = "white";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `900 32px Helvetica, Arial, sans-serif`;
-  ctx.fillText("AFTER", size / 2 + 60, 70);
-  ctx.font = `900 84px Helvetica, Arial, sans-serif`;
-  ctx.fillText("One open", size / 2 + 60, 120);
-  ctx.fillText("tab.", size / 2 + 60, 220);
+  ctx.font = `900 42px Helvetica, Arial, sans-serif`;
+  ctx.fillText("AFTER", size / 2 + 50, 60);
+  ctx.font = `900 96px Helvetica, Arial, sans-serif`;
+  ctx.fillText("One", size / 2 + 50, 130);
+  ctx.fillText("open", size / 2 + 50, 240);
+  ctx.fillText("tab.", size / 2 + 50, 350);
 
-  // Browser mockup
+  // Browser mockup — pushed down to make room for bigger headline
   const browserX = size / 2 + 60;
-  const browserY = 320;
+  const browserY = 510;
   const browserW = size / 2 - 120;
-  const browserH = 600;
+  const browserH = 470;
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
@@ -585,13 +587,23 @@ async function slide5Spotlight(eventPhoto: Image) {
   const c = createCanvas(size, size);
   const ctx = c.getContext("2d");
 
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, size);
-  bgGrad.addColorStop(0, "#1a1a1a");
-  bgGrad.addColorStop(1, "#0a0a0a");
+  // Cream background with soft warm gradient (replaces dark)
+  const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+  bgGrad.addColorStop(0, CREAM);
+  bgGrad.addColorStop(1, "#ffe8d6");
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, size, size);
 
-  drawHeader(ctx, "white", "white", ORANGE);
+  // Decorative orange semi-circles for visual interest
+  ctx.fillStyle = "rgba(255, 107, 53, 0.10)";
+  ctx.beginPath();
+  ctx.arc(size * 0.92, size * 0.08, 240, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(size * 0.05, size * 0.95, 280, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawHeader(ctx, INK, INK, "white");
 
   ctx.fillStyle = ORANGE;
   ctx.font = `900 28px Helvetica, Arial, sans-serif`;
@@ -671,7 +683,8 @@ async function slide5Spotlight(eventPhoto: Image) {
   ctx.font = `700 22px Helvetica, Arial, sans-serif`;
   ctx.fillText("SUN, 26 APR  ·  Singapore Indoor Stadium", cardX + 32, infoY + 200);
 
-  ctx.fillStyle = "white";
+  // Bottom hint — needs to be readable on cream now (use INK)
+  ctx.fillStyle = INK;
   ctx.font = `700 24px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -757,65 +770,91 @@ async function slide6Proof2(weekend: Image) {
 
 // ─── Slide 7: CTA ──────────────────────────────────────────────────────────
 
-async function slide7Cta(home: Image) {
+async function slide7Cta() {
   const size = 1080;
   const c = createCanvas(size, size);
   const ctx = c.getContext("2d");
 
-  const g = ctx.createLinearGradient(0, 0, 0, size);
-  g.addColorStop(0, ORANGE_DEEP);
-  g.addColorStop(1, ORANGE);
-  ctx.fillStyle = g;
+  // Cream paper background
+  ctx.fillStyle = CREAM;
   ctx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = "rgba(255,255,255,0.12)";
-  ctx.beginPath();
-  ctx.arc(size * 0.05, size * 0.05, 280, 0, Math.PI * 2);
-  ctx.fill();
+  // Subtle dot grid texture
+  ctx.fillStyle = "rgba(255, 107, 53, 0.10)";
+  for (let x = 60; x < size; x += 60) {
+    for (let y = 60; y < size; y += 60) {
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
-  drawHeader(ctx, "white");
+  drawHeader(ctx, INK, INK, "white");
 
-  // Phone tilted, partial off-screen on the right
-  drawPhoneMockup(ctx, {
-    screenshot: home,
-    cx: size * 0.95,
-    cy: size * 0.5,
-    width: 380,
-    tilt: 12,
-  });
-
-  ctx.fillStyle = "white";
+  // Eyebrow
+  ctx.fillStyle = ORANGE;
+  ctx.font = `900 28px Helvetica, Arial, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `800 28px Helvetica, Arial, sans-serif`;
-  ctx.fillText("OPEN IT TODAY", 80, 280);
-  ctx.font = `900 130px Helvetica, Arial, sans-serif`;
-  ctx.fillText("Tap.", 80, 330);
-  ctx.fillText("Swipe.", 80, 470);
-  ctx.font = `italic 900 130px Georgia, "Times New Roman", serif`;
-  ctx.fillText("Go.", 80, 610);
+  ctx.fillText("YOUR TURN", 80, 200);
 
-  // Big URL pill
+  // Big italic serif headline
+  ctx.fillStyle = INK;
+  ctx.font = `italic 900 130px Georgia, "Times New Roman", serif`;
+  ctx.fillText("Stop", 80, 240);
+  ctx.fillText("scrolling.", 80, 360);
+
+  ctx.fillStyle = ORANGE;
+  ctx.font = `900 130px Helvetica, Arial, sans-serif`;
+  ctx.fillText("Start", 80, 480);
+  ctx.fillText("going.", 80, 600);
+
+  // 3-step checklist
+  const steps = ["Tap the link in bio", "Bookmark sgtoday.sg", "Open it before you go out"];
+  const checkY = 770;
+  steps.forEach((step, i) => {
+    const y = checkY + i * 60;
+    // Round number badge
+    ctx.fillStyle = ORANGE;
+    ctx.beginPath();
+    ctx.arc(110, y + 18, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.font = `900 22px Helvetica, Arial, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${i + 1}`, 110, y + 19);
+    // Text
+    ctx.fillStyle = INK;
+    ctx.font = `700 28px Helvetica, Arial, sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(step, 152, y + 18);
+  });
+
+  // Big URL pill bottom-right
   const pillText = "sgtoday.sg";
-  ctx.font = `900 50px Helvetica, Arial, sans-serif`;
+  ctx.font = `900 44px Helvetica, Arial, sans-serif`;
   const m = ctx.measureText(pillText);
-  const pillH = 88;
+  const pillH = 78;
   const pillW = m.width + pillH;
-  const px = 80;
-  const py = 850;
-  ctx.fillStyle = "white";
+  const px = size - pillW - 80;
+  const py = 200;
+  ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, pillH / 2);
   ctx.fill();
-  ctx.fillStyle = ORANGE_DEEP;
+  ctx.fillStyle = ORANGE;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(pillText, px + pillW / 2, py + pillH / 2 + 2);
 
-  ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.font = `600 26px Helvetica, Arial, sans-serif`;
-  ctx.textAlign = "left";
-  ctx.fillText("link in bio ↑", 80, 960);
+  // Bottom: "↑ link in bio" arrow + tagline
+  ctx.fillStyle = INK;
+  ctx.font = `italic 600 26px Georgia, "Times New Roman", serif`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText("Singapore, today.", size - 80, size - 60);
 
   await writeJpg(c, "ig-7-cta.jpg");
 }
@@ -835,6 +874,7 @@ async function main() {
 
   // Real screenshots (mobile-emulated, captured via chrome-devtools MCP)
   const home = await loadImage(resolve(PUBLIC, "screenshot-home.png"));
+  // weekend screenshot also used elsewhere
   const weekend = await loadImage(resolve(PUBLIC, "screenshot-weekend.png"));
 
   await slide1Hook(bored);
@@ -850,7 +890,7 @@ async function main() {
   await slide4Proof(home);
   await slide5Spotlight(sgMarinaNight);
   await slide6Proof2(weekend);
-  await slide7Cta(home);
+  await slide7Cta();
 
   console.log(`\n7-slide carousel written to ${OUT_DIR}`);
 }
