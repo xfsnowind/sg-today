@@ -7,6 +7,7 @@
 
 import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
+import QRCode from "qrcode";
 import { mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -265,6 +266,251 @@ async function writePng(filename: string, svg: string) {
   console.log(`✓ ${filename}`);
 }
 
+interface IgCardOpts {
+  /** Big eyebrow ("Music & concerts") */
+  eyebrow: string;
+  /** Main hook ("All the gigs in town") */
+  headline: string;
+  /** Optional supporting copy */
+  sub?: string;
+  /** Accent color hex used for the small accent block */
+  accent: string;
+}
+
+async function writeIgCard(filename: string, opts: IgCardOpts) {
+  const size = 1080;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext("2d");
+
+  // Brand orange gradient background
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, ORANGE);
+  grad.addColorStop(0.5, ORANGE_LIGHT);
+  grad.addColorStop(1, ORANGE_GLOW);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Decorative circles
+  ctx.fillStyle = "rgba(255,255,255,0.10)";
+  ctx.beginPath();
+  ctx.arc(size * 0.92, size * 0.08, size * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.beginPath();
+  ctx.arc(size * 0.08, size * 0.95, size * 0.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Header: small T logo + "SG Today"
+  const logoSize = 72;
+  const logoX = 80;
+  const logoY = 80;
+  drawTLogo(ctx, logoX, logoY, logoSize, "white", ORANGE);
+  ctx.fillStyle = "white";
+  ctx.font = `800 36px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("SG Today", logoX + logoSize + 18, logoY + logoSize / 2);
+
+  // Accent bar
+  ctx.fillStyle = opts.accent;
+  ctx.fillRect(80, 280, 90, 10);
+
+  // Eyebrow (small uppercase label)
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  ctx.font = `700 30px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(opts.eyebrow.toUpperCase(), 80, 320);
+
+  // Headline (large, multi-line if needed)
+  const headlineSize = 110;
+  ctx.fillStyle = "white";
+  ctx.font = `900 ${headlineSize}px Helvetica, Arial, sans-serif`;
+  const maxWidth = size - 160;
+  wrapText(ctx, opts.headline, 80, 380, maxWidth, headlineSize * 1.05);
+
+  // Sub copy
+  if (opts.sub) {
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.font = `500 36px Helvetica, Arial, sans-serif`;
+    wrapText(ctx, opts.sub, 80, size - 280, maxWidth, 48);
+  }
+
+  // Footer URL pill
+  const pillText = "sgtoday.sg";
+  ctx.font = `700 36px Helvetica, Arial, sans-serif`;
+  const m = ctx.measureText(pillText);
+  const pillH = 64;
+  const pillW = m.width + pillH;
+  const pillX = 80;
+  const pillY = size - 80 - pillH;
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.fillStyle = "white";
+  ctx.textBaseline = "middle";
+  ctx.fillText(pillText, pillX + pillH / 2, pillY + pillH / 2 + 2);
+
+  const out = resolve(OUT_DIR, filename);
+  await sharp(canvas.toBuffer("image/png"))
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 92, mozjpeg: true })
+    .toFile(out);
+  console.log(`✓ ${filename}`);
+}
+
+function wrapText(
+  ctx: ReturnType<ReturnType<typeof createCanvas>["getContext"]>,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number,
+) {
+  const words = text.split(" ");
+  let line = "";
+  let cy = y;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? `${line} ${words[i]}` : words[i];
+    const metrics = ctx.measureText(test);
+    if (metrics.width > maxWidth && line) {
+      ctx.fillText(line, x, cy);
+      line = words[i];
+      cy += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, cy);
+}
+
+async function writeIgCtaCard(filename: string) {
+  const size = 1080;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext("2d");
+
+  // Solid brand background
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, ORANGE);
+  grad.addColorStop(1, ORANGE_LIGHT);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Big T logo center
+  const logoSize = 280;
+  drawTLogo(ctx, (size - logoSize) / 2, 200, logoSize, "white", ORANGE);
+
+  // Headline
+  ctx.fillStyle = "white";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.font = `900 84px Helvetica, Arial, sans-serif`;
+  ctx.fillText("Singapore,", size / 2, 540);
+  ctx.fillText("today.", size / 2, 540 + 90);
+
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.font = `500 36px Helvetica, Arial, sans-serif`;
+  ctx.fillText("Daily event guide · 20+ sources", size / 2, 740);
+
+  // Big URL pill
+  const pillText = "sgtoday.sg";
+  ctx.font = `800 56px Helvetica, Arial, sans-serif`;
+  const m = ctx.measureText(pillText);
+  const pillH = 96;
+  const pillW = m.width + pillH;
+  const pillX = (size - pillW) / 2;
+  const pillY = size - 200;
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.fillStyle = ORANGE;
+  ctx.textBaseline = "middle";
+  ctx.fillText(pillText, size / 2, pillY + pillH / 2 + 2);
+
+  // Link in bio hint
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.font = `600 30px Helvetica, Arial, sans-serif`;
+  ctx.textBaseline = "top";
+  ctx.fillText("link in bio ↑", size / 2, pillY + pillH + 24);
+
+  const out = resolve(OUT_DIR, filename);
+  await sharp(canvas.toBuffer("image/png"))
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 92, mozjpeg: true })
+    .toFile(out);
+  console.log(`✓ ${filename}`);
+}
+
+async function writeQrCard(filename: string, url: string) {
+  const size = 1080;
+  const qrSize = 620;
+  const qrPanelSize = 700;
+  const panelX = (size - qrPanelSize) / 2;
+  const panelY = 200;
+
+  // Generate QR code as PNG buffer
+  const qrPng = await QRCode.toBuffer(url, {
+    type: "png",
+    margin: 1,
+    width: qrSize,
+    color: { dark: "#1a1a1a", light: "#ffffff" },
+    errorCorrectionLevel: "H",
+  });
+
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext("2d");
+
+  // Brand background
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, ORANGE);
+  grad.addColorStop(1, ORANGE_LIGHT);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Header
+  const logoSize = 72;
+  drawTLogo(ctx, 80, 80, logoSize, "white", ORANGE);
+  ctx.fillStyle = "white";
+  ctx.font = `800 36px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("SG Today", 80 + logoSize + 18, 80 + logoSize / 2);
+
+  // White rounded panel for QR
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, qrPanelSize, qrPanelSize, 32);
+  ctx.fill();
+
+  // Caption text under the panel (drawn before composite, so it's on the orange background)
+  const captionY = panelY + qrPanelSize + 30;
+  ctx.fillStyle = "white";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.font = `700 36px Helvetica, Arial, sans-serif`;
+  ctx.fillText("Scan to open", size / 2, captionY);
+  ctx.font = `800 60px Helvetica, Arial, sans-serif`;
+  ctx.fillText("sgtoday.sg", size / 2, captionY + 50);
+
+  const out = resolve(OUT_DIR, filename);
+  // Composite QR centered inside the white panel
+  const baseBuffer = canvas.toBuffer("image/png");
+  await sharp(baseBuffer)
+    .composite([
+      {
+        input: qrPng,
+        top: Math.round(panelY + (qrPanelSize - qrSize) / 2),
+        left: Math.round(panelX + (qrPanelSize - qrSize) / 2),
+      },
+    ])
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 92, mozjpeg: true })
+    .toFile(out);
+  console.log(`✓ ${filename}`);
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
 
@@ -291,6 +537,50 @@ async function main() {
   // RedNote (小红书) profile banner — Chinese text, rendered via canvas
   await writeRedNoteBanner("rednote-banner.jpg", 1125, 633);
   await writeRedNoteBanner("rednote-cover.jpg", 1080, 1080);
+
+  // Instagram carousel — 1080×1080 category cards
+  await writeIgCard("ig-2-music.jpg", {
+    eyebrow: "Music & concerts",
+    headline: "Every gig in town,",
+    sub: "Today's lineup. Updated daily.",
+    accent: "#ffd166",
+  });
+  await writeIgCard("ig-3-arts.jpg", {
+    eyebrow: "Art & exhibitions",
+    headline: "What's open at the museums,",
+    sub: "Live status — open now or closed.",
+    accent: "#06d6a0",
+  });
+  await writeIgCard("ig-4-family.jpg", {
+    eyebrow: "Family & kids",
+    headline: "Weekend plans, sorted.",
+    sub: "Workshops, shows, and outdoor fun.",
+    accent: "#118ab2",
+  });
+  await writeIgCard("ig-5-food.jpg", {
+    eyebrow: "Food festivals & markets",
+    headline: "Eat your way through SG,",
+    sub: "Pop-ups, hawker fests, night markets.",
+    accent: "#ef476f",
+  });
+  await writeIgCard("ig-6-sports.jpg", {
+    eyebrow: "Sports & wellness",
+    headline: "Move, stretch, race.",
+    sub: "Park runs, yoga, sports events.",
+    accent: "#073b4c",
+  });
+  await writeIgCard("ig-7-free.jpg", {
+    eyebrow: "Free things to do",
+    headline: "$0. No catch.",
+    sub: "Filter to free events in one tap.",
+    accent: "#06d6a0",
+  });
+
+  // Instagram CTA closer
+  await writeIgCtaCard("ig-9-cta.jpg");
+
+  // QR card — for posters, RedNote, WeChat moments
+  await writeQrCard("qr-sgtoday.jpg", "https://sgtoday.sg");
 
   console.log(`\nAll assets written to ${OUT_DIR}`);
 }

@@ -22,12 +22,14 @@
     "@supabase/supabase-js": "^2",
     "better-sqlite3": "^12.9.0",
     "node-cron": "^3",
+    "qrcode": "^1.5.4",
     "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22",
     "@types/node-cron": "^3",
+    "@types/qrcode": "^1.5.6",
     "@vitest/coverage-v8": "^2.1.9",
     "@vitest/ui": "^4.1.4",
     "tsx": "^4",
