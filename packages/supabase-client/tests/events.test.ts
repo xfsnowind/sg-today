@@ -178,8 +178,46 @@ describe("getEvents", () => {
       expect(recurring).toBeDefined();
       // Parent is midnight = no meaningful time info, fall back to midnight
       expect(recurring!.start_time).toBe("2026-04-18T00:00:00+08:00");
-      // Parent end_time is also midnight, use raw parent end_time as final fallback
-      expect(recurring!.end_time).toBe("2026-04-30T00:00:00+08:00");
+      // Parent end_time is the SERIES boundary (Apr 30), not this occurrence's
+      // session end — must NOT be inherited. Leaving end_time null lets
+      // isEventOver use the start+3h default for over-detection, and the UI
+      // simply renders this as an all-day occurrence with no end label.
+      expect(recurring!.end_time).toBeNull();
+    });
+
+    it("does not inherit parent end_time when parent end is on a far-future date (series boundary)", async () => {
+      // Esplanade Tour-style: parent is a year-long recurrence with
+      // start_time = Jan 5 1pm, end_time = Dec 29 midnight (series boundary,
+      // not a per-session end). For an occurrence on Apr 27 1pm, the
+      // assembled end_time must NOT inherit Dec 29 — that would make
+      // isEventOver always false and leak past sessions into upcoming filters.
+      const wednesday = new Date("2026-04-29T10:00:00+08:00"); // after Apr 27
+      const parent = {
+        id: "evt-tour",
+        title: "Esplanade Tour",
+        start_time: "2026-01-05T13:00:00+08:00",
+        end_time: "2026-12-29T00:00:00+08:00", // series boundary, midnight
+        status: "active",
+        is_recurring: true,
+        venue: null,
+      };
+      const pastOcc = {
+        date: "2026-04-27",
+        start_time: "13:00:00",
+        end_time: null,
+        event: parent,
+      };
+
+      const { client } = createClient({
+        serverNow: wednesday,
+        occurrencesData: [pastOcc],
+      });
+
+      const result = await getEvents(client as never, { date: "week" });
+
+      // The Apr 27 1pm occurrence is in the past (today Apr 29) and must be
+      // filtered out by isEventOver (start + 3h default duration).
+      expect(result.data.find((e) => e.id === "evt-tour")).toBeUndefined();
     });
 
     it("uses occurrence date with parent time for correct day (null time regression)", async () => {
@@ -257,6 +295,75 @@ describe("getEvents", () => {
       expect(titles).toContain("Weekly Yoga");
     });
 
+    it("keeps every occurrence of the same recurring event as a separate entry", async () => {
+      // Esplanade Tour-style: same event_id has occurrences on Mon/Tue/Wed
+      // within an upcoming week. The result must contain ONE entry per
+      // occurrence, each carrying a distinct _occurrence_date and start_time.
+      // (All occurrences chosen to be in the FUTURE so isEventOver doesn't
+      // filter them — that is covered by a separate test.)
+      const today = new Date("2026-04-19T10:00:00+08:00"); // Sunday
+      const parent = {
+        id: "evt-tour",
+        title: "Esplanade Tour",
+        start_time: "2026-01-05T13:00:00+08:00",
+        end_time: "2026-12-29T00:00:00+08:00",
+        status: "active",
+        is_recurring: true,
+        venue: null,
+      };
+      const occs = [
+        { date: "2026-04-20", start_time: "13:00:00", end_time: null, event: parent },
+        { date: "2026-04-21", start_time: "13:00:00", end_time: null, event: parent },
+        { date: "2026-04-22", start_time: "13:00:00", end_time: null, event: parent },
+      ];
+
+      const { client } = createClient({
+        serverNow: today,
+        occurrencesData: occs,
+      });
+
+      const result = await getEvents(client as never, { date: "week" });
+
+      const tourEntries = result.data.filter((e) => e.id === "evt-tour");
+      expect(tourEntries).toHaveLength(3);
+      const dates = tourEntries.map((e) => e._occurrence_date).sort();
+      expect(dates).toEqual(["2026-04-20", "2026-04-21", "2026-04-22"]);
+    });
+
+    it("dedupes when the same event id appears in BOTH non-recurring and recurring queries", async () => {
+      // Defensive: if data is inconsistent and the same event.id surfaces from
+      // both events table and event_occurrences, keep the events-table entry
+      // and drop the recurring one (avoids double-rendering).
+      const conflict = {
+        id: "evt-conflict",
+        title: "Conflicted",
+        start_time: "2026-04-22T19:00:00+08:00",
+        end_time: "2026-04-22T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const occ = {
+        date: "2026-04-22",
+        start_time: "19:00:00",
+        end_time: "22:00:00",
+        event: { ...conflict, is_recurring: true },
+      };
+
+      const { client } = createClient({
+        serverNow: new Date("2026-04-22T10:00:00+08:00"),
+        eventsData: [conflict],
+        occurrencesData: [occ],
+      });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      const matches = result.data.filter((e) => e.id === "evt-conflict");
+      expect(matches).toHaveLength(1);
+      // Should be the non-recurring entry (no _occurrence_date)
+      expect(matches[0]._occurrence_date).toBeUndefined();
+    });
+
     it("count reflects total merged results", async () => {
       const nonRecurring = {
         id: "evt-1",
@@ -301,16 +408,16 @@ describe("getEvents", () => {
 
       await getEvents(client as never, { date: "weekend" });
 
-      // Should start from Sunday Apr 19, not Saturday Apr 18
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg).toBeDefined();
-      // Sunday Apr 19 00:00 SGT = Apr 18 16:00 UTC
-      expect(gteArg![1]).toBe("2026-04-18T16:00:00.000Z");
-
+      // start_time < Mon Apr 20 00:00 SGT = Apr 19 16:00 UTC
       const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
       expect(ltArg).toBeDefined();
-      // Monday Apr 20 00:00 SGT = Apr 19 16:00 UTC
       expect(ltArg![1]).toBe("2026-04-19T16:00:00.000Z");
+
+      // Overlap clause references Sun Apr 19 00:00 SGT = Apr 18 16:00 UTC as range start
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
+      expect(orArg).toContain("2026-04-18T16:00:00.000Z");
     });
 
     it("on Saturday, shows Sat-Sun", async () => {
@@ -320,14 +427,15 @@ describe("getEvents", () => {
 
       await getEvents(client as never, { date: "weekend" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg).toBeDefined();
-      // Saturday Apr 18 00:00 SGT = Apr 17 16:00 UTC
-      expect(gteArg![1]).toBe("2026-04-17T16:00:00.000Z");
-
+      // start_time < Mon Apr 20 00:00 SGT = Apr 19 16:00 UTC
       const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      // Monday Apr 20 00:00 SGT = Apr 19 16:00 UTC
       expect(ltArg![1]).toBe("2026-04-19T16:00:00.000Z");
+
+      // Overlap clause references Sat Apr 18 00:00 SGT = Apr 17 16:00 UTC as range start
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
+      expect(orArg).toContain("2026-04-17T16:00:00.000Z");
     });
 
     it("on Wednesday, shows this coming Sat-Sun", async () => {
@@ -337,21 +445,75 @@ describe("getEvents", () => {
 
       await getEvents(client as never, { date: "weekend" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      // Saturday Apr 25 00:00 SGT = Apr 24 16:00 UTC
-      expect(gteArg![1]).toBe("2026-04-24T16:00:00.000Z");
+      // start_time < end (Mon Apr 27 00:00 SGT = Apr 26 16:00 UTC)
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(ltArg![1]).toBe("2026-04-26T16:00:00.000Z");
+
+      // overlap clause references end_time >= range start (Sat Apr 25 00:00 SGT = Apr 24 16:00 UTC)
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
+      expect(orArg).toContain("2026-04-24T16:00:00.000Z");
+    });
+
+    it("includes long-running exhibition that started before Saturday", async () => {
+      // Wednesday Apr 22; exhibition runs Jan 1 → Aug 30, 2026
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const exhibition = {
+        id: "evt-exh-1",
+        title: "Tulipmania at Gardens by the Bay",
+        start_time: "2026-01-01T00:00:00+08:00",
+        end_time: "2026-08-30T00:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        serverNow: wednesday,
+        eventsData: [exhibition],
+      });
+
+      const result = await getEvents(client as never, { date: "weekend" });
+
+      // The exhibition (start before Saturday, end after Saturday) should appear
+      expect(result.data.find((e) => e.id === "evt-exh-1")).toBeDefined();
+    });
+
+    it("week filter includes event whose interval overlaps the week", async () => {
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { date: "week" });
+
+      // start_time < end (Mon Apr 27 00:00 SGT = Apr 26 16:00 UTC)
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(ltArg![1]).toBe("2026-04-26T16:00:00.000Z");
+
+      // overlap clause references end_time >= range start (Mon Apr 20 00:00 SGT = Apr 19 16:00 UTC)
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
+      expect(orArg).toContain("2026-04-19T16:00:00.000Z");
     });
   });
 
   describe("week filter (Mon-Sun calendar week)", () => {
+    function getRangeStart(eventsQuery: any): string | undefined {
+      // Range start now lives inside the overlap `.or()` clause as `end_time.gte.<iso>`.
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
+      const m = orArg?.match(/end_time\.gte\.([^,)]+)/);
+      return m?.[1];
+    }
+
     it("on Wednesday, shows this Monday through Sunday", async () => {
       const wednesday = new Date("2026-04-22T10:00:00+08:00");
       const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
       await getEvents(client as never, { date: "week" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
 
       const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
       expect(ltArg![1]).toBe("2026-04-26T16:00:00.000Z"); // Mon Apr 27 00:00 SGT
@@ -363,8 +525,7 @@ describe("getEvents", () => {
 
       await getEvents(client as never, { date: "week" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
 
       const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
       expect(ltArg![1]).toBe("2026-04-26T16:00:00.000Z"); // Mon Apr 27 00:00 SGT
@@ -376,35 +537,41 @@ describe("getEvents", () => {
 
       await getEvents(client as never, { date: "week" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
 
       const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
       expect(ltArg![1]).toBe("2026-04-26T16:00:00.000Z"); // Mon Apr 27 00:00 SGT
     });
 
-    it("week filter does NOT include ongoing-event clause", async () => {
+    it("week filter includes overlap clause (end_time >= range start)", async () => {
       const { client, eventsQuery } = createClient({
         serverNow: new Date("2026-04-22T10:00:00+08:00"),
       });
       await getEvents(client as never, { date: "week" });
 
-      const hasEndTimeClause = eventsQuery.or.mock.calls.some(
-        (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("end_time.gt"),
+      const hasOverlapClause = eventsQuery.or.mock.calls.some(
+        (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("end_time.gte"),
       );
-      expect(hasEndTimeClause).toBe(false);
+      expect(hasOverlapClause).toBe(true);
     });
   });
 
   describe("next-week filter (next Mon-Sun calendar week)", () => {
+    function getRangeStart(eventsQuery: any): string | undefined {
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
+      const m = orArg?.match(/end_time\.gte\.([^,)]+)/);
+      return m?.[1];
+    }
+
     it("on Sunday Apr 19, shows Apr 20-26 (next Mon-Sun)", async () => {
       const sunday = new Date("2026-04-19T10:00:00+08:00");
       const { client, eventsQuery } = createClient({ serverNow: sunday });
 
       await getEvents(client as never, { date: "next-week" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
 
       const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
       expect(ltArg![1]).toBe("2026-04-26T16:00:00.000Z"); // Mon Apr 27 00:00 SGT
@@ -416,8 +583,7 @@ describe("getEvents", () => {
 
       await getEvents(client as never, { date: "next-week" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
     });
 
     it("on Wednesday Apr 22, shows Apr 27-May 3 (next Mon-Sun)", async () => {
@@ -426,23 +592,22 @@ describe("getEvents", () => {
 
       await getEvents(client as never, { date: "next-week" });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
-      expect(gteArg![1]).toBe("2026-04-26T16:00:00.000Z"); // Mon Apr 27 00:00 SGT
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-26T16:00:00.000Z"); // Mon Apr 27 00:00 SGT
 
       const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
       expect(ltArg![1]).toBe("2026-05-03T16:00:00.000Z"); // Mon May 4 00:00 SGT
     });
 
-    it("next-week filter does NOT include ongoing-event clause", async () => {
+    it("next-week filter includes overlap clause (end_time >= range start)", async () => {
       const { client, eventsQuery } = createClient({
         serverNow: new Date("2026-04-19T10:00:00+08:00"),
       });
       await getEvents(client as never, { date: "next-week" });
 
-      const hasEndTimeClause = eventsQuery.or.mock.calls.some(
-        (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("end_time.gt"),
+      const hasOverlapClause = eventsQuery.or.mock.calls.some(
+        (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("end_time.gte"),
       );
-      expect(hasEndTimeClause).toBe(false);
+      expect(hasOverlapClause).toBe(true);
     });
   });
 
@@ -492,9 +657,12 @@ describe("getEvents", () => {
         mockDate: "2026-04-22T10:00:00", // Wednesday
       });
 
-      const gteArg = eventsQuery.gte.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      // Range start lives in the overlap `or` clause as `end_time.gte.<iso>`.
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
       // Should start from Mon Apr 20, not Wed Apr 22
-      expect(gteArg![1]).toBe("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
+      expect(orArg).toContain("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
     });
 
     it("mockDate time affects isEventOver filtering", async () => {

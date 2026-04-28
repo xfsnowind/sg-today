@@ -157,18 +157,19 @@ export async function getEvents(
 
   if (isPast) {
     q1 = q1.lt("start_time", end);
+  } else if (date === "today" || date === "tomorrow") {
+    // Include ongoing events (started before now, still running)
+    const nowIso = serverNow.toISOString();
+    q1 = q1.or(
+      `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
+    );
   } else {
-    // For "today" and "tomorrow": include ongoing events (started before now, still running)
-    // For "weekend" and "week": only include events that START within the range
-    const includeOngoing = date === "today" || date === "tomorrow";
-    if (includeOngoing) {
-      const nowIso = serverNow.toISOString();
-      q1 = q1.or(
-        `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
-      );
-    } else {
-      q1 = q1.gte("start_time", start).lt("start_time", end);
-    }
+    // weekend / week / next-week: include any event whose [start_time, end_time]
+    // interval overlaps the range. An event overlaps [start, end) if its
+    // start_time < end AND (end_time >= start OR end_time is null and start_time falls in range).
+    q1 = q1
+      .lt("start_time", end)
+      .or(`end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`);
   }
 
   if (category && category !== "all") {
@@ -216,8 +217,12 @@ export async function getEvents(
   // Flatten recurring results — assemble full ISO timestamps from occurrence date + time.
   // When occurrence has no time, extract the TIME portion from the parent event's timestamp
   // and combine with the occurrence DATE. This avoids showing "12:00 AM" for events that
-  // actually have known times (e.g., "Every Thursday 9pm"). Falls back to midnight only
-  // when the parent's time is also midnight (all-day events with no specific time).
+  // actually have known times (e.g., "Every Thursday 9pm").
+  //
+  // For end_time, we never inherit the parent's full timestamp directly — the parent's
+  // end_time is the SERIES boundary (e.g., Dec 29 for a year-long tour), not a per-session
+  // end. Carrying it onto a single occurrence would defeat isEventOver and let past
+  // sessions linger in upcoming-date filters.
   const recurringEvents = ((r2.data as unknown[]) ?? []).map((occ: any) => {
     const parentStartTime = extractSGTTime(occ.event.start_time);
     const parentEndTime = extractSGTTime(occ.event.end_time);
@@ -232,19 +237,25 @@ export async function getEvents(
         ? `${occ.date}T${occ.end_time}+08:00`
         : parentEndTime
           ? `${occ.date}T${parentEndTime}+08:00`
-          : (occ.event.end_time ?? null),
+          : null,
       _occurrence_date: occ.date,
     };
   });
 
-  // Merge both result sets, dedup by event id
-  const seen = new Set<string>();
+  // Merge result sets:
+  //   r1 (non-recurring): each event.id is unique, keep all
+  //   r2 (recurring occurrences): same event.id may repeat with different
+  //   _occurrence_date — keep ALL of them so each occurrence renders on its
+  //   own day. Only drop a recurring entry if its event.id already came from
+  //   r1 (defensive guard against inconsistent is_recurring flags).
   const allData: Event[] = [];
-  for (const e of [...((r1.data ?? []) as Event[]), ...recurringEvents]) {
-    if (!seen.has(e.id)) {
-      seen.add(e.id);
-      allData.push(e);
-    }
+  const r1Ids = new Set<string>();
+  for (const e of (r1.data ?? []) as Event[]) {
+    r1Ids.add(e.id);
+    allData.push(e);
+  }
+  for (const e of recurringEvents) {
+    if (!r1Ids.has(e.id)) allData.push(e);
   }
 
   // Apply post-filters
