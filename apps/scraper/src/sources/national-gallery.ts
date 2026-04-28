@@ -23,7 +23,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { supabase } from "../lib/supabase.js";
 import { isSGTMidnight } from "@sg-today/types";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.nationalgallery.sg";
 const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
@@ -77,7 +77,7 @@ async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
  * This helper recognises both shapes so applyWhenProse + the P1 fallback can
  * fire on them equally.
  */
-export function looksLikePlaceholderStart(start: string, end: string | null): boolean {
+export function looksLikePlaceholderStart(start: string, end: string | null | undefined): boolean {
   if (isSGTMidnight(start)) return true;
   if (!end) return false;
   const s = new Date(start);
@@ -161,7 +161,7 @@ function applyWhenProse(event: ScraperEvent, html: string): void {
  * upsert dedup on (source, source_id) does not roll the date forward on each
  * scraper run.
  */
-export function looksLikePlaceholderEnd(start: string, end: string | null): boolean {
+export function looksLikePlaceholderEnd(start: string, end: string | null | undefined): boolean {
   if (!end) return false;
   const s = new Date(start).getTime();
   const e = new Date(end).getTime();
