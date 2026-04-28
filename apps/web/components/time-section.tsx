@@ -128,6 +128,40 @@ function getSGTDateKey(dateStr: string): string {
     .replace(/\//g, "-");
 }
 
+/**
+ * For multi-day filters, return the SGT date string (YYYY-MM-DD) that marks
+ * the start of the visible range. Events whose start_time falls before this
+ * boundary should be bucketed under this date, not their actual start date.
+ * Returns null when no clamp applies (e.g., today, tomorrow, past).
+ */
+export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string | null {
+  if (dateFilter !== "weekend" && dateFilter !== "week" && dateFilter !== "next-week") {
+    return null;
+  }
+  const now = mockNow ?? new Date();
+  const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  const dow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
+  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
+
+  const addDays = (d: Date, n: number) => {
+    const c = new Date(d);
+    c.setDate(c.getDate() + n);
+    return c;
+  };
+  const toKey = (d: Date) =>
+    d.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" }).replace(/\//g, "-");
+
+  if (dateFilter === "weekend") {
+    if (dow === 0) return toKey(sod); // Sunday: today
+    if (dow === 6) return toKey(sod); // Saturday: today
+    return toKey(addDays(sod, 6 - dow)); // weekday: this Saturday
+  }
+  // week / next-week — Mon of (this | next) week
+  const daysSinceMon = (dow - 1 + 7) % 7;
+  const thisMon = addDays(sod, -daysSinceMon);
+  return dateFilter === "week" ? toKey(thisMon) : toKey(addDays(thisMon, 7));
+}
+
 export function TimeSections({
   events,
   dateFilter = "today",
@@ -174,10 +208,15 @@ export function TimeSections({
     if (!isMultiDay) return [];
 
     const timedEvents = events.filter((e) => !isAllDayEvent(e));
+    // Events whose start_time falls before the range start should be shown
+    // under the first day of the range (e.g., a multi-week festival starting
+    // last Friday should appear under Saturday when on the "weekend" filter).
+    const rangeStartKey = getRangeStartDateKey(dateFilter, mockNow);
 
     const grouped = new Map<string, Event[]>();
     for (const e of timedEvents) {
-      const key = getSGTDateKey(e.start_time);
+      const eventKey = getSGTDateKey(e.start_time);
+      const key = rangeStartKey && eventKey < rangeStartKey ? rangeStartKey : eventKey;
       const list = grouped.get(key);
       if (list) list.push(e);
       else grouped.set(key, [e]);
@@ -190,7 +229,7 @@ export function TimeSections({
         const label = formatDateLabel(dateKey, mockNow);
         return { id: dateKey, label, icon: getDayIcon(dateKey, label), events: dateEvents };
       });
-  }, [events, isMultiDay, dateFilter]);
+  }, [events, isMultiDay, dateFilter, mockNow]);
 
   if (isMultiDay) {
     if (dateSections.length === 0) return null;
