@@ -235,21 +235,22 @@ async function slide1Hook(bored: Image) {
     ctx.restore();
   }
 
-  // RIGHT text
+  // RIGHT text — keep the bottom of "网站" clear of the browser mockup below.
   ctx.fillStyle = "white";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.font = `900 44px ${CN_SANS}`;
-  ctx.fillText("现在", size / 2 + 50, 70);
+  ctx.fillText("现在", size / 2 + 50, 50);
   ctx.font = `900 100px ${CN_SANS}`;
-  ctx.fillText("一个", size / 2 + 50, 140);
-  ctx.fillText("网站", size / 2 + 50, 260);
+  ctx.fillText("一个", size / 2 + 50, 110);
+  ctx.fillText("网站", size / 2 + 50, 220);
 
-  // Browser mockup — taller for bigger interior content
+  // Browser mockup — taller for bigger interior content; nudged down so its
+  // chrome bar does not overlap the "网站" headline above it.
   const browserX = size / 2 + 60;
-  const browserY = 320;
+  const browserY = 360;
   const browserW = size / 2 - 120;
-  const browserH = 1010;
+  const browserH = 970;
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
