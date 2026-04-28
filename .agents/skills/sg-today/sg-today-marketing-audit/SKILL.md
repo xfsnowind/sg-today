@@ -1,11 +1,11 @@
 ---
 name: sg-today-marketing-audit
-description: Run a comprehensive marketing audit of the SG Today web app (apps/web/) by orchestrating multiple `.agents/skills/marketing/` skills in parallel — covering SEO, AI/LLM SEO, page CRO, copywriting, analytics, and growth strategy. Produces dated reports in BOTH English and Chinese under `docs/audits/marketing/`. Use this skill when the user asks for a "marketing audit", "marketing report", "marketing review", "marketing health check", "audit the website", says things like "check the whole web page using marketing skills", or wants to (re-)assess the site against the marketing skill set. Always run this skill instead of doing the audits manually one at a time.
+description: Run a comprehensive marketing audit of the SG Today web app (apps/web/) by orchestrating multiple `.agents/skills/marketing/` skills in parallel — covering SEO, AI/LLM SEO, page CRO, copywriting, analytics, and growth strategy. Produces timestamped reports in BOTH English and Chinese under `docs/audits/marketing/` (filename includes hour-minute so re-runs never overwrite). Use this skill when the user asks for a "marketing audit", "marketing report", "marketing review", "marketing health check", "audit the website", says things like "check the whole web page using marketing skills", or wants to (re-)assess the site against the marketing skill set. Always run this skill instead of doing the audits manually one at a time.
 ---
 
 # SG Today — Marketing Audit
 
-Orchestrates **at most five** parallel marketing-audit subagents over `apps/web/` and synthesises a single dated report in **both English and Chinese**, saved to `docs/audits/marketing/`.
+Orchestrates **at most five** parallel marketing-audit subagents over `apps/web/` and synthesises a single timestamped report in **both English and Chinese**, saved to `docs/audits/marketing/`. Filenames include the hour-minute the audit was kicked off so re-runs the same day never overwrite each other.
 
 ## Why this exists
 
@@ -26,22 +26,27 @@ If the user only asks for one dimension (e.g. "just SEO"), invoke the relevant s
 
 ## What the skill produces
 
-Two files in `docs/audits/marketing/`:
+Two files in `docs/audits/marketing/`, named with the date AND hour-minute the audit was kicked off (Asia/Singapore time):
 
-- `YYYY-MM-DD-audit.md` — English
-- `YYYY-MM-DD-audit-zh.md` — Chinese
+- `YYYY-MM-DD-HHMM-audit.md` — English (e.g. `2026-04-28-2347-audit.md`)
+- `YYYY-MM-DD-HHMM-audit-zh.md` — Chinese (e.g. `2026-04-28-2347-audit-zh.md`)
 
-Both follow the same structure (executive summary, 6 sections, prioritised roadmap, files referenced). The Chinese version mirrors the English version — same headings, same tables, same file:line references; only natural-language prose is translated.
+The hour-minute prefix exists so multiple audits on the same calendar day stay side-by-side — never overwrite an existing report. A few legacy untimestamped files (`YYYY-MM-DD-audit.md`) live in the same folder from earlier runs; treat them as read-only history.
+
+Both files follow the same structure (executive summary, 6 sections, prioritised roadmap, files referenced). The Chinese version mirrors the English version — same headings, same tables, same file:line references; only natural-language prose is translated.
 
 ## Workflow
 
 ### Phase 1 — Pre-flight
 
-Confirm `apps/web/` exists. Use today's date (Asia/Singapore time) as the audit date:
+Confirm `apps/web/` exists. Capture the audit timestamp once at kickoff (Asia/Singapore time) and reuse it through phases 3 and 4 so the EN and ZH files share the same suffix:
 
 ```bash
-TZ=Asia/Singapore date +%Y-%m-%d
+TZ=Asia/Singapore date "+%Y-%m-%d-%H%M"
+# e.g. 2026-04-28-2347
 ```
+
+Keep that string — call it `<STAMP>` — and use it as the filename prefix for both reports.
 
 Quick-read for context (don't dump the whole tree — these few files are usually enough to brief the subagents):
 
@@ -109,12 +114,12 @@ The mapping from agent to report section is:
 
 ### Phase 3 — Synthesise into the English report
 
-Save to `docs/audits/marketing/<YYYY-MM-DD>-audit.md` using exactly this structure:
+Save to `docs/audits/marketing/<STAMP>-audit.md` (where `<STAMP>` is the `YYYY-MM-DD-HHMM` value captured in Phase 1) using exactly this structure:
 
 ```markdown
 # SG Today — Marketing Audit Report
 
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM SGT
 **Scope:** `apps/web/` (sgtoday.sg)
 **Methodology:** Five parallel subagents covering six lenses (SEO, AI SEO, Page CRO, Copywriting, Analytics, Strategy) under `.agents/skills/marketing/`.
 
@@ -168,7 +173,7 @@ Numbering rules for the roadmap:
 
 ### Phase 4 — Synthesise the Chinese report
 
-Save to `docs/audits/marketing/<YYYY-MM-DD>-audit-zh.md`. Mirror the English file exactly:
+Save to `docs/audits/marketing/<STAMP>-audit-zh.md` (same `<STAMP>` as the English file). Mirror the English file exactly:
 
 - Same heading order, same number of sections, same tables.
 - Translate prose to Simplified Chinese; **keep technical terms in English** (SEO, CRO, JSON-LD, canonical, schema, robots, GA4, SSG, ISR, Telegram, Reddit, etc.).
@@ -185,7 +190,7 @@ After both files are written:
 ls -la /Users/huili/Projects/sg-today/docs/audits/marketing/
 ```
 
-Confirm both `<date>-audit.md` and `<date>-audit-zh.md` are present and report sizes. Tell the user where the reports live and what the top 3 priorities are (1-line each).
+Confirm both `<STAMP>-audit.md` and `<STAMP>-audit-zh.md` are present (and that no existing file was overwritten). Tell the user where the reports live (full filenames including the timestamp) and what the top 3 priorities are (1-line each).
 
 ## Implementation status convention
 
@@ -195,7 +200,9 @@ When the user later asks to **implement specific roadmap items**, this skill's r
 - `✅ Done — <commit-ish summary>` — shipped
 - `⏸ Deferred — <reason>` — explicitly skipped (e.g. platform incompatibility)
 
-Re-running the skill should preserve "Done" / "Deferred" markers when the underlying problem still exists in the code. Re-check each previously-Done item: if the fix is still in place, keep the marker; if the fix regressed, downgrade to "Pending".
+Re-running the skill should preserve "Done" / "Deferred" markers when the underlying problem still exists in the code. Re-check each previously-Done item against the prior report (whichever timestamped report is most recent, or the legacy untimestamped one): if the fix is still in place, keep the marker; if the fix regressed, downgrade to "Pending".
+
+Each new run writes to a fresh `<STAMP>` filename, so prior reports are preserved as-is — no overwrite. Use `ls docs/audits/marketing/` sorted by name to see the full audit history.
 
 ## Bilingual consistency rules
 
@@ -217,8 +224,10 @@ If the Chinese version drifts from the English version, the audit document loses
 - **Don't write generic SEO/CRO advice.** Every recommendation must point at a specific file:line and propose a specific change.
 - **Don't bloat the report.** Cap each section at ~700 words. The report is a working document, not a dissertation.
 - **Don't skip the Chinese version.** Both files always ship together.
-- **Don't deviate from the file naming pattern.** `YYYY-MM-DD-audit.md` and `YYYY-MM-DD-audit-zh.md` — historical audits live alongside in the same folder.
+- **Don't deviate from the file naming pattern.** `YYYY-MM-DD-HHMM-audit.md` and `YYYY-MM-DD-HHMM-audit-zh.md` — historical audits live alongside in the same folder, never overwritten. Older legacy files without the HHMM suffix are preserved read-only history.
 
 ## Past report exemplar
 
-`docs/audits/marketing/2026-04-28-audit.md` is the canonical example of what this skill produces. Read it once to internalise the tone, table density, and section pacing before launching subagents on a fresh audit.
+`docs/audits/marketing/2026-04-28-2347-audit.md` is the most recent canonical example produced by this skill. Read it once to internalise the tone, table density, section pacing, and Done/Pending/Deferred status convention before launching subagents on a fresh audit.
+
+`docs/audits/marketing/2026-04-28-audit.md` (no HHMM suffix) is a slightly older same-day version preserved as legacy reference.
