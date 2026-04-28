@@ -58,3 +58,22 @@ export function EventListJsonLd({ events, pageTitle }: { events: Event[]; pageTi
 export function BreadcrumbListJsonLd({ date, category }: { date: string; category?: string }) {
   return <JsonLd schema={buildBreadcrumbSchema(date, category)} />;
 }
+
+export function FAQPageJsonLd({ items }: { items: { question: string; plainAnswer: string }[] }) {
+  return (
+    <JsonLd
+      schema={{
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: items.map((i) => ({
+          "@type": "Question",
+          name: i.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: i.plainAnswer,
+          },
+        })),
+      }}
+    />
+  );
+}

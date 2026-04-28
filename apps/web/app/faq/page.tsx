@@ -2,16 +2,24 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { FAQ_SECTIONS } from "./faq-data";
 import { Footer } from "@/components/footer";
+import { FaqDetails } from "@/components/faq-details";
+import { FAQPageJsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
   title: "FAQ",
   description:
     "Frequently asked questions about SG Today — for visitors, venues and organisers (including takedown requests), and partners.",
+  alternates: { canonical: "/faq" },
 };
 
 export default function FaqPage() {
+  const faqItems = FAQ_SECTIONS.flatMap((section) =>
+    section.items.map((item) => ({ question: item.question, plainAnswer: item.plainAnswer })),
+  );
+
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+      <FAQPageJsonLd items={faqItems} />
       <div className="flex-1 px-4 py-12">
         <div className="max-w-2xl mx-auto">
           <Link
@@ -51,24 +59,9 @@ export default function FaqPage() {
               )}
               <div className="flex flex-col gap-2">
                 {section.items.map((item) => (
-                  <details
-                    key={item.id}
-                    id={item.id}
-                    className="group bg-white rounded-xl border border-[var(--color-border)] open:border-[var(--color-orange)]/40 transition-colors"
-                  >
-                    <summary className="flex items-center justify-between gap-4 px-4 py-3 cursor-pointer text-sm font-medium list-none [&::-webkit-details-marker]:hidden">
-                      <span>{item.question}</span>
-                      <span
-                        aria-hidden
-                        className="text-[var(--color-text-muted)] text-lg leading-none transition-transform group-open:rotate-45"
-                      >
-                        +
-                      </span>
-                    </summary>
-                    <div className="px-4 pb-4 pt-1 text-sm text-[var(--color-text-secondary)] leading-relaxed">
-                      {item.answer}
-                    </div>
-                  </details>
+                  <FaqDetails key={item.id} id={item.id} question={item.question}>
+                    {item.answer}
+                  </FaqDetails>
                 ))}
               </div>
             </section>

@@ -13,6 +13,7 @@ export interface FaqItem {
   id: string;
   question: string;
   answer: ReactNode;
+  plainAnswer: string;
 }
 
 export interface FaqSection {
@@ -63,6 +64,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             for our mission.
           </p>
         ),
+        plainAnswer:
+          "SG Today is a non-commercial public-interest event aggregator for Singapore. We collect publicly listed events from official venues, ticketing platforms, and statutory boards, and present them on a single mobile-friendly page so locals and visitors can discover what is happening today.",
       },
       {
         id: "how-often-updated",
@@ -74,6 +77,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             event card links back to the original source for the most current details.
           </p>
         ),
+        plainAnswer:
+          "Most fast-changing sources like Eventbrite, SISTIC, and OnePA refresh every six hours. Slower-changing venue and museum sources refresh once daily, around 03:00 SGT. Each event card links back to the original source for the most current details.",
       },
       {
         id: "events-verified",
@@ -85,6 +90,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             travel. If you spot an error, tap the flag icon on any event card to report it.
           </p>
         ),
+        plainAnswer:
+          "We display events as published by their source venues and do not independently verify dates or availability. Please check the source page linked from each card before you travel, and tap the flag icon on any event card to report errors.",
       },
       {
         id: "missing-event",
@@ -96,6 +103,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             look into adding the source.
           </p>
         ),
+        plainAnswer:
+          "We may not yet scrape that source, or the event may not be listed on a public calendar. Tell us what is missing via /contact and we will look into adding the source.",
       },
       {
         id: "submit-event",
@@ -108,6 +117,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             a supported platform.
           </p>
         ),
+        plainAnswer:
+          "Not directly today, since every event we display comes from a source we scrape. The best path is to list your event on Eventbrite or SISTIC and we will pick it up automatically on the next scrape. Reach out via /contact if your venue does not use a supported platform.",
       },
       {
         id: "is-it-free",
@@ -119,6 +130,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             purchase happens.
           </p>
         ),
+        plainAnswer:
+          "SG Today is free to use. We do not sell tickets and never take a payment — every ticket link sends you to the original source such as Eventbrite, SISTIC, or the venue, where the actual purchase happens.",
       },
     ],
   },
@@ -140,6 +153,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             rehost. Each event card links back to your page for tickets and full details.
           </p>
         ),
+        plainAnswer:
+          "We follow each source's robots.txt, identify our scraper with a real User-Agent string (SGToday/1.0 +https://sgtoday.sg/about; ops@sgtoday.sg), rate-limit conservatively, and only retain factual metadata like title, date, venue, and a short description. Original images stay on your CDN — we link to them rather than rehost — and each event card links back to your page for tickets and full details.",
       },
       {
         id: "do-you-respect-robots",
@@ -153,6 +168,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             intends those URLs to be discovered.
           </p>
         ),
+        plainAnswer:
+          "Yes. If a path is Disallow-ed for our user agent we do not fetch it, and we honour Crawl-delay when present plus additional polite throttling. Where a sitemap is publicly advertised we prefer it over scraping HTML, since sitemaps are an explicit signal that the operator intends those URLs to be discovered.",
       },
       {
         id: "takedown",
@@ -169,6 +186,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             notices, email <ExtLink href="mailto:ops@sgtoday.sg">ops@sgtoday.sg</ExtLink> directly.
           </p>
         ),
+        plainAnswer:
+          'Use our contact form at /contact with the "Data source / takedown" option and tell us the URL or event titles in question. We review takedown and data-source requests within 48 hours and will stop scraping the source and remove existing entries unless you ask us only to remove specific items. For formal legal notices, email ops@sgtoday.sg directly.',
       },
       {
         id: "do-we-help-traffic",
@@ -181,6 +200,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             the transaction stays with you.
           </p>
         ),
+        plainAnswer:
+          'Yes. Every event card is a deep-link to your event detail page with no rel="nofollow". The link is the call-to-action for ticket purchase, RSVP, or full description — our purpose is discovery and the transaction stays with you.',
       },
       {
         id: "what-data-stored",
@@ -193,6 +214,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             attendee data.
           </p>
         ),
+        plainAnswer:
+          "For each event we store the title, start/end time, venue, a short paraphrased description (≤500 characters), an image URL hot-linked to your CDN, and a deep link back to your page. We do not store full body text, full-resolution images, organiser personal contact info, or attendee data.",
       },
       {
         id: "is-it-legal-singapore",
@@ -207,6 +230,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             <ContactLink category="data-source">contact form</ContactLink>.
           </p>
         ),
+        plainAnswer:
+          "We maintain an internal compliance audit covering the Personal Data Protection Act 2012, the Computer Misuse Act 1993, and the Copyright Act 2021, including per-source ToS analysis and a documented good-faith posture (identifying User-Agent, robots.txt compliance, attribution, 48-hour takedown SLA). If your legal team would like to review our posture together, contact us via /contact.",
       },
     ],
   },
@@ -228,6 +253,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             and we will follow up.
           </p>
         ),
+        plainAnswer:
+          'Yes — particularly welcome from ticketing platforms and tourism boards. Please reach out via the contact form at /contact with the "Partnership" option and we will follow up.',
       },
       {
         id: "press",
@@ -242,6 +269,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             48 hours on weekdays.
           </p>
         ),
+        plainAnswer:
+          'Use the contact form at /contact with the "Press inquiry" option, or email ops@sgtoday.sg. We reply within 48 hours on weekdays.',
       },
       {
         id: "open-source",
@@ -252,6 +281,8 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
             mind, get in touch.
           </p>
         ),
+        plainAnswer:
+          "Source code is currently private. If you have a research or open-source use case in mind, get in touch via /contact.",
       },
     ],
   },
