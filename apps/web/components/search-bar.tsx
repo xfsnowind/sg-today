@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useCallback, useState, useEffect } from "react";
+import { trackEvent } from "@sg-today/analytics";
 
 interface SearchBarProps {
   onSearch?: (query: string) => void;
@@ -20,7 +21,9 @@ export function SearchBar({ onSearch }: SearchBarProps) {
       setValue(next);
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
-        onSearch?.(next.trim());
+        const trimmed = next.trim();
+        if (trimmed) trackEvent("search", { search_term: trimmed });
+        onSearch?.(trimmed);
       }, 300);
     },
     [onSearch],

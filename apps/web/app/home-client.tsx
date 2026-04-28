@@ -66,6 +66,13 @@ function HomeClientInner({
     if (mockDateParam) params.set("mockDate", mockDateParam);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    if (typeof window !== "undefined") {
+      trackEvent("page_view", {
+        page_location: window.location.origin + (qs ? `${pathname}?${qs}` : pathname),
+        filter_date: newDate,
+        filter_category: newCategory,
+      });
+    }
   }
 
   function setDate(newDate: DateFilter) {
@@ -105,6 +112,7 @@ function HomeClientInner({
           setOffset(newOffset + PAGE_SIZE);
         }
         setTotalCount(count);
+        if (search) trackEvent("view_search_results", { search_term: search, result_count: count });
       } catch (err) {
         console.error("Failed to fetch events:", err);
       } finally {
@@ -224,9 +232,41 @@ function HomeClientInner({
               <TimeSections events={events} dateFilter={date} mockNow={validMockNow} />
             </>
           ) : loading ? null : (
-            <p className="text-center text-[var(--color-text-muted)] py-24 text-lg">
-              No events found
-            </p>
+            <div className="text-center py-20">
+              <p className="text-[var(--color-text-muted)] text-lg">No events found</p>
+              <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+                Nothing matches those filters. Try one of these:
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <button
+                  onClick={() => {
+                    setDate("weekend");
+                    setCategory("all");
+                  }}
+                  className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
+                >
+                  This weekend
+                </button>
+                <button
+                  onClick={() => {
+                    setDate("today");
+                    setCategory("all");
+                  }}
+                  className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
+                >
+                  Today, all categories
+                </button>
+                <button
+                  onClick={() => {
+                    setDate("week");
+                    setCategory("all");
+                  }}
+                  className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
+                >
+                  This week
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>
