@@ -103,6 +103,13 @@ interface PhoneOpts {
   cy: number;
   width: number;
   tilt: number;
+  /** 0..1 fraction of the screenshot's top to skip — used to crop out the date
+   * line ("What's on today (Sun, 26 Apr)") so the carousel image stays
+   * evergreen. Defaults to 0 (show from the top). */
+  cropTopFraction?: number;
+  /** 0..1 fraction of the screenshot's bottom to skip — used to crop out
+   * occurrence rows that bake in concrete dates ("Sun, 26 Apr · 11:00 am"). */
+  cropBottomFraction?: number;
 }
 
 function drawPhoneMockup(ctx: Ctx, opts: PhoneOpts) {
@@ -138,8 +145,12 @@ function drawPhoneMockup(ctx: Ctx, opts: PhoneOpts) {
   const sw = opts.screenshot.width;
   const sh = opts.screenshot.height;
   const scale = screenW / sw;
-  const drawH = sh * scale;
-  ctx.drawImage(opts.screenshot, screenX, screenY, screenW, drawH);
+  const cropTop = Math.max(0, Math.min(0.5, opts.cropTopFraction ?? 0));
+  const cropBottom = Math.max(0, Math.min(0.5, opts.cropBottomFraction ?? 0));
+  const srcY = sh * cropTop;
+  const srcH = sh * (1 - cropTop - cropBottom);
+  const drawH = srcH * scale;
+  ctx.drawImage(opts.screenshot, 0, srcY, sw, srcH, screenX, screenY, screenW, drawH);
   ctx.restore();
 
   ctx.fillStyle = "#0a0a0a";
@@ -353,7 +364,7 @@ async function slide2Drama(music: Image, arts: Image, workshops: Image) {
   ctx.fillText("SG Today", size / 2, 60);
   ctx.font = `italic 500 22px Georgia, "Times New Roman", serif`;
   ctx.fillStyle = "#555";
-  ctx.fillText("All the news fit to do · Singapore · Sun, 26 Apr 2026", size / 2, 180);
+  ctx.fillText("All the news fit to do · Singapore", size / 2, 180);
 
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
@@ -373,7 +384,7 @@ async function slide2Drama(music: Image, arts: Image, workshops: Image) {
   ctx.fillText("103 EVENTS", size / 2, 270);
   ctx.font = `italic 900 78px Georgia, "Times New Roman", serif`;
   ctx.fillStyle = ORANGE;
-  ctx.fillText("for one Sunday.", size / 2, 350);
+  ctx.fillText("for one day.", size / 2, 350);
 
   const cols = [
     { eyebrow: "MUSIC", count: "11", note: "concerts, gigs", img: music },
@@ -457,7 +468,7 @@ async function slide3Density(photos: TilePhotos) {
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.font = `800 26px Helvetica, Arial, sans-serif`;
-  ctx.fillText("TODAY · SUN, 26 APR", 80, 200);
+  ctx.fillText("TODAY", 80, 200);
   ctx.fillStyle = INK;
   ctx.font = `900 78px Helvetica, Arial, sans-serif`;
   ctx.fillText("103 events.", 80, 240);
@@ -551,13 +562,15 @@ async function slide4Proof(home: Image) {
 
   drawHeader(ctx, "white");
 
-  // Phone right-tilted
+  // Phone right-tilted — crop the top date line ("What's on today (Sun, 26 Apr)")
+  // so the slide stays evergreen.
   drawPhoneMockup(ctx, {
     screenshot: home,
     cx: size * 0.7,
     cy: H * 0.5,
     width: 420,
     tilt: -5,
+    cropTopFraction: 0.25,
   });
 
   // Text — left side
@@ -699,7 +712,7 @@ async function slide5Spotlight(eventPhoto: Image) {
 
   ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.font = `700 22px Helvetica, Arial, sans-serif`;
-  ctx.fillText("SUN, 26 APR  ·  Singapore Indoor Stadium", cardX + 32, infoY + 200);
+  ctx.fillText("Singapore Indoor Stadium", cardX + 32, infoY + 200);
 
   // Bottom hint — needs to be readable on cream now (use INK)
   ctx.fillStyle = INK;
@@ -742,13 +755,17 @@ async function slide6Proof2(weekend: Image) {
 
   drawHeader(ctx, "white");
 
-  // Phone right
+  // Phone right — crop top "What's on this weekend" header (concept-only —
+  // not a date) and the bottom occurrence row ("Sun, 26 Apr · 11:00 am") so
+  // the slide stays evergreen.
   drawPhoneMockup(ctx, {
     screenshot: weekend,
     cx: size * 0.7,
     cy: H * 0.5,
     width: 420,
     tilt: -3,
+    cropTopFraction: 0.05,
+    cropBottomFraction: 0.18,
   });
 
   // Text left
