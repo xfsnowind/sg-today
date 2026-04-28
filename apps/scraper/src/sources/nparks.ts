@@ -11,6 +11,49 @@ const MAX_PAGES = 5;
 
 // parseDateRange imported from lib/handlers/nparks.ts
 
+const TYPE_HEAD_MAP: Record<string, string> = {
+  exhibitions: "Exhibition",
+  exhibition: "Exhibition",
+  "guided tours": "Guided Tour",
+  "guided tour": "Guided Tour",
+  performances: "Performance",
+  performance: "Performance",
+  workshops: "Workshop",
+  workshop: "Workshop",
+  festivals: "Festival",
+  festival: "Festival",
+  competitions: "Competition",
+  competition: "Competition",
+  "lectures/talks": "Lecture / Talk",
+  "lecture/talk": "Lecture / Talk",
+  lectures: "Lecture",
+  lecture: "Lecture",
+  talks: "Talk",
+  talk: "Talk",
+};
+
+export function normalizeEventType(raw: string): string | null {
+  const stripped = raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\s+(Free|Paid|\$\S*)\s*$/i, "")
+    .trim();
+  if (!stripped) return null;
+  const segments = stripped
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (segments.length === 0) return stripped;
+  const head = segments[0].toLowerCase();
+  const normalizedHead = TYPE_HEAD_MAP[head] ?? toTitleCase(segments[0]);
+  const tail = segments.slice(1).map(toTitleCase);
+  return [normalizedHead, ...tail].join(" | ");
+}
+
+function toTitleCase(s: string): string {
+  return s.toLowerCase().replace(/(^|[\s-/])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
+}
+
 export function slugFromPath(href: string, title: string): string {
   const parts = href.split("/").filter(Boolean);
   const last = parts.pop();
@@ -127,6 +170,16 @@ export function parseEventCards(html: string): EventInsert[] {
         : `${BASE_URL}${rawSrc.startsWith("/") ? "" : "/"}${rawSrc}`
       : null;
 
+    // Event type label, e.g. "EXHIBITIONS | LIMITED PERIOD", "GUIDED TOURS | RECURRING".
+    // NParks listing cards expose this via `event-card-type-cost > p`. We feed the label to
+    // the categorizer (keywords like "exhibition", "guided tour", "performance" match) so
+    // events don't fall back to "others" just because the bare title lacks a category keyword.
+    // The categorizer uses singular keywords + word-boundary regex, so we normalize plural
+    // taxonomy heads ("EXHIBITIONS" → "Exhibition", "GUIDED TOURS" → "Guided Tour") to Title
+    // Case singular form. Keeps the description short and human-readable.
+    const typeMatch = wrapper.match(/event-card-type-cost[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/i);
+    const eventType = typeMatch ? normalizeEventType(typeMatch[1]) : null;
+
     // Date: event-card-particular — the element may contain date + time on separate lines:
     //   "Sat, 04 Apr 2026\n09:00AM - 10:00AM"
     const dateBlockMatch = wrapper.match(/event-card-particular[^>]*>([\s\S]*?)(?:<\/|$)/i);
@@ -196,10 +249,10 @@ export function parseEventCards(html: string): EventInsert[] {
 
     inserts.push({
       title,
-      description: null,
+      description: eventType,
       start_time: resolvedStartTime,
       end_time: resolvedEndTime,
-      category: categorizeEvent(title, null),
+      category: categorizeEvent(title, eventType, isFree, "nparks"),
       is_free: isFree,
       is_sold_out: false,
       ticket_url: sourceUrl,

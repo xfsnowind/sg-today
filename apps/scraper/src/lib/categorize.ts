@@ -77,6 +77,7 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "tapestry",
     "noh",
     "one-man show",
+    "festival",
   ],
   food: [
     "food festival",
@@ -139,6 +140,7 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "running club",
     "polo",
     "fitnessx",
+    "competition",
   ],
   family: [
     "family",
@@ -199,6 +201,8 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "get crafty",
     "meditation",
     "meditate",
+    "lecture",
+    "talk",
   ],
 };
 

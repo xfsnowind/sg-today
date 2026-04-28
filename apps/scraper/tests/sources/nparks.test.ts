@@ -25,11 +25,16 @@ function makeNParksCard(opts: {
   date: string;
   imageUrl: string;
   isFree?: boolean;
+  eventType?: string;
 }): string {
   const freeTag = opts.isFree ? '<span class="badge">Free</span>' : "";
+  const typeBlock = opts.eventType
+    ? `<div class="event-card-type-cost"><p>${opts.eventType}${opts.isFree ? "<span>Free</span>" : ""}</p></div>`
+    : "";
   return `
     <div class="card-wrapper event-card">
       <img class="event-card-img" src="${opts.imageUrl}" alt="${opts.title}">
+      ${typeBlock}
       ${freeTag}
       <a class="event-card-title" href="${opts.href}" title="${opts.title}">
         ${opts.title}
@@ -364,6 +369,64 @@ describe("parseEventCards", () => {
     expect(result[0].start_time).toContain("09:00:00+08:00");
     // No end_time range since there's only a single time
     expect(result[0].end_time).toBeNull();
+  });
+
+  it("extracts and normalizes the event type label so the categorizer fires", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Orchid Garden Tour">
+        <div class="event-card-type-cost"><p>GUIDED TOURS | RECURRING<span>Free</span></p></div>
+        <a class="event-card-title" href="/visit/events/orchid-tour" title="Orchid Garden Tour">Orchid Garden Tour</a>
+        <div class="event-card-particular">19 Apr 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    // Plural NParks taxonomy → singular Title Case so word-boundary keyword regex matches
+    expect(result[0].description).toBe("Guided Tour | Recurring");
+    expect(result[0].category).toContain("arts");
+    expect(result[0].category).not.toContain("others");
+  });
+
+  it("falls back to null description when type label is missing", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Untyped Event">
+        <a class="event-card-title" href="/visit/events/untyped" title="Untyped Event">Untyped Event</a>
+        <div class="event-card-particular">19 Apr 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].description).toBeNull();
+  });
+
+  it("strips trailing Free badge and inner span tags, keeps Limited Period qualifier", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Botanic Show">
+        <div class="event-card-type-cost"><p>EXHIBITIONS | LIMITED PERIOD <span>Free</span></p></div>
+        <a class="event-card-title" href="/visit/events/show" title="Botanic Show">Botanic Show</a>
+        <div class="event-card-particular">19 Apr 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result[0].description).toBe("Exhibition | Limited Period");
+    expect(result[0].category).toContain("arts");
+  });
+
+  it("normalizes WORKSHOP type to Workshop so categorizer assigns workshops", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Botany Class">
+        <div class="event-card-type-cost"><p>WORKSHOP | ONE-OFF <span>Paid</span></p></div>
+        <a class="event-card-title" href="/visit/events/botany" title="Botany Class">Botany Class</a>
+        <div class="event-card-particular">19 Apr 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result[0].description).toBe("Workshop | One-Off");
+    expect(result[0].category).toContain("workshops");
   });
 
   it("parses multiple event cards separated by padding", () => {
