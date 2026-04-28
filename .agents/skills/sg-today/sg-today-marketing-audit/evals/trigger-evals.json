@@ -1,0 +1,52 @@
+[
+  {
+    "query": "ok we just shipped the v2 redesign of sgtoday.sg over the weekend. can you run a fresh marketing audit so we know where we stand on SEO/CRO/copy/analytics? both english and chinese please because my cofounder reads zh",
+    "should_trigger": true,
+    "rationale": "Explicit 'marketing audit' + sgtoday.sg + bilingual output ask. Textbook trigger."
+  },
+  {
+    "query": "i havent looked at the marketing health of the site in a while. give me the full picture — whats broken on SEO, where the conversion is leaking, copy that needs love, the works. drop the report into docs/marketing somewhere",
+    "should_trigger": true,
+    "rationale": "Multi-lens audit ask without using exact phrase 'audit', plus output location matches docs/marketing/audits/. Description's 'marketing health check' / 'audit the website' triggers should catch this."
+  },
+  {
+    "query": "use the marketing skills under .agents/skills/marketing to check apps/web and write up findings",
+    "should_trigger": true,
+    "rationale": "Mirrors the literal description trigger phrasing. Hard miss if not picked up."
+  },
+  {
+    "query": "do a marketing review of the website, focusing on what compounds — like programmatic SEO opportunities, schema gaps, places GA4 is undertracking. report in EN and ZH",
+    "should_trigger": true,
+    "rationale": "'marketing review' + explicit multi-lens + bilingual = direct match."
+  },
+  {
+    "query": "can you audit just the schema.org markup on the event cards? specifically i want to know if BreadcrumbList and Event are well-formed",
+    "should_trigger": false,
+    "rationale": "Single-dimension SEO/schema ask — should invoke schema-markup skill directly, not the full marketing orchestration. The skill description explicitly says 'If the user only asks for one dimension, invoke the relevant single skill directly.'"
+  },
+  {
+    "query": "rewrite the hero copy on the homepage. make it punchier, keep the SEO phrase 'things to do in singapore today'",
+    "should_trigger": false,
+    "rationale": "Pure copywriting task; should invoke copywriting skill directly. No multi-lens ask."
+  },
+  {
+    "query": "run /sg-today-full-audit — i want to see if any event categories or dates have drifted",
+    "should_trigger": false,
+    "rationale": "User explicitly invokes a different skill (data-quality audit, not marketing). Should NOT route to marketing audit even though the word 'audit' appears."
+  },
+  {
+    "query": "set up a friday email digest using resend. start by drafting the first issue with this week's top events",
+    "should_trigger": false,
+    "rationale": "Implementation task, not an audit. Possibly an email-sequence skill candidate but definitely not marketing-audit."
+  },
+  {
+    "query": "我们最近 organic traffic 掉了 30%，能不能跑一个营销体检告诉我哪里出问题了？SEO、文案、转化、分析全都看一遍，输出中英文报告",
+    "should_trigger": true,
+    "rationale": "Chinese trigger — '营销体检' (marketing health check), multi-lens ask, bilingual output. Skill description includes Chinese-style phrasings via 'marketing health check'."
+  },
+  {
+    "query": "i'm thinking about A/B testing the date pill design. help me set up the experiment and pick a metric",
+    "should_trigger": false,
+    "rationale": "Forward-looking experiment design — ab-test-setup skill territory, not an audit of existing state."
+  }
+]
