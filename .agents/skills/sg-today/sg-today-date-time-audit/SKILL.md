@@ -59,16 +59,28 @@ Reference: `docs/superpowers/specs/2026-04-18-recurring-events-design.md` for fu
 
 ### Spawning Subagents
 
-Target **~150–200 events per agent**. Calculate the number of agents needed:
+**Hard limit: at most 5 agents** (parallel subagent dispatch beyond this risks API stream timeouts and significant token cost). Aim for ~250–300 events per agent.
 
-- `num_agents = ceil(total_events / 175)`
-- Minimum 3 agents, no maximum
+- `num_agents = min(5, ceil(total_events / 275))`
+- Minimum 3 agents, **maximum 5 agents**
 
-**For large sources (300+ events like NLB), split them across multiple agents.** Write the event ID lists to temporary JSON files (e.g. `unchecked-nlb-a.json`, `unchecked-nlb-b.json`) so each agent reads only its assigned batch from the DB by ID.
+**For large sources (300+ events like NLB or SISTIC), split them across multiple agents.** Write the event ID lists to temporary JSON files (e.g. `unchecked-sistic-a.json`, `unchecked-sistic-b.json`) so each agent reads only its assigned batch from the DB by ID.
 
-Partition sources into balanced groups using greedy bin-packing: sort by event count descending, assign each source to the group with the smallest total. If a single source exceeds 200 events, split it across 2+ agents.
+Partition sources into balanced groups using greedy bin-packing: sort by event count descending, assign each source to the group with the smallest total. If a single source would push a group well past ~300 events, split that source across 2 agents (but never exceed 5 total agents).
 
-Spawn **all subagents in a single message** (all tool calls in one response). Each agent receives its assigned sources (or event ID list for split sources) and writes results to a separate JSON file (`audit-result-1.json`, `audit-result-2.json`, etc.).
+Example partitioning for ~1300 events across 10 sources (sistic 350, nlb 243, natgallery 192, eventbrite 178, meetup 156, onepa 79, nparks 46, visitsg 34, gbtb 26, sportshub 24):
+
+- Agent 1: sistic batch A (175)
+- Agent 2: sistic batch B (175) + sportshub (24) ≈ 199
+- Agent 3: nlb (243)
+- Agent 4: natgallery (192) + onepa (79) ≈ 271
+- Agent 5: eventbrite (178) + meetup (156) + nparks (46) + visitsg (34) + gbtb (26) ≈ 440 (heaviest, but small-source mix verifies fast)
+
+Adjust based on actual counts; the above is illustrative.
+
+Spawn **all subagents in a single message** (all tool calls in one response). Each agent receives its assigned sources (or event ID list for split sources) and writes results to a separate JSON file (`audit-result-1.json`, `audit-result-2.json`, ..., up to `audit-result-5.json`).
+
+**Robustness:** Past audits have seen subagents fail with API stream timeouts after ~30 minutes despite producing valid output. After all agents report status, inspect the result files (mtime, `results.length`, presence of expected `event_id`/`issue` fields) before declaring Phase 2 done. If a file is stale, missing, or has fewer rows than expected, relaunch only that agent with the same input slice.
 
 ### Rate Limiting
 
@@ -180,30 +192,58 @@ cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx -e "
 import { readFileSync, readdirSync } from 'fs';
 import Database from 'better-sqlite3';
 
-// Build source lookup from DB
+// Build lookup tables from DB (events use UUID id; some agents output the source-specific id)
 const db = new Database('audit.db');
-const allEvents = db.prepare('SELECT id, source FROM events').all();
-const sourceMap = new Map();
-for (const e of allEvents) sourceMap.set(e.id, e.source);
+const allEvents = db.prepare('SELECT id, source, source_id FROM events').all();
+const idMap = new Map();
+for (const e of allEvents) {
+  idMap.set(e.id, e);
+  idMap.set(\`\${e.source}::\${e.source_id}\`, e); // fallback for agents that emit source_id
+}
 db.close();
 
+function normalizeStatus(r) {
+  const raw = r.issue ?? r.status ?? r.classification ?? null;
+  if (raw === null || raw === undefined) {
+    if (r.is_correct === true) return 'correct';
+    if (r.is_correct === false) return 'wrong_date';
+  }
+  return String(raw).toLowerCase();
+}
+
 // Load all result files, later files override earlier (dedup by event_id)
-const files = readdirSync('.').filter(f => f.startsWith('audit-result-') && f.endsWith('.json')).sort();
+const files = readdirSync('.').filter(f => f.startsWith('audit-result-') && f.endsWith('.json') && !f.includes('retry')).sort();
 const resultMap = new Map();
 for (const f of files) {
   const data = JSON.parse(readFileSync(f, 'utf8'));
-  for (const r of data.results) {
-    const src = r.source || sourceMap.get(r.event_id) || 'unknown';
-    resultMap.set(r.event_id, { ...r, source: src });
+  for (const r of data.results || []) {
+    let dbEvent = null;
+    if (r.event_id) dbEvent = idMap.get(r.event_id);
+    if (!dbEvent && r.id) dbEvent = idMap.get(r.id);
+    if (!dbEvent && r.source && r.source_id) dbEvent = idMap.get(\`\${r.source}::\${r.source_id}\`);
+    if (!dbEvent) continue;
+    resultMap.set(dbEvent.id, {
+      event_id: dbEvent.id,
+      title: r.title || '',
+      source: dbEvent.source,
+      source_url: r.source_url || null,
+      stored_start: r.stored_start || r.stored_start_time || null,
+      stored_end: r.stored_end || r.stored_end_time || null,
+      actual_start: r.actual_start || r.source_start || r.fetched_start || null,
+      actual_end: r.actual_end || r.source_end || r.fetched_end || null,
+      issue: normalizeStatus(r),
+      detail: r.detail || r.reason || null,
+    });
   }
 }
 
-// Verify 100% coverage
 const unchecked = allEvents.filter(e => !resultMap.has(e.id));
 console.log('Total DB:', allEvents.length, 'Checked:', resultMap.size, 'Unchecked:', unchecked.length);
 // Aggregate by source...
 "
 ```
+
+**Note:** Subagents may write divergent field names (`event_id` vs `id`, `issue` vs `status` vs `classification`, `stored_start` vs `stored_start_time`). The merge script above handles all known aliases. If an agent uses `source_id` instead of `event_id` (the source-specific identifier rather than the UUID), the `${source}::${source_id}` fallback resolves it.
 
 **If unchecked > 0:** Spawn additional agents for the missing events before generating the report.
 

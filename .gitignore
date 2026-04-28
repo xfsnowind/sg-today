@@ -10,9 +10,23 @@ dist/
 .vercel/
 .next/
 
-# Audit
+# Audit — scratch artifacts produced by /sg-today-date-time-audit and /sg-today-category-audit
 audit.db
-audit-result-*.json
+apps/scraper/audit-*.json
+apps/scraper/audit-*.mjs
+apps/scraper/audit-*.ts
+apps/scraper/audit-result-*.json
+apps/scraper/category-audit-*.json
+apps/scraper/agent[A-Z0-9]-*.json
+apps/scraper/unchecked-*.json
+apps/scraper/retry-*.json
+apps/scraper/retry-*.mjs
+apps/scraper/verify-*.mjs
+apps/scraper/issues-list.json
+apps/scraper/events-data.json
+apps/scraper/salvage-*.ts
+apps/scraper/salvage-*.mjs
+apps/scraper/salvage-*.json
 
 tsconfig.tsbuildinfo
 
