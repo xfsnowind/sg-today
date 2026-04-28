@@ -529,4 +529,19 @@ describe("slugFromUrl", () => {
     expect(slugFromUrl("not-a-url")).toBe("");
     expect(slugFromUrl("")).toBe("");
   });
+
+  it("never produces a slug ending in .html (regression: duplicate exhibitions)", () => {
+    // Earlier version preserved the .html suffix, which then drifted into
+    // (source, source_id) UNIQUE keys and created twin orphan records for
+    // every exhibition (FRAMED, Fear No Power, When Art Meets Nature, etc.)
+    // The current contract is: source_id slugs never carry the .html suffix.
+    const candidates = [
+      "https://www.nationalgallery.sg/sg/en/exhibitions/When-Art-Meets-Nature.html",
+      "https://www.nationalgallery.sg/sg/en/festivals/UPPERCASE-NAME.HTML",
+      "https://www.nationalgallery.sg/sg/en/exhibitions/something.html?utm=foo",
+    ];
+    for (const url of candidates) {
+      expect(slugFromUrl(url).toLowerCase()).not.toMatch(/\.html$/);
+    }
+  });
 });
