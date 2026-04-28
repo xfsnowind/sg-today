@@ -194,6 +194,24 @@ robots.txt is **not legally binding** in Singapore — it is a voluntary protoco
 
 ---
 
+## Migration validation checklist (data-source switches)
+
+When this audit forces a switch to a new fetch path for an existing source, the implementer MUST do all of the following before retiring the old path:
+
+1. **Sample ≥ 10 events through both old and new paths in parallel.** Diff the `(start_time, end_time, raw_date_text)` triple per event; require zero semantic regressions before cut-over. Don't trust commit-message claims of "better data".
+2. **Audit structured-data sources for placeholder patterns.** schema.org / JSON-LD / API responses often contain placeholder timestamps when the CMS has no concrete time:
+   - `T00:00:00` start in the source timezone (commonly used as "all-day"/"unknown time")
+   - `endDate` year ≥ 2099 (e.g. `3000-04-02`) for long-running content
+   - `startDate ≈ endDate` (≤ 1 minute apart) for non-instant events
+   These signals mean the *real* schedule lives elsewhere on the page (a "When:" prose block, a separate tab, an API metadata field). Recover that prose, don't paper over the placeholder.
+3. **Land a one-shot data audit script** under `apps/scraper/scripts/audit-<source>.ts` that quantifies the placeholder share before and after cut-over. Archive both reports under `docs/audits/<source>-<date>-{before,after}.md`.
+4. **Only retire the old path after the after-report passes** the acceptance criteria the migration plan defines (typically: zero year-≥2099 ends, placeholder share at most halved, no surprise duplication of UI rows).
+5. **Treat any `is_recurring=true` event whose JSON-LD end is a placeholder as needing an explicit cap** on occurrence generation (e.g. one year out from today), so a placeholder doesn't mint thousands of speculative occurrences.
+
+Added 2026-04-28 after the NatGallery cut-over (commit 5ca44b6) silently regressed event times to "12:00 am" because the schema.org JSON-LD pipeline carried placeholder timestamps for events whose real schedule lived only in the visible "When:" prose block. The old `listing.ngs.json` endpoint had returned that prose directly. See `docs/superpowers/plans/2026-04-28-natgallery-fix.md` and `docs/audits/natgallery-2026-04-28-{before,after}.md`.
+
+---
+
 ## Letter Templates (recommended outreach)
 
 Draft permission emails to send to:
