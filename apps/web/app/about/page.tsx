@@ -75,6 +75,28 @@ export default function AboutPage() {
             </Link>
             . We respond within 48 hours on weekdays.
           </p>
+
+          <p className="text-[var(--color-text-secondary)] mt-3">
+            Follow us on{" "}
+            <a
+              href="https://www.instagram.com/sgtoday.sg"
+              target="_blank"
+              rel="me noopener noreferrer"
+              className="text-[var(--color-orange)] hover:underline font-medium"
+            >
+              Instagram
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://www.xiaohongshu.com/user/profile/6990235d000000002101375b"
+              target="_blank"
+              rel="me noopener noreferrer"
+              className="text-[var(--color-orange)] hover:underline font-medium"
+            >
+              小红书
+            </a>{" "}
+            for weekly highlights and weekend picks.
+          </p>
         </div>
       </div>
       <Footer />

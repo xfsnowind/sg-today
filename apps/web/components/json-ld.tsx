@@ -59,6 +59,30 @@ export function BreadcrumbListJsonLd({ date, category }: { date: string; categor
   return <JsonLd schema={buildBreadcrumbSchema(date, category)} />;
 }
 
+export function OrganizationJsonLd() {
+  return (
+    <JsonLd
+      schema={{
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: "SG Today",
+        url: "https://sgtoday.sg",
+        logo: "https://sgtoday.sg/apple-icon",
+        sameAs: [
+          "https://www.instagram.com/sgtoday.sg",
+          "https://www.xiaohongshu.com/user/profile/6990235d000000002101375b",
+        ],
+        contactPoint: {
+          "@type": "ContactPoint",
+          email: "ops@sgtoday.sg",
+          contactType: "customer support",
+          availableLanguage: ["en", "zh"],
+        },
+      }}
+    />
+  );
+}
+
 export function FAQPageJsonLd({ items }: { items: { question: string; plainAnswer: string }[] }) {
   return (
     <JsonLd

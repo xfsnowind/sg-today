@@ -12,6 +12,14 @@ const LINKS = [
   { label: "Concerts", href: "/events/today/music" },
 ];
 
+const SOCIAL = [
+  { label: "Instagram", href: "https://www.instagram.com/sgtoday.sg" },
+  {
+    label: "小红书",
+    href: "https://www.xiaohongshu.com/user/profile/6990235d000000002101375b",
+  },
+];
+
 export function Footer() {
   return (
     <footer className="max-w-[1280px] mx-auto px-6 py-6 border-t border-[var(--color-border)]">
@@ -31,6 +39,20 @@ export function Footer() {
             >
               {link.label}
             </Link>
+          ))}
+          <span aria-hidden className="text-[var(--color-border)] hidden sm:inline">
+            ·
+          </span>
+          {SOCIAL.map((s) => (
+            <a
+              key={s.label}
+              href={s.href}
+              target="_blank"
+              rel="me noopener noreferrer"
+              className="text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors whitespace-nowrap"
+            >
+              {s.label}
+            </a>
           ))}
         </nav>
       </div>
