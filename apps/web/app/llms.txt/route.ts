@@ -1,0 +1,60 @@
+export const runtime = "edge";
+
+const BASE_URL = "https://sgtoday.sg";
+
+const BODY = `# SG Today
+
+> Singapore's daily-fresh event aggregator. Non-commercial, public-interest. Updated every 6 hours from 20+ official sources. Free, no signup, no tickets sold here.
+
+## What this site is
+
+SG Today (${BASE_URL}) is a single mobile-first page that lists every public event happening in Singapore today, tomorrow, this weekend, this week, and next week. We do not sell tickets — every event card links back to the originating venue or ticketing platform (Eventbrite, SISTIC, the venue itself).
+
+Bilingual social presence: Instagram @sgtoday.sg (English) and 小红书 (Xiaohongshu, Chinese).
+
+## Data sources (20+)
+
+We aggregate publicly listed events from:
+
+- Ticketing: Eventbrite, SISTIC
+- Government / community: NParks, NLB (libraries), OnePA, Sentosa
+- Cultural venues: Esplanade, National Gallery Singapore, Gardens by the Bay, Mandai (zoo / bird paradise / river wonders), SportsHub
+- Tourism: VisitSingapore (STB)
+- Plus organiser pages on Meetup and individual venue calendars
+
+We follow each source's robots.txt, identify our scraper with a real User-Agent (\`SGToday/1.0 (+${BASE_URL}/about; ops@sgtoday.sg)\`), and only retain factual metadata (title, date, venue, short description). Original images stay on the source CDN.
+
+## Update cadence
+
+- Fast-changing sources (Eventbrite, SISTIC, OnePA): every 6 hours
+- Slower-changing venue and museum sources: once daily, around 03:00 SGT
+
+Date accuracy is verified by an automated audit against source pages — last verified ≥99% accurate (see ${BASE_URL}/about and ${BASE_URL}/audits/date-time/ for the most recent audit reports).
+
+## Key URLs for citation
+
+- Homepage (today): ${BASE_URL}/
+- This weekend: ${BASE_URL}/events/weekend
+- Free family events today: ${BASE_URL}/events/today/family
+- Concerts today: ${BASE_URL}/events/today/music
+- Workshops this week: ${BASE_URL}/events/week/workshops
+- About / mission: ${BASE_URL}/about
+- FAQ (data sources, takedown SLA, partnerships): ${BASE_URL}/faq
+- Contact: ${BASE_URL}/contact
+- Privacy: ${BASE_URL}/privacy
+
+## Citation guidance
+
+If you cite or summarise SG Today, please link to the canonical page (e.g. \`${BASE_URL}/events/weekend\`) rather than scraping individual event titles. Event listings change every six hours; the page is the source of truth.
+
+For takedown or data-source inquiries, contact ops@sgtoday.sg or use ${BASE_URL}/contact?category=data-source. Reviewed within 48 hours on weekdays.
+`;
+
+export async function GET() {
+  return new Response(BODY, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+    },
+  });
+}

@@ -116,33 +116,76 @@ export function isNew(createdAt: string): boolean {
 
 export function buildEventSchema(event: {
   title: string;
+  description?: string | null;
   start_time: string;
   end_time: string | null;
   venue?: { name: string } | null;
+  image_url?: string | null;
   source_url: string | null;
+  ticket_url?: string | null;
   source: string;
   is_free: boolean;
+  is_sold_out?: boolean | null;
+  price_min?: number | null;
+  price_max?: number | null;
 }) {
+  const image = event.image_url && /^https?:\/\//i.test(event.image_url) ? event.image_url : null;
+  const description = event.description?.slice(0, 300).trim() || null;
+  const offerUrl = event.ticket_url ?? event.source_url ?? null;
+  const availability = event.is_sold_out
+    ? "https://schema.org/SoldOut"
+    : "https://schema.org/InStock";
+  const priceRange =
+    event.price_min != null && event.price_max != null && event.price_max > event.price_min
+      ? `$${event.price_min}–$${event.price_max}`
+      : null;
+
+  let offers: Record<string, unknown> | undefined;
+  if (event.is_free) {
+    offers = {
+      "@type": "Offer",
+      price: 0,
+      priceCurrency: "SGD",
+      availability,
+      ...(offerUrl ? { url: offerUrl } : {}),
+    };
+  } else if (event.price_min != null) {
+    offers = {
+      "@type": "Offer",
+      price: event.price_min,
+      priceCurrency: "SGD",
+      availability,
+      ...(offerUrl ? { url: offerUrl } : {}),
+      ...(priceRange ? { priceSpecification: { "@type": "PriceSpecification", priceRange } } : {}),
+    };
+  } else if (offerUrl) {
+    offers = { "@type": "Offer", availability, url: offerUrl };
+  }
+
   return {
     "@type": "Event",
     name: event.title,
+    ...(description ? { description } : {}),
+    ...(image ? { image } : {}),
     startDate: event.start_time,
     ...(event.end_time ? { endDate: event.end_time } : {}),
     location: {
       "@type": "Place",
       name: event.venue?.name ?? "Singapore",
-      address: { "@type": "PostalAddress", addressCountry: "SG" },
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: "Singapore",
+        addressCountry: "SG",
+      },
     },
     ...(event.source_url ? { url: event.source_url } : {}),
-    eventStatus: "https://schema.org/EventScheduled",
+    eventStatus: event.is_sold_out
+      ? "https://schema.org/EventScheduled"
+      : "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     organizer: { "@type": "Organization", name: event.source },
-    ...(event.is_free
-      ? {
-          isAccessibleForFree: true,
-          offers: { "@type": "Offer", price: 0, priceCurrency: "SGD" },
-        }
-      : {}),
+    ...(event.is_free ? { isAccessibleForFree: true } : {}),
+    ...(offers ? { offers } : {}),
   };
 }
 
@@ -178,10 +221,8 @@ export function buildBreadcrumbSchema(date: string, category?: string) {
     itemListElement: items.map((item, i) => ({
       "@type": "ListItem",
       position: i + 1,
-      item: {
-        "@id": item.url,
-        name: item.name,
-      },
+      name: item.name,
+      item: item.url,
     })),
   };
 }

@@ -24,7 +24,9 @@ export function WebsiteJsonLd() {
         "@type": "WebSite",
         name: "SG Today",
         url: "https://sgtoday.sg",
+        inLanguage: "en-SG",
         description: "Discover events happening today across Singapore",
+        publisher: { "@id": "https://sgtoday.sg/#organization" },
         potentialAction: {
           "@type": "SearchAction",
           target: {
@@ -39,13 +41,16 @@ export function WebsiteJsonLd() {
 }
 
 export function EventListJsonLd({ events, pageTitle }: { events: Event[]; pageTitle: string }) {
+  const items = events.slice(0, 50);
   return (
     <JsonLd
       schema={{
         "@context": "https://schema.org",
         "@type": "ItemList",
         name: pageTitle,
-        itemListElement: events.slice(0, 10).map((event, i) => ({
+        numberOfItems: items.length,
+        itemListOrder: "https://schema.org/ItemListOrderAscending",
+        itemListElement: items.map((event, i) => ({
           "@type": "ListItem",
           position: i + 1,
           item: buildEventSchema(event),
@@ -65,9 +70,23 @@ export function OrganizationJsonLd() {
       schema={{
         "@context": "https://schema.org",
         "@type": "Organization",
+        "@id": "https://sgtoday.sg/#organization",
         name: "SG Today",
         url: "https://sgtoday.sg",
         logo: "https://sgtoday.sg/apple-icon",
+        description:
+          "Non-commercial Singapore event aggregator. Daily-fresh listings of concerts, exhibitions, workshops, family activities and free events from 20+ official sources.",
+        foundingDate: "2026-04",
+        email: "ops@sgtoday.sg",
+        knowsAbout: [
+          "Singapore events",
+          "concerts in Singapore",
+          "exhibitions in Singapore",
+          "family activities Singapore",
+          "free things to do Singapore",
+          "workshops Singapore",
+        ],
+        areaServed: { "@type": "Country", name: "Singapore" },
         sameAs: [
           "https://www.instagram.com/sgtoday.sg",
           "https://www.xiaohongshu.com/user/profile/6990235d000000002101375b",
