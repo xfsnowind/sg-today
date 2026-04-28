@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
+import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent } from "@/lib/event-utils";
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
@@ -21,108 +21,174 @@ describe("NO_TIME_SOURCES", () => {
   });
 });
 
-describe("isMidnightUtc", () => {
-  describe("returns true for midnight UTC strings", () => {
-    it("handles ISO string with T00:00:00Z", () => {
-      expect(isMidnightUtc("2026-04-13T00:00:00Z")).toBe(true);
+describe("isSGTMidnight", () => {
+  describe("returns true for SGT midnight", () => {
+    it("explicit +08:00 offset at 00:00 (NatGallery placeholder shape)", () => {
+      // 2025-04-02T00:00:00.000+08:00 — the exact shape NatGallery JSON-LD uses
+      expect(isSGTMidnight("2025-04-02T00:00:00.000+08:00")).toBe(true);
     });
 
-    it("handles ISO string with T00:00:00.000Z", () => {
-      expect(isMidnightUtc("2026-04-13T00:00:00.000Z")).toBe(true);
+    it("16:00 UTC = 00:00 SGT next day", () => {
+      expect(isSGTMidnight("2026-04-12T16:00:00Z")).toBe(true);
     });
 
-    it("handles midnight with seconds and milliseconds zero", () => {
-      expect(isMidnightUtc("2026-01-01T00:00:00.000Z")).toBe(true);
-    });
-
-    it("handles date-only string (parsed as UTC midnight)", () => {
-      // Date-only strings like "2026-04-13" are parsed as UTC midnight per spec
-      expect(isMidnightUtc("2026-04-13")).toBe(true);
-    });
-
-    it("handles UTC+0 offset explicitly", () => {
-      expect(isMidnightUtc("2026-04-13T00:00:00+00:00")).toBe(true);
+    it("date-only string (parsed as UTC midnight = 08:00 SGT) is NOT SGT midnight", () => {
+      // 2026-04-13 = 2026-04-13T00:00:00Z = 2026-04-13T08:00:00 SGT
+      expect(isSGTMidnight("2026-04-13")).toBe(false);
     });
   });
 
-  describe("returns false for non-midnight UTC strings", () => {
-    it("handles afternoon UTC time", () => {
-      expect(isMidnightUtc("2026-04-13T14:30:00Z")).toBe(false);
+  describe("returns false for non-midnight SGT", () => {
+    it("UTC midnight is 08:00 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T00:00:00Z")).toBe(false);
     });
 
-    it("handles morning UTC time", () => {
-      expect(isMidnightUtc("2026-04-13T09:00:00Z")).toBe(false);
+    it("noon UTC is 20:00 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T12:00:00Z")).toBe(false);
     });
 
-    it("handles 1 minute past midnight UTC", () => {
-      expect(isMidnightUtc("2026-04-13T00:01:00Z")).toBe(false);
+    it("01:00 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T01:00:00+08:00")).toBe(false);
     });
 
-    it("handles 1 hour past midnight UTC", () => {
-      expect(isMidnightUtc("2026-04-13T01:00:00Z")).toBe(false);
+    it("23:59 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T23:59:00+08:00")).toBe(false);
     });
 
-    it("handles 23:59 UTC", () => {
-      expect(isMidnightUtc("2026-04-13T23:59:00Z")).toBe(false);
+    it("11:33 SGT (OUTBOUND placeholder shape)", () => {
+      expect(isSGTMidnight("2025-05-26T11:33:00.000+08:00")).toBe(false);
     });
 
-    it("handles noon UTC", () => {
-      expect(isMidnightUtc("2026-04-13T12:00:00Z")).toBe(false);
-    });
-  });
-
-  describe("SGT timezone strings that are midnight SGT but not UTC midnight", () => {
-    it("midnight SGT (UTC+8) is 16:00 previous day UTC - returns false", () => {
-      // 2026-04-13T00:00:00+08:00 = 2026-04-12T16:00:00Z
-      expect(isMidnightUtc("2026-04-13T00:00:00+08:00")).toBe(false);
-    });
-
-    it("8am SGT is midnight UTC - returns true", () => {
-      // 2026-04-13T08:00:00+08:00 = 2026-04-13T00:00:00Z
-      expect(isMidnightUtc("2026-04-13T08:00:00+08:00")).toBe(true);
+    it("00:01 SGT (one minute past midnight)", () => {
+      expect(isSGTMidnight("2026-04-13T00:01:00+08:00")).toBe(false);
     });
   });
 
-  describe("various ISO formats", () => {
-    it("handles negative timezone offset at midnight UTC", () => {
-      // 2026-04-12T19:00:00-05:00 = 2026-04-13T00:00:00Z
-      expect(isMidnightUtc("2026-04-12T19:00:00-05:00")).toBe(true);
-    });
-
-    it("handles positive timezone offset that resolves to non-midnight UTC", () => {
-      // 2026-04-13T03:00:00+03:00 = 2026-04-13T00:00:00Z
-      expect(isMidnightUtc("2026-04-13T03:00:00+03:00")).toBe(true);
-    });
-
-    it("handles date with time but no timezone (local time)", () => {
-      // Without Z or offset, implementation-defined but typically local
-      // The key thing is isMidnightUtc checks UTC hours/minutes
-      const result = isMidnightUtc("2026-04-13T00:00:00");
-      // Result depends on local timezone; just verify it returns a boolean
-      expect(typeof result).toBe("boolean");
+  describe("equivalent representations of the same SGT instant", () => {
+    it("0000 SGT == 1600 UTC previous day == 1100 EST same day", () => {
+      // All three represent 2026-04-13T00:00 SGT
+      expect(isSGTMidnight("2026-04-13T00:00:00+08:00")).toBe(true);
+      expect(isSGTMidnight("2026-04-12T16:00:00Z")).toBe(true);
+      expect(isSGTMidnight("2026-04-12T11:00:00-05:00")).toBe(true);
     });
   });
 
   describe("edge cases", () => {
-    it("handles midnight with non-zero seconds (still midnight by hour+minute)", () => {
-      // 00:00:30Z - hours=0, minutes=0, so true (only checks hours and minutes)
-      expect(isMidnightUtc("2026-04-13T00:00:30Z")).toBe(true);
+    it("returns false for null/undefined/empty", () => {
+      expect(isSGTMidnight(null)).toBe(false);
+      expect(isSGTMidnight(undefined)).toBe(false);
+      expect(isSGTMidnight("")).toBe(false);
     });
 
-    it("handles midnight with non-zero milliseconds", () => {
-      expect(isMidnightUtc("2026-04-13T00:00:00.500Z")).toBe(true);
+    it("returns false for malformed strings", () => {
+      expect(isSGTMidnight("not-a-date")).toBe(false);
     });
 
-    it("handles year boundary midnight", () => {
-      expect(isMidnightUtc("2026-01-01T00:00:00Z")).toBe(true);
+    it("non-zero seconds at SGT midnight is NOT midnight (we require :00:00)", () => {
+      expect(isSGTMidnight("2026-04-13T00:00:30+08:00")).toBe(false);
     });
 
-    it("handles leap year date", () => {
-      expect(isMidnightUtc("2024-02-29T00:00:00Z")).toBe(true);
+    it("year boundary SGT midnight", () => {
+      expect(isSGTMidnight("2026-01-01T00:00:00+08:00")).toBe(true);
     });
 
-    it("handles end of year midnight", () => {
-      expect(isMidnightUtc("2025-12-31T00:00:00Z")).toBe(true);
+    it("leap-year SGT midnight", () => {
+      expect(isSGTMidnight("2024-02-29T00:00:00+08:00")).toBe(true);
     });
+  });
+});
+
+describe("isAllDayEvent", () => {
+  it("returns true for SGT midnight start from a NO_TIME_SOURCES source", () => {
+    expect(
+      isAllDayEvent({
+        start_time: "2026-04-15T00:00:00+08:00",
+        end_time: null,
+        source: "natgallery",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true for NO_TIME_SOURCES event with null end_time (placeholder shape)", () => {
+    expect(
+      isAllDayEvent({
+        start_time: "2025-07-18T08:00:00+08:00",
+        end_time: null,
+        source: "natgallery",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true for visitsg multi-day exhibition stamped at 08:00 SGT (Tchang/Peacock pattern)", () => {
+    expect(
+      isAllDayEvent({
+        start_time: "2025-10-31T00:00:00Z", // 08:00 SGT
+        end_time: "2026-08-30T00:00:00Z",
+        source: "visitsg",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true for sportshub 3-day championship at 08:00 SGT", () => {
+    expect(
+      isAllDayEvent({
+        start_time: "2026-05-01T00:00:00Z",
+        end_time: "2026-05-04T00:00:00Z",
+        source: "sportshub",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false for natgallery same-day workshop at 11:00 (real time)", () => {
+    expect(
+      isAllDayEvent({
+        start_time: "2026-03-21T11:00:00+08:00",
+        end_time: "2026-03-21T13:00:00+08:00",
+        source: "natgallery",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for recurring natgallery guided tour even with multi-day span", () => {
+    // is_recurring=true means occurrence rows carry real times; don't strip the time
+    expect(
+      isAllDayEvent({
+        start_time: "2026-04-30T15:30:00+08:00",
+        end_time: "2027-04-25T15:30:00+08:00",
+        source: "natgallery",
+        is_recurring: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for sources outside NO_TIME_SOURCES (eventbrite, meetup)", () => {
+    expect(
+      isAllDayEvent({
+        start_time: "2026-04-15T00:00:00+08:00",
+        end_time: null,
+        source: "eventbrite",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns true for sistic SGT-midnight events (legacy convention)", () => {
+    expect(
+      isAllDayEvent({
+        start_time: "2026-04-15T00:00:00+08:00",
+        end_time: null,
+        source: "sistic",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false for same-day NO_TIME_SOURCES event with concrete times (1-day span)", () => {
+    // Span < 2 days, end_time present, not SGT midnight → has real times
+    expect(
+      isAllDayEvent({
+        start_time: "2026-04-29T18:30:00+08:00",
+        end_time: "2026-04-29T19:30:00+08:00",
+        source: "onepa",
+      }),
+    ).toBe(false);
   });
 });

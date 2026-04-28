@@ -17,18 +17,18 @@ afterEach(() => {
 // formatTime
 // ---------------------------------------------------------------------------
 describe("formatTime", () => {
-  // ---- Midnight UTC + NO_TIME_SOURCES => null ----
-  describe("returns null for midnight UTC from NO_TIME_SOURCES", () => {
+  // ---- SGT midnight + NO_TIME_SOURCES => null (placeholder/all-day events) ----
+  describe("returns null for SGT midnight from NO_TIME_SOURCES", () => {
     const noTimeSources = ["esplanade", "natgallery", "sportshub", "visitsg", "onepa"];
     for (const source of noTimeSources) {
       it(`returns null for source "${source}"`, () => {
-        expect(formatTime("2026-04-15T00:00:00Z", null, source)).toBeNull();
+        expect(formatTime("2026-04-15T00:00:00+08:00", null, source)).toBeNull();
       });
     }
   });
 
-  it("returns null for midnight UTC from sistic", () => {
-    expect(formatTime("2026-04-15T00:00:00Z", null, "sistic")).toBeNull();
+  it("returns null for SGT midnight from sistic", () => {
+    expect(formatTime("2026-04-15T00:00:00+08:00", null, "sistic")).toBeNull();
   });
 
   // ---- Non-midnight events return a time string ----
@@ -64,11 +64,11 @@ describe("formatTime", () => {
     expect(result).not.toContain("\u2013");
   });
 
-  // ---- Single time when endStr is midnight UTC (date-only marker) ----
-  it("returns single time when endStr is midnight UTC (date-only marker)", () => {
-    const result = formatTime("2026-04-15T06:00:00Z", "2026-04-16T00:00:00Z", "eventbrite");
+  // ---- Single time when endStr is SGT midnight (date-only marker) ----
+  it("returns single time when endStr is SGT midnight (date-only marker)", () => {
+    const result = formatTime("2026-04-15T06:00:00Z", "2026-04-16T00:00:00+08:00", "eventbrite");
     expect(result).toBeTruthy();
-    // Midnight UTC end is treated as date-only marker, so no range
+    // SGT midnight end is treated as date-only marker, so no range
     expect(result).not.toContain("\u2013");
   });
 
@@ -109,9 +109,9 @@ describe("formatTime", () => {
     expect(result).not.toContain("\u00b7");
   });
 
-  // ---- Non-NO_TIME_SOURCE with midnight UTC returns time (8am SGT) ----
-  it("non-NO_TIME_SOURCE with midnight UTC returns time (8am SGT)", () => {
-    // midnight UTC = 8am SGT — for sources not in NO_TIME_SOURCES and not sistic
+  // ---- Non-NO_TIME_SOURCE with UTC midnight returns time (8am SGT) ----
+  it("non-NO_TIME_SOURCE with UTC midnight returns time (8am SGT)", () => {
+    // UTC midnight = 8am SGT — not SGT midnight, so time is shown for any source
     const result = formatTime("2026-04-15T00:00:00Z", null, "eventbrite");
     expect(result).toBeTruthy();
     expect(result).toMatch(/8[:\s]?00\s*am/i);

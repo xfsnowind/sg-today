@@ -5,7 +5,7 @@ import Image from "next/image";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { getOpenStatus } from "@/lib/museum-hours";
-import { NO_TIME_SOURCES, isMidnightUtc } from "@/lib/event-utils";
+import { isAllDayEvent } from "@/lib/event-utils";
 
 export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date }) {
   const [tick, setTick] = useState(0);
@@ -18,10 +18,7 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
 
   const { sorted, openCount } = useMemo(() => {
     // Filter to events without specific times (all-day / exhibition type)
-    const allDayEvents = events.filter(
-      (e) =>
-        isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic"),
-    );
+    const allDayEvents = events.filter((e) => isAllDayEvent(e));
 
     // Add open status to each event
     const withStatus = allDayEvents.map((e) => ({

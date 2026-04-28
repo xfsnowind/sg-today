@@ -1,3 +1,7 @@
+import { isSGTMidnight } from "@sg-today/types";
+
+export { isSGTMidnight };
+
 export const NO_TIME_SOURCES = new Set([
   "esplanade",
   "natgallery",
@@ -6,9 +10,35 @@ export const NO_TIME_SOURCES = new Set([
   "onepa",
 ]);
 
-export function isMidnightUtc(dateStr: string): boolean {
-  const d = new Date(dateStr);
-  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+const MULTI_DAY_THRESHOLD_MS = 2 * 86_400_000; // ≥ 2 days
+
+/**
+ * An event is "all-day / no specific time" — i.e. belongs in the Exhibitions
+ * section, not in a time-of-day bucket like "Early Birds":
+ *   - SGT midnight start from a NO_TIME_SOURCES (or sistic) source
+ *     — the long-standing placeholder shape;
+ *   - NO_TIME_SOURCES (or sistic) event with no end_time — covers shapes the
+ *     scraper has nulled out (e.g. NatGallery's start===end at 08:00 SGT);
+ *   - NO_TIME_SOURCES (or sistic) event spanning ≥ 2 days and not recurring
+ *     — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00
+ *     because the real meaning is "open during museum hours". Recurring
+ *     events are excluded because their occurrence rows carry real times.
+ */
+export function isAllDayEvent(e: {
+  start_time: string;
+  end_time: string | null | undefined;
+  source: string;
+  is_recurring?: boolean | null;
+}): boolean {
+  const noTimeSource = NO_TIME_SOURCES.has(e.source) || e.source === "sistic";
+  if (!noTimeSource) return false;
+  if (isSGTMidnight(e.start_time)) return true;
+  if (!e.end_time) return true;
+  if (!e.is_recurring) {
+    const span = new Date(e.end_time).getTime() - new Date(e.start_time).getTime();
+    if (Number.isFinite(span) && span >= MULTI_DAY_THRESHOLD_MS) return true;
+  }
+  return false;
 }
 
 export function getSingaporeHour(dateStr: string): number {
@@ -27,14 +57,25 @@ export function formatTime(
   endStr: string | null | undefined,
   source: string,
   dateFilter?: string,
+  isRecurring?: boolean | null,
 ): string | null {
   const startDate = new Date(startStr);
   const now = new Date();
 
-  if (isMidnightUtc(startStr)) {
-    if (NO_TIME_SOURCES.has(source)) return null;
-    if (source === "sistic") return null;
+  // Suppress time display for events that are effectively all-day for their
+  // source — covers SGT-midnight placeholders, null end_time, and multi-day
+  // NO_TIME_SOURCES exhibitions whose start hour is a placeholder.
+  if (
+    isAllDayEvent({
+      start_time: startStr,
+      end_time: endStr ?? null,
+      source,
+      is_recurring: isRecurring ?? false,
+    })
+  ) {
+    return null;
   }
+  if (isSGTMidnight(startStr) && source === "sistic") return null;
 
   const timeFmt = (s: string) =>
     new Date(s).toLocaleTimeString("en-SG", {
@@ -62,7 +103,7 @@ export function formatTime(
   const datePrefix = showDate ? `${dateFmt(startStr)} · ` : "";
 
   const startTime = timeFmt(startStr);
-  if (endStr && !isMidnightUtc(endStr)) {
+  if (endStr && !isSGTMidnight(endStr)) {
     const endTime = timeFmt(endStr);
     if (endTime !== startTime) return `${datePrefix}${startTime} – ${endTime}`;
   }

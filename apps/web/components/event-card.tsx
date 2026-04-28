@@ -112,7 +112,13 @@ export const EventCard = memo(function EventCard({
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
   const icon = CATEGORY_ICONS[cat] ?? "📅";
-  const timeDisplay = formatTime(event.start_time, event.end_time, event.source, dateFilter);
+  const timeDisplay = formatTime(
+    event.start_time,
+    event.end_time,
+    event.source,
+    dateFilter,
+    event.is_recurring,
+  );
 
   let priceText = "";
   if (sold) priceText = "Sold Out";

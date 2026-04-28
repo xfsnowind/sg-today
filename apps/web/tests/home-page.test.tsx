@@ -164,7 +164,7 @@ function makeEveningEvent(overrides: Partial<Event> = {}): Event {
 function makeAllDayEvent(overrides: Partial<Event> = {}): Event {
   return makeEvent({
     id: `allday-${Math.random()}`,
-    start_time: "2026-04-15T00:00:00Z", // midnight UTC
+    start_time: "2026-04-15T00:00:00+08:00", // SGT midnight (placeholder/all-day)
     end_time: null,
     source: "natgallery",
     category: ["arts"],
@@ -481,7 +481,7 @@ describe("TimeSections", () => {
         makeEvent({
           id: "sistic-1",
           title: "SISTIC Show",
-          start_time: "2026-04-15T00:00:00Z",
+          start_time: "2026-04-15T00:00:00+08:00",
           source: "sistic",
         }),
         makeAfternoonEvent({ title: "Regular Event" }),
@@ -760,7 +760,7 @@ describe("TimeSections", () => {
         makeEvent({
           id: "allday-wknd",
           title: "Gallery Show",
-          start_time: "2026-04-18T00:00:00Z", // midnight UTC
+          start_time: "2026-04-18T00:00:00+08:00", // SGT midnight (placeholder/all-day)
           end_time: null,
           source: "natgallery",
         }),
@@ -782,7 +782,7 @@ describe("TimeSections", () => {
         makeEvent({
           id: "allday-only",
           title: "Exhibition Only",
-          start_time: "2026-04-18T00:00:00Z",
+          start_time: "2026-04-18T00:00:00+08:00",
           end_time: null,
           source: "natgallery",
         }),
@@ -882,7 +882,7 @@ describe("OpenToday", () => {
       makeEvent({
         id: "sistic-allday",
         title: "SISTIC Exhibition",
-        start_time: "2026-04-15T00:00:00Z",
+        start_time: "2026-04-15T00:00:00+08:00",
         source: "sistic",
       }),
     ];

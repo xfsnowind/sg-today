@@ -1,9 +1,6 @@
-const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
+import { isSGTMidnight } from "@sg-today/types";
 
-function isMidnightUtc(dateStr: string): boolean {
-  const d = new Date(dateStr);
-  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
-}
+const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
 
 const DAY =
   "(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)";
@@ -55,7 +52,7 @@ export function shouldGenerateOccurrences(event: ClassifierInput): boolean {
 
   // No-time sources with midnight UTC and no recurring signals are
   // long-running exhibitions — skip occurrence generation.
-  if (NO_TIME_SOURCES.has(event.source) && isMidnightUtc(event.start_time)) return false;
+  if (NO_TIME_SOURCES.has(event.source) && isSGTMidnight(event.start_time)) return false;
 
   return false;
 }

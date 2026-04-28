@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
+import { isSGTMidnight } from "@sg-today/types";
 
 /** Fetch the current server time from Supabase so we don't rely on client clock */
 async function getServerNow(client: SupabaseClient): Promise<Date> {
@@ -117,8 +118,7 @@ const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
 function isEventOver(e: Event, nowMs: number): boolean {
   if (e.end_time) return new Date(e.end_time).getTime() < nowMs;
   const startMs = new Date(e.start_time).getTime();
-  const startDate = new Date(e.start_time);
-  const hasSpecificTime = !(startDate.getUTCHours() === 0 && startDate.getUTCMinutes() === 0);
+  const hasSpecificTime = !isSGTMidnight(e.start_time);
   if (hasSpecificTime) return startMs + DEFAULT_DURATION_MS < nowMs;
   return false;
 }

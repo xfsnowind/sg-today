@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { EventGrid } from "./event-grid";
-import { NO_TIME_SOURCES, isMidnightUtc, getSingaporeHour } from "@/lib/event-utils";
+import { getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
@@ -147,10 +147,7 @@ export function TimeSections({
   const timeSections = useMemo(() => {
     if (isMultiDay) return [];
 
-    const timedEvents = events.filter(
-      (e) =>
-        !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
-    );
+    const timedEvents = events.filter((e) => !isAllDayEvent(e));
 
     const showEnded = dateFilter === "today";
     const result = TIME_SECTIONS.map((section) => {
@@ -176,10 +173,7 @@ export function TimeSections({
   const dateSections = useMemo(() => {
     if (!isMultiDay) return [];
 
-    const timedEvents = events.filter(
-      (e) =>
-        !(isMidnightUtc(e.start_time) && (NO_TIME_SOURCES.has(e.source) || e.source === "sistic")),
-    );
+    const timedEvents = events.filter((e) => !isAllDayEvent(e));
 
     const grouped = new Map<string, Event[]>();
     for (const e of timedEvents) {
