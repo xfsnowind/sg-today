@@ -133,6 +133,24 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         plainAnswer:
           "SG Today is free to use. We do not sell tickets and never take a payment — every ticket link sends you to the original source such as Eventbrite, SISTIC, or the venue, where the actual purchase happens.",
       },
+      {
+        id: "follow-us",
+        question: "Where can I follow SG Today on social media?",
+        answer: (
+          <p>
+            Follow us on{" "}
+            <ExtLink href="https://www.instagram.com/sgtoday.sg">Instagram (@sgtoday.sg)</ExtLink>{" "}
+            for English weekly highlights, and on{" "}
+            <ExtLink href="https://www.xiaohongshu.com/user/profile/6990235d000000002101375b">
+              小红书
+            </ExtLink>{" "}
+            for Chinese-language weekend picks. Both feeds are curated from the same daily-fresh
+            source data you see on the homepage.
+          </p>
+        ),
+        plainAnswer:
+          "Follow SG Today on Instagram at instagram.com/sgtoday.sg for English weekly highlights, and on 小红书 (Xiaohongshu) at xiaohongshu.com/user/profile/6990235d000000002101375b for Chinese-language weekend picks. Both feeds are curated from the same daily-fresh source data you see on the homepage.",
+      },
     ],
   },
   {
