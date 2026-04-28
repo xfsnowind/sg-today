@@ -4,6 +4,8 @@
 
 SG Today is a Singapore event discovery platform. It scrapes events from 20+ sources and displays them via a Next.js web app. Monorepo managed by Turborepo + pnpm.
 
+**Live:** https://sgtoday.sg
+
 ## Commands
 
 ```bash
@@ -152,6 +154,7 @@ Frontend features:
 ## Deployment
 
 - **Web**: Cloudflare Pages — auto-deploys from GitHub `main` branch
+  - Live URL: https://sgtoday.sg (custom domain)
   - Build: `pnpm --filter @sg-today/web build:cf`
   - Config: `wrangler.toml` at project root
   - Env: `apps/web/.env.production` for `NEXT_PUBLIC_*` (baked at build time)
