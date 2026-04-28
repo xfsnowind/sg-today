@@ -11,16 +11,16 @@ Uses parallel subagents to review ALL events in the database and verify their ca
 
 ## Valid Categories
 
-| Category | Description |
-|----------|-------------|
-| music | Concerts, live music, DJ sets, comedy shows, musicals |
-| arts | Exhibitions, galleries, theatre, heritage tours, book clubs, film |
-| food | Food festivals, dining, cooking classes, pub crawls |
-| sports | Running, yoga, fitness, martial arts, tai chi, esports |
-| family | Kids events, storytelling, playground, toddler activities |
-| workshops | Workshops, seminars, conferences, craft sessions, courses |
-| free | Event is free (is_free=true or no pricing info) |
-| others | Events that don't fit any specific category above |
+| Category  | Description                                                       |
+| --------- | ----------------------------------------------------------------- |
+| music     | Concerts, live music, DJ sets, comedy shows, musicals             |
+| arts      | Exhibitions, galleries, theatre, heritage tours, book clubs, film |
+| food      | Food festivals, dining, cooking classes, pub crawls               |
+| sports    | Running, yoga, fitness, martial arts, tai chi, esports            |
+| family    | Kids events, storytelling, playground, toddler activities         |
+| workshops | Workshops, seminars, conferences, craft sessions, courses         |
+| free      | Event is free (is_free=true or no pricing info)                   |
+| others    | Events that don't fit any specific category above                 |
 
 An event can have multiple categories (e.g., ["music", "free"]).
 
@@ -29,7 +29,7 @@ An event can have multiple categories (e.g., ["music", "free"]).
 ### Step 1: Export events from database
 
 ```bash
-cd /Users/huili/Projects/sg-today && pnpm exec tsx --env-file=.env.local apps/scraper/src/scripts/export-events.ts
+cd /Users/huili/Projects/sg-today && pnpm exec tsx --env-file=.env apps/scraper/src/scripts/export-events.ts
 ```
 
 This exports all active events to `/tmp/sg-today-events-audit.json` and prints category distribution.

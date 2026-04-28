@@ -162,7 +162,7 @@ node_modules/
 .next/
 dist/
 .env
-.env.local
+.env
 .turbo/
 *.log
 .DS_Store
