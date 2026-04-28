@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import Link from "next/link";
+import { trackEvent } from "@sg-today/analytics";
 
 const ACCEPTED_TYPES = "image/*,.pdf,.doc,.docx,.txt,.csv";
 const MAX_FILE_MB = 10;
@@ -66,6 +67,10 @@ export default function FeedbackPage() {
         throw new Error(data.error ?? "Send failed");
       }
       setStatus("done");
+      trackEvent("feedback_submit", {
+        has_subject: !!subject.trim(),
+        attachment_count: files.length,
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong");
       setStatus("error");

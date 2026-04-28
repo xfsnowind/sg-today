@@ -1,0 +1,56 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+
+const STORAGE_KEY = "sg-today-cookie-notice";
+
+export function CookieNotice() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== "dismissed") {
+        setVisible(true);
+      }
+    } catch {
+      // ignore storage access errors (private mode, SSR fallback)
+    }
+  }, []);
+
+  function dismiss() {
+    try {
+      localStorage.setItem(STORAGE_KEY, "dismissed");
+    } catch {
+      // ignore
+    }
+    setVisible(false);
+  }
+
+  if (!visible) return null;
+
+  return (
+    <div
+      role="region"
+      aria-label="Cookie notice"
+      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md bg-white border border-[var(--color-border)] shadow-lg rounded-xl p-4 z-50"
+    >
+      <div className="flex items-start gap-3">
+        <p className="text-sm text-[var(--color-text-secondary)] flex-1">
+          We use cookies for analytics. See our{" "}
+          <Link href="/privacy" className="text-[var(--color-orange)] hover:underline font-medium">
+            Privacy
+          </Link>{" "}
+          page.
+        </p>
+        <button
+          type="button"
+          onClick={dismiss}
+          className="shrink-0 bg-[var(--color-orange)] text-white text-sm font-medium rounded-lg px-3 py-1.5 hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          Got it
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { CookieNotice } from "./cookie-notice";
 
 const LINKS = [
   { label: "About", href: "/about" },
+  { label: "Privacy", href: "/privacy" },
   { label: "FAQ", href: "/faq" },
   { label: "Contact", href: "/contact" },
   { label: "Feedback", href: "/feedback" },
@@ -32,6 +34,7 @@ export function Footer() {
           ))}
         </nav>
       </div>
+      <CookieNotice />
     </footer>
   );
 }

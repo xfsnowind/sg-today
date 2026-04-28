@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { trackEvent } from "@sg-today/analytics";
 import { ISSUE_CATEGORIES, isValidIssueCategory } from "./issue-categories";
 
 export interface ContactFormProps {
@@ -43,6 +44,7 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
         throw new Error(data.error ?? "Failed to send");
       }
       setStatus("done");
+      trackEvent("contact_submit", { issue_category: category, has_name: !!name.trim() });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong");
       setStatus("error");
