@@ -9,6 +9,7 @@ dist/
 .superpowers/
 .vercel/
 .next/
+.wrangler/
 
 # Audit — scratch artifacts produced by /sg-today-date-time-audit and /sg-today-category-audit
 audit.db

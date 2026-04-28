@@ -1,0 +1,16 @@
+name = "sgtoday-image-proxy"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# Bind a custom domain after the first deploy via:
+#   wrangler deployments domain add img.sgtoday.sg
+# or via Cloudflare dashboard: Workers & Pages → sgtoday-image-proxy → Settings → Domains.
+# Until then the worker is reachable at https://sgtoday-image-proxy.<account>.workers.dev.
+
+[observability]
+enabled = true
+
+# [limits] cpu_ms requires Workers Paid ($5/mo). Free plan defaults to 10 ms /
+# request CPU; if Photon resize hits that ceiling on big originals, upgrade
+# the plan and re-add `cpu_ms = 50` here.
