@@ -40,9 +40,11 @@ const CATEGORY_ICONS: Record<string, string> = {
 export const EventCard = memo(function EventCard({
   event,
   dateFilter,
+  priority = false,
 }: {
   event: Event;
   dateFilter?: string;
+  priority?: boolean;
 }) {
   const [reportOpen, setReportOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -155,6 +157,7 @@ export const EventCard = memo(function EventCard({
             alt={event.title}
             fill
             sizes="(max-width: 640px) 160px, 220px"
+            priority={priority}
             className={`object-cover transition-transform motion-reduce:transition-none duration-300 ${
               sold ? "" : "group-hover:scale-105"
             }`}

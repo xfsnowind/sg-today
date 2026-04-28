@@ -51,7 +51,7 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
       </div>
 
       <div className="flex gap-3 overflow-x-auto scrollbar-none pb-2 -mx-2 px-2">
-        {sorted.slice(0, 12).map(({ event, status }) => (
+        {sorted.slice(0, 12).map(({ event, status }, idx) => (
           <a
             key={event.id}
             href={event.source_url || event.ticket_url || "#"}
@@ -75,6 +75,7 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
                   alt={event.title}
                   fill
                   sizes="(max-width: 640px) 200px, 220px"
+                  priority={idx < 2}
                   className="object-cover group-hover:scale-105 transition-transform motion-reduce:transition-none duration-300"
                 />
               ) : (

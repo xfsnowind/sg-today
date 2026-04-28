@@ -14,12 +14,14 @@ function CollapsibleSection({
   events,
   isPast,
   dateFilter,
+  priorityCount = 0,
 }: {
   icon: string;
   label: string;
   events: Event[];
   isPast: boolean;
   dateFilter?: string;
+  priorityCount?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
   // Sort: active events first, sold out events at the bottom
@@ -60,7 +62,7 @@ function CollapsibleSection({
           </button>
         )}
       </div>
-      <EventGrid events={visible} dateFilter={dateFilter} />
+      <EventGrid events={visible} dateFilter={dateFilter} priorityCount={priorityCount} />
     </section>
   );
 }
@@ -235,7 +237,7 @@ export function TimeSections({
     if (dateSections.length === 0) return null;
     return (
       <div className="flex flex-col gap-14">
-        {dateSections.map((section) => (
+        {dateSections.map((section, idx) => (
           <CollapsibleSection
             key={section.id}
             icon={section.icon}
@@ -243,6 +245,7 @@ export function TimeSections({
             events={section.events}
             isPast={false}
             dateFilter={dateFilter}
+            priorityCount={idx === 0 ? 2 : 0}
           />
         ))}
       </div>
@@ -253,7 +256,7 @@ export function TimeSections({
 
   return (
     <div className="flex flex-col gap-14">
-      {timeSections.map((section) => (
+      {timeSections.map((section, idx) => (
         <CollapsibleSection
           key={section.id}
           icon={section.icon}
@@ -261,6 +264,7 @@ export function TimeSections({
           events={section.events}
           isPast={isSectionEnded(dateFilter, section.endHour, currentHour)}
           dateFilter={dateFilter}
+          priorityCount={idx === 0 ? 2 : 0}
         />
       ))}
     </div>
