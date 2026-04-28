@@ -14,11 +14,11 @@ These rules must be validated after every scraper change or feature update.
 - Events with specific time must show the correct time in SGT (UTC+8)
 - If event has end_time, display as time range: "8:00 am – 11:00 am"
 - If event has only start_time, display single time: "2:00 pm"
-- **Midnight UTC (T00:00:00Z) means "no specific time"** — do NOT display time for these events. They are all-day/date-only events.
-- Sources that ALWAYS provide real times: Meetup, NLB, Eventbrite, NParks, GBTB, OnePA (sessionTime). These sources NEVER produce midnight UTC accidentally.
-- Sources that often have no time: SISTIC (after detail enrichment still ~200 at midnight), Esplanade, National Gallery, Sports Hub, Visit SG. These are exhibitions/long-running events.
+- **SGT midnight (T00:00:00+08:00) means "no specific time"** — do NOT display time for these events. They are all-day/date-only events. Use `isSGTMidnight()` from `@sg-today/types`; the older `isMidnightUtc()` was wrong because SGT 00:00 = UTC 16:00, so it never fired on actual placeholders. (See commit `f55b8dc`.)
+- Sources that ALWAYS provide real times: Meetup, NLB, Eventbrite, NParks, GBTB, OnePA (sessionTime). These sources NEVER produce SGT midnight accidentally.
+- Sources that often have no time: SISTIC (after detail enrichment still ~200 with no time), Esplanade, National Gallery, Sports Hub, Visit SG. These are exhibitions/long-running events.
 - Scraper must NEVER use `new Date()` (scrape timestamp) as event start_time — only parse from source data
-- If the source does not provide a specific time, store as midnight UTC and do NOT display time on the card
+- If the source does not provide a specific time, store as SGT midnight and do NOT display time on the card
 
 ## Rule 3: Card Link Accuracy
 
@@ -33,7 +33,7 @@ These rules must be validated after every scraper change or feature update.
 
 - Events whose `end_time` has passed (compared to Supabase server time) must NOT appear in Today/Tomorrow/Weekend/Week views
 - Events without `end_time` but with specific `start_time`: auto-expire after start_time + 3 hours
-- Events without specific time (midnight UTC): do NOT auto-expire within the same day
+- Events without specific time (SGT midnight): do NOT auto-expire within the same day
 - Past events appear in the "Past Events" tab only
 - Expiry check uses Supabase server time (`rpc("now")`), NOT client browser clock
 
@@ -42,7 +42,7 @@ These rules must be validated after every scraper change or feature update.
 - Scraper output must NEVER contain times like 10:37pm, 11:38pm that are scrape timestamps
 - Valid event times have round minutes: :00, :15, :30, :45 (or :59 for closing times)
 - Exception: NLB and Meetup may have real odd-minute times (11:10, 8:33)
-- If source does not provide specific time, store as midnight UTC (T00:00:00Z)
+- If source does not provide specific time, store as SGT midnight (T00:00:00+08:00)
 
 ## Rule 6: Time Source Per Scraper
 
@@ -57,7 +57,7 @@ These rules must be validated after every scraper change or feature update.
 | GBTB | `info` HTML `gbb-hours` span | Always (opening hours) |
 | Sports Hub | detail page "DOORS OPEN TIME" section (show time after doors) | Most concerts have time |
 | Esplanade | anchor scan | No |
-| National Gallery | `date` string | No |
+| National Gallery | sitemap + JSON-LD `startDate`/`endDate`; falls back to `<span><b>When:</b>…</span>` prose for guided-tour-style placeholders (see `lib/handlers/natgallery-when.ts`) | Sometimes (recurring tours have parsed times after fix `e2b1f42`) |
 | Visit SG | `eventStartDate` | No |
 | Zouk | Fixed 10pm SGT (nightclub) | Always (hardcoded) |
 
@@ -74,15 +74,18 @@ These rules must be validated after every scraper change or feature update.
 - Dead link events are hidden from all views (not displayed)
 - OnePA events are most prone to dead links — check every scrape run
 
-## Rule 9: 8:00 AM SGT / Midnight UTC Handling
+## Rule 9: All-Day / Placeholder Time Handling
 
-- Midnight UTC = 8:00 AM SGT. This is a special case.
-- Sources that provide real times (Meetup, NLB, NParks, etc.) may have genuine 8am events
-- Sources that DON'T provide times (SISTIC unenriched, Esplanade, National Gallery, Sports Hub, Visit SG) store midnight UTC as fallback
-- **Frontend rule: if start_time is midnight UTC AND the source is known to not provide times → hide the time display**
-- Sources known to NOT provide times: `esplanade`, `natgallery`, `sportshub`, `visitsg`
-- Sources known to SOMETIMES not provide times: `sistic` (after enrichment, ~200 still at midnight)
-- For SISTIC: if start_time is midnight UTC after enrichment, assume no time available → hide time
+The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond the original "midnight UTC" convention. Treat any event matching `isAllDayEvent()` (in `apps/web/lib/event-utils.ts`) as all-day — surface it in the "Exhibitions & Attractions" section and suppress time display on the card.
+
+- **NO_TIME_SOURCES**: `esplanade`, `natgallery`, `sportshub`, `visitsg`, `onepa` (plus `sistic` for the all-day check).
+- **Placeholder shapes recognised** (any one is enough to be considered all-day):
+  - `start_time` is **SGT** midnight — long-standing convention. Use `isSGTMidnight()` from `@sg-today/types` (`getUTCHours()`-based checks are wrong: SGT 00:00 = UTC 16:00).
+  - `end_time` is null — covers shapes the scraper has nulled out (e.g. NatGallery JSON-LD with year ≥ 2099 or `start === end` at 08:00 SGT, see `looksLikePlaceholderEnd`).
+  - Span ≥ 2 days AND not recurring — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00 because the real meaning is "open during museum hours" (the visitsg pattern: Tchang Ju Chi, Peacock Power, GARDEN OF SENSES, Pokémon Day-to-Night).
+- **Recurring events are excluded** from the all-day classification: their occurrence rows carry real times. NatGallery's "Highlights of the Gallery", "Building Highlights", "DBS Singapore Gallery Highlights" are recurring weekly tours and must keep their parsed time-of-day.
+- For SISTIC: if start_time is SGT midnight after enrichment, assume no time available → hide time.
+- **Validation**: NatGallery / VisitSG / Sports Hub multi-day exhibitions must NOT appear in time-bucketed sections like "Early Birds". They belong in "Exhibitions & Attractions". (Regression history: commit 5ca44b6 broke this; commits `f55b8dc` + `e2b1f42` restored it.)
 
 ## Rule 10: Category Accuracy
 
@@ -123,7 +126,7 @@ Run after every scraper change:
 4. Spot-check 1 URL per source — all return HTTP 200
 5. Load http://localhost:3000 — no expired events in main view
 6. Click "Past Events" — only shows genuinely expired events
-7. Events from no-time sources must NOT show "8:00 am"
+7. Events from no-time sources must NOT show "8:00 am" or "12:00 am" — use `isAllDayEvent` (Rule 9) and verify multi-day exhibitions land in "Exhibitions & Attractions", not in "Early Birds"
 8. No events with 23:59 or 15:59 UTC times
 9. Check OnePA for dead URLs (404s) — tag as dead_link
 10. Sold out events appear at bottom, not top
@@ -134,9 +137,9 @@ Run after every scraper change:
 
 - OnePA: API does not return images — gradient placeholders used
 - Esplanade: anchor scan extracts dates only, no specific times
-- National Gallery: API returns date strings only, no times
+- National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends, and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
 - Sports Hub: exhibition events are all-day, no daily time
-- Visit SG: long-running events have no daily time
+- Visit SG: long-running events have no daily time (multi-day events stamped at 08:00 SGT — the frontend recognises these via `isAllDayEvent` Rule 9)
 - SISTIC: ~200 events have no time after detail API enrichment
 - Mandai: Cloudflare blocks automated fetch — requires agent-browser
 - Sentosa: APIM API returns 500 — JSS_STATE fallback may also fail

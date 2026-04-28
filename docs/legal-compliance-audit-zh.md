@@ -139,9 +139,10 @@ robots.txt 在新加坡**不具法律约束力** — 它只是自愿协议。但
 - **风险**:高风险。行动:向 NParks 数字/传讯部申请**书面同意**,引用非商业公益聚合定位。备选:仅展示事实 + 反向链接,不存描述/图片。
 
 #### 10. National Gallery Singapore (新加坡国家美术馆)
-- **robots.txt**:`User-agent: *` 允许 `/`,但**明文禁止** `/content/nationalgallerysg*` — 这正是 SG Today 抓取所用的路径 (`listing.ngs.json`)。同时屏蔽 LLM bot (`anthropic-ai`、`ClaudeBot`、`GPTBot`)。
+- **robots.txt**:`User-agent: *` 允许 `/`,但**明文禁止** `/content/nationalgallerysg*` — 旧版 `listing.ngs.json` 抓取走的就是这条路径,**已于 commit 5ca44b6 (2026-04-27) 切到**公开允许的 sitemap + 详情页 JSON-LD 管道。同时屏蔽 LLM bot (`anthropic-ai`、`ClaudeBot`、`GPTBot`)。
 - **[ToS](https://www.nationalgallery.sg/terms-of-use)**:"No part of the Content shall be reproduced, copied, published, adapted, uploaded, posted, transmitted or otherwise distributed in any way, **without the prior written permission of the Gallery**."
-- **风险**:高风险。**立即停止 `.ngs.json`** — 已被明文禁止。改用公开允许的 `/whats-on/` HTML。发邮件 `content@nationalgallery.sg` 申请书面许可。
+- **状态**:robots.txt 合规已恢复。但切换到 JSON-LD 时 commit message 误判了 schema.org 数据质量,丢失了详情页 "When:" prose 中的真实排期 (导致大量"12:00 am"/"8:00 am" 占位时间被显示为真实时间)。已通过 commits `f55b8dc` + `e2b1f42` 修复——见 `docs/audits/natgallery-2026-04-28-{before,after}.md` 与 `docs/superpowers/plans/2026-04-28-natgallery-fix.md`。
+- **风险**:中风险。继续走 sitemap + JSON-LD;未拿到书面许可前发邮件 `content@nationalgallery.sg` 申请。
 
 #### 11. Mandai (动物园集团)
 - **robots.txt**:屏蔽 `*.json`、`/api/`、`/services/` 等;但 `/en/discover-mandai/events.html` **未禁止**。
@@ -183,7 +184,7 @@ robots.txt 在新加坡**不具法律约束力** — 它只是自愿协议。但
 
 1. **自我标识** — 所有爬虫请求携带 `User-Agent: SGToday/1.0 (+https://sgtoday.sg/about; ops@sgtoday.sg)`。这是最高杠杆的善意信号。
 2. **按主机限速** — 目标 ≤ 1 次/2 秒;遇 4xx/5xx 指数退避。
-3. **遵守 robots.txt** — 遇 `Disallow` 不抓取。(目前 Reddit、NatGallery `.ngs.json`、Meetup `/gql*` 均违规。)
+3. **遵守 robots.txt** — 遇 `Disallow` 不抓取。(NatGallery `.ngs.json` 已于 commit 5ca44b6 切到合规 sitemap + JSON-LD 路径。Reddit、Meetup `/gql*` 仍违规。)
 4. **优先使用官方 API / RSS / sitemap** — STB 若恢复则切到 TIH;Reddit 切到 OAuth API;评估 Meetup Pro。
 5. **仅存事实 + 改写后的简短描述** — 不存储原文;描述上限约 200 字符。
 6. **图片热链** (保留 referrer) 而非转存;若源站屏蔽热链则降级处理。
@@ -191,6 +192,24 @@ robots.txt 在新加坡**不具法律约束力** — 它只是自愿协议。但
 8. **发布联系/下架页** (`/about` 或 `/contact`) 列出邮箱;48 小时内响应下架请求。
 9. **不绕过技术屏障** — 不破 CAPTCHA、不用住宅代理轮换、不假账号登录、不模拟浏览器指纹。这些行为会把灰色地带变成明确的 CMA s.3 / ToS 违规。
 10. **季度性合规审计** — 抓取时记录 robots.txt + ToS (已通过 `scraper_runs` 表部分实现);商业化时重新评估。
+
+---
+
+## 四 ½、数据源切换的迁移验证清单
+
+每当本审计推动**已上线数据源切换抓取路径**时,实施者必须在停用旧路径前完成以下全部步骤:
+
+1. **新旧路径并行采样 ≥ 10 条事件**。逐条 diff `(start_time, end_time, raw_date_text)` 三元组,要求**零语义回归**才允许切换。不要相信 commit message 中"数据更优"之类的说法。
+2. **结构化数据源必须排查占位符**。schema.org / JSON-LD / API 响应在没有具体时间的情况下经常使用占位符:
+   - 源时区午夜 `T00:00:00`(常用作"全天"/"时间未知");
+   - `endDate` 年份 ≥ 2099(例如 `3000-04-02`)用于长期内容;
+   - `startDate ≈ endDate`(相差 ≤ 1 分钟)用于非瞬时事件。
+   命中这些信号意味着**真实排期住在页面别处**(可见的 "When:" prose、独立 tab、API 元数据字段);要去把那段 prose 捞回来,而不是把占位符当事实落库。
+3. **提交一次性数据审计脚本**到 `apps/scraper/scripts/audit-<source>.ts`,量化切换前后的占位符比例。两份报告归档到 `docs/audits/<source>-<date>.md`。
+4. **after 报告达标后**才允许停用旧路径;典型门槛为:无 `endYear ≥ 2099`、占位符比例至少减半、UI 不再多出重复行。
+5. **JSON-LD end 是占位符的 `is_recurring=true` 事件**必须显式给 occurrence 生成器加上限(例如从今日起 1 年),否则一个占位符会瞬间生成数千条投机性 occurrence。
+
+本节于 2026-04-28 加入,起因是 NatGallery 路径切换 (commit 5ca44b6) 因相信 schema.org JSON-LD 占位符而静默回退事件时间,真实排期只存在于详情页可见的 "When:" prose 块。详见 `docs/superpowers/plans/2026-04-28-natgallery-fix.md` 与 `docs/audits/natgallery-2026-04-28-{before,after}.md`。
 
 ---
 
