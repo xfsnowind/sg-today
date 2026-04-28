@@ -512,64 +512,68 @@ async function writeQrCard(filename: string, url: string) {
 }
 
 async function main() {
-  await mkdir(OUT_DIR, { recursive: true });
+  // Subfolders organise assets by purpose so apps/web/public/brand stays
+  // navigable. See the matching ls in the brand re-org commit.
+  for (const dir of ["profile", "icons", "social-cards", "instagram"]) {
+    await mkdir(resolve(OUT_DIR, dir), { recursive: true });
+  }
 
   // Square profile-style icons (rounded background, gradient) — for social profile pics
   for (const size of [400, 512, 1024, 1500]) {
-    await writeJpg(`profile-${size}.jpg`, profileSvg(size));
+    await writeJpg(`profile/profile-${size}.jpg`, profileSvg(size));
   }
 
   // App icon style (rounded square, solid orange) — for store listings, favicons
   for (const size of [180, 192, 256, 384, 512, 1024]) {
-    await writeJpg(`icon-${size}.jpg`, iconSvg(size, { rounded: true }));
-    await writePng(`icon-${size}.png`, iconSvg(size, { rounded: true }));
+    await writeJpg(`icons/icon-${size}.jpg`, iconSvg(size, { rounded: true }));
+    await writePng(`icons/icon-${size}.png`, iconSvg(size, { rounded: true }));
   }
 
   // Open Graph / social sharing
-  await writeJpg("og-image.jpg", ogSvg(1200, 630), 90);
-  await writeJpg("twitter-card.jpg", ogSvg(1200, 600), 90);
+  await writeJpg("social-cards/og-image.jpg", ogSvg(1200, 630), 90);
+  await writeJpg("social-cards/twitter-card.jpg", ogSvg(1200, 600), 90);
 
   // Banners / covers
-  await writeJpg("twitter-header.jpg", bannerSvg(1500, 500), 90);
-  await writeJpg("facebook-cover.jpg", bannerSvg(820, 312), 90);
-  await writeJpg("linkedin-banner.jpg", bannerSvg(1584, 396), 90);
+  await writeJpg("social-cards/twitter-header.jpg", bannerSvg(1500, 500), 90);
+  await writeJpg("social-cards/facebook-cover.jpg", bannerSvg(820, 312), 90);
+  await writeJpg("social-cards/linkedin-banner.jpg", bannerSvg(1584, 396), 90);
 
   // RedNote (小红书) profile banner — Chinese text, rendered via canvas
-  await writeRedNoteBanner("rednote-banner.jpg", 1125, 633);
-  await writeRedNoteBanner("rednote-cover.jpg", 1080, 1080);
+  await writeRedNoteBanner("social-cards/rednote-banner.jpg", 1125, 633);
+  await writeRedNoteBanner("social-cards/rednote-cover.jpg", 1080, 1080);
 
   // Instagram carousel — 1080×1080 category cards
-  await writeIgCard("ig-2-music.jpg", {
+  await writeIgCard("instagram/ig-2-music.jpg", {
     eyebrow: "Music & concerts",
     headline: "Every gig in town,",
     sub: "Today's lineup. Updated daily.",
     accent: "#ffd166",
   });
-  await writeIgCard("ig-3-arts.jpg", {
+  await writeIgCard("instagram/ig-3-arts.jpg", {
     eyebrow: "Art & exhibitions",
     headline: "What's open at the museums,",
     sub: "Live status — open now or closed.",
     accent: "#06d6a0",
   });
-  await writeIgCard("ig-4-family.jpg", {
+  await writeIgCard("instagram/ig-4-family.jpg", {
     eyebrow: "Family & kids",
     headline: "Weekend plans, sorted.",
     sub: "Workshops, shows, and outdoor fun.",
     accent: "#118ab2",
   });
-  await writeIgCard("ig-5-food.jpg", {
+  await writeIgCard("instagram/ig-5-food.jpg", {
     eyebrow: "Food festivals & markets",
     headline: "Eat your way through SG,",
     sub: "Pop-ups, hawker fests, night markets.",
     accent: "#ef476f",
   });
-  await writeIgCard("ig-6-sports.jpg", {
+  await writeIgCard("instagram/ig-6-sports.jpg", {
     eyebrow: "Sports & wellness",
     headline: "Move, stretch, race.",
     sub: "Park runs, yoga, sports events.",
     accent: "#073b4c",
   });
-  await writeIgCard("ig-7-free.jpg", {
+  await writeIgCard("instagram/ig-7-free.jpg", {
     eyebrow: "Free things to do",
     headline: "$0. No catch.",
     sub: "Filter to free events in one tap.",
@@ -577,10 +581,10 @@ async function main() {
   });
 
   // Instagram CTA closer
-  await writeIgCtaCard("ig-9-cta.jpg");
+  await writeIgCtaCard("instagram/ig-9-cta.jpg");
 
   // QR card — for posters, RedNote, WeChat moments
-  await writeQrCard("qr-sgtoday.jpg", "https://sgtoday.sg");
+  await writeQrCard("profile/qr-sgtoday.jpg", "https://sgtoday.sg");
 
   console.log(`\nAll assets written to ${OUT_DIR}`);
 }

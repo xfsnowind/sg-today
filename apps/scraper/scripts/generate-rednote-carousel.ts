@@ -21,8 +21,11 @@ async function loadLocalImage(path: string): Promise<Image> {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = resolve(__dirname, "../../web/public/brand");
-const OUT_DIR = PUBLIC;
+// Brand assets are organised by purpose under public/brand/ (see the
+// brand re-org commit). RedNote carousel slides land under public/brand/rednote/.
+const OUT_DIR = resolve(PUBLIC, "rednote");
 const PHOTOS = resolve(PUBLIC, "photos");
+const SCREENSHOTS = resolve(PUBLIC, "screenshots");
 
 // Xiaohongshu (RedNote) feed: 1080×1440 portrait (3:4) — recommended aspect ratio
 const CANVAS_W = 1080;
@@ -941,8 +944,8 @@ async function main() {
   const museum = await loadLocalImage(resolve(PHOTOS, "museum.jpg"));
   const workshop = await loadLocalImage(resolve(PHOTOS, "workshop.jpg"));
 
-  const home = await loadLocalImage(resolve(PUBLIC, "screenshot-home.png"));
-  const weekend = await loadLocalImage(resolve(PUBLIC, "screenshot-weekend.png"));
+  const home = await loadLocalImage(resolve(SCREENSHOTS, "screenshot-home.png"));
+  const weekend = await loadLocalImage(resolve(SCREENSHOTS, "screenshot-weekend.png"));
 
   await slide1Hook(bored);
   await slide2Drama(sgMarinaNight, museum, workshop);

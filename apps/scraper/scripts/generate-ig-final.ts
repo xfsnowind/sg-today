@@ -25,8 +25,11 @@ async function loadLocalImage(path: string): Promise<Image> {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = resolve(__dirname, "../../web/public/brand");
-const OUT_DIR = PUBLIC;
+// Brand assets are organised by purpose under public/brand/ (see the
+// brand re-org commit). Carousel slides land under public/brand/instagram/.
+const OUT_DIR = resolve(PUBLIC, "instagram");
 const PHOTOS = resolve(PUBLIC, "photos");
+const SCREENSHOTS = resolve(PUBLIC, "screenshots");
 
 // Instagram feed: 1080×1350 portrait (4:5) — recommended aspect ratio
 const CANVAS_W = 1080;
@@ -930,9 +933,9 @@ async function main() {
   const workshop = await loadLocalImage(resolve(PHOTOS, "workshop.jpg"));
 
   // Real screenshots (mobile-emulated, captured via chrome-devtools MCP)
-  const home = await loadLocalImage(resolve(PUBLIC, "screenshot-home.png"));
+  const home = await loadLocalImage(resolve(SCREENSHOTS, "screenshot-home.png"));
   // weekend screenshot also used elsewhere
-  const weekend = await loadLocalImage(resolve(PUBLIC, "screenshot-weekend.png"));
+  const weekend = await loadLocalImage(resolve(SCREENSHOTS, "screenshot-weekend.png"));
 
   await slide1Hook(bored);
   await slide2Drama(sgMarinaNight, museum, workshop);
