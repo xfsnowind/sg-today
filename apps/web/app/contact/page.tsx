@@ -3,6 +3,11 @@ import type { Metadata } from "next";
 import { ContactForm } from "./contact-form";
 import { Footer } from "@/components/footer";
 
+// Cloudflare Pages requires non-static routes to declare edge runtime
+// (next-on-pages does not support the Node serverless runtime). /contact reads
+// searchParams (?category=...) so Next renders it dynamically.
+export const runtime = "edge";
+
 export const metadata: Metadata = {
   title: "Contact",
   description:
