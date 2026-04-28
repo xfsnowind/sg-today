@@ -246,7 +246,7 @@ export const EventCard = memo(function EventCard({
             <button
               onClick={openReport}
               aria-label="Report event issue"
-              className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+              className="opacity-60 sm:opacity-0 sm:group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -267,7 +267,7 @@ export const EventCard = memo(function EventCard({
               <button
                 onClick={toggleCalendar}
                 aria-label="Add to Calendar"
-                className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+                className="opacity-60 sm:opacity-0 sm:group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -308,7 +308,7 @@ export const EventCard = memo(function EventCard({
             <button
               onClick={(e) => handleShare(e, event)}
               aria-label="Share event"
-              className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+              className="opacity-60 sm:opacity-0 sm:group-hover:opacity-60 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
