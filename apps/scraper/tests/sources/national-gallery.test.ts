@@ -1,15 +1,33 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: async () => ({ data: { id: "fake-event-id" }, error: null }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeNatGallery, slugFromUrl } from "../../src/sources/national-gallery.js";
+import {
+  scrapeNatGallery,
+  slugFromUrl,
+  looksLikePlaceholderEnd,
+  looksLikePlaceholderStart,
+} from "../../src/sources/national-gallery.js";
 
 const SITEMAP_URL = "https://www.nationalgallery.sg/sitemap.xml";
 
@@ -20,13 +38,14 @@ ${urls.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
 </urlset>`;
 }
 
-function detailHtml(event: Record<string, unknown>): string {
+function detailHtml(event: Record<string, unknown>, whenBlock?: string): string {
   const ld = [
     { "@type": "Organization", name: "NGS" },
     { "@type": "BreadcrumbList", itemListElement: [] },
     { "@type": "Event", "@context": "https://schema.org", ...event },
   ];
-  return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body></body></html>`;
+  const body = whenBlock ? `<span><b>When:</b> ${whenBlock}</span>` : "";
+  return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>${body}</body></html>`;
 }
 
 const teoEngSengEvent = {
@@ -259,6 +278,230 @@ describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
     });
     const result = await scrapeNatGallery();
     expect(result.found).toBe(5);
+  });
+});
+
+describe('"When:" prose handling (P2)', () => {
+  const dbsTour = {
+    name: "DBS Singapore Gallery Highlights",
+    startDate: "2025-04-02T00:00:00.000+08:00", // SGT midnight (placeholder)
+    endDate: "2030-04-02T00:00:00.000+08:00", // year 3000-ish placeholder
+    description: "Guided tour.",
+    location: { "@type": "Place", name: "Padang Atrium", address: {} },
+    image: ["https://www.nationalgallery.sg/x.webp"],
+  };
+
+  it("lifts 'When:' prose into raw_date_text and overrides start_time when parsable", async () => {
+    const url =
+      "https://www.nationalgallery.sg/sg/en/guided-tours/dbs-singapore-gallery-highlights.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL) {
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () =>
+          detailHtml(dbsTour, "<br />English: Thu-Sun 3.30pm<br />Mandarin: Sat-Sun 2.30pm"),
+      };
+    });
+
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const e = inserted[0];
+    // raw_date_text now carries the human-readable prose
+    expect(e.raw_date_text).toContain("English: Thu-Sun 3.30pm");
+    // is_recurring flips on
+    expect(e.is_recurring).toBe(true);
+    // start_time advanced from placeholder midnight to first occurrence at 15:30 SGT
+    expect(e.start_time).toMatch(/T15:30(:00)?\+08:00$/);
+    // _pendingOccurrences attached
+    expect(Array.isArray(e._pendingOccurrences)).toBe(true);
+    expect(e._pendingOccurrences.length).toBeGreaterThan(0);
+  });
+
+  it("leaves placeholder start_time unchanged when 'When:' block is 'Ongoing'", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/x.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL) {
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(dbsTour, "Ongoing"),
+      };
+    });
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const e = inserted[0];
+    expect(e.is_recurring).toBeFalsy();
+    // raw_date_text falls back to JSON-LD startDate when prose is "Ongoing"
+    expect(e.raw_date_text).toContain("2025-04-02");
+  });
+
+  it("does not invoke prose parsing when start_time is not SGT midnight", async () => {
+    const timedEvent = {
+      ...dbsTour,
+      startDate: "2026-04-15T11:00:00.000+08:00",
+      endDate: "2026-04-15T13:00:00.000+08:00",
+    };
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/x.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL) {
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      }
+      // Even with a "When:" block, real start time should win
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(timedEvent, "Thu-Sun 3.30pm"),
+      };
+    });
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const e = inserted[0];
+    expect(e.start_time).toBe("2026-04-15T11:00:00.000+08:00");
+    expect(e.is_recurring).toBeFalsy();
+  });
+});
+
+describe("looksLikePlaceholderStart", () => {
+  it("returns true for SGT midnight (existing placeholder)", () => {
+    expect(
+      looksLikePlaceholderStart("2025-04-02T00:00:00.000+08:00", "2030-04-02T00:00:00.000+08:00"),
+    ).toBe(true);
+  });
+  it("returns true for SGT 08:00 with start === end (Tchang Ju Chi shape)", () => {
+    expect(
+      looksLikePlaceholderStart("2025-07-18T08:00:00.000+08:00", "2025-07-18T08:00:00.000+08:00"),
+    ).toBe(true);
+  });
+  it("returns false for SGT 08:00 when start !== end (real 8am morning event)", () => {
+    expect(
+      looksLikePlaceholderStart("2026-04-29T08:00:00.000+08:00", "2026-04-29T10:00:00.000+08:00"),
+    ).toBe(false);
+  });
+  it("returns false for SGT 11:00 with start === end", () => {
+    expect(
+      looksLikePlaceholderStart("2026-04-29T11:00:00.000+08:00", "2026-04-29T11:00:00.000+08:00"),
+    ).toBe(false);
+  });
+  it("returns false for null end", () => {
+    expect(looksLikePlaceholderStart("2025-07-18T08:00:00.000+08:00", null)).toBe(false);
+  });
+});
+
+describe("placeholder end fallback (P1)", () => {
+  describe("looksLikePlaceholderEnd", () => {
+    it("returns true for end year ≥ 2099", () => {
+      expect(
+        looksLikePlaceholderEnd("2025-05-26T11:33:00.000+08:00", "3000-05-26T11:34:00.000+08:00"),
+      ).toBe(true);
+    });
+    it("returns true for SGT-midnight start with span > 365 days", () => {
+      expect(
+        looksLikePlaceholderEnd("2025-04-02T00:00:00.000+08:00", "2030-04-02T00:00:00.000+08:00"),
+      ).toBe(true);
+    });
+    it("returns true for tiny span (≤1 minute)", () => {
+      expect(
+        looksLikePlaceholderEnd("2025-05-26T11:33:00.000+08:00", "2025-05-26T11:34:00.000+08:00"),
+      ).toBe(true);
+    });
+    it("returns false for genuine 2-hour workshop", () => {
+      expect(
+        looksLikePlaceholderEnd("2026-03-21T11:00:00.000+08:00", "2026-03-21T13:00:00.000+08:00"),
+      ).toBe(false);
+    });
+    it("returns false for SGT-midnight start with span < 365 days", () => {
+      // Multi-month exhibition (Jan–Jun) with no time — legitimately date-only
+      expect(
+        looksLikePlaceholderEnd("2026-01-01T00:00:00.000+08:00", "2026-06-03T00:00:00.000+08:00"),
+      ).toBe(false);
+    });
+    it("returns false when end_time is null", () => {
+      expect(looksLikePlaceholderEnd("2026-03-21T11:00:00.000+08:00", null)).toBe(false);
+    });
+  });
+
+  it("nulls end_time on placeholder when P2 cannot parse 'When:' prose", async () => {
+    // Year-3000 placeholder + 'Ongoing' prose (P2 cannot rescue) — P1 should null end_time
+    const placeholderEvent = {
+      name: "Permanent Long-Running Exhibition",
+      startDate: "2025-04-02T00:00:00.000+08:00",
+      endDate: "2030-04-02T00:00:00.000+08:00",
+      description: "x",
+      location: { "@type": "Place", name: "Gallery", address: {} },
+      image: ["https://www.nationalgallery.sg/x.webp"],
+    };
+    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/permanent.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(placeholderEvent, "Ongoing"),
+      };
+    });
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const e = inserted[0];
+    expect(e.end_time).toBeNull();
+    // start_time MUST stay at the original JSON-LD value — never rolled forward
+    expect(e.start_time).toBe("2025-04-02T00:00:00.000+08:00");
+  });
+
+  it("nulls end_time for SGT-08:00 placeholder exhibitions when 'When:' prose is absent", async () => {
+    // Tchang-Ju-Chi shape: start === end at 08:00 SGT, ~year-long span
+    const exhibition = {
+      name: "Tchang Ju Chi: Tireless Camel",
+      startDate: "2025-07-18T08:00:00.000+08:00",
+      endDate: "2026-06-21T08:00:00.000+08:00",
+      description: "long-running exhibition",
+      location: { "@type": "Place", name: "Gallery", address: {} },
+      image: ["https://www.nationalgallery.sg/x.webp"],
+    };
+    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/tchang-ju-chi.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      // No "When:" block — only JSON-LD
+      return { ok: true, status: 200, url: u, text: async () => detailHtml(exhibition) };
+    });
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const e = inserted[0];
+    expect(e.end_time).toBeNull();
+    // start_time stays exactly as JSON-LD reported it
+    expect(e.start_time).toBe("2025-07-18T08:00:00.000+08:00");
+  });
+
+  it("does not touch end_time for genuine workshops with concrete times", async () => {
+    const workshop = {
+      name: "Real Workshop",
+      startDate: "2026-03-21T11:00:00.000+08:00",
+      endDate: "2026-03-21T13:00:00.000+08:00",
+      description: "x",
+      location: { "@type": "Place", name: "Gallery", address: {} },
+      image: ["https://www.nationalgallery.sg/x.webp"],
+    };
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/real.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return { ok: true, status: 200, url: u, text: async () => detailHtml(workshop) };
+    });
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const e = inserted[0];
+    expect(e.start_time).toBe("2026-03-21T11:00:00.000+08:00");
+    expect(e.end_time).toBe("2026-03-21T13:00:00.000+08:00");
   });
 });
 

@@ -14,11 +14,16 @@
  */
 
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
+import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import type { EventInsert } from "@sg-today/types";
+import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
+import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { supabase } from "../lib/supabase.js";
+import { isSGTMidnight } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.nationalgallery.sg";
 const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
@@ -51,8 +56,8 @@ async function fetchText(url: string): Promise<{ text: string; finalUrl: string 
   }
 }
 
-async function processBatch(urls: string[]): Promise<EventInsert[]> {
-  const results: EventInsert[] = [];
+async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
+  const results: ScraperEvent[] = [];
   for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
     const batch = urls.slice(i, i + FETCH_CONCURRENCY);
     const settled = await Promise.allSettled(batch.map((url) => fetchAndExtract(url)));
@@ -63,7 +68,118 @@ async function processBatch(urls: string[]): Promise<EventInsert[]> {
   return results;
 }
 
-async function fetchAndExtract(url: string): Promise<EventInsert | null> {
+/**
+ * NatGallery's CMS uses several start_time placeholder conventions when the
+ * event has no concrete time:
+ *   - SGT 00:00 (used for guided tours and some exhibitions)
+ *   - SGT 08:00 with start === end (the 08:00 SGT === museum opening hour
+ *     placeholder used for long-running exhibitions, e.g. Tchang Ju Chi)
+ * This helper recognises both shapes so applyWhenProse + the P1 fallback can
+ * fire on them equally.
+ */
+export function looksLikePlaceholderStart(start: string, end: string | null): boolean {
+  if (isSGTMidnight(start)) return true;
+  if (!end) return false;
+  const s = new Date(start);
+  const e = new Date(end);
+  if (s.getTime() !== e.getTime()) return false;
+  // start === end is never a real event. Likely an "opens at 08:00 SGT" stamp.
+  // Restrict to the exact 08:00 hour to avoid false positives on real
+  // zero-duration events (which shouldn't exist anyway, but be conservative).
+  const sgtH = (s.getUTCHours() + 8) % 24;
+  return sgtH === 8 && s.getUTCMinutes() === 0;
+}
+
+/**
+ * Apply "When:" prose to an event whose JSON-LD start_time looks like a
+ * placeholder (SGT midnight, or SGT 08:00 with start===end). On a successful
+ * parse:
+ *   - raw_date_text becomes the prose
+ *   - start_time becomes the first matching weekday at the parsed time
+ *   - is_recurring is set true and pending occurrences are attached
+ * On parse failure but with prose available, we still surface the prose in
+ * raw_date_text so the UI can show the human-readable schedule.
+ */
+function applyWhenProse(event: ScraperEvent, html: string): void {
+  if (!looksLikePlaceholderStart(event.start_time, event.end_time)) return;
+
+  const prose = extractWhenBlock(html);
+  if (!prose) return;
+
+  // Always lift the prose into raw_date_text so it shows in the UI.
+  event.raw_date_text = prose;
+
+  const parsed = parseOccurrenceText(prose, prose);
+  if (!parsed) return;
+
+  const fallbackStartDate = new Date().toISOString().slice(0, 10);
+  // If the JSON-LD end is itself a placeholder (year 3000, 5-year span on a
+  // midnight start, etc.), cap occurrence generation at 1 year out so we
+  // don't materialise thousands of speculative weekly sessions.
+  const useEndCap = looksLikePlaceholderEnd(event.start_time, event.end_time);
+  const oneYearOut = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  const fallbackEndDate = useEndCap
+    ? oneYearOut
+    : event.end_time
+      ? new Date(event.end_time).toISOString().slice(0, 10)
+      : fallbackStartDate;
+
+  if (parsed.weekdays && parsed.weekdays.length > 0) {
+    const occs = generateOccurrences({
+      startDate: parsed.startDate ?? fallbackStartDate,
+      endDate: parsed.endDate ?? fallbackEndDate,
+      weekdays: parsed.weekdays,
+      startTime: parsed.startTime ?? undefined,
+      endTime: parsed.endTime ?? undefined,
+    });
+    if (occs.length > 0) {
+      const first = occs[0];
+      event.start_time = `${first.date}T${first.start_time ?? "00:00:00"}+08:00`;
+      if (first.end_time) event.end_time = `${first.date}T${first.end_time}+08:00`;
+      event.is_recurring = true;
+      event.recurrence_pattern = prose;
+      event._pendingOccurrences = occs;
+    }
+  } else if (parsed.occurrences && parsed.occurrences.length > 0) {
+    const first = parsed.occurrences[0];
+    event.start_time = `${first.date}T${first.start_time ?? "00:00:00"}+08:00`;
+    if (first.end_time) event.end_time = `${first.date}T${first.end_time}+08:00`;
+    event.is_recurring = true;
+    event.recurrence_pattern = prose;
+    event._pendingOccurrences = parsed.occurrences;
+  }
+}
+
+/**
+ * Detect placeholder end timestamps coming from NatGallery's CMS.
+ *   - end year ≥ 2099  (e.g. 3000-05-26)
+ *   - SGT-midnight start with span > 365 days (long-running exhibitions)
+ *   - end ≤ start + 1 minute (the OUTBOUND-style 11:33 → 11:34)
+ *
+ * Used as the P1 fallback when P2 ("When:" prose parsing) cannot recover a
+ * real schedule. We only null out end_time; start_time is left untouched so
+ * upsert dedup on (source, source_id) does not roll the date forward on each
+ * scraper run.
+ */
+export function looksLikePlaceholderEnd(start: string, end: string | null): boolean {
+  if (!end) return false;
+  const s = new Date(start).getTime();
+  const e = new Date(end).getTime();
+  if (!Number.isFinite(s) || !Number.isFinite(e)) return false;
+  if (new Date(end).getUTCFullYear() >= 2099) return true;
+  if (e - s <= 60_000) return true;
+  if (isSGTMidnight(start) && (e - s) / 86_400_000 > 365) return true;
+  // 08:00 SGT placeholder (matches looksLikePlaceholderStart): if the end is
+  // also stamped at 08:00 SGT and span is multi-day, it's a placeholder.
+  if (looksLikePlaceholderStart(start, start)) {
+    const endDate = new Date(end);
+    const endSgtH = (endDate.getUTCHours() + 8) % 24;
+    if (endSgtH === 8 && endDate.getUTCMinutes() === 0 && (e - s) / 86_400_000 > 1) return true;
+  }
+  return false;
+}
+
+async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   const fetched = await fetchText(url);
   if (!fetched) return null;
 
@@ -85,7 +201,7 @@ async function fetchAndExtract(url: string): Promise<EventInsert | null> {
   const venueLabel = ev.location?.name?.trim() || null;
   const categoryHint = `${title} ${venueLabel ?? ""}`;
 
-  return {
+  const event: ScraperEvent = {
     title,
     description,
     start_time: ev.startDate,
@@ -99,7 +215,17 @@ async function fetchAndExtract(url: string): Promise<EventInsert | null> {
     raw_date_text: ev.startDate,
     source_id: sourceId,
     source_url: finalUrl,
-  } satisfies EventInsert;
+  };
+
+  applyWhenProse(event, fetched.text);
+
+  // P1 fallback: if P2 didn't parse a real schedule and the JSON-LD end is a
+  // placeholder, null end_time so the UI shows only a date range / no end.
+  if (!event.is_recurring && looksLikePlaceholderEnd(event.start_time, event.end_time)) {
+    event.end_time = null;
+  }
+
+  return event;
 }
 
 export async function scrapeNatGallery(): Promise<{
@@ -135,5 +261,20 @@ export async function scrapeNatGallery(): Promise<{
   if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
 
   const { created, updated } = await upsertEvents(unique);
+
+  // Persist pending occurrences for events whose "When:" prose parsed into a
+  // recurring schedule (P2 — see lib/handlers/natgallery-when.ts).
+  for (const ev of unique) {
+    const pending = ev._pendingOccurrences;
+    if (!pending?.length || !ev.source_id) continue;
+    const { data } = await supabase
+      .from("events")
+      .select("id")
+      .eq("source", "natgallery")
+      .eq("source_id", ev.source_id)
+      .single();
+    if (data?.id) await upsertOccurrences(data.id, pending);
+  }
+
   return { found: unique.length, created, updated };
 }
