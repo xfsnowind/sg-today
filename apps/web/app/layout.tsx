@@ -66,6 +66,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const ga4Id = process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID;
   return (
     <html lang="en" className={`${outfit.variable} ${dmSans.variable}`}>
+      <head>
+        {/* Self-hosted image-resize Worker (workers/image-proxy) — every event
+            card image goes through here, so open the connection early. */}
+        <link rel="preconnect" href="https://img.sgtoday.sg" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://img.sgtoday.sg" />
+      </head>
       <body className="font-[family-name:var(--font-body)] bg-white text-[var(--color-text-primary)]">
         <OrganizationJsonLd />
         {children}
