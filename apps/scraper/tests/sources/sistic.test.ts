@@ -1673,44 +1673,126 @@ describe("generateSisticOccurrences", () => {
   });
 });
 
-describe("enrichWithDetailTimes — publish_end_date_time fallback", () => {
-  it("uses publish_end_date_time as end_time when enrichment clears it", async () => {
-    // Simulates: ArtScience Museum "Daily" event with expired start/end dates
-    // but publish_end_date_time is Dec 2026 (still active)
+describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
+  // Contract: SISTIC's publish_end_date_time is the listing-expiry timestamp
+  // (typically "next day 7:59am"), NOT the event end_time. It must never be
+  // used to populate end_time. The fallback that previously did so caused
+  // single-evening events like "Friday 7:30pm concert" to be tagged with
+  // end_time of "Saturday 7:59am", leaking them into weekend filters.
+
+  it("leaves end_time null when result has only start time", async () => {
     const inserts: any[] = [
       {
-        title: "ArtScience Museum Exhibition",
-        start_time: "2025-12-28T00:00:00.000Z", // midnight UTC — triggers enrichment
-        end_time: "2025-12-28T00:00:00.000Z",
-        raw_date_text: "Sun, 28 Dec - Sun, 28 Dec 2025",
+        title: "Friday Evening Concert",
+        start_time: "2026-05-01T00:00:00.000Z", // midnight UTC — triggers enrichment
+        end_time: null,
+        raw_date_text: "Fri, 01 May - Fri, 01 May 2026",
         source: "sistic",
-        source_id: "test-museum",
+        source_id: "test-concert",
       },
     ];
-    const aliasMap = new Map([["test-museum", 0]]);
+    const aliasMap = new Map([["test-concert", 0]]);
 
-    // Mock detail API — called twice: once by fetchDetailTime, once for publishEnd
-    const detailResponse = {
-      ok: true,
-      json: async () => ({
-        event_date_notes: "<p>Sun - Thu: 10am - 7pm</p>",
-        event_date: "Daily",
-        publish_end_date_time: "2026-12-28T23:59:00",
-      }),
-    };
-    mockFetch.mockResolvedValueOnce(detailResponse); // fetchDetailTime
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
-        publish_end_date_time: "2026-12-28T23:59:00",
+        event_date: "Fri, 1 May 2026, 7:30pm",
+        publish_end_date_time: "2026-05-02T07:59:00",
       }),
-    }); // publishEnd fetch
+    });
 
     await enrichWithDetailTimes(inserts, aliasMap);
 
-    // end_time should be set from publish_end_date_time, not null
-    expect(inserts[0].end_time).not.toBeNull();
-    // Should contain 2026-12-28
-    expect(inserts[0].end_time).toContain("2026-12-28");
+    expect(inserts[0].start_time).toContain("19:30");
+    expect(inserts[0].end_time).toBeNull();
+  });
+
+  it("leaves end_time null when fetchDetailTime returns null and publish_end_date_time exists", async () => {
+    // Even when ALL parsers fail, publish_end_date_time must not become end_time.
+    const inserts: any[] = [
+      {
+        title: "Mystery Show",
+        start_time: "2026-05-01T00:00:00.000Z",
+        end_time: null,
+        raw_date_text: "Fri, 01 May - Fri, 01 May 2026",
+        source: "sistic",
+        source_id: "test-mystery",
+      },
+    ];
+    const aliasMap = new Map([["test-mystery", 0]]);
+
+    // Detail response with no event_date / event_date_notes — fetchDetailTime returns null
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        event_date: null,
+        event_date_notes: null,
+        publish_end_date_time: "2026-05-02T07:59:00",
+      }),
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    expect(inserts[0].end_time).toBeNull();
+  });
+
+  it("does not make a second detail-API call to fetch publish_end_date_time", async () => {
+    // The old implementation made TWO fetches per event — once for the time
+    // result and once specifically to retrieve publish_end_date_time.
+    // After removing the publishEnd fallback, only one fetch should occur.
+    const inserts: any[] = [
+      {
+        title: "Single Show",
+        start_time: "2026-05-01T00:00:00.000Z",
+        end_time: null,
+        raw_date_text: "Fri, 01 May - Fri, 01 May 2026",
+        source: "sistic",
+        source_id: "test-single",
+      },
+    ];
+    const aliasMap = new Map([["test-single", 0]]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        event_date: "Fri, 1 May 2026, 7:30pm",
+        publish_end_date_time: "2026-05-02T07:59:00",
+      }),
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a legitimate end_time set by result.end", async () => {
+    // Sanity: the publishEnd removal must not affect the happy path where
+    // event_date provides a real time range like "7:30pm - 9:30pm".
+    const inserts: any[] = [
+      {
+        title: "Concert with Range",
+        start_time: "2026-05-01T00:00:00.000Z",
+        end_time: null,
+        raw_date_text: "Fri, 01 May - Fri, 01 May 2026",
+        source: "sistic",
+        source_id: "test-range",
+      },
+    ];
+    const aliasMap = new Map([["test-range", 0]]);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        event_date: "Fri, 1 May 2026, 7:30pm - 9:30pm",
+        publish_end_date_time: "2026-05-02T07:59:00",
+      }),
+    });
+
+    await enrichWithDetailTimes(inserts, aliasMap);
+
+    expect(inserts[0].start_time).toContain("19:30");
+    // End must come from event_date range, not publish_end_date_time
+    expect(inserts[0].end_time).toContain("21:30");
+    expect(inserts[0].end_time).not.toContain("07:59");
   });
 });
