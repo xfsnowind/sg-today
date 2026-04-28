@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "About",
   description:
     "SG Today is a non-commercial Singapore event aggregator. Learn about our mission and link to our FAQ for details.",
+  alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {

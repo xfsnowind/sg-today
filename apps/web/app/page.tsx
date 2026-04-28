@@ -3,12 +3,13 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "./home-client";
-import { WebsiteJsonLd } from "@/components/json-ld";
+import { WebsiteJsonLd, EventListJsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
   title: "Things to Do in Singapore Today",
   description:
     "Find events happening in Singapore today — free activities, concerts, family fun, exhibitions and more. Updated daily from 20+ sources.",
+  alternates: { canonical: "/" },
   openGraph: {
     title: "Things to Do in Singapore Today",
     description:
@@ -32,6 +33,7 @@ export default async function Home() {
   return (
     <>
       <WebsiteJsonLd />
+      <EventListJsonLd events={initialEvents} pageTitle="Things to Do in Singapore Today" />
       <HomeClient initialEvents={initialEvents} initialCount={initialCount} />
     </>
   );

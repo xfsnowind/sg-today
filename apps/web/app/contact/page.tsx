@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: "Contact",
   description:
     "Get in touch with SG Today — general feedback, bug reports, partnership inquiries, and data source / takedown requests.",
+  alternates: { canonical: "/contact" },
 };
 
 interface ContactPageProps {

@@ -61,6 +61,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    alternates: { canonical: `/events/${date}/${category}` },
     openGraph: { title, description },
   };
 }
