@@ -247,7 +247,7 @@ Category verdicts do not need a retry pass (no fetching dependency).
 
 ### Phase 5: Unified Report
 
-Generate `docs/audit/full-audit-report-YYYY-MM-DD.md` (use today's date):
+Generate `docs/audits/full/YYYY-MM-DD.md` (use today's date):
 
 ```markdown
 # SG Today Full Audit Report — DD Mon YYYY

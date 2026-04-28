@@ -74,7 +74,7 @@
   - Each page has unique `<title>`, `<meta description>`, and Open Graph tags
   - Examples: `/events/tomorrow/music`, `/events/next-week/workshops`, `/events/weekend/family`
 - ✅ **WhatsApp share button** — Share icon on event cards uses Web Share API with WhatsApp fallback.
-- ✅ **Date accuracy: 99.3%** — Automated audit system verifies all 1,033 events against source websites. See `docs/audit/date-accuracy-report-2026-04-19.md`.
+- ✅ **Date accuracy: 99.3%** — Automated audit system verifies all 1,033 events against source websites. See `docs/audits/date-time/2026-04-19.md`.
 - ✅ **Recurring event system** — Workshops, tours, and performances display with correct per-day times via `event_occurrences` table. Unified text parser handles all sources.
 - ✅ **Smart date filters** — "This Week" (weekdays) / "Next Week" (weekends) with date-grouped display. Weekend on Sunday only shows future events.
 

@@ -5,7 +5,7 @@
  * 1. Re-run extraction via current rule chain (rules → shared parsers → source handler)
  * 2. Compare extracted start/end with stored values
  * 3. For rule failures: use cached deepseek_response if available, else call DeepSeek API
- * 4. Output only mismatches to docs/audit/rules-audit-report.md
+ * 4. Output only mismatches to docs/audits/rules/mismatches.md
  */
 
 import path from "path";
@@ -17,11 +17,8 @@ import { callDeepSeek } from "../lib/deepseek.js";
 import { clearRuleCache } from "../lib/rule-engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPORT_PATH = path.resolve(__dirname, "../../../../docs/audit/rules-audit-report.md");
-const FULL_REPORT_PATH = path.resolve(
-  __dirname,
-  "../../../../docs/audit/rules-audit-full-report.md",
-);
+const REPORT_PATH = path.resolve(__dirname, "../../../../docs/audits/rules/mismatches.md");
+const FULL_REPORT_PATH = path.resolve(__dirname, "../../../../docs/audits/rules/full.md");
 
 // Delay between fresh DeepSeek API calls to avoid rate limits
 const DEEPSEEK_DELAY_MS = 800;

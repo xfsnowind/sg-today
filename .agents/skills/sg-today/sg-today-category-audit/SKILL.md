@@ -7,7 +7,7 @@ description: Audit event categories in the Supabase database using AI subagents 
 
 > **Warning:** This skill uses AI subagents to review every event and consumes significant tokens. Spawns up to 5 parallel agents processing ~250–350 events each.
 
-Uses parallel subagents to review ALL events in the database and verify their categories are correct based on the event's actual content (title + description), not just keyword matching. After all agents finish, the skill merges their issues and **writes a Markdown report** to `docs/audit/category-accuracy-report-YYYY-MM-DD.md`.
+Uses parallel subagents to review ALL events in the database and verify their categories are correct based on the event's actual content (title + description), not just keyword matching. After all agents finish, the skill merges their issues and **writes a Markdown report** to `docs/audits/category/YYYY-MM-DD.md`.
 
 ## Valid Categories
 
@@ -140,9 +140,9 @@ console.log('Merged:', { total_reviewed, total_correct, total_wrong, accuracy: (
 
 ### Step 5: Generate Markdown report
 
-Write a report to `docs/audit/category-accuracy-report-YYYY-MM-DD.md` (use today's date).
+Write a report to `docs/audits/category/YYYY-MM-DD.md` (use today's date).
 
-**Report structure** (reference: `docs/audit/category-accuracy-report-2026-04-28.md`):
+**Report structure** (reference: `docs/audits/category/2026-04-28.md`):
 
 ```markdown
 # Event Category Accuracy Report — DD Mon YYYY

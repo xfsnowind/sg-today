@@ -304,11 +304,11 @@ After the retry agent completes, merge `audit-result-retry.json` into the main r
 
 ### Generate Report
 
-Generate a Markdown report at `docs/audit/date-accuracy-report-YYYY-MM-DD.md` (use today's date).
+Generate a Markdown report at `docs/audits/date-time/YYYY-MM-DD.md` (use today's date).
 
 ### Report Format
 
-Use this structure (reference: `docs/audit/date-accuracy-report-2026-04-17.md`):
+Use this structure (reference: `docs/audits/date-time/2026-04-17.md`):
 
 ```markdown
 # Event Date/Time Accuracy Report — DD Mon YYYY

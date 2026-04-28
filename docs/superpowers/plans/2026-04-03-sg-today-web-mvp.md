@@ -1110,7 +1110,7 @@ git commit -m "feat: SG Today MVP complete — web + 4 scrapers"
 
 ### Task 18: Marketing & Growth Features (Phase 1.5)
 
-Implements action items from marketing review (`docs/marketing/audits/2026-04-24-review.md`).
+Implements action items from marketing review (`docs/audits/marketing/2026-04-24-review.md`).
 
 - [x] **Affiliate URL tagging** — `tagAffiliateUrl()` in `apps/scraper/src/lib/affiliate.ts`, integrated into `upsertEvents()`. Eventbrite `aff=sgtoday`, Klook `aid=sgtoday`, UTM params on all sources.
 - [x] **WhatsApp share UTM** — `buildShareUrl()` in `apps/web/lib/url-utils.ts`, appends `utm_source=whatsapp_share` to shared URLs.

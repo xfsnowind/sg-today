@@ -7,7 +7,7 @@
   {
     "query": "i havent looked at the marketing health of the site in a while. give me the full picture — whats broken on SEO, where the conversion is leaking, copy that needs love, the works. drop the report into docs/marketing somewhere",
     "should_trigger": true,
-    "rationale": "Multi-lens audit ask without using exact phrase 'audit', plus output location matches docs/marketing/audits/. Description's 'marketing health check' / 'audit the website' triggers should catch this."
+    "rationale": "Multi-lens audit ask without using exact phrase 'audit', plus output location matches docs/audits/marketing/. Description's 'marketing health check' / 'audit the website' triggers should catch this."
   },
   {
     "query": "use the marketing skills under .agents/skills/marketing to check apps/web and write up findings",

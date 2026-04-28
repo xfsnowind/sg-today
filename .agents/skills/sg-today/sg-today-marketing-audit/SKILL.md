@@ -1,11 +1,11 @@
 ---
 name: sg-today-marketing-audit
-description: Run a comprehensive marketing audit of the SG Today web app (apps/web/) by orchestrating multiple `.agents/skills/marketing/` skills in parallel — covering SEO, AI/LLM SEO, page CRO, copywriting, analytics, and growth strategy. Produces dated reports in BOTH English and Chinese under `docs/marketing/audits/`. Use this skill when the user asks for a "marketing audit", "marketing report", "marketing review", "marketing health check", "audit the website", says things like "check the whole web page using marketing skills", or wants to (re-)assess the site against the marketing skill set. Always run this skill instead of doing the audits manually one at a time.
+description: Run a comprehensive marketing audit of the SG Today web app (apps/web/) by orchestrating multiple `.agents/skills/marketing/` skills in parallel — covering SEO, AI/LLM SEO, page CRO, copywriting, analytics, and growth strategy. Produces dated reports in BOTH English and Chinese under `docs/audits/marketing/`. Use this skill when the user asks for a "marketing audit", "marketing report", "marketing review", "marketing health check", "audit the website", says things like "check the whole web page using marketing skills", or wants to (re-)assess the site against the marketing skill set. Always run this skill instead of doing the audits manually one at a time.
 ---
 
 # SG Today — Marketing Audit
 
-Orchestrates **at most five** parallel marketing-audit subagents over `apps/web/` and synthesises a single dated report in **both English and Chinese**, saved to `docs/marketing/audits/`.
+Orchestrates **at most five** parallel marketing-audit subagents over `apps/web/` and synthesises a single dated report in **both English and Chinese**, saved to `docs/audits/marketing/`.
 
 ## Why this exists
 
@@ -26,7 +26,7 @@ If the user only asks for one dimension (e.g. "just SEO"), invoke the relevant s
 
 ## What the skill produces
 
-Two files in `docs/marketing/audits/`:
+Two files in `docs/audits/marketing/`:
 
 - `YYYY-MM-DD-audit.md` — English
 - `YYYY-MM-DD-audit-zh.md` — Chinese
@@ -109,7 +109,7 @@ The mapping from agent to report section is:
 
 ### Phase 3 — Synthesise into the English report
 
-Save to `docs/marketing/audits/<YYYY-MM-DD>-audit.md` using exactly this structure:
+Save to `docs/audits/marketing/<YYYY-MM-DD>-audit.md` using exactly this structure:
 
 ```markdown
 # SG Today — Marketing Audit Report
@@ -168,7 +168,7 @@ Numbering rules for the roadmap:
 
 ### Phase 4 — Synthesise the Chinese report
 
-Save to `docs/marketing/audits/<YYYY-MM-DD>-audit-zh.md`. Mirror the English file exactly:
+Save to `docs/audits/marketing/<YYYY-MM-DD>-audit-zh.md`. Mirror the English file exactly:
 
 - Same heading order, same number of sections, same tables.
 - Translate prose to Simplified Chinese; **keep technical terms in English** (SEO, CRO, JSON-LD, canonical, schema, robots, GA4, SSG, ISR, Telegram, Reddit, etc.).
@@ -182,7 +182,7 @@ Do not paraphrase facts away — same numbers, same file:line, same recommendati
 After both files are written:
 
 ```bash
-ls -la /Users/huili/Projects/sg-today/docs/marketing/audits/
+ls -la /Users/huili/Projects/sg-today/docs/audits/marketing/
 ```
 
 Confirm both `<date>-audit.md` and `<date>-audit-zh.md` are present and report sizes. Tell the user where the reports live and what the top 3 priorities are (1-line each).
@@ -221,4 +221,4 @@ If the Chinese version drifts from the English version, the audit document loses
 
 ## Past report exemplar
 
-`docs/marketing/audits/2026-04-28-audit.md` is the canonical example of what this skill produces. Read it once to internalise the tone, table density, and section pacing before launching subagents on a fresh audit.
+`docs/audits/marketing/2026-04-28-audit.md` is the canonical example of what this skill produces. Read it once to internalise the tone, table density, and section pacing before launching subagents on a fresh audit.

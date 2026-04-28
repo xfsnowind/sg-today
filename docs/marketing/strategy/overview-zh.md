@@ -64,7 +64,7 @@
   - 每页独立 `<title>`、`<meta description>` 和 Open Graph 标签
   - 示例：`/events/tomorrow/music`、`/events/next-week/workshops`、`/events/weekend/family`
 - ✅ **WhatsApp 分享按钮** — 活动卡片上的分享图标，优先使用 Web Share API，降级为 WhatsApp 链接
-- ✅ **日期准确率：99.3%** — 自动化审计系统验证全部 1,033 个活动与源网站数据一致。详见 `docs/audit/date-accuracy-report-2026-04-19.md`
+- ✅ **日期准确率：99.3%** — 自动化审计系统验证全部 1,033 个活动与源网站数据一致。详见 `docs/audits/date-time/2026-04-19.md`
 - ✅ **周期性活动系统** — 工作坊、导览、演出通过 `event_occurrences` 表按天显示正确时间。统一文本解析器覆盖所有数据源
 - ✅ **智能日期筛选** — "本周"（工作日）/"下周"（周末）+ 按日期分组显示。周日的"周末"仅显示未来活动
 
