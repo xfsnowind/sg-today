@@ -252,9 +252,18 @@ export function ReportModal({
                   Something went wrong. Please try again.
                 </p>
               )}
+              {status !== "error" && selected.size === 0 && (
+                <p
+                  id="report-helper-text"
+                  className="text-xs text-[var(--color-text-muted)] mb-2 text-center"
+                >
+                  Pick at least one issue type to send the report.
+                </p>
+              )}
               <button
                 onClick={handleSubmit}
                 disabled={selected.size === 0 || status === "sending"}
+                aria-describedby={selected.size === 0 ? "report-helper-text" : undefined}
                 className="w-full py-2.5 rounded-xl font-[family-name:var(--font-display)] font-semibold text-sm text-white bg-[var(--color-orange)] hover:bg-[var(--color-orange-light)] disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 active:scale-[0.98]"
               >
                 {status === "sending" ? (
