@@ -33,7 +33,7 @@ export function CookieNotice() {
     <div
       role="region"
       aria-label="Cookie notice"
-      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md bg-white border border-[var(--color-border)] shadow-lg rounded-xl p-4 z-50"
+      className="fixed bottom-4 left-4 right-4 sm:right-auto sm:left-4 sm:max-w-md bg-white border border-[var(--color-border)] shadow-lg rounded-xl p-4 z-50"
     >
       <div className="flex items-start gap-3">
         <p className="text-sm text-[var(--color-text-secondary)] flex-1">
