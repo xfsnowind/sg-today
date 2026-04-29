@@ -42,7 +42,7 @@ export function CookieNotice() {
         the right of the notice and overlapped the scroll-to-top FAB at
         bottom-6 right-6, which made it impossible to tap on mobile.
       */}
-      <div className="flex flex-row-reverse items-start gap-3">
+      <div className="flex flex-row-reverse items-center gap-3">
         <p className="text-sm text-[var(--color-text-secondary)] flex-1">
           We use cookies for analytics. See our{" "}
           <Link href="/privacy" className="text-[var(--color-orange)] hover:underline font-medium">
