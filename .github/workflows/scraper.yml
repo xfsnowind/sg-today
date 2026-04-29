@@ -33,3 +33,23 @@ jobs:
 
       - name: Run scrapers
         run: pnpm --filter @sg-today/scraper start
+
+      # Cloudflare Pages doesn't support Next.js ISR via @cloudflare/next-on-pages,
+      # so SSG snapshots (homepage, /events/[date]/*, sitemap, llms.txt, JSON-LD)
+      # would otherwise stay stale until the next push to main. Trigger a Pages
+      # redeploy after each successful scrape so fresh data lands in SSG within
+      # a few minutes (Pages builds typically take 2–5 min).
+      #
+      # Set CLOUDFLARE_DEPLOY_HOOK to a Cloudflare Pages "Deploy Hook" URL
+      # (Settings → Builds & deployments → Deploy Hooks). The step is a no-op
+      # when the secret is unset.
+      - name: Trigger Cloudflare Pages redeploy for SSG freshness
+        if: ${{ success() && env.CF_HOOK != '' }}
+        env:
+          CF_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: |
+          curl -fsS -X POST "$CF_HOOK" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            && echo "Cloudflare Pages redeploy triggered" \
+            || echo "Cloudflare Pages redeploy hook failed (continuing)"

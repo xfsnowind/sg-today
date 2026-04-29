@@ -168,5 +168,7 @@ Frontend features:
   - Workflow: `.github/workflows/scraper.yml`
   - Manual trigger: Actions tab → "Scraper" → "Run workflow"
   - Secrets: set in GitHub repo Settings → Secrets → Actions
+  - **SSG freshness**: after each successful scrape, the workflow POSTs to `CLOUDFLARE_DEPLOY_HOOK` (Cloudflare Pages → Settings → Builds & deployments → Deploy Hooks) to trigger a Pages redeploy. SSG snapshots (homepage, `/events/[date]/*`, sitemap, llms.txt, JSON-LD) stay fresh within ~5 min of scrape completion. Cloudflare next-on-pages doesn't support Next.js ISR natively; this is the workaround. Step is a no-op when the secret is unset.
 - **Local scraper**: `pnpm --filter @sg-today/scraper start:local` (loads `.env`)
 - **Local web**: `pnpm --filter @sg-today/web dev` (Turbopack)
+- **Consent Mode v2**: `apps/web/middleware.ts` reads Cloudflare's `cf-ipcountry` header on every page request and writes a `sg-consent-default` cookie (`denied` for EU/UK/EEA, `granted` for SG/RoW). An inline script in `app/layout.tsx`'s `<head>` reads that cookie + `sg-today-cookie-notice` localStorage at parse time and sets `gtag('consent', 'default', …)` before GA4 loads. `cookie-notice.tsx dismiss()` calls `gtag('consent', 'update', { analytics_storage: 'granted' })` so EU/UK visitors who acknowledge the notice get full GA tracking. SG/RoW visitors are granted by default and the cookie notice still tracks the dismiss for symmetry.
