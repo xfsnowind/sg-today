@@ -51,9 +51,12 @@ vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockGetEvents(...args),
 }));
 
-// Mock museum-hours for OpenToday — default to "open"
+// Mock museum-hours for OpenToday — default to "open", overridable per-test
+const { mockGetOpenStatus } = vi.hoisted(() => ({
+  mockGetOpenStatus: vi.fn(() => "open" as "open" | "opening_soon" | "closing_soon" | "closed"),
+}));
 vi.mock("@/lib/museum-hours", () => ({
-  getOpenStatus: () => "open" as const,
+  getOpenStatus: mockGetOpenStatus,
 }));
 
 // ---------------------------------------------------------------------------
@@ -81,6 +84,7 @@ beforeEach(() => {
   mockRouterReplace.mockClear();
   mockGetEvents.mockClear();
   mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+  mockGetOpenStatus.mockReturnValue("open");
 });
 
 afterEach(() => {
@@ -966,6 +970,108 @@ describe("OpenToday", () => {
 
     // Should have the placeholder emoji
     expect(screen.getAllByText("🎨").length).toBeGreaterThan(0);
+  });
+
+  // ----------------------------------------------------------------
+  // dateFilter — open/closed/opening_soon status only makes sense
+  // when viewing today. For tomorrow/weekend/etc the live status
+  // is irrelevant, so the section should hide all status indicators.
+  // ----------------------------------------------------------------
+  describe("dateFilter gating of live status", () => {
+    it("shows 'Open' badge when dateFilter is 'today'", () => {
+      mockGetOpenStatus.mockReturnValue("open");
+      const events = [makeAllDayEvent({ title: "Today Show" })];
+      render(<OpenToday events={events} dateFilter="today" />);
+
+      expect(screen.getByText("Open")).toBeInTheDocument();
+    });
+
+    it("shows 'Open' badge when dateFilter is undefined (defaults to today)", () => {
+      mockGetOpenStatus.mockReturnValue("open");
+      const events = [makeAllDayEvent({ title: "Default Show" })];
+      render(<OpenToday events={events} />);
+
+      expect(screen.getByText("Open")).toBeInTheDocument();
+    });
+
+    it("does NOT show 'Open' badge when dateFilter is 'tomorrow'", () => {
+      mockGetOpenStatus.mockReturnValue("open");
+      const events = [makeAllDayEvent({ title: "Tomorrow Show" })];
+      render(<OpenToday events={events} dateFilter="tomorrow" />);
+
+      expect(screen.queryByText("Open")).not.toBeInTheDocument();
+      // section still renders
+      expect(screen.getByText("Tomorrow Show")).toBeInTheDocument();
+    });
+
+    it("does NOT show 'Open' badge when dateFilter is 'weekend'", () => {
+      mockGetOpenStatus.mockReturnValue("open");
+      const events = [makeAllDayEvent({ title: "Weekend Show" })];
+      render(<OpenToday events={events} dateFilter="weekend" />);
+
+      expect(screen.queryByText("Open")).not.toBeInTheDocument();
+    });
+
+    it("does NOT show 'Closed' badge or overlay when dateFilter is 'tomorrow'", () => {
+      mockGetOpenStatus.mockReturnValue("closed");
+      const events = [makeAllDayEvent({ title: "Closed Tomorrow" })];
+      render(<OpenToday events={events} dateFilter="tomorrow" />);
+
+      expect(screen.queryByText("Closed")).not.toBeInTheDocument();
+      expect(screen.queryByText("Closed now")).not.toBeInTheDocument();
+    });
+
+    it("does NOT show 'Opening soon' badge or overlay when dateFilter is 'weekend'", () => {
+      mockGetOpenStatus.mockReturnValue("opening_soon");
+      const events = [makeAllDayEvent({ title: "Soon" })];
+      render(<OpenToday events={events} dateFilter="weekend" />);
+
+      expect(screen.queryByText("Opening soon")).not.toBeInTheDocument();
+    });
+
+    it("does NOT show 'Closing soon' badge when dateFilter is 'next-week'", () => {
+      mockGetOpenStatus.mockReturnValue("closing_soon");
+      const events = [makeAllDayEvent({ title: "Closing" })];
+      render(<OpenToday events={events} dateFilter="next-week" />);
+
+      expect(screen.queryByText("Closing soon")).not.toBeInTheDocument();
+    });
+
+    it("does NOT show 'X open now' / 'All closed now' header when not today", () => {
+      mockGetOpenStatus.mockReturnValue("open");
+      const events = [makeAllDayEvent({ title: "A" }), makeAllDayEvent({ title: "B" })];
+      render(<OpenToday events={events} dateFilter="weekend" />);
+
+      expect(screen.queryByText(/open now/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/All closed now/)).not.toBeInTheDocument();
+    });
+
+    it("still shows 'X open now' header when dateFilter is 'today'", () => {
+      mockGetOpenStatus.mockReturnValue("open");
+      const events = [makeAllDayEvent({ title: "A" })];
+      render(<OpenToday events={events} dateFilter="today" />);
+
+      expect(screen.getByText("1 open now")).toBeInTheDocument();
+    });
+
+    it("does NOT dim cards with opacity when dateFilter is 'tomorrow' even if status would be closed", () => {
+      mockGetOpenStatus.mockReturnValue("closed");
+      const events = [makeAllDayEvent({ title: "Closed Card" })];
+      const { container } = render(<OpenToday events={events} dateFilter="tomorrow" />);
+
+      const card = container.querySelector("a");
+      expect(card).not.toBeNull();
+      expect(card!.className).not.toMatch(/opacity-50/);
+      expect(card!.className).not.toMatch(/opacity-75/);
+    });
+
+    it("still shows 'Free' badge regardless of dateFilter (not time-related)", () => {
+      mockGetOpenStatus.mockReturnValue("open");
+      const events = [makeAllDayEvent({ is_free: true, title: "Free Show" })];
+      render(<OpenToday events={events} dateFilter="weekend" />);
+
+      expect(screen.getByText("Free")).toBeInTheDocument();
+    });
   });
 });
 

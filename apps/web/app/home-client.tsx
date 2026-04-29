@@ -228,7 +228,7 @@ function HomeClientInner({
         >
           {events.length > 0 ? (
             <>
-              <OpenToday events={events} mockNow={validMockNow} />
+              <OpenToday events={events} mockNow={validMockNow} dateFilter={date} />
               <TimeSections events={events} dateFilter={date} mockNow={validMockNow} />
             </>
           ) : loading ? null : (

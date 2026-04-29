@@ -100,7 +100,7 @@ DeepSeek is called during scraping when:
 
 Frontend features:
 
-- "Exhibitions & Attractions" section — always visible when exhibitions exist; shows live open/closed status based on museum hours (closed venues shown at 50% opacity)
+- "Exhibitions & Attractions" section — always visible when exhibitions exist; live open/closed/opening_soon status (badges, image overlay, opacity dimming, "X open now" header) only shown when `dateFilter === "today"`. For tomorrow/weekend/week/next-week, status is suppressed and cards render in original order without dimming. "Free" badge always shows.
 - Sold-out cards shown at 70% opacity with gray badge (not hidden)
 - "Ended" badge on past time sections — only shown for "Today" filter, not future dates
 - Same-source venue-suffix dedup (e.g., "Workshop @ Tampines" vs "Workshop @ Novena")
