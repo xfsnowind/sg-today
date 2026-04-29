@@ -41,6 +41,26 @@ export function extractImageUrl(image: MandaiCard["image"]): string | null {
   return null;
 }
 
+/**
+ * Decode the HTML entities Mandai's CMS uses inside data-props.
+ *
+ * In addition to the named entities `&quot;`/`&amp;`/`&#39;`, the live site
+ * emits `&#34;` (numeric form of `"`) and other numeric character references.
+ * Generic `&#NN;` decoding lets future numeric entities work without churn.
+ * `&amp;` is decoded last so a double-encoded `&amp;quot;` round-trips
+ * correctly without leaving a stray `&quot;`.
+ */
+function decodeDataProps(raw: string): string {
+  return raw
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
+    .replace(/&amp;/g, "&");
+}
+
 export function parseDataProps(html: string): MandaiCard[] {
   // Look for data-props attribute on any div
   const dataPropsMatch = html.match(/data-props="([^"]+)"/);
@@ -49,11 +69,7 @@ export function parseDataProps(html: string): MandaiCard[] {
     const singleQuotedMatch = html.match(/data-props='([^']+)'/);
     if (!singleQuotedMatch) return [];
     try {
-      const decoded = singleQuotedMatch[1]
-        .replace(/&quot;/g, '"')
-        .replace(/&amp;/g, "&")
-        .replace(/&#39;/g, "'");
-      const props = JSON.parse(decoded) as MandaiProps;
+      const props = JSON.parse(decodeDataProps(singleQuotedMatch[1])) as MandaiProps;
       return props.cardList ?? props.items ?? [];
     } catch {
       return [];
@@ -61,11 +77,7 @@ export function parseDataProps(html: string): MandaiCard[] {
   }
 
   try {
-    const decoded = dataPropsMatch[1]
-      .replace(/&quot;/g, '"')
-      .replace(/&amp;/g, "&")
-      .replace(/&#39;/g, "'");
-    const props = JSON.parse(decoded) as MandaiProps;
+    const props = JSON.parse(decodeDataProps(dataPropsMatch[1])) as MandaiProps;
     return props.cardList ?? props.items ?? [];
   } catch {
     return [];

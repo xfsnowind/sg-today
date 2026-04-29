@@ -61,6 +61,30 @@ describe("scrapeMandai", () => {
     vi.clearAllMocks();
   });
 
+  it("decodes numeric HTML entities like '&#34;' (real-world Mandai output)", async () => {
+    // Live mandai.com output uses the numeric entity &#34; for double-quote
+    // instead of the named &quot;. Audit 2026-04-29 found JSON.parse failed
+    // silently on this input, leaving 0 events in the DB. parseDataProps
+    // must decode numeric entities too.
+    const card = makeMandaiCard();
+    const props = { cardList: [card] };
+    const encoded = JSON.stringify(props).replace(/&/g, "&amp;").replace(/"/g, "&#34;"); // numeric, not named
+    const html = `<html><body>
+      <div data-props="${encoded}"></div>
+      ${"<p>padding</p>".repeat(50)}
+    </body></html>`;
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(html),
+    });
+
+    const result = await scrapeMandai();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].title).toBe("Night Safari Experience");
+  });
+
   it("scrapes events from data-props with cardList", async () => {
     const card1 = makeMandaiCard();
     const card2 = makeMandaiCard({
