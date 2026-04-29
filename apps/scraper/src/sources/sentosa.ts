@@ -107,6 +107,7 @@ interface JssField<T = string> {
 }
 
 interface JssEventItem {
+  // Nested Sitecore JSS shape (legacy)
   fields?: {
     eventName?: JssField;
     title?: JssField;
@@ -124,6 +125,18 @@ interface JssEventItem {
     locations?: Array<{ fields?: { name?: JssField } }>;
   };
   id?: string;
+  // Flat shape used by Sentosa's 2026 JSS layout — same fields without the
+  // `{ value: ... }` wrapper.
+  eventName?: string;
+  title?: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+  imageUrl?: string;
+  detailPageUrl?: string;
+  isFree?: boolean;
+  locations?: Array<{ name?: string; fields?: { name?: JssField } }>;
+  categories?: Array<{ name?: string; fields?: { name?: JssField } }>;
 }
 
 export interface JssComponent {
@@ -202,35 +215,53 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
 
     for (const item of events) {
       const f = item.fields ?? {};
-      const title = f.eventName?.value?.trim() ?? f.title?.value?.trim() ?? null;
+      // Sentosa's JSS payload comes in two shapes:
+      //   - legacy: `item.fields.eventName.value` (Sitecore JSS field wrapper)
+      //   - 2026: `item.eventName` (flat). Audit 2026-04-29 found the live
+      //     site only emits the flat shape; we read both for safety.
+      const title =
+        f.eventName?.value?.trim() ??
+        f.title?.value?.trim() ??
+        item.eventName?.trim() ??
+        item.title?.trim() ??
+        null;
       if (!title) continue;
 
       const sourceId = item.id ?? f.eventId?.value ?? title.toLowerCase().replace(/\s+/g, "-");
-      const rawDescription = f.description?.value
-        ? stripHtml(f.description.value).slice(0, 500)
+      const rawDescriptionHtml = f.description?.value ?? item.description ?? null;
+      const rawDescription = rawDescriptionHtml
+        ? stripHtml(rawDescriptionHtml).slice(0, 500)
         : null;
-      const descLower = (f.description?.value ?? "").toLowerCase();
+      const descLower = (rawDescriptionHtml ?? "").toLowerCase();
       const isFree = descLower.includes("free") || descLower.includes("complimentary");
 
-      const startTime = f.startDate?.value
-        ? parseSentosaDate(f.startDate.value)
-        : new Date().toISOString();
-      const endTime = f.endDate?.value ? parseSentosaDate(f.endDate.value) : null;
+      const startRaw = f.startDate?.value ?? item.startDate ?? null;
+      const endRaw = f.endDate?.value ?? item.endDate ?? null;
+      const startTime = startRaw ? parseSentosaDate(startRaw) : new Date().toISOString();
+      const endTime = endRaw ? parseSentosaDate(endRaw) : null;
 
-      const rawImage = f.image?.src ?? f.imageUrl?.value ?? null;
+      const rawImage = f.image?.src ?? f.imageUrl?.value ?? item.imageUrl ?? null;
       const imageUrl = rawImage
         ? rawImage.startsWith("http")
           ? rawImage
           : `${BASE_URL}/${rawImage.replace(/^\//, "")}`
         : null;
 
-      const detailPath = f.ctaLink?.href ?? f.detailPageUrl?.value ?? null;
+      const detailPath = f.ctaLink?.href ?? f.detailPageUrl?.value ?? item.detailPageUrl ?? null;
       const sourceUrl = detailPath
         ? `${BASE_URL}${detailPath.startsWith("/") ? "" : "/"}${detailPath}`
         : null;
 
-      const venueHint = f.locations?.[0]?.fields?.name?.value ?? "";
-      const categoryHint = f.categories?.[0]?.fields?.name?.value ?? "";
+      const venueHint =
+        f.locations?.[0]?.fields?.name?.value ??
+        item.locations?.[0]?.name ??
+        item.locations?.[0]?.fields?.name?.value ??
+        "";
+      const categoryHint =
+        f.categories?.[0]?.fields?.name?.value ??
+        item.categories?.[0]?.name ??
+        item.categories?.[0]?.fields?.name?.value ??
+        "";
       const categoryText = [title, rawDescription, venueHint, categoryHint]
         .filter(Boolean)
         .join(" ");

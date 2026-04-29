@@ -251,6 +251,62 @@ describe("scrapeSentosa", () => {
     expect(insertedEvents[0].source_id).toBe("jss-evt-001");
   });
 
+  it("falls back to JSS — handles flat event shape (real-world 2026 layout)", async () => {
+    // The audit on 2026-04-29 found Sentosa's JSS now ships events with a
+    // flattened payload (no `fields` wrapper) — `eventName`, `startDate`,
+    // `imageUrl`, `detailPageUrl` etc. live directly on the item. The
+    // scraper must read both shapes for backwards compat.
+    const emptyApiResponse = makeSentosaApiResponse([]);
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () =>
+          Promise.resolve(
+            `<html><body>
+              <script id="__JSS_STATE__">${JSON.stringify({
+                sitecore: {
+                  route: {
+                    placeholders: {
+                      "jss-main": [
+                        {
+                          componentName: "EventListing",
+                          fields: {
+                            eventsResults: {
+                              events: [
+                                {
+                                  id: "flat-evt-001",
+                                  eventName: "Flat Beach Party",
+                                  description: "<p>Party on the beach</p>",
+                                  startDate: "2026-04-25T00:00:00",
+                                  endDate: "2026-04-25T23:59:00",
+                                  imageUrl: "/images/flat-party.jpg",
+                                  detailPageUrl: "/events/flat-beach-party",
+                                  locations: [{ name: "Palawan Beach" }],
+                                  categories: [{ name: "Music" }],
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              })}</script>
+            </body></html>`,
+          ),
+      });
+
+    const result = await scrapeSentosa();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].title).toBe("Flat Beach Party");
+    expect(inserted[0].source_id).toBe("flat-evt-001");
+    expect(inserted[0].source_url).toContain("/events/flat-beach-party");
+  });
+
   it("returns zeros when JSS __JSS_STATE__ contains invalid JSON", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
