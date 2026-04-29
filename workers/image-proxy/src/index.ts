@@ -49,6 +49,21 @@ const EDGE_CACHE_TTL_S = 60 * 60 * 24 * 30;
 
 export default {
   async fetch(request: Request, _env: Env, _ctx: ExecutionContext): Promise<Response> {
+    // Handle CORS preflight. Without this, any cross-origin <img> request that
+    // the browser deems "non-simple" (e.g. with cache-control headers, or with
+    // certain Next.js internal fetch hints) blocks at the OPTIONS layer and
+    // surfaces as `Failed to fetch` on the page.
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+          "Access-Control-Allow-Headers": "*",
+          "Access-Control-Max-Age": "86400",
+        },
+      });
+    }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("method not allowed", { status: 405 });
     }
@@ -113,6 +128,15 @@ export default {
     const buf = new Uint8Array(await upstream.arrayBuffer());
     const upstreamMime = upstream.headers.get("content-type") ?? "image/jpeg";
 
+    // Hard guard: any upstream over ~3 MB will blow the 10ms CPU budget once
+    // Photon decodes it into RGBA. Pass through unmodified rather than risk
+    // a "Failed to fetch" at the browser. ~3 MB compressed PNG ≈ 12 MB RGBA.
+    const PHOTON_MAX_BYTES = 3 * 1024 * 1024;
+    if (buf.byteLength > PHOTON_MAX_BYTES) {
+      console.log("source too large, passing through", parsed.hostname, buf.byteLength);
+      return cacheResponse(buf, upstreamMime, cache, cacheKey);
+    }
+
     let img: PhotonImage;
     try {
       img = PhotonImage.new_from_byteslice(buf);
@@ -126,28 +150,38 @@ export default {
     const targetW = Math.min(width, srcW);
     const targetH = Math.max(1, Math.round((srcH * targetW) / srcW));
 
-    let outImg = img;
-    if (targetW < srcW) {
-      outImg = resize(img, targetW, targetH, SamplingFilter.Lanczos3);
-    }
-
+    // Resize + encode are both CPU-bound WASM calls that can blow the Worker's
+    // 10ms CPU budget on large PNG sources (decoded to RGBA). When that
+    // happens, fall back to streaming the upstream bytes through unmodified —
+    // a 200 KiB pass-through is still better than a Failed-to-fetch that
+    // breaks the <img> tag.
     let outBytes: Uint8Array;
     let outMime: string;
     try {
-      if (format === "webp") {
-        outBytes = outImg.get_bytes_webp();
-        outMime = "image/webp";
-      } else if (format === "jpeg" || format === "jpg") {
-        outBytes = outImg.get_bytes_jpeg(quality);
-        outMime = "image/jpeg";
-      } else {
-        outBytes = outImg.get_bytes();
-        outMime = "image/png";
+      let outImg = img;
+      try {
+        if (targetW < srcW) {
+          outImg = resize(img, targetW, targetH, SamplingFilter.Lanczos3);
+        }
+        if (format === "webp") {
+          outBytes = outImg.get_bytes_webp();
+          outMime = "image/webp";
+        } else if (format === "jpeg" || format === "jpg") {
+          outBytes = outImg.get_bytes_jpeg(quality);
+          outMime = "image/jpeg";
+        } else {
+          outBytes = outImg.get_bytes();
+          outMime = "image/png";
+        }
+      } finally {
+        if (outImg !== img) outImg.free();
       }
-    } finally {
-      if (outImg !== img) outImg.free();
+    } catch (err) {
+      console.log("resize/encode failed, passing through", parsed.hostname, targetW, String(err));
       img.free();
+      return cacheResponse(buf, upstreamMime, cache, cacheKey);
     }
+    img.free();
 
     return cacheResponse(outBytes, outMime, cache, cacheKey);
   },
