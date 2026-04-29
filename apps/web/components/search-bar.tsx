@@ -31,11 +31,12 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
   );
 
   const clearSearch = useCallback(() => {
+    trackEvent("search_clear", { had_value: value.length > 0 });
     setValue("");
     onSearch?.("");
     inputRef.current?.focus();
     mobileInputRef.current?.focus();
-  }, [onSearch]);
+  }, [onSearch, value]);
 
   // "/" keyboard shortcut to focus search
   useEffect(() => {
@@ -45,6 +46,7 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
         !["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)
       ) {
         e.preventDefault();
+        trackEvent("search_shortcut", { device: window.innerWidth < 640 ? "mobile" : "desktop" });
         // On mobile, expand first
         if (window.innerWidth < 640) {
           setIsExpanded(true);

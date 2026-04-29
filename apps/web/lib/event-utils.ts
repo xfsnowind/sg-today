@@ -115,6 +115,22 @@ export function isNew(createdAt: string): boolean {
   return Date.now() - new Date(createdAt).getTime() < 86400000;
 }
 
+/**
+ * True when the event's end_time falls on the same SGT calendar day as
+ * `now` (default: real now) and is still in the future. Used to surface
+ * an "Ends today" urgency pill on event cards so visitors don't miss
+ * exhibitions/runs/workshops that wrap before midnight.
+ */
+export function endsTodaySGT(endTime: string | null | undefined, now: Date = new Date()): boolean {
+  if (!endTime) return false;
+  const end = new Date(endTime);
+  if (!Number.isFinite(end.getTime())) return false;
+  if (end.getTime() <= now.getTime()) return false;
+  const endDay = end.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
+  const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
+  return endDay === todayDay;
+}
+
 export function buildEventSchema(event: {
   title: string;
   description?: string | null;

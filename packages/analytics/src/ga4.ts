@@ -14,5 +14,8 @@ export function createGA4Provider(): AnalyticsProvider {
     trackPageView(url) {
       window.gtag?.("event", "page_view", { page_location: url });
     },
+    setUserProperties(props) {
+      window.gtag?.("set", "user_properties", props);
+    },
   };
 }

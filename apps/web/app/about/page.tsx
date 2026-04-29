@@ -30,15 +30,14 @@ export default function AboutPage() {
 
           <h1 className="text-3xl font-bold mt-4 mb-3">About SG Today</h1>
           <p className="text-[var(--color-text-secondary)]">
-            SG Today is a <strong>non-commercial public-interest event aggregator</strong> for
-            Singapore. We pull publicly listed events from official venues, ticketing platforms, and
-            statutory boards (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA, NParks and
-            others — see the{" "}
+            SG Today is a <strong>non-commercial events aggregator</strong> for Singapore. We pull
+            public listings from official venues, ticketing platforms, and statutory boards
+            (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA, NParks and more — the{" "}
             <Link href="/faq" className="underline hover:text-[var(--color-orange)]">
               FAQ
             </Link>{" "}
-            for the full list) and surface them on a single mobile-friendly page so locals and
-            visitors can find what is happening today.
+            has the full list) and surface them on a single mobile-friendly page so locals and
+            visitors can see what's on today.
           </p>
 
           <h2 className="text-xl font-semibold mt-10 mb-2">What we do</h2>
@@ -46,22 +45,22 @@ export default function AboutPage() {
             <li>Aggregate factual event metadata (title, date, venue, short description)</li>
             <li>Always link back to the original source for tickets and full details</li>
             <li>Display events with attribution to the originating site</li>
-            <li>Update event data daily</li>
+            <li>Refresh event data every six hours</li>
           </ul>
 
-          <h2 className="text-xl font-semibold mt-10 mb-2">What we do not do</h2>
+          <h2 className="text-xl font-semibold mt-10 mb-2">What we don't do</h2>
           <ul className="list-disc pl-6 text-[var(--color-text-secondary)] space-y-1">
-            <li>We do not sell tickets or take payments</li>
-            <li>We do not republish full descriptions verbatim</li>
-            <li>We do not host or rehost source images</li>
-            <li>We do not bypass authentication, rate limits, or anti-bot measures</li>
-            <li>We do not collect personal data from end-users beyond standard analytics</li>
+            <li>We don't sell tickets or take payments</li>
+            <li>We don't republish full descriptions verbatim</li>
+            <li>We don't host or rehost source images</li>
+            <li>We don't bypass authentication, rate limits, or anti-bot measures</li>
+            <li>We don't collect personal data beyond standard analytics</li>
           </ul>
 
           <h2 className="text-xl font-semibold mt-10 mb-2">Common questions</h2>
           <p className="text-[var(--color-text-secondary)]">
-            For details on how we collect data, our compliance posture, takedown / cease-and-desist
-            procedure, partnership inquiries, and the full list of data sources, see our{" "}
+            How we collect data, takedown / cease-and-desist procedure, partnership inquiries, and
+            the full list of data sources are covered in the{" "}
             <Link href="/faq" className="text-[var(--color-orange)] hover:underline font-medium">
               FAQ
             </Link>
@@ -70,14 +69,14 @@ export default function AboutPage() {
 
           <h2 className="text-xl font-semibold mt-10 mb-2">Get in touch</h2>
           <p className="text-[var(--color-text-secondary)]">
-            For data source / takedown requests, partnership inquiries, or press, please use our{" "}
+            For data source / takedown requests, partnerships, or press, use the{" "}
             <Link
               href="/contact"
               className="text-[var(--color-orange)] hover:underline font-medium"
             >
               contact page
             </Link>
-            . We respond within 48 hours on weekdays.
+            . We reply within 48 hours on weekdays.
           </p>
 
           <p className="text-[var(--color-text-secondary)] mt-3">

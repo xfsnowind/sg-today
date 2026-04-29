@@ -54,10 +54,9 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "What is SG Today?",
         answer: (
           <p>
-            SG Today is a non-commercial public-interest event aggregator for Singapore. We collect
-            publicly listed events from official venues, ticketing platforms, and statutory boards,
-            and present them on a single mobile-friendly page so locals and visitors can discover
-            what is happening today. See{" "}
+            SG Today is a non-commercial events aggregator for Singapore. We collect public listings
+            from official venues, ticketing platforms, and statutory boards, and surface them on a
+            single mobile-friendly page so locals and visitors can see what's on today. See{" "}
             <Link href="/about" className="underline">
               About
             </Link>{" "}
@@ -65,7 +64,7 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
           </p>
         ),
         plainAnswer:
-          "SG Today is a non-commercial public-interest event aggregator for Singapore. We collect publicly listed events from official venues, ticketing platforms, and statutory boards, and present them on a single mobile-friendly page so locals and visitors can discover what is happening today.",
+          "SG Today is a non-commercial events aggregator for Singapore. We collect public listings from official venues, ticketing platforms, and statutory boards, and surface them on a single mobile-friendly page so locals and visitors can see what's on today.",
       },
       {
         id: "how-often-updated",
@@ -85,13 +84,13 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "Are listed events verified?",
         answer: (
           <p>
-            We display events as published by their source venues. We do not independently verify
-            dates or availability — please check the source page (linked from each card) before you
-            travel. If you spot an error, tap the flag icon on any event card to report it.
+            We show events as published by their source venues. We don't independently verify dates
+            or availability — check the source page (linked from each card) before you travel. Spot
+            an error? Tap the flag icon on any event card to report it.
           </p>
         ),
         plainAnswer:
-          "We display events as published by their source venues and do not independently verify dates or availability. Please check the source page linked from each card before you travel, and tap the flag icon on any event card to report errors.",
+          "We show events as published by their source venues and don't independently verify dates or availability. Check the source page linked from each card before you travel, and tap the flag icon on any event card to report errors.",
       },
       {
         id: "missing-event",
@@ -99,39 +98,39 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         answer: (
           <p>
             We may not yet cover that venue, or the event may not be on a public calendar. Tell us
-            what we are missing on the <ContactLink>contact page</ContactLink> and we will look into
-            adding the source.
+            what's missing on the <ContactLink>contact page</ContactLink> and we'll look into adding
+            the source.
           </p>
         ),
         plainAnswer:
-          "We may not yet cover that venue, or the event may not be on a public calendar. Tell us what is missing via /contact and we will look into adding the source.",
+          "We may not yet cover that venue, or the event may not be on a public calendar. Tell us what's missing via /contact and we'll look into adding the source.",
       },
       {
         id: "submit-event",
         question: "Can I submit my own event?",
         answer: (
           <p>
-            Not directly today — every event we feature is sourced from a public calendar we already
+            Not directly today — every event we feature comes from a public calendar we already
             track. The best path is to list your event on Eventbrite or SISTIC; it should appear on
-            the next refresh. Reach out via <ContactLink>contact</ContactLink> if your venue does
-            not use a supported platform.
+            the next refresh. Reach out via <ContactLink>contact</ContactLink> if your venue isn't
+            on a supported platform.
           </p>
         ),
         plainAnswer:
-          "Not directly today — every event we feature is sourced from a public calendar we already track. The best path is to list your event on Eventbrite or SISTIC; it should appear on the next refresh. Reach out via /contact if your venue does not use a supported platform.",
+          "Not directly today — every event we feature comes from a public calendar we already track. The best path is to list your event on Eventbrite or SISTIC; it should appear on the next refresh. Reach out via /contact if your venue isn't on a supported platform.",
       },
       {
         id: "is-it-free",
         question: "Is SG Today free? Do you sell tickets?",
         answer: (
           <p>
-            SG Today is free to use. We do not sell tickets and never take a payment — every ticket
+            SG Today is free to use. We don't sell tickets and never take a payment — every ticket
             link sends you to the original source (Eventbrite, SISTIC, the venue) where the actual
             purchase happens.
           </p>
         ),
         plainAnswer:
-          "SG Today is free to use. We do not sell tickets and never take a payment — every ticket link sends you to the original source such as Eventbrite, SISTIC, or the venue, where the actual purchase happens.",
+          "SG Today is free to use. We don't sell tickets and never take a payment — every ticket link sends you to the original source such as Eventbrite, SISTIC, or the venue, where the actual purchase happens.",
       },
       {
         id: "follow-us",
@@ -163,19 +162,19 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "How do I request my events be removed (takedown / cease-and-desist)?",
         answer: (
           <p>
-            Use our{" "}
+            Use the{" "}
             <ContactLink category="data-source">
               contact form with the &quot;Data source / takedown&quot; option
             </ContactLink>{" "}
             and tell us the URL or event titles in question. We review takedown and data-source
-            requests within <strong>48 hours</strong>. We will stop pulling from the source and
-            remove existing entries unless you ask us to limit removal to specific items. For formal
+            requests within <strong>48 hours</strong>. We'll stop pulling from the source and remove
+            existing entries — unless you ask us to limit removal to specific items. For formal
             legal notices, email <ExtLink href="mailto:ops@sgtoday.sg">ops@sgtoday.sg</ExtLink>{" "}
             directly.
           </p>
         ),
         plainAnswer:
-          'Use our contact form at /contact with the "Data source / takedown" option and tell us the URL or event titles in question. We review takedown and data-source requests within 48 hours and will stop pulling from the source and remove existing entries unless you ask us to limit removal to specific items. For formal legal notices, email ops@sgtoday.sg directly.',
+          'Use the contact form at /contact with the "Data source / takedown" option and tell us the URL or event titles in question. We review takedown and data-source requests within 48 hours and will stop pulling from the source and remove existing entries unless you ask us to limit removal to specific items. For formal legal notices, email ops@sgtoday.sg directly.',
       },
       {
         id: "do-we-help-traffic",
@@ -198,28 +197,27 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
           <p>
             For each event: title, start/end time, venue, a short paraphrased description (≤500
             characters), an image URL hot-linked to your CDN, and a deep link back to your page. We
-            do not store full body text, full-resolution images, organiser personal contact info, or
+            don't store full body text, full-resolution images, organiser personal contact info, or
             attendee data.
           </p>
         ),
         plainAnswer:
-          "For each event we store the title, start/end time, venue, a short paraphrased description (≤500 characters), an image URL hot-linked to your CDN, and a deep link back to your page. We do not store full body text, full-resolution images, organiser personal contact info, or attendee data.",
+          "For each event we store the title, start/end time, venue, a short paraphrased description (≤500 characters), an image URL hot-linked to your CDN, and a deep link back to your page. We don't store full body text, full-resolution images, organiser personal contact info, or attendee data.",
       },
       {
         id: "is-it-legal-singapore",
         question: "Is this lawful under Singapore law?",
         answer: (
           <p>
-            We maintain an internal compliance audit covering the Personal Data Protection Act 2012,
-            the Computer Misuse Act 1993, and the Copyright Act 2021, including per-source ToS
-            analysis and a documented good-faith posture (clear identification, respect for
-            publisher opt-outs, attribution, 48-hour takedown SLA). If your legal team would like to
-            review our posture together, contact us via the{" "}
-            <ContactLink category="data-source">contact form</ContactLink>.
+            Yes — we maintain an internal compliance review covering the Personal Data Protection
+            Act, the Computer Misuse Act, and the Copyright Act, with per-source ToS analysis and a
+            good-faith posture (clear identification, respect for publisher opt-outs, attribution,
+            48-hour takedown SLA). If your legal team would like to review our posture together,
+            reach out via the <ContactLink category="data-source">contact form</ContactLink>.
           </p>
         ),
         plainAnswer:
-          "We maintain an internal compliance audit covering the Personal Data Protection Act 2012, the Computer Misuse Act 1993, and the Copyright Act 2021, including per-source ToS analysis and a documented good-faith posture (clear identification, respect for publisher opt-outs, attribution, 48-hour takedown SLA). If your legal team would like to review our posture together, contact us via /contact.",
+          "Yes — we maintain an internal compliance review covering the Personal Data Protection Act, the Computer Misuse Act, and the Copyright Act, with per-source ToS analysis and a good-faith posture (clear identification, respect for publisher opt-outs, attribution, 48-hour takedown SLA). If your legal team would like to review our posture together, reach out via /contact.",
       },
     ],
   },
@@ -233,16 +231,15 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "Can we discuss a data-licensing partnership?",
         answer: (
           <p>
-            Yes — particularly welcome from ticketing platforms and tourism boards. Please reach out
-            via the{" "}
+            Yes — particularly from ticketing platforms and tourism boards. Reach out via the{" "}
             <ContactLink category="partnership">
               contact form with the &quot;Partnership&quot; option
             </ContactLink>{" "}
-            and we will follow up.
+            and we'll follow up.
           </p>
         ),
         plainAnswer:
-          'Yes — particularly welcome from ticketing platforms and tourism boards. Please reach out via the contact form at /contact with the "Partnership" option and we will follow up.',
+          'Yes — particularly from ticketing platforms and tourism boards. Reach out via the contact form at /contact with the "Partnership" option and we\'ll follow up.',
       },
       {
         id: "press",
@@ -265,12 +262,12 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "Is SG Today open source?",
         answer: (
           <p>
-            Source code is currently private. If you have a research or open-source use case in
-            mind, get in touch.
+            Not yet — the source code is currently private. If you have a research or open-source
+            use case in mind, get in touch.
           </p>
         ),
         plainAnswer:
-          "Source code is currently private. If you have a research or open-source use case in mind, get in touch via /contact.",
+          "Not yet — the source code is currently private. If you have a research or open-source use case in mind, get in touch via /contact.",
       },
     ],
   },

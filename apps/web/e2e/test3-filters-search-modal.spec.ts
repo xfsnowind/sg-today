@@ -190,10 +190,8 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await searchInput.fill("music");
     await page.waitForTimeout(500); // debounce
 
-    const subtitleAfterSearch = await page.locator("h1 + p").textContent();
-    expect(subtitleAfterSearch).toMatch(
-      /\d+ things to do across Singapore|Browse Singapore events/,
-    );
+    const bodyAfterSearch = (await page.locator("body").textContent()) ?? "";
+    expect(bodyAfterSearch).toMatch(/\d+\s+things to do|Browse Singapore events/);
 
     // --- Search overrides category ---
     await searchInput.fill("");
@@ -219,8 +217,8 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
 
     // Search-specific empty state shows the search term + "Clear search" CTA
     await expect(page.getByText(/No matches for/)).toBeVisible();
-    const emptySubtitle = await page.locator("h1 + p").textContent();
-    expect(emptySubtitle).toContain("Browse Singapore events from 20+ official sources");
+    const emptyBody = (await page.locator("body").textContent()) ?? "";
+    expect(emptyBody).toContain("Browse Singapore events from 20+ official sources");
 
     // --- Pagination ---
     await searchInput.fill("");

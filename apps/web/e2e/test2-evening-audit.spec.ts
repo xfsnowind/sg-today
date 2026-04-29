@@ -13,10 +13,9 @@ test.describe("Test 2: Desktop — Friday evening full audit", () => {
     await expect(h1).toContainText("today");
     await expect(h1).toContainText("Fri, 24 Apr");
 
-    const subtitle = page.locator("h1 + p");
-    const subtitleText = await subtitle.textContent();
-    expect(subtitleText).toMatch(
-      /\d+ things to do across Singapore|Browse Singapore events from 20\+ official sources/,
+    const heroBody = (await page.locator("body").textContent()) ?? "";
+    expect(heroBody).toMatch(
+      /\d+\s+things to do|Browse Singapore events from 20\+ official sources/,
     );
 
     // Date pills — weekday set

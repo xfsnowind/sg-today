@@ -41,7 +41,7 @@ export default function FaqPage() {
 
           <h1 className="text-3xl font-bold mt-4 mb-3">Frequently asked questions</h1>
           <p className="text-[var(--color-text-secondary)] mb-2">
-            Read on for the questions we hear most often. Anchor links work — share{" "}
+            The questions we hear most often. Anchor links work — share{" "}
             <code className="text-xs bg-[var(--color-surface-warm)] px-1 py-0.5 rounded">
               sgtoday.sg/faq#takedown
             </code>{" "}
@@ -85,7 +85,7 @@ export default function FaqPage() {
             >
               Send us a message
             </Link>{" "}
-            and we will reply within 48 hours on weekdays.
+            and we'll reply within 48 hours on weekdays.
           </div>
         </div>
       </div>

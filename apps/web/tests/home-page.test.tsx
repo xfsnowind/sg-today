@@ -193,17 +193,23 @@ describe("HomeClient", () => {
       expect(heading).toHaveTextContent("today");
     });
 
-    it("displays event count", () => {
+    it("displays event count + trust pills in the hero strip", () => {
       render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={42} />);
+      expect(screen.getByText("42")).toBeInTheDocument();
+      expect(screen.getByText(/things to do/)).toBeInTheDocument();
+      expect(screen.getByText("20+ sources")).toBeInTheDocument();
+      expect(screen.getByText("refreshed every 6 hours")).toBeInTheDocument();
       expect(
-        screen.getByText("42 things to do across Singapore — refreshed every 6 hours"),
+        screen.getByText(/Always free to use — no signup, no tickets sold here\./),
       ).toBeInTheDocument();
     });
 
     it("shows the no-count fallback subtitle when count is 0", () => {
       render(<HomeClient initialEvents={[]} initialCount={0} />);
       expect(
-        screen.getByText("Browse Singapore events from 20+ official sources"),
+        screen.getByText(
+          "Browse Singapore events from 20+ official sources — always free, no signup.",
+        ),
       ).toBeInTheDocument();
     });
 
@@ -1334,12 +1340,17 @@ describe("EventCard", () => {
   });
 
   describe("new badge", () => {
+    // Use a far-future end_time so the higher-priority "Ends today" badge
+    // doesn't preempt "New" in these focused fixtures.
+    const nextWeekEnd = "2026-04-22T10:00:00Z";
+
     it("shows 'New' badge for events created less than 24h ago", () => {
       render(
         <EventCard
           event={makeEvent({
             created_at: "2026-04-15T05:30:00Z", // 30 min ago
             is_sold_out: false,
+            end_time: nextWeekEnd,
           })}
         />,
       );
@@ -1352,6 +1363,7 @@ describe("EventCard", () => {
           event={makeEvent({
             created_at: "2026-04-13T05:00:00Z", // 2 days ago
             is_sold_out: false,
+            end_time: nextWeekEnd,
           })}
         />,
       );
@@ -1364,10 +1376,67 @@ describe("EventCard", () => {
           event={makeEvent({
             created_at: "2026-04-15T05:30:00Z",
             is_sold_out: true,
+            end_time: nextWeekEnd,
           })}
         />,
       );
       expect(screen.queryByText("New")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("ends-today badge", () => {
+    it("shows 'Ends today' when end_time is later today and not sold out", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            // FAKE_NOW = 2026-04-15T06:00Z = 14:00 SGT; end at 22:00 SGT
+            end_time: "2026-04-15T14:00:00Z",
+            is_sold_out: false,
+          })}
+        />,
+      );
+      expect(screen.getByText("Ends today")).toBeInTheDocument();
+    });
+
+    it("preempts 'New' when both conditions hold", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            end_time: "2026-04-15T14:00:00Z",
+            created_at: "2026-04-15T05:30:00Z",
+            is_sold_out: false,
+          })}
+        />,
+      );
+      expect(screen.getByText("Ends today")).toBeInTheDocument();
+      expect(screen.queryByText("New")).not.toBeInTheDocument();
+    });
+
+    it("yields to 'Sold Out' when sold out", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            end_time: "2026-04-15T14:00:00Z",
+            is_sold_out: true,
+          })}
+        />,
+      );
+      // "Sold Out" appears as both the image badge and the price pill when
+      // sold; just confirm at least one is rendered and the urgency pill is
+      // suppressed.
+      expect(screen.getAllByText("Sold Out").length).toBeGreaterThan(0);
+      expect(screen.queryByText("Ends today")).not.toBeInTheDocument();
+    });
+
+    it("does NOT show when end_time is on a future date", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            end_time: "2026-04-22T10:00:00Z",
+          })}
+        />,
+      );
+      expect(screen.queryByText("Ends today")).not.toBeInTheDocument();
     });
   });
 

@@ -41,9 +41,9 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
             </Link>
             <h1 className="text-2xl font-bold mt-3 mb-1">Contact us</h1>
             <p className="text-[var(--color-text-secondary)] text-sm">
-              For data source / takedown requests, please pick &quot;Data source / takedown&quot;
-              below — we review those within 48 hours. For event-specific issues use the flag icon
-              on the event card.
+              For data-source or takedown requests, pick &quot;Data source / takedown&quot; below —
+              we review those within 48 hours. For event-specific issues, tap the flag icon on the
+              event card.
             </p>
           </div>
 

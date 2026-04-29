@@ -29,7 +29,7 @@ We follow each source's robots.txt, identify our scraper with a real User-Agent 
 - Fast-changing sources (Eventbrite, SISTIC, OnePA): every 6 hours
 - Slower-changing venue and museum sources: once daily, around 03:00 SGT
 
-Date accuracy is verified by an automated audit against source pages — last verified ≥99% accurate (see ${BASE_URL}/about and ${BASE_URL}/audits/date-time/ for the most recent audit reports).
+Date accuracy is verified by an automated audit against source pages — last verified ≥99% accurate. See ${BASE_URL}/about for our mission and ${BASE_URL}/faq#how-often-updated for the refresh schedule.
 
 ## Key URLs for citation
 

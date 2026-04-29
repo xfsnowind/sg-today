@@ -20,10 +20,12 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     await expect(h1).toContainText("today");
     await expect(h1).toContainText("Fri, 24 Apr");
 
-    const subtitle = page.locator("h1 + p");
-    const subtitleText = await subtitle.textContent();
-    expect(subtitleText).toMatch(
-      /\d+ things to do across Singapore|Browse Singapore events from 20\+ official sources/,
+    // Hero subtitle is now either a multi-pill trust strip (totalCount > 0)
+    // or a single fallback paragraph (totalCount === 0). Both surface the
+    // same brand promise — check for either pattern in the visible body.
+    const heroBody = (await page.locator("body").textContent()) ?? "";
+    expect(heroBody).toMatch(
+      /\d+\s+things to do|Browse Singapore events from 20\+ official sources/,
     );
 
     // --- Date pills (weekday set) ---

@@ -199,11 +199,40 @@ function HomeClientInner({
             </>
           )}
         </h1>
-        <p className="text-[var(--color-text-muted)] mt-2 text-base">
-          {totalCount > 0
-            ? `${totalCount} things to do across Singapore — refreshed every 6 hours`
-            : "Browse Singapore events from 20+ official sources"}
-        </p>
+        {totalCount > 0 ? (
+          <div className="mt-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base text-[var(--color-text-muted)]">
+              <span>
+                <span className="font-semibold text-[var(--color-text-secondary)]">
+                  {totalCount}
+                </span>{" "}
+                things to do
+              </span>
+              {events.some((e) => e.is_free) && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    <span className="font-semibold text-emerald-600">
+                      {events.filter((e) => e.is_free).length}
+                    </span>{" "}
+                    free
+                  </span>
+                </>
+              )}
+              <span aria-hidden>·</span>
+              <span>20+ sources</span>
+              <span aria-hidden>·</span>
+              <span>refreshed every 6 hours</span>
+            </div>
+            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+              Always free to use — no signup, no tickets sold here.
+            </p>
+          </div>
+        ) : (
+          <p className="text-[var(--color-text-muted)] mt-2 text-base">
+            Browse Singapore events from 20+ official sources — always free, no signup.
+          </p>
+        )}
       </div>
 
       <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
@@ -292,7 +321,13 @@ function HomeClientInner({
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    trackEvent("empty_state_recovery", {
+                      action: "clear_search",
+                      from_search: search,
+                    });
+                    setSearch("");
+                  }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
                   Clear search
@@ -308,6 +343,11 @@ function HomeClientInner({
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
                   onClick={() => {
+                    trackEvent("empty_state_recovery", {
+                      action: "weekend_all",
+                      from_date: date,
+                      from_category: category,
+                    });
                     setDate("weekend");
                     setCategory("all");
                   }}
@@ -317,6 +357,11 @@ function HomeClientInner({
                 </button>
                 <button
                   onClick={() => {
+                    trackEvent("empty_state_recovery", {
+                      action: "today_all",
+                      from_date: date,
+                      from_category: category,
+                    });
                     setDate("today");
                     setCategory("all");
                   }}
@@ -326,6 +371,11 @@ function HomeClientInner({
                 </button>
                 <button
                   onClick={() => {
+                    trackEvent("empty_state_recovery", {
+                      action: "week_all",
+                      from_date: date,
+                      from_category: category,
+                    });
                     setDate("week");
                     setCategory("all");
                   }}
