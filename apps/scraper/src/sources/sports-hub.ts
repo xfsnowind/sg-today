@@ -3,6 +3,7 @@ import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateString } from "../lib/handlers/sportshub.js";
+import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -13,6 +14,9 @@ import type { EventInsert, ScraperEvent } from "@sg-today/types";
 const BASE_URL = "https://www.thekallang.com.sg";
 const EVENTS_URL = `${BASE_URL}/events`;
 const MAX_PAGES = 3;
+// Cap how many detail pages we fetch per scraper run (price + time).
+const MAX_DETAIL_FETCHES = 100;
+const DETAIL_BATCH_SIZE = 5;
 
 // parseDateString imported from lib/handlers/sportshub.ts
 
@@ -183,27 +187,46 @@ export async function scrapeSportsHub(): Promise<{
     }
   }
 
-  // Enrich with show times from detail pages (for events at midnight UTC = no time)
-  const needsTime = inserts.filter((e) => {
+  // Detail-page enrichment — fetch every event with a non-null source_url.
+  // Two extractions per page:
+  //   1. Price (always)  — Kallang detail pages render a "Price S$NN - S$MM"
+  //      panel. extractKallangPrice ignores body $ amounts (which leak the
+  //      Stadium's standard non-refundable S$10 fee, audit 2026-04-29).
+  //   2. Show time (only when start_time is midnight UTC, i.e. card had no
+  //      time and the date pipeline left it at 00:00). Same 4-strategy logic
+  //      as before.
+  const needsTime = (e: ScraperEvent): boolean => {
     const d = new Date(e.start_time);
     return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
-  });
+  };
 
-  if (needsTime.length > 0) {
-    console.log(`[sportshub] Fetching show times for ${needsTime.length} events...`);
-    for (let i = 0; i < needsTime.length; i += 3) {
-      const batch = needsTime.slice(i, i + 3);
+  const toEnrich = inserts.filter((e) => e.source_url != null).slice(0, MAX_DETAIL_FETCHES);
+
+  if (toEnrich.length > 0) {
+    console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
+    for (let i = 0; i < toEnrich.length; i += DETAIL_BATCH_SIZE) {
+      const batch = toEnrich.slice(i, i + DETAIL_BATCH_SIZE);
       await Promise.allSettled(
         batch.map(async (event) => {
           if (!event.source_url) return;
           try {
             const res = await fetch(event.source_url, {
-              headers: {
-                "User-Agent": SGTODAY_UA,
-              },
+              headers: { "User-Agent": SGTODAY_UA },
             });
             if (!res.ok) return;
             const html = await res.text();
+
+            // 1. Price extraction (always).
+            const price = extractKallangPrice(html);
+            if (price) {
+              event.price_min = price.min;
+              event.price_max = price.max;
+              event.currency = price.currency;
+            }
+
+            // 2. Time enrichment (only when start_time has no time component).
+            if (!needsTime(event)) return;
+
             const text = html.replace(/<[^>]+>/g, " ");
 
             // Strategy 0: "Event Time: XPM" or "Show Time: XPM"

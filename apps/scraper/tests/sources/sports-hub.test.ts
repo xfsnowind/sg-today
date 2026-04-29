@@ -549,6 +549,104 @@ describe("scrapeSportsHub", () => {
     expect(inserted[0].start_time).toContain("2026-05-28");
   });
 
+  // ----------------------------------------------------------------
+  // Price extraction from Kallang detail pages. The card listing has
+  // no price, so detail-fetch is the only source.
+  // ----------------------------------------------------------------
+  it("extracts price_min/price_max/currency from 'Price S$NN - S$MM' panel", async () => {
+    const card = makeSportsHubCard({
+      href: "/events/exo-planet",
+      title: "EXO PLANET 6",
+      date: "15 Jun 2026",
+      imageUrl: "/sites/default/files/exo.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("exo-planet")) {
+        return {
+          ok: true,
+          text: async () => "<html><body><div>Price S$248 - S$388 View Pricing</div></body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min).toBe(248);
+    expect(inserted[0].price_max).toBe(388);
+    expect(inserted[0].currency).toBe("SGD");
+  });
+
+  it("does not set price when detail page lacks a Price panel (avoids fee false positive)", async () => {
+    const card = makeSportsHubCard({
+      href: "/events/lany-tour",
+      title: "LANY Tour",
+      date: "20 Jun 2026",
+      imageUrl: "/sites/default/files/lany.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("lany-tour")) {
+        // No Price panel — only the standard non-refundable fee policy. The
+        // 2026-04-29 audit's generic $-scan stored S$10 as ticket price for
+        // 4 events. extractKallangPrice should refuse this.
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body>For a non-refundable fee of S$10 per item, the Stadium ...</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min ?? null).toBeNull();
+    expect(inserted[0].price_max ?? null).toBeNull();
+  });
+
+  it("extracts price even when start_time has a real time (not just midnight events)", async () => {
+    // Cards with a parsed time in the listing previously skipped detail-fetch,
+    // so price never landed. Ensure the price loop is independent of time.
+    const card = makeSportsHubCard({
+      href: "/events/timed-show",
+      title: "Timed Show",
+      date: "15 Jun 2026, 7:30 PM - 10:00 PM",
+      imageUrl: "/sites/default/files/timed.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("timed-show")) {
+        return {
+          ok: true,
+          text: async () => "<html><body><div>Price S$50 - S$80</div></body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min).toBe(50);
+    expect(inserted[0].price_max).toBe(80);
+  });
+
   it("uses extractDateTime pipeline result when start time is available", async () => {
     // When extractDateTime returns a result with start, the pipeline result
     // should override the card-parsed start_time/end_time (lines 179-180)
