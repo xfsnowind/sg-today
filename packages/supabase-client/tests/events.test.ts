@@ -665,8 +665,11 @@ describe("getEvents", () => {
       expect(orArg).toContain("2026-04-19T16:00:00.000Z"); // Mon Apr 20 00:00 SGT
     });
 
-    it("mockDate time affects isEventOver filtering", async () => {
-      // mockDate at 22:00 SGT — an event ending at 21:00 should be filtered out
+    it("today filter keeps already-ended events so 'Ended' time sections stay visible", async () => {
+      // mockDate at 22:00 SGT — an event ending at 21:00 has finished, but
+      // for "today" filter we keep it visible so the Early Birds /
+      // Afternoon Plans sections stay populated all day. The UI dims
+      // ended sections and shows an "Ended" badge.
       const eveningEvent = {
         id: "evt-1",
         title: "Evening Show",
@@ -686,8 +689,42 @@ describe("getEvents", () => {
         mockDate: "2026-04-22T22:00:00", // 22:00 SGT — after event ends
       });
 
-      // Event ended at 21:00 SGT, mockDate is 22:00 SGT → should be filtered out
-      expect(result.data).toHaveLength(0);
+      // Today filter keeps the ended event so the section still renders.
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].id).toBe("evt-1");
+    });
+
+    it("non-today filters still drop already-ended events from the result", async () => {
+      // Regression guard: the today-keeps-ended-events change must not leak
+      // into week / weekend / next-week, which should still strip past
+      // occurrences so users only see attendable sessions in the future
+      // window.
+      const pastEvent = {
+        id: "evt-past",
+        title: "Past Workshop",
+        start_time: "2026-04-21T01:00:00Z", // Mon 09:00 SGT
+        end_time: "2026-04-21T03:00:00Z", // Mon 11:00 SGT
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const futureEvent = {
+        id: "evt-future",
+        title: "Future Workshop",
+        start_time: "2026-04-25T05:00:00Z", // Fri 13:00 SGT
+        end_time: "2026-04-25T07:00:00Z", // Fri 15:00 SGT
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        eventsData: [pastEvent, futureEvent],
+        serverNow: new Date("2026-04-22T22:00:00+08:00"), // Wed 22:00 SGT
+      });
+
+      const result = await getEvents(client as never, { date: "week" });
+      expect(result.data.find((e) => e.id === "evt-past")).toBeUndefined();
+      expect(result.data.find((e) => e.id === "evt-future")).toBeDefined();
     });
 
     it("ignores invalid mockDate format", async () => {

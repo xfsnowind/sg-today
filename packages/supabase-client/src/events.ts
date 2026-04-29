@@ -258,8 +258,13 @@ export async function getEvents(
     if (!r1Ids.has(e.id)) allData.push(e);
   }
 
-  // Apply post-filters
-  const filtered = allData.filter((e) => !isEventOver(e, nowMs));
+  // Apply post-filters. For the "today" filter we deliberately keep events
+  // whose end_time has already passed — the time-section UI dims them to
+  // 60% opacity and adds an "Ended" badge so the morning / afternoon
+  // sections stay visible all day. Other filters (weekend / week /
+  // next-week) drop past occurrences so users only see what is still
+  // attendable in the future window.
+  const filtered = date === "today" ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
   return { data: filtered, count: filtered.length };
 }
