@@ -138,7 +138,7 @@ async function snapshotToSQLite(): Promise<{
     const { data, error } = await supabase
       .from("events")
       .select(
-        "id, title, source, source_id, source_url, start_time, end_time, raw_date_text, review_status, category, is_free, is_sold_out, image_url, description",
+        "id, title, source, source_id, source_url, ticket_url, start_time, end_time, raw_date_text, review_status, category, is_free, is_sold_out, price_min, price_max, currency, image_url, description",
       )
       .eq("status", "active")
       .range(offset, offset + PAGE_SIZE - 1);

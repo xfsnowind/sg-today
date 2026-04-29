@@ -19,6 +19,7 @@ function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
     source: "sistic",
     source_id: "s1",
     source_url: null,
+    ticket_url: null,
     start_time: "2026-04-13T12:00:00.000Z",
     end_time: null,
     raw_date_text: null,
@@ -26,6 +27,9 @@ function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
     category: [],
     is_free: false,
     is_sold_out: false,
+    price_min: null,
+    price_max: null,
+    currency: null,
     image_url: null,
     description: null,
     ...overrides,
@@ -97,6 +101,22 @@ describe("audit-db", () => {
       const events = getEventsBySource(db, "sistic");
       expect(events[0].is_free).toBe(true);
       expect(events[0].is_sold_out).toBe(true);
+    });
+
+    it("round-trips price fields and ticket_url", () => {
+      importEvents(db, [
+        makeEvent({
+          price_min: 10.5,
+          price_max: 25,
+          currency: "SGD",
+          ticket_url: "https://tickets.example.com/abc",
+        }),
+      ]);
+      const events = getEventsBySource(db, "sistic");
+      expect(events[0].price_min).toBe(10.5);
+      expect(events[0].price_max).toBe(25);
+      expect(events[0].currency).toBe("SGD");
+      expect(events[0].ticket_url).toBe("https://tickets.example.com/abc");
     });
   });
 

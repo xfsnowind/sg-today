@@ -6,6 +6,7 @@ export interface AuditEvent {
   source: string;
   source_id: string;
   source_url: string | null;
+  ticket_url: string | null;
   start_time: string;
   end_time: string | null;
   raw_date_text: string | null;
@@ -13,6 +14,9 @@ export interface AuditEvent {
   category: string[];
   is_free: boolean;
   is_sold_out: boolean;
+  price_min: number | null;
+  price_max: number | null;
+  currency: string | null;
   image_url: string | null;
   description: string | null;
 }
@@ -37,6 +41,7 @@ CREATE TABLE IF NOT EXISTS events (
   source TEXT NOT NULL,
   source_id TEXT NOT NULL,
   source_url TEXT,
+  ticket_url TEXT,
   start_time TEXT NOT NULL,
   end_time TEXT,
   raw_date_text TEXT,
@@ -44,6 +49,9 @@ CREATE TABLE IF NOT EXISTS events (
   category TEXT,
   is_free INTEGER,
   is_sold_out INTEGER,
+  price_min REAL,
+  price_max REAL,
+  currency TEXT,
   image_url TEXT,
   description TEXT
 )`;
@@ -78,11 +86,13 @@ export function clearAuditDb(db: Database.Database): void {
 export function importEvents(db: Database.Database, events: AuditEvent[]): number {
   const insert = db.prepare(`
     INSERT OR REPLACE INTO events
-      (id, title, source, source_id, source_url, start_time, end_time,
-       raw_date_text, review_status, category, is_free, is_sold_out, image_url, description)
+      (id, title, source, source_id, source_url, ticket_url, start_time, end_time,
+       raw_date_text, review_status, category, is_free, is_sold_out,
+       price_min, price_max, currency, image_url, description)
     VALUES
-      (@id, @title, @source, @source_id, @source_url, @start_time, @end_time,
-       @raw_date_text, @review_status, @category, @is_free, @is_sold_out, @image_url, @description)
+      (@id, @title, @source, @source_id, @source_url, @ticket_url, @start_time, @end_time,
+       @raw_date_text, @review_status, @category, @is_free, @is_sold_out,
+       @price_min, @price_max, @currency, @image_url, @description)
   `);
 
   const insertMany = db.transaction((rows: AuditEvent[]) => {
@@ -106,6 +116,7 @@ interface RawEventRow {
   source: string;
   source_id: string;
   source_url: string | null;
+  ticket_url: string | null;
   start_time: string;
   end_time: string | null;
   raw_date_text: string | null;
@@ -113,6 +124,9 @@ interface RawEventRow {
   category: string;
   is_free: number;
   is_sold_out: number;
+  price_min: number | null;
+  price_max: number | null;
+  currency: string | null;
   image_url: string | null;
   description: string | null;
 }

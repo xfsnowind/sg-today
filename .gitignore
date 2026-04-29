@@ -11,7 +11,7 @@ dist/
 .next/
 .wrangler/
 
-# Audit — scratch artifacts produced by /sg-today-date-time-audit and /sg-today-category-audit
+# Audit — scratch artifacts produced by /sg-today-event-audit
 audit.db
 apps/scraper/audit-*.json
 apps/scraper/audit-*.mjs

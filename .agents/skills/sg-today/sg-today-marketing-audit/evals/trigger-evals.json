@@ -30,7 +30,7 @@
     "rationale": "Pure copywriting task; should invoke copywriting skill directly. No multi-lens ask."
   },
   {
-    "query": "run /sg-today-full-audit — i want to see if any event categories or dates have drifted",
+    "query": "run /sg-today-event-audit — i want to see if any event categories or dates have drifted",
     "should_trigger": false,
     "rationale": "User explicitly invokes a different skill (data-quality audit, not marketing). Should NOT route to marketing audit even though the word 'audit' appears."
   },
