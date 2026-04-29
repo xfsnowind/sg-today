@@ -346,7 +346,6 @@ Gradient palettes per category (light mode — soft pastels):
 | 🔥 Selling Fast   | Orange | >70% capacity sold     |
 | 🔥 Almost Full    | Orange | >90% capacity sold     |
 | 🎟 Last X Tickets | Red    | <50 tickets remaining  |
-| ⏰ Ends Today     | Gold   | Event ends today       |
 | New               | Purple | Added in last 24 hours |
 | Sold Out          | Red    | No tickets available   |
 | Free              | Teal   | is_free = true         |

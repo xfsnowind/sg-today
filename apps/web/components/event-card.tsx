@@ -5,7 +5,7 @@ import Image from "next/image";
 import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
-import { formatTime, isNew, endsTodaySGT } from "@/lib/event-utils";
+import { formatTime, isNew } from "@/lib/event-utils";
 import { buildShareUrl, buildOutboundUrl } from "@/lib/url-utils";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { ReportModal } from "./report-modal";
@@ -189,18 +189,13 @@ export const EventCard = memo(function EventCard({
           </div>
         )}
 
-        {/* Badge on image — priority: Sold Out > Ends today > New */}
+        {/* Badge on image — priority: Sold Out > New */}
         {sold && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
             Sold Out
           </span>
         )}
-        {!sold && endsTodaySGT(event.end_time) && (
-          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/90 text-white">
-            Ends today
-          </span>
-        )}
-        {!sold && !endsTodaySGT(event.end_time) && isNew(event.created_at) && (
+        {!sold && isNew(event.created_at) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
             New
           </span>
