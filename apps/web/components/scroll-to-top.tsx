@@ -3,34 +3,19 @@
 import { useState, useEffect } from "react";
 
 export function ScrollToTop() {
-  const [scrolledFar, setScrolledFar] = useState(false);
-  const [footerInView, setFooterInView] = useState(false);
+  const [show, setShow] = useState(false);
 
-  // Show after scrolling past ~500px.
+  // Show whenever the user has scrolled past ~500px, including all the way
+  // to the footer. The footer was reordered so its nav links live on the
+  // left of the row — the FAB at bottom-6 right-6 only overlaps cosmetic
+  // copyright text, so there's no need to hide it on the footer anymore.
   useEffect(() => {
     function onScroll() {
-      setScrolledFar(window.scrollY > 500);
+      setShow(window.scrollY > 500);
     }
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  // Hide when the footer is on screen so the FAB never covers footer links.
-  // Use an IntersectionObserver against the page <footer> element with a
-  // negative bottom rootMargin so the button starts fading out a little
-  // before the footer's top edge actually crosses the viewport bottom.
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const footer = document.querySelector("footer");
-    if (!footer) return;
-    const observer = new IntersectionObserver(([entry]) => setFooterInView(entry.isIntersecting), {
-      rootMargin: "0px 0px -40px 0px",
-    });
-    observer.observe(footer);
-    return () => observer.disconnect();
-  }, []);
-
-  const show = scrolledFar && !footerInView;
 
   return (
     <button
