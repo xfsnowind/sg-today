@@ -13,6 +13,7 @@ const ALLOWED_HOSTS = new Set([
   "img.evbuc.com",
   "cdn.evbuc.com",
   "secure.meetupstatic.com",
+  "secure-content.meetupstatic.com",
   "www.eventbrite.sg",
   "www.eventbrite.com",
   "cdn.eventbrite.com",
@@ -27,6 +28,7 @@ const ALLOWED_HOSTS = new Set([
   "www.thekallang.com.sg",
   "www.esplanade.com",
   "www.visitsingapore.com",
+  "dtvrvhzaa8b2y.cloudfront.net",
 ]);
 
 // Browser-style headers so origin CDNs (especially *.gov.sg) accept the fetch.
