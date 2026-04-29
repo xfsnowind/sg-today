@@ -42,15 +42,31 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     await expect(todayPill).toHaveClass(/from-\[var\(--color-orange\)\]/);
 
     // --- Category tabs ---
+    // Visible tabs (real buttons) plus any items in the "More" overflow menu.
+    // The CategoryTabs component collapses tabs that don't fit into the row
+    // into a "More ▾" dropdown, so the visible count varies with viewport.
     const tabs = filterSection.locator('div.hidden.sm\\:block [role="tab"]');
-    const tabTexts = await tabs.allTextContents();
-    expect(tabTexts.length).toBe(8);
-    expect(tabTexts.join("|")).toContain("All");
-    expect(tabTexts.join("|")).toContain("Music & Nightlife");
-    expect(tabTexts.join("|")).toContain("Arts & Culture");
-    expect(tabTexts.join("|")).toContain("Others");
+    const visibleTabTexts = await tabs.allTextContents();
+    const moreBtn = filterSection
+      .locator("div.hidden.sm\\:block button")
+      .filter({ hasText: /More/ });
+    let allTabTexts = visibleTabTexts;
+    if (await moreBtn.isVisible()) {
+      await moreBtn.click();
+      const overflowItems = await filterSection
+        .locator('[role="menu"], div.absolute.right-0 button')
+        .allTextContents();
+      allTabTexts = [...visibleTabTexts, ...overflowItems];
+      // close the menu
+      await page.keyboard.press("Escape");
+    }
+    const joined = allTabTexts.join("|");
+    expect(joined).toContain("All");
+    expect(joined).toContain("Music & Nightlife");
+    expect(joined).toContain("Arts & Culture");
+    expect(joined).toContain("Others");
 
-    // "All" tab is active
+    // "All" tab is active (always visible — first slot, never overflows)
     const allTab = tabs.filter({ hasText: /All/ }).first();
     await expect(allTab).toHaveAttribute("aria-selected", "true");
 

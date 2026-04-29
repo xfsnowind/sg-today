@@ -9,21 +9,22 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await page.goto(`/?mockDate=${MOCK}`);
     await page.waitForLoadState("networkidle");
 
+    // Real interactive controls — excludes the aria-hidden measurement layer
+    // inside DatePills/CategoryTabs (those use <span>, not <button>).
     const filterArea = page.locator("div.hidden.sm\\:block");
+    const pillBtn = (name: string) => filterArea.getByRole("button", { name, exact: true });
 
     // --- Tomorrow ---
-    await filterArea.getByText("Tomorrow", { exact: true }).click();
+    await pillBtn("Tomorrow").click();
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=tomorrow/);
     await expect(page).toHaveURL(/mockDate/);
     await expect(page.locator("h1")).toContainText("tomorrow");
-    await expect(filterArea.getByText("Tomorrow", { exact: true })).toHaveClass(
-      /from-\[var\(--color-orange\)\]/,
-    );
+    await expect(pillBtn("Tomorrow")).toHaveClass(/from-\[var\(--color-orange\)\]/);
 
     // --- Weekend + multi-day grouping ---
-    await filterArea.getByText("This Weekend", { exact: true }).click();
+    await pillBtn("This Weekend").click();
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=weekend/);
@@ -44,7 +45,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     }
 
     // --- Week + multi-day grouping ---
-    await filterArea.getByText("This Week", { exact: true }).click();
+    await pillBtn("This Week").click();
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=week/);
@@ -64,7 +65,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     }
 
     // --- Past ---
-    await filterArea.getByText("Past Events", { exact: true }).click();
+    await pillBtn("Past Events").click();
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=past/);
@@ -77,8 +78,15 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       .click();
     await page.waitForLoadState("networkidle");
 
-    const artsTab = filterArea.getByText("Arts & Culture");
-    await artsTab.click();
+    // Click the Arts tab. It may be in the visible row or collapsed into the
+    // "More ▾" overflow menu depending on viewport width.
+    const artsTab = filterArea.locator('[role="tab"]').filter({ hasText: "Arts & Culture" });
+    if (await artsTab.isVisible()) {
+      await artsTab.click();
+    } else {
+      await filterArea.getByRole("button", { name: /More/ }).click();
+      await page.getByRole("button", { name: /Arts & Culture/ }).click();
+    }
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/category=arts/);
@@ -91,7 +99,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await expect(allTab).toHaveAttribute("aria-selected", "false");
 
     // --- Combined filter ---
-    await filterArea.getByText("This Weekend", { exact: true }).click();
+    await pillBtn("This Weekend").click();
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=weekend/);
@@ -126,7 +134,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await expect(page.locator("h1")).toContainText("Sat, 25 Apr");
 
     // --- Click Next Week and verify date range ---
-    await filterArea.getByText("Next Week", { exact: true }).click();
+    await filterArea.getByRole("button", { name: "Next Week", exact: true }).click();
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=next-week/);
@@ -221,7 +229,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       .click();
     await page.waitForLoadState("networkidle");
 
-    await filterArea.getByText("This Week", { exact: true }).click();
+    await filterArea.getByRole("button", { name: "This Week", exact: true }).click();
     await page.waitForLoadState("networkidle");
 
     const loadMoreBtn = page.getByText("Load More");
