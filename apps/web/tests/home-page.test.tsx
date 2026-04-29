@@ -1339,10 +1339,12 @@ describe("CategoryTabs", () => {
   it("renders category icons", () => {
     render(<CategoryTabs active="all" onChange={vi.fn()} />);
 
-    expect(screen.getByText("🎵")).toBeInTheDocument(); // music
-    expect(screen.getByText("🎨")).toBeInTheDocument(); // arts
-    expect(screen.getByText("🍜")).toBeInTheDocument(); // food
-    expect(screen.getByText("⚽")).toBeInTheDocument(); // sports
+    // CategoryTabs renders a hidden measurement copy of each pill alongside
+    // the visible row, so each emoji appears twice in the DOM.
+    expect(screen.getAllByText("🎵").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("🎨").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("🍜").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("⚽").length).toBeGreaterThan(0);
   });
 });
 

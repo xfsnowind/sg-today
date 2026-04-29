@@ -27,6 +27,53 @@ const chevron = (
   </svg>
 );
 
+// A native <select> sizes itself to the widest <option>, which would let one
+// long category label like "🎵 Music & Nightlife" bloat the pill. Instead we
+// render a button showing the current selection (sized to its own text), with
+// a transparent <select> overlay that still gives users the native picker UI.
+function SelectPill<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  variant,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+  variant: "orange" | "dark";
+}) {
+  const current = options.find((o) => o.value === value)?.label ?? "";
+  const bg =
+    variant === "orange"
+      ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)]"
+      : "bg-[var(--color-text-primary)]";
+
+  // The visible label sizes the pill (fit-content); the <select> sits on top
+  // as a transparent overlay so tapping anywhere opens the native picker.
+  return (
+    <div
+      className={`relative inline-flex items-center pl-3.5 pr-7 py-1.5 rounded-full text-sm font-medium text-white shadow-sm cursor-pointer ${bg}`}
+    >
+      <span className="whitespace-nowrap pointer-events-none">{current}</span>
+      <span className="text-white">{chevron}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        aria-label={label}
+        className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
+      >
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export function MobileFilters({
   date,
   category,
@@ -35,39 +82,27 @@ export function MobileFilters({
   mockNow,
 }: MobileFiltersProps) {
   const dateOptions = useMemo(() => getDateLabels(mockNow ?? new Date()), [mockNow]);
+  const categoryOptions = useMemo(
+    () => CATEGORIES.map((c) => ({ value: c.id, label: `${c.icon} ${c.label}` })),
+    [],
+  );
 
   return (
     <div className="flex gap-2">
-      <div className="relative flex-1">
-        <select
-          value={date}
-          onChange={(e) => onDateChange(e.target.value as DateFilter)}
-          aria-label="Date filter"
-          className="w-full appearance-none px-3 py-2 pr-7 rounded-full text-sm font-medium bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-sm cursor-pointer"
-        >
-          {dateOptions.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <span className="text-white">{chevron}</span>
-      </div>
-      <div className="relative flex-1">
-        <select
-          value={category}
-          onChange={(e) => onCategoryChange(e.target.value)}
-          aria-label="Category filter"
-          className="w-full appearance-none px-3 py-2 pr-7 rounded-full text-sm font-medium bg-[var(--color-text-primary)] text-white shadow-sm cursor-pointer"
-        >
-          {CATEGORIES.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.icon} {cat.label}
-            </option>
-          ))}
-        </select>
-        <span className="text-white">{chevron}</span>
-      </div>
+      <SelectPill
+        value={date}
+        options={dateOptions}
+        onChange={onDateChange}
+        label="Date filter"
+        variant="orange"
+      />
+      <SelectPill
+        value={category}
+        options={categoryOptions}
+        onChange={onCategoryChange}
+        label="Category filter"
+        variant="dark"
+      />
     </div>
   );
 }

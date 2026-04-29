@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DateFilter } from "@sg-today/types";
 
 export function getDateLabels(now: Date): { value: DateFilter; label: string }[] {
@@ -26,24 +26,148 @@ interface DatePillsProps {
 
 export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
   const options = useMemo(() => getDateLabels(mockNow ?? new Date()), [mockNow]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [visibleCount, setVisibleCount] = useState(options.length);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const measure = measureRef.current;
+    if (!container || !measure) return;
+    const compute = () => {
+      const containerWidth = container.clientWidth;
+      // Skip when not laid out yet (e.g. jsdom in tests, or display:none).
+      // Falling through here would collapse every pill into "More".
+      if (containerWidth === 0) return;
+      const buttons = Array.from(measure.children) as HTMLElement[];
+      const moreButton = buttons[buttons.length - 1];
+      const pills = buttons.slice(0, options.length);
+      const moreWidth = moreButton.offsetWidth;
+      const gap = 8;
+
+      let total = 0;
+      for (let i = 0; i < pills.length; i++) {
+        total += pills[i].offsetWidth + (i > 0 ? gap : 0);
+      }
+      if (total <= containerWidth) {
+        setVisibleCount(pills.length);
+        return;
+      }
+      const budget = containerWidth - moreWidth - gap;
+      let used = 0;
+      let count = 0;
+      for (let i = 0; i < pills.length; i++) {
+        const next = used + pills[i].offsetWidth + (count > 0 ? gap : 0);
+        if (next > budget) break;
+        used = next;
+        count = i + 1;
+      }
+      setVisibleCount(count);
+    };
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [options]);
+
+  // Always make sure the active pill is visible. If it's been pushed into the
+  // overflow group, swap it with the last visible pill so users see their
+  // current selection.
+  const { visible, overflow } = useMemo(() => {
+    const activeIndex = options.findIndex((o) => o.value === active);
+    if (activeIndex >= visibleCount && visibleCount > 0) {
+      const swapped = [...options];
+      [swapped[visibleCount - 1], swapped[activeIndex]] = [
+        swapped[activeIndex],
+        swapped[visibleCount - 1],
+      ];
+      return { visible: swapped.slice(0, visibleCount), overflow: swapped.slice(visibleCount) };
+    }
+    return { visible: options.slice(0, visibleCount), overflow: options.slice(visibleCount) };
+  }, [options, active, visibleCount]);
+
+  const pillClass = (isActive: boolean) =>
+    `shrink-0 px-3.5 sm:px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+      isActive
+        ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-md shadow-[var(--color-orange)]/25"
+        : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]/80"
+    }`;
+
   return (
-    <div className="flex flex-row gap-2 overflow-x-auto sm:flex-wrap scrollbar-hide">
-      {options.map((opt) => {
-        const isActive = active === opt.value;
-        return (
-          <button
-            key={opt.value}
-            onClick={() => onChange(opt.value)}
-            className={`shrink-0 px-3.5 sm:px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-              isActive
-                ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-md shadow-[var(--color-orange)]/25"
-                : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]/80"
-            }`}
-          >
+    <div className="relative">
+      {/* Hidden measurement layer — renders every pill at its natural width
+          plus a "More" button so the layout effect can pick a fitting count. */}
+      <div
+        ref={measureRef}
+        aria-hidden="true"
+        className="invisible absolute -top-[9999px] left-0 flex gap-2"
+      >
+        {options.map((opt) => (
+          <span key={opt.value} className={pillClass(false)}>
             {opt.label}
-          </button>
-        );
-      })}
+          </span>
+        ))}
+        <span className={pillClass(false)}>More ▾</span>
+      </div>
+
+      {/* Mobile keeps the original horizontal scroll; desktop collapses overflow. */}
+      <div
+        ref={containerRef}
+        className="flex flex-row gap-2 overflow-x-auto sm:overflow-visible scrollbar-hide"
+      >
+        {visible.map((opt) => {
+          const isActive = active === opt.value;
+          return (
+            <button
+              key={opt.value}
+              onClick={() => onChange(opt.value)}
+              className={pillClass(isActive)}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+        {overflow.length > 0 && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOverflowOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={overflowOpen}
+              className={pillClass(false)}
+            >
+              More ▾
+            </button>
+            {overflowOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setOverflowOpen(false)} />
+                <div className="absolute right-0 top-full mt-1 z-50 min-w-[160px] rounded-lg border border-[var(--color-border)] bg-white py-1 shadow-lg">
+                  {overflow.map((opt) => {
+                    const isActive = active === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        onClick={() => {
+                          onChange(opt.value);
+                          setOverflowOpen(false);
+                        }}
+                        className={`w-full px-3 py-1.5 text-left text-sm transition-colors ${
+                          isActive
+                            ? "text-[var(--color-orange)] font-semibold"
+                            : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
