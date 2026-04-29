@@ -37,10 +37,18 @@ describe("FAQ_SECTIONS", () => {
     expect(takedown).toBeDefined();
   });
 
-  it("publishers section mentions robots.txt compliance", () => {
-    const publishers = FAQ_SECTIONS.find((s) => s.id === "publishers")!;
-    const allText = JSON.stringify(publishers);
-    expect(allText.toLowerCase()).toMatch(/robots\.txt/);
+  it("FAQ text avoids explicit scraper / scraping / robots.txt language", () => {
+    // Visitor-facing FAQ should describe what we deliver, not how the
+    // backend works. Regression guard: any new copy that re-introduces
+    // "scrape" / "scraper" / "scraping" / "robots.txt" fails this test.
+    // We scan question + plainAnswer (JSX answers include React elements
+    // with circular refs that can't be JSON.stringify'd).
+    const allText = FAQ_SECTIONS.flatMap((s) =>
+      s.items.map((i) => `${i.question} ${i.plainAnswer}`),
+    )
+      .join(" ")
+      .toLowerCase();
+    expect(allText).not.toMatch(/scrape|scraper|scraping|robots\.txt/);
   });
 });
 

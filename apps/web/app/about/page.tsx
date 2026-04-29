@@ -27,10 +27,7 @@ export default function AboutPage() {
             Singapore. We pull publicly listed events from official venues, ticketing platforms, and
             statutory boards (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA, NParks and
             others — see the{" "}
-            <Link
-              href="/faq#how-data-collected"
-              className="underline hover:text-[var(--color-orange)]"
-            >
+            <Link href="/faq" className="underline hover:text-[var(--color-orange)]">
               FAQ
             </Link>{" "}
             for the full list) and surface them on a single mobile-friendly page so locals and

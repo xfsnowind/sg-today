@@ -18,10 +18,12 @@ test.describe("Test 7: FAQ page + contact querystring deep-link", () => {
     const detailsCount = await page.locator("details").count();
     expect(detailsCount).toBeGreaterThanOrEqual(9);
 
-    // robots.txt mentioned (need to expand details first since text is inside collapsed answers)
-    const robotsDetails = page.locator("details#do-you-respect-robots");
-    await robotsDetails.locator("summary").click();
-    await expect(robotsDetails).toContainText(/robots\.txt/);
+    // Takedown question is reachable and links back to /contact (deep-link
+    // tested in the next case). Earlier this assertion checked for explicit
+    // robots.txt copy; that question was removed in favour of a softer FAQ
+    // that doesn't surface backend mechanics to visitors.
+    const takedownDetails = page.locator("details#takedown");
+    await expect(takedownDetails).toBeVisible();
   });
 
   test("FAQ takedown link deep-links to contact with category preselected", async ({ page }) => {

@@ -98,27 +98,27 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "Why is my favourite event missing?",
         answer: (
           <p>
-            We may not yet scrape that source, or the event may not be listed on a public calendar.
-            Tell us what we are missing on the <ContactLink>contact page</ContactLink> and we will
-            look into adding the source.
+            We may not yet cover that venue, or the event may not be on a public calendar. Tell us
+            what we are missing on the <ContactLink>contact page</ContactLink> and we will look into
+            adding the source.
           </p>
         ),
         plainAnswer:
-          "We may not yet scrape that source, or the event may not be listed on a public calendar. Tell us what is missing via /contact and we will look into adding the source.",
+          "We may not yet cover that venue, or the event may not be on a public calendar. Tell us what is missing via /contact and we will look into adding the source.",
       },
       {
         id: "submit-event",
         question: "Can I submit my own event?",
         answer: (
           <p>
-            Not directly today — every event we display comes from a source we scrape. The best path
-            is to list your event on Eventbrite or SISTIC; we will pick it up automatically on the
-            next scrape. Reach out via <ContactLink>contact</ContactLink> if your venue does not use
-            a supported platform.
+            Not directly today — every event we feature is sourced from a public calendar we already
+            track. The best path is to list your event on Eventbrite or SISTIC; it should appear on
+            the next refresh. Reach out via <ContactLink>contact</ContactLink> if your venue does
+            not use a supported platform.
           </p>
         ),
         plainAnswer:
-          "Not directly today, since every event we display comes from a source we scrape. The best path is to list your event on Eventbrite or SISTIC and we will pick it up automatically on the next scrape. Reach out via /contact if your venue does not use a supported platform.",
+          "Not directly today — every event we feature is sourced from a public calendar we already track. The best path is to list your event on Eventbrite or SISTIC; it should appear on the next refresh. Reach out via /contact if your venue does not use a supported platform.",
       },
       {
         id: "is-it-free",
@@ -159,37 +159,6 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
     description: "Run a venue or event source? Read this section for how we handle your content.",
     items: [
       {
-        id: "how-data-collected",
-        question: "How do you collect events from my site?",
-        answer: (
-          <p>
-            We follow each source&apos;s <code className="text-xs">robots.txt</code>, identify our
-            scraper with a real <code className="text-xs">User-Agent</code> string (
-            <code className="text-xs">SGToday/1.0 (+https://sgtoday.sg/about; ops@sgtoday.sg)</code>
-            ), rate-limit conservatively, and only retain factual metadata (title, date, venue,
-            short description). Original images stay on your CDN — we link to them, we do not
-            rehost. Each event card links back to your page for tickets and full details.
-          </p>
-        ),
-        plainAnswer:
-          "We follow each source's robots.txt, identify our scraper with a real User-Agent string (SGToday/1.0 +https://sgtoday.sg/about; ops@sgtoday.sg), rate-limit conservatively, and only retain factual metadata like title, date, venue, and a short description. Original images stay on your CDN — we link to them rather than rehost — and each event card links back to your page for tickets and full details.",
-      },
-      {
-        id: "do-you-respect-robots",
-        question: "Do you respect robots.txt?",
-        answer: (
-          <p>
-            Yes. If a path is <code className="text-xs">Disallow</code>-ed for our user agent we do
-            not fetch it. We also honour <code className="text-xs">Crawl-delay</code> when present
-            and apply additional polite throttling on top. Where a sitemap is publicly advertised we
-            prefer it over scraping HTML, since sitemaps are an explicit signal that the operator
-            intends those URLs to be discovered.
-          </p>
-        ),
-        plainAnswer:
-          "Yes. If a path is Disallow-ed for our user agent we do not fetch it, and we honour Crawl-delay when present plus additional polite throttling. Where a sitemap is publicly advertised we prefer it over scraping HTML, since sitemaps are an explicit signal that the operator intends those URLs to be discovered.",
-      },
-      {
         id: "takedown",
         question: "How do I request my events be removed (takedown / cease-and-desist)?",
         answer: (
@@ -199,13 +168,14 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
               contact form with the &quot;Data source / takedown&quot; option
             </ContactLink>{" "}
             and tell us the URL or event titles in question. We review takedown and data-source
-            requests within <strong>48 hours</strong>. We will stop scraping the source and remove
-            existing entries unless you ask us only to remove specific items. For formal legal
-            notices, email <ExtLink href="mailto:ops@sgtoday.sg">ops@sgtoday.sg</ExtLink> directly.
+            requests within <strong>48 hours</strong>. We will stop pulling from the source and
+            remove existing entries unless you ask us to limit removal to specific items. For formal
+            legal notices, email <ExtLink href="mailto:ops@sgtoday.sg">ops@sgtoday.sg</ExtLink>{" "}
+            directly.
           </p>
         ),
         plainAnswer:
-          'Use our contact form at /contact with the "Data source / takedown" option and tell us the URL or event titles in question. We review takedown and data-source requests within 48 hours and will stop scraping the source and remove existing entries unless you ask us only to remove specific items. For formal legal notices, email ops@sgtoday.sg directly.',
+          'Use our contact form at /contact with the "Data source / takedown" option and tell us the URL or event titles in question. We review takedown and data-source requests within 48 hours and will stop pulling from the source and remove existing entries unless you ask us to limit removal to specific items. For formal legal notices, email ops@sgtoday.sg directly.',
       },
       {
         id: "do-we-help-traffic",
@@ -240,16 +210,16 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "Is this lawful under Singapore law?",
         answer: (
           <p>
-            We have published an internal compliance audit covering the Personal Data Protection Act
-            2012, the Computer Misuse Act 1993, and the Copyright Act 2021, including per-source ToS
-            analysis and a documented good-faith posture (identifying User-Agent, robots.txt
-            compliance, attribution, takedown SLA). If your legal team would like to review our
-            posture together, contact us via the{" "}
+            We maintain an internal compliance audit covering the Personal Data Protection Act 2012,
+            the Computer Misuse Act 1993, and the Copyright Act 2021, including per-source ToS
+            analysis and a documented good-faith posture (clear identification, respect for
+            publisher opt-outs, attribution, 48-hour takedown SLA). If your legal team would like to
+            review our posture together, contact us via the{" "}
             <ContactLink category="data-source">contact form</ContactLink>.
           </p>
         ),
         plainAnswer:
-          "We maintain an internal compliance audit covering the Personal Data Protection Act 2012, the Computer Misuse Act 1993, and the Copyright Act 2021, including per-source ToS analysis and a documented good-faith posture (identifying User-Agent, robots.txt compliance, attribution, 48-hour takedown SLA). If your legal team would like to review our posture together, contact us via /contact.",
+          "We maintain an internal compliance audit covering the Personal Data Protection Act 2012, the Computer Misuse Act 1993, and the Copyright Act 2021, including per-source ToS analysis and a documented good-faith posture (clear identification, respect for publisher opt-outs, attribution, 48-hour takedown SLA). If your legal team would like to review our posture together, contact us via /contact.",
       },
     ],
   },
