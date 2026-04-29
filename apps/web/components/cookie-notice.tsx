@@ -21,6 +21,12 @@ export function CookieNotice() {
 
   function dismiss() {
     trackEvent("cookie_notice_dismiss", {});
+    // Consent Mode v2: upgrade analytics_storage now that the visitor has
+    // acknowledged the notice. window.gtag is set up by GA4Script and the
+    // inline consent-default snippet in layout.tsx; safe no-op when absent.
+    (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag?.("consent", "update", {
+      analytics_storage: "granted",
+    });
     try {
       localStorage.setItem(STORAGE_KEY, "dismissed");
     } catch {

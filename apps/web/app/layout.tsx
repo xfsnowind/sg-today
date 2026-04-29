@@ -85,6 +85,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             card image goes through here, so open the connection early. */}
         <link rel="preconnect" href="https://img.sgtoday.sg" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://img.sgtoday.sg" />
+
+        {/* Consent Mode v2 default. Runs before GA4 loads so analytics_storage
+            is set per region (EU/UK/EEA = denied, SG/RoW = granted) plus
+            localStorage opt-in upgrade for returning visitors who already
+            dismissed the cookie notice. Region comes from middleware-set
+            `sg-consent-default` cookie (cf-ipcountry). */}
+        {ga4Id && (
+          <script
+            // eslint-disable-next-line react/no-danger
+            dangerouslySetInnerHTML={{
+              __html: `(function(){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}var c={};document.cookie.split('; ').forEach(function(p){var i=p.indexOf('=');if(i>0)c[p.substring(0,i)]=p.substring(i+1);});var d=false;try{d=localStorage.getItem('sg-today-cookie-notice')==='dismissed';}catch(e){}var v=(c['sg-consent-default']==='denied'&&!d)?'denied':'granted';gtag('consent','default',{analytics_storage:v,ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',wait_for_update:500});})();`,
+            }}
+          />
+        )}
       </head>
       <body className="font-[family-name:var(--font-body)] bg-white text-[var(--color-text-primary)]">
         <OrganizationJsonLd />
