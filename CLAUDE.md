@@ -94,7 +94,7 @@ NatGallery uses a **sitemap + schema.org JSON-LD** pipeline (`lib/sitemap-parser
 DeepSeek is called during scraping when:
 
 - SISTIC: `event_date_notes` parsers all fail (step 4 in `fetchDetailTime`)
-- Eventbrite: multi-day events (>2 days) with recurring keywords in title
+- Eventbrite: search API called with `expand=ticket_availability`, but the response often omits the field anyway, so paid events with null `price_min` get a per-event fallback fetch via `/v3/events/{id}/?expand=ticket_availability` (capped at 100 fetches/run). Multi-day events (>2 days) with recurring keywords in title also get description enrichment
 - OnePA: detail page enrichment for **every event** — extracts price (`price_min`/`price_max`/`currency=SGD`/`is_free`) from inline JSON `"minPrice":N,"maxPrice":N` (the list API returns 0 for everything; detail JSON is the only trustworthy signal). For multi-day events (>7 days span) it also lifts the recurring schedule from "Date & Time:" prose. DeepSeek fallback for unparseable multi-day events
 - **Category fix** (post-scrape): suspicious events sent to DeepSeek for reclassification using world knowledge (artist names, venue types, event series)
 

@@ -14,6 +14,11 @@ const EVENT_URL = "https://www.eventbriteapi.com/v3/events";
 
 // Max events to enrich via description API (avoid rate limits)
 const MAX_DESC_FETCHES = 20;
+// Max paid events to enrich via per-event API for price recovery. The
+// destination/search response often omits ticket_availability even when
+// expand is requested, so we fall back to /v3/events/{id}/?expand=...
+const MAX_PRICE_FETCHES = 100;
+const PRICE_FETCH_BATCH = 5;
 
 export async function fetchImageUrl(imageId: string | number): Promise<string | null> {
   try {
@@ -39,6 +44,41 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
     if (!res.ok) return null;
     const data = await res.json();
     return data.description?.text ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch ticket_availability (price + currency) for a single Eventbrite event.
+ * Used as a fallback when destination/search omits the field, which is the
+ * common case for paid events even with expand requested. Returns null on
+ * failure or when no price is available.
+ */
+export async function fetchEventbritePrice(
+  id: string,
+): Promise<{ min: number; max: number; currency: string } | null> {
+  if (!API_KEY) return null;
+  try {
+    const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}&expand=ticket_availability`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const ta = data.ticket_availability;
+    if (!ta) return null;
+    const minRaw = ta.minimum_ticket_price?.major_value;
+    const maxRaw = ta.maximum_ticket_price?.major_value;
+    const min = minRaw != null ? Number.parseFloat(minRaw) : NaN;
+    const max = maxRaw != null ? Number.parseFloat(maxRaw) : NaN;
+    if (!Number.isFinite(min) && !Number.isFinite(max)) return null;
+    const currency =
+      ta.minimum_ticket_price?.currency ?? ta.maximum_ticket_price?.currency ?? "SGD";
+    return {
+      min: Number.isFinite(min) ? min : max,
+      max: Number.isFinite(max) ? max : min,
+      currency,
+    };
   } catch {
     return null;
   }
@@ -86,7 +126,7 @@ export async function scrapeEventbrite(): Promise<{
       },
     };
 
-    const res = await fetch(`${SEARCH_URL}?token=${API_KEY}`, {
+    const res = await fetch(`${SEARCH_URL}?token=${API_KEY}&expand=ticket_availability`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -144,11 +184,17 @@ export async function scrapeEventbrite(): Promise<{
         }
       }
 
-      // Extract price from ticket_availability or primary_venue_ticket
+      // Extract price from ticket_availability. The search API doesn't
+      // always populate this even with expand requested — paid events with
+      // null price get a per-event API fallback below.
       const minPriceRaw = eb.ticket_availability?.minimum_ticket_price?.major_value;
       const maxPriceRaw = eb.ticket_availability?.maximum_ticket_price?.major_value;
       const priceMin = minPriceRaw != null ? parseFloat(minPriceRaw) || null : null;
       const priceMax = maxPriceRaw != null ? parseFloat(maxPriceRaw) || null : null;
+      const currency =
+        eb.ticket_availability?.minimum_ticket_price?.currency ??
+        eb.ticket_availability?.maximum_ticket_price?.currency ??
+        undefined;
 
       rawEvents.push({
         eb,
@@ -160,6 +206,7 @@ export async function scrapeEventbrite(): Promise<{
           category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
           price_min: priceMin,
           price_max: priceMax,
+          ...(currency ? { currency } : {}),
           is_free: eb.is_free ?? false,
           is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
           ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
@@ -188,6 +235,29 @@ export async function scrapeEventbrite(): Promise<{
       results.forEach((result, idx) => {
         if (result.status === "fulfilled" && result.value) {
           batch[idx].insert.image_url = result.value;
+        }
+      });
+    }
+  }
+
+  // Per-event price enrichment: search API silently drops ticket_availability
+  // even with expand requested, leaving price_min/max null on most paid
+  // events. Refetch each paid event with null price via /v3/events/{id}.
+  const needsPrice = rawEvents
+    .filter(({ insert }) => !insert.is_free && insert.price_min == null)
+    .slice(0, MAX_PRICE_FETCHES);
+  if (needsPrice.length > 0) {
+    console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
+    for (let i = 0; i < needsPrice.length; i += PRICE_FETCH_BATCH) {
+      const batch = needsPrice.slice(i, i + PRICE_FETCH_BATCH);
+      const results = await Promise.allSettled(
+        batch.map(({ eb }) => fetchEventbritePrice(String(eb.id))),
+      );
+      results.forEach((result, idx) => {
+        if (result.status === "fulfilled" && result.value) {
+          batch[idx].insert.price_min = result.value.min;
+          batch[idx].insert.price_max = result.value.max;
+          batch[idx].insert.currency = result.value.currency;
         }
       });
     }

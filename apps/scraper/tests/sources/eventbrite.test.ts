@@ -993,6 +993,188 @@ describe("scrapeEventbrite", () => {
     const descCall = getCalls.find((c: [string]) => c[0].includes("/events/rec-desc-1"));
     expect(descCall).toBeDefined();
   });
+
+  // ----------------------------------------------------------------
+  // Price extraction. The destination/search API does NOT return
+  // ticket_availability by default, so the scraper must either:
+  //   (a) ask for it via expand=ticket_availability, or
+  //   (b) fall back to /v3/events/{id}/?expand=ticket_availability for
+  //       paid events where the search response had no price.
+  // We do both.
+  // ----------------------------------------------------------------
+  describe("price extraction", () => {
+    it("requests ticket_availability via expand on the search API", async () => {
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse([], null) };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+
+      // The search call must include expand=ticket_availability somewhere —
+      // either in the URL query string or in the JSON body — so the response
+      // carries minimum_ticket_price / maximum_ticket_price out of the box.
+      const postCall = mockFetch.mock.calls.find(
+        (c: [string, RequestInit?]) => c[1]?.method === "POST",
+      );
+      expect(postCall).toBeDefined();
+      const [postUrl, postOpts] = postCall as [string, RequestInit];
+      const bodyStr = typeof postOpts.body === "string" ? postOpts.body : "";
+      const seenInUrl = postUrl.includes("expand=ticket_availability");
+      const seenInBody = bodyStr.includes("ticket_availability");
+      expect(seenInUrl || seenInBody).toBe(true);
+    });
+
+    it("extracts currency from ticket_availability and writes 'SGD'", async () => {
+      const evWithCurrency = [
+        {
+          id: "cur-1",
+          name: "Concert",
+          summary: "A concert",
+          start_date: "2026-05-15",
+          start_time: "20:00",
+          end_date: "2026-05-15",
+          end_time: "23:00",
+          is_free: false,
+          image: { url: "https://img.evbuc.com/c.jpg" },
+          ticket_availability: {
+            is_sold_out: false,
+            minimum_ticket_price: { major_value: "50.00", currency: "SGD" },
+            maximum_ticket_price: { major_value: "150.00", currency: "SGD" },
+          },
+        },
+      ];
+
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse(evWithCurrency, null) };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(inserted[0].currency).toBe("SGD");
+      expect(inserted[0].price_min).toBe(50);
+      expect(inserted[0].price_max).toBe(150);
+    });
+
+    it("falls back to per-event API when search returns paid event with null price", async () => {
+      // Search response has no ticket_availability at all (or has it but with
+      // null prices). Real-world failure mode that left 9/9 audited paid
+      // events with null DB price.
+      const paidNoPrice = [
+        {
+          id: "paid-no-price-1",
+          name: "Hidden Price Workshop",
+          summary: "Paid workshop, price hidden in search",
+          start_date: "2026-06-01",
+          start_time: "10:00",
+          end_date: "2026-06-01",
+          end_time: "12:00",
+          is_free: false,
+          image: { url: "https://img.evbuc.com/w.jpg" },
+          // ticket_availability OMITTED — this is the audit failure mode
+        },
+      ];
+
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse(paidNoPrice, null) };
+        }
+        // Per-event API — returns full ticket_availability
+        if (url.includes("/events/paid-no-price-1") && url.includes("expand=ticket_availability")) {
+          return {
+            ok: true,
+            json: async () => ({
+              id: "paid-no-price-1",
+              ticket_availability: {
+                minimum_ticket_price: { major_value: "30.00", currency: "SGD" },
+                maximum_ticket_price: { major_value: "60.00", currency: "SGD" },
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(inserted[0].price_min).toBe(30);
+      expect(inserted[0].price_max).toBe(60);
+      expect(inserted[0].currency).toBe("SGD");
+    });
+
+    it("does NOT enrich free events with the per-event API (saves quota)", async () => {
+      const freeNoPrice = [
+        {
+          id: "free-1",
+          name: "Free Talk",
+          summary: "A free talk",
+          start_date: "2026-06-01",
+          start_time: "10:00",
+          end_date: "2026-06-01",
+          end_time: "11:00",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/t.jpg" },
+        },
+      ];
+
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse(freeNoPrice, null) };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+      // No GET to /events/free-1?expand=ticket_availability
+      const enrichCall = mockFetch.mock.calls.find(
+        (c: [string, RequestInit?]) =>
+          c[0].includes("/events/free-1") && c[0].includes("expand=ticket_availability"),
+      );
+      expect(enrichCall).toBeUndefined();
+
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(inserted[0].is_free).toBe(true);
+    });
+
+    it("does NOT re-enrich paid events that already have price from search", async () => {
+      const paidWithPrice = [
+        {
+          id: "priced-already-1",
+          name: "Workshop",
+          summary: "Has price already",
+          start_date: "2026-06-01",
+          start_time: "10:00",
+          end_date: "2026-06-01",
+          end_time: "12:00",
+          is_free: false,
+          image: { url: "https://img.evbuc.com/w.jpg" },
+          ticket_availability: {
+            minimum_ticket_price: { major_value: "20.00", currency: "SGD" },
+            maximum_ticket_price: { major_value: "20.00", currency: "SGD" },
+          },
+        },
+      ];
+
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse(paidWithPrice, null) };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+      const enrichCall = mockFetch.mock.calls.find(
+        (c: [string, RequestInit?]) =>
+          c[0].includes("/events/priced-already-1") && c[0].includes("expand=ticket_availability"),
+      );
+      expect(enrichCall).toBeUndefined();
+    });
+  });
 });
 
 describe("scrapeEventbrite occurrence integration", () => {
