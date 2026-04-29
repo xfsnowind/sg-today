@@ -195,21 +195,25 @@ describe("HomeClient", () => {
 
     it("displays event count", () => {
       render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={42} />);
-      expect(screen.getByText("42 events across Singapore")).toBeInTheDocument();
+      expect(
+        screen.getByText("42 things to do across Singapore — refreshed every 6 hours"),
+      ).toBeInTheDocument();
     });
 
-    it("shows 'Discover events across Singapore' when count is 0", () => {
+    it("shows the no-count fallback subtitle when count is 0", () => {
       render(<HomeClient initialEvents={[]} initialCount={0} />);
-      expect(screen.getByText("Discover events across Singapore")).toBeInTheDocument();
+      expect(
+        screen.getByText("Browse Singapore events from 20+ official sources"),
+      ).toBeInTheDocument();
     });
 
-    it("shows 'No events found' when no events and not loading", async () => {
+    it("shows 'Nothing here yet' when no events and not loading", async () => {
       mockGetEvents.mockResolvedValue({ data: [], count: 0 });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
       });
-      expect(screen.getByText("No events found")).toBeInTheDocument();
+      expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
     });
 
     it("renders events when provided", () => {
@@ -1197,14 +1201,18 @@ describe("EventCard", () => {
       expect(screen.getByText(/Marina Bay Sands/)).toBeInTheDocument();
     });
 
-    it("links to source_url", () => {
+    it("links to source_url with UTMs stamped for source attribution", () => {
       render(<EventCard event={makeEvent({ source_url: "https://example.com/event-page" })} />);
       const link = screen.getByRole("link");
-      expect(link).toHaveAttribute("href", "https://example.com/event-page");
+      const href = link.getAttribute("href") ?? "";
+      expect(href).toContain("https://example.com/event-page");
+      const url = new URL(href);
+      expect(url.searchParams.get("utm_source")).toBe("sgtoday");
+      expect(url.searchParams.get("utm_medium")).toBe("event_card");
       expect(link).toHaveAttribute("target", "_blank");
     });
 
-    it("falls back to ticket_url when source_url is null", () => {
+    it("falls back to ticket_url (with UTMs) when source_url is null", () => {
       render(
         <EventCard
           event={makeEvent({
@@ -1213,7 +1221,9 @@ describe("EventCard", () => {
           })}
         />,
       );
-      expect(screen.getByRole("link")).toHaveAttribute("href", "https://tickets.com/buy");
+      const href = screen.getByRole("link").getAttribute("href") ?? "";
+      expect(href).toContain("https://tickets.com/buy");
+      expect(new URL(href).searchParams.get("utm_source")).toBe("sgtoday");
     });
 
     it("falls back to # when both URLs are null", () => {

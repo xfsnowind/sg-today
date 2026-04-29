@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ContactForm } from "./contact-form";
 import { Footer } from "@/components/footer";
+import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
 // Cloudflare Pages requires non-static routes to declare edge runtime
 // (next-on-pages does not support the Node serverless runtime). /contact reads
@@ -9,9 +10,9 @@ import { Footer } from "@/components/footer";
 export const runtime = "edge";
 
 export const metadata: Metadata = {
-  title: "Contact",
+  title: "Contact SG Today",
   description:
-    "Get in touch with SG Today — general feedback, bug reports, partnership inquiries, and data source / takedown requests.",
+    "Reach us for feedback, bug reports, partnerships, press, or data-source / takedown requests. We reply within 48 hours on weekdays.",
   alternates: { canonical: "/contact" },
 };
 
@@ -23,6 +24,12 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
   const { category } = await searchParams;
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+      <StaticBreadcrumbJsonLd
+        items={[
+          { name: "Home", url: "https://sgtoday.sg" },
+          { name: "Contact", url: "https://sgtoday.sg/contact" },
+        ]}
+      />
       <div className="flex-1 px-4 py-12">
         <div className="max-w-xl mx-auto">
           <div className="mb-8">

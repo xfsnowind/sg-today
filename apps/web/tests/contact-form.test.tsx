@@ -94,6 +94,10 @@ describe("ContactForm", () => {
     fireEvent.change(screen.getByLabelText(/message/i), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: /send|submit/i }));
 
-    await waitFor(() => expect(screen.getByText(/service down|error|failed/i)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByText(/didn[’']t go through|service down|error|failed/i),
+      ).toBeInTheDocument(),
+    );
   });
 });

@@ -15,7 +15,9 @@ test.describe("Test 2: Desktop — Friday evening full audit", () => {
 
     const subtitle = page.locator("h1 + p");
     const subtitleText = await subtitle.textContent();
-    expect(subtitleText).toMatch(/\d+ events across Singapore|Discover events across Singapore/);
+    expect(subtitleText).toMatch(
+      /\d+ things to do across Singapore|Browse Singapore events from 20\+ official sources/,
+    );
 
     // Date pills — weekday set
     const filterSection = page.locator(".sticky");

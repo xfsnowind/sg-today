@@ -31,7 +31,7 @@ export function WebsiteJsonLd() {
           "@type": "SearchAction",
           target: {
             "@type": "EntryPoint",
-            urlTemplate: "https://sgtoday.sg/?q={search_term_string}",
+            urlTemplate: "https://sgtoday.sg/?search={search_term_string}",
           },
           "query-input": "required name=search_term_string",
         },
@@ -64,6 +64,23 @@ export function BreadcrumbListJsonLd({ date, category }: { date: string; categor
   return <JsonLd schema={buildBreadcrumbSchema(date, category)} />;
 }
 
+export function StaticBreadcrumbJsonLd({ items }: { items: { name: string; url: string }[] }) {
+  return (
+    <JsonLd
+      schema={{
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: items.map((item, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name: item.name,
+          item: item.url,
+        })),
+      }}
+    />
+  );
+}
+
 export function OrganizationJsonLd() {
   return (
     <JsonLd
@@ -73,7 +90,10 @@ export function OrganizationJsonLd() {
         "@id": "https://sgtoday.sg/#organization",
         name: "SG Today",
         url: "https://sgtoday.sg",
-        logo: "https://sgtoday.sg/apple-icon",
+        logo: {
+          "@type": "ImageObject",
+          url: "https://sgtoday.sg/apple-icon",
+        },
         description:
           "Non-commercial Singapore event aggregator. Daily-fresh listings of concerts, exhibitions, workshops, family activities and free events from 20+ official sources.",
         foundingDate: "2026-04",
@@ -102,17 +122,26 @@ export function OrganizationJsonLd() {
   );
 }
 
-export function FAQPageJsonLd({ items }: { items: { question: string; plainAnswer: string }[] }) {
+export function FAQPageJsonLd({
+  items,
+}: {
+  items: { id?: string; question: string; plainAnswer: string }[];
+}) {
   return (
     <JsonLd
       schema={{
         "@context": "https://schema.org",
         "@type": "FAQPage",
+        "@id": "https://sgtoday.sg/faq#faq",
+        inLanguage: "en-SG",
+        about: { "@id": "https://sgtoday.sg/#organization" },
         mainEntity: items.map((i) => ({
           "@type": "Question",
+          ...(i.id ? { "@id": `https://sgtoday.sg/faq#${i.id}` } : {}),
           name: i.question,
           acceptedAnswer: {
             "@type": "Answer",
+            ...(i.id ? { "@id": `https://sgtoday.sg/faq#${i.id}-a` } : {}),
             text: i.plainAnswer,
           },
         })),

@@ -46,7 +46,8 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
       setStatus("done");
       trackEvent("contact_submit", { issue_category: category, has_name: !!name.trim() });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Something went wrong");
+      console.error("Failed to send contact message:", err);
+      setErrorMsg("Something didn’t go through. Try again or email ops@sgtoday.sg.");
       setStatus("error");
     }
   }
@@ -55,10 +56,10 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
     return (
       <div className="bg-white rounded-2xl border border-[var(--color-border)] p-10 text-center">
         <div className="text-4xl mb-4">✉️</div>
-        <h2 className="text-xl font-semibold mb-2">Thanks — your message has been received.</h2>
+        <h2 className="text-xl font-semibold mb-2">Thanks — we got it.</h2>
         <p className="text-[var(--color-text-secondary)] text-sm mb-6">
-          We read every message and will reply if a response is needed. Takedown and data-source
-          inquiries are reviewed within 48 hours.
+          Every message is read. Takedown and data-source requests get a reply within 48 hours;
+          general notes within a week.
         </p>
         <Link
           href="/"

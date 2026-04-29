@@ -95,6 +95,11 @@ export function ReportModal({
       });
       setStatus("done");
     } catch {
+      trackEvent("report_event_error", {
+        event_title: event.title,
+        event_source: event.source,
+        issue_types: [...selected].join(","),
+      });
       setStatus("error");
     }
   };
@@ -189,10 +194,10 @@ export function ReportModal({
               </svg>
             </div>
             <p className="font-[family-name:var(--font-display)] font-bold text-[var(--color-text-primary)]">
-              Thanks for reporting!
+              Thanks — we got it.
             </p>
             <p className="text-sm text-[var(--color-text-muted)] mt-1">
-              We&apos;ll review and fix this soon.
+              Reports are reviewed daily; corrections usually ship within 24 hours.
             </p>
             <button
               onClick={onClose}
@@ -255,10 +260,10 @@ export function ReportModal({
                 {status === "sending" ? (
                   <span className="flex items-center justify-center gap-2">
                     <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Sending...
+                    Sending…
                   </span>
                 ) : (
-                  "Submit Report"
+                  "Send report"
                 )}
               </button>
             </div>

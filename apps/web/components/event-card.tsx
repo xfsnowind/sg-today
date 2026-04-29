@@ -6,7 +6,7 @@ import type { Event } from "@sg-today/types";
 import { CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isNew } from "@/lib/event-utils";
-import { buildShareUrl } from "@/lib/url-utils";
+import { buildShareUrl, buildOutboundUrl } from "@/lib/url-utils";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { ReportModal } from "./report-modal";
 
@@ -63,11 +63,22 @@ export const EventCard = memo(function EventCard({
   );
   const closeReport = useCallback(() => setReportOpen(false), []);
 
-  const toggleCalendar = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setCalendarOpen((prev) => !prev);
-  }, []);
+  const toggleCalendar = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setCalendarOpen((prev) => {
+        if (!prev) {
+          trackEvent("calendar_open", {
+            event_title: event.title,
+            event_source: event.source,
+          });
+        }
+        return !prev;
+      });
+    },
+    [event.title, event.source],
+  );
 
   const handleGoogleCalendar = useCallback(
     (e: React.MouseEvent) => {
@@ -110,7 +121,8 @@ export const EventCard = memo(function EventCard({
   }, [calendarOpen]);
 
   const sold = event.is_sold_out;
-  const href = event.source_url ?? event.ticket_url ?? "#";
+  const rawHref = event.source_url ?? event.ticket_url ?? "#";
+  const href = rawHref === "#" ? "#" : buildOutboundUrl(rawHref, event.source);
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
   const icon = CATEGORY_ICONS[cat] ?? "📅";
@@ -142,6 +154,9 @@ export const EventCard = memo(function EventCard({
           event_source: event.source,
           event_category: cat,
           is_free: event.is_free,
+          is_sold_out: !!event.is_sold_out,
+          has_image: !!event.image_url,
+          price_min: event.price_min ?? null,
           link_url: href,
         })
       }
@@ -300,13 +315,13 @@ export const EventCard = memo(function EventCard({
                     onClick={handleGoogleCalendar}
                     className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
                   >
-                    Google Calendar
+                    Add to Google Calendar
                   </button>
                   <button
                     onClick={handleDownloadICS}
                     className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
                   >
-                    Download .ics
+                    Download .ics file
                   </button>
                 </div>
               )}

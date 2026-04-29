@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Outfit, DM_Sans } from "next/font/google";
 import { GA4Script } from "@/components/ga4-script";
 import { AnalyticsInit } from "@/components/analytics-init";
-import { OrganizationJsonLd } from "@/components/json-ld";
+import { OrganizationJsonLd, WebsiteJsonLd } from "@/components/json-ld";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -29,11 +29,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
   title: {
-    default: "SG Today — Things to Do in Singapore Today",
+    default: "SG Today — Singapore Events & Things to Do",
     template: "%s | SG Today",
   },
   description:
-    "Discover events happening today across Singapore — concerts, exhibitions, family activities, workshops and more. Free and paid events from 20+ sources.",
+    "Discover events across Singapore today, this weekend, and next week — 20+ sources, refreshed every 6 hours, always free.",
   keywords: [
     "things to do in Singapore",
     "Singapore events today",
@@ -42,6 +42,20 @@ export const metadata: Metadata = {
     "Singapore concerts",
     "family events Singapore",
   ],
+  authors: [{ name: "SG Today", url: BASE_URL }],
+  creator: "SG Today",
+  publisher: "SG Today",
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION && {
     verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },
   }),
@@ -50,15 +64,15 @@ export const metadata: Metadata = {
     locale: "en_SG",
     url: BASE_URL,
     siteName: "SG Today",
-    title: "SG Today — Things to Do in Singapore Today",
+    title: "SG Today — Singapore Events & Things to Do",
     description:
-      "Discover events happening today across Singapore — concerts, exhibitions, family activities, workshops and more.",
+      "Discover events across Singapore today, this weekend, and next week — 20+ sources, refreshed every 6 hours, always free.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "SG Today — Things to Do in Singapore Today",
+    title: "SG Today — Singapore Events & Things to Do",
     description:
-      "Discover events happening today across Singapore — concerts, exhibitions, family activities, workshops and more.",
+      "Discover events across Singapore today, this weekend, and next week — 20+ sources, refreshed every 6 hours, always free.",
   },
 };
 
@@ -74,6 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-[family-name:var(--font-body)] bg-white text-[var(--color-text-primary)]">
         <OrganizationJsonLd />
+        <WebsiteJsonLd />
         {children}
         {ga4Id && <GA4Script measurementId={ga4Id} />}
         {ga4Id && <AnalyticsInit />}

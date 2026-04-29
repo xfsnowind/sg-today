@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import { trackEvent } from "@sg-today/analytics";
 import { SOCIAL_LINKS } from "@/lib/social-links";
+import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { CookieNotice } from "./cookie-notice";
 
 const LINKS = [
@@ -44,17 +48,21 @@ export function Footer() {
           <span aria-hidden className="text-[var(--color-border)] hidden sm:inline">
             ·
           </span>
-          {SOCIAL_LINKS.map((s) => (
-            <a
-              key={s.label}
-              href={s.href}
-              target="_blank"
-              rel="me noopener noreferrer"
-              className="text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors whitespace-nowrap"
-            >
-              {s.label}
-            </a>
-          ))}
+          {SOCIAL_LINKS.map((s) => {
+            const network = s.label === "小红书" ? "xiaohongshu" : s.label.toLowerCase();
+            return (
+              <a
+                key={s.label}
+                href={buildSocialOutboundUrl(s.href, network)}
+                target="_blank"
+                rel="me noopener noreferrer"
+                onClick={() => trackEvent("footer_social_click", { network })}
+                className="text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors whitespace-nowrap"
+              >
+                {s.label}
+              </a>
+            );
+          })}
         </nav>
       </div>
       <CookieNotice />

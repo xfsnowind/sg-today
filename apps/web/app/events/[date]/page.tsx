@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
+import { StaticEventsForCrawlers } from "@/components/static-events";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
 import { DATES, DATE_LABELS, type DateParam } from "@/lib/ssg-constants";
@@ -69,6 +70,7 @@ export default async function DatePage({ params }: { params: Promise<{ date: str
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
       <BreadcrumbListJsonLd date={date} />
+      <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
       <HomeClient initialEvents={initialEvents} initialCount={initialCount} initialDate={date} />
       <RelatedLinks date={date} />
     </>

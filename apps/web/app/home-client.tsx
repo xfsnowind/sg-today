@@ -38,6 +38,7 @@ function HomeClientInner({
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
   const [totalCount, setTotalCount] = useState(initialCount);
+  const [fetchError, setFetchError] = useState(false);
   const [date, setDateState] = useState<DateFilter>(() => {
     if (initialDate) return initialDate;
     const d = searchParams.get("date") as DateFilter;
@@ -68,7 +69,10 @@ function HomeClientInner({
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     if (typeof window !== "undefined") {
-      trackEvent("page_view", {
+      // @next/third-parties/google auto-fires `page_view` on every route
+      // change, so emit a distinct `filter_view` here to avoid double-firing
+      // page_view while still recording filter context.
+      trackEvent("filter_view", {
         page_location: window.location.origin + (qs ? `${pathname}?${qs}` : pathname),
         filter_date: newDate,
         filter_category: newCategory,
@@ -100,6 +104,7 @@ function HomeClientInner({
   const fetchEvents = useCallback(
     async (reset: boolean) => {
       setLoading(true);
+      setFetchError(false);
       const newOffset = reset ? 0 : offset;
       try {
         const { data, count } = await getEvents(getSupabase(), {
@@ -121,6 +126,14 @@ function HomeClientInner({
         if (search) trackEvent("view_search_results", { search_term: search, result_count: count });
       } catch (err) {
         console.error("Failed to fetch events:", err);
+        setFetchError(true);
+        trackEvent("fetch_error", {
+          source: "events",
+          message: err instanceof Error ? err.message : String(err),
+          date_filter: date,
+          category,
+          has_search: !!search,
+        });
       } finally {
         setLoading(false);
       }
@@ -138,6 +151,25 @@ function HomeClientInner({
     }
     fetchEvents(true);
   }, [date, category, search]);
+
+  // Scroll-depth milestones (25/50/75/100). Fires once per filter combo.
+  useEffect(() => {
+    const fired = new Set<number>();
+    const onScroll = () => {
+      const docHeight = document.documentElement.scrollHeight;
+      const viewport = window.innerHeight;
+      if (docHeight <= viewport) return;
+      const pct = Math.round(((window.scrollY + viewport) / docHeight) * 100);
+      for (const m of [25, 50, 75, 100]) {
+        if (pct >= m && !fired.has(m)) {
+          fired.add(m);
+          trackEvent("scroll_depth", { percent: m, date_filter: date, category });
+        }
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [date, category]);
 
   const dateLabel = (() => {
     const mockSuffix = validMockNow
@@ -169,8 +201,8 @@ function HomeClientInner({
         </h1>
         <p className="text-[var(--color-text-muted)] mt-2 text-base">
           {totalCount > 0
-            ? `${totalCount} events across Singapore`
-            : "Discover events across Singapore"}
+            ? `${totalCount} things to do across Singapore — refreshed every 6 hours`
+            : "Browse Singapore events from 20+ official sources"}
         </p>
       </div>
 
@@ -220,7 +252,7 @@ function HomeClientInner({
                 />
               </svg>
               <span className="text-sm font-medium text-[var(--color-text-secondary)]">
-                Loading events…
+                {search ? `Searching for “${search}”…` : "Loading events…"}
               </span>
             </div>
           </div>
@@ -237,11 +269,41 @@ function HomeClientInner({
               <OpenToday events={events} mockNow={validMockNow} dateFilter={date} />
               <TimeSections events={events} dateFilter={date} mockNow={validMockNow} />
             </>
-          ) : loading ? null : (
+          ) : loading ? null : fetchError ? (
             <div className="text-center py-20">
-              <p className="text-[var(--color-text-muted)] text-lg">No events found</p>
+              <p className="text-[var(--color-text-muted)] text-lg">Couldn’t load events</p>
               <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                Nothing matches those filters. Try one of these:
+                Something didn’t go through. Check your connection and try again.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <button
+                  onClick={() => void fetchEvents(true)}
+                  className="text-xs font-medium px-4 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : search ? (
+            <div className="text-center py-20">
+              <p className="text-[var(--color-text-muted)] text-lg">No matches for “{search}”</p>
+              <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+                Try a venue name like “Esplanade” or a category like “jazz”.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <button
+                  onClick={() => setSearch("")}
+                  className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
+                >
+                  Clear search
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-20">
+              <p className="text-[var(--color-text-muted)] text-lg">Nothing here yet</p>
+              <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+                No events match your filters. These usually have plenty:
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
@@ -279,7 +341,18 @@ function HomeClientInner({
 
       {events.length < totalCount && (
         <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pb-12">
-          <LoadMore onClick={() => void fetchEvents(false)} loading={loading} />
+          <LoadMore
+            onClick={() => {
+              trackEvent("load_more_click", {
+                current_offset: offset,
+                total_count: totalCount,
+                date_filter: date,
+                category,
+              });
+              void fetchEvents(false);
+            }}
+            loading={loading}
+          />
         </div>
       )}
 

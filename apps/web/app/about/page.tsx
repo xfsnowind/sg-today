@@ -1,17 +1,24 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Footer } from "@/components/footer";
+import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
-  title: "About",
+  title: "About SG Today",
   description:
-    "SG Today is a non-commercial Singapore event aggregator. Learn about our mission and link to our FAQ for details.",
+    "A non-commercial Singapore events aggregator covering Eventbrite, SISTIC, NParks, OnePA, NLB and 15+ more — refreshed every 6 hours, free to use, no tickets sold.",
   alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+      <StaticBreadcrumbJsonLd
+        items={[
+          { name: "Home", url: "https://sgtoday.sg" },
+          { name: "About", url: "https://sgtoday.sg/about" },
+        ]}
+      />
       <div className="flex-1 px-4 py-12">
         <div className="max-w-2xl mx-auto">
           <Link

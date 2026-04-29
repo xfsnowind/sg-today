@@ -1,17 +1,24 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Footer } from "@/components/footer";
+import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
   title: "Privacy",
   description:
-    "How SG Today handles analytics cookies and the information you submit through our contact and feedback forms.",
+    "How SG Today handles analytics and form data — PDPA-compliant, no marketing emails, no third-party data sharing, anonymised GA4 only.",
   alternates: { canonical: "/privacy" },
 };
 
 export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+      <StaticBreadcrumbJsonLd
+        items={[
+          { name: "Home", url: "https://sgtoday.sg" },
+          { name: "Privacy", url: "https://sgtoday.sg/privacy" },
+        ]}
+      />
       <div className="flex-1 px-4 py-12">
         <div className="max-w-2xl mx-auto">
           <Link

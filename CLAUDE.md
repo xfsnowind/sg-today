@@ -113,7 +113,8 @@ Frontend features:
 - **Scroll-to-top:** Floating orange button (bottom-right, fixed) appears when scrollY > 500px, smooth scrolls to top. Component: `ScrollToTop` in `scroll-to-top.tsx`
 - Categories: All, Music, Arts, Food, Sports, Family, Workshops, Others (no "Free" filter — free events show price as empty, paid events show price badge)
 - Event card image validates URL (must start with http or /) to prevent next/image errors
-- SEO: 35 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (5 dates × 7 categories)
+- SEO: 35 SSG pages via dynamic routes `/events/[date]/[category]` with `generateStaticParams()` (5 dates × 7 categories). Each SSG page (and `/`) also renders `<StaticEventsForCrawlers>` (`components/static-events.tsx`) — `aria-hidden + sr-only` server markup of the first 20 events so non-JS LLM crawlers (GPTBot, ClaudeBot, PerplexityBot) can cite event titles and venues without depending on client hydration. `Event` JSON-LD organizer comes from `lib/source-utils.ts` `prettySourceName()` (e.g. `"eventbrite"` → `"Eventbrite"` + `https://www.eventbrite.sg`)
+- Canonical home search query param is `?search=` (not `?q=`); `WebsiteJsonLd` SearchAction urlTemplate matches
 - Report event issue: flag icon on event cards opens bottom-sheet modal with 7 issue types (wrong date/time/venue/price, cancelled, sold out, other); sends structured email to admin via Resend (`/api/report-event`)
 - `/about` — slim mission page; defers data-source list, compliance details, takedown/partnership procedure to `/faq`
 - `/faq` — three audience-based sections (visitors / publishers / partners) using native `<details>` accordion. Anchor links per item (e.g. `/faq#takedown`). Source: `app/faq/faq-data.tsx`. Takedown answer deep-links to `/contact?category=data-source`

@@ -3,23 +3,33 @@ import type { Metadata } from "next";
 import { FAQ_SECTIONS } from "./faq-data";
 import { Footer } from "@/components/footer";
 import { FaqDetails } from "@/components/faq-details";
-import { FAQPageJsonLd } from "@/components/json-ld";
+import { FAQPageJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
-  title: "FAQ",
+  title: "FAQ — How SG Today Works",
   description:
-    "Frequently asked questions about SG Today — for visitors, venues and organisers (including takedown requests), and partners.",
+    "How we collect events, our 6-hour refresh cadence, 48-hour takedown SLA, and how venues, partners and press can reach us.",
   alternates: { canonical: "/faq" },
 };
 
 export default function FaqPage() {
   const faqItems = FAQ_SECTIONS.flatMap((section) =>
-    section.items.map((item) => ({ question: item.question, plainAnswer: item.plainAnswer })),
+    section.items.map((item) => ({
+      id: item.id,
+      question: item.question,
+      plainAnswer: item.plainAnswer,
+    })),
   );
 
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
       <FAQPageJsonLd items={faqItems} />
+      <StaticBreadcrumbJsonLd
+        items={[
+          { name: "Home", url: "https://sgtoday.sg" },
+          { name: "FAQ", url: "https://sgtoday.sg/faq" },
+        ]}
+      />
       <div className="flex-1 px-4 py-12">
         <div className="max-w-2xl mx-auto">
           <Link

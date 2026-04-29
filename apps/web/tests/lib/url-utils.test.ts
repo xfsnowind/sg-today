@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildShareUrl } from "@/lib/url-utils";
+import { buildShareUrl, buildOutboundUrl, buildSocialOutboundUrl } from "@/lib/url-utils";
 
 describe("buildShareUrl", () => {
   it("appends UTM params to source_url", () => {
@@ -13,7 +13,7 @@ describe("buildShareUrl", () => {
   it("falls back to sgtoday.sg search URL when source_url is null", () => {
     const url = buildShareUrl(null, "Art Exhibition");
     expect(url).toContain("sgtoday.sg");
-    expect(url).toContain("q=Art+Exhibition");
+    expect(url).toContain("search=Art+Exhibition");
     const parsed = new URL(url);
     expect(parsed.searchParams.get("utm_source")).toBe("whatsapp_share");
   });
@@ -35,6 +35,37 @@ describe("buildShareUrl", () => {
   it("handles empty string source_url as null (falls back)", () => {
     const url = buildShareUrl("", "Fallback Event");
     expect(url).toContain("sgtoday.sg");
-    expect(url).toContain("q=Fallback+Event");
+    expect(url).toContain("search=Fallback+Event");
+  });
+});
+
+describe("buildOutboundUrl", () => {
+  it("stamps utm_source=sgtoday + utm_medium=event_card + utm_campaign=<source>", () => {
+    const url = buildOutboundUrl("https://www.eventbrite.sg/e/12345", "eventbrite");
+    const parsed = new URL(url);
+    expect(parsed.searchParams.get("utm_source")).toBe("sgtoday");
+    expect(parsed.searchParams.get("utm_medium")).toBe("event_card");
+    expect(parsed.searchParams.get("utm_campaign")).toBe("eventbrite");
+  });
+
+  it("preserves existing query params on the outbound URL", () => {
+    const url = buildOutboundUrl("https://example.com/event?ref=abc", "sistic");
+    const parsed = new URL(url);
+    expect(parsed.searchParams.get("ref")).toBe("abc");
+    expect(parsed.searchParams.get("utm_campaign")).toBe("sistic");
+  });
+
+  it("returns the input unchanged when URL parsing fails", () => {
+    expect(buildOutboundUrl("not-a-url", "eventbrite")).toBe("not-a-url");
+  });
+});
+
+describe("buildSocialOutboundUrl", () => {
+  it("stamps utm_source=sgtoday + utm_medium=footer + utm_campaign=<network>", () => {
+    const url = buildSocialOutboundUrl("https://www.instagram.com/sgtoday.sg", "instagram");
+    const parsed = new URL(url);
+    expect(parsed.searchParams.get("utm_source")).toBe("sgtoday");
+    expect(parsed.searchParams.get("utm_medium")).toBe("footer");
+    expect(parsed.searchParams.get("utm_campaign")).toBe("instagram");
   });
 });

@@ -191,7 +191,9 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await page.waitForTimeout(500); // debounce
 
     const subtitleAfterSearch = await page.locator("h1 + p").textContent();
-    expect(subtitleAfterSearch).toMatch(/\d+ events across Singapore|Discover events/);
+    expect(subtitleAfterSearch).toMatch(
+      /\d+ things to do across Singapore|Browse Singapore events/,
+    );
 
     // --- Search overrides category ---
     await searchInput.fill("");
@@ -215,9 +217,10 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await searchInput.fill("xyznonexistent12345678");
     await page.waitForTimeout(500);
 
-    await expect(page.getByText("No events found")).toBeVisible();
+    // Search-specific empty state shows the search term + "Clear search" CTA
+    await expect(page.getByText(/No matches for/)).toBeVisible();
     const emptySubtitle = await page.locator("h1 + p").textContent();
-    expect(emptySubtitle).toContain("Discover events across Singapore");
+    expect(emptySubtitle).toContain("Browse Singapore events from 20+ official sources");
 
     // --- Pagination ---
     await searchInput.fill("");

@@ -15,12 +15,14 @@ function buildWebsiteSchema() {
     "@type": "WebSite",
     name: "SG Today",
     url: "https://sgtoday.sg",
+    inLanguage: "en-SG",
     description: "Discover events happening today across Singapore",
+    publisher: { "@id": "https://sgtoday.sg/#organization" },
     potentialAction: {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: "https://sgtoday.sg/?q={search_term_string}",
+        urlTemplate: "https://sgtoday.sg/?search={search_term_string}",
       },
       "query-input": "required name=search_term_string",
     },
@@ -311,12 +313,21 @@ describe("EventListJsonLd schema", () => {
       );
     });
 
-    it("includes organizer with event source", () => {
+    it("includes organizer with pretty source name and url", () => {
       const event = makeEvent({ source: "eventbrite" });
       const schema = buildEventListSchema([event], "Test");
       const organizer = schema.itemListElement[0].item.organizer;
       expect(organizer["@type"]).toBe("Organization");
-      expect(organizer.name).toBe("eventbrite");
+      expect(organizer.name).toBe("Eventbrite");
+      expect(organizer.url).toBe("https://www.eventbrite.sg");
+    });
+
+    it("falls back to raw slug when source is unknown", () => {
+      const event = makeEvent({ source: "test" });
+      const schema = buildEventListSchema([event], "Test");
+      const organizer = schema.itemListElement[0].item.organizer;
+      expect(organizer.name).toBe("test");
+      expect(organizer).not.toHaveProperty("url");
     });
   });
 

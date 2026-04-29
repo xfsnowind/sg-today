@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
+import { StaticEventsForCrawlers } from "@/components/static-events";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
 import {
@@ -98,6 +99,7 @@ export default async function DateCategoryPage({
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
       <BreadcrumbListJsonLd date={date} category={category} />
+      <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}

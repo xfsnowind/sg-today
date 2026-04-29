@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { trackEvent } from "@sg-today/analytics";
 
 export function ScrollToTop() {
   const [show, setShow] = useState(false);
@@ -19,7 +20,10 @@ export function ScrollToTop() {
 
   return (
     <button
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      onClick={() => {
+        trackEvent("scroll_to_top_click", {});
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }}
       className={`fixed bottom-6 right-6 z-50 p-3 rounded-full bg-[var(--color-orange)] text-white shadow-lg shadow-[var(--color-orange)]/25 hover:shadow-xl hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer ${
         show ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"
       }`}

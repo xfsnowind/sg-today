@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { trackEvent } from "@sg-today/analytics";
 
 const STORAGE_KEY = "sg-today-cookie-notice";
 
@@ -19,6 +20,7 @@ export function CookieNotice() {
   }, []);
 
   function dismiss() {
+    trackEvent("cookie_notice_dismiss", {});
     try {
       localStorage.setItem(STORAGE_KEY, "dismissed");
     } catch {
@@ -44,11 +46,11 @@ export function CookieNotice() {
       */}
       <div className="flex flex-row-reverse items-center gap-3">
         <p className="text-sm text-[var(--color-text-secondary)] flex-1">
-          We use cookies for analytics. See our{" "}
+          We use cookies for anonymous analytics — no ads, no third-party tracking. Details in{" "}
           <Link href="/privacy" className="text-[var(--color-orange)] hover:underline font-medium">
             Privacy
-          </Link>{" "}
-          page.
+          </Link>
+          .
         </p>
         <button
           type="button"

@@ -1,4 +1,5 @@
 import { isSGTMidnight } from "@sg-today/types";
+import { prettySourceName, sourceUrl } from "@/lib/source-utils";
 
 export { isSGTMidnight };
 
@@ -179,11 +180,13 @@ export function buildEventSchema(event: {
       },
     },
     ...(event.source_url ? { url: event.source_url } : {}),
-    eventStatus: event.is_sold_out
-      ? "https://schema.org/EventScheduled"
-      : "https://schema.org/EventScheduled",
+    eventStatus: "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-    organizer: { "@type": "Organization", name: event.source },
+    organizer: {
+      "@type": "Organization",
+      name: prettySourceName(event.source),
+      ...(sourceUrl(event.source) ? { url: sourceUrl(event.source)! } : {}),
+    },
     ...(event.is_free ? { isAccessibleForFree: true } : {}),
     ...(offers ? { offers } : {}),
   };
