@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/gbtb.js";
+import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -12,6 +13,11 @@ import type { EventInsert, ScraperEvent } from "@sg-today/types";
 const BASE_URL = "https://www.gardensbythebay.com.sg";
 const API_URL = `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
 const MAX_PAGES = 5;
+// Detail-page enrichment for price extraction. The list API doesn't expose
+// price; the prose ("Admission From $12", "Activity Fee $15") only lives on
+// the detail page. Cap covers GBTB's typical upcoming window with headroom.
+const DETAIL_FETCH_BATCH = 5;
+const MAX_DETAIL_FETCHES = 100;
 
 interface GBTBItem {
   title?: string;
@@ -159,6 +165,39 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
+  }
+
+  // Detail-page enrichment for price. GBTB's API doesn't expose ticket fees,
+  // so we fetch each event's detail HTML and look for labelled fee prose
+  // ("Admission From $12", "Activity Fee $15", etc.). Free events keep their
+  // is_free=true from the existing keyword regex; non-free events with no
+  // labelled fee on the page just stay null (not all events have prices).
+  const toEnrich = inserts.filter((e) => !e.is_free && e.source_url).slice(0, MAX_DETAIL_FETCHES);
+  if (toEnrich.length > 0) {
+    console.log(`[gbtb] Fetching detail pages for ${toEnrich.length} events for price...`);
+    for (let i = 0; i < toEnrich.length; i += DETAIL_FETCH_BATCH) {
+      const batch = toEnrich.slice(i, i + DETAIL_FETCH_BATCH);
+      await Promise.allSettled(
+        batch.map(async (event) => {
+          if (!event.source_url) return;
+          try {
+            const res = await fetch(event.source_url, {
+              headers: { "User-Agent": SGTODAY_UA },
+            });
+            if (!res.ok) return;
+            const html = await res.text();
+            const price = extractGbtbPrice(html);
+            if (price) {
+              event.price_min = price.min;
+              event.price_max = price.max;
+              event.currency = price.currency;
+            }
+          } catch {
+            // ignore individual fetch failures
+          }
+        }),
+      );
+    }
   }
 
   // Generate occurrences for recurring events

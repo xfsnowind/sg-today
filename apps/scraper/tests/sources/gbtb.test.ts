@@ -129,6 +129,69 @@ describe("scrapeGBTB", () => {
     expect(ev2.is_free).toBe(true); // "Free" in note
   });
 
+  // ----------------------------------------------------------------
+  // Price extraction. GBTB's listing API has no fee field; the
+  // scraper fetches the detail page for non-free events and pulls
+  // labelled fee prose ("Admission From $12", "Activity Fee $15").
+  // ----------------------------------------------------------------
+  it("extracts price_min/price_max from detail page Admission/Activity Fee text", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      // Listing API
+      if (url.includes("calendar-of-events/_jcr_content")) {
+        return {
+          ok: true,
+          json: async () => makeGBTBResponse([sampleItems[0]]),
+        };
+      }
+      // Detail page for Sakura
+      return {
+        ok: true,
+        text: async () =>
+          "<html><body><p>(Last admission 9.30pm) Admission From $12 Friends of the Gardens enjoy 35% off</p></body></html>",
+      };
+    });
+
+    await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min).toBe(12);
+    expect(inserted[0].price_max).toBe(12);
+    expect(inserted[0].currency).toBe("SGD");
+  });
+
+  it("does NOT fetch detail page for free events (saves bandwidth)", async () => {
+    let detailFetchCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("calendar-of-events/_jcr_content")) {
+        return {
+          ok: true,
+          json: async () => makeGBTBResponse([sampleItems[1]]), // Mid-Autumn (free)
+        };
+      }
+      detailFetchCount++;
+      return { ok: true, text: async () => "<html></html>" };
+    });
+
+    await scrapeGBTB();
+    expect(detailFetchCount).toBe(0);
+  });
+
+  it("leaves price unset when detail page has no labelled fee prose", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("calendar-of-events/_jcr_content")) {
+        return {
+          ok: true,
+          json: async () => makeGBTBResponse([sampleItems[0]]),
+        };
+      }
+      return { ok: true, text: async () => "<html><body>nothing relevant</body></html>" };
+    });
+
+    await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min ?? null).toBeNull();
+    expect(inserted[0].price_max ?? null).toBeNull();
+  });
+
   it("returns zeros when no events found", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
@@ -163,33 +226,35 @@ describe("scrapeGBTB", () => {
   });
 
   it("paginates through multiple pages", async () => {
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
+    let apiCallCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      // Detail-page enrichment calls (added for price extraction) — return
+      // empty HTML so no price gets written and we don't double-count.
+      if (!url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, text: async () => "<html></html>" };
+      }
+      apiCallCount++;
+      if (apiCallCount === 1) {
         return {
           ok: true,
           json: async () =>
             makeGBTBResponse([sampleItems[0]], { totalPages: 2, currentPageNum: 1 }),
         };
       }
-      if (callCount === 2) {
+      if (apiCallCount === 2) {
         return {
           ok: true,
           json: async () =>
             makeGBTBResponse([sampleItems[1]], { totalPages: 2, currentPageNum: 2 }),
         };
       }
-      return {
-        ok: true,
-        json: async () => makeGBTBResponse([]),
-      };
+      return { ok: true, json: async () => makeGBTBResponse([]) };
     });
 
     const result = await scrapeGBTB();
 
     expect(result.found).toBe(2);
-    expect(callCount).toBe(2);
+    expect(apiCallCount).toBe(2);
   });
 
   it("falls back to searchResults when items is empty", async () => {
