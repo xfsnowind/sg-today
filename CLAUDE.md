@@ -87,7 +87,7 @@ Handler chain (in priority order):
 
 Scrapers with `raw_date_text` (GBTB, NParks, SportsHub, SISTIC) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, Mandai, STB, Esplanade, NatGallery) use their API fields directly.
 
-NatGallery uses a **sitemap + schema.org JSON-LD** pipeline (`lib/sitemap-parser.ts` + `lib/jsonld-extractor.ts`): fetch sitemap.xml → filter `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html` → parse Event JSON-LD from each detail page → map to EventInsert. ISO dates with `+08:00` come pre-baked, no extraction needed.
+NatGallery uses a **sitemap + schema.org JSON-LD** pipeline (`lib/sitemap-parser.ts` + `lib/jsonld-extractor.ts`): fetch sitemap.xml → filter `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html` → parse Event JSON-LD from each detail page → map to EventInsert. ISO dates with `+08:00` come pre-baked, no extraction needed. JSON-LD has no offers/price, so `lib/handlers/natgallery-ticket.ts` lifts numeric prices from the visible "Ticket Information:" block (single amount or range) into `price_min`/`price_max`/`currency=SGD`.
 
 `scheduleToISO()` in `date-handler.ts` converts `ScheduleResult` → ISO timestamp pair for scraper use.
 
@@ -95,7 +95,7 @@ DeepSeek is called during scraping when:
 
 - SISTIC: `event_date_notes` parsers all fail (step 4 in `fetchDetailTime`)
 - Eventbrite: multi-day events (>2 days) with recurring keywords in title
-- OnePA: detail page enrichment for recurring events ("Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"); falls back to DeepSeek for multi-day events (>7 days)
+- OnePA: detail page enrichment for **every event** — extracts price (`price_min`/`price_max`/`currency=SGD`/`is_free`) from inline JSON `"minPrice":N,"maxPrice":N` (the list API returns 0 for everything; detail JSON is the only trustworthy signal). For multi-day events (>7 days span) it also lifts the recurring schedule from "Date & Time:" prose. DeepSeek fallback for unparseable multi-day events
 - **Category fix** (post-scrape): suspicious events sent to DeepSeek for reclassification using world knowledge (artist names, venue types, event series)
 
 Frontend features:

@@ -423,6 +423,150 @@ describe("scrapeOnePA", () => {
     expect(inserted[0].start_time).toContain("2026-04-02");
   });
 
+  // ----------------------------------------------------------------
+  // Price extraction from detail page inline JSON. The list API always
+  // returns price=0, so the detail page is the only trustworthy signal.
+  // ----------------------------------------------------------------
+  it("extracts price_min/price_max/currency from detail page inline JSON", async () => {
+    const oneEvent = [
+      {
+        eventId: "PRICE-1",
+        title: "Crochet Workshop",
+        startDate: "15 May 2026",
+        sessionTime: "10:00 AM - 12:00 PM",
+        outlet: "Tampines CC",
+        productUrl: "/events/crochet-workshop-priced",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(oneEvent) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      return {
+        ok: true,
+        text: async () =>
+          `<html><body><script>window.__INITIAL_STATE__ = {"event":{"minPrice":15,"maxPrice":15}};</script></body></html>`,
+      };
+    });
+
+    await scrapeOnePA();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min).toBe(15);
+    expect(inserted[0].price_max).toBe(15);
+    expect(inserted[0].currency).toBe("SGD");
+    expect(inserted[0].is_free).toBe(false);
+  });
+
+  it("treats minPrice=0,maxPrice=0 in detail JSON as is_free=true (overrides regex)", async () => {
+    // Title says "Workshop" — the existing regex would mark this paid. The
+    // inline JSON 0/0 should override and flip is_free back to true.
+    const oneEvent = [
+      {
+        eventId: "FREE-1",
+        title: "PA Learn Digital Workshop",
+        startDate: "15 May 2026",
+        sessionTime: "10:00 AM - 11:00 AM",
+        outlet: "Grandeur RN",
+        productUrl: "/events/free-workshop",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(oneEvent) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      return {
+        ok: true,
+        text: async () =>
+          `<html><body><script>{"event":{"minPrice":0,"maxPrice":0}};</script></body></html>`,
+      };
+    });
+
+    await scrapeOnePA();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min).toBe(0);
+    expect(inserted[0].price_max).toBe(0);
+    expect(inserted[0].is_free).toBe(true);
+  });
+
+  it("leaves price unset when detail page has no inline JSON pair", async () => {
+    const oneEvent = [
+      {
+        eventId: "NOJSON-1",
+        title: "Some Event",
+        startDate: "15 May 2026",
+        sessionTime: "10:00 AM - 11:00 AM",
+        outlet: "X CC",
+        productUrl: "/events/no-json",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(oneEvent) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      return { ok: true, text: async () => "<html><body>nothing</body></html>" };
+    });
+
+    await scrapeOnePA();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min ?? null).toBeNull();
+    expect(inserted[0].price_max ?? null).toBeNull();
+  });
+
+  it("extracts price for multi-tier events and returns global min/max", async () => {
+    const oneEvent = [
+      {
+        eventId: "MULTI-TIER-1",
+        title: "Concert with Tiers",
+        startDate: "15 May 2026",
+        sessionTime: "8:00 PM - 10:00 PM",
+        outlet: "X CC",
+        productUrl: "/events/multi-tier",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(oneEvent) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      // Three ticket tiers in inline JSON
+      return {
+        ok: true,
+        text: async () =>
+          `<script>{"tickets":[{"minPrice":5,"maxPrice":5},{"minPrice":10,"maxPrice":10},{"minPrice":40,"maxPrice":40}]};</script>`,
+      };
+    });
+
+    await scrapeOnePA();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min).toBe(5);
+    expect(inserted[0].price_max).toBe(40);
+    expect(inserted[0].currency).toBe("SGD");
+    expect(inserted[0].is_free).toBe(false);
+  });
+
   it("enriches multi-day events with DeepSeek when API key is set", async () => {
     process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
 

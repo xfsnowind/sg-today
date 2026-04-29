@@ -6,6 +6,7 @@ import {
   combineDateAndTime,
   parseRecurringWithMonthRange,
 } from "../lib/handlers/onepa.js";
+import { extractOnepaInlinePrices } from "../lib/handlers/onepa-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -14,7 +15,9 @@ import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const DETAIL_BATCH_SIZE = 5;
-const MAX_DETAIL_FETCHES = 20;
+// Cap how many detail pages we fetch per scraper run. Covers OnePA's typical
+// upcoming window (~80 events) with headroom; existing runs took ~30-60s.
+const MAX_DETAIL_FETCHES = 500;
 
 const BASE_URL = "https://www.onepa.gov.sg";
 const API_URL = `${BASE_URL}/pacesapi/eventsearch/searchjson?events={KEYWORD}&aoi=&sort=new&pageSize=20&page={PAGE}`;
@@ -194,54 +197,73 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
     return { found: 0, created: 0, updated: 0 };
   }
 
-  // Detail page enrichment for multi-day events — fetch "Date & Time" from detail page
-  const multiDay = inserts.filter((e) => {
+  // Detail page enrichment — fetch every event's detail page. Two extractions
+  // happen per page:
+  //   1. Price (always) — the SPA inlines a JSON state blob with canonical
+  //      "minPrice"/"maxPrice" pairs. The list API always returns price=0 so
+  //      this is the only trustworthy signal. min===0 && max===0 means free.
+  //   2. Date/time (multi-day only) — events spanning > 7 days often have
+  //      their real schedule in a "Date & Time:" prose field, e.g. "Every
+  //      Thursday, April to June 2026 | 7:30 PM - 8:30 PM".
+  const isMultiDay = (e: ScraperEvent): boolean => {
     if (!e.end_time) return false;
     const days = (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 86400000;
-    return days > 7; // Spans more than a week — likely recurring
-  });
+    return days > 7;
+  };
 
-  if (multiDay.length > 0) {
+  const toEnrich = inserts.filter((e) => e.source_url != null).slice(0, MAX_DETAIL_FETCHES);
+
+  if (toEnrich.length > 0) {
     console.log(
-      `[onepa] Fetching detail pages for ${Math.min(multiDay.length, MAX_DETAIL_FETCHES)} multi-day events...`,
+      `[onepa] Fetching detail pages for ${toEnrich.length} events (price + multi-day date)...`,
     );
 
-    for (let i = 0; i < Math.min(multiDay.length, MAX_DETAIL_FETCHES); i += DETAIL_BATCH_SIZE) {
-      const batch = multiDay.slice(i, i + DETAIL_BATCH_SIZE);
+    for (let i = 0; i < toEnrich.length; i += DETAIL_BATCH_SIZE) {
+      const batch = toEnrich.slice(i, i + DETAIL_BATCH_SIZE);
       await Promise.allSettled(
         batch.map(async (event) => {
           if (!event.source_url) return;
           try {
             const res = await fetch(event.source_url, {
-              headers: {
-                "User-Agent": SGTODAY_UA,
-              },
+              headers: { "User-Agent": SGTODAY_UA },
             });
             if (!res.ok) return;
             const html = await res.text();
 
-            // Extract "Date & Time:" field from the detail page
-            const dtMatch =
-              html.match(/Date\s*&amp;\s*Time[:\s]*([^<]+)/i) ||
-              html.match(/Date\s*&\s*Time[:\s]*([^<]+)/i);
-            if (!dtMatch) return;
+            // 1. Price extraction (always). Inline JSON minPrice/maxPrice is
+            // the source of truth — overrides the list API price=0 and the
+            // title/description regex used at insert time.
+            const price = extractOnepaInlinePrices(html);
+            if (price) {
+              event.price_min = price.min;
+              event.price_max = price.max;
+              event.currency = "SGD";
+              event.is_free = price.min === 0 && price.max === 0;
+            }
 
-            const dateTimeText = dtMatch[1]
-              .replace(/Location:.*/i, "")
-              .replace(/Description:.*/i, "")
-              .trim();
+            // 2. Date/time extraction (multi-day only).
+            if (isMultiDay(event)) {
+              const dtMatch =
+                html.match(/Date\s*&amp;\s*Time[:\s]*([^<]+)/i) ||
+                html.match(/Date\s*&\s*Time[:\s]*([^<]+)/i);
+              if (dtMatch) {
+                const dateTimeText = dtMatch[1]
+                  .replace(/Location:.*/i, "")
+                  .replace(/Description:.*/i, "")
+                  .trim();
 
-            // Try parsing recurring pattern: "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
-            const recurring = parseRecurringWithMonthRange(dateTimeText);
-            if (recurring?.start && recurring?.date) {
-              event.start_time = `${recurring.date}T${recurring.start}:00+08:00`;
-              if (recurring.end && recurring.endDate) {
-                event.end_time = `${recurring.endDate}T${recurring.end}:00+08:00`;
+                const recurring = parseRecurringWithMonthRange(dateTimeText);
+                if (recurring?.start && recurring?.date) {
+                  event.start_time = `${recurring.date}T${recurring.start}:00+08:00`;
+                  if (recurring.end && recurring.endDate) {
+                    event.end_time = `${recurring.endDate}T${recurring.end}:00+08:00`;
+                  }
+                  event.raw_date_text = dateTimeText;
+                  console.log(
+                    `[onepa] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time} (${dateTimeText.slice(0, 60)})`,
+                  );
+                }
               }
-              event.raw_date_text = dateTimeText;
-              console.log(
-                `[onepa] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time} (${dateTimeText.slice(0, 60)})`,
-              );
             }
           } catch {
             // ignore individual fetch failures
