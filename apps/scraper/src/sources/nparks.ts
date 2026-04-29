@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { extractNparksCostPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
@@ -170,7 +171,7 @@ export function parseEventCards(html: string): EventInsert[] {
         : `${BASE_URL}${rawSrc.startsWith("/") ? "" : "/"}${rawSrc}`
       : null;
 
-    // Event type label, e.g. "EXHIBITIONS | LIMITED PERIOD", "GUIDED TOURS | RECURRING".
+    // Event type + cost label, e.g. "EXHIBITIONS | LIMITED PERIOD", "GUIDED TOURS | RECURRING $10".
     // NParks listing cards expose this via `event-card-type-cost > p`. We feed the label to
     // the categorizer (keywords like "exhibition", "guided tour", "performance" match) so
     // events don't fall back to "others" just because the bare title lacks a category keyword.
@@ -178,7 +179,13 @@ export function parseEventCards(html: string): EventInsert[] {
     // taxonomy heads ("EXHIBITIONS" → "Exhibition", "GUIDED TOURS" → "Guided Tour") to Title
     // Case singular form. Keeps the description short and human-readable.
     const typeMatch = wrapper.match(/event-card-type-cost[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/i);
+    const rawTypeCost = typeMatch ? typeMatch[1].replace(/<[^>]+>/g, " ").trim() : "";
     const eventType = typeMatch ? normalizeEventType(typeMatch[1]) : null;
+
+    // Price — when the pill carries a $ amount (e.g. "$55.05"), preserve it
+    // before normalizeEventType strips it off. Free events have no $ and
+    // already get is_free=true from the existing /Free</ check below.
+    const price = rawTypeCost ? extractNparksCostPrice(rawTypeCost) : null;
 
     // Date: event-card-particular — the element may contain date + time on separate lines:
     //   "Sat, 04 Apr 2026\n09:00AM - 10:00AM"
@@ -261,6 +268,7 @@ export function parseEventCards(html: string): EventInsert[] {
       raw_date_text: dateBlockText || null,
       source_id: sourceId,
       source_url: sourceUrl,
+      ...(price ? { price_min: price.min, price_max: price.max, currency: price.currency } : {}),
     } satisfies EventInsert);
   }
 
