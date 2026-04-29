@@ -1,13 +1,5 @@
 @import "tailwindcss";
 
-/* Defensive: never let an off-by-a-few-pixels child create a horizontal
-   scrollbar on the page itself (legitimate horizontal scroll containers
-   inside the page are unaffected — their own overflow:auto kicks in first). */
-html,
-body {
-  overflow-x: hidden;
-}
-
 @theme {
   --color-orange: #ff6b35;
   --color-orange-light: #ff8f4a;
