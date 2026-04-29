@@ -91,15 +91,15 @@ describe("getOpenStatus", () => {
       expect(getOpenStatus("Random Event", null, null)).toBe("open");
     });
 
-    it("returns 'closed' before opening time", () => {
+    it("returns 'opening_soon' before opening time", () => {
       // Default venue, Wednesday 8am SGT (before 10am open)
       vi.setSystemTime(sgtToUtc(2026, 4, 15, 8)); // Wed
-      expect(getOpenStatus("Random Event", null, null)).toBe("closed");
+      expect(getOpenStatus("Random Event", null, null)).toBe("opening_soon");
     });
 
-    it("returns 'closed' exactly at 9am for default venue (opens at 10)", () => {
+    it("returns 'opening_soon' exactly at 9am for default venue (opens at 10)", () => {
       vi.setSystemTime(sgtToUtc(2026, 4, 15, 9)); // Wed 9am SGT
-      expect(getOpenStatus("Random Event", null, null)).toBe("closed");
+      expect(getOpenStatus("Random Event", null, null)).toBe("opening_soon");
     });
 
     it("returns 'closed' after closing time", () => {
@@ -132,9 +132,9 @@ describe("getOpenStatus", () => {
       expect(getOpenStatus("Random Event", null, null)).toBe("open");
     });
 
-    it("returns 'closed' at midnight SGT", () => {
+    it("returns 'opening_soon' at midnight SGT", () => {
       vi.setSystemTime(sgtToUtc(2026, 4, 15, 0)); // Wed midnight SGT
-      expect(getOpenStatus("Random Event", null, null)).toBe("closed");
+      expect(getOpenStatus("Random Event", null, null)).toBe("opening_soon");
     });
   });
 
@@ -273,10 +273,10 @@ describe("getOpenStatus", () => {
       expect(status).toBe("open");
     });
 
-    it("Gardens by the Bay closed at 8am", () => {
+    it("Gardens by the Bay opening_soon at 8am", () => {
       vi.setSystemTime(sgtToUtc(2026, 4, 15, 8)); // Wed
       const status = getOpenStatus("Gardens by the Bay event", null, null);
-      expect(status).toBe("closed");
+      expect(status).toBe("opening_soon");
     });
 
     it("Esplanade open until 22 (10pm)", () => {

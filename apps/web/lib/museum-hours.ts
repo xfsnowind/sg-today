@@ -35,14 +35,17 @@ const VENUE_HOURS: Record<string, VenueHours> = {
 
 /**
  * Check if an exhibition/venue is currently open based on SGT time.
- * Returns: "open" | "closed" | "closing_soon" (within 1 hour of closing)
+ * Returns: "open" | "opening_soon" (before today's open) | "closing_soon" (within 1h of close) | "closed" (after close, or closed all day)
  */
+export type OpenStatus = "open" | "opening_soon" | "closing_soon" | "closed";
+
 export function getOpenStatus(
   title: string,
   sourceUrl: string | null,
   description: string | null,
   mockNow?: Date,
-): "open" | "closed" | "closing_soon" {
+  venueName?: string | null,
+): OpenStatus {
   const now = mockNow ?? new Date();
   const sgt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
   const hour = sgt.getHours();
@@ -50,7 +53,8 @@ export function getOpenStatus(
   const isFriday = day === 5;
 
   // Find matching venue hours
-  const searchText = `${title} ${sourceUrl || ""} ${description || ""}`.toLowerCase();
+  const searchText =
+    `${venueName || ""} ${title} ${sourceUrl || ""} ${description || ""}`.toLowerCase();
   let hours = VENUE_HOURS["default"];
 
   for (const [keyword, venueHours] of Object.entries(VENUE_HOURS)) {
@@ -66,7 +70,7 @@ export function getOpenStatus(
   // Check hours
   const closeHour = isFriday && hours.fridayClose ? hours.fridayClose : hours.close;
 
-  if (hour < hours.open) return "closed";
+  if (hour < hours.open) return "opening_soon";
   if (hour >= closeHour) return "closed";
   if (hour >= closeHour - 1) return "closing_soon";
 

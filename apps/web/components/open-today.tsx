@@ -23,16 +23,16 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
     // Add open status to each event
     const withStatus = allDayEvents.map((e) => ({
       event: e,
-      status: getOpenStatus(e.title, e.source_url, e.description, mockNow),
+      status: getOpenStatus(e.title, e.source_url, e.description, mockNow, e.venue?.name),
     }));
 
-    // Show open/closing_soon first, then closed
+    // Show open first, then closing_soon, opening_soon, then closed
     const s = [...withStatus].sort((a, b) => {
-      const order = { open: 0, closing_soon: 1, closed: 2 };
+      const order = { open: 0, closing_soon: 1, opening_soon: 2, closed: 3 };
       return order[a.status] - order[b.status];
     });
 
-    return { sorted: s, openCount: s.filter((x) => x.status !== "closed").length };
+    return { sorted: s, openCount: s.filter((x) => x.status === "open").length };
   }, [events, tick]);
 
   if (sorted.length === 0) return null;
@@ -65,7 +65,7 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
                 open_status: status,
               })
             }
-            className={`group shrink-0 w-[200px] sm:w-[220px] rounded-xl overflow-hidden bg-white border border-[var(--color-border)] hover:shadow-md transition-shadow ${status === "closed" ? "opacity-50" : ""}`}
+            className={`group shrink-0 w-[200px] sm:w-[220px] rounded-xl overflow-hidden bg-white border border-[var(--color-border)] hover:shadow-md transition-shadow ${status === "closed" ? "opacity-50" : status === "opening_soon" ? "opacity-75" : ""}`}
           >
             {/* Image */}
             <div className="aspect-[4/3] bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)] overflow-hidden relative">
@@ -90,6 +90,13 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
                   </span>
                 </div>
               )}
+              {status === "opening_soon" && (
+                <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
+                  <span className="text-white text-xs font-semibold px-2 py-1 rounded bg-black/50">
+                    Opening soon
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Info */}
@@ -104,6 +111,11 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
                 {status === "closing_soon" && (
                   <span className="text-[10px] font-semibold tracking-wide uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-600">
                     Closing soon
+                  </span>
+                )}
+                {status === "opening_soon" && (
+                  <span className="text-[10px] font-semibold tracking-wide uppercase px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">
+                    Opening soon
                   </span>
                 )}
                 {status === "closed" && (
