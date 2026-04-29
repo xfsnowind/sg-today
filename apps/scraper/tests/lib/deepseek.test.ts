@@ -183,7 +183,7 @@ describe("callDeepSeek", () => {
     await callDeepSeek("esplanade", "random date text");
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
-    expect(body.model).toBe("deepseek-chat");
+    expect(body.model).toBe("deepseek-v4-flash");
     expect(body.temperature).toBe(0.1);
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.messages).toHaveLength(2);
