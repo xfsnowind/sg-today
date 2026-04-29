@@ -180,6 +180,86 @@ describe("dedup", () => {
     expect(updateMock).toHaveBeenCalled();
   });
 
+  it("marks same-source same-start_time near-duplicate titles as duplicates", async () => {
+    const updateMock = vi.fn().mockReturnValue({
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "events") {
+        return {
+          select: vi.fn().mockReturnValue({
+            neq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "rp1",
+                    title: "Botanical Postcard Design & Painting with Watercolour Illustration",
+                    source: "eventbrite",
+                    start_time: "2026-04-29T02:30:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "rp2",
+                    title: "Botanical Postcard Design & Painting w. Watercolour Illustration",
+                    source: "eventbrite",
+                    start_time: "2026-04-29T02:30:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
+            }),
+          }),
+          update: updateMock,
+        };
+      }
+      return {};
+    });
+
+    await dedup();
+    expect(updateMock).toHaveBeenCalled();
+  });
+
+  it("does NOT mark same-source near-duplicate titles at different start_times", async () => {
+    // Different start_time and titles aren't *identical* — should be left alone
+    // (multi-session series with slightly different titles like "Wed" vs "Sat").
+    const updateMock = vi.fn().mockReturnValue({
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "events") {
+        return {
+          select: vi.fn().mockReturnValue({
+            neq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "ms1",
+                    title: "Botanical Postcard Design & Painting with Watercolour Illustration",
+                    source: "eventbrite",
+                    start_time: "2026-04-29T02:30:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "ms2",
+                    title: "Botanical Postcard Design & Painting w. Watercolour Illustration (Wed)",
+                    source: "eventbrite",
+                    start_time: "2026-04-29T06:30:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
+            }),
+          }),
+          update: updateMock,
+        };
+      }
+      return {};
+    });
+
+    await dedup();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
   it("does nothing when only one event per date", async () => {
     const updateMock = vi.fn();
 

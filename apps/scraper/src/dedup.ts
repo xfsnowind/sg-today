@@ -75,8 +75,12 @@ export async function dedup(): Promise<void> {
         const a = group[i];
         const b = group[j];
 
-        // For same-source: only dedup venue-suffix variants
-        // e.g., "Workshop @ Tampines" vs "Workshop @ Novena" from same source
+        // For same-source: dedup venue-suffix variants OR same-time near-duplicates
+        // e.g. "Workshop @ Tampines" vs "Workshop @ Novena" (multi-venue series),
+        // or organizer-republished listings at the exact same start_time with
+        // near-identical titles (e.g. "Painting with Watercolour" vs
+        // "Painting w. Watercolour"). Same start_time rules out genuine
+        // multi-session series, which is what the venue-suffix path covers.
         if (a.source === b.source) {
           const stripVenue = (t: string) =>
             t
@@ -86,10 +90,11 @@ export async function dedup(): Promise<void> {
               .toLowerCase();
           const sa = stripVenue(a.title);
           const sb = stripVenue(b.title);
-          if (sa.length < 15 || sa !== sb) continue;
-          // Same series — mark the later one
+          const venueVariant = sa.length >= 15 && sa === sb;
+          const sameTimeFuzzy = a.start_time === b.start_time && areDuplicates(a.title, b.title);
+          if (!venueVariant && !sameTimeFuzzy) continue;
           console.log(
-            `[dedup] Same-series on ${date}: "${a.title}" ≈ "${b.title}" — keeping first`,
+            `[dedup] Same-source ${venueVariant ? "series" : "republish"} on ${date}: "${a.title}" ≈ "${b.title}" — keeping first`,
           );
           toMark.push(b.id);
           continue;
