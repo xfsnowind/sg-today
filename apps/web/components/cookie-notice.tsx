@@ -35,7 +35,14 @@ export function CookieNotice() {
       aria-label="Cookie notice"
       className="fixed bottom-4 left-4 right-4 sm:right-auto sm:left-4 sm:max-w-md bg-white border border-[var(--color-border)] shadow-lg rounded-xl p-4 z-50"
     >
-      <div className="flex items-start gap-3">
+      {/*
+        flex-row-reverse so the "Got it" button renders on the LEFT visually
+        while keeping the DOM order text-then-button — screen readers still
+        hear the explanation before the action. The button used to sit on
+        the right of the notice and overlapped the scroll-to-top FAB at
+        bottom-6 right-6, which made it impossible to tap on mobile.
+      */}
+      <div className="flex flex-row-reverse items-start gap-3">
         <p className="text-sm text-[var(--color-text-secondary)] flex-1">
           We use cookies for analytics. See our{" "}
           <Link href="/privacy" className="text-[var(--color-orange)] hover:underline font-medium">
