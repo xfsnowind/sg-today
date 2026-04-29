@@ -74,7 +74,7 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
                   src={event.image_url}
                   alt={event.title}
                   fill
-                  sizes="(max-width: 640px) 200px, 220px"
+                  sizes="220px"
                   quality={50}
                   priority={idx < 3}
                   fetchPriority={idx === 0 ? "high" : undefined}
