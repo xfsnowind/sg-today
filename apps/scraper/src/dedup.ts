@@ -1,5 +1,5 @@
 import { supabase } from "./lib/supabase.js";
-import { areDuplicates } from "./lib/dedup-utils.js";
+import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
 
 // Source priority — higher index = higher priority (keep this one when duplicating)
 const SOURCE_PRIORITY: string[] = [
@@ -29,6 +29,7 @@ interface ActiveEvent {
   source: string;
   start_time: string;
   status: string;
+  source_url: string | null;
 }
 
 /** Extract date string (YYYY-MM-DD) from ISO timestamp */
@@ -42,7 +43,7 @@ export async function dedup(): Promise<void> {
   // Fetch all active (non-duplicate) events
   const { data: events, error } = await supabase
     .from("events")
-    .select("id, title, source, start_time, status")
+    .select("id, title, source, start_time, status, source_url")
     .neq("status", "duplicate")
     .order("start_time", { ascending: true });
 
@@ -103,14 +104,23 @@ export async function dedup(): Promise<void> {
         // Skip if either is already queued for marking
         if (toMark.includes(a.id) || toMark.includes(b.id)) continue;
 
-        if (areDuplicates(a.title, b.title)) {
+        // Cross-source: same canonical URL (after stripping utm_*/fbclid/etc.)
+        // is the strongest signal. Two sources can publish the same event
+        // under wildly different titles ("Tulipmania at Gardens by the Bay"
+        // vs "Tulipmania 2026") that defeat title-based comparison.
+        const canonA = canonicalUrl(a.source_url);
+        const canonB = canonicalUrl(b.source_url);
+        const sameCanonicalUrl = canonA !== null && canonA === canonB;
+
+        if (sameCanonicalUrl || areDuplicates(a.title, b.title)) {
           // Keep the higher-priority source; mark the other as duplicate
           const prioA = sourcePriority(a.source);
           const prioB = sourcePriority(b.source);
 
           const inferior = prioA >= prioB ? b : a;
+          const reason = sameCanonicalUrl ? "same canonical url" : "title match";
           console.log(
-            `[dedup] Duplicate on ${date}: "${a.title}" (${a.source}) ≈ "${b.title}" (${b.source}) — marking ${inferior.source}/${inferior.id}`,
+            `[dedup] Duplicate on ${date} (${reason}): "${a.title}" (${a.source}) ≈ "${b.title}" (${b.source}) — marking ${inferior.source}/${inferior.id}`,
           );
           toMark.push(inferior.id);
         }

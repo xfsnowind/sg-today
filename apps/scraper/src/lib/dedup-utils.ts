@@ -29,6 +29,65 @@ export function stripVenueSuffix(title: string): string {
     .trim();
 }
 
+// Tracking / share params that don't change the destination resource.
+// Two URLs that differ only in these params point at the same event page
+// and should be treated as the same canonical link.
+const TRACKING_PARAMS = new Set([
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+  "utm_id",
+  "fbclid",
+  "gclid",
+  "gbraid",
+  "wbraid",
+  "msclkid",
+  "yclid",
+  "mc_cid",
+  "mc_eid",
+  "ref",
+  "ref_",
+  "ref_src",
+  "ref_url",
+  "share",
+  "share_source",
+  "spm",
+  "_branch_match_id",
+  "igshid",
+]);
+
+/**
+ * Canonicalise an event URL for cross-source duplicate detection.
+ *
+ * Strips tracking params, lowercases the host, and removes a trailing slash
+ * from the pathname so that
+ *
+ *   https://gardensbythebay.com.sg/.../tulipmania-2026.html?utm_source=sgtoday&utm_campaign=visitsg
+ *   https://www.gardensbythebay.com.sg/.../tulipmania-2026.html?utm_source=sgtoday&utm_campaign=gbtb
+ *
+ * collapse to the same key. Returns null on invalid URLs so the caller
+ * can fall back to title-based comparison.
+ */
+export function canonicalUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  for (const k of [...u.searchParams.keys()]) {
+    if (TRACKING_PARAMS.has(k.toLowerCase())) u.searchParams.delete(k);
+  }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  let path = u.pathname.replace(/\/+$/, "");
+  if (path === "") path = "/";
+  const query = u.searchParams.toString();
+  return `${u.protocol}//${host}${path}${query ? `?${query}` : ""}`;
+}
+
 /** Return true if the two titles are likely duplicates */
 export function areDuplicates(titleA: string, titleB: string): boolean {
   const na = normalise(titleA);

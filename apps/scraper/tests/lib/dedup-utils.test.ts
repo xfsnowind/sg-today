@@ -5,6 +5,7 @@ import {
   jaccard,
   areDuplicates,
   stripVenueSuffix,
+  canonicalUrl,
 } from "../../src/lib/dedup-utils.js";
 
 describe("normalise", () => {
@@ -173,5 +174,54 @@ describe("areDuplicates", () => {
 
   it("does not match short titles with @ suffix", () => {
     expect(areDuplicates("Event @ A", "Event @ B")).toBe(false);
+  });
+});
+
+describe("canonicalUrl", () => {
+  it("returns null for null/undefined/invalid input", () => {
+    expect(canonicalUrl(null)).toBeNull();
+    expect(canonicalUrl(undefined)).toBeNull();
+    expect(canonicalUrl("")).toBeNull();
+    expect(canonicalUrl("not a url")).toBeNull();
+  });
+
+  it("strips utm_* tracking params", () => {
+    const a = canonicalUrl(
+      "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
+    );
+    const b = canonicalUrl(
+      "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=gbtb",
+    );
+    expect(a).toBe(b);
+    expect(a).toBe(
+      "https://gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html",
+    );
+  });
+
+  it("strips fbclid / gclid / share params", () => {
+    expect(canonicalUrl("https://example.com/foo?fbclid=abc")).toBe("https://example.com/foo");
+    expect(canonicalUrl("https://example.com/foo?gclid=xyz&id=42")).toBe(
+      "https://example.com/foo?id=42",
+    );
+    expect(canonicalUrl("https://example.com/foo?share=twitter&id=1")).toBe(
+      "https://example.com/foo?id=1",
+    );
+  });
+
+  it("preserves non-tracking query params", () => {
+    expect(canonicalUrl("https://example.com/search?q=art&page=2")).toBe(
+      "https://example.com/search?q=art&page=2",
+    );
+  });
+
+  it("normalises host (lowercase + drops www) and trailing slash", () => {
+    expect(canonicalUrl("https://WWW.Example.COM/foo/")).toBe("https://example.com/foo");
+    expect(canonicalUrl("https://example.com/")).toBe("https://example.com/");
+  });
+
+  it("treats www and bare host as equal", () => {
+    expect(canonicalUrl("https://www.gardensbythebay.com.sg/x")).toBe(
+      canonicalUrl("https://gardensbythebay.com.sg/x"),
+    );
   });
 });
