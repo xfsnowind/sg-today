@@ -75,7 +75,10 @@ export function OpenToday({ events, mockNow }: { events: Event[]; mockNow?: Date
                   alt={event.title}
                   fill
                   sizes="(max-width: 640px) 200px, 220px"
-                  priority={idx < 2}
+                  quality={60}
+                  priority={idx < 3}
+                  fetchPriority={idx === 0 ? "high" : undefined}
+                  loading={idx < 3 ? "eager" : "lazy"}
                   className="object-cover group-hover:scale-105 transition-transform motion-reduce:transition-none duration-300"
                 />
               ) : (

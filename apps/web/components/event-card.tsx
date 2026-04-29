@@ -157,7 +157,10 @@ export const EventCard = memo(function EventCard({
             alt={event.title}
             fill
             sizes="(max-width: 640px) 160px, 220px"
+            quality={60}
             priority={priority}
+            fetchPriority={priority ? "high" : undefined}
+            loading={priority ? "eager" : "lazy"}
             className={`object-cover transition-transform motion-reduce:transition-none duration-300 ${
               sold ? "" : "group-hover:scale-105"
             }`}

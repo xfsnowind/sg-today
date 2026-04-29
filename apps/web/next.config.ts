@@ -11,6 +11,12 @@ const config: NextConfig = {
     loaderFile: "./lib/image-loader.ts",
     minimumCacheTTL: 31536000,
     remotePatterns: [{ protocol: "https", hostname: "**" }],
+    // The largest card image on the site renders at ~440px wide (220 CSS px
+    // at 2x DPR). Capping deviceSizes at 1080 stops next/image from emitting
+    // 1920w/2048w/3840w srcset variants — the browser was occasionally
+    // picking 640w+ for 220px cards, costing 300–500 KiB per image.
+    deviceSizes: [640, 750, 828, 1080],
+    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384, 512],
   },
   experimental: {
     // Inline first-paint CSS into the SSR'd HTML so a render-blocking
