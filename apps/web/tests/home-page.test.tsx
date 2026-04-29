@@ -85,6 +85,8 @@ beforeEach(() => {
   mockGetEvents.mockClear();
   mockGetEvents.mockResolvedValue({ data: [], count: 0 });
   mockGetOpenStatus.mockReturnValue("open");
+  // Reset URL params between tests so one test's ?search=foo doesn't leak.
+  for (const key of [...mockSearchParams.keys()]) mockSearchParams.delete(key);
 });
 
 afterEach(() => {
@@ -348,6 +350,81 @@ describe("HomeClient", () => {
 
       // Should be clean path without query params
       expect(mockRouterReplace).toHaveBeenCalledWith("/", { scroll: false });
+    });
+
+    it("updates URL when search changes (debounced)", async () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const input = screen.getByRole("searchbox", { name: /search events/i });
+      await act(async () => {
+        fireEvent.change(input, { target: { value: "jazz" } });
+        await vi.advanceTimersByTimeAsync(300);
+      });
+
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("search=jazz"), {
+        scroll: false,
+      });
+    });
+
+    it("removes search param from URL when search is cleared", async () => {
+      mockSearchParams.set("search", "jazz");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const input = screen.getByRole("searchbox", { name: /search events/i });
+      await act(async () => {
+        fireEvent.change(input, { target: { value: "" } });
+        await vi.advanceTimersByTimeAsync(300);
+      });
+
+      // Should be back to clean path (no search param)
+      const lastCall = mockRouterReplace.mock.calls.at(-1);
+      expect(lastCall?.[0]).toBe("/");
+    });
+
+    it("preserves date and category alongside search in URL", async () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="weekend" />);
+
+      const input = screen.getByRole("searchbox", { name: /search events/i });
+      await act(async () => {
+        fireEvent.change(input, { target: { value: "concert" } });
+        await vi.advanceTimersByTimeAsync(300);
+      });
+
+      const lastCall = mockRouterReplace.mock.calls.at(-1);
+      expect(lastCall?.[0]).toContain("date=weekend");
+      expect(lastCall?.[0]).toContain("search=concert");
+    });
+  });
+
+  describe("search URL initialization", () => {
+    it("initializes search from ?search= query param", () => {
+      mockSearchParams.set("search", "jazz");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const input = screen.getByRole("searchbox", { name: /search events/i }) as HTMLInputElement;
+      expect(input.value).toBe("jazz");
+    });
+
+    it("uses ?search= to fetch events on initial mount", async () => {
+      mockSearchParams.set("search", "festival");
+      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ search: "festival" }),
+      );
+    });
+
+    it("defaults to empty search when ?search= is absent", () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const input = screen.getByRole("searchbox", { name: /search events/i }) as HTMLInputElement;
+      expect(input.value).toBe("");
     });
   });
 

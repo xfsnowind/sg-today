@@ -5,10 +5,11 @@ import { trackEvent } from "@sg-today/analytics";
 
 interface SearchBarProps {
   onSearch?: (query: string) => void;
+  initialValue?: string;
 }
 
-export function SearchBar({ onSearch }: SearchBarProps) {
-  const [value, setValue] = useState("");
+export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
+  const [value, setValue] = useState(initialValue);
   const [isFocused, setIsFocused] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

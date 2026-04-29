@@ -46,7 +46,7 @@ function HomeClientInner({
   const [category, setCategoryState] = useState(
     () => initialCategory ?? searchParams.get("category") ?? "all",
   );
-  const [search, setSearch] = useState("");
+  const [search, setSearchState] = useState(() => searchParams.get("search") ?? "");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -59,10 +59,11 @@ function HomeClientInner({
   // Skip first fetch — initial data is pre-loaded from server
   const hasMounted = useRef(false);
 
-  function updateURL(newDate: DateFilter, newCategory: string) {
+  function updateURL(newDate: DateFilter, newCategory: string, newSearch: string) {
     const params = new URLSearchParams();
     if (newDate !== "today") params.set("date", newDate);
     if (newCategory !== "all") params.set("category", newCategory);
+    if (newSearch) params.set("search", newSearch);
     if (mockDateParam) params.set("mockDate", mockDateParam);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
@@ -78,7 +79,7 @@ function HomeClientInner({
   function setDate(newDate: DateFilter) {
     trackEvent("filter_change", { filter_type: "date", old_value: date, new_value: newDate });
     setDateState(newDate);
-    updateURL(newDate, category);
+    updateURL(newDate, category, search);
   }
 
   function setCategory(newCategory: string) {
@@ -88,7 +89,12 @@ function HomeClientInner({
       new_value: newCategory,
     });
     setCategoryState(newCategory);
-    updateURL(date, newCategory);
+    updateURL(date, newCategory, search);
+  }
+
+  function setSearch(newSearch: string) {
+    setSearchState(newSearch);
+    updateURL(date, category, newSearch);
   }
 
   const fetchEvents = useCallback(
@@ -147,7 +153,7 @@ function HomeClientInner({
 
   return (
     <div className="min-h-screen bg-white">
-      <Nav onSearch={setSearch} />
+      <Nav onSearch={setSearch} initialSearch={search} />
 
       <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
         <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">

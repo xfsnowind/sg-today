@@ -6,6 +6,7 @@ import { SearchBar } from "./search-bar";
 
 interface NavProps {
   onSearch?: (query: string) => void;
+  initialSearch?: string;
 }
 
 function InstagramIcon() {
@@ -45,7 +46,7 @@ const SOCIAL_ICON: Record<string, () => React.ReactElement> = {
   小红书: RednoteIcon,
 };
 
-export function Nav({ onSearch }: NavProps) {
+export function Nav({ onSearch, initialSearch }: NavProps) {
   return (
     <nav
       aria-label="Main navigation"
@@ -60,7 +61,7 @@ export function Nav({ onSearch }: NavProps) {
             today
           </span>
         </Link>
-        <SearchBar onSearch={onSearch} />
+        <SearchBar onSearch={onSearch} initialValue={initialSearch} />
         <div className="flex items-center gap-3 shrink-0">
           {SOCIAL_LINKS.map((s) => {
             const Icon = SOCIAL_ICON[s.label];
