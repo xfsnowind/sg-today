@@ -149,7 +149,7 @@ function HomeClientInner({
     <div className="min-h-screen bg-white">
       <Nav onSearch={setSearch} />
 
-      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-2">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
         <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
           {date === "past" ? (
             <>
@@ -186,7 +186,7 @@ function HomeClientInner({
         </div>
       </div>
 
-      <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-10 pb-8 relative">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-8 relative">
         {loading && (
           <div
             className="absolute inset-0 z-10 flex items-start justify-center pt-24"

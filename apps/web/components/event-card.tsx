@@ -145,18 +145,18 @@ export const EventCard = memo(function EventCard({
           link_url: href,
         })
       }
-      className={`group flex gap-5 p-4 rounded-xl transition-colors duration-200 ${
+      className={`group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl transition-colors duration-200 ${
         sold ? "opacity-70 grayscale-[30%]" : "hover:bg-[var(--color-surface)] cursor-pointer"
       }`}
     >
       {/* Image — left side */}
-      <div className="relative w-[160px] h-[115px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0">
+      <div className="relative w-[120px] h-[90px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0">
         {event.image_url && event.image_url.startsWith("http") ? (
           <Image
             src={event.image_url}
             alt={event.title}
             fill
-            sizes="(max-width: 640px) 160px, 220px"
+            sizes="(max-width: 640px) 120px, 220px"
             quality={60}
             priority={priority}
             fetchPriority={priority ? "high" : undefined}
@@ -230,16 +230,16 @@ export const EventCard = memo(function EventCard({
         </p>
 
         {/* Category tags + share */}
-        <div className="flex items-center justify-between mt-1.5">
+        <div className="flex items-center justify-between gap-2 mt-1.5 min-w-0">
           {event.category.length > 0 ? (
-            <div className="flex gap-1.5">
+            <div className="flex gap-1.5 min-w-0 overflow-hidden">
               {event.category
                 .filter((c) => c !== "free")
                 .slice(0, 3)
                 .map((c) => (
                   <span
                     key={c}
-                    className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)]"
+                    className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)] whitespace-nowrap"
                   >
                     {c}
                   </span>
@@ -248,7 +248,7 @@ export const EventCard = memo(function EventCard({
           ) : (
             <span />
           )}
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-0.5 shrink-0">
             <button
               onClick={openReport}
               aria-label="Report event issue"
