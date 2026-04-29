@@ -3,15 +3,34 @@
 import { useState, useEffect } from "react";
 
 export function ScrollToTop() {
-  const [show, setShow] = useState(false);
+  const [scrolledFar, setScrolledFar] = useState(false);
+  const [footerInView, setFooterInView] = useState(false);
 
+  // Show after scrolling past ~500px.
   useEffect(() => {
     function onScroll() {
-      setShow(window.scrollY > 500);
+      setScrolledFar(window.scrollY > 500);
     }
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // Hide when the footer is on screen so the FAB never covers footer links.
+  // Use an IntersectionObserver against the page <footer> element with a
+  // negative bottom rootMargin so the button starts fading out a little
+  // before the footer's top edge actually crosses the viewport bottom.
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const footer = document.querySelector("footer");
+    if (!footer) return;
+    const observer = new IntersectionObserver(([entry]) => setFooterInView(entry.isIntersecting), {
+      rootMargin: "0px 0px -40px 0px",
+    });
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, []);
+
+  const show = scrolledFar && !footerInView;
 
   return (
     <button
