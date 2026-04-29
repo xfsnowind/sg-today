@@ -157,7 +157,7 @@ export const EventCard = memo(function EventCard({
             alt={event.title}
             fill
             sizes="(max-width: 640px) 120px, 220px"
-            quality={60}
+            quality={50}
             priority={priority}
             fetchPriority={priority ? "high" : undefined}
             loading={priority ? "eager" : "lazy"}
