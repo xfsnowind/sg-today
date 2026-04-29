@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## Language
+
+Always reply in Chinese (中文) when working in this project, regardless of the language of the user's message. Code, identifiers, file paths, commit messages, and shell commands stay in English — only the prose explanation around them is in Chinese.
+
 ## Project Overview
 
 SG Today is a Singapore event discovery platform. It scrapes events from 20+ sources and displays them via a Next.js web app. Monorepo managed by Turborepo + pnpm.
