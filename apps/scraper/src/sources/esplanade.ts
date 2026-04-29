@@ -1,275 +1,139 @@
+/**
+ * Esplanade scraper — sitemap + per-event JSON-LD pipeline.
+ *
+ * Esplanade's `/whats-on` listing is fully client-rendered; server HTML
+ * exposes no event data. The previous implementation tried three HTML
+ * extraction strategies and produced 0 events in production (audit
+ * 2026-04-29). We now follow the same pattern as NatGallery:
+ *
+ *   1. Fetch sitemap.xml
+ *   2. Filter to `/whats-on/<year>/<slug>` and
+ *      `/whats-on/festivals-and-series/<festival>/<year>/<slug>` URLs whose
+ *      year is current year or later
+ *   3. For each URL, fetch the detail page and parse the schema.org Event
+ *      JSON-LD block (which is present on every detail page)
+ *   4. Convert Esplanade's US-format startDate / endDate strings to ISO
+ *      ("6/25/2026 12:00:00 AM +08:00" → "2026-06-25T00:00:00.000+08:00")
+ *   5. Lift the visible "Tickets from $XX" price label from body prose
+ */
+
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { parseDateRangeString } from "../lib/date-utils.js";
-import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
+import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { parseSitemapXml } from "../lib/sitemap-parser.js";
+import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
+import {
+  filterEsplanadeEventUrls,
+  parseEsplanadeDate,
+  extractEsplanadePrice,
+} from "../lib/handlers/esplanade-event.js";
+import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.esplanade.com";
-const WHATS_ON_URL = `${BASE_URL}/whats-on`;
+const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
+const FETCH_CONCURRENCY = 5;
+const FETCH_TIMEOUT_MS = 15_000;
+// Cap detail-page fetches per run. Sitemap holds thousands of slugs; the
+// year-based filter cuts most away, but we still want a hard ceiling.
+const MAX_DETAIL_FETCHES = 200;
 
-function resolveUrl(href: string): string {
-  return resolveHref(href, BASE_URL);
+export function slugFromUrl(url: string): string {
+  if (!url) return "";
+  try {
+    const pathname = new URL(url).pathname;
+    return pathname
+      .replace(/^\/+|\/+$/g, "")
+      .split("/")
+      .slice(-2)
+      .join("-")
+      .slice(0, 120);
+  } catch {
+    return "";
+  }
 }
 
-function slugFromHref(href: string, title: string): string {
-  return slugFromUrl(resolveUrl(href), title);
+async function fetchText(url: string): Promise<{ text: string; finalUrl: string } | null> {
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    return { text: await res.text(), finalUrl: res.url || url };
+  } catch {
+    return null;
+  }
 }
 
-const stripTags = stripHtmlTags;
+async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
+  const fetched = await fetchText(url);
+  if (!fetched) return null;
 
-/** Try to extract events from embedded JSON blobs (AEM sling model data, etc.) */
-export function extractFromJson(html: string): EventInsert[] {
-  const results: EventInsert[] = [];
-  const seen = new Set<string>();
+  const ev = extractEventJsonLd(fetched.text);
+  if (!ev || !ev.name) return null;
 
-  // Look for JSON objects embedded in script tags or data attributes
-  const jsonScriptRegex =
-    /<script[^>]+(?:type="application\/json"|data-component)[^>]*>([\s\S]*?)<\/script>/gi;
-  let m: RegExpExecArray | null;
+  const startTime = parseEsplanadeDate(ev.startDate);
+  if (!startTime) return null;
 
-  while ((m = jsonScriptRegex.exec(html)) !== null) {
-    try {
-      const data = JSON.parse(m[1]);
-      const evs = extractEventObjects(data);
-      for (const ev of evs) {
-        const title = (ev["title"] as string) || (ev["name"] as string) || "";
-        if (!title || title.length < 2) continue;
+  const endTime = parseEsplanadeDate(ev.endDate);
 
-        const rawDate =
-          (ev["date"] as string) ||
-          (ev["startDate"] as string) ||
-          (ev["eventDate"] as string) ||
-          (ev["performanceDate"] as string) ||
-          "";
-        if (!rawDate) continue;
-        const [startTime, endTime] = parseDateRangeString(rawDate);
-        if (!startTime) continue;
+  const finalUrl = fetched.finalUrl;
+  const sourceId = slugFromUrl(finalUrl);
+  if (!sourceId) return null;
 
-        const rawImage =
-          (ev["image"] as string) ||
-          (ev["imageUrl"] as string) ||
-          (ev["thumbnailUrl"] as string) ||
-          (ev["heroImage"] as string) ||
-          "";
-        const imageUrl = rawImage ? resolveUrl(rawImage) : null;
+  const title = ev.name.trim();
+  const description = ev.description
+    ? ev.description.trim().replace(/\r\n/g, "\n").slice(0, 500)
+    : null;
+  const imageUrl =
+    Array.isArray(ev.image) && ev.image.length > 0 && ev.image[0].startsWith("http")
+      ? ev.image[0]
+      : null;
+  const venueLabel =
+    typeof ev.location === "object" && ev.location !== null
+      ? ((ev.location as { name?: string }).name?.trim() ?? null)
+      : null;
+  const categoryHint = `${title} ${venueLabel ?? ""}`;
 
-        const rawHref =
-          (ev["url"] as string) ||
-          (ev["link"] as string) ||
-          (ev["path"] as string) ||
-          (ev["href"] as string) ||
-          "";
-        const sourceUrl = rawHref ? resolveUrl(rawHref) : null;
+  const price = extractEsplanadePrice(fetched.text);
 
-        const description =
-          (
-            (ev["description"] as string) ||
-            (ev["excerpt"] as string) ||
-            (ev["subtitle"] as string) ||
-            ""
-          ).slice(0, 500) || null;
+  // is_free signal — Esplanade rarely runs free shows, but free admission
+  // events do exist (Free programmes, Concourse performances).
+  const isFree =
+    /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`) && !price;
 
-        const genre =
-          (ev["genre"] as string) || (ev["category"] as string) || (ev["type"] as string) || "";
+  return {
+    title,
+    description,
+    start_time: startTime,
+    end_time: endTime,
+    category: categorizeEvent(categoryHint, description, isFree, "esplanade"),
+    is_free: isFree,
+    is_sold_out: false,
+    ticket_url: finalUrl,
+    image_url: imageUrl,
+    source: "esplanade",
+    raw_date_text: ev.startDate ?? null,
+    source_id: sourceId,
+    source_url: finalUrl,
+    ...(price ? { price_min: price.min, price_max: price.max, currency: price.currency } : {}),
+  };
+}
 
-        const sourceId = slugFromHref(rawHref, title);
-        if (seen.has(sourceId)) continue;
-        seen.add(sourceId);
-
-        results.push({
-          title,
-          description,
-          start_time: startTime,
-          end_time: endTime,
-          category: categorizeEvent(`${genre} ${title}`, description),
-          is_free: false,
-          is_sold_out: false,
-          ticket_url: sourceUrl,
-          image_url: imageUrl,
-          source: "esplanade",
-          raw_date_text: null,
-          source_id: sourceId,
-          source_url: sourceUrl,
-        } satisfies EventInsert);
-      }
-    } catch {
-      // Not valid JSON or not event-like
+async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
+  const results: ScraperEvent[] = [];
+  for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
+    const batch = urls.slice(i, i + FETCH_CONCURRENCY);
+    const settled = await Promise.allSettled(batch.map((u) => fetchAndExtract(u)));
+    for (const s of settled) {
+      if (s.status === "fulfilled" && s.value) results.push(s.value);
     }
   }
-
-  return results;
-}
-
-export function extractEventObjects(obj: unknown, depth = 0): Record<string, unknown>[] {
-  if (depth > 8 || obj == null || typeof obj !== "object") return [];
-  if (Array.isArray(obj)) {
-    const evLike = (obj as unknown[]).filter(
-      (item) =>
-        item != null &&
-        typeof item === "object" &&
-        ("title" in (item as object) || "name" in (item as object)),
-    ) as Record<string, unknown>[];
-    if (evLike.length > 0) return evLike;
-    return (obj as unknown[]).flatMap((child) => extractEventObjects(child, depth + 1));
-  }
-  const record = obj as Record<string, unknown>;
-  for (const key of [
-    "events",
-    "performances",
-    "items",
-    "list",
-    "data",
-    "results",
-    "shows",
-    "programmes",
-  ]) {
-    if (Array.isArray(record[key]) && (record[key] as unknown[]).length > 0) {
-      const candidates = extractEventObjects(record[key], depth + 1);
-      if (candidates.length > 0) return candidates;
-    }
-  }
-  return Object.values(record).flatMap((v) => extractEventObjects(v, depth + 1));
-}
-
-/** Parse events from standard AEM/HTML card patterns. */
-export function extractFromHtml(html: string): EventInsert[] {
-  const results: EventInsert[] = [];
-  const seen = new Set<string>();
-
-  // AEM-style: look for articles or divs with class containing "event" or "card" or "listing" or "programme"
-  const cardRegex =
-    /<(?:article|div|li)[^>]+class="[^"]*(?:event|card|listing|programme|performance|show)[^"]*"[^>]*>([\s\S]*?)(?=<(?:article|div|li)[^>]+class="[^"]*(?:event|card|listing|programme|performance|show)[^"]*"|$)/gi;
-  let m: RegExpExecArray | null;
-
-  while ((m = cardRegex.exec(html)) !== null) {
-    const card = m[1];
-
-    // Look for a link to an event detail page
-    const linkMatch = card.match(
-      /href="([^"]*\/(?:whats-on|events?|performances?|shows?)[^"#?]*\/[^"#?]+)"/i,
-    );
-    const href = linkMatch ? linkMatch[1] : "";
-    if (!href) continue;
-
-    // Extract title from heading or link text
-    const headingMatch = card.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i);
-    const linkTextMatch = card.match(
-      /class="[^"]*(?:title|name|heading)[^"]*"[^>]*>([\s\S]*?)<\/[a-z]+>/i,
-    );
-    const altMatch = card.match(/alt="([^"]{3,})"/i);
-    const rawTitle = headingMatch
-      ? stripTags(headingMatch[1])
-      : linkTextMatch
-        ? stripTags(linkTextMatch[1])
-        : altMatch
-          ? altMatch[1].trim()
-          : "";
-    if (!rawTitle || rawTitle.length < 2) continue;
-
-    // Image
-    const imgMatch = card.match(/<img[^>]+src="([^"]+)"/i);
-    const imageUrl = imgMatch ? resolveUrl(imgMatch[1]) : null;
-
-    // Date — skip events where date cannot be extracted
-    const dateMatch = card.match(/\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s+[A-Za-z]{3,9}\s+\d{4}/);
-    if (!dateMatch) continue;
-    const [startTime, endTime] = parseDateRangeString(dateMatch[0]);
-    if (!startTime) continue;
-
-    // Genre / category tag
-    const tagMatch = card.match(
-      /<span[^>]+class="[^"]*(?:genre|tag|category|label)[^"]*"[^>]*>([\s\S]*?)<\/span>/i,
-    );
-    const genre = tagMatch ? stripTags(tagMatch[1]) : "";
-
-    // Description
-    const descMatch = card.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
-    const description = descMatch ? stripTags(descMatch[1]).slice(0, 500) || null : null;
-
-    const sourceUrl = resolveUrl(href);
-    const sourceId = slugFromHref(href, rawTitle);
-    if (seen.has(sourceId)) continue;
-    seen.add(sourceId);
-
-    results.push({
-      title: rawTitle,
-      description,
-      start_time: startTime,
-      end_time: endTime,
-      category: categorizeEvent(`${genre} ${rawTitle}`, description),
-      is_free: false,
-      is_sold_out: false,
-      ticket_url: sourceUrl,
-      image_url: imageUrl,
-      source: "esplanade",
-      raw_date_text: null,
-      source_id: sourceId,
-      source_url: sourceUrl,
-    } satisfies EventInsert);
-  }
-
-  return results;
-}
-
-/** Last-resort: collect all whats-on detail page links + nearby titles and dates. */
-export function extractFromAnchors(html: string): EventInsert[] {
-  const results: EventInsert[] = [];
-  const seen = new Set<string>();
-
-  const anchorRegex =
-    /<a[^>]+href="([^"]*\/(?:whats-on|performances?|shows?)[^"#?]*\/[^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  let m: RegExpExecArray | null;
-
-  while ((m = anchorRegex.exec(html)) !== null) {
-    const [, href, innerHtml] = m;
-    if (!href) continue;
-
-    const rawTitle = stripTags(innerHtml);
-    if (!rawTitle || rawTitle.length < 3) continue;
-
-    const sourceUrl = resolveUrl(href);
-
-    // Skip series, festival overview, and generic category pages
-    if (
-      sourceUrl.includes("/festivals-and-series/") ||
-      sourceUrl.includes("/sg-culture-pass") ||
-      !sourceUrl.match(/\/whats-on\/20\d{2}\/[a-z]/)
-    ) {
-      continue;
-    }
-
-    const sourceId = slugFromHref(href, rawTitle);
-    if (seen.has(sourceId)) continue;
-    seen.add(sourceId);
-
-    const anchorPos = m.index;
-    const windowHtml = html.slice(Math.max(0, anchorPos - 300), anchorPos + 800);
-    const dateMatch = windowHtml.match(/\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s+[A-Za-z]{3,9}\s+\d{4}/);
-    if (!dateMatch) continue; // Skip events with unparseable dates
-    const [startTime, endTime] = parseDateRangeString(dateMatch[0]);
-    if (!startTime) continue; // Date parse failed
-
-    const imgMatch = windowHtml.match(/<img[^>]+src="([^"]+)"/i);
-    const imageUrl = imgMatch ? resolveUrl(imgMatch[1]) : null;
-
-    results.push({
-      title: rawTitle,
-      description: null,
-      start_time: startTime,
-      end_time: endTime,
-      category: categorizeEvent(rawTitle, null),
-      is_free: false,
-      is_sold_out: false,
-      ticket_url: sourceUrl,
-      image_url: imageUrl,
-      source: "esplanade",
-      raw_date_text: null,
-      source_id: sourceId,
-      source_url: sourceUrl,
-    } satisfies EventInsert);
-  }
-
   return results;
 }
 
@@ -278,48 +142,81 @@ export async function scrapeEsplanade(): Promise<{
   created: number;
   updated: number;
 }> {
-  let html: string;
+  const sitemap = await fetchText(SITEMAP_URL);
+  if (!sitemap) {
+    console.warn("[esplanade] Could not fetch sitemap");
+    return { found: 0, created: 0, updated: 0 };
+  }
 
-  try {
-    const res = await fetch(WHATS_ON_URL, {
-      headers: {
-        "User-Agent": SGTODAY_UA,
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-    });
-    if (!res.ok) {
-      console.warn(`[esplanade] HTTP ${res.status}`);
-      return { found: 0, created: 0, updated: 0 };
+  const allUrls = parseSitemapXml(sitemap.text);
+  const minYear = new Date().getUTCFullYear();
+  const eventUrls = filterEsplanadeEventUrls(allUrls, minYear).slice(0, MAX_DETAIL_FETCHES);
+  console.log(
+    `[esplanade] Sitemap: ${allUrls.length} total URLs, ${eventUrls.length} event URLs after year>=${minYear} filter`,
+  );
+
+  if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
+
+  const events = await processBatch(eventUrls);
+  console.log(`[esplanade] Parsed ${events.length} events from ${eventUrls.length} pages`);
+
+  // Dedup by source_id (in case the sitemap holds duplicates)
+  const seen = new Set<string>();
+  const unique = events.filter((e) => {
+    if (seen.has(e.source_id)) return false;
+    seen.add(e.source_id);
+    return true;
+  });
+
+  if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
+
+  // Generate occurrences for events whose schedule looks recurring
+  for (const event of unique) {
+    if (
+      shouldGenerateOccurrences({
+        source: event.source,
+        start_time: event.start_time,
+        end_time: event.end_time,
+        raw_date_text: event.raw_date_text,
+      })
+    ) {
+      const scheduleText = event.raw_date_text ?? "";
+      event.is_recurring = true;
+      event.recurrence_pattern = scheduleText;
+
+      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      if (parsed?.occurrences) {
+        event._pendingOccurrences = parsed.occurrences;
+      } else if (parsed?.weekdays) {
+        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
+        const endDate =
+          parsed.endDate ??
+          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+        const occs = generateOccurrences({
+          startDate,
+          endDate,
+          weekdays: parsed.weekdays,
+          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
+          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
+        });
+        if (occs.length > 0) event._pendingOccurrences = occs;
+      }
     }
-    html = await res.text();
-  } catch (err) {
-    console.error(`[esplanade] Fetch error: ${err}`);
-    return { found: 0, created: 0, updated: 0 };
   }
 
-  // Strategy 1: embedded JSON blobs (AEM sling model data)
-  let inserts = extractFromJson(html);
-  console.log(`[esplanade] JSON extraction: ${inserts.length} events`);
+  const { created, updated } = await upsertEvents(unique);
 
-  // Strategy 2: HTML card parsing
-  if (inserts.length === 0) {
-    inserts = extractFromHtml(html);
-    console.log(`[esplanade] HTML card extraction: ${inserts.length} events`);
+  for (const ev of unique) {
+    const pending = ev._pendingOccurrences;
+    if (!pending?.length || !ev.source_id) continue;
+    const { data } = await supabase
+      .from("events")
+      .select("id")
+      .eq("source", "esplanade")
+      .eq("source_id", ev.source_id)
+      .single();
+    if (data?.id) await upsertOccurrences(data.id, pending);
   }
 
-  // Strategy 3: bare anchor scan
-  if (inserts.length === 0) {
-    inserts = extractFromAnchors(html);
-    console.log(`[esplanade] Anchor scan extraction: ${inserts.length} events`);
-  }
-
-  console.log(`[esplanade] Total events collected: ${inserts.length}`);
-
-  if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
-  }
-
-  const { created, updated } = await upsertEvents(inserts);
-  return { found: inserts.length, created, updated };
+  return { found: unique.length, created, updated };
 }

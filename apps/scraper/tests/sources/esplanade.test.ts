@@ -1,599 +1,255 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: async () => ({ data: { id: "fake-event-id" }, error: null }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import {
-  scrapeEsplanade,
-  extractEventObjects,
-  extractFromJson,
-  extractFromHtml,
-  extractFromAnchors,
-} from "../../src/sources/esplanade.js";
+import { scrapeEsplanade, slugFromUrl } from "../../src/sources/esplanade.js";
+
+const SITEMAP_URL = "https://www.esplanade.com/sitemap.xml";
+const FAKE_NOW = new Date("2026-04-29T00:00:00Z");
+
+function sitemapXml(urls: string[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
+</urlset>`;
+}
+
+function detailHtml(event: Record<string, unknown>, ticketsFromText?: string): string {
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "Event",
+    ...event,
+  };
+  const ticketBlock = ticketsFromText ? `<p>${ticketsFromText}</p>` : "";
+  return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>${ticketBlock}</body></html>`;
+}
+
+const pixarEvent = {
+  name: "Pixar in Concert",
+  startDate: "6/25/2026 12:00:00 AM +08:00",
+  endDate: "6/27/2026 12:00:00 AM +08:00",
+  description: "Pixar Magic in Music",
+  location: { "@type": "VirtualLocation", url: "Esplanade Concert Hall" },
+  image: ["https://www.esplanade.com/-/media/pixar.jpg"],
+};
 
 beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(FAKE_NOW);
   vi.clearAllMocks();
 });
 
-/**
- * Strategy 1: JSON embedded in script tags (AEM sling model data).
- */
-function makeJsonEmbeddedHtml(events: Record<string, unknown>[]): string {
-  const jsonData = JSON.stringify({ events });
-  return `
-    <html>
-    <head><title>Esplanade</title></head>
-    <body>
-      <script type="application/json" data-component="events-listing">
-        ${jsonData}
-      </script>
-    </body>
-    </html>
-  `;
-}
+describe("scrapeEsplanade (sitemap + JSON-LD pipeline)", () => {
+  it("fetches sitemap, filters event URLs, parses Event JSON-LD, and upserts events", async () => {
+    const urls = [
+      "https://www.esplanade.com/whats-on/2026/pixar-in-concert",
+      "https://www.esplanade.com/whats-on/2023/old-event", // filtered (year < 2026)
+      "https://www.esplanade.com/visit-esplanade/venues", // filtered (not /whats-on)
+    ];
 
-/**
- * Strategy 2: HTML cards with event/card classes.
- */
-function makeHtmlCardPage(cards: string[]): string {
-  return `
-    <html><body>
-      <div class="events-listing">
-        ${cards.join("\n")}
-      </div>
-    </body></html>
-  `;
-}
-
-function makeHtmlCard(opts: {
-  href: string;
-  title: string;
-  date: string;
-  genre?: string;
-  description?: string;
-  imageUrl?: string;
-}): string {
-  const genreTag = opts.genre ? `<span class="genre">${opts.genre}</span>` : "";
-  const descTag = opts.description ? `<p>${opts.description}</p>` : "";
-  const imgTag = opts.imageUrl ? `<img src="${opts.imageUrl}" alt="${opts.title}">` : "";
-  return `
-    <article class="event-card">
-      ${imgTag}
-      ${genreTag}
-      <a href="${opts.href}">
-        <h3>${opts.title}</h3>
-      </a>
-      <span class="date">${opts.date}</span>
-      ${descTag}
-    </article>
-  `;
-}
-
-/**
- * Strategy 3: Anchor-based extraction from whats-on links.
- */
-function makeAnchorHtml(
-  links: { href: string; title: string; date: string; imageUrl?: string }[],
-): string {
-  const body = links
-    .map(
-      (l) =>
-        `<div>
-          ${l.imageUrl ? `<img src="${l.imageUrl}" alt="">` : ""}
-          <span class="date">${l.date}</span>
-          <a href="${l.href}">${l.title}</a>
-        </div>`,
-    )
-    .join("\n");
-  return `<html><body>${body}</body></html>`;
-}
-
-const sampleJsonEvents = [
-  {
-    title: "Piano Concerto Night",
-    date: "18 Apr 2026",
-    url: "/whats-on/2026/piano-concerto-night",
-    image: "/images/piano-night.jpg",
-    description: "A night of classical piano masterpieces",
-    genre: "Music",
-  },
-  {
-    title: "Dance Showcase 2026",
-    date: "25 Apr 2026",
-    url: "/whats-on/2026/dance-showcase",
-    image: "/images/dance.jpg",
-    description: "Contemporary dance performances",
-    genre: "Dance",
-  },
-];
-
-describe("scrapeEsplanade", () => {
-  describe("Strategy 1: JSON extraction", () => {
-    it("extracts events from embedded JSON and calls upsertEvents", async () => {
-      const html = makeJsonEmbeddedHtml(sampleJsonEvents);
-      mockFetch.mockResolvedValue({
-        ok: true,
-        text: async () => html,
-      });
-
-      const result = await scrapeEsplanade();
-
-      expect(result.found).toBe(2);
-      expect(upsertEvents).toHaveBeenCalledTimes(1);
-
-      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-      expect(inserted).toHaveLength(2);
-
-      const ev1 = inserted[0];
-      expect(ev1.title).toBe("Piano Concerto Night");
-      expect(ev1.source).toBe("esplanade");
-      expect(ev1.start_time).toContain("2026-04-18");
-      expect(ev1.image_url).toContain("piano-night.jpg");
-      expect(ev1.source_url).toContain("esplanade.com");
-      expect(ev1.description).toContain("classical piano");
-      expect(ev1.is_free).toBe(false);
-      expect(ev1.is_sold_out).toBe(false);
-      expect(Array.isArray(ev1.category)).toBe(true);
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL) {
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      }
+      if (url.endsWith("/pixar-in-concert")) {
+        return {
+          ok: true,
+          status: 200,
+          url,
+          text: async () => detailHtml(pixarEvent, "Tickets from $52.20"),
+        };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
     });
+
+    const result = await scrapeEsplanade();
+
+    expect(result.found).toBe(1);
+    expect(upsertEvents).toHaveBeenCalledTimes(1);
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted).toHaveLength(1);
+
+    const ev = inserted[0];
+    expect(ev.title).toBe("Pixar in Concert");
+    expect(ev.start_time).toBe("2026-06-25T00:00:00.000+08:00");
+    expect(ev.end_time).toBe("2026-06-27T00:00:00.000+08:00");
+    expect(ev.image_url).toContain("pixar.jpg");
+    expect(ev.source).toBe("esplanade");
+    expect(ev.source_id).toBe("2026-pixar-in-concert");
+    expect(ev.source_url).toContain("pixar-in-concert");
+    expect(ev.price_min).toBe(52.2);
+    expect(ev.price_max).toBe(52.2);
+    expect(ev.currency).toBe("SGD");
+    expect(ev.is_free).toBe(false);
   });
 
-  describe("Strategy 2: HTML card extraction", () => {
-    it("extracts events from HTML cards when no JSON found", async () => {
-      const cards = [
-        makeHtmlCard({
-          href: "/whats-on/2026/theatre-show",
-          title: "Theatre Show Live",
-          date: "20 Apr 2026",
-          genre: "Theatre",
-          description: "An immersive theatre experience",
-          imageUrl: "/images/theatre.jpg",
-        }),
-        makeHtmlCard({
-          href: "/whats-on/2026/jazz-night",
-          title: "Jazz Night Special",
-          date: "22 Apr 2026",
-          genre: "Music",
-          imageUrl: "/images/jazz.jpg",
-        }),
-      ];
-      const html = makeHtmlCardPage(cards);
-      mockFetch.mockResolvedValue({
+  it("handles festival/series URLs ('/whats-on/festivals-and-series/<f>/<year>/<slug>')", async () => {
+    const url =
+      "https://www.esplanade.com/whats-on/festivals-and-series/festivals/2026/a-tapestry-of-sacred-music";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL) {
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      }
+      return {
         ok: true,
-        text: async () => html,
-      });
-
-      const result = await scrapeEsplanade();
-
-      expect(result.found).toBe(2);
-      expect(upsertEvents).toHaveBeenCalledTimes(1);
-
-      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-      expect(inserted[0].source).toBe("esplanade");
-      expect(inserted[0].start_time).toContain("2026-04-20");
+        status: 200,
+        url: u,
+        text: async () =>
+          detailHtml({
+            ...pixarEvent,
+            name: "A Tapestry of Sacred Music",
+          }),
+      };
     });
+
+    const result = await scrapeEsplanade();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].title).toBe("A Tapestry of Sacred Music");
   });
 
-  describe("Strategy 3: Anchor extraction", () => {
-    it("extracts events from anchor links as last resort", async () => {
-      const html = makeAnchorHtml([
-        {
-          href: "/whats-on/2026/folk-concert",
-          title: "Folk Concert Evening",
-          date: "28 Apr 2026",
-          imageUrl: "/images/folk.jpg",
-        },
-        {
-          href: "/whats-on/2026/comedy-night",
-          title: "Comedy Night Special",
-          date: "30 Apr 2026",
-        },
-      ]);
-      mockFetch.mockResolvedValue({
-        ok: true,
-        text: async () => html,
-      });
-
-      const result = await scrapeEsplanade();
-
-      expect(result.found).toBe(2);
-      expect(upsertEvents).toHaveBeenCalledTimes(1);
-
-      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-      expect(inserted[0].source).toBe("esplanade");
-      expect(inserted[0].title).toBe("Folk Concert Evening");
-      expect(inserted[0].start_time).toContain("2026-04-28");
+  it("leaves price unset when detail page has no 'Tickets from' label", async () => {
+    const url = "https://www.esplanade.com/whats-on/2026/free-concourse-show";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL) {
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      }
+      return { ok: true, status: 200, url: u, text: async () => detailHtml(pixarEvent) };
     });
+
+    await scrapeEsplanade();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].price_min ?? null).toBeNull();
+    expect(inserted[0].price_max ?? null).toBeNull();
   });
 
-  it("returns zeros when no events found in any strategy", async () => {
-    mockFetch.mockResolvedValue({
+  it("skips URLs whose detail page has no Event JSON-LD", async () => {
+    const urls = [
+      "https://www.esplanade.com/whats-on/2026/has-jsonld",
+      "https://www.esplanade.com/whats-on/2026/no-jsonld",
+    ];
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml(urls) };
+      if (u.endsWith("/has-jsonld")) {
+        return { ok: true, status: 200, url: u, text: async () => detailHtml(pixarEvent) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => "<html><body>No JSON-LD here</body></html>",
+      };
+    });
+
+    const result = await scrapeEsplanade();
+    expect(result.found).toBe(1);
+  });
+
+  it("returns zeros when sitemap fetch fails", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+    const result = await scrapeEsplanade();
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("returns zeros when no URLs survive the year filter", async () => {
+    mockFetch.mockImplementation(async (u: string) => ({
       ok: true,
-      text: async () => "<html><body><p>No events</p></body></html>",
+      status: 200,
+      url: u,
+      text: async () => sitemapXml(["https://www.esplanade.com/whats-on/2023/very-old-event"]),
+    }));
+    const result = await scrapeEsplanade();
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("dedups events with the same source_id from the sitemap", async () => {
+    // Sitemap occasionally lists the same canonical URL twice with different
+    // capitalisation or trailing slash.
+    const urls = [
+      "https://www.esplanade.com/whats-on/2026/dup-event",
+      "https://www.esplanade.com/whats-on/2026/dup-event/",
+    ];
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml(urls) };
+      return { ok: true, status: 200, url: u, text: async () => detailHtml(pixarEvent) };
     });
 
     const result = await scrapeEsplanade();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
+    expect(result.found).toBe(1);
   });
 
-  it("handles HTTP error gracefully", async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 503,
+  it("skips events with unparseable startDate", async () => {
+    const url = "https://www.esplanade.com/whats-on/2026/bad-date";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () =>
+          detailHtml({
+            ...pixarEvent,
+            startDate: "not a real date",
+            endDate: "also bad",
+          }),
+      };
     });
 
     const result = await scrapeEsplanade();
-
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles network failure gracefully", async () => {
-    mockFetch.mockRejectedValue(new Error("Connection refused"));
-
-    const result = await scrapeEsplanade();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
   });
 });
 
-describe("extractEventObjects", () => {
-  it("returns empty array for non-object input", () => {
-    expect(extractEventObjects(null)).toEqual([]);
-    expect(extractEventObjects(undefined)).toEqual([]);
-    expect(extractEventObjects("hello")).toEqual([]);
-    expect(extractEventObjects(42)).toEqual([]);
+describe("slugFromUrl", () => {
+  it("returns the last two path segments joined with '-' (year-slug)", () => {
+    expect(slugFromUrl("https://www.esplanade.com/whats-on/2026/pixar-in-concert")).toBe(
+      "2026-pixar-in-concert",
+    );
   });
 
-  it("finds objects with title-like keys in an array", () => {
-    const data = [
-      { title: "Concert A", date: "18 Apr 2026" },
-      { name: "Show B", startDate: "20 Apr 2026" },
-      { unrelated: "value" },
-    ];
-    const result = extractEventObjects(data);
-    // Filters array items that have "title" or "name" keys
-    expect(result).toHaveLength(2);
-    expect(result[0]).toHaveProperty("title", "Concert A");
-    expect(result[1]).toHaveProperty("name", "Show B");
+  it("returns the last two path segments for festival URLs too", () => {
+    expect(
+      slugFromUrl(
+        "https://www.esplanade.com/whats-on/festivals-and-series/festivals/2026/flipside",
+      ),
+    ).toBe("2026-flipside");
   });
 
-  it("finds objects nested under known collection keys", () => {
-    const data = {
-      wrapper: {
-        events: [{ title: "Nested Event", date: "22 Apr 2026" }],
-      },
-    };
-    const result = extractEventObjects(data);
-    expect(result).toHaveLength(1);
-    expect(result[0]).toHaveProperty("title", "Nested Event");
+  it("returns empty string on invalid URL", () => {
+    expect(slugFromUrl("not-a-url")).toBe("");
+    expect(slugFromUrl("")).toBe("");
   });
 
-  it("recursively extracts from array items that are not event-like", () => {
-    // Array where no item has "title" or "name", but items contain nested event objects
-    const data = [{ wrapper: { events: [{ title: "Nested via Array", date: "22 Apr 2026" }] } }];
-    const result = extractEventObjects(data);
-    expect(result).toHaveLength(1);
-    expect(result[0]).toHaveProperty("title", "Nested via Array");
-  });
-
-  it("respects depth limit", () => {
-    // Build a deeply nested structure beyond depth 8
-    let obj: unknown = [{ title: "Deep Event" }];
-    for (let i = 0; i < 10; i++) {
-      obj = { nested: obj };
-    }
-    // At depth 0, 10 levels of nesting exceeds the depth > 8 guard
-    const result = extractEventObjects(obj);
-    expect(result).toEqual([]);
-  });
-});
-
-describe("extractFromJson", () => {
-  it("returns empty array for HTML without script tags or JSON", () => {
-    const html = "<html><body><p>No events here</p></body></html>";
-    expect(extractFromJson(html)).toEqual([]);
-  });
-
-  it("returns empty array for script tags with invalid JSON", () => {
-    const html = `<script type="application/json" data-component="x">NOT VALID JSON</script>`;
-    expect(extractFromJson(html)).toEqual([]);
-  });
-
-  it("extracts events from script type=application/json tags", () => {
-    const events = [
-      {
-        title: "Test Concert",
-        date: "18 Apr 2026",
-        url: "/whats-on/2026/test-concert",
-        image: "/images/test.jpg",
-        description: "A test event",
-      },
-    ];
-    const html = `
-      <html><body>
-        <script type="application/json" data-component="listing">
-          ${JSON.stringify({ events })}
-        </script>
-      </body></html>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe("Test Concert");
-    expect(result[0].source).toBe("esplanade");
-    expect(result[0].start_time).toContain("2026-04-18");
-    expect(result[0].source_url).toContain("esplanade.com");
-    expect(result[0].image_url).toContain("test.jpg");
-  });
-
-  it("extracts URL from link key when url is missing", () => {
-    const events = [
-      {
-        title: "Concert via Link",
-        date: "18 Apr 2026",
-        link: "/whats-on/2026/concert-link",
-        description: "A concert via link key",
-      },
-    ];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].source_url).toContain("concert-link");
-  });
-
-  it("extracts URL from path key when url and link are missing", () => {
-    const events = [
-      {
-        title: "Concert via Path",
-        date: "19 Apr 2026",
-        path: "/whats-on/2026/concert-path",
-        description: "A concert via path key",
-      },
-    ];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].source_url).toContain("concert-path");
-  });
-
-  it("extracts URL from href key when url, link, and path are missing", () => {
-    const events = [
-      {
-        title: "Concert via Href",
-        date: "20 Apr 2026",
-        href: "/whats-on/2026/concert-href",
-        description: "A concert via href key",
-      },
-    ];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].source_url).toContain("concert-href");
-  });
-
-  it("handles event with no URL keys — sourceUrl is null", () => {
-    const events = [
-      {
-        title: "No URL Event",
-        date: "21 Apr 2026",
-        description: "Event without any URL",
-      },
-    ];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].source_url).toBeNull();
-  });
-
-  it("extracts description from excerpt key when description is missing", () => {
-    const events = [
-      {
-        title: "Event With Excerpt",
-        date: "18 Apr 2026",
-        url: "/whats-on/2026/excerpt-event",
-        excerpt: "A brief excerpt of this event",
-      },
-    ];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].description).toContain("brief excerpt");
-  });
-
-  it("extracts description from subtitle key when description and excerpt are missing", () => {
-    const events = [
-      {
-        title: "Event With Subtitle",
-        date: "22 Apr 2026",
-        url: "/whats-on/2026/subtitle-event",
-        subtitle: "A subtitle for this event",
-      },
-    ];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].description).toContain("subtitle for this event");
-  });
-
-  it("skips events missing a parseable date", () => {
-    const events = [{ title: "No Date Event", url: "/whats-on/2026/no-date" }];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    expect(extractFromJson(html)).toEqual([]);
-  });
-
-  it("sets description to null when all description fields are empty", () => {
-    const events = [
-      {
-        title: "No Description Event",
-        date: "15 Apr 2026",
-        url: "/whats-on/2026/no-desc",
-      },
-    ];
-    const html = `
-      <script type="application/json" data-component="x">
-        ${JSON.stringify({ events })}
-      </script>
-    `;
-    const result = extractFromJson(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].description).toBeNull();
-  });
-});
-
-describe("extractFromHtml", () => {
-  it("returns empty array for non-matching HTML", () => {
-    const html = "<html><body><div class='normal'>Nothing</div></body></html>";
-    expect(extractFromHtml(html)).toEqual([]);
-  });
-
-  it("skips cards without any extractable title", () => {
-    // No heading, no title/name/heading class, no alt attribute → rawTitle = "" → skipped
-    const html = `
-      <article class="event-card">
-        <img src="/images/no-title.jpg">
-        <a href="/whats-on/2026/no-title-event">click here</a>
-        <span class="date">20 Apr 2026</span>
-      </article>
-    `;
-    const result = extractFromHtml(html);
-    expect(result).toEqual([]);
-  });
-
-  it("returns empty array for cards without a detail-page link", () => {
-    const html = `
-      <article class="event-card">
-        <h3>No Link Event</h3>
-        <span>20 Apr 2026</span>
-      </article>
-    `;
-    expect(extractFromHtml(html)).toEqual([]);
-  });
-
-  it("extracts title from link text class when no heading is present", () => {
-    const html = `
-      <article class="event-card">
-        <img src="/images/titled.jpg" alt="x">
-        <a href="/whats-on/2026/titled-show">
-          <span class="title-text">Titled Show</span>
-        </a>
-        <span class="title">Titled Show</span>
-        <span class="date">20 Apr 2026</span>
-      </article>
-    `;
-    const result = extractFromHtml(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe("Titled Show");
-  });
-
-  it("extracts title from alt attribute when no heading or title class found", () => {
-    const html = `
-      <article class="event-card">
-        <img src="/images/alt-show.jpg" alt="Alt Title Show">
-        <a href="/whats-on/2026/alt-show">click</a>
-        <span class="date">20 Apr 2026</span>
-      </article>
-    `;
-    const result = extractFromHtml(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe("Alt Title Show");
-  });
-
-  it("extracts events from card-pattern HTML with event-card classes", () => {
-    const html = `
-      <article class="event-card">
-        <img src="/images/show.jpg" alt="Great Show">
-        <span class="genre">Music</span>
-        <a href="/whats-on/2026/great-show">
-          <h3>Great Show</h3>
-        </a>
-        <span class="date">20 Apr 2026</span>
-        <p>A wonderful performance</p>
-      </article>
-    `;
-    const result = extractFromHtml(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe("Great Show");
-    expect(result[0].source).toBe("esplanade");
-    expect(result[0].start_time).toContain("2026-04-20");
-    expect(result[0].image_url).toContain("show.jpg");
-    expect(result[0].description).toContain("wonderful performance");
-  });
-});
-
-describe("extractFromAnchors", () => {
-  it("returns empty array for HTML without relevant anchors", () => {
-    const html = `<html><body><a href="/about">About Us</a></body></html>`;
-    expect(extractFromAnchors(html)).toEqual([]);
-  });
-
-  it("extracts from anchor tags with /whats-on/ hrefs", () => {
-    const html = `
-      <div>
-        <span>25 Apr 2026</span>
-        <img src="/images/event.jpg" alt="">
-        <a href="/whats-on/2026/anchor-event">Anchor Event Title</a>
-      </div>
-    `;
-    const result = extractFromAnchors(html);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe("Anchor Event Title");
-    expect(result[0].source).toBe("esplanade");
-    expect(result[0].start_time).toContain("2026-04-25");
-    expect(result[0].image_url).toContain("event.jpg");
-  });
-
-  it("skips festivals-and-series links", () => {
-    const html = `
-      <div>
-        <span>25 Apr 2026</span>
-        <a href="/whats-on/festivals-and-series/some-festival">Festival Page</a>
-      </div>
-    `;
-    expect(extractFromAnchors(html)).toEqual([]);
-  });
-
-  it("skips anchors without a parseable date nearby", () => {
-    const html = `
-      <div>
-        <a href="/whats-on/2026/no-date-nearby">Event Without Date</a>
-      </div>
-    `;
-    expect(extractFromAnchors(html)).toEqual([]);
+  it("truncates to 120 chars", () => {
+    const long = "a".repeat(200);
+    expect(
+      slugFromUrl(`https://www.esplanade.com/whats-on/2026/${long}`).length,
+    ).toBeLessThanOrEqual(120);
   });
 });
