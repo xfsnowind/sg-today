@@ -38,14 +38,19 @@ ${urls.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
 </urlset>`;
 }
 
-function detailHtml(event: Record<string, unknown>, whenBlock?: string): string {
+function detailHtml(
+  event: Record<string, unknown>,
+  whenBlock?: string,
+  ticketBlock?: string,
+): string {
   const ld = [
     { "@type": "Organization", name: "NGS" },
     { "@type": "BreadcrumbList", itemListElement: [] },
     { "@type": "Event", "@context": "https://schema.org", ...event },
   ];
-  const body = whenBlock ? `<span><b>When:</b> ${whenBlock}</span>` : "";
-  return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>${body}</body></html>`;
+  const whenHtml = whenBlock ? `<span><b>When:</b> ${whenBlock}</span>` : "";
+  const ticketHtml = ticketBlock ? `<span><b>Ticket Information:</b> ${ticketBlock}</span>` : "";
+  return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>${whenHtml}${ticketHtml}</body></html>`;
 }
 
 const teoEngSengEvent = {
@@ -502,6 +507,99 @@ describe("placeholder end fallback (P1)", () => {
     const e = inserted[0];
     expect(e.start_time).toBe("2026-03-21T11:00:00.000+08:00");
     expect(e.end_time).toBe("2026-03-21T13:00:00.000+08:00");
+  });
+});
+
+describe("Ticket Information block (price extraction)", () => {
+  const galleryToddlers = {
+    name: "GalleryToddlers!",
+    startDate: "2026-05-02T10:30:00.000+08:00",
+    endDate: "2026-05-02T12:10:00.000+08:00",
+    description: "Toddler workshop.",
+    location: { "@type": "Place", name: "City Hall Wing, Level 5", address: {} },
+    image: ["https://www.nationalgallery.sg/x.webp"],
+  };
+
+  it("extracts a single dollar amount into price_min/price_max with SGD currency", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/gallery-toddlers.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(galleryToddlers, undefined, "$15 (per adult-child pair)"),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min).toBe(15);
+    expect(e.price_max).toBe(15);
+    expect(e.currency).toBe("SGD");
+    expect(e.is_free).toBe(false);
+  });
+
+  it("extracts a price range '$15 - $25' into price_min and price_max", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/range.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(galleryToddlers, undefined, "$15 - $25"),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min).toBe(15);
+    expect(e.price_max).toBe(25);
+    expect(e.currency).toBe("SGD");
+  });
+
+  it("leaves price_min/price_max unset when no Ticket Information block exists", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/no-ticket.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(galleryToddlers),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min ?? null).toBeNull();
+    expect(e.price_max ?? null).toBeNull();
+  });
+
+  it("does NOT set is_free=false when Ticket Information says 'Free'", async () => {
+    // 'Free' in ticket prose should be a positive signal — keep price unset
+    // and let the existing is_free regex catch the keyword.
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/free-workshop.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () =>
+          detailHtml({ ...galleryToddlers, description: "Free admission." }, undefined, "Free"),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min ?? null).toBeNull();
+    expect(e.is_free).toBe(true);
   });
 });
 

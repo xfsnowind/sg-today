@@ -19,6 +19,7 @@ import { SGTODAY_UA } from "../lib/fetch.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
+import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { supabase } from "../lib/supabase.js";
@@ -216,6 +217,18 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     source_id: sourceId,
     source_url: finalUrl,
   };
+
+  // Schema.org JSON-LD on NatGallery does not include offers/price; lift any
+  // numeric amount from the visible "Ticket Information:" block.
+  const ticketProse = extractTicketBlock(fetched.text);
+  if (ticketProse) {
+    const price = parseTicketPrice(ticketProse);
+    if (price) {
+      event.price_min = price.min;
+      event.price_max = price.max;
+      event.currency = price.currency;
+    }
+  }
 
   applyWhenProse(event, fetched.text);
 
