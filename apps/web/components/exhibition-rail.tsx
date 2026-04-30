@@ -61,18 +61,16 @@ export function ExhibitionRail({
   const now = mockNow ?? new Date();
 
   return (
-    <section className="mb-12" aria-label="Exhibitions and Attractions">
-      <header className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+    <section className="mb-6" aria-label="Exhibitions and Attractions">
+      <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <div className="inline-flex items-baseline gap-1.5">
-            <h2 className="font-[family-name:var(--font-display)] font-extrabold text-xl sm:text-2xl tracking-tight text-[var(--color-text-primary)]">
+            <span aria-hidden>🏛️</span>
+            <h2 className="font-[family-name:var(--font-display)] font-bold text-base tracking-tight text-[var(--color-text-primary)]">
               Exhibitions &amp; Attractions
             </h2>
-            <span aria-hidden className="text-lg sm:text-xl">
-              🏛️
-            </span>
           </div>
-          <p className="text-sm text-[var(--color-text-muted)]">{totalCount} ongoing</p>
+          <p className="text-xs text-[var(--color-text-muted)]">{totalCount} ongoing</p>
         </div>
         <Link
           href="/exhibitions"
@@ -82,7 +80,7 @@ export function ExhibitionRail({
               remaining: totalCount,
             })
           }
-          className="text-sm font-semibold text-[var(--color-orange)] hover:underline"
+          className="text-xs font-semibold text-[var(--color-orange)] hover:underline"
         >
           See all {totalCount} →
         </Link>
@@ -91,7 +89,7 @@ export function ExhibitionRail({
       <div
         role="list"
         aria-label="Featured exhibitions"
-        className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]"
+        className="flex gap-2 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]"
         style={{ scrollPaddingLeft: "16px" }}
       >
         {railEvents.map((event, i) => (

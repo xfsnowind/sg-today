@@ -14,12 +14,12 @@ export function ExhibitionEndCard({
     <Link
       href={href}
       onClick={() => trackEvent("exhibition_see_all_click", { placement: "rail_end", remaining })}
-      className="group w-[260px] sm:w-[280px] shrink-0 rounded-2xl border-2 border-dashed border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-warm)] hover:border-[var(--color-orange)] transition-colors flex flex-col items-center justify-center gap-2 aspect-[4/3] sm:aspect-auto sm:min-h-[280px]"
+      className="group w-[200px] sm:w-[220px] shrink-0 rounded-xl border-2 border-dashed border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-warm)] hover:border-[var(--color-orange)] transition-colors flex flex-col items-center justify-center gap-1"
     >
-      <span className="text-3xl font-[family-name:var(--font-display)] font-extrabold text-[var(--color-orange)]">
+      <span className="text-2xl font-[family-name:var(--font-display)] font-extrabold text-[var(--color-orange)] leading-none">
         +{remaining}
       </span>
-      <span className="text-sm font-semibold text-[var(--color-text-secondary)] group-hover:text-[var(--color-orange)] transition-colors">
+      <span className="text-xs font-semibold text-[var(--color-text-secondary)] group-hover:text-[var(--color-orange)] transition-colors">
         See all exhibitions →
       </span>
     </Link>

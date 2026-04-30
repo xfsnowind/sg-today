@@ -49,51 +49,51 @@ export function ExhibitionCard({
     });
 
   if (variant === "rail") {
-    const widthClass = "w-[260px] sm:w-[280px] shrink-0";
+    const widthClass = "w-[200px] sm:w-[220px] shrink-0";
     return (
       <a
         href={event.source_url || event.ticket_url || "#"}
         target="_blank"
         rel="noopener noreferrer"
         onClick={trackClick}
-        className={`group relative flex flex-col rounded-2xl overflow-hidden bg-white border border-[var(--color-border)] hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${widthClass} ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
+        className={`group relative flex flex-col rounded-xl overflow-hidden bg-white border border-[var(--color-border)] hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${widthClass} ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
       >
-        <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
+        <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
           {event.image_url ? (
             <Image
               src={event.image_url}
               alt={event.title}
               fill
-              sizes="280px"
+              sizes="220px"
               quality={55}
               priority={priority}
               loading={priority ? "eager" : "lazy"}
               className="object-cover group-hover:scale-[1.03] transition-transform motion-reduce:transition-none duration-500"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-4xl opacity-15">
+            <div className="w-full h-full flex items-center justify-center text-3xl opacity-15">
               🎨
             </div>
           )}
           {event.is_free && (
-            <span className="absolute top-3 right-3 px-2 py-1 rounded-full bg-[var(--color-orange)] text-white text-[10px] font-bold uppercase tracking-wider shadow-sm">
+            <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-[var(--color-orange)] text-white text-[9px] font-bold uppercase tracking-wider shadow-sm">
               Free
             </span>
           )}
         </div>
 
-        <div className="p-3 sm:p-4">
-          <h3 className="font-semibold leading-snug line-clamp-2 text-sm text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)] transition-colors">
+        <div className="p-2 sm:p-2.5">
+          <h3 className="font-semibold leading-snug line-clamp-2 text-[13px] text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)] transition-colors">
             {event.title}
           </h3>
-          <p className="text-[11px] sm:text-xs text-[var(--color-text-muted)] mt-1 truncate">
+          <p className="text-[10px] text-[var(--color-text-muted)] mt-0.5 truncate">
             {event.venue?.name || "Singapore"}
           </p>
-          <div className="mt-1.5">
+          <div className="mt-1">
             <ExhibitionTimeLine display={display} />
           </div>
           {showStatus && (
-            <p className={`text-xs mt-1 font-semibold ${STATUS_TONE[status]}`}>
+            <p className={`text-[10px] mt-0.5 font-semibold ${STATUS_TONE[status]}`}>
               {STATUS_LABEL[status]}
             </p>
           )}
