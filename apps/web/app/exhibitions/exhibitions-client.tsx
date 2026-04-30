@@ -178,7 +178,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
         <VisitDatePicker value={visit} onChange={setVisit} />
       </div>
 
-      <LastChanceRail events={exhibitions} now={now} showStatus />
+      <LastChanceRail events={exhibitions} now={now} />
 
       {active === null && !visit.from && !visit.to ? (
         TYPE_ORDER.map((type) => (
