@@ -144,6 +144,20 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
 
   const buckets = useMemo(() => bucketByType(filtered), [filtered]);
 
+  // Last chance window is "today → today + 7d". Show the rail when the visit
+  // window (or no visit window at all) overlaps that range; hide it only for
+  // pure-future visits like "from=2026-09-01" where last-chance-from-today is
+  // irrelevant. Recently ended uses the analogous "before today" check.
+  const todayMs = now.getTime();
+  const visitFromMs = visit.from
+    ? new Date(`${visit.from}T00:00:00+08:00`).getTime()
+    : Number.NEGATIVE_INFINITY;
+  const visitToMs = visit.to
+    ? new Date(`${visit.to}T23:59:59+08:00`).getTime()
+    : Number.POSITIVE_INFINITY;
+  const showLastChance = visitToMs >= todayMs && visitFromMs <= todayMs + 7 * 86_400_000;
+  const showRecentlyEnded = visitFromMs <= todayMs;
+
   const handleSearch = useCallback(
     (q: string) => {
       const trimmed = q.trim();
@@ -201,7 +215,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
           <VisitDatePicker value={visit} onChange={setVisit} />
         </div>
 
-        {!visit.from && !visit.to && <LastChanceRail events={exhibitions} now={now} />}
+        {showLastChance && <LastChanceRail events={exhibitions} now={now} />}
 
         {(active !== null || visit.from || visit.to) && (
           <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>
@@ -217,7 +231,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
           ))
         )}
 
-        {!visit.from && !visit.to && <RecentlyEnded events={events} now={now} />}
+        {showRecentlyEnded && <RecentlyEnded events={events} now={now} />}
       </main>
       <Footer />
     </div>
