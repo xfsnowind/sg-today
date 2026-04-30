@@ -20,6 +20,9 @@ const ALLOWED_HOSTS = new Set([
   "img1.eventbrite.com",
   "media.eventbrite.com",
   "events.nlb.gov.sg",
+  "www.nlb.gov.sg",
+  "d329ms1y997xa5.cloudfront.net",
+  "file.go.gov.sg",
   "nlb.libcal.com",
   "www.onepa.gov.sg",
   "www.sentosa.com.sg",
@@ -107,8 +110,11 @@ export default {
     );
     const format = (reqUrl.searchParams.get("output") ?? "webp").toLowerCase();
 
+    // Bump CACHE_VERSION whenever resize/encode logic changes so previously
+    // pass-through'd large images don't keep serving from edge cache for 30 days.
+    const CACHE_VERSION = "v2";
     const cache = caches.default;
-    const cacheKey = new Request(request.url, { method: "GET" });
+    const cacheKey = new Request(`${request.url}&__v=${CACHE_VERSION}`, { method: "GET" });
     const cached = await cache.match(cacheKey);
     if (cached) return cached;
 
@@ -128,12 +134,19 @@ export default {
     const buf = new Uint8Array(await upstream.arrayBuffer());
     const upstreamMime = upstream.headers.get("content-type") ?? "image/jpeg";
 
-    // Hard guard: any upstream over ~3 MB will blow the 10ms CPU budget once
-    // Photon decodes it into RGBA. Pass through unmodified rather than risk
-    // a "Failed to fetch" at the browser. ~3 MB compressed PNG ≈ 12 MB RGBA.
-    const PHOTON_MAX_BYTES = 3 * 1024 * 1024;
-    if (buf.byteLength > PHOTON_MAX_BYTES) {
-      console.log("source too large, passing through", parsed.hostname, buf.byteLength);
+    // Hard guard against Worker 10ms CPU budget. PNG decodes to RGBA at full
+    // resolution and is the real OOM risk (3 MB PNG ≈ 12 MB RGBA, 5 MB poster
+    // PNG can be 60+ MB). JPEG/WebP decode is much cheaper, so we let them go
+    // up to 8 MB before falling back to pass-through.
+    const isPng = upstreamMime.includes("png");
+    const photonLimit = isPng ? 3 * 1024 * 1024 : 8 * 1024 * 1024;
+    if (buf.byteLength > photonLimit) {
+      console.log(
+        "source too large, passing through",
+        parsed.hostname,
+        upstreamMime,
+        buf.byteLength,
+      );
       return cacheResponse(buf, upstreamMime, cache, cacheKey);
     }
 
