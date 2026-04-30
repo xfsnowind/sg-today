@@ -74,6 +74,24 @@ describe("parseMandaiDateLabels", () => {
     expect(result!.end_time).toBe("2026-05-09T16:00:00.000Z");
   });
 
+  it("returns null for undefined input", () => {
+    expect(parseMandaiDateLabels(undefined)).toBeNull();
+  });
+
+  it("returns null for empty array", () => {
+    expect(parseMandaiDateLabels([])).toBeNull();
+  });
+
+  it("returns null for empty string", () => {
+    expect(parseMandaiDateLabels([""])).toBeNull();
+  });
+
+  it("returns null for unparseable strings", () => {
+    expect(parseMandaiDateLabels(["???"])).toBeNull();
+    expect(parseMandaiDateLabels(["TBA"])).toBeNull();
+    expect(parseMandaiDateLabels(["20 Jun &"])).toBeNull();
+  });
+
   it("parses 'Daily' as today 00:00 SGT, recurring, no end_time", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-01T03:30:00Z"));
