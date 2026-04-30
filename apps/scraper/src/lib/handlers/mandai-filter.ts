@@ -33,5 +33,7 @@ export function isLikelyMandaiEvent(card: MandaiCard): FilterDecision {
     (typeof dl === "string" && dl.trim().length > 0) ||
     (Array.isArray(dl) && dl.length > 0 && typeof dl[0] === "string" && dl[0].trim().length > 0);
   if (!hasDate) return { ok: false };
+  const desc = (card.shortDescription ?? card.description ?? "").toString();
+  if (/stay tuned|coming soon/i.test(desc)) return { ok: true, review: "needs_review" };
   return { ok: true };
 }

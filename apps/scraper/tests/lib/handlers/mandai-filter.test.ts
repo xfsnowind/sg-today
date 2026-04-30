@@ -68,6 +68,16 @@ describe("isLikelyMandaiEvent", () => {
     expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
   });
 
+  it("flags 'Stay tuned for the next contest' as needs_review when otherwise valid", () => {
+    const card = {
+      title: "Some Future Contest",
+      ctaLink: "https://www.mandai.com/en/discover-mandai/events/contest.html",
+      dateLabels: ["1 Jul 2026"],
+      shortDescription: "Stay tuned for the next contest.",
+    };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: true, review: "needs_review" });
+  });
+
   describe("accepts all 9 valid cards from 2026-05-01 audit", () => {
     const valid = [
       {
