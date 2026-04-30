@@ -158,9 +158,10 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
     return (
       <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
         <Nav onSearch={handleSearch} />
-        <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
-          <h1 className="font-[family-name:var(--font-display)] font-extrabold text-3xl sm:text-4xl">
-            Exhibitions &amp; Attractions
+        <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
+          <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+            Exhibitions &amp; Attractions in{" "}
+            <span className="text-[var(--color-orange)]">Singapore</span>
           </h1>
           <p className="mt-4 text-[var(--color-text-muted)]">No exhibitions running right now.</p>
         </main>
@@ -172,16 +173,22 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
       <Nav onSearch={handleSearch} />
-      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 py-10 w-full">
+      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-10 w-full">
         <header className="mb-8">
-          <h1 className="font-[family-name:var(--font-display)] font-extrabold text-3xl sm:text-4xl tracking-tight">
-            Exhibitions &amp; Attractions
-          </h1>
-          <p className="mt-2 text-base text-[var(--color-text-muted)]">
-            All exhibitions, museums, gardens, and attractions running in Singapore.{" "}
-            <span className="font-semibold text-[var(--color-text-secondary)]">
-              {totalCount} venues
+          <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+            Exhibitions &amp; Attractions in{" "}
+            <span className="text-[var(--color-orange)]">Singapore</span>
+            <span
+              aria-hidden
+              className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
+            >
+              <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
+              <span>venues</span>
             </span>
+          </h1>
+          <p className="sr-only">
+            {totalCount} exhibitions, museums, gardens, and attractions running in Singapore,
+            refreshed every 6 hours from 20+ official sources.
           </p>
         </header>
 
