@@ -66,7 +66,7 @@ export function OpenToday({
       </div>
 
       <div className="flex gap-3 overflow-x-auto scrollbar-none pb-2 -mx-2 px-2">
-        {sorted.slice(0, 12).map(({ event, status }, idx) => (
+        {sorted.map(({ event, status }, idx) => (
           <a
             key={event.id}
             href={event.source_url || event.ticket_url || "#"}

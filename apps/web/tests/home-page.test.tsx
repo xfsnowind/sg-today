@@ -1031,16 +1031,17 @@ describe("OpenToday", () => {
     expect(screen.getByText("Singapore")).toBeInTheDocument();
   });
 
-  it("limits display to 12 venues", () => {
+  it("renders all matching exhibitions (no display cap)", () => {
+    // The carousel scrolls horizontally and lazy-loads images past index 3,
+    // so capping the count just hid legitimate exhibitions on busy days.
     const events = Array.from({ length: 15 }, (_, i) =>
       makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
     );
     render(<OpenToday events={events} />);
 
-    // Only 12 should be rendered
     expect(screen.getByText("Exhibition 0")).toBeInTheDocument();
     expect(screen.getByText("Exhibition 11")).toBeInTheDocument();
-    expect(screen.queryByText("Exhibition 12")).not.toBeInTheDocument();
+    expect(screen.getByText("Exhibition 14")).toBeInTheDocument();
   });
 
   it("shows open count", () => {
