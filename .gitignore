@@ -38,8 +38,6 @@ playwright-report/
 # Social media output
 apps/scraper/output/
 
-# Claude skills symlinks (physical files in .agents/skills/)
-.claude/skills/
 # Local design experiments — not needed in production
 apps/web/public/brand/samples/
 
