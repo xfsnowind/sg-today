@@ -215,7 +215,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
           <VisitDatePicker value={visit} onChange={setVisit} />
         </div>
 
-        {showLastChance && <LastChanceRail events={exhibitions} now={now} />}
+        {showLastChance && <LastChanceRail events={filtered} now={now} />}
 
         {(active !== null || visit.from || visit.to) && (
           <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>

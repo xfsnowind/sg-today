@@ -1,10 +1,84 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface VisitRange {
   from: string | null; // YYYY-MM-DD
   to: string | null;
+}
+
+const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+function sgtToday(): Date {
+  const now = new Date();
+  const sgt = new Date(now.getTime() + SGT_OFFSET_MS);
+  sgt.setUTCHours(0, 0, 0, 0);
+  return sgt;
+}
+
+function fmtIso(d: Date): string {
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function addDays(d: Date, n: number): Date {
+  const out = new Date(d.getTime());
+  out.setUTCDate(out.getUTCDate() + n);
+  return out;
+}
+
+function fmtDisplay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+function nightCount(from: string, to: string): number {
+  const a = new Date(`${from}T00:00:00Z`);
+  const b = new Date(`${to}T00:00:00Z`);
+  return Math.max(0, Math.round((b.getTime() - a.getTime()) / 86_400_000));
+}
+
+interface Preset {
+  key: string;
+  label: string;
+  build: () => VisitRange;
+}
+
+function buildPresets(): Preset[] {
+  const today = sgtToday();
+  const todayIso = fmtIso(today);
+  const dow = today.getUTCDay(); // 0 = Sun
+  const daysToSat = (6 - dow + 7) % 7;
+  const sat = addDays(today, daysToSat);
+  const sun = addDays(sat, 1);
+  return [
+    {
+      key: "today",
+      label: "Today",
+      build: () => ({ from: todayIso, to: todayIso }),
+    },
+    {
+      key: "weekend",
+      label: "This weekend",
+      build: () => ({ from: fmtIso(sat), to: fmtIso(sun) }),
+    },
+    {
+      key: "next7",
+      label: "Next 7 days",
+      build: () => ({ from: todayIso, to: fmtIso(addDays(today, 7)) }),
+    },
+    {
+      key: "next30",
+      label: "Next 30 days",
+      build: () => ({ from: todayIso, to: fmtIso(addDays(today, 30)) }),
+    },
+  ];
 }
 
 export function VisitDatePicker({
@@ -18,8 +92,6 @@ export function VisitDatePicker({
   const [draft, setDraft] = useState<VisitRange>(value);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // Reset the draft from the committed value every time the popover opens, so
-  // partial input edits from a previous session are dropped.
   useEffect(() => {
     if (open) setDraft(value);
   }, [open, value]);
@@ -42,20 +114,31 @@ export function VisitDatePicker({
     };
   }, [open]);
 
+  const presets = useMemo(buildPresets, []);
+  const minDateIso = useMemo(() => fmtIso(addDays(sgtToday(), -30)), []);
+
   const isActive = !!value.from || !!value.to;
-  const label =
+  const triggerLabel =
     value.from && value.to
-      ? `${value.from} → ${value.to}`
+      ? value.from === value.to
+        ? fmtDisplay(value.from)
+        : `${fmtDisplay(value.from)} → ${fmtDisplay(value.to)}`
       : value.from
-        ? `From ${value.from}`
+        ? `From ${fmtDisplay(value.from)}`
         : value.to
-          ? `Until ${value.to}`
+          ? `Until ${fmtDisplay(value.to)}`
           : "Visiting on…";
 
   const isDirty = draft.from !== value.from || draft.to !== value.to;
+  const draftValid = !draft.from || !draft.to || draft.from <= draft.to;
+  const draftNights = draft.from && draft.to ? nightCount(draft.from, draft.to) : 0;
 
-  const commit = () => {
-    if (isDirty) onChange(draft);
+  const matchingPreset = presets.find(
+    (p) => p.build().from === draft.from && p.build().to === draft.to,
+  )?.key;
+
+  const apply = () => {
+    if (isDirty && draftValid) onChange(draft);
     setOpen(false);
   };
   const clear = () => {
@@ -71,51 +154,150 @@ export function VisitDatePicker({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label="Filter by visit dates"
-        className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
           isActive
             ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
-            : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)]"
+            : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
         }`}
       >
-        📅 {label}
+        <span aria-hidden>📅</span>
+        <span>{triggerLabel}</span>
+        {isActive && (
+          <span aria-hidden className="opacity-80 text-xs">
+            ▾
+          </span>
+        )}
       </button>
+
       {open && (
-        <div className="absolute z-20 mt-2 left-0 p-4 rounded-xl bg-white border border-[var(--color-border)] shadow-lg flex flex-col gap-2 min-w-[260px]">
-          <label className="text-xs text-[var(--color-text-muted)]">
-            From
-            <input
-              type="date"
-              value={draft.from ?? ""}
-              onChange={(e) => setDraft((d) => ({ from: e.target.value || null, to: d.to }))}
-              className="block mt-1 w-full px-2 py-1 border border-[var(--color-border)] rounded"
-            />
-          </label>
-          <label className="text-xs text-[var(--color-text-muted)]">
-            To
-            <input
-              type="date"
-              value={draft.to ?? ""}
-              onChange={(e) => setDraft((d) => ({ from: d.from, to: e.target.value || null }))}
-              className="block mt-1 w-full px-2 py-1 border border-[var(--color-border)] rounded"
-            />
-          </label>
-          <div className="flex gap-2 mt-2">
+        <div
+          role="dialog"
+          aria-label="Choose visit dates"
+          className="absolute z-30 mt-2 left-0 w-[320px] rounded-2xl bg-white border border-[var(--color-border)] shadow-2xl overflow-hidden"
+        >
+          <div className="px-4 pt-4 pb-3 border-b border-[var(--color-border)] bg-gradient-to-br from-[var(--color-surface-warm)] to-white">
+            <h3 className="font-[family-name:var(--font-display)] font-bold text-base text-[var(--color-text-primary)]">
+              When are you visiting?
+            </h3>
+            <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
+              We&apos;ll show only exhibitions running during your dates.
+            </p>
+          </div>
+
+          {/* Quick presets */}
+          <div className="px-4 pt-3">
+            <div className="flex flex-wrap gap-1.5">
+              {presets.map((p) => {
+                const active = matchingPreset === p.key;
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => setDraft(p.build())}
+                    className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors ${
+                      active
+                        ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
+                        : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Date inputs */}
+          <div className="px-4 pt-3 grid grid-cols-2 gap-2">
+            <label className="text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+              From
+              <input
+                type="date"
+                value={draft.from ?? ""}
+                min={minDateIso}
+                max={draft.to ?? undefined}
+                onChange={(e) => setDraft((d) => ({ from: e.target.value || null, to: d.to }))}
+                className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
+              />
+            </label>
+            <label className="text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+              To
+              <input
+                type="date"
+                value={draft.to ?? ""}
+                min={draft.from ?? minDateIso}
+                onChange={(e) => setDraft((d) => ({ from: d.from, to: e.target.value || null }))}
+                className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
+              />
+            </label>
+          </div>
+
+          {/* Range preview / validation */}
+          <div className="px-4 pt-2.5 pb-3 min-h-[2rem]">
+            {!draftValid ? (
+              <p className="text-xs font-semibold text-red-600">
+                &ldquo;From&rdquo; must be on or before &ldquo;To&rdquo;.
+              </p>
+            ) : draft.from && draft.to ? (
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                <span className="font-semibold text-[var(--color-text-primary)]">
+                  {fmtDisplay(draft.from)} → {fmtDisplay(draft.to)}
+                </span>{" "}
+                <span className="text-[var(--color-text-muted)]">
+                  ·{" "}
+                  {draftNights === 0
+                    ? "same day"
+                    : `${draftNights} night${draftNights > 1 ? "s" : ""}`}
+                </span>
+              </p>
+            ) : draft.from ? (
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Open-ended from{" "}
+                <span className="font-semibold text-[var(--color-text-primary)]">
+                  {fmtDisplay(draft.from)}
+                </span>
+              </p>
+            ) : draft.to ? (
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Anything ending by{" "}
+                <span className="font-semibold text-[var(--color-text-primary)]">
+                  {fmtDisplay(draft.to)}
+                </span>
+              </p>
+            ) : (
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Pick a single date or a range.
+              </p>
+            )}
+          </div>
+
+          {/* Footer actions */}
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[var(--color-surface)] border-t border-[var(--color-border)]">
             <button
               type="button"
-              className="text-xs underline text-[var(--color-text-muted)] disabled:opacity-40"
+              className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               onClick={clear}
               disabled={!isActive && !draft.from && !draft.to}
             >
               Clear
             </button>
-            <button
-              type="button"
-              className="ml-auto text-xs font-semibold px-3 py-1 rounded-full bg-[var(--color-orange)] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
-              onClick={commit}
-              disabled={!isDirty}
-            >
-              Done
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] px-2 py-1 transition-colors"
+                onClick={() => setOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="text-xs font-semibold px-4 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                onClick={apply}
+                disabled={!isDirty || !draftValid}
+              >
+                Apply
+              </button>
+            </div>
           </div>
         </div>
       )}
