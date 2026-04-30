@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { Event } from "@sg-today/types";
 import { ExhibitionCard } from "@/components/exhibition-card";
 import { isAllDayEvent } from "@/lib/event-utils";
@@ -12,6 +13,17 @@ import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
 
 const SPARSE_THRESHOLD = 3;
+
+const ALL_FILTER_KEYS: FilterKey[] = ["open", "free", "family", "indoor", "outdoor"];
+
+function parseFilterParam(s: string | null): Set<FilterKey> {
+  if (!s) return new Set();
+  const ks = s
+    .split(",")
+    .map((k) => k.trim())
+    .filter((k): k is FilterKey => (ALL_FILTER_KEYS as string[]).includes(k));
+  return new Set(ks);
+}
 
 function bucketByType(events: Event[]): Record<ExhibitionType, Event[]> {
   const buckets: Record<ExhibitionType, Event[]> = {
@@ -56,7 +68,25 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
     setNow(new Date());
   }, [tick]);
 
-  const [active, setActive] = useState<Set<FilterKey>>(new Set());
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [active, setActiveState] = useState<Set<FilterKey>>(() =>
+    parseFilterParam(searchParams.get("filter")),
+  );
+
+  const setActive = (next: Set<FilterKey> | ((prev: Set<FilterKey>) => Set<FilterKey>)) => {
+    setActiveState((prev) => {
+      const n = typeof next === "function" ? next(prev) : next;
+      const value = Array.from(n).join(",");
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) params.set("filter", value);
+      else params.delete("filter");
+      const qs = params.toString();
+      router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
+      return n;
+    });
+  };
 
   const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
   const totalCount = exhibitions.length;

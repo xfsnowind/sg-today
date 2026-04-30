@@ -1,4 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ExhibitionsClient } from "@/app/exhibitions/exhibitions-client";
 import type { Event } from "@sg-today/types";
