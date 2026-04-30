@@ -2,6 +2,8 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
+import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
+import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -196,6 +198,52 @@ export async function scrapeVisitSG(): Promise<{
       } satisfies EventInsert;
     });
 
+  await enrichFromVenueJsonLd(inserts);
+
   const { created, updated } = await upsertEvents(inserts);
   return { found: inserts.length, created, updated };
+}
+
+const ESPLANADE_URL_RE = /^https?:\/\/(www\.)?esplanade\.com\//i;
+const ENRICH_FETCH_LIMIT = 50;
+const ENRICH_FETCH_TIMEOUT_MS = 10_000;
+
+/**
+ * VisitSG's API often returns the editorial "feature window" rather than the
+ * actual event run for events that link out to third-party venues. When the
+ * ctaUrl points to a venue with reliable schema.org JSON-LD (currently:
+ * Esplanade), refetch and override start_time/end_time with the source-of-truth
+ * dates from the venue page. Capped at ENRICH_FETCH_LIMIT per run.
+ */
+export async function enrichFromVenueJsonLd(
+  inserts: EventInsert[],
+  fetchFn: typeof fetch = fetch,
+): Promise<number> {
+  let count = 0;
+  for (const ev of inserts) {
+    if (count >= ENRICH_FETCH_LIMIT) break;
+    if (!ev.source_url || !ESPLANADE_URL_RE.test(ev.source_url)) continue;
+    const fetchUrl = ev.source_url.split("?")[0];
+    try {
+      const res = await fetchFn(fetchUrl, {
+        headers: BROWSER_HEADERS,
+        signal: AbortSignal.timeout(ENRICH_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const ld = extractEventJsonLd(html);
+      if (!ld) continue;
+      const newStart = parseEsplanadeDate(ld.startDate);
+      const newEnd = parseEsplanadeDate(ld.endDate);
+      if (newStart) ev.start_time = newStart;
+      if (newEnd) ev.end_time = newEnd;
+      if (newStart || newEnd) count++;
+    } catch {
+      // best-effort enrichment — skip on any failure
+    }
+  }
+  if (count > 0) {
+    console.log(`[visitsg] Enriched ${count} venue events from JSON-LD`);
+  }
+  return count;
 }
