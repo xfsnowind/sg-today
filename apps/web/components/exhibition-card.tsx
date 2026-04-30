@@ -106,14 +106,16 @@ export function ExhibitionCard({
   }
 
   // grid variant — compact horizontal row matching EventCard density
-  const gridBorderClass = bordered ? "border border-[var(--color-border)]" : "";
+  const gridBgClass = bordered
+    ? "bg-white border border-[var(--color-border)] hover:bg-[var(--color-surface-warm)]"
+    : "hover:bg-[var(--color-surface)]";
   return (
     <a
       href={event.source_url || event.ticket_url || "#"}
       target="_blank"
       rel="noopener noreferrer"
       onClick={trackClick}
-      className={`group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl bg-white ${gridBorderClass} hover:bg-[var(--color-surface-warm)] transition-colors ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
+      className={`group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl ${gridBgClass} transition-colors duration-200 ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
     >
       <div className="relative w-[120px] h-[90px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0 bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
         {event.image_url ? (

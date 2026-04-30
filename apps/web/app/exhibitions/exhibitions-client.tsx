@@ -156,7 +156,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
 
   if (totalCount === 0) {
     return (
-      <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+      <div className="min-h-screen bg-white flex flex-col">
         <Nav onSearch={handleSearch} />
         <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
           <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
@@ -171,7 +171,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col">
       <Nav onSearch={handleSearch} />
       <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-10 w-full">
         <header className="mb-8">
