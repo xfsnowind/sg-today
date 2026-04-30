@@ -46,6 +46,36 @@ function sgtIso(year: number, month: number, day: number, hour = 0, minute = 0):
   return new Date(Date.UTC(year, month, day, hour - 8, minute)).toISOString();
 }
 
+function normaliseDashes(s: string): string {
+  return s.replace(/[–—]/g, "-");
+}
+
+function parseRange(label: string): {
+  start: { y: number; m: number; d: number };
+  end: { y: number; m: number; d: number };
+} | null {
+  const norm = normaliseDashes(label.trim());
+  const match = norm.match(
+    /^(\d{1,2})\s+([A-Za-z]+)(?:\s+(\d{4}))?\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/,
+  );
+  if (!match) return null;
+  const sd = Number(match[1]);
+  const sm = MONTHS[match[2].toLowerCase()];
+  const ed = Number(match[4]);
+  const em = MONTHS[match[5].toLowerCase()];
+  const ey = Number(match[6]);
+  const sy = match[3] ? Number(match[3]) : ey;
+  if (sm === undefined || em === undefined) return null;
+  return { start: { y: sy, m: sm, d: sd }, end: { y: ey, m: em, d: ed } };
+}
+
+function dayDiff(
+  a: { y: number; m: number; d: number },
+  b: { y: number; m: number; d: number },
+): number {
+  return Math.round((Date.UTC(b.y, b.m, b.d) - Date.UTC(a.y, a.m, a.d)) / 86_400_000);
+}
+
 function parseClockTime(label: string): { h: number; m: number } | null {
   const m = label.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m)$/i);
   if (!m) return null;
@@ -87,6 +117,18 @@ export function parseMandaiDateLabels(
       raw_date_text: label,
     };
   }
+
+  const range = parseRange(trimmed);
+  if (range) {
+    const span = dayDiff(range.start, range.end);
+    return {
+      start_time: sgtIso(range.start.y, range.start.m, range.start.d),
+      end_time: sgtIso(range.end.y, range.end.m, range.end.d),
+      is_recurring: span >= 7,
+      raw_date_text: label,
+    };
+  }
+
   return null;
 }
 

@@ -25,4 +25,13 @@ describe("parseMandaiDateLabels", () => {
     const result = parseMandaiDateLabels(["3 May 2026"], []);
     expect(result!.start_time).toBe("2026-05-02T16:00:00.000Z");
   });
+
+  it("parses a hyphen-separated range with both years '3 April - 3 May 2026' (Capy Celebration)", () => {
+    const result = parseMandaiDateLabels(["3 April - 3 May 2026"]);
+    expect(result).not.toBeNull();
+    expect(result!.start_time).toBe("2026-04-02T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-05-02T16:00:00.000Z");
+    expect(result!.is_recurring).toBe(true);
+    expect(result!.raw_date_text).toBe("3 April - 3 May 2026");
+  });
 });
