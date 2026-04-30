@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Event } from "@sg-today/types";
+import { ExhibitionCard } from "@/components/exhibition-card";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
-import { TypeSection } from "./type-section";
+import { getOpenStatus } from "@/lib/museum-hours";
+import { ExhibitionFilters, type FilterCounts, type FilterKey } from "./exhibition-filters";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
+import { TypeSection } from "./type-section";
 
 const SPARSE_THRESHOLD = 3;
 
@@ -53,11 +56,50 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
     setNow(new Date());
   }, [tick]);
 
-  const { exhibitions, buckets, totalCount } = useMemo(() => {
-    const all = events.filter((e) => isAllDayEvent(e));
-    const buckets = bucketByType(all);
-    return { exhibitions: all, buckets, totalCount: all.length };
-  }, [events]);
+  const [active, setActive] = useState<Set<FilterKey>>(new Set());
+
+  const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
+  const totalCount = exhibitions.length;
+
+  const counts: FilterCounts = useMemo(
+    () => ({
+      open: exhibitions.filter(
+        (e) => getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open",
+      ).length,
+      free: exhibitions.filter((e) => e.is_free).length,
+      family: exhibitions.filter((e) => e.category?.includes("family")).length,
+      indoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "outdoor").length,
+      outdoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "indoor").length,
+    }),
+    [exhibitions, now],
+  );
+
+  const filtered = useMemo(() => {
+    if (active.size === 0) return exhibitions;
+    return exhibitions.filter((e) => {
+      if (active.has("free") && !e.is_free) return false;
+      if (active.has("family") && !e.category?.includes("family")) return false;
+      const { indoorOutdoor } = classify(e);
+      if (active.has("indoor") && indoorOutdoor === "outdoor") return false;
+      if (active.has("outdoor") && indoorOutdoor === "indoor") return false;
+      if (active.has("open")) {
+        const status = getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name);
+        if (status !== "open") return false;
+      }
+      return true;
+    });
+  }, [exhibitions, active, now]);
+
+  const buckets = useMemo(() => bucketByType(filtered), [filtered]);
+
+  const toggleFilter = (k: FilterKey) =>
+    setActive((s) => {
+      const n = new Set(s);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const clearFilters = () => setActive(new Set());
 
   if (totalCount === 0) {
     return (
@@ -84,11 +126,29 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
         </p>
       </header>
 
+      <ExhibitionFilters
+        active={active}
+        counts={counts}
+        onToggle={toggleFilter}
+        onClear={clearFilters}
+      />
+
       <LastChanceRail events={exhibitions} now={now} showStatus />
 
-      {TYPE_ORDER.map((type) => (
-        <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
-      ))}
+      {active.size === 0 ? (
+        TYPE_ORDER.map((type) => (
+          <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
+        ))
+      ) : (
+        <section className="mb-10">
+          <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filtered.map((e) => (
+              <ExhibitionCard key={e.id} event={e} now={now} showStatus variant="grid" />
+            ))}
+          </div>
+        </section>
+      )}
 
       <RecentlyEnded events={events} now={now} />
     </main>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { ExhibitionsClient } from "@/app/exhibitions/exhibitions-client";
 import type { Event } from "@sg-today/types";
 
@@ -66,5 +66,24 @@ describe("<ExhibitionsClient>", () => {
   it("renders empty state when zero exhibitions", () => {
     render(<ExhibitionsClient events={[]} />);
     expect(screen.getByText(/No exhibitions/)).toBeInTheDocument();
+  });
+
+  it("clicking Free chip filters list to free events only", () => {
+    const events = [
+      ...Array.from({ length: 3 }, (_, i) => ({
+        ...makeEvent(`paid-${i}`, "natgallery"),
+        is_free: false,
+        title: `Paid ${i}`,
+      })),
+      { ...makeEvent("free-1", "natgallery"), is_free: true, title: "FreeOne" },
+    ];
+    render(<ExhibitionsClient events={events} />);
+    // Locate Free chip (button label includes count "Free · 1")
+    const freeChip = screen.getByRole("button", { name: /Free · 1/ });
+    fireEvent.click(freeChip);
+    // Flat grid with "1 matching" should appear
+    expect(screen.getByText("1 matching")).toBeInTheDocument();
+    expect(screen.getByText("FreeOne")).toBeInTheDocument();
+    expect(screen.queryByText("Paid 0")).toBeNull();
   });
 });
