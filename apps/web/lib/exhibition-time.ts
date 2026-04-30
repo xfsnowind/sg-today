@@ -63,9 +63,15 @@ export function getTimeDisplay(e: TimeInput, now: Date = new Date()): TimeDispla
 
   // P2: new (just opened)
   if (daysSinceStart >= 0 && daysSinceStart < NEW_THRESHOLD_DAYS) {
+    const since =
+      daysSinceStart === 0
+        ? "opened today"
+        : daysSinceStart === 1
+          ? "opened yesterday"
+          : `opened ${daysSinceStart}d ago`;
     return {
       kind: "new",
-      text: `New · opened ${daysSinceStart}d ago`,
+      text: `New · ${since}`,
       badge: { emoji: "✨", tone: "orange" },
     };
   }

@@ -35,6 +35,18 @@ describe("getTimeDisplay", () => {
     expect(r.badge?.emoji).toBe("✨");
   });
 
+  it("new (started today) → opened today", () => {
+    const r = getTimeDisplay(ev("2026-05-01T02:00:00Z", "2026-08-30T11:00:00Z"), NOW);
+    expect(r.kind).toBe("new");
+    expect(r.text).toBe("New · opened today");
+  });
+
+  it("new (started yesterday) → opened yesterday", () => {
+    const r = getTimeDisplay(ev("2026-04-30T02:00:00Z", "2026-08-30T11:00:00Z"), NOW);
+    expect(r.kind).toBe("new");
+    expect(r.text).toBe("New · opened yesterday");
+  });
+
   it("limited (>14 days running, ends within 5 years) → Until DD MMM · Nd left", () => {
     const r = getTimeDisplay(ev("2026-01-01T02:00:00Z", "2026-08-30T11:00:00Z"), NOW);
     expect(r.kind).toBe("limited");

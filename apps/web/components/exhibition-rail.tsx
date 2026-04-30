@@ -5,27 +5,45 @@ import Link from "next/link";
 import type { Event, DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { isAllDayEvent } from "@/lib/event-utils";
-import { getOpenStatus, type OpenStatus } from "@/lib/museum-hours";
+import { getTimeDisplay, type TimeKind } from "@/lib/exhibition-time";
 import { ExhibitionCard } from "./exhibition-card";
 import { ExhibitionEndCard } from "./exhibition-end-card";
 
 export const RAIL_MAX = 8;
 
-const STATUS_PRIORITY: Record<OpenStatus, number> = {
-  open: 0,
-  closing_soon: 1,
-  opening_soon: 2,
-  closed: 3,
+const KIND_BUCKET: Record<TimeKind, number> = {
+  future: 0,
+  urgent: 1,
+  new: 2,
+  limited: 3,
+  daily: 4,
 };
 
-function rankForRail(e: Event, now: Date, showStatus: boolean): number {
-  if (!showStatus) return 0;
-  const status = getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name);
-  // Prefer closing_soon (urgency) → open → free → others
-  let score = STATUS_PRIORITY[status] * 10;
-  if (status === "closing_soon") score -= 5;
-  if (e.is_free) score -= 1;
-  return score;
+const BUCKET_BASE = 100_000;
+const DAY_MS = 86_400_000;
+
+function rankForRail(e: Event, now: Date): number {
+  const display = getTimeDisplay(e, now);
+  const bucket = KIND_BUCKET[display.kind] * BUCKET_BASE;
+  const start = new Date(e.start_time).getTime();
+  const end = e.end_time ? new Date(e.end_time).getTime() : null;
+
+  // Within each bucket, prefer the most time-relevant event:
+  //   future  → soonest opening first  (smallest start − now)
+  //   urgent  → soonest closing first  (smallest end − now)
+  //   new     → most recently opened   (smallest now − start)
+  //   limited → soonest closing first  (smallest end − now)
+  //   daily   → tie-break by free
+  let secondary = 0;
+  if (display.kind === "future") {
+    secondary = Math.max(0, Math.round((start - now.getTime()) / DAY_MS));
+  } else if (display.kind === "urgent" || display.kind === "limited") {
+    secondary = end ? Math.max(0, Math.round((end - now.getTime()) / DAY_MS)) : 9_999;
+  } else if (display.kind === "new") {
+    secondary = Math.max(0, Math.round((now.getTime() - start) / DAY_MS));
+  }
+
+  return bucket + secondary - (e.is_free ? 0.1 : 0);
 }
 
 export function ExhibitionRail({
@@ -49,11 +67,9 @@ export function ExhibitionRail({
     void tick;
     const now = mockNow ?? new Date();
     const all = events.filter((e) => isAllDayEvent(e));
-    const ranked = [...all].sort(
-      (a, b) => rankForRail(a, now, showStatus) - rankForRail(b, now, showStatus),
-    );
+    const ranked = [...all].sort((a, b) => rankForRail(a, now) - rankForRail(b, now));
     return { railEvents: ranked.slice(0, RAIL_MAX), totalCount: all.length };
-  }, [events, mockNow, showStatus, tick]);
+  }, [events, mockNow, tick]);
 
   if (totalCount === 0) return null;
 

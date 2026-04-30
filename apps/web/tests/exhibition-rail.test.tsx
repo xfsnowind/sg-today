@@ -69,4 +69,53 @@ describe("<ExhibitionRail>", () => {
     expect(screen.queryByText(/Browse all exhibitions/)).toBeNull();
     expect(screen.getByRole("link", { name: /See all 3/ })).toBeInTheDocument();
   });
+
+  it("ranks future (Opens soon) above urgent (Last chance) above daily", () => {
+    // Mock now = 2026-05-01; cards visible by isAllDayEvent require natgallery source
+    const now = new Date("2026-05-01T02:00:00Z");
+    const future = {
+      ...makeEvent("future"),
+      title: "Future One",
+      start_time: "2026-05-15T02:00:00Z", // opens in ~14 days
+      end_time: "2026-12-31T11:00:00Z",
+    };
+    const urgent = {
+      ...makeEvent("urgent"),
+      title: "Urgent One",
+      start_time: "2026-04-01T02:00:00Z",
+      end_time: "2026-05-05T11:00:00Z", // closes in ~4 days
+    };
+    const daily = {
+      ...makeEvent("daily"),
+      title: "Daily One",
+      // SGT 08:00 (UTC 00:00) — placeholder hour < 10 so isAllDayEvent keeps it
+      start_time: "2020-01-01T00:00:00Z",
+      end_time: null, // permanent → daily
+    };
+    render(<ExhibitionRail events={[daily, urgent, future]} mockNow={now} dateFilter="today" />);
+    const titles = screen.getAllByText(/(Future|Urgent|Daily) One/).map((n) => n.textContent);
+    expect(titles[0]).toContain("Future One");
+    expect(titles[1]).toContain("Urgent One");
+    expect(titles[2]).toContain("Daily One");
+  });
+
+  it("within future bucket, sorts by soonest opening first", () => {
+    const now = new Date("2026-05-01T02:00:00Z");
+    const farFuture = {
+      ...makeEvent("far"),
+      title: "Far Future",
+      start_time: "2026-09-01T02:00:00Z",
+      end_time: "2026-12-31T11:00:00Z",
+    };
+    const nearFuture = {
+      ...makeEvent("near"),
+      title: "Near Future",
+      start_time: "2026-05-10T02:00:00Z",
+      end_time: "2026-12-31T11:00:00Z",
+    };
+    render(<ExhibitionRail events={[farFuture, nearFuture]} mockNow={now} dateFilter="today" />);
+    const titles = screen.getAllByText(/(Near|Far) Future/).map((n) => n.textContent);
+    expect(titles[0]).toContain("Near Future");
+    expect(titles[1]).toContain("Far Future");
+  });
 });
