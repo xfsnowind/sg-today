@@ -1,0 +1,79 @@
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { ExhibitionCard } from "@/components/exhibition-card";
+import type { Event } from "@sg-today/types";
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "1",
+    title: "Tang Da Wu Retrospective",
+    description: null,
+    language: "en",
+    start_time: "2026-04-01T02:00:00Z",
+    end_time: "2026-08-30T11:00:00Z",
+    venue_id: null,
+    category: ["arts"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: false,
+    is_sold_out: false,
+    ticket_url: null,
+    image_url: null,
+    source: "natgallery",
+    source_id: "1",
+    source_url: "https://example.com",
+    status: "active",
+    created_at: "2026-04-01T00:00:00Z",
+    updated_at: "2026-04-01T00:00:00Z",
+    raw_date_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    venue: {
+      id: "v",
+      name: "National Gallery",
+      address: null,
+      area: null,
+      location: null,
+      website: null,
+    },
+    ...overrides,
+  };
+}
+
+describe("<ExhibitionCard>", () => {
+  it("renders title and venue", () => {
+    render(<ExhibitionCard event={makeEvent()} now={new Date("2026-05-01T02:00:00Z")} />);
+    expect(screen.getByText("Tang Da Wu Retrospective")).toBeInTheDocument();
+    expect(screen.getByText(/National Gallery/)).toBeInTheDocument();
+  });
+
+  it("renders Free pill when is_free", () => {
+    render(
+      <ExhibitionCard
+        event={makeEvent({ is_free: true })}
+        now={new Date("2026-05-01T02:00:00Z")}
+      />,
+    );
+    expect(screen.getByText("Free")).toBeInTheDocument();
+  });
+
+  it("renders limited time line", () => {
+    render(<ExhibitionCard event={makeEvent()} now={new Date("2026-05-01T02:00:00Z")} />);
+    expect(screen.getByText(/Until 30 Aug/)).toBeInTheDocument();
+  });
+
+  it("renders Open now status when showStatus + venue is open", () => {
+    const noon = new Date("2026-05-01T04:00:00Z"); // 12:00 SGT
+    render(<ExhibitionCard event={makeEvent()} now={noon} showStatus />);
+    expect(screen.getByText(/Open now/i)).toBeInTheDocument();
+  });
+
+  it("hides status when showStatus=false (non-today filter)", () => {
+    render(<ExhibitionCard event={makeEvent()} now={new Date("2026-05-01T02:00:00Z")} />);
+    expect(screen.queryByText(/Open now/i)).toBeNull();
+  });
+});

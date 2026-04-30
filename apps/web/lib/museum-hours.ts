@@ -76,3 +76,43 @@ export function getOpenStatus(
 
   return "open";
 }
+
+const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/**
+ * Returns a human-readable operating pattern for a venue, e.g. "Open daily" or "Open Tue–Sun".
+ * Used for non-today date filters where live "Open now" doesn't apply.
+ */
+export function getOperatingPattern(
+  venueName: string | null | undefined,
+  source: string | null | undefined,
+): string {
+  const searchText = `${venueName ?? ""} ${source ?? ""}`.toLowerCase();
+  let hours = VENUE_HOURS["default"];
+  for (const [keyword, h] of Object.entries(VENUE_HOURS)) {
+    if (keyword !== "default" && searchText.includes(keyword)) {
+      hours = h;
+      break;
+    }
+  }
+  if (hours.closedDays.length === 0) return "Open daily";
+  const openDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => !hours.closedDays.includes(d));
+  if (openDays.length === 0) return "Closed";
+  // Treat the week as a cycle: start the open range at the day after the last closed day,
+  // so "closed Mon" → "Tue–Sun" (not "Sun–Sat").
+  const closedSet = new Set(hours.closedDays);
+  let start = 0;
+  for (let i = 0; i < 7; i++) {
+    if (closedSet.has(i) && !closedSet.has((i + 1) % 7)) {
+      start = (i + 1) % 7;
+      break;
+    }
+  }
+  let end = start;
+  for (let step = 1; step < 7; step++) {
+    const next = (start + step) % 7;
+    if (closedSet.has(next)) break;
+    end = next;
+  }
+  return `Open ${DAY_LABELS[start]}–${DAY_LABELS[end]}`;
+}

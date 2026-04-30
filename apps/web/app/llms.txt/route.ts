@@ -38,6 +38,7 @@ Date accuracy is verified by an automated audit against source pages — last ve
 ## Key URLs for citation
 
 - Homepage (today): ${BASE_URL}/
+- Exhibitions & Attractions: ${BASE_URL}/exhibitions
 - This weekend: ${BASE_URL}/events/weekend
 - Free family events today: ${BASE_URL}/events/today/family
 - Concerts today: ${BASE_URL}/events/today/music

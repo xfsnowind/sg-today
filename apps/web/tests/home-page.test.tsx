@@ -61,7 +61,7 @@ vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockGetEvents(...args),
 }));
 
-// Mock museum-hours for OpenToday — default to "open", overridable per-test
+// Mock museum-hours — default to "open", overridable per-test
 const { mockGetOpenStatus } = vi.hoisted(() => ({
   mockGetOpenStatus: vi.fn(() => "open" as "open" | "opening_soon" | "closing_soon" | "closed"),
 }));
@@ -74,7 +74,7 @@ vi.mock("@/lib/museum-hours", () => ({
 // ---------------------------------------------------------------------------
 import HomeClient from "@/app/home-client";
 import { TimeSections } from "@/components/time-section";
-import { OpenToday } from "@/components/open-today";
+import { ExhibitionRail } from "@/components/exhibition-rail";
 import { EventCard } from "@/components/event-card";
 import { DatePills } from "@/components/date-pills";
 import { CategoryTabs } from "@/components/category-tabs";
@@ -999,12 +999,12 @@ describe("TimeSections", () => {
 });
 
 // ==========================================================================
-// OpenToday
+// ExhibitionRail
 // ==========================================================================
-describe("OpenToday", () => {
+describe("ExhibitionRail", () => {
   it("renders exhibition section for all-day events from NO_TIME_SOURCES", () => {
     const events = [makeAllDayEvent({ title: "Art Exhibition" })];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     expect(screen.getByLabelText("Exhibitions and Attractions")).toBeInTheDocument();
     expect(screen.getByText("Art Exhibition")).toBeInTheDocument();
@@ -1012,7 +1012,7 @@ describe("OpenToday", () => {
 
   it("keeps the section icon outside the h2 heading so screen readers announce a clean title", () => {
     const events = [makeAllDayEvent({ title: "Art Exhibition" })];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     const h2 = screen.getByRole("heading", { level: 2, name: /Exhibitions/i });
     expect(h2.textContent?.trim()).toBe("Exhibitions & Attractions");
@@ -1020,7 +1020,7 @@ describe("OpenToday", () => {
 
   it("places the section icon AFTER the h2 in DOM order (trailing decorative tail, not leading badge)", () => {
     const events = [makeAllDayEvent({ title: "Art Exhibition" })];
-    const { container } = render(<OpenToday events={events} />);
+    const { container } = render(<ExhibitionRail events={events} />);
 
     const h2 = screen.getByRole("heading", { level: 2, name: /Exhibitions/i });
     const icon = container.querySelector(
@@ -1032,7 +1032,7 @@ describe("OpenToday", () => {
     expect(icon?.className ?? "").not.toMatch(/bg-\[var\(--color-surface/);
   });
 
-  it("renders all-day sistic events in OpenToday", () => {
+  it("renders all-day sistic events in ExhibitionRail", () => {
     const events = [
       makeEvent({
         id: "sistic-allday",
@@ -1041,21 +1041,21 @@ describe("OpenToday", () => {
         source: "sistic",
       }),
     ];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     expect(screen.getByText("SISTIC Exhibition")).toBeInTheDocument();
   });
 
   it("does NOT render section when no all-day events", () => {
     const events = [makeAfternoonEvent()]; // not midnight UTC
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     expect(screen.queryByLabelText("Exhibitions and Attractions")).not.toBeInTheDocument();
   });
 
   it("shows 'Free' badge for free events", () => {
     const events = [makeAllDayEvent({ is_free: true })];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     expect(screen.getByText("Free")).toBeInTheDocument();
   });
@@ -1073,56 +1073,21 @@ describe("OpenToday", () => {
         },
       }),
     ];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     expect(screen.getByText("National Gallery Singapore")).toBeInTheDocument();
   });
 
   it("shows 'Singapore' when venue is null", () => {
     const events = [makeAllDayEvent({ venue: null })];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     expect(screen.getByText("Singapore")).toBeInTheDocument();
   });
 
-  it("renders every exhibition (every title is in the DOM, even when collapsed)", () => {
-    const events = Array.from({ length: 15 }, (_, i) =>
-      makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
-    );
-    render(<OpenToday events={events} />);
-    for (let i = 0; i < 15; i++) {
-      expect(screen.getByText(`Exhibition ${i}`)).toBeInTheDocument();
-    }
-  });
-
-  it("renders a 'Show N more' disclosure when there are more than 9 exhibitions (3 featured + 6 visible)", () => {
-    const events = Array.from({ length: 12 }, (_, i) =>
-      makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
-    );
-    render(<OpenToday events={events} />);
-    expect(screen.getByText(/Show 3 more/i)).toBeInTheDocument();
-  });
-
-  it("does NOT render a 'Show N more' disclosure when there are 9 or fewer exhibitions", () => {
-    const events = Array.from({ length: 9 }, (_, i) =>
-      makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
-    );
-    render(<OpenToday events={events} />);
-    expect(screen.queryByText(/Show \d+ more/i)).not.toBeInTheDocument();
-  });
-
-  it("shows 'X of Y open now' header when more than one exhibition matches", () => {
-    const events = [
-      makeAllDayEvent({ id: "a1", title: "Exhibit 1" }),
-      makeAllDayEvent({ id: "a2", title: "Exhibit 2" }),
-    ];
-    render(<OpenToday events={events} />);
-    expect(screen.getByText("2 of 2 open now")).toBeInTheDocument();
-  });
-
   it("renders image when image_url is provided", () => {
     const events = [makeAllDayEvent({ image_url: "https://example.com/art.jpg" })];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     const img = screen.getByAltText("National Gallery Exhibition");
     expect(img).toHaveAttribute("src", "https://example.com/art.jpg");
@@ -1130,7 +1095,7 @@ describe("OpenToday", () => {
 
   it("renders placeholder when no image_url", () => {
     const events = [makeAllDayEvent({ image_url: null })];
-    render(<OpenToday events={events} />);
+    render(<ExhibitionRail events={events} />);
 
     // Should have the placeholder emoji
     expect(screen.getAllByText("🎨").length).toBeGreaterThan(0);
@@ -1142,26 +1107,26 @@ describe("OpenToday", () => {
   // is irrelevant, so the section should hide all status indicators.
   // ----------------------------------------------------------------
   describe("dateFilter gating of live status", () => {
-    it("shows 'Open' badge when dateFilter is 'today'", () => {
+    it("shows 'Open now' badge when dateFilter is 'today'", () => {
       mockGetOpenStatus.mockReturnValue("open");
       const events = [makeAllDayEvent({ title: "Today Show" })];
-      render(<OpenToday events={events} dateFilter="today" />);
+      render(<ExhibitionRail events={events} dateFilter="today" />);
 
-      expect(screen.getByText("Open")).toBeInTheDocument();
+      expect(screen.getByText("Open now")).toBeInTheDocument();
     });
 
-    it("shows 'Open' badge when dateFilter is undefined (defaults to today)", () => {
+    it("shows 'Open now' badge when dateFilter is undefined (defaults to today)", () => {
       mockGetOpenStatus.mockReturnValue("open");
       const events = [makeAllDayEvent({ title: "Default Show" })];
-      render(<OpenToday events={events} />);
+      render(<ExhibitionRail events={events} />);
 
-      expect(screen.getByText("Open")).toBeInTheDocument();
+      expect(screen.getByText("Open now")).toBeInTheDocument();
     });
 
     it("does NOT show 'Open' badge when dateFilter is 'tomorrow'", () => {
       mockGetOpenStatus.mockReturnValue("open");
       const events = [makeAllDayEvent({ title: "Tomorrow Show" })];
-      render(<OpenToday events={events} dateFilter="tomorrow" />);
+      render(<ExhibitionRail events={events} dateFilter="tomorrow" />);
 
       expect(screen.queryByText("Open")).not.toBeInTheDocument();
       // section still renders
@@ -1171,7 +1136,7 @@ describe("OpenToday", () => {
     it("does NOT show 'Open' badge when dateFilter is 'weekend'", () => {
       mockGetOpenStatus.mockReturnValue("open");
       const events = [makeAllDayEvent({ title: "Weekend Show" })];
-      render(<OpenToday events={events} dateFilter="weekend" />);
+      render(<ExhibitionRail events={events} dateFilter="weekend" />);
 
       expect(screen.queryByText("Open")).not.toBeInTheDocument();
     });
@@ -1179,7 +1144,7 @@ describe("OpenToday", () => {
     it("does NOT show 'Closed' badge or overlay when dateFilter is 'tomorrow'", () => {
       mockGetOpenStatus.mockReturnValue("closed");
       const events = [makeAllDayEvent({ title: "Closed Tomorrow" })];
-      render(<OpenToday events={events} dateFilter="tomorrow" />);
+      render(<ExhibitionRail events={events} dateFilter="tomorrow" />);
 
       expect(screen.queryByText("Closed")).not.toBeInTheDocument();
       expect(screen.queryByText("Closed now")).not.toBeInTheDocument();
@@ -1188,7 +1153,7 @@ describe("OpenToday", () => {
     it("does NOT show 'Opening soon' badge or overlay when dateFilter is 'weekend'", () => {
       mockGetOpenStatus.mockReturnValue("opening_soon");
       const events = [makeAllDayEvent({ title: "Soon" })];
-      render(<OpenToday events={events} dateFilter="weekend" />);
+      render(<ExhibitionRail events={events} dateFilter="weekend" />);
 
       expect(screen.queryByText("Opening soon")).not.toBeInTheDocument();
     });
@@ -1196,7 +1161,7 @@ describe("OpenToday", () => {
     it("does NOT show 'Closing soon' badge when dateFilter is 'next-week'", () => {
       mockGetOpenStatus.mockReturnValue("closing_soon");
       const events = [makeAllDayEvent({ title: "Closing" })];
-      render(<OpenToday events={events} dateFilter="next-week" />);
+      render(<ExhibitionRail events={events} dateFilter="next-week" />);
 
       expect(screen.queryByText("Closing soon")).not.toBeInTheDocument();
     });
@@ -1204,24 +1169,16 @@ describe("OpenToday", () => {
     it("does NOT show 'X open now' / 'All closed now' header when not today", () => {
       mockGetOpenStatus.mockReturnValue("open");
       const events = [makeAllDayEvent({ title: "A" }), makeAllDayEvent({ title: "B" })];
-      render(<OpenToday events={events} dateFilter="weekend" />);
+      render(<ExhibitionRail events={events} dateFilter="weekend" />);
 
       expect(screen.queryByText(/open now/)).not.toBeInTheDocument();
       expect(screen.queryByText(/All closed now/)).not.toBeInTheDocument();
     });
 
-    it("still shows 'X of Y open now' header when dateFilter is 'today'", () => {
-      mockGetOpenStatus.mockReturnValue("open");
-      const events = [makeAllDayEvent({ title: "A" })];
-      render(<OpenToday events={events} dateFilter="today" />);
-
-      expect(screen.getByText("1 of 1 open now")).toBeInTheDocument();
-    });
-
     it("does NOT dim cards with opacity when dateFilter is 'tomorrow' even if status would be closed", () => {
       mockGetOpenStatus.mockReturnValue("closed");
       const events = [makeAllDayEvent({ title: "Closed Card" })];
-      const { container } = render(<OpenToday events={events} dateFilter="tomorrow" />);
+      const { container } = render(<ExhibitionRail events={events} dateFilter="tomorrow" />);
 
       const card = container.querySelector("a");
       expect(card).not.toBeNull();
@@ -1232,7 +1189,7 @@ describe("OpenToday", () => {
     it("still shows 'Free' badge regardless of dateFilter (not time-related)", () => {
       mockGetOpenStatus.mockReturnValue("open");
       const events = [makeAllDayEvent({ is_free: true, title: "Free Show" })];
-      render(<OpenToday events={events} dateFilter="weekend" />);
+      render(<ExhibitionRail events={events} dateFilter="weekend" />);
 
       expect(screen.getByText("Free")).toBeInTheDocument();
     });
@@ -1795,8 +1752,8 @@ describe("edge cases", () => {
       makeAfternoonEvent({ id: "timed", title: "Concert" }),
     ];
 
-    // OpenToday should show the all-day event
-    const { unmount: u1 } = render(<OpenToday events={events} />);
+    // ExhibitionRail should show the all-day event
+    const { unmount: u1 } = render(<ExhibitionRail events={events} />);
     expect(screen.getByText("Gallery Show")).toBeInTheDocument();
     u1();
 

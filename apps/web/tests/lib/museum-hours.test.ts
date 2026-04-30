@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getOpenStatus } from "@/lib/museum-hours";
+import { getOpenStatus, getOperatingPattern } from "@/lib/museum-hours";
 
 // Helper: create a UTC Date that corresponds to a specific SGT hour/day.
 // SGT = UTC+8, so to get hour H in SGT, set UTC to H-8.
@@ -339,5 +339,23 @@ describe("getOpenStatus", () => {
       vi.setSystemTime(sgtToUtc(2026, 4, 12, 14)); // Sun
       expect(getOpenStatus("Some Event", null, null)).toBe("open");
     });
+  });
+});
+
+describe("getOperatingPattern", () => {
+  it("national gallery → Open daily", () => {
+    expect(getOperatingPattern("National Gallery", "natgallery")).toBe("Open daily");
+  });
+
+  it("science centre (closed Mondays) → Open Tue-Sun", () => {
+    expect(getOperatingPattern("Science Centre", "visitsg")).toBe("Open Tue–Sun");
+  });
+
+  it("unknown venue → Open daily (default)", () => {
+    expect(getOperatingPattern("Random Venue", "visitsg")).toBe("Open daily");
+  });
+
+  it("null venue name with default hours → Open daily", () => {
+    expect(getOperatingPattern(null, null)).toBe("Open daily");
   });
 });

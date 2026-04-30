@@ -1,0 +1,236 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { Event } from "@sg-today/types";
+import { ExhibitionCard } from "@/components/exhibition-card";
+import { Footer } from "@/components/footer";
+import { Nav } from "@/components/nav";
+import { isAllDayEvent } from "@/lib/event-utils";
+import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
+import { getOpenStatus } from "@/lib/museum-hours";
+import { ExhibitionFilters, type FilterCounts, type FilterKey } from "./exhibition-filters";
+import { LastChanceRail } from "./last-chance-rail";
+import { RecentlyEnded } from "./recently-ended";
+import { TypeSection } from "./type-section";
+import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
+
+const SPARSE_THRESHOLD = 3;
+
+const ALL_FILTER_KEYS: FilterKey[] = ["open", "free", "family", "indoor", "outdoor"];
+
+function parseFilterParam(s: string | null): FilterKey | null {
+  if (!s) return null;
+  const k = s.trim();
+  return (ALL_FILTER_KEYS as string[]).includes(k) ? (k as FilterKey) : null;
+}
+
+function bucketByType(events: Event[]): Record<ExhibitionType, Event[]> {
+  const buckets: Record<ExhibitionType, Event[]> = {
+    art_galleries: [],
+    performances: [],
+    gardens_outdoors: [],
+    wildlife_nature: [],
+    heritage_culture: [],
+    light_immersive: [],
+    family_theme_parks: [],
+    other_experiences: [],
+  };
+  for (const e of events) {
+    const { type } = classify(e);
+    buckets[type].push(e);
+  }
+  // Fold sparse types into "other_experiences"
+  for (const t of Object.keys(buckets) as ExhibitionType[]) {
+    if (t === "other_experiences") continue;
+    if (buckets[t].length > 0 && buckets[t].length < SPARSE_THRESHOLD) {
+      buckets.other_experiences.push(...buckets[t]);
+      buckets[t] = [];
+    }
+  }
+  return buckets;
+}
+
+const TYPE_ORDER: ExhibitionType[] = (Object.keys(EXHIBITION_TYPE_META) as ExhibitionType[]).sort(
+  (a, b) => EXHIBITION_TYPE_META[a].order - EXHIBITION_TYPE_META[b].order,
+);
+
+export function ExhibitionsClient({ events }: { events: Event[] }) {
+  const [tick, setTick] = useState(0);
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    setNow(new Date());
+    const i = setInterval(() => setTick((t) => t + 1), 600_000);
+    return () => clearInterval(i);
+  }, []);
+  useEffect(() => {
+    setNow(new Date());
+  }, [tick]);
+
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [active, setActiveState] = useState<FilterKey | null>(() =>
+    parseFilterParam(searchParams.get("filter")),
+  );
+
+  const setActive = (next: FilterKey | null) => {
+    setActiveState(next);
+    const params = new URLSearchParams(searchParams.toString());
+    if (next) params.set("filter", next);
+    else params.delete("filter");
+    const qs = params.toString();
+    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+
+  const [visit, setVisitState] = useState<VisitRange>(() => ({
+    from: searchParams.get("from"),
+    to: searchParams.get("to"),
+  }));
+
+  const setVisit = (r: VisitRange) => {
+    setVisitState(r);
+    const params = new URLSearchParams(searchParams.toString());
+    if (r.from) params.set("from", r.from);
+    else params.delete("from");
+    if (r.to) params.set("to", r.to);
+    else params.delete("to");
+    const qs = params.toString();
+    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+
+  const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
+  const totalCount = exhibitions.length;
+
+  const counts: FilterCounts = useMemo(
+    () => ({
+      open: exhibitions.filter(
+        (e) => getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open",
+      ).length,
+      free: exhibitions.filter((e) => e.is_free).length,
+      family: exhibitions.filter((e) => e.category?.includes("family")).length,
+      indoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "outdoor").length,
+      outdoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "indoor").length,
+    }),
+    [exhibitions, now],
+  );
+
+  const filtered = useMemo(() => {
+    let list = exhibitions;
+
+    // Visit-date range filter (overlap test)
+    if (visit.from || visit.to) {
+      const fromMs = visit.from ? new Date(`${visit.from}T00:00:00+08:00`).getTime() : -Infinity;
+      const toMs = visit.to ? new Date(`${visit.to}T23:59:59+08:00`).getTime() : Infinity;
+      list = list.filter((e) => {
+        const start = new Date(e.start_time).getTime();
+        const end = e.end_time ? new Date(e.end_time).getTime() : Infinity;
+        return start <= toMs && end >= fromMs;
+      });
+    }
+
+    if (active === null) return list;
+    return list.filter((e) => {
+      if (active === "free") return e.is_free;
+      if (active === "family") return e.category?.includes("family") ?? false;
+      if (active === "indoor") return classify(e).indoorOutdoor !== "outdoor";
+      if (active === "outdoor") return classify(e).indoorOutdoor !== "indoor";
+      if (active === "open") {
+        return getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open";
+      }
+      return true;
+    });
+  }, [exhibitions, active, visit, now]);
+
+  const buckets = useMemo(() => bucketByType(filtered), [filtered]);
+
+  const handleSearch = useCallback(
+    (q: string) => {
+      const trimmed = q.trim();
+      if (!trimmed) return;
+      router.push(`/?search=${encodeURIComponent(trimmed)}`);
+    },
+    [router],
+  );
+
+  if (totalCount === 0) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col">
+        <Nav onSearch={handleSearch} />
+        <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
+          <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+            Exhibitions &amp; Attractions in{" "}
+            <span className="text-[var(--color-orange)]">Singapore</span>
+          </h1>
+          <p className="mt-4 text-[var(--color-text-muted)]">No exhibitions running right now.</p>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-white flex flex-col">
+      <Nav onSearch={handleSearch} />
+      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-10 w-full">
+        <header className="mb-8">
+          <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+            Exhibitions &amp; Attractions in{" "}
+            <span className="text-[var(--color-orange)]">Singapore</span>
+            <span
+              aria-hidden
+              className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
+            >
+              <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
+              <span>venues</span>
+            </span>
+          </h1>
+          <p className="sr-only">
+            {totalCount} exhibitions, museums, gardens, and attractions running in Singapore,
+            refreshed every 6 hours from 20+ official sources.
+          </p>
+        </header>
+
+        <div className="mb-8 flex flex-wrap items-center gap-3">
+          <ExhibitionFilters
+            active={active}
+            totalCount={totalCount}
+            counts={counts}
+            onChange={setActive}
+          />
+          <VisitDatePicker value={visit} onChange={setVisit} />
+        </div>
+
+        <LastChanceRail events={exhibitions} now={now} />
+
+        {active === null && !visit.from && !visit.to ? (
+          TYPE_ORDER.map((type) => (
+            <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
+          ))
+        ) : (
+          <section className="mb-10">
+            <p className="text-sm text-[var(--color-text-muted)] mb-4">
+              {filtered.length} matching
+            </p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {filtered.map((e) => (
+                <ExhibitionCard
+                  key={e.id}
+                  event={e}
+                  now={now}
+                  showStatus
+                  variant="grid"
+                  bordered={false}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <RecentlyEnded events={events} now={now} />
+      </main>
+      <Footer />
+    </div>
+  );
+}

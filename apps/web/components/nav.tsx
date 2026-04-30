@@ -83,6 +83,13 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
             );
           })}
           <Link
+            href="/exhibitions"
+            onClick={() => trackEvent("nav_exhibitions_click", { placement: "header" })}
+            className="text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
+          >
+            Exhibitions
+          </Link>
+          <Link
             href="/feedback"
             onClick={() => trackEvent("nav_feedback_click", { placement: "header" })}
             className="text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"

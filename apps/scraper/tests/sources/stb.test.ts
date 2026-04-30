@@ -224,6 +224,73 @@ describe("scrapeVisitSG", () => {
     const [url] = mockFetch.mock.calls[0];
     expect(url).toBe("https://www.visitsingapore.com/whats-happening/all-happenings/");
   });
+
+  it("enriches Esplanade events with JSON-LD start/end dates", async () => {
+    // VisitSG feed sometimes returns the editorial feature window instead of
+    // the actual show run. When ctaUrl points to esplanade.com, refetch the
+    // venue page and use its schema.org Event JSON-LD as the source of truth.
+    const card = makeVisitSGCard({
+      cardTitle_t: "Roald Dahl's The BFG",
+      eventStartDate: "04-22-2026",
+      eventEndDate: "05-02-2026", // wrong feature-end from VisitSG
+      ctaUrl: "https://www.esplanade.com/TheBFG?utm_source=sgtoday",
+    });
+    const visitSgHtml = makePageHtml([card]);
+
+    const esplanadeHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Event","name":"Roald Dahl's The BFG","startDate":"4/22/2026 12:00:00 AM +08:00","endDate":"5/9/2026 12:00:00 AM +08:00"}
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(esplanadeHtml) });
+
+    await scrapeVisitSG();
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    // Second fetch should be the Esplanade page WITHOUT utm query string
+    expect(mockFetch.mock.calls[1][0]).toBe("https://www.esplanade.com/TheBFG");
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].start_time).toBe("2026-04-22T00:00:00.000+08:00");
+    expect(insertedEvents[0].end_time).toBe("2026-05-09T00:00:00.000+08:00");
+  });
+
+  it("does not enrich non-Esplanade ctaUrls", async () => {
+    const card = makeVisitSGCard({
+      ctaUrl: "https://www.gardensbythebay.com.sg/tickets",
+    });
+    const html = makePageHtml([card]);
+
+    mockFetch.mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(html) });
+
+    await scrapeVisitSG();
+
+    // Only the visitsg page fetch — no enrichment
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
+    const card = makeVisitSGCard({
+      cardTitle_t: "Some Esplanade Show",
+      eventStartDate: "04-22-2026",
+      eventEndDate: "05-02-2026",
+      ctaUrl: "https://www.esplanade.com/SomeShow",
+    });
+    const visitSgHtml = makePageHtml([card]);
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockRejectedValueOnce(new Error("network down"));
+
+    await scrapeVisitSG();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    // Falls back to VisitSG's (incorrect but available) end date
+    expect(insertedEvents[0].end_time).toContain("2026-05-02");
+  });
 });
 
 describe("decodeEntities", () => {
