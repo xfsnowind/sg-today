@@ -7,6 +7,8 @@ const ALLOWED_HOSTS = new Set([
   "mandai.com",
   "www.minecraftexperience.com",
   "minecraftexperience.com",
+  "forms.gle",
+  "docs.google.com",
 ]);
 
 function ctaHost(cta: string): string | null {

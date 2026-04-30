@@ -67,4 +67,62 @@ describe("isLikelyMandaiEvent", () => {
     const card = { title: "X", ctaLink: "https://www.mandai.com/x.html", dateLabels: "" };
     expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
   });
+
+  describe("accepts all 9 valid cards from 2026-05-01 audit", () => {
+    const valid = [
+      {
+        title: "It's a Capy Celebration",
+        ctaLink:
+          "https://www.mandai.com/en/discover-mandai/events/river-wonders/welcome-to-the-capy-crew.html",
+        dateLabels: ["3 April - 3 May 2026"],
+      },
+      {
+        title: "Meet Our Pango-pup!",
+        ctaLink:
+          "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html",
+        dateLabels: ["1 Apr – 31 Jul 2026"],
+      },
+      {
+        title: "Minecraft Experience: Villager Rescue",
+        ctaLink: "https://www.minecraftexperience.com/singapore/",
+        dateLabels: ["24 Apr – 13 Sep 2026"],
+      },
+      {
+        title: "Ranger Buddies Quest",
+        ctaLink:
+          "https://www.mandai.com/en/ranger-buddies-at-mandai-wildlife-reserve/ranger-buddies-quest.html",
+        dateLabels: ["Daily"],
+      },
+      {
+        title: "AI Robodogs Now at Exploria & Curiosity Cove",
+        ctaLink: "https://www.mandai.com/en/ticketing/admission-and-rides/parks-selection.html",
+        dateLabels: ["18 Apr – 17 May 2026"],
+      },
+      {
+        title: "Save Our Songbirds",
+        ctaLink: "https://www.mandai.com/en/discover-mandai/events.html",
+        dateLabels: ["2 – 31 May 2026"],
+      },
+      {
+        title: "PLUME Cocktail Masterclass at Crimson",
+        ctaLink: "https://forms.gle/d4oNGWJMGXyZpc518",
+        dateLabels: ["20 Jun & 4 Jul 2026"],
+      },
+      {
+        title: "Leopard Keeper Talk",
+        ctaLink: "https://www.mandai.com/en/discover-mandai/events.html",
+        dateLabels: ["3 May 2026"],
+      },
+      {
+        title: "Songbird Discovery Booth",
+        ctaLink: "https://www.mandai.com/en/discover-mandai/events.html",
+        dateLabels: ["2 – 3 & 9 – 10 May 2026"],
+      },
+    ];
+    valid.forEach((card) => {
+      it(`accepts ${card.title}`, () => {
+        expect(isLikelyMandaiEvent(card).ok).toBe(true);
+      });
+    });
+  });
 });
