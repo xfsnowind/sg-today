@@ -11,4 +11,13 @@ describe("isLikelyMandaiEvent", () => {
     };
     expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
   });
+
+  it("rejects ctaLinks containing /venues-for-hire/ (Curiosity Cove Birthday)", () => {
+    const card = {
+      title: "Curiosity Cove Birthday",
+      ctaLink: "https://www.mandai.com/en/venues-for-hire/social-events/wild-birthday.html",
+      dateLabels: undefined,
+    };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
+  });
 });
