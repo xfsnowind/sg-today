@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
+const E2E_PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${E2E_PORT}`;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -9,7 +12,7 @@ export default defineConfig({
   reporter: [["html", { open: "never" }], ["list"]],
   timeout: 30_000,
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: BASE_URL,
     browserName: "chromium",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
@@ -30,10 +33,14 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: "pnpm dev",
-    port: 3000,
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  // Skip the auto-managed dev server when an external one is provided —
+  // useful when running E2E from a parallel worktree on a non-default port.
+  webServer: process.env.PLAYWRIGHT_BASE_URL
+    ? undefined
+    : {
+        command: `PORT=${E2E_PORT} pnpm dev`,
+        port: E2E_PORT,
+        reuseExistingServer: !process.env.CI,
+        timeout: 30_000,
+      },
 });
