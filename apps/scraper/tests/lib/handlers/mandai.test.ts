@@ -59,4 +59,18 @@ describe("parseMandaiDateLabels", () => {
     expect(result!.is_recurring).toBe(true);
     expect(result!.occurrences).toEqual([{ date: "2026-06-20" }, { date: "2026-07-04" }]);
   });
+
+  it("parses '2 – 3 & 9 – 10 May 2026' as 4 occurrences (Songbird Discovery Booth)", () => {
+    const result = parseMandaiDateLabels(["2 – 3 & 9 – 10 May 2026"]);
+    expect(result).not.toBeNull();
+    expect(result!.is_recurring).toBe(true);
+    expect(result!.occurrences).toEqual([
+      { date: "2026-05-02" },
+      { date: "2026-05-03" },
+      { date: "2026-05-09" },
+      { date: "2026-05-10" },
+    ]);
+    expect(result!.start_time).toBe("2026-05-01T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-05-09T16:00:00.000Z");
+  });
 });
