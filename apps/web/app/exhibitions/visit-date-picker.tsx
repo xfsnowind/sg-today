@@ -15,7 +15,14 @@ export function VisitDatePicker({
   onChange: (r: VisitRange) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<VisitRange>(value);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // Reset the draft from the committed value every time the popover opens, so
+  // partial input edits from a previous session are dropped.
+  useEffect(() => {
+    if (open) setDraft(value);
+  }, [open, value]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,6 +51,19 @@ export function VisitDatePicker({
         : value.to
           ? `Until ${value.to}`
           : "Visiting on…";
+
+  const isDirty = draft.from !== value.from || draft.to !== value.to;
+
+  const commit = () => {
+    if (isDirty) onChange(draft);
+    setOpen(false);
+  };
+  const clear = () => {
+    setDraft({ from: null, to: null });
+    onChange({ from: null, to: null });
+    setOpen(false);
+  };
+
   return (
     <div ref={rootRef} className="relative inline-block">
       <button
@@ -65,8 +85,8 @@ export function VisitDatePicker({
             From
             <input
               type="date"
-              value={value.from ?? ""}
-              onChange={(e) => onChange({ from: e.target.value || null, to: value.to })}
+              value={draft.from ?? ""}
+              onChange={(e) => setDraft((d) => ({ from: e.target.value || null, to: d.to }))}
               className="block mt-1 w-full px-2 py-1 border border-[var(--color-border)] rounded"
             />
           </label>
@@ -74,26 +94,25 @@ export function VisitDatePicker({
             To
             <input
               type="date"
-              value={value.to ?? ""}
-              onChange={(e) => onChange({ from: value.from, to: e.target.value || null })}
+              value={draft.to ?? ""}
+              onChange={(e) => setDraft((d) => ({ from: d.from, to: e.target.value || null }))}
               className="block mt-1 w-full px-2 py-1 border border-[var(--color-border)] rounded"
             />
           </label>
           <div className="flex gap-2 mt-2">
             <button
               type="button"
-              className="text-xs underline text-[var(--color-text-muted)]"
-              onClick={() => {
-                onChange({ from: null, to: null });
-                setOpen(false);
-              }}
+              className="text-xs underline text-[var(--color-text-muted)] disabled:opacity-40"
+              onClick={clear}
+              disabled={!isActive && !draft.from && !draft.to}
             >
               Clear
             </button>
             <button
               type="button"
-              className="ml-auto text-xs font-semibold"
-              onClick={() => setOpen(false)}
+              className="ml-auto text-xs font-semibold px-3 py-1 rounded-full bg-[var(--color-orange)] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
+              onClick={commit}
+              disabled={!isDirty}
             >
               Done
             </button>
