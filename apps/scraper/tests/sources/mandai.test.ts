@@ -270,7 +270,7 @@ describe("scrapeMandai", () => {
     expect(insertedEvents[0].title).toBe("Valid Event");
   });
 
-  it("handles cards without ctaLink — sets source_url to null", async () => {
+  it("handles cards without ctaLink — falls back to events listing page", async () => {
     const card = makeMandaiCard({ title: "No Link Event", ctaLink: undefined });
     const html = makeMandaiHtml([card]);
 
@@ -282,8 +282,9 @@ describe("scrapeMandai", () => {
     await scrapeMandai();
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(insertedEvents[0].source_url).toBeNull();
-    expect(insertedEvents[0].ticket_url).toBeNull();
+    const fallback = "https://www.mandai.com/en/discover-mandai/events.html";
+    expect(insertedEvents[0].source_url).toBe(fallback);
+    expect(insertedEvents[0].ticket_url).toBe(fallback);
   });
 
   it("returns zeros when all cards have no title (inserts empty after loop)", async () => {

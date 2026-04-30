@@ -143,7 +143,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
       ? ctaLink.startsWith("http")
         ? ctaLink
         : `${BASE_URL}${ctaLink.startsWith("/") ? "" : "/"}${ctaLink}`
-      : null;
+      : EVENTS_URL;
 
     const startTime = parseMandaiDate(card.dateLabels);
 
