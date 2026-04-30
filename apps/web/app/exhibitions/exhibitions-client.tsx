@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Event } from "@sg-today/types";
-import { ExhibitionCard } from "@/components/exhibition-card";
 import { Footer } from "@/components/footer";
 import { Nav } from "@/components/nav";
 import { isAllDayEvent } from "@/lib/event-utils";
@@ -204,28 +203,18 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
 
         <LastChanceRail events={exhibitions} now={now} />
 
-        {active === null && !visit.from && !visit.to ? (
+        {(active !== null || visit.from || visit.to) && (
+          <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>
+        )}
+
+        {filtered.length === 0 ? (
+          <p className="text-base text-[var(--color-text-muted)] py-8">
+            No exhibitions match this filter.
+          </p>
+        ) : (
           TYPE_ORDER.map((type) => (
             <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
           ))
-        ) : (
-          <section className="mb-10">
-            <p className="text-sm text-[var(--color-text-muted)] mb-4">
-              {filtered.length} matching
-            </p>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {filtered.map((e) => (
-                <ExhibitionCard
-                  key={e.id}
-                  event={e}
-                  now={now}
-                  showStatus
-                  variant="grid"
-                  bordered={false}
-                />
-              ))}
-            </div>
-          </section>
         )}
 
         <RecentlyEnded events={events} now={now} />
