@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
+import { CollectionPageJsonLd } from "@/components/json-ld";
+import { StaticEventsForCrawlers } from "@/components/static-events";
+import { isAllDayEvent } from "@/lib/event-utils";
 import { ExhibitionsClient } from "./exhibitions-client";
 
 export const dynamic = "force-static";
@@ -31,5 +34,21 @@ export default async function ExhibitionsPage() {
     // Client renders empty-state if SSG prefetch fails
   }
 
-  return <ExhibitionsClient events={initialEvents} />;
+  const exhibitions = initialEvents.filter((e) => isAllDayEvent(e));
+
+  return (
+    <>
+      <CollectionPageJsonLd
+        url="https://sgtoday.sg/exhibitions"
+        name="Exhibitions & Attractions in Singapore"
+        description="All exhibitions, museums, gardens, and attractions running in Singapore."
+        itemCount={exhibitions.length}
+      />
+      <StaticEventsForCrawlers
+        events={exhibitions.slice(0, 30)}
+        heading="Exhibitions and attractions in Singapore"
+      />
+      <ExhibitionsClient events={initialEvents} />
+    </>
+  );
 }

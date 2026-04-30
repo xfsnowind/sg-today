@@ -164,3 +164,29 @@ export function FAQPageJsonLd({
     />
   );
 }
+
+export function CollectionPageJsonLd({
+  url,
+  name,
+  description,
+  itemCount,
+}: {
+  url: string;
+  name: string;
+  description: string;
+  itemCount: number;
+}) {
+  return (
+    <JsonLd
+      schema={{
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        url,
+        name,
+        description,
+        isPartOf: { "@type": "WebSite", url: "https://sgtoday.sg", name: "SG Today" },
+        mainEntity: { "@type": "ItemList", numberOfItems: itemCount },
+      }}
+    />
+  );
+}
