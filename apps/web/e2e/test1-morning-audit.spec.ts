@@ -92,10 +92,10 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     await expect(endedBadges).toHaveCount(0);
 
     // --- Exhibitions & Attractions ---
-    const exhibitionsHeader = page.getByText("Exhibitions & Attractions");
-    if (await exhibitionsHeader.isVisible()) {
-      // Check for "open now" count
-      const openCount = page.getByText(/\d+ open now|All closed now/);
+    const exhibitionsSection = page.locator("section[aria-label='Exhibitions and Attractions']");
+    if (await exhibitionsSection.isVisible()) {
+      // Header now reads "X of Y open now" or "Y attractions · all closed for today"
+      const openCount = page.getByText(/\d+ of \d+ open now|all closed for today/);
       await expect(openCount).toBeVisible();
     }
 

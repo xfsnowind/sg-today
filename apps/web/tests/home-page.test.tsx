@@ -1010,6 +1010,28 @@ describe("OpenToday", () => {
     expect(screen.getByText("Art Exhibition")).toBeInTheDocument();
   });
 
+  it("keeps the section icon outside the h2 heading so screen readers announce a clean title", () => {
+    const events = [makeAllDayEvent({ title: "Art Exhibition" })];
+    render(<OpenToday events={events} />);
+
+    const h2 = screen.getByRole("heading", { level: 2, name: /Exhibitions/i });
+    expect(h2.textContent?.trim()).toBe("Exhibitions & Attractions");
+  });
+
+  it("places the section icon AFTER the h2 in DOM order (trailing decorative tail, not leading badge)", () => {
+    const events = [makeAllDayEvent({ title: "Art Exhibition" })];
+    const { container } = render(<OpenToday events={events} />);
+
+    const h2 = screen.getByRole("heading", { level: 2, name: /Exhibitions/i });
+    const icon = container.querySelector(
+      "section[aria-label='Exhibitions and Attractions'] header [aria-hidden]",
+    );
+    expect(icon).not.toBeNull();
+    expect(icon?.textContent).toContain("🏛️");
+    expect(h2.compareDocumentPosition(icon!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(icon?.className ?? "").not.toMatch(/bg-\[var\(--color-surface/);
+  });
+
   it("renders all-day sistic events in OpenToday", () => {
     const events = [
       makeEvent({
@@ -1063,27 +1085,39 @@ describe("OpenToday", () => {
     expect(screen.getByText("Singapore")).toBeInTheDocument();
   });
 
-  it("renders all matching exhibitions (no display cap)", () => {
-    // The carousel scrolls horizontally and lazy-loads images past index 3,
-    // so capping the count just hid legitimate exhibitions on busy days.
+  it("renders every exhibition (every title is in the DOM, even when collapsed)", () => {
     const events = Array.from({ length: 15 }, (_, i) =>
       makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
     );
     render(<OpenToday events={events} />);
-
-    expect(screen.getByText("Exhibition 0")).toBeInTheDocument();
-    expect(screen.getByText("Exhibition 11")).toBeInTheDocument();
-    expect(screen.getByText("Exhibition 14")).toBeInTheDocument();
+    for (let i = 0; i < 15; i++) {
+      expect(screen.getByText(`Exhibition ${i}`)).toBeInTheDocument();
+    }
   });
 
-  it("shows open count", () => {
+  it("renders a 'Show N more' disclosure when there are more than 9 exhibitions (3 featured + 6 visible)", () => {
+    const events = Array.from({ length: 12 }, (_, i) =>
+      makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
+    );
+    render(<OpenToday events={events} />);
+    expect(screen.getByText(/Show 3 more/i)).toBeInTheDocument();
+  });
+
+  it("does NOT render a 'Show N more' disclosure when there are 9 or fewer exhibitions", () => {
+    const events = Array.from({ length: 9 }, (_, i) =>
+      makeAllDayEvent({ id: `allday-${i}`, title: `Exhibition ${i}`, source: "natgallery" }),
+    );
+    render(<OpenToday events={events} />);
+    expect(screen.queryByText(/Show \d+ more/i)).not.toBeInTheDocument();
+  });
+
+  it("shows 'X of Y open now' header when more than one exhibition matches", () => {
     const events = [
       makeAllDayEvent({ id: "a1", title: "Exhibit 1" }),
       makeAllDayEvent({ id: "a2", title: "Exhibit 2" }),
     ];
     render(<OpenToday events={events} />);
-
-    expect(screen.getByText("2 open now")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 open now")).toBeInTheDocument();
   });
 
   it("renders image when image_url is provided", () => {
@@ -1176,12 +1210,12 @@ describe("OpenToday", () => {
       expect(screen.queryByText(/All closed now/)).not.toBeInTheDocument();
     });
 
-    it("still shows 'X open now' header when dateFilter is 'today'", () => {
+    it("still shows 'X of Y open now' header when dateFilter is 'today'", () => {
       mockGetOpenStatus.mockReturnValue("open");
       const events = [makeAllDayEvent({ title: "A" })];
       render(<OpenToday events={events} dateFilter="today" />);
 
-      expect(screen.getByText("1 open now")).toBeInTheDocument();
+      expect(screen.getByText("1 of 1 open now")).toBeInTheDocument();
     });
 
     it("does NOT dim cards with opacity when dateFilter is 'tomorrow' even if status would be closed", () => {
