@@ -92,6 +92,25 @@ describe("parseMandaiDateLabels", () => {
     expect(parseMandaiDateLabels(["20 Jun &"])).toBeNull();
   });
 
+  it("produces identical output across TZ=UTC and TZ=Asia/Singapore environments", () => {
+    const inputs: (string | string[])[] = [
+      ["3 May 2026"],
+      ["3 April - 3 May 2026"],
+      ["20 Jun & 4 Jul 2026"],
+    ];
+
+    const originalTZ = process.env.TZ;
+    try {
+      process.env.TZ = "UTC";
+      const utcResults = inputs.map((d) => parseMandaiDateLabels(d));
+      process.env.TZ = "Asia/Singapore";
+      const sgtResults = inputs.map((d) => parseMandaiDateLabels(d));
+      expect(JSON.stringify(utcResults)).toBe(JSON.stringify(sgtResults));
+    } finally {
+      process.env.TZ = originalTZ;
+    }
+  });
+
   it("parses 'Daily' as today 00:00 SGT, recurring, no end_time", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-01T03:30:00Z"));
