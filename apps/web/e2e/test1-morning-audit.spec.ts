@@ -89,6 +89,16 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       await expect(openCount).toBeVisible();
     }
 
+    // --- Nav logo aligns with hero H1 / sticky filter bar on the left edge ---
+    // Nav used a different container (max-w-[1280px] px-6) than the hero and
+    // sticky bar (max-w-[1200px] px-4 sm:px-10), so the SGtoday logo's left
+    // edge sat ~56px inboard of the H1's left edge on desktop.
+    const logoBox = await page.locator("nav a[href='/']").first().boundingBox();
+    const heroH1Box = await page.locator("h1").first().boundingBox();
+    expect(logoBox).not.toBeNull();
+    expect(heroH1Box).not.toBeNull();
+    expect(Math.abs(logoBox!.x - heroH1Box!.x)).toBeLessThanOrEqual(2);
+
     // --- Event card structure (conditional on data) ---
     const eventCards = page.locator("a").filter({ has: page.locator("h3, h4") });
     const cardCount = await eventCards.count();

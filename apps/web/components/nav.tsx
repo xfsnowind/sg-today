@@ -54,7 +54,7 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
       aria-label="Main navigation"
       className="sticky top-0 z-50 bg-white/85 backdrop-blur-lg border-b border-[var(--color-border)]"
     >
-      <div className="max-w-[1280px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-10 h-14 flex items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-0 shrink-0">
           <span className="font-[family-name:var(--font-display)] text-xl font-extrabold bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] bg-clip-text text-transparent">
             SG
