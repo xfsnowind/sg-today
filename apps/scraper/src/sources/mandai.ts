@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { parseMandaiDate } from "../lib/handlers/mandai.js";
+import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -127,6 +128,9 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   const inserts: EventInsert[] = [];
 
   for (const card of cards) {
+    const decision = isLikelyMandaiEvent(card);
+    if (!decision.ok) continue;
+
     const title = card.title?.trim();
     if (!title) continue;
 
@@ -160,6 +164,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
       source: "mandai",
       source_id: sourceId,
       source_url: sourceUrl,
+      ...(decision.review ? { review_status: decision.review } : {}),
     } satisfies EventInsert);
   }
 

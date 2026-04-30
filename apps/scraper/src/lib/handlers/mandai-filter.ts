@@ -5,6 +5,7 @@ export type FilterDecision = { ok: true; review?: "needs_review" } | { ok: false
 const ALLOWED_HOSTS = new Set([
   "www.mandai.com",
   "mandai.com",
+  "tickets.mandai.com",
   "www.minecraftexperience.com",
   "minecraftexperience.com",
   "forms.gle",
