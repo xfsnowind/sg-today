@@ -3,6 +3,10 @@
 @theme {
   --color-orange: #ff6b35;
   --color-orange-light: #ff8f4a;
+  /* Light garden green for primary stat numerals — yellow-tilted #16a34a
+     vs. the emerald-700 (blue-tilted) "Open now" status token, so the eye
+     reads it as a confident data accent, not as a status indicator. */
+  --color-green: #16a34a;
   --color-surface: #f7f7f8;
   --color-surface-warm: #fff8f5;
   --color-text-primary: #1a1a1a;

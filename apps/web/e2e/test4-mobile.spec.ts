@@ -7,6 +7,23 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
     await page.goto(`/?mockDate=${MOCK}`);
     await page.waitForLoadState("networkidle");
 
+    // --- Hero stat sits inline at end of H1 on mobile (no extra row) ---
+    // The H1 wraps to multiple lines on 375px viewport; the stat must be a
+    // descendant of the H1 so it tags onto the last wrapped line baseline,
+    // sharing the H1's bottom edge instead of falling to its own row.
+    const h1 = page.locator("h1").first();
+    const heroStatNumber = h1.locator("span").filter({ hasText: /^\d+$/ }).first();
+    await expect(heroStatNumber).toBeVisible();
+    const h1Box = await h1.boundingBox();
+    const statBox = await heroStatNumber.boundingBox();
+    expect(h1Box).not.toBeNull();
+    expect(statBox).not.toBeNull();
+    // Stat shares H1 last-line baseline (within ~10px allowing for emoji /
+    // descender variance). Proves stat is on a shared line, not below.
+    expect(Math.abs(statBox!.y + statBox!.height - h1Box!.y - h1Box!.height)).toBeLessThanOrEqual(
+      10,
+    );
+
     // --- Mobile filter dropdowns ---
     // Desktop pills should be hidden
     const desktopPills = page.locator("div.hidden.sm\\:block");

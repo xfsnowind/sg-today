@@ -14,9 +14,7 @@ test.describe("Test 2: Desktop — Friday evening full audit", () => {
     await expect(h1).toContainText("today");
 
     const heroBody = (await page.locator("body").textContent()) ?? "";
-    expect(heroBody).toMatch(
-      /\d+\s+things to do|Browse Singapore events from 20\+ official sources/,
-    );
+    expect(heroBody).toMatch(/\d+\s+events|No events today/);
 
     // Date pills — weekday set
     const filterSection = page.locator(".sticky");

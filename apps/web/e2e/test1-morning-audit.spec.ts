@@ -22,13 +22,23 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     await expect(h1).toContainText("What's on in Singapore");
     await expect(h1).toContainText("today");
 
-    // Hero subtitle is now either a multi-pill trust strip (totalCount > 0)
-    // or a single fallback paragraph (totalCount === 0). Both surface the
-    // same brand promise — check for either pattern in the visible body.
+    // Hero stat sits inline at the H1's right end (single-line hero on
+    // desktop, end of the last wrapped line on mobile). Stat is rendered as
+    // a descendant of the H1 so it shares the heading's last-line baseline
+    // regardless of viewport.
     const heroBody = (await page.locator("body").textContent()) ?? "";
-    expect(heroBody).toMatch(
-      /\d+\s+things to do|Browse Singapore events from 20\+ official sources/,
+    expect(heroBody).toMatch(/\d+\s+events|No events today/);
+    const heroStatNumber = h1.locator("span").filter({ hasText: /^\d+$/ }).first();
+    await expect(heroStatNumber).toBeVisible();
+    const h1Box = await h1.boundingBox();
+    const statBox = await heroStatNumber.boundingBox();
+    expect(h1Box).not.toBeNull();
+    expect(statBox).not.toBeNull();
+    expect(Math.abs(statBox!.y + statBox!.height - h1Box!.y - h1Box!.height)).toBeLessThanOrEqual(
+      8,
     );
+    // On desktop the H1 fits on one line, so the stat is decisively to its right.
+    expect(statBox!.x).toBeGreaterThan(h1Box!.x + h1Box!.width / 2);
 
     // --- Date pills (weekday set) ---
     const filterSection = page.locator(".sticky");

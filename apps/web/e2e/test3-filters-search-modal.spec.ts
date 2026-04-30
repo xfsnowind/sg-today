@@ -195,7 +195,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await page.waitForTimeout(500); // debounce
 
     const bodyAfterSearch = (await page.locator("body").textContent()) ?? "";
-    expect(bodyAfterSearch).toMatch(/\d+\s+things to do|Browse Singapore events/);
+    expect(bodyAfterSearch).toMatch(/\d+\s+events|No events today/);
 
     // --- Search overrides category ---
     await searchInput.fill("");

@@ -1,12 +1,16 @@
 import type { Event } from "@sg-today/types";
 
-// Server-rendered H1 + answer-shaped lead sentence + last-refreshed timestamp.
+// Server-rendered H1 + tight stat-row subtitle.
 // Mounted on `/`, `/events/[date]`, `/events/[date]/[category]` so non-JS LLM
 // crawlers and Google's first pass see the H1 + a citable single-sentence fact
 // without depending on client hydration. The matching client copy in
 // home-client.tsx is hidden via `hideHero` to avoid double-render.
+//
+// SG Today is an indexing page — it surfaces what's on, it does not compare
+// pricing across providers. The hero deliberately reports a single statistic
+// (total event count) and lets each event card carry its own price detail.
 export function HeroSummary({
-  events,
+  events: _events,
   totalCount,
   variant,
   dateLabel,
@@ -18,9 +22,6 @@ export function HeroSummary({
   dateLabel: string;
   categoryLabel?: string;
 }) {
-  const freeCount = events.filter((e) => e.is_free).length;
-  const lastRefreshed = newestUpdatedAt(events);
-
   const heading =
     variant === "home" ? (
       <>
@@ -38,77 +39,56 @@ export function HeroSummary({
       </>
     );
 
-  const lead = buildLead({
-    variant,
-    totalCount,
-    freeCount,
-    dateLabel,
-    categoryLabel,
-  });
-
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
       <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
         {heading}
+        {totalCount > 0 && (
+          // Inline stat tail — sits at the end of the H1's last wrapped line
+          // on every viewport. aria-hidden because the citation sr-only
+          // sentence below already conveys the count to screen readers; we
+          // don't want SR to hear "42" twice.
+          <span
+            aria-hidden
+            className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
+          >
+            <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
+            <span>events</span>
+          </span>
+        )}
       </h1>
-      <p className="mt-3 text-sm sm:text-base text-[var(--color-text-secondary)] max-w-3xl">
-        {lead}
-      </p>
-      {lastRefreshed && (
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          Last refreshed{" "}
-          <time dateTime={lastRefreshed.toISOString()}>{formatSgt(lastRefreshed)}</time> · sourced
-          from Eventbrite, SISTIC, NParks, OnePA, Esplanade, NLB, Sentosa, the National Gallery and
-          16+ more.
+      {totalCount === 0 && (
+        <p className="mt-3 text-base text-[var(--color-text-secondary)]">
+          No events {dateLabel.toLowerCase()} — try a different date.
+        </p>
+      )}
+      {totalCount > 0 && (
+        // Citation-friendly sentence for LLM crawlers and search engines.
+        // Visually hidden but in DOM, so GPTBot/ClaudeBot/PerplexityBot and
+        // Google can quote it without competing with the visible stat row.
+        // Mirrors the visible "indexing page, no price comparison" stance.
+        <p className="sr-only">
+          {citationSentence({ totalCount, variant, dateLabel, categoryLabel })}
         </p>
       )}
     </div>
   );
 }
 
-function buildLead({
-  variant,
+function citationSentence({
   totalCount,
-  freeCount,
+  variant,
   dateLabel,
   categoryLabel,
 }: {
-  variant: "home" | "date" | "date-category";
   totalCount: number;
-  freeCount: number;
+  variant: "home" | "date" | "date-category";
   dateLabel: string;
   categoryLabel?: string;
 }): string {
-  const free = freeCount > 0 ? `, ${freeCount} of them free` : "";
-  if (variant === "home" || variant === "date") {
-    if (totalCount === 0) {
-      return `Browse Singapore events from 20+ official sources, refreshed every 6 hours — always free, no signup, no tickets sold here.`;
-    }
-    return `${totalCount} things to do in Singapore ${dateLabel.toLowerCase()}${free}, refreshed every 6 hours from 20+ official sources. Always free, no signup, no tickets sold here.`;
-  }
-  if (totalCount === 0) {
-    return `Browse ${categoryLabel?.toLowerCase() ?? "all"} events in Singapore ${dateLabel.toLowerCase()} from 20+ official sources, refreshed every 6 hours — always free, no signup.`;
-  }
-  return `${totalCount} ${categoryLabel?.toLowerCase() ?? ""} events in Singapore ${dateLabel.toLowerCase()}${free}, refreshed every 6 hours from 20+ official sources.`;
-}
-
-function newestUpdatedAt(events: Event[]): Date | null {
-  let max: number | null = null;
-  for (const e of events) {
-    const t = e.updated_at ? Date.parse(e.updated_at) : NaN;
-    if (!isNaN(t) && (max === null || t > max)) max = t;
-  }
-  return max === null ? null : new Date(max);
-}
-
-function formatSgt(d: Date): string {
-  return d.toLocaleString("en-SG", {
-    timeZone: "Asia/Singapore",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+  const subject =
+    variant === "date-category" && categoryLabel
+      ? `${totalCount} ${categoryLabel.toLowerCase()} events`
+      : `${totalCount} things to do`;
+  return `${subject} in Singapore ${dateLabel.toLowerCase()}, refreshed every 6 hours from 20+ official sources.`;
 }
