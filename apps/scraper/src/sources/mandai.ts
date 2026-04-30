@@ -36,8 +36,12 @@ export function slugify(title: string): string {
 
 export function extractImageUrl(image: MandaiCard["image"]): string | null {
   if (!image) return null;
-  if (typeof image === "string") return image;
-  if (typeof image === "object" && image.src) return image.src;
+  let raw: string | null = null;
+  if (typeof image === "string") raw = image;
+  else if (typeof image === "object" && image.src) raw = image.src;
+  if (!raw) return null;
+  if (raw.startsWith("http")) return raw;
+  if (raw.startsWith("/")) return `${BASE_URL}${raw}`;
   return null;
 }
 

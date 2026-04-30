@@ -116,7 +116,7 @@ describe("scrapeMandai", () => {
     expect(evt1.source).toBe("mandai");
     expect(evt1.source_id).toBe("night-safari-experience");
     expect(evt1.is_free).toBe(false);
-    expect(evt1.image_url).toBe("/content/dam/mandai/night-safari.jpg");
+    expect(evt1.image_url).toBe("https://www.mandai.com/content/dam/mandai/night-safari.jpg");
     expect(evt1.source_url).toBe("https://www.mandai.com/en/night-safari/events/night-experience");
 
     // Verify second event
@@ -351,14 +351,22 @@ describe("slugify", () => {
 });
 
 describe("extractImageUrl", () => {
-  it("extracts src from an object with src property", () => {
-    expect(extractImageUrl({ src: "/img.jpg" })).toBe("/img.jpg");
+  it("absolutises a root-relative src against the Mandai origin", () => {
+    expect(extractImageUrl({ src: "/img.jpg" })).toBe("https://www.mandai.com/img.jpg");
   });
 
-  it("returns the string directly when image is a string", () => {
+  it("returns the string directly when image is an absolute URL", () => {
     expect(extractImageUrl("https://cdn.example.com/img.jpg")).toBe(
       "https://cdn.example.com/img.jpg",
     );
+  });
+
+  it("absolutises a root-relative string image", () => {
+    expect(extractImageUrl("/dam/foo.jpg")).toBe("https://www.mandai.com/dam/foo.jpg");
+  });
+
+  it("returns null for non-rooted relative paths to avoid bad URLs", () => {
+    expect(extractImageUrl("img/foo.jpg")).toBeNull();
   });
 
   it("returns null for object without src property", () => {

@@ -25,7 +25,17 @@ export async function fetchImageUrl(imageId: string | number): Promise<string | 
     const res = await fetch(`${MEDIA_URL}/${imageId}/?token=${API_KEY}`);
     if (!res.ok) return null;
     const data = await res.json();
-    return data.url ?? data.image_sizes?.small ?? null;
+    // Prefer the pre-signed `large` (w=1024) variant. The bare `url` field is
+    // the full-resolution original (e.g. 8028×4014, ~6 MB) which blows the
+    // image-proxy Photon decoder. imgix signatures cover all params, so we
+    // can't downscale `url` ourselves — pick a smaller pre-signed variant.
+    return (
+      data.image_sizes?.large ??
+      data.image_sizes?.medium ??
+      data.image_sizes?.small ??
+      data.url ??
+      null
+    );
   } catch {
     return null;
   }

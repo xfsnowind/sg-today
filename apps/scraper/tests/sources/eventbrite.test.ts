@@ -1327,7 +1327,7 @@ describe("fetchImageUrl", () => {
     vi.clearAllMocks();
   });
 
-  it("returns image URL from response", async () => {
+  it("falls back to bare url when no image_sizes provided", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ url: "https://img.evbuc.com/photo.jpg" }),
@@ -1337,7 +1337,39 @@ describe("fetchImageUrl", () => {
     expect(result).toBe("https://img.evbuc.com/photo.jpg");
   });
 
-  it("falls back to image_sizes.small when url is missing", async () => {
+  it("prefers image_sizes.large over the full-resolution url", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        url: "https://img.evbuc.com/original-w-8028.jpg",
+        image_sizes: {
+          large: "https://img.evbuc.com/large-w-1024.jpg",
+          medium: "https://img.evbuc.com/medium-w-640.jpg",
+          small: "https://img.evbuc.com/small-w-320.jpg",
+        },
+      }),
+    });
+
+    const result = await fetchImageUrl("12345");
+    expect(result).toBe("https://img.evbuc.com/large-w-1024.jpg");
+  });
+
+  it("falls back to medium then small if large absent", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        image_sizes: {
+          medium: "https://img.evbuc.com/medium-w-640.jpg",
+          small: "https://img.evbuc.com/small-w-320.jpg",
+        },
+      }),
+    });
+
+    const result = await fetchImageUrl("12345");
+    expect(result).toBe("https://img.evbuc.com/medium-w-640.jpg");
+  });
+
+  it("falls back to image_sizes.small when only small is provided", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ image_sizes: { small: "https://img.evbuc.com/small.jpg" } }),
