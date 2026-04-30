@@ -5,6 +5,7 @@ import type { Event } from "@sg-today/types";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
 import { TypeSection } from "./type-section";
+import { LastChanceRail } from "./last-chance-rail";
 
 const SPARSE_THRESHOLD = 3;
 
@@ -68,8 +69,6 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
     );
   }
 
-  void exhibitions; // reserved for upcoming filter wiring (Task 14)
-
   return (
     <main className="max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
       <header className="mb-8">
@@ -83,6 +82,8 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
           </span>
         </p>
       </header>
+
+      <LastChanceRail events={exhibitions} now={now} showStatus />
 
       {TYPE_ORDER.map((type) => (
         <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
