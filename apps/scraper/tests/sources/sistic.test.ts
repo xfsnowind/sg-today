@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll, beforeAll } from "vitest";
 
 const { mockExtractDateTime } = vi.hoisted(() => ({
   mockExtractDateTime: vi.fn(),
@@ -81,6 +81,19 @@ const sampleEvents = [
     price: "Free",
   },
 ];
+
+// The fixtures throughout this file hard-code dates like "30 Apr 2026" /
+// "31 May 2026". Once wall-clock time crosses those dates, the scraper's
+// "filter expired events" pass starts dropping rows the assertions still
+// expect, so freeze Date to a stable point inside the fixtures' validity
+// window. Only Date is faked so async timers in the scraper still work.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-04-01T00:00:00+08:00") });
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
