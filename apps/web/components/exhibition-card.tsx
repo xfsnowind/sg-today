@@ -1,0 +1,102 @@
+"use client";
+
+import Image from "next/image";
+import type { Event } from "@sg-today/types";
+import { trackEvent } from "@sg-today/analytics";
+import { getOpenStatus, type OpenStatus } from "@/lib/museum-hours";
+import { getTimeDisplay } from "@/lib/exhibition-time";
+import { ExhibitionTimeLine } from "./exhibition-time-line";
+
+const STATUS_LABEL: Record<OpenStatus, string> = {
+  open: "Open now",
+  closing_soon: "Closing soon",
+  opening_soon: "Opening soon",
+  closed: "Closed",
+};
+
+const STATUS_TONE: Record<OpenStatus, string> = {
+  open: "text-emerald-700",
+  closing_soon: "text-amber-700",
+  opening_soon: "text-blue-700",
+  closed: "text-[var(--color-text-muted)]",
+};
+
+export function ExhibitionCard({
+  event,
+  now,
+  showStatus = false,
+  variant = "grid",
+  priority = false,
+}: {
+  event: Event;
+  now: Date;
+  showStatus?: boolean;
+  variant?: "grid" | "rail";
+  priority?: boolean;
+}) {
+  const status: OpenStatus = showStatus
+    ? getOpenStatus(event.title, event.source_url, event.description, now, event.venue?.name)
+    : "open";
+  const display = getTimeDisplay(event, now);
+  const dimmed = showStatus && status === "closed";
+
+  const widthClass = variant === "rail" ? "w-[260px] sm:w-[280px] shrink-0" : "";
+
+  return (
+    <a
+      href={event.source_url || event.ticket_url || "#"}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() =>
+        trackEvent("exhibition_card_click", {
+          event_title: event.title,
+          event_source: event.source,
+          is_free: event.is_free,
+          time_kind: display.kind,
+        })
+      }
+      className={`group relative flex flex-col rounded-2xl overflow-hidden bg-white border border-[var(--color-border)] hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${widthClass} ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
+    >
+      <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
+        {event.image_url ? (
+          <Image
+            src={event.image_url}
+            alt={event.title}
+            fill
+            sizes={variant === "rail" ? "280px" : "(min-width: 640px) 33vw, 50vw"}
+            quality={55}
+            priority={priority}
+            loading={priority ? "eager" : "lazy"}
+            className="object-cover group-hover:scale-[1.03] transition-transform motion-reduce:transition-none duration-500"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-4xl opacity-15">
+            🎨
+          </div>
+        )}
+        {event.is_free && (
+          <span className="absolute top-3 right-3 px-2 py-1 rounded-full bg-[var(--color-orange)] text-white text-[10px] font-bold uppercase tracking-wider shadow-sm">
+            Free
+          </span>
+        )}
+      </div>
+
+      <div className="p-3 sm:p-4">
+        <h3 className="font-semibold leading-snug line-clamp-2 text-sm text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)] transition-colors">
+          {event.title}
+        </h3>
+        <p className="text-[11px] sm:text-xs text-[var(--color-text-muted)] mt-1 truncate">
+          {event.venue?.name || "Singapore"}
+        </p>
+        <div className="mt-1.5">
+          <ExhibitionTimeLine display={display} />
+        </div>
+        {showStatus && (
+          <p className={`text-xs mt-1 font-semibold ${STATUS_TONE[status]}`}>
+            {STATUS_LABEL[status]}
+          </p>
+        )}
+      </div>
+    </a>
+  );
+}
