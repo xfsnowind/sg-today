@@ -73,4 +73,19 @@ describe("parseMandaiDateLabels", () => {
     expect(result!.start_time).toBe("2026-05-01T16:00:00.000Z");
     expect(result!.end_time).toBe("2026-05-09T16:00:00.000Z");
   });
+
+  it("parses 'Daily' as today 00:00 SGT, recurring, no end_time", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-01T03:30:00Z"));
+    try {
+      const result = parseMandaiDateLabels(["Daily"]);
+      expect(result).not.toBeNull();
+      expect(result!.start_time).toBe("2026-04-30T16:00:00.000Z");
+      expect(result!.end_time).toBeNull();
+      expect(result!.is_recurring).toBe(true);
+      expect(result!.raw_date_text).toBe("Daily");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

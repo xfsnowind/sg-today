@@ -180,6 +180,20 @@ export function parseMandaiDateLabels(
   const trimmed = label.trim();
   if (!trimmed) return null;
 
+  if (/^(daily|ongoing)$/i.test(trimmed)) {
+    const now = new Date();
+    const sgtNow = new Date(now.getTime() + 8 * 3600 * 1000);
+    const y = sgtNow.getUTCFullYear();
+    const m = sgtNow.getUTCMonth();
+    const d = sgtNow.getUTCDate();
+    return {
+      start_time: sgtIso(y, m, d),
+      end_time: null,
+      is_recurring: true,
+      raw_date_text: label,
+    };
+  }
+
   const single = parseSingleDate(trimmed);
   if (single) {
     const time = timeLabels && timeLabels.length > 0 ? parseClockTime(timeLabels[0]) : null;
