@@ -2,7 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { parseMandaiDateLabels } from "../../../src/lib/handlers/mandai.js";
 
 describe("parseMandaiDateLabels", () => {
-  it.skip("placeholder — TDD cycles add real cases", () => {
-    expect(parseMandaiDateLabels).toBeDefined();
+  it("parses a single date '3 May 2026' (Leopard Keeper Talk)", () => {
+    const result = parseMandaiDateLabels(["3 May 2026"]);
+    expect(result).not.toBeNull();
+    expect(result!.start_time).toBe("2026-05-02T16:00:00.000Z");
+    expect(result!.end_time).toBeNull();
+    expect(result!.is_recurring).toBe(false);
+    expect(result!.raw_date_text).toBe("3 May 2026");
   });
 });
