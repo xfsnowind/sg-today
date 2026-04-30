@@ -6,6 +6,7 @@ import { isAllDayEvent } from "@/lib/event-utils";
 import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
 import { TypeSection } from "./type-section";
 import { LastChanceRail } from "./last-chance-rail";
+import { RecentlyEnded } from "./recently-ended";
 
 const SPARSE_THRESHOLD = 3;
 
@@ -88,6 +89,8 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
       {TYPE_ORDER.map((type) => (
         <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
       ))}
+
+      <RecentlyEnded events={events} now={now} />
     </main>
   );
 }
