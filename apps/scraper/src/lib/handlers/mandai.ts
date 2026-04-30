@@ -88,6 +88,67 @@ function dayDiff(
   return Math.round((Date.UTC(b.y, b.m, b.d) - Date.UTC(a.y, a.m, a.d)) / 86_400_000);
 }
 
+type DateAtom = { y: number; m: number; d: number };
+
+/** Expand "<segments separated by '&'> <Year>" into a flat list of dates.
+ *  Each segment may be a single day, a "<d>-<d>" same-month range, or a full
+ *  "<d> <Mon>" with the trailing year inherited from the rightmost segment. */
+function expandAmpersand(label: string): DateAtom[] | null {
+  const norm = normaliseDashes(label.trim());
+  if (!norm.includes("&")) return null;
+  const segments = norm.split(/\s*&\s*/);
+  if (segments.length < 2) return null;
+
+  const lastMatch = segments[segments.length - 1].match(/(\d{4})\s*$/);
+  if (!lastMatch) return null;
+  const year = Number(lastMatch[1]);
+
+  // Determine canonical month from the rightmost segment that names one.
+  let canonicalMonth: number | null = null;
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const seg = segments[i].replace(/\s*\d{4}\s*$/, "").trim();
+    const monthMatch = seg.match(/[A-Za-z]+/);
+    if (monthMatch) {
+      const m = MONTHS[monthMatch[0].toLowerCase()];
+      if (m !== undefined) {
+        canonicalMonth = m;
+        break;
+      }
+    }
+  }
+
+  const atoms: DateAtom[] = [];
+  for (const segment of segments) {
+    const seg = segment.replace(/\s*\d{4}\s*$/, "").trim();
+    const rangeMatch = seg.match(/^(\d{1,2})\s*-\s*(\d{1,2})(?:\s+([A-Za-z]+))?$/);
+    if (rangeMatch) {
+      const month = rangeMatch[3] ? MONTHS[rangeMatch[3].toLowerCase()] : canonicalMonth;
+      if (month === undefined || month === null) return null;
+      const from = Number(rangeMatch[1]);
+      const to = Number(rangeMatch[2]);
+      for (let d = from; d <= to; d++) atoms.push({ y: year, m: month, d });
+      continue;
+    }
+    const singleMatch = seg.match(/^(\d{1,2})(?:\s+([A-Za-z]+))?$/);
+    if (singleMatch) {
+      const month = singleMatch[2] ? MONTHS[singleMatch[2].toLowerCase()] : canonicalMonth;
+      if (month === undefined || month === null) return null;
+      atoms.push({ y: year, m: month, d: Number(singleMatch[1]) });
+      continue;
+    }
+    return null;
+  }
+  return atoms.length > 0 ? atoms : null;
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function isoDate(a: DateAtom): string {
+  return `${a.y}-${pad2(a.m + 1)}-${pad2(a.d)}`;
+}
+
 function parseClockTime(label: string): { h: number; m: number } | null {
   const m = label.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m)$/i);
   if (!m) return null;
@@ -138,6 +199,22 @@ export function parseMandaiDateLabels(
       end_time: sgtIso(range.end.y, range.end.m, range.end.d),
       is_recurring: span >= 7,
       raw_date_text: label,
+    };
+  }
+
+  const atoms = expandAmpersand(trimmed);
+  if (atoms) {
+    const sorted = [...atoms].sort((a, b) => Date.UTC(a.y, a.m, a.d) - Date.UTC(b.y, b.m, b.d));
+    return {
+      start_time: sgtIso(sorted[0].y, sorted[0].m, sorted[0].d),
+      end_time: sgtIso(
+        sorted[sorted.length - 1].y,
+        sorted[sorted.length - 1].m,
+        sorted[sorted.length - 1].d,
+      ),
+      is_recurring: true,
+      raw_date_text: label,
+      occurrences: sorted.map((a) => ({ date: isoDate(a) })),
     };
   }
 

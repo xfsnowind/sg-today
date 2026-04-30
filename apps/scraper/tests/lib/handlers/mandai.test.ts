@@ -49,4 +49,14 @@ describe("parseMandaiDateLabels", () => {
     expect(result!.end_time).toBe("2026-07-30T16:00:00.000Z");
     expect(result!.is_recurring).toBe(true);
   });
+
+  it("parses '&' separated discrete dates '20 Jun & 4 Jul 2026' (PLUME) — REGRESSION: year is 2026, not 2004", () => {
+    const result = parseMandaiDateLabels(["20 Jun & 4 Jul 2026"]);
+    expect(result).not.toBeNull();
+    expect(new Date(result!.start_time).getUTCFullYear()).toBe(2026);
+    expect(result!.start_time).toBe("2026-06-19T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-07-03T16:00:00.000Z");
+    expect(result!.is_recurring).toBe(true);
+    expect(result!.occurrences).toEqual([{ date: "2026-06-20" }, { date: "2026-07-04" }]);
+  });
 });
