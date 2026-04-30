@@ -3,6 +3,7 @@ import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { supabase } from "../lib/supabase.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
+import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -154,6 +155,8 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     const dateResult = parseMandaiDateLabels(card.dateLabels, card.timeLabels);
     if (!dateResult) continue;
 
+    const priceResult = extractMandaiPrice(description);
+
     inserts.push({
       title,
       description,
@@ -162,7 +165,10 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
       is_recurring: dateResult.is_recurring,
       raw_date_text: dateResult.raw_date_text,
       category: categorizeEvent(title, description),
-      is_free: false,
+      price_min: priceResult?.price_min ?? null,
+      price_max: priceResult?.price_max ?? null,
+      currency: priceResult?.currency ?? null,
+      is_free: priceResult?.is_free ?? false,
       is_sold_out: false,
       ticket_url: sourceUrl,
       image_url: imageUrl,

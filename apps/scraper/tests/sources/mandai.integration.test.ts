@@ -71,5 +71,8 @@ describe("scrapeMandai integration with real 2026-05-01 fixture", () => {
 
     const plume = inserted.find((e: { title: string }) => e.title.includes("PLUME"));
     expect(new Date(plume!.start_time).getUTCFullYear()).toBe(2026);
+    expect(plume!.price_min).toBe(50);
+    expect(plume!.price_max).toBe(50);
+    expect(plume!.is_free).toBe(false);
   });
 });
