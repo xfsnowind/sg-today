@@ -29,3 +29,10 @@ export function handle(
 ): ScheduleResult | null {
   return null;
 }
+
+export function parseMandaiDateLabels(
+  _dateLabels: string | string[] | undefined,
+  _timeLabels?: string[],
+): null {
+  return null;
+}
