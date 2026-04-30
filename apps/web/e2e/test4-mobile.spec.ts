@@ -44,18 +44,18 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
     await page.waitForLoadState("networkidle");
 
     // --- Sticky filter bar ---
-    await page.evaluate(() => {
-      window.scrollTo({ top: 400, behavior: "instant" });
-      window.dispatchEvent(new Event("scroll"));
-    });
-    await page.waitForTimeout(300);
+    // Scroll a generous amount so layout shifts during hydration / lazy-image
+    // decode can't clamp scrollY below the sticky activation threshold.
+    // Then wait for scrollY to actually settle before measuring.
+    await page.evaluate(() => window.scrollTo({ top: 1000, behavior: "instant" }));
+    await page.waitForFunction(() => window.scrollY > 500, undefined, { timeout: 3000 });
 
     const stickyBar = page.locator(".sticky.top-14");
     await expect(stickyBar).toBeVisible();
     const stickyBox = await stickyBar.boundingBox();
     expect(stickyBox).toBeTruthy();
-    // Sticky bar should be in the top portion of viewport (nav ~56px + bar height)
-    expect(stickyBox!.y).toBeLessThan(250);
+    // top-14 = 56px → stuck bar sits just below the 56px nav
+    expect(stickyBox!.y).toBeLessThan(80);
 
     // --- Mobile search ---
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
