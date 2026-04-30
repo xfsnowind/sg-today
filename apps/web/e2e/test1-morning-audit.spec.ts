@@ -15,10 +15,12 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     await expect(nav.locator('a[href="/feedback"]')).toBeVisible();
 
     // --- Header ---
+    // H1 is now server-rendered by HeroSummary and reflects the page route,
+    // not the live filter state. mockDate-derived dateLabel suffixes that used
+    // to live in the H1 moved into the sticky pill row.
     const h1 = page.locator("h1");
-    await expect(h1).toContainText("What's on");
+    await expect(h1).toContainText("What's on in Singapore");
     await expect(h1).toContainText("today");
-    await expect(h1).toContainText("Fri, 24 Apr");
 
     // Hero subtitle is now either a multi-pill trust strip (totalCount > 0)
     // or a single fallback paragraph (totalCount === 0). Both surface the

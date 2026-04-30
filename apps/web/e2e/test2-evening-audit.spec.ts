@@ -8,10 +8,10 @@ test.describe("Test 2: Desktop — Friday evening full audit", () => {
     await page.waitForLoadState("networkidle");
 
     // --- Header & subtitle ---
+    // H1 is server-rendered by HeroSummary, no mockDate-derived suffix.
     const h1 = page.locator("h1");
-    await expect(h1).toContainText("What's on");
+    await expect(h1).toContainText("What's on in Singapore");
     await expect(h1).toContainText("today");
-    await expect(h1).toContainText("Fri, 24 Apr");
 
     const heroBody = (await page.locator("body").textContent()) ?? "";
     expect(heroBody).toMatch(

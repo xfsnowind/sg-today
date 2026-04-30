@@ -223,11 +223,13 @@ describe("HomeClient", () => {
     });
   });
 
-  describe("past-events filter still has its own H1", () => {
-    it("renders 'Past events' h1 when initialDate=past", () => {
+  describe("past-events filter shares the SSR HeroSummary H1", () => {
+    it("does not render its own h1 when initialDate=past", () => {
+      // HomeClient deferred all H1 rendering to the server-rendered
+      // HeroSummary; emitting a second h1 from the past branch was a
+      // regression that produced two h1s in the same DOM (#78).
       render(<HomeClient initialEvents={[]} initialCount={0} initialDate="past" />);
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Past");
-      expect(screen.getByText("events")).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     });
   });
 

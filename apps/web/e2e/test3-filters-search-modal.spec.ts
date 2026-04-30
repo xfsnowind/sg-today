@@ -20,7 +20,8 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
 
     await expect(page).toHaveURL(/date=tomorrow/);
     await expect(page).toHaveURL(/mockDate/);
-    await expect(page.locator("h1")).toContainText("tomorrow");
+    // H1 is SSR by HeroSummary and reflects the page route, not the live
+    // client filter — verify selection through pill state + URL instead.
     await expect(pillBtn("Tomorrow")).toHaveClass(/from-\[var\(--color-orange\)\]/);
 
     // --- Weekend + multi-day grouping ---
@@ -28,7 +29,6 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=weekend/);
-    await expect(page.locator("h1")).toContainText("this weekend");
 
     // Multi-day grouping: look for date headers (day names) or "No events found"
     const bodyText = await page.textContent("body");
@@ -69,7 +69,9 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/date=past/);
-    await expect(page.locator("h1")).toContainText("Past");
+    // H1 stays as the SSR HeroSummary string; past filter is signalled via
+    // the URL + the active pill, not an H1 swap.
+    await expect(pillBtn("Past Events")).toHaveClass(/from-\[var\(--color-orange\)\]/);
 
     // --- Category switching ---
     await filterArea
@@ -131,7 +133,9 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     const satPills = await filterArea.locator("button").allTextContents();
     expect(satPills).toContain("Next Week");
     expect(satPills).not.toContain("This Week");
-    await expect(page.locator("h1")).toContainText("Sat, 25 Apr");
+    // H1 no longer carries the mockDate-derived weekday/date suffix —
+    // it's a static SSR string. Pill set assertion above already covers
+    // weekend-day-of-week behaviour.
 
     // --- Click Next Week and verify date range ---
     await filterArea.getByRole("button", { name: "Next Week", exact: true }).click();
@@ -177,7 +181,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     const sunPills = await filterArea.locator("button").allTextContents();
     expect(sunPills).toContain("Next Week");
     expect(sunPills).not.toContain("This Week");
-    await expect(page.locator("h1")).toContainText("Sun, 26 Apr");
+    // H1 no longer carries the weekday/date suffix.
   });
 
   test("search, empty state, pagination", async ({ page }) => {
@@ -215,10 +219,15 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     await searchInput.fill("xyznonexistent12345678");
     await page.waitForTimeout(500);
 
-    // Search-specific empty state shows the search term + "Clear search" CTA
+    // Search-specific empty state shows the search term + "Clear search" CTA.
+    // (HeroSummary is SSR-static, so the homepage's count-based lead doesn't
+    // flip to the empty-fallback variant when client search clears the list —
+    // the no-match copy lives in the empty-state block instead.)
     await expect(page.getByText(/No matches for/)).toBeVisible();
-    const emptyBody = (await page.locator("body").textContent()) ?? "";
-    expect(emptyBody).toContain("Browse Singapore events from 20+ official sources");
+    // Empty-state offers a Clear-search recovery button. The search bar's
+    // own clear-X button carries the same aria-label, so target the visible
+    // pill text via getByText to disambiguate.
+    await expect(page.getByText("Clear search")).toBeVisible();
 
     // --- Pagination ---
     await searchInput.fill("");

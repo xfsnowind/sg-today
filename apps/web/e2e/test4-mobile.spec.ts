@@ -26,10 +26,12 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
     // Category dropdown shows "all"
     await expect(categorySelect).toHaveValue("all");
 
-    // Change date to tomorrow
+    // Change date to tomorrow — H1 is server-rendered and doesn't shift with
+    // client filter changes; verify the URL + dropdown selection instead.
     await dateSelect.selectOption("tomorrow");
     await page.waitForLoadState("networkidle");
-    await expect(page.locator("h1")).toContainText("tomorrow");
+    await expect(page).toHaveURL(/date=tomorrow/);
+    await expect(dateSelect).toHaveValue("tomorrow");
 
     // Change category to music
     await categorySelect.selectOption("music");

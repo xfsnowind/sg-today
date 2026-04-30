@@ -198,14 +198,6 @@ function HomeClientInner({
     <div className="min-h-screen bg-white">
       <Nav onSearch={setSearch} initialSearch={search} />
 
-      {date === "past" && (
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
-          <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-            Past <span className="text-[var(--color-text-muted)]">events</span>
-          </h1>
-        </div>
-      )}
-
       <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2 sm:py-4">
           <div className="sm:hidden">
