@@ -1,13 +1,13 @@
 ---
 name: sg-today-event-audit
-description: Run the unified SG Today event data-quality audit — date/time + category + price accuracy verified in a single pass over every active event. Use when the user wants a comprehensive health check, says "run audit", "full audit", "audit events", "check everything", or wants to verify event data after major changes.
+description: Run the unified SG Today event data-quality audit — date/time + occurrences + category + price accuracy verified in a single pass over every active event. Use when the user wants a comprehensive health check, says "run audit", "full audit", "audit events", "check everything", or wants to verify event data after major changes.
 ---
 
 # SG Today — Event Data Audit
 
-> **Warning:** Most token-intensive skill. Spawns up to 5 parallel subagents that fetch every event's source URL and judge date/time + category + price in one pass. Expect 10–20 minutes of runtime and significant token usage.
+> **Warning:** Most token-intensive skill. Spawns up to 5 parallel subagents that fetch every event's source URL and judge date/time + occurrences + category + price in one pass. Expect 10–20 minutes of runtime and significant token usage.
 
-Three audits in one pass — each event is fetched once and that single fetch produces date/time, category, AND price verdicts. Avoids scanning every event three times.
+Four audits in one pass — each event is fetched once and that single fetch produces date/time, occurrence (for recurring events), category, AND price verdicts. Avoids scanning every event multiple times.
 
 E2E frontend tests are **not** part of this skill — run `/sg-today-e2e-audit` separately.
 
@@ -16,6 +16,7 @@ E2E frontend tests are **not** part of this skill — run `/sg-today-e2e-audit` 
 | Audit | What it checks |
 |-------|----------------|
 | **Date/Time** | Stored `start_time` / `end_time` vs source URL |
+| **Occurrences** | For `is_recurring=true` events: stored `event_occurrences` rows (date + start_time + end_time) vs source schedule. Only runs when the date/time verdict is `correct` (otherwise the event itself is wrong and the occurrence comparison is meaningless). |
 | **Category** | Stored `category[]` vs title + description + price/free flag (with optional source-page context) |
 | **Price** | Stored `price_min` / `price_max` / `currency` / `is_free` vs source URL (±1 SGD tolerance) |
 
@@ -44,6 +45,25 @@ An event can have multiple categories (e.g. `["workshops", "family", "free"]`).
 
 Currency: DB stores `SGD` for everything; flag any source page that quotes a non-SGD currency (rare — surfaced in 2026-04-29 audit only for one Eventbrite USD event).
 
+## Occurrence Verdict Rules
+
+Only applies when `is_recurring = true` in the events table. For non-recurring events, set `occurrence_issue = "not_recurring"` and skip.
+
+The verdict is **gated on the date/time verdict**: if `datetime_issue !== "correct"`, set `occurrence_issue = "skipped_datetime_wrong"` and do not bother comparing — fix the parent event first, occurrences will be regenerated.
+
+Compare the set of `event_occurrences` rows (`{date, start_time, end_time}`) for the event against the source-page schedule:
+
+- `occurrence_correct` — every DB occurrence exists on the source schedule, and every source-listed session is in the DB. Times match within ±30 min on `start_time` (and `end_time` when both sides have it). Date match requires exact-date equality.
+- `occurrence_missing` — DB has FEWER sessions than the source page lists (e.g. source shows weekly sessions through July, DB only has the next 4). Most common failure mode.
+- `occurrence_extra` — DB has sessions that the source page does NOT list (cancelled / removed dates still in DB).
+- `occurrence_wrong_time` — dates match but `start_time` / `end_time` differ by > 30 min for one or more sessions.
+- `occurrence_empty` — `is_recurring=true` but `event_occurrences` is empty (occurrence generation never ran or failed silently). Critical bug — flag prominently.
+- `occurrence_unverifiable` — source page does not list explicit per-session dates (e.g. only "every Saturday" with no end date, or schedule is behind a ticket widget). Excluded from accuracy denominator.
+- `not_recurring` — `is_recurring=false`. Do not run this check.
+- `skipped_datetime_wrong` — date/time verdict is wrong; occurrence comparison deferred until parent is fixed.
+
+For half-open recurring events ("every Saturday", no explicit end): treat the next 8 weeks (≈8 sessions) as the expected window. If DB has roughly that count and the weekday cadence matches, classify as `occurrence_correct`; if DB has 0–2 sessions only, classify as `occurrence_missing`.
+
 ## Workflow
 
 ### Phase 1: Scrape + Snapshot
@@ -63,14 +83,69 @@ const db = new Database('audit.db');
 const sources = db.prepare('SELECT source, COUNT(*) as count FROM events GROUP BY source ORDER BY count DESC').all();
 console.log(JSON.stringify(sources, null, 2));
 const total = db.prepare('SELECT COUNT(*) as total FROM events').get();
-console.log('Total:', JSON.stringify(total));
+console.log('Total events:', JSON.stringify(total));
 db.close();
 "
 ```
 
+`audit.db` only snapshots the `events` table (see `apps/scraper/src/lib/audit-db.ts`); it does NOT include `is_recurring` or any `event_occurrences` rows. Before spawning subagents, dump both directly from Supabase into JSON sidecar files. Agents will read these alongside `audit.db`:
+
+```bash
+cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx --env-file=../../.env -e "
+import { createClient } from '@supabase/supabase-js';
+import { writeFileSync } from 'fs';
+const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+// 1) is_recurring map for every active event
+const recurringMap = {};
+let from = 0;
+while (true) {
+  const { data, error } = await sb
+    .from('events')
+    .select('id, is_recurring')
+    .eq('status', 'active')
+    .range(from, from + 999);
+  if (error) throw error;
+  if (!data?.length) break;
+  for (const r of data) recurringMap[r.id] = !!r.is_recurring;
+  if (data.length < 1000) break;
+  from += 1000;
+}
+writeFileSync('audit-is-recurring.json', JSON.stringify(recurringMap));
+const recurringCount = Object.values(recurringMap).filter(Boolean).length;
+console.log('Saved is_recurring for', Object.keys(recurringMap).length, 'events;', recurringCount, 'recurring');
+
+// 2) event_occurrences for all of them
+const occByEvent = {};
+from = 0;
+let total = 0;
+while (true) {
+  const { data, error } = await sb
+    .from('event_occurrences')
+    .select('event_id, date, start_time, end_time')
+    .order('event_id', { ascending: true })
+    .range(from, from + 999);
+  if (error) throw error;
+  if (!data?.length) break;
+  for (const o of data) (occByEvent[o.event_id] ||= []).push({ date: o.date, start_time: o.start_time, end_time: o.end_time });
+  total += data.length;
+  if (data.length < 1000) break;
+  from += 1000;
+}
+for (const id of Object.keys(occByEvent)) occByEvent[id].sort((a, b) => a.date.localeCompare(b.date));
+writeFileSync('audit-occurrences.json', JSON.stringify(occByEvent));
+console.log('Saved', total, 'occurrence rows across', Object.keys(occByEvent).length, 'events to audit-occurrences.json');
+"
+```
+
+After this step you should have three artifacts in `apps/scraper/`:
+- `audit.db` — events snapshot from the audit pipeline
+- `audit-is-recurring.json` — `{ [event_id]: boolean }`
+- `audit-occurrences.json` — `{ [event_id]: [{date, start_time, end_time}, ...] }`
+
 ### Phase 2: Combined Verification (single iteration per event)
 
-**Goal:** every event in `audit.db` is verified once. That single check produces THREE verdicts: date/time, category, price.
+**Goal:** every event in `audit.db` is verified once. That single check produces FOUR verdicts: date/time, occurrence (for `is_recurring=true`), category, price.
 
 #### Partitioning
 
@@ -114,30 +189,45 @@ Each agent gets its event slice and writes one combined output JSON. Use this pr
 ````
 You are event-audit agent AGENT_ID for the SG Today project.
 
-Your task: for EVERY event assigned to you, produce THREE verdicts in a single
-pass — (a) date/time vs source URL, (b) category vs title + description + price,
-(c) price vs source URL. Fetch each source URL ONCE and judge all three.
+Your task: for EVERY event assigned to you, produce FOUR verdicts in a single
+pass — (a) date/time vs source URL, (b) occurrences vs source schedule (only when
+`is_recurring=true` AND date/time verdict is `correct`), (c) category vs title +
+description + price, (d) price vs source URL. Fetch each source URL ONCE and judge
+all of them from that single fetch.
 
 **Setup:**
-Read events from /Users/huili/Projects/sg-today/apps/scraper/audit.db:
+Read events from /Users/huili/Projects/sg-today/apps/scraper/audit.db, then merge
+in `is_recurring` and the per-event occurrence list from the two JSON sidecars
+created in Phase 1 (`audit-is-recurring.json`, `audit-occurrences.json`):
 
 ```bash
 cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx -e "
 import Database from 'better-sqlite3';
+import { readFileSync, writeFileSync } from 'fs';
 const db = new Database('audit.db');
 const events = db.prepare(\"SELECT * FROM events WHERE source IN (SOURCES_SQL_LIST)\").all();
-console.log(JSON.stringify(events));
 db.close();
+
+const recurringMap = JSON.parse(readFileSync('audit-is-recurring.json', 'utf8'));
+const occByEvent = JSON.parse(readFileSync('audit-occurrences.json', 'utf8'));
+
+// Annotate each event with is_recurring (default false if missing from the dump)
+for (const ev of events) ev.is_recurring = !!recurringMap[ev.id];
+
+writeFileSync('agent-AGENT_ID-input.json', JSON.stringify({ events, occByEvent }));
+const recurringInSlice = events.filter(e => e.is_recurring).length;
+console.log('Events in slice:', events.length, 'recurring:', recurringInSlice);
 "
 ```
 
 (If you were assigned a split-source ID list, read `unchecked-{source}-{slice}.json`
 and filter by those IDs instead.)
 
-The DB has these columns relevant to your verdicts:
-- date/time: `start_time`, `end_time`, `raw_date_text`, `is_recurring` (look up via `event_occurrences` if needed)
-- category: `category` (JSON-encoded string array), `title`, `description`
-- price: `price_min`, `price_max`, `currency`, `is_free`, `ticket_url`
+Relevant fields per event for your verdicts:
+- date/time: `start_time`, `end_time`, `raw_date_text` (audit.db) + `is_recurring` (merged from `audit-is-recurring.json`)
+- occurrences: `occByEvent[event_id]` — array of `{date, start_time, end_time}` (HH:MM:SS in SGT, may be null). Empty/undefined when the event has no occurrence rows.
+- category: `category` (JSON-encoded string array), `title`, `description` (audit.db)
+- price: `price_min`, `price_max`, `currency`, `is_free`, `ticket_url` (audit.db)
 
 ---
 
@@ -160,9 +250,8 @@ The DB has these columns relevant to your verdicts:
 - **All other HTML sources** (nlb, natgallery, sentosa, esplanade, mandai, activesg, nparks):
   extract date/time from page text, JSON-LD, meta tags, or visible date elements.
 
-For recurring events (`is_recurring = true`): verify individual occurrence dates match
-the source schedule, not just the overall range. If `is_recurring = true` but
-`event_occurrences` is empty, flag for investigation.
+For recurring events (`is_recurring = true`): verify the overall range here. The
+per-session occurrence comparison is its own separate verdict (next section).
 
 Date/time classification:
 - `correct` — dates match (1-day tolerance for recurring/multi-session)
@@ -171,6 +260,64 @@ Date/time classification:
 - `unverifiable` — page has no clear date info
 - `fetch_failed` — HTTP error
 - `no_source_url` — source_url was null
+
+---
+
+**Occurrence verification** (only when `is_recurring = true`):
+
+This verdict is GATED on the date/time verdict. Apply this decision tree:
+
+1. `is_recurring = false` → `occurrence_issue = "not_recurring"`, skip the rest.
+2. `is_recurring = true` AND `datetime_issue !== "correct"` → `occurrence_issue =
+   "skipped_datetime_wrong"`, skip the rest. (Fix the parent first.)
+3. `is_recurring = true` AND `occByEvent[event_id]` is empty/missing →
+   `occurrence_issue = "occurrence_empty"`. Critical bug.
+4. Otherwise: from the source page, extract the explicit per-session schedule. The
+   same fetch you used for the date/time verdict is enough — re-parse it for the
+   full session list, not just the first/next session.
+
+Per-source occurrence extraction:
+- **SISTIC** — the detail API's `event_date_notes` field expands EXPLICIT (full
+  date+time list), RECURRING (weekday pattern + start/end window), and GROUPED
+  (multiple date groups). Use the same parsing helpers as the date/time verdict.
+- **Eventbrite series** — fetch the series detail or
+  `https://www.eventbrite.sg/api/v3/destination/events/?event_ids={source_id}` to
+  get all sessions. `recurrenceDescription` may also list explicit dates.
+- **Meetup** — JSON-LD `subEvent[]` if present; otherwise the visible "Upcoming
+  events" list on the group page.
+- **OnePA / GBTB / SportHub / NParks** — visible schedule blocks on the detail page
+  (e.g. "Every Wednesday from 1 May to 31 Aug, excluding 1 May").
+- **VisitSG / NLB / NatGallery / Sentosa / Esplanade / Mandai / ActiveSG** —
+  JSON-LD `subEvent[]`, recurring schedule prose, or visible date list.
+
+Build the source-side set: `expectedSessions = [{date, start_time?, end_time?}, ...]`.
+Build the DB-side set from `occByEvent[event_id]`. Compare:
+
+- All DB dates ⊆ source dates AND all source dates ⊆ DB dates AND for matching
+  dates `start_time`/`end_time` agree within ±30 min → `occurrence_correct`.
+- |DB| < |source| (DB missing future sessions) → `occurrence_missing`. Note in
+  detail how many sessions are missing and when they fall.
+- |DB| > |source| (DB has dates the source no longer lists) → `occurrence_extra`.
+- Dates align but at least one session has start_time off by > 30 min →
+  `occurrence_wrong_time`.
+- Source page only says "every Saturday" with no end and DB has 0–2 sessions →
+  `occurrence_missing` (project ~8 weeks of sessions as the expected window).
+- Source page only says "every Saturday" with no end and DB has ~8 sessions in the
+  right cadence → `occurrence_correct`.
+- Source page does not list explicit per-session dates and the cadence cannot be
+  inferred → `occurrence_unverifiable`.
+- Fetch failed → `occurrence_unverifiable` (it shares the date/time fetch — if that
+  one failed the verdict is already `skipped_datetime_wrong`).
+
+Occurrence classification (one of):
+- `occurrence_correct`
+- `occurrence_missing`
+- `occurrence_extra`
+- `occurrence_wrong_time`
+- `occurrence_empty`
+- `occurrence_unverifiable`
+- `not_recurring`
+- `skipped_datetime_wrong`
 
 ---
 
@@ -261,6 +408,16 @@ Write one combined JSON to /Users/huili/Projects/sg-today/apps/scraper/audit-res
     "wrong": <number>,
     "unverifiable": <number>
   },
+  "occurrence": {
+    "recurring_total": <number>,
+    "correct": <number>,
+    "missing": <number>,
+    "extra": <number>,
+    "wrong_time": <number>,
+    "empty": <number>,
+    "unverifiable": <number>,
+    "skipped_datetime_wrong": <number>
+  },
   "category": {
     "correct": <number>,
     "wrong": <number>
@@ -286,6 +443,12 @@ Write one combined JSON to /Users/huili/Projects/sg-today/apps/scraper/audit-res
       "datetime_issue": "correct|wrong_date|wrong_time|unverifiable|no_source_url|fetch_failed",
       "datetime_detail": "<explanation, or null if correct>",
 
+      "is_recurring": <boolean>,
+      "stored_occurrences": [{ "date": "YYYY-MM-DD", "start_time": "HH:MM:SS|null", "end_time": "HH:MM:SS|null" }],
+      "actual_occurrences": [{ "date": "YYYY-MM-DD", "start_time": "HH:MM:SS|null", "end_time": "HH:MM:SS|null" }],
+      "occurrence_issue": "occurrence_correct|occurrence_missing|occurrence_extra|occurrence_wrong_time|occurrence_empty|occurrence_unverifiable|not_recurring|skipped_datetime_wrong",
+      "occurrence_detail": "<short note (e.g. 'DB has 4 sessions, source lists 12'), or null if correct/not_recurring>",
+
       "current_category": ["..."],
       "suggested_category": ["..."],
       "category_issue": "category_correct|category_wrong|category_missing|category_wrong_free",
@@ -307,7 +470,9 @@ Write one combined JSON to /Users/huili/Projects/sg-today/apps/scraper/audit-res
 ```
 
 Process ALL assigned events — no sampling, no caps. Every event must appear once in
-`results` with `datetime_issue`, `category_issue`, AND `price_issue` fields.
+`results` with `datetime_issue`, `occurrence_issue`, `category_issue`, AND
+`price_issue` fields. For non-recurring events, `occurrence_issue` is
+`"not_recurring"` and `stored_occurrences` / `actual_occurrences` are empty arrays.
 ````
 
 ### Phase 3: Merge + Coverage Check
@@ -348,24 +513,34 @@ writeFileSync('audit-merged.json', JSON.stringify({ results: [...resultMap.value
 
 If `unchecked > 0`, spawn additional agents for the missing IDs before continuing.
 
-### Phase 4: Retry Unverifiable (date/time + price)
+### Phase 4: Retry Unverifiable (date/time + occurrences + price)
 
-Events whose `datetime_issue` is `unverifiable` / `fetch_failed` OR whose `price_issue` is `price_unverifiable` get a single retry pass with alternative strategies:
+Events whose `datetime_issue` is `unverifiable` / `fetch_failed`, whose
+`occurrence_issue` is `occurrence_unverifiable` / `occurrence_empty`, OR whose
+`price_issue` is `price_unverifiable` get a single retry pass with alternative
+strategies:
 
 1. **fetch_failed**: retry the same URL after `sleep 5`
 2. **SISTIC** (CSR): skip WebFetch — fetch the detail API
    (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`)
-   and parse `event_date_notes` for date/time + `tickets[].price` for price
+   and parse `event_date_notes` for date/time + the EXPLICIT/RECURRING/GROUPED
+   session list for occurrences + `tickets[].price` for price
 3. **No date on page**: re-fetch and look for `<script type="application/ld+json">`,
-   `<meta property="og:*">`, `<time datetime="...">`
+   `<meta property="og:*">`, `<time datetime="...">` and any `subEvent[]` array
 4. **Eventbrite "Multiple dates"**: check `raw_date_text` in DB OR call
-   `https://www.eventbrite.sg/api/v3/destination/events/?event_ids={id}`
+   `https://www.eventbrite.sg/api/v3/destination/events/?event_ids={id}` —
+   the response also enumerates the full session list for the occurrence verdict
 5. **Eventbrite price_unverifiable**: refetch via `extractEventbrite()` with the
    API key to recover `ticket_availability` (search-API responses often drop it)
-6. **Instagram / social URLs**: mark as `permanently_unverifiable` — no retry
-7. **Redirect / empty**: retry with longer timeout
+6. **occurrence_empty for recurring**: re-confirm `is_recurring=true` against the
+   source page. If the source clearly is recurring, the occurrence-generation step
+   in the scraper failed — keep `occurrence_empty` and log this as a critical fix.
+7. **Instagram / social URLs**: mark as `permanently_unverifiable` — no retry
+8. **Redirect / empty**: retry with longer timeout
 
-Spawn a single retry agent. It writes `apps/scraper/audit-result-retry.json`. Merge into `audit-merged.json`. Events still failing become `confirmed_unverifiable` for date/time and/or price.
+Spawn a single retry agent. It writes `apps/scraper/audit-result-retry.json`. Merge
+into `audit-merged.json`. Events still failing become `confirmed_unverifiable` for
+date/time, occurrences, and/or price.
 
 Category verdicts do not need a retry pass (no fetching dependency).
 
@@ -377,11 +552,12 @@ Generate `docs/audits/event/YYYY-MM-DD.md` (use today's date — today is 2026-0
 # SG Today Event Audit Report — DD Mon YYYY
 
 **Method:** /sg-today-event-audit skill — single-pass verification of date/time +
-category + price across N subagents. Date/time and price unverifiable events were
-retried with alternative methods; category verdicts are first-pass only. Price
-tolerance: ±1 SGD.
+occurrences (for recurring events) + category + price across N subagents. Date/time,
+occurrence, and price unverifiable events were retried with alternative methods;
+category verdicts are first-pass only. Price tolerance: ±1 SGD. Occurrence time
+tolerance: ±30 min.
 
-**Total DB events:** N active
+**Total DB events:** N active (R recurring, N-R non-recurring)
 **Events verified:** N/N — 100% coverage
 
 ---
@@ -403,6 +579,45 @@ summarize with "N more". Every title MUST be a clickable link.)
 
 (Events that failed both the initial pass AND the retry. List individually with what
 was tried on each attempt.)
+
+---
+
+## Occurrence Accuracy (recurring events only)
+
+Denominator is the recurring subset whose date/time verdict is `correct`. Events
+with `skipped_datetime_wrong` are excluded — fix the parent first.
+
+| Source | Recurring | Correct | Missing | Extra | Wrong Time | Empty | Unverifiable | Accuracy |
+| ------ | --------- | ------- | ------- | ----- | ---------- | ----- | ------------ | -------- |
+
+(One row per source with at least one recurring event. Accuracy denominator excludes
+`Unverifiable`. Sort worst first.)
+
+### Issues by Source
+
+For each event with an occurrence problem: title (markdown link), `is_recurring`
+flag, DB session count, source session count, issue type, and detail (e.g. "DB
+covers 2026-05-03 → 2026-05-31 (5 sessions); source schedule extends through
+2026-08-30 (18 sessions) — 13 missing"). List ALL events individually.
+
+### Critical: occurrence_empty events (N total)
+
+Events flagged `is_recurring=true` but with zero rows in `event_occurrences`. These
+indicate occurrence-generation failures in the scraper pipeline. List individually
+with the source schedule that should have been generated.
+
+### Suggested fixes
+
+- **Cluster of `occurrence_missing` on one source** → `parseOccurrenceText()` cap
+  is hit too early for that source's schedule format, OR the recurring schedule
+  prose isn't being passed to `runOccurrenceGeneration()`. Check the source's
+  scraper file in `apps/scraper/src/sources/{source}.ts`.
+- **`occurrence_empty` on Eventbrite / SISTIC series** → the inline DeepSeek
+  fallback didn't trigger; verify `shouldGenerateOccurrences()` returns true and
+  `_pendingOccurrences` is set.
+- **`occurrence_extra`** → cancelled / removed sessions are not being pruned on
+  upsert. Consider deleting and regenerating occurrences when the source schedule
+  changes.
 
 ---
 
@@ -463,17 +678,19 @@ Common patterns from prior audits:
 | Source | Verified | Notes |
 | ------ | -------- | ----- |
 
-(Sources where date/time, category, AND price all hit 100% on the verifiable subset.)
+(Sources where date/time, occurrences, category, AND price all hit 100% on the verifiable subset.)
 
 ---
 
 ## Summary
 
-- Total events: N
+- Total events: N (R recurring)
 - Date/time correct: N (X%) | wrong: N | confirmed unverifiable: N
+- Occurrences correct: N / R-eligible (X%) | missing: N | extra: N | wrong_time: N | empty: N | unverifiable: N | skipped (datetime wrong): N
 - Category correct: N (X%) | wrong: N
 - Price correct: N (X%) | missing: N | wrong: N | is_free mismatch: N | unverifiable: N
 - Sources with date issues: M / total
+- Sources with occurrence issues: M / sources-with-recurring
 - Sources with category issues: M / total
 - Sources with price issues: M / total
 - Overall health: Good / Issues Found / Critical
@@ -484,10 +701,11 @@ Common patterns from prior audits:
 Print a short summary to the terminal (full detail lives in the Markdown report). Then suggest concrete fixes:
 
 - **Date/time errors** — usually live in `apps/scraper/src/lib/handlers/{source}.ts` or `apps/scraper/src/sources/{source}.ts`. Investigate per-source.
+- **Occurrence errors** — `parseOccurrenceText()` in `apps/scraper/src/lib/occurrence-text-parser.ts` (or the per-source caller) is the first place to look for `occurrence_missing` / `occurrence_wrong_time`. For `occurrence_empty`, verify `shouldGenerateOccurrences()` in `apps/scraper/src/lib/occurrence-classifier.ts` and the `runOccurrenceGeneration()` DeepSeek fallback in `apps/scraper/src/index.ts`. The actual session generation lives in `generateOccurrences()` (`apps/scraper/src/lib/occurrence-generator.ts`); persistence is `upsertOccurrences()` in `apps/scraper/src/lib/upsert.ts`. For `occurrence_extra`, the scraper isn't pruning removed sessions — consider deleting and regenerating on schedule changes.
 - **Category errors** — update keywords in `apps/scraper/src/lib/categorize.ts` per the report's "Suggested keyword updates" section.
 - **Price errors** — extend the per-source price extraction in `apps/scraper/src/sources/{source}.ts` and/or add detail-page enrichment matching the patterns in `audit-prices.ts`.
 
-After applying fixes, re-run the scraper to recalculate categories and prices on upsert (no DB migration needed):
+After applying fixes, re-run the scraper to recalculate categories, occurrences, and prices on upsert (no DB migration needed):
 
 ```bash
 cd /Users/huili/Projects/sg-today && pnpm --filter @sg-today/scraper start:local
