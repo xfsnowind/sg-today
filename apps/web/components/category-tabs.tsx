@@ -77,18 +77,20 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
 
   return (
     <div className="relative" role="tablist" aria-label="Event categories">
-      <div
-        ref={measureRef}
-        aria-hidden="true"
-        className="invisible absolute -top-[9999px] left-0 flex gap-2 pointer-events-none"
-      >
-        {CATEGORIES.map((cat) => (
-          <span key={`m-${cat.id}`} className={pillClass(false)}>
-            <span className="text-base">{cat.icon}</span>
-            <span>{cat.label}</span>
-          </span>
-        ))}
-        <span className={pillClass(false)}>More ▾</span>
+      {/* 0×0 overflow-hidden wrapper so the measurement ghost's natural width
+          doesn't leak into the document's horizontal scrollable overflow. The
+          ghost's children still report correct offsetWidth for the layout
+          calculation in compute(). */}
+      <div className="absolute top-0 left-0 w-0 h-0 overflow-hidden pointer-events-none">
+        <div ref={measureRef} aria-hidden="true" className="flex gap-2">
+          {CATEGORIES.map((cat) => (
+            <span key={`m-${cat.id}`} className={pillClass(false)}>
+              <span className="text-base">{cat.icon}</span>
+              <span>{cat.label}</span>
+            </span>
+          ))}
+          <span className={pillClass(false)}>More ▾</span>
+        </div>
       </div>
 
       <div

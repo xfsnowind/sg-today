@@ -97,18 +97,18 @@ export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
   return (
     <div className="relative">
       {/* Hidden measurement layer — renders every pill at its natural width
-          plus a "More" button so the layout effect can pick a fitting count. */}
-      <div
-        ref={measureRef}
-        aria-hidden="true"
-        className="invisible absolute -top-[9999px] left-0 flex gap-2"
-      >
-        {options.map((opt) => (
-          <span key={opt.value} className={pillClass(false)}>
-            {opt.label}
-          </span>
-        ))}
-        <span className={pillClass(false)}>More ▾</span>
+          plus a "More" button so the layout effect can pick a fitting count.
+          Wrapped in a 0×0 overflow-hidden container so its width doesn't leak
+          into the document's horizontal scrollable overflow. */}
+      <div className="absolute top-0 left-0 w-0 h-0 overflow-hidden pointer-events-none">
+        <div ref={measureRef} aria-hidden="true" className="flex gap-2">
+          {options.map((opt) => (
+            <span key={opt.value} className={pillClass(false)}>
+              {opt.label}
+            </span>
+          ))}
+          <span className={pillClass(false)}>More ▾</span>
+        </div>
       </div>
 
       {/* Mobile keeps the original horizontal scroll; desktop collapses overflow. */}

@@ -109,6 +109,16 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       }
     }
 
+    // --- No horizontal page scroll ---
+    // Filter measurement ghosts (DatePills/CategoryTabs) used absolute+left:0
+    // without ancestor overflow clipping, so their natural widths leaked into
+    // document.scrollWidth and triggered an unwanted horizontal scrollbar.
+    const horizOverflow = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    }));
+    expect(horizOverflow.scrollW).toBeLessThanOrEqual(horizOverflow.clientW);
+
     // --- Sticky header ---
     const stickyBar = page.locator(".sticky.top-14");
     await expect(stickyBar).toBeVisible();
