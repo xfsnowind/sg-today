@@ -47,4 +47,24 @@ describe("isLikelyMandaiEvent", () => {
     };
     expect(isLikelyMandaiEvent(card)).toEqual({ ok: true });
   });
+
+  it("rejects cards without dateLabels (Contest 5 Worlds, internal mandai URL but no date)", () => {
+    const card = {
+      title: "Contest: 5 Worlds. Endless Exploration. Game On.",
+      ctaLink:
+        "https://www.mandai.com/en/discover-mandai/events/exploria/contest-5-worlds-endless-exploriation-game-on.html",
+      dateLabels: undefined,
+    };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
+  });
+
+  it("rejects cards with empty dateLabels array", () => {
+    const card = { title: "X", ctaLink: "https://www.mandai.com/x.html", dateLabels: [] };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
+  });
+
+  it("rejects cards with empty-string dateLabels", () => {
+    const card = { title: "X", ctaLink: "https://www.mandai.com/x.html", dateLabels: "" };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
+  });
 });

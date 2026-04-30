@@ -26,5 +26,10 @@ export function isLikelyMandaiEvent(card: MandaiCard): FilterDecision {
   if (cta.includes("/see-and-do/selfie-")) return { ok: false };
   const host = ctaHost(cta);
   if (host && !ALLOWED_HOSTS.has(host)) return { ok: false };
+  const dl = card.dateLabels;
+  const hasDate =
+    (typeof dl === "string" && dl.trim().length > 0) ||
+    (Array.isArray(dl) && dl.length > 0 && typeof dl[0] === "string" && dl[0].trim().length > 0);
+  if (!hasDate) return { ok: false };
   return { ok: true };
 }
