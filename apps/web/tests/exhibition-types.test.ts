@@ -1,15 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { classify, EXHIBITION_TYPE_META } from "@/lib/exhibition-types";
 
-const base = {
-  id: "x",
-  title: "",
-  source: "",
-  start_time: "2026-05-01T02:00:00Z",
-  end_time: null,
-  categories: [],
-  is_free: false,
-};
+const base = { title: "", source: "", category: [] as string[] };
 
 describe("classify", () => {
   it("natgallery → art_galleries / indoor", () => {
@@ -56,8 +48,15 @@ describe("classify", () => {
 
   it("sentosa with family category → family_theme_parks / mixed", () => {
     expect(
-      classify({ ...base, source: "sentosa", title: "Adventure Cove", categories: ["family"] }),
+      classify({ ...base, source: "sentosa", title: "Adventure Cove", category: ["family"] }),
     ).toEqual({ type: "family_theme_parks", indoorOutdoor: "mixed" });
+  });
+
+  it("gbtb heritage trail (no light) → gardens_outdoors / outdoor", () => {
+    expect(classify({ ...base, source: "gbtb", title: "Heritage Trail at GBTB" })).toEqual({
+      type: "gardens_outdoors",
+      indoorOutdoor: "outdoor",
+    });
   });
 
   it("visitsg with museum keyword → art_galleries / indoor", () => {

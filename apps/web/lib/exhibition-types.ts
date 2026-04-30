@@ -51,20 +51,20 @@ export const EXHIBITION_TYPE_META: Record<
   },
 };
 
-type ClassifyInput = Pick<Event, "title" | "source"> & { categories?: string[] | null };
+type ClassifyInput = Pick<Event, "title" | "source"> & { category?: string[] | null };
 
 export function classify(e: ClassifyInput): ExhibitionClassification {
   const title = (e.title ?? "").toLowerCase();
-  const cats = e.categories ?? [];
+  const cats = e.category ?? [];
 
   if (e.source === "natgallery") return { type: "art_galleries", indoorOutdoor: "indoor" };
   if (e.source === "esplanade") return { type: "performances", indoorOutdoor: "indoor" };
   if (e.source === "mandai") return { type: "wildlife_nature", indoorOutdoor: "outdoor" };
 
   if (e.source === "gbtb") {
-    if (/\b(light|trail|festival|installation)\b/.test(title))
+    if (/\b(light|festival|installation)\b/.test(title) || /light.{0,10}trail/.test(title))
       return { type: "light_immersive", indoorOutdoor: "outdoor" };
-    if (/\b(dome|cloud forest|flower dome)\b/.test(title))
+    if (/\b(dome|cloud forest)\b/.test(title))
       return { type: "gardens_outdoors", indoorOutdoor: "indoor" };
     return { type: "gardens_outdoors", indoorOutdoor: "outdoor" };
   }
