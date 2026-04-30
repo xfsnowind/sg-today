@@ -235,11 +235,6 @@ export function parseMandaiDateLabels(
   return null;
 }
 
-/** Legacy entry point — kept until Cycle 9 wires the scraper to parseMandaiDateLabels. */
-export function parseMandaiDate(_dateLabels: string | string[] | undefined): string {
-  return new Date().toISOString();
-}
-
 export function handle(
   _rawText: string,
   _context?: Record<string, unknown>,

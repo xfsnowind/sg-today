@@ -1,25 +1,38 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: async () => ({ data: { id: "fake-id" } }),
+          }),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 vi.mock("../../src/lib/categorize.js", () => ({
   categorizeEvent: vi.fn().mockReturnValue("family"),
 }));
 vi.mock("../../src/lib/handlers/mandai.js", () => ({
-  parseMandaiDate: vi.fn((dateLabels: string | string[] | undefined) => {
-    if (!dateLabels) return new Date("2026-01-01").toISOString();
+  parseMandaiDateLabels: vi.fn((dateLabels: string | string[] | undefined) => {
+    if (!dateLabels) return null;
     const label = Array.isArray(dateLabels) ? dateLabels[0] : dateLabels;
-    if (!label) return new Date("2026-01-01").toISOString();
-    try {
-      const d = new Date(label);
-      if (!isNaN(d.getTime())) return d.toISOString();
-    } catch {
-      /* ignore */
-    }
-    return new Date("2026-01-01").toISOString();
+    if (!label) return null;
+    return {
+      start_time: "2026-04-19T16:00:00.000Z",
+      end_time: null,
+      is_recurring: false,
+      raw_date_text: label,
+    };
   }),
+  handle: vi.fn(() => null),
 }));
 
 const mockFetch = vi.fn();
