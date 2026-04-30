@@ -18,4 +18,22 @@ describe("extractMandaiPrice", () => {
     expect(extractMandaiPrice("Deposit of $20 required at booking.")).toBeNull();
     expect(extractMandaiPrice("Plus $5 service charge.")).toBeNull();
   });
+
+  it("extracts a range '$30 - $50' as price_min/price_max", () => {
+    expect(extractMandaiPrice("Tickets from $30 - $50 each.")).toEqual({
+      price_min: 30,
+      price_max: 50,
+      currency: "SGD",
+      is_free: false,
+    });
+  });
+
+  it("extracts a range with en-dash '$30 – $50'", () => {
+    expect(extractMandaiPrice("Tickets $30 – $50.")).toEqual({
+      price_min: 30,
+      price_max: 50,
+      currency: "SGD",
+      is_free: false,
+    });
+  });
 });
