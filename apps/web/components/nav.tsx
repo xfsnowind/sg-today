@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { SOCIAL_LINKS } from "@/lib/social-links";
+import { buildSocialOutboundUrl } from "@/lib/url-utils";
+import { trackEvent } from "@sg-today/analytics";
 import { SearchBar } from "./search-bar";
 
 interface NavProps {
@@ -65,13 +67,15 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
         <div className="flex items-center gap-3 shrink-0">
           {SOCIAL_LINKS.map((s) => {
             const Icon = SOCIAL_ICON[s.label];
+            const network = s.label === "小红书" ? "xiaohongshu" : s.label.toLowerCase();
             return (
               <a
                 key={s.label}
-                href={s.href}
+                href={buildSocialOutboundUrl(s.href, network, "header")}
                 target="_blank"
                 rel="me noopener noreferrer"
                 aria-label={s.label}
+                onClick={() => trackEvent("nav_social_click", { network, placement: "header" })}
                 className="inline-flex items-center justify-center h-[18px] text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
               >
                 {Icon ? <Icon /> : s.label}
@@ -80,6 +84,7 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
           })}
           <Link
             href="/feedback"
+            onClick={() => trackEvent("nav_feedback_click", { placement: "header" })}
             className="text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
           >
             Feedback

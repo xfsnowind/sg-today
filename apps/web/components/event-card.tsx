@@ -22,7 +22,12 @@ function handleShare(e: React.MouseEvent, event: Event) {
   const url = buildShareUrl(event.source_url, event.title);
   const text = `${event.title}\n${url}`;
   if (typeof navigator !== "undefined" && navigator.share) {
-    void navigator.share({ title: event.title, text, url });
+    // navigator.share rejects when the user dismisses the native share sheet
+    // (AbortError). That's a real cancellation signal, separate from a
+    // completed share — treat it as a distinct event so funnel math works.
+    navigator.share({ title: event.title, text, url }).catch(() => {
+      trackEvent("share_cancel", { event_title: event.title, method: "native" });
+    });
   } else {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   }
@@ -121,8 +126,8 @@ export const EventCard = memo(function EventCard({
   }, [calendarOpen]);
 
   const sold = event.is_sold_out;
-  const rawHref = event.source_url ?? event.ticket_url ?? "#";
-  const href = rawHref === "#" ? "#" : buildOutboundUrl(rawHref, event.source);
+  const rawHref = event.source_url ?? event.ticket_url ?? null;
+  const href = rawHref ? buildOutboundUrl(rawHref, event.source) : null;
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
   const icon = CATEGORY_ICONS[cat] ?? "📅";
@@ -135,7 +140,7 @@ export const EventCard = memo(function EventCard({
   );
 
   let priceText = "";
-  if (sold) priceText = "Sold Out";
+  if (sold) priceText = "Sold out";
   else if (event.price_min != null && event.price_min > 0) {
     priceText =
       event.price_max && event.price_max !== event.price_min
@@ -143,12 +148,15 @@ export const EventCard = memo(function EventCard({
         : `$${event.price_min}`;
   }
 
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={() =>
+  const containerClassName = `group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl transition-colors duration-200 ${
+    sold
+      ? "opacity-70 grayscale-[30%]"
+      : href
+        ? "hover:bg-[var(--color-surface)] cursor-pointer"
+        : ""
+  }`;
+  const handleClick = href
+    ? () =>
         trackEvent("event_card_click", {
           event_title: event.title,
           event_source: event.source,
@@ -159,11 +167,10 @@ export const EventCard = memo(function EventCard({
           price_min: event.price_min ?? null,
           link_url: href,
         })
-      }
-      className={`group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl transition-colors duration-200 ${
-        sold ? "opacity-70 grayscale-[30%]" : "hover:bg-[var(--color-surface)] cursor-pointer"
-      }`}
-    >
+    : undefined;
+
+  const body = (
+    <>
       {/* Image — left side */}
       <div className="relative w-[120px] h-[90px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0">
         {event.image_url && event.image_url.startsWith("http") ? (
@@ -188,10 +195,10 @@ export const EventCard = memo(function EventCard({
           </div>
         )}
 
-        {/* Badge on image — priority: Sold Out > New */}
+        {/* Badge on image — priority: Sold out > New */}
         {sold && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
-            Sold Out
+            Sold out
           </span>
         )}
         {!sold && isNew(event.created_at) && (
@@ -262,11 +269,11 @@ export const EventCard = memo(function EventCard({
           ) : (
             <span />
           )}
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               onClick={openReport}
               aria-label="Report event issue"
-              className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+              className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -287,7 +294,7 @@ export const EventCard = memo(function EventCard({
               <button
                 onClick={toggleCalendar}
                 aria-label="Add to Calendar"
-                className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+                className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -328,7 +335,7 @@ export const EventCard = memo(function EventCard({
             <button
               onClick={(e) => handleShare(e, event)}
               aria-label="Share event"
-              className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-1 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+              className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -352,6 +359,20 @@ export const EventCard = memo(function EventCard({
         </div>
       </div>
       {reportOpen && <ReportModal event={event} open={reportOpen} onClose={closeReport} />}
+    </>
+  );
+
+  return href ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={handleClick}
+      className={containerClassName}
+    >
+      {body}
     </a>
+  ) : (
+    <div className={containerClassName}>{body}</div>
   );
 });

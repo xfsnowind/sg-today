@@ -5,6 +5,8 @@ import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
+import { HeroSummary } from "@/components/hero-summary";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
 import {
@@ -15,6 +17,8 @@ import {
   type DateParam,
   type CategoryParam,
 } from "@/lib/ssg-constants";
+
+export const revalidate = 1800;
 
 const CATEGORY_KEYWORDS: Record<CategoryParam, string> = {
   music: "concerts, live music, gigs, jazz, DJs, nightlife",
@@ -57,7 +61,7 @@ export async function generateMetadata({
   const keywords = CATEGORY_KEYWORDS[category];
 
   const title = `${catLabel} Events in Singapore ${dateLabel}`;
-  const description = `Discover ${catLabel.toLowerCase()} events happening in Singapore ${dateLabel.toLowerCase()} — ${keywords}. Updated daily.`;
+  const description = `Discover ${catLabel.toLowerCase()} events happening in Singapore ${dateLabel.toLowerCase()} — ${keywords}. Refreshed every 6 hours.`;
 
   return {
     title,
@@ -99,6 +103,13 @@ export default async function DateCategoryPage({
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
       <BreadcrumbListJsonLd date={date} category={category} />
+      <HeroSummary
+        events={initialEvents}
+        totalCount={initialCount}
+        variant="date-category"
+        dateLabel={dateLabel}
+        categoryLabel={catLabel}
+      />
       <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
       <HomeClient
         initialEvents={initialEvents}
@@ -107,6 +118,7 @@ export default async function DateCategoryPage({
         initialCategory={category}
       />
       <RelatedLinks date={date} category={category} />
+      <BrowseAllNav />
     </>
   );
 }

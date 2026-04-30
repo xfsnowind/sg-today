@@ -82,6 +82,7 @@ import { Nav } from "@/components/nav";
 import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { EventGrid } from "@/components/event-grid";
+import { HeroSummary } from "@/components/hero-summary";
 
 // ---------------------------------------------------------------------------
 // Fake time: 2026-04-15 14:00 SGT (Wednesday) = 06:00 UTC
@@ -194,35 +195,6 @@ function makeAllDayEvent(overrides: Partial<Event> = {}): Event {
 // ==========================================================================
 describe("HomeClient", () => {
   describe("initial render", () => {
-    it("renders heading with 'today' as default date", () => {
-      const events = [makeAfternoonEvent()];
-      render(<HomeClient initialEvents={events} initialCount={1} />);
-
-      const heading = screen.getByRole("heading", { level: 1 });
-      expect(heading).toHaveTextContent("What's on");
-      expect(heading).toHaveTextContent("today");
-    });
-
-    it("displays event count + trust pills in the hero strip", () => {
-      render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={42} />);
-      expect(screen.getByText("42")).toBeInTheDocument();
-      expect(screen.getByText(/things to do/)).toBeInTheDocument();
-      expect(screen.getByText("20+ sources")).toBeInTheDocument();
-      expect(screen.getByText("refreshed every 6 hours")).toBeInTheDocument();
-      expect(
-        screen.getByText(/Always free to use — no signup, no tickets sold here\./),
-      ).toBeInTheDocument();
-    });
-
-    it("shows the no-count fallback subtitle when count is 0", () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} />);
-      expect(
-        screen.getByText(
-          "Browse Singapore events from 20+ official sources — always free, no signup.",
-        ),
-      ).toBeInTheDocument();
-    });
-
     it("shows 'Nothing here yet' when no events and not loading", async () => {
       mockGetEvents.mockResolvedValue({ data: [], count: 0 });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
@@ -243,11 +215,6 @@ describe("HomeClient", () => {
       expect(screen.getByText("Food Festival")).toBeInTheDocument();
     });
 
-    it("uses initialDate prop when provided", () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="past" />);
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Past");
-    });
-
     it("uses initialCategory prop when provided", () => {
       render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
       // The music category tab should be active (different styling)
@@ -256,34 +223,8 @@ describe("HomeClient", () => {
     });
   });
 
-  describe("heading text for different date filters", () => {
-    it("shows 'What's on today' for today filter", () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="today" />);
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("What's on");
-    });
-
-    it("shows 'What's on tomorrow' for tomorrow filter", () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="tomorrow" />);
-      expect(screen.getByText("tomorrow")).toBeInTheDocument();
-    });
-
-    it("shows 'What's on this weekend' for weekend filter", () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="weekend" />);
-      expect(screen.getByText("this weekend")).toBeInTheDocument();
-    });
-
-    it("shows 'What's on this week' for week filter on a weekday", () => {
-      // FAKE_NOW is Wednesday
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="week" />);
-      expect(screen.getByText("this week")).toBeInTheDocument();
-    });
-
-    it("shows 'What's on next week' for next-week filter", () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="next-week" />);
-      expect(screen.getByText("next week")).toBeInTheDocument();
-    });
-
-    it("shows 'Past events' for past filter", () => {
+  describe("past-events filter still has its own H1", () => {
+    it("renders 'Past events' h1 when initialDate=past", () => {
       render(<HomeClient initialEvents={[]} initialCount={0} initialDate="past" />);
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Past");
       expect(screen.getByText("events")).toBeInTheDocument();
@@ -522,6 +463,61 @@ describe("HomeClient", () => {
         expect.objectContaining({ category: undefined }),
       );
     });
+  });
+});
+
+// ==========================================================================
+// HeroSummary — server-rendered H1 + answer-shaped lead + last-refreshed
+// ==========================================================================
+describe("HeroSummary", () => {
+  it("renders SSR h1 with 'Singapore' for the home variant", () => {
+    render(<HeroSummary events={[]} totalCount={0} variant="home" dateLabel="today" />);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).toHaveTextContent("What's on in Singapore");
+    expect(h1).toHaveTextContent("today");
+  });
+
+  it("renders an answer-shaped lead when there are events", () => {
+    const events = [makeAfternoonEvent({ is_free: true })];
+    render(<HeroSummary events={events} totalCount={42} variant="home" dateLabel="today" />);
+    // Lead sentence carries the count + 'free' + cadence + sources
+    expect(screen.getByText(/42 things to do in Singapore today/)).toBeInTheDocument();
+    expect(screen.getByText(/refreshed every 6 hours/)).toBeInTheDocument();
+  });
+
+  it("renders the empty fallback when totalCount is 0", () => {
+    render(<HeroSummary events={[]} totalCount={0} variant="home" dateLabel="today" />);
+    expect(
+      screen.getByText(/Browse Singapore events from 20\+ official sources/),
+    ).toBeInTheDocument();
+  });
+
+  it("renders 'Last refreshed' time when events have updated_at", () => {
+    const events = [makeAfternoonEvent({ updated_at: "2026-04-30T05:00:00.000Z" })];
+    render(<HeroSummary events={events} totalCount={1} variant="home" dateLabel="today" />);
+    expect(screen.getByText(/Last refreshed/)).toBeInTheDocument();
+  });
+
+  it("renders date variant heading without category", () => {
+    render(<HeroSummary events={[]} totalCount={0} variant="date" dateLabel="This Weekend" />);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).toHaveTextContent("Singapore Events");
+    expect(h1).toHaveTextContent("This Weekend");
+  });
+
+  it("renders date-category variant with category prefix", () => {
+    render(
+      <HeroSummary
+        events={[]}
+        totalCount={0}
+        variant="date-category"
+        dateLabel="Today"
+        categoryLabel="Music & Nightlife"
+      />,
+    );
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).toHaveTextContent("Music & Nightlife");
+    expect(h1).toHaveTextContent("Events in Singapore Today");
   });
 });
 
@@ -1244,9 +1240,10 @@ describe("EventCard", () => {
       expect(new URL(href).searchParams.get("utm_source")).toBe("sgtoday");
     });
 
-    it("falls back to # when both URLs are null", () => {
+    it("renders no anchor when both URLs are null", () => {
       render(<EventCard event={makeEvent({ source_url: null, ticket_url: null })} />);
-      expect(screen.getByRole("link")).toHaveAttribute("href", "#");
+      expect(screen.queryByRole("link")).toBeNull();
+      expect(screen.getByText("Test Event")).toBeInTheDocument();
     });
   });
 
@@ -1282,6 +1279,9 @@ describe("EventCard", () => {
 
   describe("price display", () => {
     it("does NOT show 'Free' badge for free events", () => {
+      // We deliberately suppress the Free badge: the price slot stays empty
+      // for free events. Free count is surfaced once in the hero pill strip
+      // instead, so card-level repetition just adds visual noise.
       render(<EventCard event={makeEvent({ is_free: true })} />);
       expect(screen.queryByText("Free")).not.toBeInTheDocument();
     });
@@ -1322,16 +1322,16 @@ describe("EventCard", () => {
   });
 
   describe("sold out state", () => {
-    it("shows 'Sold Out' text in price area", () => {
+    it("shows 'Sold out' text in price area", () => {
       render(<EventCard event={makeEvent({ is_sold_out: true })} />);
-      const soldBadges = screen.getAllByText("Sold Out");
+      const soldBadges = screen.getAllByText("Sold out");
       expect(soldBadges.length).toBeGreaterThan(0);
     });
 
-    it("shows 'Sold Out' badge on image", () => {
+    it("shows 'Sold out' badge on image", () => {
       render(<EventCard event={makeEvent({ is_sold_out: true })} />);
       // There should be a sold out badge overlaying the image
-      const badges = screen.getAllByText("Sold Out");
+      const badges = screen.getAllByText("Sold out");
       expect(badges.length).toBe(2); // one on image, one in price area
     });
 

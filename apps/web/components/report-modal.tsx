@@ -40,15 +40,26 @@ export function ReportModal({
     }
   }, [open]);
 
+  // Wrapped close so abandonment vs successful submission shows up in GA4
+  // as a `report_event_close` event with `submitted` true/false.
+  const closeWithTracking = useCallback(() => {
+    trackEvent("report_event_close", {
+      event_title: event.title,
+      event_source: event.source,
+      submitted: status === "done",
+    });
+    onClose();
+  }, [event.title, event.source, status, onClose]);
+
   // Close on Escape
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") closeWithTracking();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [open, onClose]);
+  }, [open, closeWithTracking]);
 
   // Lock body scroll
   useEffect(() => {
@@ -114,7 +125,7 @@ export function ReportModal({
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) closeWithTracking();
       }}
     >
       {/* Backdrop */}
@@ -145,7 +156,7 @@ export function ReportModal({
             </p>
           </div>
           <button
-            onClick={onClose}
+            onClick={closeWithTracking}
             className="p-1.5 rounded-full hover:bg-[var(--color-surface)] transition-colors text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
             aria-label="Close"
           >
@@ -197,10 +208,10 @@ export function ReportModal({
               Thanks — we got it.
             </p>
             <p className="text-sm text-[var(--color-text-muted)] mt-1">
-              Reports are reviewed daily; corrections usually ship within 24 hours.
+              Reports reviewed daily. Most corrections ship within 24 hours.
             </p>
             <button
-              onClick={onClose}
+              onClick={closeWithTracking}
               className="mt-5 px-6 py-2 rounded-full text-sm font-semibold text-[var(--color-orange)] bg-orange-50 hover:bg-orange-100 transition-colors"
             >
               Done

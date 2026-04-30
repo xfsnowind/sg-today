@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     template: "%s | SG Today",
   },
   description:
-    "Discover events across Singapore today, this weekend, and next week — 20+ sources, refreshed every 6 hours, always free.",
+    "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed every 6 hours from 20+ sources, always free.",
   keywords: [
     "things to do in Singapore",
     "Singapore events today",
@@ -66,13 +66,13 @@ export const metadata: Metadata = {
     siteName: "SG Today",
     title: "SG Today — Singapore Events & Things to Do",
     description:
-      "Discover events across Singapore today, this weekend, and next week — 20+ sources, refreshed every 6 hours, always free.",
+      "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed every 6 hours from 20+ sources, always free.",
   },
   twitter: {
     card: "summary_large_image",
     title: "SG Today — Singapore Events & Things to Do",
     description:
-      "Discover events across Singapore today, this weekend, and next week — 20+ sources, refreshed every 6 hours, always free.",
+      "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed every 6 hours from 20+ sources, always free.",
   },
 };
 
@@ -85,6 +85,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             card image goes through here, so open the connection early. */}
         <link rel="preconnect" href="https://img.sgtoday.sg" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://img.sgtoday.sg" />
+
+        {/* RSS feed of today's events — picked up by Bing/Brave/Kagi indexers
+            and feed-readers. Served by app/feed.xml/route.ts. */}
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title="SG Today — What's on in Singapore today"
+          href="/feed.xml"
+        />
 
         {/* Consent Mode v2 default. Runs before GA4 loads so analytics_storage
             is set per region (EU/UK/EEA = denied, SG/RoW = granted) plus

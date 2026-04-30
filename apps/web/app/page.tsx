@@ -5,6 +5,8 @@ import type { Event } from "@sg-today/types";
 import HomeClient from "./home-client";
 import { EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
+import { HeroSummary } from "@/components/hero-summary";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 
 export const metadata: Metadata = {
   title: "Things to Do in Singapore Today — 20+ Sources",
@@ -34,8 +36,15 @@ export default async function Home() {
   return (
     <>
       <EventListJsonLd events={initialEvents} pageTitle="Things to Do in Singapore Today" />
+      <HeroSummary
+        events={initialEvents}
+        totalCount={initialCount}
+        variant="home"
+        dateLabel="today"
+      />
       <StaticEventsForCrawlers events={initialEvents} />
       <HomeClient initialEvents={initialEvents} initialCount={initialCount} />
+      <BrowseAllNav />
     </>
   );
 }

@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
+import { trackEvent } from "@sg-today/analytics";
 import { EventGrid } from "./event-grid";
 import { getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
 
@@ -54,7 +55,14 @@ function CollapsibleSection({
         </h2>
         {hasMore && (
           <button
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => {
+              trackEvent("time_section_expand", {
+                section: label,
+                total_events: events.length,
+                was_expanded: expanded,
+              });
+              setExpanded(!expanded);
+            }}
             aria-expanded={expanded}
             className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
           >

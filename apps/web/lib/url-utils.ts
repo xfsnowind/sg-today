@@ -37,13 +37,19 @@ export function buildOutboundUrl(sourceUrl: string, source: string): string {
 }
 
 /**
- * Stamp UTM params on outbound footer social-link URLs.
+ * Stamp UTM params on outbound social-link URLs. `placement` distinguishes
+ * top-nav vs footer occurrences so we can compare which placement actually
+ * drives outbound clicks in GA4.
  */
-export function buildSocialOutboundUrl(href: string, network: string): string {
+export function buildSocialOutboundUrl(
+  href: string,
+  network: string,
+  placement: "footer" | "header" = "footer",
+): string {
   try {
     const url = new URL(href);
     url.searchParams.set("utm_source", "sgtoday");
-    url.searchParams.set("utm_medium", "footer");
+    url.searchParams.set("utm_medium", placement);
     url.searchParams.set("utm_campaign", network);
     return url.toString();
   } catch {

@@ -5,20 +5,24 @@ import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
+import { HeroSummary } from "@/components/hero-summary";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
 import { DATES, DATE_LABELS, type DateParam } from "@/lib/ssg-constants";
 
+export const revalidate = 1800;
+
 const DATE_DESCRIPTIONS: Record<DateParam, string> = {
   today:
-    "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Updated daily.",
+    "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Refreshed every 6 hours from 20+ official sources.",
   tomorrow:
-    "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more.",
+    "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more. Refreshed every 6 hours.",
   weekend:
-    "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more.",
-  week: "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more.",
+    "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more. Refreshed every 6 hours.",
+  week: "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more. Refreshed every 6 hours.",
   "next-week":
-    "Plan ahead with events happening in Singapore next week — concerts, exhibitions, workshops, food events and more.",
+    "Plan ahead with events happening in Singapore next week — concerts, exhibitions, workshops, food events and more. Refreshed every 6 hours.",
 };
 
 function isValidDate(d: string): d is DateParam {
@@ -70,9 +74,16 @@ export default async function DatePage({ params }: { params: Promise<{ date: str
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
       <BreadcrumbListJsonLd date={date} />
+      <HeroSummary
+        events={initialEvents}
+        totalCount={initialCount}
+        variant="date"
+        dateLabel={DATE_LABELS[date]}
+      />
       <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
       <HomeClient initialEvents={initialEvents} initialCount={initialCount} initialDate={date} />
       <RelatedLinks date={date} />
+      <BrowseAllNav />
     </>
   );
 }

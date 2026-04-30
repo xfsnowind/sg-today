@@ -42,19 +42,34 @@ export function WebsiteJsonLd() {
 
 export function EventListJsonLd({ events, pageTitle }: { events: Event[]; pageTitle: string }) {
   const items = events.slice(0, 50);
+  // Newest event's updated_at acts as the page's freshness signal; falls back
+  // to current time if the event list is empty or has no parseable timestamps.
+  let newest = 0;
+  for (const e of events) {
+    const t = e.updated_at ? Date.parse(e.updated_at) : NaN;
+    if (!isNaN(t) && t > newest) newest = t;
+  }
+  const dateModified = newest > 0 ? new Date(newest).toISOString() : new Date().toISOString();
   return (
     <JsonLd
       schema={{
         "@context": "https://schema.org",
-        "@type": "ItemList",
+        "@type": "CollectionPage",
         name: pageTitle,
-        numberOfItems: items.length,
-        itemListOrder: "https://schema.org/ItemListOrderAscending",
-        itemListElement: items.map((event, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          item: buildEventSchema(event),
-        })),
+        inLanguage: "en-SG",
+        dateModified,
+        about: { "@id": "https://sgtoday.sg/#organization" },
+        mainEntity: {
+          "@type": "ItemList",
+          name: pageTitle,
+          numberOfItems: items.length,
+          itemListOrder: "https://schema.org/ItemListOrderAscending",
+          itemListElement: items.map((event, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            item: buildEventSchema(event),
+          })),
+        },
       }}
     />
   );

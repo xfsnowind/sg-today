@@ -120,11 +120,16 @@ export function buildEventSchema(event: {
   description?: string | null;
   start_time: string;
   end_time: string | null;
-  venue?: { name: string } | null;
+  venue?: {
+    name: string;
+    address?: string | null;
+    location?: unknown;
+  } | null;
   image_url?: string | null;
   source_url: string | null;
   ticket_url?: string | null;
   source: string;
+  category?: string[];
   is_free: boolean;
   is_sold_out?: boolean | null;
   price_min?: number | null;
@@ -163,6 +168,10 @@ export function buildEventSchema(event: {
     offers = { "@type": "Offer", availability, url: offerUrl };
   }
 
+  const streetAddress = event.venue?.address?.trim() || null;
+  const geo = extractGeoCoordinates(event.venue?.location);
+  const performer = buildPerformer(event);
+
   return {
     "@type": "Event",
     name: event.title,
@@ -175,9 +184,11 @@ export function buildEventSchema(event: {
       name: event.venue?.name ?? "Singapore",
       address: {
         "@type": "PostalAddress",
+        ...(streetAddress ? { streetAddress } : {}),
         addressLocality: "Singapore",
         addressCountry: "SG",
       },
+      ...(geo ? { geo } : {}),
     },
     ...(event.source_url ? { url: event.source_url } : {}),
     eventStatus: "https://schema.org/EventScheduled",
@@ -187,9 +198,55 @@ export function buildEventSchema(event: {
       name: prettySourceName(event.source),
       ...(sourceUrl(event.source) ? { url: sourceUrl(event.source)! } : {}),
     },
+    ...(performer ? { performer } : {}),
     ...(event.is_free ? { isAccessibleForFree: true } : {}),
     ...(offers ? { offers } : {}),
   };
+}
+
+// Best-effort extraction of GeoCoordinates from whatever shape supabase returns
+// for a PostGIS point. We accept either a parsed GeoJSON Point or an object
+// with explicit lat/lng fields. Anything else (WKB hex, empty) → null, so we
+// silently omit `geo` rather than emit garbage.
+function extractGeoCoordinates(
+  loc: unknown,
+): { "@type": "GeoCoordinates"; latitude: number; longitude: number } | null {
+  if (!loc || typeof loc !== "object") return null;
+  const obj = loc as Record<string, unknown>;
+  // GeoJSON Point: { type: "Point", coordinates: [lng, lat] }
+  if (obj.type === "Point" && Array.isArray(obj.coordinates) && obj.coordinates.length >= 2) {
+    const [lng, lat] = obj.coordinates;
+    if (typeof lat === "number" && typeof lng === "number") {
+      return { "@type": "GeoCoordinates", latitude: lat, longitude: lng };
+    }
+  }
+  // Plain { lat, lng } / { latitude, longitude } shape
+  const lat =
+    typeof obj.lat === "number" ? obj.lat : typeof obj.latitude === "number" ? obj.latitude : null;
+  const lng =
+    typeof obj.lng === "number"
+      ? obj.lng
+      : typeof obj.longitude === "number"
+        ? obj.longitude
+        : null;
+  if (lat !== null && lng !== null) {
+    return { "@type": "GeoCoordinates", latitude: lat, longitude: lng };
+  }
+  return null;
+}
+
+// Music events get a PerformingGroup performer falling back to the event title
+// (the act name often IS the title for SISTIC/Eventbrite gigs). Non-music
+// events return null — emitting a generic Person/Organization without a real
+// name is worse than omitting the property.
+function buildPerformer(event: {
+  title: string;
+  category?: string[];
+}): { "@type": string; name: string } | null {
+  if (!event.category?.includes("music")) return null;
+  const name = event.title.trim();
+  if (!name) return null;
+  return { "@type": "PerformingGroup", name };
 }
 
 export function escapeJsonLd(json: string): string {

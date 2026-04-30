@@ -27,6 +27,11 @@ async function loadSupabase() {
 const PAGE_SIZE = 200;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
 
+function deviceBreakpoint(): "mobile" | "desktop" {
+  if (typeof window === "undefined") return "desktop";
+  return window.innerWidth < 640 ? "mobile" : "desktop";
+}
+
 interface HomeClientProps {
   initialEvents: Event[];
   initialCount: number;
@@ -40,6 +45,10 @@ function HomeClientInner({
   initialDate,
   initialCategory,
 }: HomeClientProps) {
+  // Hero (h1 + lead) and the "Browse all events" hub grid are now rendered
+  // server-side by `<HeroSummary>` and `<BrowseAllNav>` in app/page.tsx,
+  // app/events/[date]/page.tsx, and [date]/[category]/page.tsx. Keeping them
+  // out of this client component lets non-JS crawlers see them in SSR HTML.
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -89,7 +98,12 @@ function HomeClientInner({
   }
 
   function setDate(newDate: DateFilter) {
-    trackEvent("filter_change", { filter_type: "date", old_value: date, new_value: newDate });
+    trackEvent("filter_change", {
+      filter_type: "date",
+      old_value: date,
+      new_value: newDate,
+      device: deviceBreakpoint(),
+    });
     setDateState(newDate);
     updateURL(newDate, category, search);
   }
@@ -99,6 +113,7 @@ function HomeClientInner({
       filter_type: "category",
       old_value: category,
       new_value: newCategory,
+      device: deviceBreakpoint(),
     });
     setCategoryState(newCategory);
     updateURL(date, newCategory, search);
@@ -179,69 +194,17 @@ function HomeClientInner({
     return () => window.removeEventListener("scroll", onScroll);
   }, [date, category]);
 
-  const dateLabel = (() => {
-    const mockSuffix = validMockNow
-      ? ` (${validMockNow.toLocaleDateString("en-SG", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore" })})`
-      : "";
-    if (date === "today") return `today${mockSuffix}`;
-    if (date === "tomorrow") return `tomorrow${mockSuffix}`;
-    if (date === "weekend") return "this weekend";
-    if (date === "next-week") return "next week";
-    if (date === "week") return "this week";
-    return "this week";
-  })();
-
   return (
     <div className="min-h-screen bg-white">
       <Nav onSearch={setSearch} initialSearch={search} />
 
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
-        <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-          {date === "past" ? (
-            <>
-              Past <span className="text-[var(--color-text-muted)]">events</span>
-            </>
-          ) : (
-            <>
-              What&apos;s on <span className="text-[var(--color-orange)]">{dateLabel}</span>
-            </>
-          )}
-        </h1>
-        {totalCount > 0 ? (
-          <div className="mt-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base text-[var(--color-text-muted)]">
-              <span>
-                <span className="font-semibold text-[var(--color-text-secondary)]">
-                  {totalCount}
-                </span>{" "}
-                things to do
-              </span>
-              {events.some((e) => e.is_free) && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>
-                    <span className="font-semibold text-emerald-600">
-                      {events.filter((e) => e.is_free).length}
-                    </span>{" "}
-                    free
-                  </span>
-                </>
-              )}
-              <span aria-hidden>·</span>
-              <span>20+ sources</span>
-              <span aria-hidden>·</span>
-              <span>refreshed every 6 hours</span>
-            </div>
-            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              Always free to use — no signup, no tickets sold here.
-            </p>
-          </div>
-        ) : (
-          <p className="text-[var(--color-text-muted)] mt-2 text-base">
-            Browse Singapore events from 20+ official sources — always free, no signup.
-          </p>
-        )}
-      </div>
+      {date === "past" && (
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
+          <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+            Past <span className="text-[var(--color-text-muted)]">events</span>
+          </h1>
+        </div>
+      )}
 
       <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2 sm:py-4">
@@ -325,7 +288,7 @@ function HomeClientInner({
             <div className="text-center py-20">
               <p className="text-[var(--color-text-muted)] text-lg">No matches for “{search}”</p>
               <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                Try a venue name like “Esplanade” or a category like “jazz”.
+                Try a venue name like “Esplanade” or a keyword like “jazz”.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
@@ -413,95 +376,6 @@ function HomeClientInner({
           />
         </div>
       )}
-
-      <nav
-        aria-label="Browse all"
-        className="max-w-[1200px] mx-auto px-6 sm:px-10 pt-6 pb-12 border-t border-[var(--color-border)] mt-4"
-      >
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--color-text-muted)] mb-4">
-          Browse all events
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6">
-          <div>
-            <h3 className="text-xs font-medium text-[var(--color-text-muted)] mb-2">By date</h3>
-            <div className="flex flex-wrap gap-2">
-              <a
-                href="/events/today"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Today
-              </a>
-              <a
-                href="/events/tomorrow"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Tomorrow
-              </a>
-              <a
-                href="/events/weekend"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                This Weekend
-              </a>
-              <a
-                href="/events/week"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                This Week
-              </a>
-              <a
-                href="/events/next-week"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Next Week
-              </a>
-            </div>
-          </div>
-          <div>
-            <h3 className="text-xs font-medium text-[var(--color-text-muted)] mb-2">
-              By category (today)
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              <a
-                href="/events/today/music"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Music & Nightlife
-              </a>
-              <a
-                href="/events/today/arts"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Arts & Culture
-              </a>
-              <a
-                href="/events/today/food"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Food & Drink
-              </a>
-              <a
-                href="/events/today/sports"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Sports & Fitness
-              </a>
-              <a
-                href="/events/today/family"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Family & Kids
-              </a>
-              <a
-                href="/events/today/workshops"
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-orange)]/40 hover:text-[var(--color-orange)] text-[var(--color-text-secondary)] transition-colors"
-              >
-                Workshops & Classes
-              </a>
-            </div>
-          </div>
-        </div>
-      </nav>
 
       <Footer />
       <ScrollToTop />

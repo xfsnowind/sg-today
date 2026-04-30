@@ -11,7 +11,35 @@ export function setProvider(p: AnalyticsProvider) {
 }
 
 export function trackEvent(name: string, params?: Record<string, unknown>) {
-  provider?.trackEvent(name, params);
+  provider?.trackEvent(name, params ? sanitizeParams(params) : params);
+}
+
+const TITLE_KEYS = new Set(["event_title"]);
+const SEARCH_KEYS = new Set(["search_term", "from_search"]);
+const TITLE_MAX = 100;
+// Strip emails and 8+ digit sequences (phone numbers, NRIC-shaped numerics)
+// from search terms before they hit GA4. Users sometimes paste contact info
+// into the search box; that's PII we don't want stored in analytics.
+const PII_PATTERNS = [/[\w.+-]+@[\w-]+\.[\w.-]+/g, /\b\d{8,}\b/g];
+
+function sanitizeParams(params: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (typeof v === "string") {
+      if (TITLE_KEYS.has(k)) {
+        out[k] = v.length > TITLE_MAX ? v.slice(0, TITLE_MAX) : v;
+        continue;
+      }
+      if (SEARCH_KEYS.has(k)) {
+        let s = v;
+        for (const p of PII_PATTERNS) s = s.replace(p, "[redacted]");
+        out[k] = s.length > TITLE_MAX ? s.slice(0, TITLE_MAX) : s;
+        continue;
+      }
+    }
+    out[k] = v;
+  }
+  return out;
 }
 
 export function trackPageView(url: string) {

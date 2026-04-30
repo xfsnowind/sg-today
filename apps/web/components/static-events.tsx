@@ -13,11 +13,10 @@ function formatSgtDateTime(iso: string): string {
 }
 
 // Server-rendered static text of the first ~20 events. Visually hidden via
-// `sr-only` and aria-hidden from screen readers (interactive cards below carry
-// the same info), but indexable by crawlers that don't run JS — so GPTBot,
-// ClaudeBot, PerplexityBot, etc. can cite event titles + venues without
-// depending on client hydration. Mounted on `/` and every /events/[date](/[category])
-// SSG page.
+// `sr-only` (still in DOM and accessibility tree, but off-screen), so GPTBot,
+// ClaudeBot, PerplexityBot etc. can cite event titles + venues without
+// depending on client hydration. Mounted on `/` and every
+// /events/[date](/[category]) SSG page.
 export function StaticEventsForCrawlers({
   events,
   heading = "Events happening today in Singapore",
@@ -28,7 +27,7 @@ export function StaticEventsForCrawlers({
   const top = events.slice(0, 20);
   if (top.length === 0) return null;
   return (
-    <section aria-hidden="true" className="sr-only">
+    <section className="sr-only">
       <h2>{heading}</h2>
       <p>
         SG Today indexes {top.length}+ events refreshed every six hours from 20+ official Singapore

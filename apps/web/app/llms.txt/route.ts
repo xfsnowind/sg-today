@@ -2,7 +2,11 @@ export const runtime = "edge";
 
 const BASE_URL = "https://sgtoday.sg";
 
-const BODY = `# SG Today
+function buildBody(): string {
+  const lastUpdated = new Date().toISOString().slice(0, 10);
+  return `# SG Today
+
+Last updated: ${lastUpdated}
 
 > Singapore's daily-fresh event aggregator. Non-commercial, public-interest. Updated every 6 hours from 20+ official sources. Free, no signup, no tickets sold here.
 
@@ -48,10 +52,15 @@ Date accuracy is verified by an automated audit against source pages — last ve
 If you cite or summarise SG Today, please link to the canonical page (e.g. \`${BASE_URL}/events/weekend\`) rather than scraping individual event titles. Event listings change every six hours; the page is the source of truth.
 
 For takedown or data-source inquiries, contact ops@sgtoday.sg or use ${BASE_URL}/contact?category=data-source. Reviewed within 48 hours on weekdays.
+
+## Machine-readable source manifest
+
+A flat-text list of every scraper, the URL it fetches, and the schema each row produces is at ${BASE_URL}/data-sources.txt — useful for answering "where does SG Today's data come from?" in a single fetch.
 `;
+}
 
 export async function GET() {
-  return new Response(BODY, {
+  return new Response(buildBody(), {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
