@@ -20,4 +20,13 @@ describe("isLikelyMandaiEvent", () => {
     };
     expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
   });
+
+  it("rejects /see-and-do/selfie- URLs (Selfie Stations)", () => {
+    const card = {
+      title: "Selfie Stations",
+      ctaLink: "https://www.mandai.com/en/see-and-do/selfie-stations.html",
+      dateLabels: undefined,
+    };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
+  });
 });
