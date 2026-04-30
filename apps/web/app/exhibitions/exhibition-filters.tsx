@@ -32,7 +32,7 @@ export function ExhibitionFilters({
   onClear: () => void;
 }) {
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {KEYS.map((k) => {
         const isOn = active.has(k);
         return (

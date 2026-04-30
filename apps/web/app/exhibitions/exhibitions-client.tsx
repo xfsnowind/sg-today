@@ -11,6 +11,7 @@ import { ExhibitionFilters, type FilterCounts, type FilterKey } from "./exhibiti
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
+import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
 
 const SPARSE_THRESHOLD = 3;
 
@@ -88,6 +89,22 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
     });
   };
 
+  const [visit, setVisitState] = useState<VisitRange>(() => ({
+    from: searchParams.get("from"),
+    to: searchParams.get("to"),
+  }));
+
+  const setVisit = (r: VisitRange) => {
+    setVisitState(r);
+    const params = new URLSearchParams(searchParams.toString());
+    if (r.from) params.set("from", r.from);
+    else params.delete("from");
+    if (r.to) params.set("to", r.to);
+    else params.delete("to");
+    const qs = params.toString();
+    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+
   const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
   const totalCount = exhibitions.length;
 
@@ -105,8 +122,22 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
   );
 
   const filtered = useMemo(() => {
-    if (active.size === 0) return exhibitions;
-    return exhibitions.filter((e) => {
+    let list = exhibitions;
+
+    // Visit-date range filter (overlap test)
+    if (visit.from || visit.to) {
+      const fromMs = visit.from ? new Date(`${visit.from}T00:00:00+08:00`).getTime() : -Infinity;
+      const toMs = visit.to ? new Date(`${visit.to}T23:59:59+08:00`).getTime() : Infinity;
+      list = list.filter((e) => {
+        const start = new Date(e.start_time).getTime();
+        const end = e.end_time ? new Date(e.end_time).getTime() : Infinity;
+        return start <= toMs && end >= fromMs;
+      });
+    }
+
+    // Chip filters
+    if (active.size === 0) return list;
+    return list.filter((e) => {
       if (active.has("free") && !e.is_free) return false;
       if (active.has("family") && !e.category?.includes("family")) return false;
       const { indoorOutdoor } = classify(e);
@@ -118,7 +149,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
       }
       return true;
     });
-  }, [exhibitions, active, now]);
+  }, [exhibitions, active, visit, now]);
 
   const buckets = useMemo(() => bucketByType(filtered), [filtered]);
 
@@ -156,16 +187,19 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
         </p>
       </header>
 
-      <ExhibitionFilters
-        active={active}
-        counts={counts}
-        onToggle={toggleFilter}
-        onClear={clearFilters}
-      />
+      <div className="mb-8 flex flex-wrap items-center gap-3">
+        <ExhibitionFilters
+          active={active}
+          counts={counts}
+          onToggle={toggleFilter}
+          onClear={clearFilters}
+        />
+        <VisitDatePicker value={visit} onChange={setVisit} />
+      </div>
 
       <LastChanceRail events={exhibitions} now={now} showStatus />
 
-      {active.size === 0 ? (
+      {active.size === 0 && !visit.from && !visit.to ? (
         TYPE_ORDER.map((type) => (
           <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
         ))
