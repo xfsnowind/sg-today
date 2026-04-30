@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Event } from "@sg-today/types";
 import { ExhibitionCard } from "@/components/exhibition-card";
+import { Footer } from "@/components/footer";
+import { Nav } from "@/components/nav";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
 import { getOpenStatus } from "@/lib/museum-hours";
@@ -143,66 +145,85 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
 
   const buckets = useMemo(() => bucketByType(filtered), [filtered]);
 
+  const handleSearch = useCallback(
+    (q: string) => {
+      const trimmed = q.trim();
+      if (!trimmed) return;
+      router.push(`/?search=${encodeURIComponent(trimmed)}`);
+    },
+    [router],
+  );
+
   if (totalCount === 0) {
     return (
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
-        <h1 className="font-[family-name:var(--font-display)] font-extrabold text-3xl sm:text-4xl">
-          Exhibitions &amp; Attractions
-        </h1>
-        <p className="mt-4 text-[var(--color-text-muted)]">No exhibitions running right now.</p>
-      </main>
+      <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+        <Nav onSearch={handleSearch} />
+        <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
+          <h1 className="font-[family-name:var(--font-display)] font-extrabold text-3xl sm:text-4xl">
+            Exhibitions &amp; Attractions
+          </h1>
+          <p className="mt-4 text-[var(--color-text-muted)]">No exhibitions running right now.</p>
+        </main>
+        <Footer />
+      </div>
     );
   }
 
   return (
-    <main className="max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
-      <header className="mb-8">
-        <h1 className="font-[family-name:var(--font-display)] font-extrabold text-3xl sm:text-4xl tracking-tight">
-          Exhibitions &amp; Attractions
-        </h1>
-        <p className="mt-2 text-base text-[var(--color-text-muted)]">
-          All exhibitions, museums, gardens, and attractions running in Singapore.{" "}
-          <span className="font-semibold text-[var(--color-text-secondary)]">
-            {totalCount} venues
-          </span>
-        </p>
-      </header>
+    <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+      <Nav onSearch={handleSearch} />
+      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 py-10 w-full">
+        <header className="mb-8">
+          <h1 className="font-[family-name:var(--font-display)] font-extrabold text-3xl sm:text-4xl tracking-tight">
+            Exhibitions &amp; Attractions
+          </h1>
+          <p className="mt-2 text-base text-[var(--color-text-muted)]">
+            All exhibitions, museums, gardens, and attractions running in Singapore.{" "}
+            <span className="font-semibold text-[var(--color-text-secondary)]">
+              {totalCount} venues
+            </span>
+          </p>
+        </header>
 
-      <div className="mb-8 flex flex-wrap items-center gap-3">
-        <ExhibitionFilters
-          active={active}
-          totalCount={totalCount}
-          counts={counts}
-          onChange={setActive}
-        />
-        <VisitDatePicker value={visit} onChange={setVisit} />
-      </div>
+        <div className="mb-8 flex flex-wrap items-center gap-3">
+          <ExhibitionFilters
+            active={active}
+            totalCount={totalCount}
+            counts={counts}
+            onChange={setActive}
+          />
+          <VisitDatePicker value={visit} onChange={setVisit} />
+        </div>
 
-      <LastChanceRail events={exhibitions} now={now} />
+        <LastChanceRail events={exhibitions} now={now} />
 
-      {active === null && !visit.from && !visit.to ? (
-        TYPE_ORDER.map((type) => (
-          <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
-        ))
-      ) : (
-        <section className="mb-10">
-          <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {filtered.map((e) => (
-              <ExhibitionCard
-                key={e.id}
-                event={e}
-                now={now}
-                showStatus
-                variant="grid"
-                bordered={false}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+        {active === null && !visit.from && !visit.to ? (
+          TYPE_ORDER.map((type) => (
+            <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
+          ))
+        ) : (
+          <section className="mb-10">
+            <p className="text-sm text-[var(--color-text-muted)] mb-4">
+              {filtered.length} matching
+            </p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {filtered.map((e) => (
+                <ExhibitionCard
+                  key={e.id}
+                  event={e}
+                  now={now}
+                  showStatus
+                  variant="grid"
+                  bordered={false}
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
-      <RecentlyEnded events={events} now={now} />
-    </main>
+        <RecentlyEnded events={events} now={now} />
+      </main>
+      <Footer />
+    </div>
   );
 }

@@ -89,11 +89,11 @@ export function ExhibitionRail({
       <div
         role="list"
         aria-label="Featured exhibitions"
-        className="flex gap-2 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]"
+        className="flex items-stretch gap-2 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]"
         style={{ scrollPaddingLeft: "16px" }}
       >
         {railEvents.map((event, i) => (
-          <div key={event.id} role="listitem" className="snap-start">
+          <div key={event.id} role="listitem" className="snap-start flex">
             <ExhibitionCard
               event={event}
               now={now}
@@ -104,7 +104,7 @@ export function ExhibitionRail({
           </div>
         ))}
         {remaining > 0 && (
-          <div className="snap-start">
+          <div className="snap-start flex">
             <ExhibitionEndCard remaining={remaining} />
           </div>
         )}

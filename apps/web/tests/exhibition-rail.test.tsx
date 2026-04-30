@@ -54,7 +54,7 @@ describe("<ExhibitionRail>", () => {
     render(<ExhibitionRail events={events} dateFilter="today" />);
     const cards = screen.getAllByText(/Exhibition \d+/);
     expect(cards.length).toBeLessThanOrEqual(RAIL_MAX);
-    expect(screen.getByText(/See all exhibitions/)).toBeInTheDocument();
+    expect(screen.getByText(/Browse all exhibitions/)).toBeInTheDocument();
   });
 
   it("renders header See all link with total count", () => {
@@ -66,7 +66,7 @@ describe("<ExhibitionRail>", () => {
   it("does not render end card when count <= RAIL_MAX", () => {
     const events = Array.from({ length: 3 }, (_, i) => makeEvent(String(i)));
     render(<ExhibitionRail events={events} dateFilter="today" />);
-    expect(screen.queryByText(/See all exhibitions/)).toBeNull();
+    expect(screen.queryByText(/Browse all exhibitions/)).toBeNull();
     expect(screen.getByRole("link", { name: /See all 3/ })).toBeInTheDocument();
   });
 });
