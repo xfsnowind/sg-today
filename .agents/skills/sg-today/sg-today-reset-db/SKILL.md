@@ -24,7 +24,7 @@ Only continue if the user explicitly confirms.
 ### Step 2: Run the delete script
 
 ```bash
-cd /Users/huili/Projects/sg-today && set -a && source .env && set +a && cd apps/scraper && pnpm exec tsx src/scripts/delete-all-events.ts
+set -a && source .env && set +a && cd apps/scraper && pnpm exec tsx src/scripts/delete-all-events.ts
 ```
 
 ### Step 3: Report results
@@ -38,5 +38,5 @@ The script outputs before/after counts. Relay these to the user, e.g.:
 After deletion, remind the user they can repopulate by running the scraper:
 
 ```bash
-cd /Users/huili/Projects/sg-today && pnpm --filter @sg-today/scraper start:local
+pnpm --filter @sg-today/scraper start:local
 ```

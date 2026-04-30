@@ -71,13 +71,13 @@ For half-open recurring events ("every Saturday", no explicit end): treat the ne
 Run the audit pipeline to scrape all sources and snapshot active events into SQLite (the snapshot now includes `price_min`, `price_max`, `currency`, `ticket_url` alongside the existing fields):
 
 ```bash
-cd /Users/huili/Projects/sg-today && pnpm --filter @sg-today/scraper audit
+pnpm --filter @sg-today/scraper audit
 ```
 
 Wait for completion. Confirm `apps/scraper/audit.db` exists. Read per-source counts:
 
 ```bash
-cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx -e "
+cd apps/scraper && pnpm tsx -e "
 import Database from 'better-sqlite3';
 const db = new Database('audit.db');
 const sources = db.prepare('SELECT source, COUNT(*) as count FROM events GROUP BY source ORDER BY count DESC').all();
@@ -91,7 +91,7 @@ db.close();
 `audit.db` only snapshots the `events` table (see `apps/scraper/src/lib/audit-db.ts`); it does NOT include `is_recurring` or any `event_occurrences` rows. Before spawning subagents, dump both directly from Supabase into JSON sidecar files. Agents will read these alongside `audit.db`:
 
 ```bash
-cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx --env-file=../../.env -e "
+cd apps/scraper && pnpm tsx --env-file=../../.env -e "
 import { createClient } from '@supabase/supabase-js';
 import { writeFileSync } from 'fs';
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -196,12 +196,12 @@ description + price, (d) price vs source URL. Fetch each source URL ONCE and jud
 all of them from that single fetch.
 
 **Setup:**
-Read events from /Users/huili/Projects/sg-today/apps/scraper/audit.db, then merge
+Read events from apps/scraper/audit.db, then merge
 in `is_recurring` and the per-event occurrence list from the two JSON sidecars
 created in Phase 1 (`audit-is-recurring.json`, `audit-occurrences.json`):
 
 ```bash
-cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx -e "
+cd apps/scraper && pnpm tsx -e "
 import Database from 'better-sqlite3';
 import { readFileSync, writeFileSync } from 'fs';
 const db = new Database('audit.db');
@@ -395,7 +395,7 @@ where helpful by reusing the same fetched HTML for date AND price extraction.
 ---
 
 **Output:**
-Write one combined JSON to /Users/huili/Projects/sg-today/apps/scraper/audit-result-AGENT_ID.json:
+Write one combined JSON to apps/scraper/audit-result-AGENT_ID.json:
 
 ```json
 {
@@ -480,7 +480,7 @@ Process ALL assigned events — no sampling, no caps. Every event must appear on
 After all subagents finish, read every `apps/scraper/audit-result-*.json`. Use the audit DB as the source of truth for the `source` field (some agents mis-set it). Resolve `source_url` from DB so report tables can use clickable markdown links.
 
 ```bash
-cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx -e "
+cd apps/scraper && pnpm tsx -e "
 import { readFileSync, readdirSync, writeFileSync } from 'fs';
 import Database from 'better-sqlite3';
 
@@ -708,5 +708,5 @@ Print a short summary to the terminal (full detail lives in the Markdown report)
 After applying fixes, re-run the scraper to recalculate categories, occurrences, and prices on upsert (no DB migration needed):
 
 ```bash
-cd /Users/huili/Projects/sg-today && pnpm --filter @sg-today/scraper start:local
+pnpm --filter @sg-today/scraper start:local
 ```

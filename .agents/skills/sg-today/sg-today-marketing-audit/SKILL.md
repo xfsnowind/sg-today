@@ -64,7 +64,7 @@ Each subagent reads the methodology from its assigned skill(s) under `.agents/sk
 Keep each subagent's prompt under ~200 words to avoid the "Prompt is too long" error — be terse, list specific files, demand file:line references in output. The pattern that works:
 
 ```
-Audit <DIMENSION> for sgtoday.sg. Code at /Users/huili/Projects/sg-today/apps/web/.
+Audit <DIMENSION> for sgtoday.sg. Code at apps/web/.
 Methodology from <SKILL_PATH(s)>. Read <FILE LIST>. Report <=NNN words:
 (1) ... (2) ... (3) ... with file:line refs. Be specific.
 ```
@@ -187,7 +187,7 @@ Do not paraphrase facts away — same numbers, same file:line, same recommendati
 After both files are written:
 
 ```bash
-ls -la /Users/huili/Projects/sg-today/docs/audits/marketing/
+ls -la docs/audits/marketing/
 ```
 
 Confirm both `<STAMP>-audit.md` and `<STAMP>-audit-zh.md` are present (and that no existing file was overwritten). Tell the user where the reports live (full filenames including the timestamp) and what the top 3 priorities are (1-line each).

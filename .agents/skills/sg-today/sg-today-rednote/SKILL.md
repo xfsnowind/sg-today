@@ -25,7 +25,7 @@ Optional flags the user may specify:
 - `--max-events N` — limit events per post (default: 8)
 - `--date YYYY-MM-DD` — override the reference date
 
-All commands must be run from `/Users/huili/Projects/sg-today`.
+All commands must be run from the repo root.
 
 ## Workflow
 

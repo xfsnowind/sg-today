@@ -10,7 +10,7 @@ Runs the Playwright E2E test suite against the home page, covering 5 comprehensi
 ## Quick Run
 
 ```bash
-cd /Users/huili/Projects/sg-today/apps/web && pnpm test:e2e
+cd apps/web && pnpm test:e2e
 ```
 
 This automatically starts the dev server (via `webServer` config) and runs all tests.
@@ -62,7 +62,7 @@ When running this skill to audit the frontend:
 
 1. **Run the full suite:**
    ```bash
-   cd /Users/huili/Projects/sg-today/apps/web && pnpm test:e2e 2>&1
+   cd apps/web && pnpm test:e2e 2>&1
    ```
 
 2. **Check results:** All 15 tests should pass. If any fail:
