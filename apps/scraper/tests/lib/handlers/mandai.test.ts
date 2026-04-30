@@ -34,4 +34,19 @@ describe("parseMandaiDateLabels", () => {
     expect(result!.is_recurring).toBe(true);
     expect(result!.raw_date_text).toBe("3 April - 3 May 2026");
   });
+
+  it("parses an em-dash range with no left-side year '2 – 31 May 2026' (Save Our Songbirds)", () => {
+    const result = parseMandaiDateLabels(["2 – 31 May 2026"]);
+    expect(result).not.toBeNull();
+    expect(result!.start_time).toBe("2026-05-01T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-05-30T16:00:00.000Z");
+    expect(result!.is_recurring).toBe(true);
+  });
+
+  it("parses an em-dash range with left-side year '1 Apr – 31 Jul 2026' (Pango-pup)", () => {
+    const result = parseMandaiDateLabels(["1 Apr – 31 Jul 2026"]);
+    expect(result!.start_time).toBe("2026-03-31T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-07-30T16:00:00.000Z");
+    expect(result!.is_recurring).toBe(true);
+  });
 });

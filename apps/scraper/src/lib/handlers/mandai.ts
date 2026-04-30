@@ -55,6 +55,18 @@ function parseRange(label: string): {
   end: { y: number; m: number; d: number };
 } | null {
   const norm = normaliseDashes(label.trim());
+  // Same-month: "<day> - <day> <Mon> <Year>"
+  const sameMonth = norm.match(/^(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+  if (sameMonth) {
+    const m = MONTHS[sameMonth[3].toLowerCase()];
+    const y = Number(sameMonth[4]);
+    if (m !== undefined) {
+      return {
+        start: { y, m, d: Number(sameMonth[1]) },
+        end: { y, m, d: Number(sameMonth[2]) },
+      };
+    }
+  }
   const match = norm.match(
     /^(\d{1,2})\s+([A-Za-z]+)(?:\s+(\d{4}))?\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/,
   );
