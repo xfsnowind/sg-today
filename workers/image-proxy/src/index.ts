@@ -112,7 +112,7 @@ export default {
 
     // Bump CACHE_VERSION whenever resize/encode logic changes so previously
     // pass-through'd large images don't keep serving from edge cache for 30 days.
-    const CACHE_VERSION = "v2";
+    const CACHE_VERSION = "v3";
     const cache = caches.default;
     const cacheKey = new Request(`${request.url}&__v=${CACHE_VERSION}`, { method: "GET" });
     const cached = await cache.match(cacheKey);
@@ -134,15 +134,15 @@ export default {
     const buf = new Uint8Array(await upstream.arrayBuffer());
     const upstreamMime = upstream.headers.get("content-type") ?? "image/jpeg";
 
-    // Hard guard against Worker 10ms CPU budget. PNG decodes to RGBA at full
-    // resolution and is the real OOM risk (3 MB PNG ≈ 12 MB RGBA, 5 MB poster
-    // PNG can be 60+ MB). JPEG/WebP decode is much cheaper, so we let them go
-    // up to 8 MB before falling back to pass-through.
-    const isPng = upstreamMime.includes("png");
-    const photonLimit = isPng ? 3 * 1024 * 1024 : 8 * 1024 * 1024;
-    if (buf.byteLength > photonLimit) {
+    // Hard ceiling at ~12 MB so a pathological response can't pin the worker.
+    // Below that we always *try* Photon — the decode/resize/encode paths each
+    // have their own try/catch that falls back to pass-through, so there's no
+    // point short-circuiting on size alone (a 4 MB PNG in front of an LCP is
+    // strictly worse to pass through than to attempt to recompress).
+    const PHOTON_HARD_CEILING = 12 * 1024 * 1024;
+    if (buf.byteLength > PHOTON_HARD_CEILING) {
       console.log(
-        "source too large, passing through",
+        "source over hard ceiling, passing through",
         parsed.hostname,
         upstreamMime,
         buf.byteLength,
