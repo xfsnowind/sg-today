@@ -11,6 +11,9 @@ export function extractMandaiPrice(
   description: string | null | undefined,
 ): MandaiPriceResult | null {
   if (!description) return null;
+  if (/\b(free admission|complimentary|free entry|no charge)\b/i.test(description)) {
+    return { price_min: null, price_max: null, currency: "SGD", is_free: true };
+  }
   const rangeMatch = description.match(/\$(\d+(?:\.\d+)?)\s*[-–—]\s*\$(\d+(?:\.\d+)?)/);
   if (rangeMatch) {
     const a = Number(rangeMatch[1]);

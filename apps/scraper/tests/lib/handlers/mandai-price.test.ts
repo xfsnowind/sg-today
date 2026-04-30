@@ -36,4 +36,22 @@ describe("extractMandaiPrice", () => {
       is_free: false,
     });
   });
+
+  it("returns is_free=true for 'Free admission'", () => {
+    expect(extractMandaiPrice("Free admission. All ages welcome.")).toEqual({
+      price_min: null,
+      price_max: null,
+      currency: "SGD",
+      is_free: true,
+    });
+  });
+
+  it("returns is_free=true for 'complimentary'", () => {
+    expect(extractMandaiPrice("Join us for a complimentary tour.")).toEqual({
+      price_min: null,
+      price_max: null,
+      currency: "SGD",
+      is_free: true,
+    });
+  });
 });
