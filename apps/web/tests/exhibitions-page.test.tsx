@@ -92,4 +92,16 @@ describe("<ExhibitionsClient>", () => {
     expect(screen.getByText("FreeOne")).toBeInTheDocument();
     expect(screen.queryByText("Paid 0")).toBeNull();
   });
+
+  it("Free chip is hidden when count is 0", () => {
+    const events = Array.from({ length: 3 }, (_, i) => ({
+      ...makeEvent(`paid-${i}`, "natgallery"),
+      is_free: false,
+    }));
+    render(<ExhibitionsClient events={events} />);
+    // No free events → no Free chip
+    expect(screen.queryByRole("button", { name: /^Free · / })).toBeNull();
+    // All chip still visible
+    expect(screen.getByRole("button", { name: /^All · 3/ })).toBeInTheDocument();
+  });
 });

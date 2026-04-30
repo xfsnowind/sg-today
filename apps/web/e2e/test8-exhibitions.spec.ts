@@ -56,7 +56,7 @@ test.describe("/exhibitions page", () => {
       return;
     }
     await freeChip.click();
-    await expect(page).toHaveURL(/filter=(?:[^&]*,)?free/);
+    await expect(page).toHaveURL(/filter=free/);
     await expect(page.getByText(/matching/)).toBeVisible();
   });
 

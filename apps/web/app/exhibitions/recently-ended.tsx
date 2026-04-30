@@ -13,7 +13,7 @@ export function RecentlyEnded({ events, now }: { events: Event[]; now: Date }) {
       <summary className="cursor-pointer list-none inline-flex items-center gap-2 text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-orange)]">
         Recently ended ({past.length})
       </summary>
-      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 opacity-60">
+      <div className="mt-4 flex flex-col gap-2 opacity-60">
         {past.slice(0, VISIBLE_LIMIT).map((e) => (
           <ExhibitionCard key={e.id} event={e} now={now} variant="grid" />
         ))}

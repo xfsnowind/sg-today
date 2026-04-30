@@ -30,7 +30,7 @@ export function TypeSection({
         </div>
         <p className="text-sm text-[var(--color-text-muted)]">{events.length} venues</p>
       </header>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="flex flex-col gap-2">
         {events.map((e) => (
           <ExhibitionCard key={e.id} event={e} now={now} showStatus={showStatus} variant="grid" />
         ))}

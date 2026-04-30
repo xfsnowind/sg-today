@@ -17,13 +17,10 @@ const SPARSE_THRESHOLD = 3;
 
 const ALL_FILTER_KEYS: FilterKey[] = ["open", "free", "family", "indoor", "outdoor"];
 
-function parseFilterParam(s: string | null): Set<FilterKey> {
-  if (!s) return new Set();
-  const ks = s
-    .split(",")
-    .map((k) => k.trim())
-    .filter((k): k is FilterKey => (ALL_FILTER_KEYS as string[]).includes(k));
-  return new Set(ks);
+function parseFilterParam(s: string | null): FilterKey | null {
+  if (!s) return null;
+  const k = s.trim();
+  return (ALL_FILTER_KEYS as string[]).includes(k) ? (k as FilterKey) : null;
 }
 
 function bucketByType(events: Event[]): Record<ExhibitionType, Event[]> {
@@ -72,21 +69,17 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [active, setActiveState] = useState<Set<FilterKey>>(() =>
+  const [active, setActiveState] = useState<FilterKey | null>(() =>
     parseFilterParam(searchParams.get("filter")),
   );
 
-  const setActive = (next: Set<FilterKey> | ((prev: Set<FilterKey>) => Set<FilterKey>)) => {
-    setActiveState((prev) => {
-      const n = typeof next === "function" ? next(prev) : next;
-      const value = Array.from(n).join(",");
-      const params = new URLSearchParams(searchParams.toString());
-      if (value) params.set("filter", value);
-      else params.delete("filter");
-      const qs = params.toString();
-      router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
-      return n;
-    });
+  const setActive = (next: FilterKey | null) => {
+    setActiveState(next);
+    const params = new URLSearchParams(searchParams.toString());
+    if (next) params.set("filter", next);
+    else params.delete("filter");
+    const qs = params.toString();
+    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
   };
 
   const [visit, setVisitState] = useState<VisitRange>(() => ({
@@ -135,32 +128,20 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
       });
     }
 
-    // Chip filters
-    if (active.size === 0) return list;
+    if (active === null) return list;
     return list.filter((e) => {
-      if (active.has("free") && !e.is_free) return false;
-      if (active.has("family") && !e.category?.includes("family")) return false;
-      const { indoorOutdoor } = classify(e);
-      if (active.has("indoor") && indoorOutdoor === "outdoor") return false;
-      if (active.has("outdoor") && indoorOutdoor === "indoor") return false;
-      if (active.has("open")) {
-        const status = getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name);
-        if (status !== "open") return false;
+      if (active === "free") return e.is_free;
+      if (active === "family") return e.category?.includes("family") ?? false;
+      if (active === "indoor") return classify(e).indoorOutdoor !== "outdoor";
+      if (active === "outdoor") return classify(e).indoorOutdoor !== "indoor";
+      if (active === "open") {
+        return getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open";
       }
       return true;
     });
   }, [exhibitions, active, visit, now]);
 
   const buckets = useMemo(() => bucketByType(filtered), [filtered]);
-
-  const toggleFilter = (k: FilterKey) =>
-    setActive((s) => {
-      const n = new Set(s);
-      if (n.has(k)) n.delete(k);
-      else n.add(k);
-      return n;
-    });
-  const clearFilters = () => setActive(new Set());
 
   if (totalCount === 0) {
     return (
@@ -190,23 +171,23 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
       <div className="mb-8 flex flex-wrap items-center gap-3">
         <ExhibitionFilters
           active={active}
+          totalCount={totalCount}
           counts={counts}
-          onToggle={toggleFilter}
-          onClear={clearFilters}
+          onChange={setActive}
         />
         <VisitDatePicker value={visit} onChange={setVisit} />
       </div>
 
       <LastChanceRail events={exhibitions} now={now} showStatus />
 
-      {active.size === 0 && !visit.from && !visit.to ? (
+      {active === null && !visit.from && !visit.to ? (
         TYPE_ORDER.map((type) => (
           <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
         ))
       ) : (
         <section className="mb-10">
           <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="flex flex-col gap-2">
             {filtered.map((e) => (
               <ExhibitionCard key={e.id} event={e} now={now} showStatus variant="grid" />
             ))}
