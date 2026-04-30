@@ -29,4 +29,22 @@ describe("isLikelyMandaiEvent", () => {
     };
     expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
   });
+
+  it("rejects ctaLinks pointing to external brand hosts (Ranger Buddies)", () => {
+    const card = {
+      title: "Ranger Buddies",
+      ctaLink: "https://www.rangerbuddies.com/en/home",
+      dateLabels: undefined,
+    };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: false });
+  });
+
+  it("accepts ctaLinks on the minecraftexperience.com partner host", () => {
+    const card = {
+      title: "Minecraft Experience: Villager Rescue",
+      ctaLink: "https://www.minecraftexperience.com/singapore/",
+      dateLabels: ["24 Apr – 13 Sep 2026"],
+    };
+    expect(isLikelyMandaiEvent(card)).toEqual({ ok: true });
+  });
 });
