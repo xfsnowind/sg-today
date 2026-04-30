@@ -11,7 +11,7 @@ import { CategoryTabs } from "@/components/category-tabs";
 import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
-import { OpenToday } from "@/components/open-today";
+import { ExhibitionRail } from "@/components/exhibition-rail";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 
@@ -258,7 +258,7 @@ function HomeClientInner({
         >
           {events.length > 0 ? (
             <>
-              <OpenToday events={events} mockNow={validMockNow} dateFilter={date} />
+              <ExhibitionRail events={events} mockNow={validMockNow} dateFilter={date} />
               <TimeSections events={events} dateFilter={date} mockNow={validMockNow} />
             </>
           ) : loading ? null : fetchError ? (
