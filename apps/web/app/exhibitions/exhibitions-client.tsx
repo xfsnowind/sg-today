@@ -187,7 +187,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
       ) : (
         <section className="mb-10">
           <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>
-          <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {filtered.map((e) => (
               <ExhibitionCard key={e.id} event={e} now={now} showStatus variant="grid" />
             ))}

@@ -111,13 +111,13 @@ export function ExhibitionCard({
       onClick={trackClick}
       className={`group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl bg-white border border-[var(--color-border)] hover:bg-[var(--color-surface-warm)] transition-colors ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
     >
-      <div className="relative w-[120px] h-[90px] min-[640px]:w-[180px] min-[640px]:h-[120px] rounded-xl overflow-hidden flex-shrink-0 bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
+      <div className="relative w-[120px] h-[90px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0 bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
         {event.image_url ? (
           <Image
             src={event.image_url}
             alt={event.title}
             fill
-            sizes="(min-width: 640px) 180px, 120px"
+            sizes="(min-width: 640px) 220px, 120px"
             quality={55}
             priority={priority}
             loading={priority ? "eager" : "lazy"}
