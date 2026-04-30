@@ -32,7 +32,14 @@ export function TypeSection({
       </header>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {events.map((e) => (
-          <ExhibitionCard key={e.id} event={e} now={now} showStatus={showStatus} variant="grid" />
+          <ExhibitionCard
+            key={e.id}
+            event={e}
+            now={now}
+            showStatus={showStatus}
+            variant="grid"
+            bordered={false}
+          />
         ))}
       </div>
     </section>

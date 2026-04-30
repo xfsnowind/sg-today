@@ -27,12 +27,14 @@ export function ExhibitionCard({
   showStatus = false,
   variant = "grid",
   priority = false,
+  bordered = true,
 }: {
   event: Event;
   now: Date;
   showStatus?: boolean;
   variant?: "grid" | "rail";
   priority?: boolean;
+  bordered?: boolean;
 }) {
   const status: OpenStatus = showStatus
     ? getOpenStatus(event.title, event.source_url, event.description, now, event.venue?.name)
@@ -50,13 +52,14 @@ export function ExhibitionCard({
 
   if (variant === "rail") {
     const widthClass = "w-[200px] sm:w-[220px] shrink-0";
+    const borderClass = bordered ? "border border-[var(--color-border)]" : "";
     return (
       <a
         href={event.source_url || event.ticket_url || "#"}
         target="_blank"
         rel="noopener noreferrer"
         onClick={trackClick}
-        className={`group relative flex flex-col rounded-xl overflow-hidden bg-white border border-[var(--color-border)] hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${widthClass} ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
+        className={`group relative flex flex-col h-full rounded-xl overflow-hidden bg-white ${borderClass} hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${widthClass} ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
       >
         <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
           {event.image_url ? (
@@ -103,13 +106,14 @@ export function ExhibitionCard({
   }
 
   // grid variant — compact horizontal row matching EventCard density
+  const gridBorderClass = bordered ? "border border-[var(--color-border)]" : "";
   return (
     <a
       href={event.source_url || event.ticket_url || "#"}
       target="_blank"
       rel="noopener noreferrer"
       onClick={trackClick}
-      className={`group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl bg-white border border-[var(--color-border)] hover:bg-[var(--color-surface-warm)] transition-colors ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
+      className={`group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl bg-white ${gridBorderClass} hover:bg-[var(--color-surface-warm)] transition-colors ${dimmed ? "opacity-60 hover:opacity-90" : ""}`}
     >
       <div className="relative w-[120px] h-[90px] min-[640px]:w-[220px] min-[640px]:h-[150px] rounded-xl overflow-hidden flex-shrink-0 bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-surface-warm)]">
         {event.image_url ? (

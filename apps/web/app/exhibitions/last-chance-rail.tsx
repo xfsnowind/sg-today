@@ -22,10 +22,10 @@ export function LastChanceRail({ events, now }: { events: Event[]; now: Date }) 
           closing within 7 days · {urgent.length}
         </p>
       </header>
-      <div className="flex gap-2 overflow-x-auto snap-x snap-mandatory pb-1 [scrollbar-width:thin]">
+      <div className="flex items-stretch gap-2 overflow-x-auto snap-x snap-mandatory pb-1 [scrollbar-width:thin]">
         {urgent.map((e, i) => (
-          <div key={e.id} className="snap-start">
-            <ExhibitionCard event={e} now={now} variant="rail" priority={i < 2} />
+          <div key={e.id} className="snap-start flex">
+            <ExhibitionCard event={e} now={now} variant="rail" priority={i < 2} bordered={false} />
           </div>
         ))}
       </div>
