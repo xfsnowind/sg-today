@@ -45,7 +45,7 @@
 | workshops singapore | 2K | Low | `/events/week/workshops` |
 | concerts singapore today | 1.5K | Medium | `/events/today/music` |
 | singapore events tomorrow | 5K | Medium | `/events/tomorrow` |
-| art exhibitions singapore | 2K | Low | `/events/today/arts` |
+| art exhibitions singapore | 2K | Low | `/exhibitions` |
 | food events singapore this week | 1K | Low | `/events/week/food` |
 | sports events singapore | 1.5K | Low | `/events/today/sports` |
 | singapore events next week | 3K | Low | `/events/next-week` |
@@ -351,7 +351,7 @@ Long-form evergreen content for organic search traffic:
 | "Singapore Weekend Activities: 50+ Ideas" | weekend activities singapore | 3,000 | Monthly |
 | "Best Family Activities in Singapore 2026" | family activities singapore | 2,000 | Quarterly |
 | "Singapore Night Markets & Food Events Guide" | singapore food events | 1,500 | Monthly |
-| "Art Exhibitions in Singapore: What's On Now" | art exhibitions singapore | 1,500 | Weekly (auto-updated from event data) |
+| "Art Exhibitions in Singapore: What's On Now" | art exhibitions singapore | 1,500 | Weekly (auto-updated from event data) — landing page is the dedicated `/exhibitions` index (type-grouped, last-chance rail, visit-date picker) rather than the category filter |
 
 - **Implementation:** Static MDX pages under `/blog/[slug]` with `generateStaticParams()`
 - **Auto-update:** Articles referencing current events are regenerated weekly using event data + Claude API

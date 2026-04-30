@@ -1,5 +1,7 @@
 # Exhibitions Redesign Implementation Plan
 
+> **Status (2026-05-01):** SHIPPED — merged to `main` via `c0a1c8c` (not pushed). See [project memory](../../../../../.claude/projects/-Users-huili-Projects-sg-today/memory/project_exhibitions_redesign_plan.md) for deviations from this plan (rail ranking switched to lifecycle, end-card redesigned, /exhibitions got Nav+Footer + matching home hero, popover dismisses on outside click, "opened today/yesterday" copy, STB Esplanade JSON-LD enrichment).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the current "Open Today" Featured-Grid + Dense-List + accordion on the home page with a tight horizontal scroll rail (max 8) that links to a new `/exhibitions` page grouped by type (Art / Performances / Gardens / Wildlife / Heritage / Light & Immersive / Family / Other), with chip filters and a "Visiting on..." date-range picker.

@@ -35,7 +35,7 @@
 | workshops singapore | 2K | 低 | `/events/week/workshops` |
 | concerts singapore today | 1.5K | 中等 | `/events/today/music` |
 | singapore events tomorrow | 5K | 中等 | `/events/tomorrow` |
-| art exhibitions singapore | 2K | 低 | `/events/today/arts` |
+| art exhibitions singapore | 2K | 低 | `/exhibitions` |
 | food events singapore this week | 1K | 低 | `/events/week/food` |
 | sports events singapore | 1.5K | 低 | `/events/today/sports` |
 | singapore events next week | 3K | 低 | `/events/next-week` |
@@ -341,7 +341,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 | "Singapore Weekend Activities: 50+ Ideas" | weekend activities singapore | 3,000 | 每月 |
 | "Best Family Activities in Singapore 2026" | family activities singapore | 2,000 | 每季 |
 | "Singapore Night Markets & Food Events Guide" | singapore food events | 1,500 | 每月 |
-| "Art Exhibitions in Singapore: What's On Now" | art exhibitions singapore | 1,500 | 每周（从活动数据自动更新） |
+| "Art Exhibitions in Singapore: What's On Now" | art exhibitions singapore | 1,500 | 每周（从活动数据自动更新）— 落地页指向专属的 `/exhibitions`（按类型分组、Last chance rail、visit-date 选择器），而非分类筛选页 |
 
 - **实现：** `/blog/[slug]` 下的静态 MDX 页面，使用 `generateStaticParams()`
 - **自动更新：** 引用当前活动的文章每周使用活动数据 + Claude API 重新生成

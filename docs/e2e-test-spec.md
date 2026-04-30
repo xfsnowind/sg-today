@@ -60,11 +60,12 @@ This is the most comprehensive single test — verifies the entire page structur
 
 ### Exhibitions & Attractions
 - Section header "Exhibitions & Attractions" visible (if exhibition events exist)
-- Horizontal scrollable card row
-- Header shows count: "X open now" (during morning opening hours, some should be open)
-- Exhibition cards have: image, title, venue, status badge (Open/Closed)
-- Open venues: green pulsing badge
-- Closed venues: reduced opacity with "Closed now" text
+- Horizontal scrollable card row, max 8 cards (`RAIL_MAX`); when totalCount > 8 a `+N more` end card links to `/exhibitions`
+- Header shows count: "{N} ongoing" + "See all N →" link to `/exhibitions`
+- Cards ranked by event lifecycle: future (Opens soon) → urgent (Last chance ≤7d) → new (just opened) → limited → daily; within bucket sorted by date proximity
+- Exhibition cards have: image, title, venue, time line (e.g. "🔥 Last 3 days · ends Mon" / "✨ New · opened today" / "Until 30 Aug · 121d left"), and a status pill (Open now / Closing soon / Opening soon / Closed) when `dateFilter==="today"`
+- Free events get a "Free" pill on the image
+- Closed venues: reduced opacity (60%)
 
 ### Event card structure
 - At least 1 event card visible
@@ -120,10 +121,10 @@ Comprehensive evening audit — verifies all time-sensitive states that differ f
 - Section collapse/expand works if >10 events
 
 ### Exhibitions evening status
-- Exhibitions section header shows either "All closed now" or "X open now"
-  - On Fridays at 8pm, some venues have extended hours (ACM/Peranakan to 9pm, Gardens by the Bay to 9pm, Esplanade to 10pm) so not all may be closed
-- At least some exhibition cards should show "Closed now" overlay (default venues close at 6pm)
-- Closed cards at reduced opacity (50%)
+- Exhibitions section header shows "{N} ongoing" + "See all N →" link (count is total all-day events, not filtered by venue open hours)
+  - On Fridays at 8pm, some venues have extended hours (ACM/Peranakan to 9pm, Gardens by the Bay to 9pm, Esplanade to 10pm) so not all card status pills may be "Closed"
+- At least some exhibition cards should show "Closed" status pill in muted color (default venues close at 6pm)
+- Closed cards at reduced opacity (60%)
 
 ### Sold-out event cards (if any)
 - Sold-out cards have "Sold Out" badge on image
