@@ -92,7 +92,6 @@ export function OpenToday({
                   sizes="220px"
                   quality={50}
                   priority={idx < 3}
-                  fetchPriority={idx === 0 ? "high" : undefined}
                   loading={idx < 3 ? "eager" : "lazy"}
                   className="object-cover group-hover:scale-105 transition-transform motion-reduce:transition-none duration-300"
                 />

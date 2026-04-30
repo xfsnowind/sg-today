@@ -40,9 +40,19 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-// Mock getSupabase — avoid real Supabase calls
+// Mock getSupabase — avoid real Supabase calls. The mock covers both the
+// static import (admin pages, types) and the dynamic import home-client uses
+// to keep supabase-js off the LCP critical path.
 vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({}),
+}));
+
+// home-client also dynamic-imports @supabase/supabase-js indirectly when
+// @/lib/supabase is loaded for the first time. Mock the underlying createClient
+// too so any code path that bypasses the @/lib/supabase mock still doesn't
+// blow up trying to read NEXT_PUBLIC_SUPABASE_URL.
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({}),
 }));
 
 // Mock getEvents — controlled via mockGetEvents
@@ -468,7 +478,9 @@ describe("HomeClient", () => {
       const tomorrowPill = screen.getByRole("button", { name: "Tomorrow" });
       await act(async () => {
         fireEvent.click(tomorrowPill);
-        await vi.advanceTimersByTimeAsync(0);
+        // Filter-change fetchEvents goes through a dynamic import of @/lib/supabase
+        // before calling mockGetEvents, so let all pending microtasks settle.
+        await vi.advanceTimersByTimeAsync(100);
       });
 
       expect(mockGetEvents).toHaveBeenCalledWith(
@@ -485,7 +497,7 @@ describe("HomeClient", () => {
       const foodTab = screen.getByRole("tab", { name: /Food/i });
       await act(async () => {
         fireEvent.click(foodTab);
-        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(100);
       });
 
       expect(mockGetEvents).toHaveBeenCalledWith(
@@ -502,7 +514,7 @@ describe("HomeClient", () => {
       const allTab = screen.getByRole("tab", { name: /All/i });
       await act(async () => {
         fireEvent.click(allTab);
-        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(100);
       });
 
       expect(mockGetEvents).toHaveBeenCalledWith(

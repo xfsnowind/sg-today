@@ -14,7 +14,15 @@ import { Footer } from "@/components/footer";
 import { OpenToday } from "@/components/open-today";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
-import { getSupabase } from "@/lib/supabase";
+
+// supabase-js (incl. auth-js / SIWE) is ~35 KB gzipped that we don't need
+// before the user changes a filter. Defer the import so it doesn't sit on
+// the LCP critical path — admin pages still import @/lib/supabase
+// synchronously, but those routes aren't perf-critical.
+async function loadSupabase() {
+  const { getSupabase } = await import("@/lib/supabase");
+  return getSupabase();
+}
 
 const PAGE_SIZE = 200;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
@@ -107,7 +115,7 @@ function HomeClientInner({
       setFetchError(false);
       const newOffset = reset ? 0 : offset;
       try {
-        const { data, count } = await getEvents(getSupabase(), {
+        const { data, count } = await getEvents(await loadSupabase(), {
           date,
           category: search || category === "all" ? undefined : category,
           search: search || undefined,
