@@ -10,4 +10,19 @@ describe("parseMandaiDateLabels", () => {
     expect(result!.is_recurring).toBe(false);
     expect(result!.raw_date_text).toBe("3 May 2026");
   });
+
+  it("merges timeLabels into start_time for single dates", () => {
+    const result = parseMandaiDateLabels(["3 May 2026"], ["4:15pm"]);
+    expect(result!.start_time).toBe("2026-05-03T08:15:00.000Z");
+  });
+
+  it("accepts AM times", () => {
+    const result = parseMandaiDateLabels(["3 May 2026"], ["10:30am"]);
+    expect(result!.start_time).toBe("2026-05-03T02:30:00.000Z");
+  });
+
+  it("ignores empty timeLabels", () => {
+    const result = parseMandaiDateLabels(["3 May 2026"], []);
+    expect(result!.start_time).toBe("2026-05-02T16:00:00.000Z");
+  });
 });

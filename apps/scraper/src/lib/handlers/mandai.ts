@@ -46,6 +46,18 @@ function sgtIso(year: number, month: number, day: number, hour = 0, minute = 0):
   return new Date(Date.UTC(year, month, day, hour - 8, minute)).toISOString();
 }
 
+function parseClockTime(label: string): { h: number; m: number } | null {
+  const m = label.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m)$/i);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = m[2] ? Number(m[2]) : 0;
+  const meridiem = m[3].toLowerCase();
+  if (hour === 12) hour = 0;
+  if (meridiem === "pm") hour += 12;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return { h: hour, m: minute };
+}
+
 function parseSingleDate(label: string): { y: number; m: number; d: number } | null {
   const match = label.trim().match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
   if (!match) return null;
@@ -58,7 +70,7 @@ function parseSingleDate(label: string): { y: number; m: number; d: number } | n
 
 export function parseMandaiDateLabels(
   dateLabels: string | string[] | undefined,
-  _timeLabels?: string[],
+  timeLabels?: string[],
 ): MandaiDateResult | null {
   const label = Array.isArray(dateLabels) ? dateLabels[0] : dateLabels;
   if (!label || typeof label !== "string") return null;
@@ -67,8 +79,9 @@ export function parseMandaiDateLabels(
 
   const single = parseSingleDate(trimmed);
   if (single) {
+    const time = timeLabels && timeLabels.length > 0 ? parseClockTime(timeLabels[0]) : null;
     return {
-      start_time: sgtIso(single.y, single.m, single.d),
+      start_time: sgtIso(single.y, single.m, single.d, time?.h ?? 0, time?.m ?? 0),
       end_time: null,
       is_recurring: false,
       raw_date_text: label,
