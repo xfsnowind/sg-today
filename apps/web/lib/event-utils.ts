@@ -13,13 +13,24 @@ export const NO_TIME_SOURCES = new Set([
 
 const MULTI_DAY_THRESHOLD_MS = 2 * 86_400_000; // ≥ 2 days
 
+// Exhibitions / placeholder hours from NO_TIME_SOURCES are always early
+// morning (NatGallery 08:00, Esplanade 09:00, GBTB 09:00). Real ticketed
+// shows (SISTIC concerts at 20:00, SportsHub games at 19:00) start at 10:00
+// or later — so a start hour ≥ this threshold is a signal that the event
+// has a concrete time-of-day and does NOT belong in the exhibition bucket.
+const PLACEHOLDER_HOUR_THRESHOLD = 10;
+
 /**
  * An event is "all-day / no specific time" — i.e. belongs in the Exhibitions
  * section, not in a time-of-day bucket like "Early Birds":
  *   - SGT midnight start from a NO_TIME_SOURCES (or sistic) source
  *     — the long-standing placeholder shape;
- *   - NO_TIME_SOURCES (or sistic) event with no end_time — covers shapes the
- *     scraper has nulled out (e.g. NatGallery's start===end at 08:00 SGT);
+ *   - NO_TIME_SOURCES (or sistic) event with no end_time AND a placeholder
+ *     start hour (< 10am SGT). Covers shapes the scraper has nulled out
+ *     (e.g. NatGallery's start===end at 08:00 SGT). SISTIC/SportsHub real
+ *     shows (8pm concerts, 7pm games) keep their time-of-day bucket even
+ *     when end_time is null because the parent's end_time SGT-converted to
+ *     midnight and `extractSGTTime` stripped it;
  *   - NO_TIME_SOURCES (or sistic) event spanning ≥ 2 days and not recurring
  *     — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00
  *     because the real meaning is "open during museum hours". Recurring
@@ -34,7 +45,7 @@ export function isAllDayEvent(e: {
   const noTimeSource = NO_TIME_SOURCES.has(e.source) || e.source === "sistic";
   if (!noTimeSource) return false;
   if (isSGTMidnight(e.start_time)) return true;
-  if (!e.end_time) return true;
+  if (!e.end_time) return getSingaporeHour(e.start_time) < PLACEHOLDER_HOUR_THRESHOLD;
   if (!e.is_recurring) {
     const span = new Date(e.end_time).getTime() - new Date(e.start_time).getTime();
     if (Number.isFinite(span) && span >= MULTI_DAY_THRESHOLD_MS) return true;

@@ -109,12 +109,50 @@ describe("isAllDayEvent", () => {
     ).toBe(true);
   });
 
-  it("returns true for NO_TIME_SOURCES event with null end_time (placeholder shape)", () => {
+  it("returns true for NO_TIME_SOURCES event with null end_time + placeholder morning hour", () => {
+    // NatGallery JSON-LD stamps 08:00 SGT as a placeholder for "open during museum hours"
     expect(
       isAllDayEvent({
         start_time: "2025-07-18T08:00:00+08:00",
         end_time: null,
         source: "natgallery",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false for sistic recurring show at 20:00 SGT with null end_time (Les Misérables shape)", () => {
+    // Recurring SISTIC tour: occurrence rows have real start_time but parent end_time
+    // SGT-converts to midnight, which `extractSGTTime` strips to null. The 20:00
+    // start hour proves it's a real show, not a placeholder — keep it in evening bucket.
+    expect(
+      isAllDayEvent({
+        start_time: "2026-04-30T20:00:00+08:00",
+        end_time: null,
+        source: "sistic",
+        is_recurring: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for sportshub stadium concert at 20:00 SGT with null end_time", () => {
+    // SportsHub Kallang concerts (e.g. MY CHEMICAL ROMANCE) start at 8pm; same null
+    // end_time pattern. Must stay in After Dark bucket.
+    expect(
+      isAllDayEvent({
+        start_time: "2026-11-11T20:00:00+08:00",
+        end_time: null,
+        source: "sportshub",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns true for esplanade morning placeholder at 09:00 SGT with null end_time", () => {
+    // Esplanade occasionally stamps 9am as a placeholder; below threshold = still all-day.
+    expect(
+      isAllDayEvent({
+        start_time: "2026-05-10T09:00:00+08:00",
+        end_time: null,
+        source: "esplanade",
       }),
     ).toBe(true);
   });
