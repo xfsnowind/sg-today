@@ -232,4 +232,38 @@ describe("saveRule", () => {
       expect.anything(),
     );
   });
+
+  it("throws when supabase returns an error (no longer silent)", async () => {
+    const upsertMock = vi.fn().mockResolvedValue({
+      error: {
+        message: 'null value in column "extract_logic" violates not-null constraint',
+        details: "Failing row contains (..., null, ...)",
+        hint: null,
+      },
+    });
+    mockFrom.mockReturnValue({ upsert: upsertMock });
+
+    await expect(
+      saveRule("sistic", {
+        pattern_name: "broken_rule",
+        regex_pattern: ".*",
+        extract_function: "",
+        examples: [],
+      }),
+    ).rejects.toThrow(/saveRule failed.*not-null/);
+  });
+
+  it("resolves cleanly when supabase returns no error", async () => {
+    const upsertMock = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert: upsertMock });
+
+    await expect(
+      saveRule("sistic", {
+        pattern_name: "good_rule",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      }),
+    ).resolves.toBeUndefined();
+  });
 });

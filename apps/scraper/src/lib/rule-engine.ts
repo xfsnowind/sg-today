@@ -62,7 +62,7 @@ export async function saveRule(
     examples: string[];
   },
 ): Promise<void> {
-  await supabase.from("date_format_rules").upsert(
+  const { error } = await supabase.from("date_format_rules").upsert(
     {
       source,
       pattern_name: rule.pattern_name,
@@ -75,4 +75,13 @@ export async function saveRule(
     },
     { onConflict: "source,pattern_name" },
   );
+  if (error) {
+    console.error(
+      `[rule-engine] saveRule failed for ${source}/${rule.pattern_name}:`,
+      error.message,
+      error.details,
+      error.hint,
+    );
+    throw new Error(`saveRule failed: ${error.message}`);
+  }
 }

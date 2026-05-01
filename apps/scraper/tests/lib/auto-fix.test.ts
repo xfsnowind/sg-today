@@ -123,4 +123,49 @@ describe("processAutoFix", () => {
     expect(result.startTime).toBe("2026-05-10T09:00:00+08:00");
     expect(result.endTime).toBe("2026-06-15T00:00:00+08:00");
   });
+
+  it("captures ruleSaveError when saveRule throws but still marks event resolved", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "10:30", end_date: null, end_time: null },
+      is_reusable: true,
+      confidence: 95,
+      rule: {
+        pattern_name: "broken",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: ["x"],
+      },
+    });
+    vi.mocked(saveRule).mockRejectedValue(
+      new Error("saveRule failed: extract_logic NOT NULL violation"),
+    );
+
+    const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
+
+    expect(result.resolved).toBe(true);
+    expect(result.ruleSaved).toBe(false);
+    expect(result.ruleSaveError).toContain("extract_logic NOT NULL violation");
+    expect(result.startTime).toBe("2026-04-07T10:30:00+08:00");
+  });
+
+  it("returns ruleSaveError = null on the happy path", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "10:30", end_date: null, end_time: null },
+      is_reusable: true,
+      confidence: 95,
+      rule: {
+        pattern_name: "ok",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+    });
+    vi.mocked(saveRule).mockResolvedValue(undefined);
+
+    const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
+
+    expect(result.resolved).toBe(true);
+    expect(result.ruleSaved).toBe(true);
+    expect(result.ruleSaveError).toBeNull();
+  });
 });
