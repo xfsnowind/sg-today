@@ -49,35 +49,51 @@ interface SlideSpec {
   title: string;
   subtitle: string;
   badge?: string;
-  cropTop?: number; // optional crop offset on raw
-  cropHeight?: number;
+  fit?: "cover-top" | "contain";
+  // Optional crop window applied to the raw screenshot before scaling. Useful
+  // when raw is a fullpage screenshot and we want a specific section.
+  // All values in raw pixel coordinates (typically @2x DPR for chrome screenshots).
+  extract?: { top: number; height: number; left?: number; width?: number };
 }
+
+// Coordinates from /tmp/exh-fullpage.png (2160×8056, @2x DPR):
+//   nav top=0, hero H1 top≈266, sticky filter top≈420,
+//   last chance top≈578 bottom≈1112, art galleries top≈1160 bottom≈3562
+const FULLPAGE = "/tmp/exh-fullpage.png";
 
 const SLIDES_EN: SlideSpec[] = [
   {
     id: 1,
-    raw: "/tmp/exh-raw-1-hero.png",
+    raw: FULLPAGE,
     title: "New: /exhibitions",
     subtitle: "Every museum, gallery and attraction in Singapore — one page.",
     badge: "JUST LAUNCHED",
+    // Hero: nav + H1 + filter chips + last chance preview.
+    extract: { top: 0, height: 2160 },
   },
   {
     id: 2,
-    raw: "/tmp/exh-raw-2-types.png",
+    raw: FULLPAGE,
     title: "Grouped by type",
     subtitle: "Art · Heritage · Wildlife · Gardens · Light & Immersive · and 3 more.",
+    // Art & Galleries section header + ~4 rows of cards.
+    extract: { top: 1100, height: 2200 },
   },
   {
     id: 3,
-    raw: "/tmp/exh-raw-3-lastchance.png",
+    raw: FULLPAGE,
     title: "Last chance",
     subtitle: "Closing within 7 days — never miss what's about to end.",
+    // Sticky filter + full Last chance rail with title visible. Use a near-
+    // square window so the body card doesn't crop horizontally.
+    extract: { top: 380, height: 2160 },
   },
   {
     id: 4,
     raw: "/tmp/exh-raw-4-popover.png",
     title: "Visiting on…",
     subtitle: "Plan around your trip with one tap. Today, Weekend, Next 7 / 30 days.",
+    fit: "contain", // portrait mobile sheet — cropping would hide the dialog
   },
   {
     id: 5,
@@ -91,28 +107,32 @@ const SLIDES_EN: SlideSpec[] = [
 const SLIDES_ZH: SlideSpec[] = [
   {
     id: 1,
-    raw: "/tmp/exh-raw-1-hero.png",
+    raw: FULLPAGE,
     title: "新页面：新加坡看展攻略",
     subtitle: "所有博物馆、艺术馆、景点一页搞定。",
     badge: "新功能上线",
+    extract: { top: 0, height: 2160 },
   },
   {
     id: 2,
-    raw: "/tmp/exh-raw-2-types.png",
+    raw: FULLPAGE,
     title: "按类型自动分组",
     subtitle: "艺术 · 表演 · 户外 · 野生动物 · 文化遗产 · 灯光沉浸 · 等 8 类",
+    extract: { top: 1100, height: 2200 },
   },
   {
     id: 3,
-    raw: "/tmp/exh-raw-3-lastchance.png",
+    raw: FULLPAGE,
     title: "最后机会",
     subtitle: "7 天内即将结束的展,再不冲就没了!",
+    extract: { top: 380, height: 2160 },
   },
   {
     id: 4,
     raw: "/tmp/exh-raw-4-popover.png",
     title: "选你来新加坡的日期",
     subtitle: "一键过滤你能赶上的展。今天 / 这周末 / 未来 7 / 30 天",
+    fit: "contain",
   },
   {
     id: 5,
@@ -210,24 +230,46 @@ async function composeSlide(
   const screenshotMaxH = H - screenshotTop - 100;
 
   if (slide.raw && existsSync(slide.raw)) {
-    // Composite the raw screenshot into a rounded card
-    const rawBuf = await sharp(slide.raw).toBuffer();
+    // If an extract window is defined, slice the raw first.
+    let rawBuf: Buffer;
+    if (slide.extract) {
+      const meta = await sharp(slide.raw).metadata();
+      const totalW = meta.width ?? 0;
+      const totalH = meta.height ?? 0;
+      const left = slide.extract.left ?? 0;
+      const top = Math.max(0, Math.min(slide.extract.top, totalH - 1));
+      const width = Math.min(slide.extract.width ?? totalW - left, totalW - left);
+      const height = Math.min(slide.extract.height, totalH - top);
+      rawBuf = await sharp(slide.raw).extract({ left, top, width, height }).png().toBuffer();
+    } else {
+      rawBuf = await sharp(slide.raw).toBuffer();
+    }
     const rawMeta = await sharp(rawBuf).metadata();
     const rawW = rawMeta.width ?? 1080;
     const rawH = rawMeta.height ?? 805;
 
-    // Fit-inside the available bounds (W - 120 wide, screenshotMaxH tall),
-    // preserving aspect. Pick the dimension with the tighter ratio.
     const boundW = W - 120;
     const boundH = Math.max(100, Math.min(screenshotMaxH, H - screenshotTop - 60));
-    const scale = Math.min(boundW / rawW, boundH / rawH);
-    let finalW = Math.round(rawW * scale);
-    let finalH = Math.round(rawH * scale);
-    // Hard clamp — sharp throws if composite doesn't fit on the base.
-    if (finalW + 60 > W) finalW = W - 60;
-    if (finalH + screenshotTop > H - 30) finalH = H - 30 - screenshotTop;
+    const fitMode = slide.fit ?? "cover-top";
 
-    const resized = await sharp(rawBuf).resize(finalW, finalH, { fit: "inside" }).png().toBuffer();
+    let finalW: number;
+    let finalH: number;
+    let resized: Buffer;
+    if (fitMode === "cover-top") {
+      // Fill the bounds; top-anchored crop so visible content stays at top.
+      finalW = boundW;
+      finalH = boundH;
+      resized = await sharp(rawBuf)
+        .resize(finalW, finalH, { fit: "cover", position: "top" })
+        .png()
+        .toBuffer();
+    } else {
+      // Contain: full screenshot fits inside, may leave dead space.
+      const scale = Math.min(boundW / rawW, boundH / rawH);
+      finalW = Math.round(rawW * scale);
+      finalH = Math.round(rawH * scale);
+      resized = await sharp(rawBuf).resize(finalW, finalH, { fit: "inside" }).png().toBuffer();
+    }
     // Read actual dimensions — sharp's `fit: inside` may produce slightly
     // smaller output than (finalW, finalH) for aspect preservation. The
     // mask below MUST exactly match those actual dims.
