@@ -83,8 +83,18 @@ async function runDedup(): Promise<void> {
   console.log("[scheduler] Deduplication complete.");
 }
 
-/** Post-scrape: validate events, auto-fix failures via DeepSeek, send email digest */
-async function runValidationAndAutoFix(): Promise<void> {
+/**
+ * Post-scrape: validate events, auto-fix failures via DeepSeek.
+ * Returns a partial digest: caller (runOnce) merges category/price segments
+ * before sending the unified email.
+ */
+interface ValidationDigest {
+  totalProcessed: number;
+  date: ScrapeDigest["date"];
+  ruleSaveFailures: ScrapeDigest["ruleSaveFailures"];
+}
+
+async function runValidationAndAutoFix(): Promise<ValidationDigest> {
   console.log("\n[scheduler] Running validation and auto-fix...");
   clearRuleCache();
 
@@ -95,12 +105,17 @@ async function runValidationAndAutoFix(): Promise<void> {
     .is("review_status", null)
     .not("raw_date_text", "is", null);
 
+  const empty: ValidationDigest = {
+    totalProcessed: 0,
+    date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+    ruleSaveFailures: [],
+  };
+
   if (!events || events.length === 0) {
     console.log("[scheduler] No events to validate");
-    return;
+    return empty;
   }
 
-  // Count validation failures first
   let validCount = 0;
   let failedCount = 0;
   const failedEvents: typeof events = [];
@@ -121,23 +136,13 @@ async function runValidationAndAutoFix(): Promise<void> {
     `[scheduler] Validated ${events.length} events: ${validCount} ok, ${failedCount} need fixing`,
   );
 
+  const date: ScrapeDigest["date"] = { autoResolved: [], needsReview: [], rulesSaved: 0 };
+  const ruleSaveFailures: ScrapeDigest["ruleSaveFailures"] = [];
+
   if (failedEvents.length === 0) {
     console.log("[scheduler] All events passed validation");
-    await sendScrapeDigest({
-      totalProcessed: events.length,
-      autoResolved: [],
-      needsReview: [],
-      newRules: 0,
-    });
-    return;
+    return { totalProcessed: events.length, date, ruleSaveFailures };
   }
-
-  const digest: ScrapeDigest = {
-    totalProcessed: events.length,
-    autoResolved: [],
-    needsReview: [],
-    newRules: 0,
-  };
 
   for (let i = 0; i < failedEvents.length; i++) {
     const event = failedEvents[i];
@@ -161,13 +166,24 @@ async function runValidationAndAutoFix(): Promise<void> {
       console.log(
         `[scheduler]   → auto-resolved: ${fix.startTime}${fix.ruleSaved ? " (rule saved)" : ""}`,
       );
-      digest.autoResolved.push({
+      date.autoResolved.push({
         title: event.title,
         source: event.source,
         time: fix.startTime,
         ruleSaved: fix.ruleSaved,
+        ruleSaveError: fix.ruleSaveError ?? undefined,
       });
-      if (fix.ruleSaved) digest.newRules++;
+      if (fix.ruleSaved) date.rulesSaved++;
+      if (fix.ruleSaveError) {
+        // Pattern name not surfaced from auto-fix.ts; use a stable placeholder
+        // so the operator can still grep DeepSeek logs / event id from console.
+        ruleSaveFailures.push({
+          source: event.source,
+          patternName: fix.deepseekResponse?.rule?.pattern_name ?? "(unknown)",
+          field: "date",
+          errorMessage: fix.ruleSaveError,
+        });
+      }
     } else {
       await supabase
         .from("events")
@@ -180,7 +196,7 @@ async function runValidationAndAutoFix(): Promise<void> {
       console.log(
         `[scheduler]   → needs review (confidence: ${fix.deepseekResponse?.confidence ?? 0})`,
       );
-      digest.needsReview.push({
+      date.needsReview.push({
         title: event.title,
         source: event.source,
         rawText: event.raw_date_text,
@@ -189,21 +205,50 @@ async function runValidationAndAutoFix(): Promise<void> {
     }
   }
 
-  await sendScrapeDigest(digest);
   console.log(
-    `[scheduler] Validation: ${digest.autoResolved.length} auto-fixed, ${digest.needsReview.length} need review`,
+    `[scheduler] Validation: ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review, ${ruleSaveFailures.length} rule save failures`,
   );
+  return { totalProcessed: events.length, date, ruleSaveFailures };
 }
 
-/** Post-scrape: use DeepSeek to fix suspicious categories (others-only, arts-only from sistic) */
-async function runCategoryFixStep(): Promise<void> {
+/**
+ * Post-scrape: use DeepSeek to fix suspicious categories (others-only,
+ * arts-only from sistic). Returns the partial category digest. Currently
+ * `category.fixed` is left empty because runCategoryFix() does not yet emit
+ * per-event details (issue #5 follow-up); only the count is logged.
+ */
+interface CategoryDigest {
+  category: ScrapeDigest["category"];
+}
+
+async function runCategoryFixStep(): Promise<CategoryDigest> {
   if (!process.env.DEEPSEEK_API_KEY) {
     console.log("\n[scheduler] Skipping category fix (no DEEPSEEK_API_KEY)");
-    return;
+    return { category: { fixed: [], rulesSaved: 0 } };
   }
   console.log("\n[scheduler] Running category fix via DeepSeek...");
   const { fixed, total } = await runCategoryFix();
   console.log(`[scheduler] Category fix: ${fixed} fixed out of ${total} suspicious events`);
+  return { category: { fixed: [], rulesSaved: 0 } };
+}
+
+/**
+ * Combined daily digest step: runs validation + category fix and dispatches
+ * a single unified email covering date / category / price plus any
+ * rule-save failures captured along the way.
+ */
+async function runValidationAndDigest(): Promise<void> {
+  const validation = await runValidationAndAutoFix();
+  const cat = await runCategoryFixStep();
+
+  const digest: ScrapeDigest = {
+    totalProcessed: validation.totalProcessed,
+    date: validation.date,
+    category: cat.category,
+    price: { fixed: [], rulesSaved: 0 },
+    ruleSaveFailures: validation.ruleSaveFailures,
+  };
+  await sendScrapeDigest(digest);
 }
 
 /** Generate occurrences for recurring events that have none, using DeepSeek fallback */
@@ -304,15 +349,14 @@ if (sourceArg) {
   }
   console.log(`\nDone at ${new Date().toISOString()}`);
 } else if (mode === "once") {
-  // Manual / CI run: execute everything once and exit
+  // Manual / CI run: execute everything once, then send a unified digest.
   console.log("=== SG Today Scraper ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
 
   await runSlowScrapers();
   await runFastScrapers();
   await runDedup();
-  await runValidationAndAutoFix();
-  await runCategoryFixStep();
+  await runValidationAndDigest();
   await runOccurrenceGeneration();
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
@@ -334,9 +378,9 @@ if (sourceArg) {
   cron.schedule("0 4 * * *", runDedup, { timezone: "Asia/Singapore" });
   console.log("[scheduler] Dedup: daily at 04:00 SGT");
 
-  // Validation + auto-fix: daily at 05:00 SGT (after dedup)
-  cron.schedule("0 5 * * *", runValidationAndAutoFix, { timezone: "Asia/Singapore" });
-  console.log("[scheduler] Validation: daily at 05:00 SGT");
+  // Validation + category fix + email digest: daily at 05:00 SGT (after dedup)
+  cron.schedule("0 5 * * *", runValidationAndDigest, { timezone: "Asia/Singapore" });
+  console.log("[scheduler] Validation + digest email: daily at 05:00 SGT");
 
   // Occurrence generation: daily at 05:30 SGT (after validation)
   cron.schedule("30 5 * * *", runOccurrenceGeneration, { timezone: "Asia/Singapore" });
@@ -347,7 +391,7 @@ if (sourceArg) {
   runSlowScrapers()
     .then(runFastScrapers)
     .then(runDedup)
-    .then(runValidationAndAutoFix)
+    .then(runValidationAndDigest)
     .then(runOccurrenceGeneration)
     .catch(console.error);
 }

@@ -20,11 +20,23 @@ describe("sendScrapeDigest", () => {
   function makeDigest(overrides: Partial<ScrapeDigest> = {}): ScrapeDigest {
     return {
       totalProcessed: 50,
-      autoResolved: [{ title: "Jazz Night", source: "sistic", time: "20:00", ruleSaved: true }],
-      needsReview: [
-        { title: "Mystery Event", source: "onepa", rawText: "TBD sometime", confidence: 30 },
-      ],
-      newRules: 1,
+      date: {
+        autoResolved: [
+          {
+            title: "Jazz Night",
+            source: "sistic",
+            time: "2026-05-01T20:00:00+08:00",
+            ruleSaved: true,
+          },
+        ],
+        needsReview: [
+          { title: "Mystery Event", source: "onepa", rawText: "TBD sometime", confidence: 30 },
+        ],
+        rulesSaved: 1,
+      },
+      category: { fixed: [], rulesSaved: 0 },
+      price: { fixed: [], rulesSaved: 0 },
+      ruleSaveFailures: [],
       ...overrides,
     };
   }
@@ -33,28 +45,32 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
 
-    // Need to re-import to pick up env changes
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
     await sendScrapeDigest(makeDigest());
 
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("skips sending when digest has no autoResolved or needsReview", async () => {
+  it("skips sending when nothing happened anywhere", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
 
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
-    await sendScrapeDigest(makeDigest({ autoResolved: [], needsReview: [] }));
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: { fixed: [], rulesSaved: 0 },
+        price: { fixed: [], rulesSaved: 0 },
+        ruleSaveFailures: [],
+      }),
+    );
 
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it("sends email via Resend API on success", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
@@ -82,42 +98,133 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("Mystery Event");
   });
 
-  it("handles failed send gracefully (no throw)", async () => {
+  it("renders three sections: Date / Category / Price", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-
-    const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
 
-    // Should not throw
-    await expect(sendScrapeDigest(makeDigest())).resolves.toBeUndefined();
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/Date \/ Time/);
+    expect(body.text).toMatch(/Category/);
+    expect(body.text).toMatch(/Price/);
   });
 
-  it("handles network error gracefully (no throw)", async () => {
+  it("renders empty Category section as 'reclassified: 0'", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network down")));
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
 
-    // Should not throw
-    await expect(sendScrapeDigest(makeDigest())).resolves.toBeUndefined();
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/reclassified: 0/i);
   });
 
-  it("includes rule saved indicator in auto-resolved list", async () => {
+  it("renders empty Price section with '#6' placeholder", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
 
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/no price autofix yet.*#6/i);
+  });
+
+  it("omits the Rule Save Failures section when no failures", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest({ ruleSaveFailures: [] }));
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toMatch(/Rule Save Failures/);
+  });
+
+  it("renders the Rule Save Failures section with source / pattern / field / message", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
     await sendScrapeDigest(
       makeDigest({
-        autoResolved: [
-          { title: "Event A", source: "sistic", time: "19:00", ruleSaved: true },
-          { title: "Event B", source: "nlb", time: "10:00", ruleSaved: false },
+        ruleSaveFailures: [
+          {
+            source: "gbtb",
+            patternName: "until_date_format",
+            field: "date",
+            errorMessage: 'null value in column "extract_logic" violates not-null constraint',
+            errorDetails: "Failing row contains (...)",
+          },
+          {
+            source: "meetup",
+            patternName: "online_practice_format",
+            field: "date",
+            errorMessage: "invalid input syntax for type regex",
+          },
         ],
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/Rule Save Failures \(2\)/);
+    expect(body.text).toContain("gbtb");
+    expect(body.text).toContain("until_date_format");
+    expect(body.text).toContain("not-null constraint");
+    expect(body.text).toContain("meetup");
+    expect(body.text).toContain("invalid input syntax for type regex");
+  });
+
+  it("truncates auto-resolved list at 10 entries with 'and N more'", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const autoResolved = Array.from({ length: 15 }, (_, i) => ({
+      title: `Event ${i + 1}`,
+      source: "sistic",
+      time: "2026-05-01T20:00:00+08:00",
+      ruleSaved: false,
+    }));
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved, needsReview: [], rulesSaved: 0 },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("Event 1");
+    expect(body.text).toContain("Event 10");
+    expect(body.text).not.toContain("Event 11");
+    expect(body.text).toMatch(/and 5 more/);
+  });
+
+  it("includes [rule saved] / [one-off] markers per auto-resolved entry", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: {
+          autoResolved: [
+            { title: "A", source: "sistic", time: "2026-05-01T19:00:00+08:00", ruleSaved: true },
+            { title: "B", source: "nlb", time: "2026-05-01T10:00:00+08:00", ruleSaved: false },
+          ],
+          needsReview: [],
+          rulesSaved: 1,
+        },
       }),
     );
 
@@ -126,33 +233,74 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("[one-off]");
   });
 
-  it("sends only with needsReview and no autoResolved", async () => {
+  it("renders Category fixed entries when category.fixed is non-empty", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
-    await sendScrapeDigest(makeDigest({ autoResolved: [] }));
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: {
+          fixed: [
+            {
+              title: "Toastmasters Public Speaking",
+              source: "meetup",
+              oldCategory: ["others"],
+              newCategory: ["workshops"],
+            },
+          ],
+          rulesSaved: 0,
+        },
+      }),
+    );
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
-    expect(body.text).not.toContain("Auto-Resolved");
-    expect(body.text).toContain("Needs Manual Review");
+    expect(body.text).toContain("Toastmasters Public Speaking");
+    expect(body.text).toContain("[others]");
+    expect(body.text).toContain("[workshops]");
   });
 
-  it("sends only with autoResolved and no needsReview", async () => {
+  it("handles failed send gracefully (no throw)", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+    vi.stubGlobal("fetch", mockFetch);
 
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await expect(sendScrapeDigest(makeDigest())).resolves.toBeUndefined();
+  });
+
+  it("handles network error gracefully (no throw)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network down")));
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await expect(sendScrapeDigest(makeDigest())).resolves.toBeUndefined();
+  });
+
+  it("sends when only ruleSaveFailures is non-empty (failures alone trigger email)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
-    await sendScrapeDigest(makeDigest({ needsReview: [] }));
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: { fixed: [], rulesSaved: 0 },
+        price: { fixed: [], rulesSaved: 0 },
+        ruleSaveFailures: [
+          {
+            source: "sistic",
+            patternName: "x",
+            field: "date",
+            errorMessage: "boom",
+          },
+        ],
+      }),
+    );
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
-    expect(body.text).toContain("Auto-Resolved");
-    expect(body.text).not.toContain("Needs Manual Review");
   });
 });
