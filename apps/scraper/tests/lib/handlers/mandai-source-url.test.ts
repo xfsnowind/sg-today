@@ -46,7 +46,7 @@ describe("resolveMandaiSourceUrl", () => {
         ctaLink: "/en/ticketing/admission-and-rides/parks-selection.html#single",
         filterTagPropertiesList: [{ title: "Exploria" }, { title: "Curiosity Cove" }],
       }),
-    ).toBe("https://www.mandai.com/en/see-and-do/exploria.html");
+    ).toBe("https://www.mandai.com/en/exploria.html");
   });
 
   it("when ctaLink is null and a Bird Paradise tag is present, returns Bird Paradise landing", () => {
@@ -117,9 +117,9 @@ describe("resolveMandaiSourceUrl", () => {
       ["Night Safari", "https://www.mandai.com/en/night-safari.html"],
       ["River Wonders", "https://www.mandai.com/en/river-wonders.html"],
       ["Rainforest Wild ASIA", "https://www.mandai.com/en/rainforest-wild-asia.html"],
-      ["Curiosity Cove", "https://www.mandai.com/en/see-and-do/curiosity-cove.html"],
-      ["Exploria", "https://www.mandai.com/en/see-and-do/exploria.html"],
-      ["Green Canvas", "https://www.mandai.com/en/see-and-do/green-canvas.html"],
+      ["Curiosity Cove", "https://www.mandai.com/en/curiosity-cove.html"],
+      ["Exploria", "https://www.mandai.com/en/exploria.html"],
+      ["Green Canvas", "https://www.mandai.com/en/mandai-wildlife-east.html"],
       ["Mandai Wildlife WEST", "https://www.mandai.com/en/mandai-wildlife-west.html"],
       ["Mandai Wildlife EAST", "https://www.mandai.com/en/mandai-wildlife-east.html"],
       ["Mandai Boardwalk", "https://www.mandai.com/en/mandai-boardwalk.html"],

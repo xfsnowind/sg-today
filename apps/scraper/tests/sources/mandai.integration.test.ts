@@ -94,7 +94,7 @@ describe("scrapeMandai integration with real 2026-05-01 fixture", () => {
     // Mandai's own ctaLink for AI Robodogs points to a global ticketing index;
     // the resolver overrides this to the most relevant location landing page.
     expect(byTitle("AI Robodogs Now at Exploria & Curiosity Cove").source_url).toBe(
-      "https://www.mandai.com/en/see-and-do/exploria.html",
+      "https://www.mandai.com/en/exploria.html",
     );
     // Sanity: events that DO have a real detail page are passed through unchanged.
     expect(byTitle("It's a Capy Celebration").source_url).toBe(

@@ -29,9 +29,10 @@ const TAG_LANDING: Array<[string, string]> = [
   ["Night Safari", `${BASE_URL}/en/night-safari.html`],
   ["River Wonders", `${BASE_URL}/en/river-wonders.html`],
   ["Rainforest Wild ASIA", `${BASE_URL}/en/rainforest-wild-asia.html`],
-  ["Exploria", `${BASE_URL}/en/see-and-do/exploria.html`],
-  ["Curiosity Cove", `${BASE_URL}/en/see-and-do/curiosity-cove.html`],
-  ["Green Canvas", `${BASE_URL}/en/see-and-do/green-canvas.html`],
+  ["Exploria", `${BASE_URL}/en/exploria.html`],
+  ["Curiosity Cove", `${BASE_URL}/en/curiosity-cove.html`],
+  // Green Canvas has no dedicated page; route to its parent venue (Mandai Wildlife EAST).
+  ["Green Canvas", `${BASE_URL}/en/mandai-wildlife-east.html`],
   ["Mandai Wildlife WEST", `${BASE_URL}/en/mandai-wildlife-west.html`],
   ["Mandai Wildlife EAST", `${BASE_URL}/en/mandai-wildlife-east.html`],
   ["Mandai Boardwalk", `${BASE_URL}/en/mandai-boardwalk.html`],
