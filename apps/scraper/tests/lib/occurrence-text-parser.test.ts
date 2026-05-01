@@ -166,6 +166,71 @@ describe("parseOccurrenceText", () => {
       });
     });
 
+    // Variant: "Day, DD Mon YYYY: TIME, TIME & TIME" — date followed by colon
+    // and a list of times. Source: lite_fctwheels26 (Wheels on the Bus)
+    it("parses single-day single-time colon-list format", () => {
+      const notes = "<p>Wed, 05 Aug 2026: 11.30AM</p>";
+      const result = parseOccurrenceText(notes, "Sat, 01 Aug - Sun, 09 Aug 2026");
+      expect(result).not.toBeNull();
+      expect(result!.occurrences).toHaveLength(1);
+      expect(result!.occurrences![0]).toEqual({
+        date: "2026-08-05",
+        start_time: "11:30",
+        end_time: null,
+      });
+    });
+
+    it("parses single-day multi-time colon-list format", () => {
+      const notes = "<p>Saturday, 12 Jul 2026: 10am, 1pm &amp; 4pm</p>";
+      const result = parseOccurrenceText(notes, "Sat, 12 Jul 2026");
+      expect(result).not.toBeNull();
+      expect(result!.occurrences).toHaveLength(3);
+      expect(result!.occurrences![0]).toEqual({
+        date: "2026-07-12",
+        start_time: "10:00",
+        end_time: null,
+      });
+      expect(result!.occurrences![1]).toEqual({
+        date: "2026-07-12",
+        start_time: "13:00",
+        end_time: null,
+      });
+      expect(result!.occurrences![2]).toEqual({
+        date: "2026-07-12",
+        start_time: "16:00",
+        end_time: null,
+      });
+    });
+
+    it("parses multi-day colon-list format (Wheels on the Bus)", () => {
+      const notes =
+        "<p>Sat, 01 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 02 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Wed, 05 Aug 2026: 11.30AM<br>Thu, 06 Aug 2026: 9.30AM<br>Fri, 07 Aug 2026: 9.30AM<br>Sat, 08 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 09 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM</p>";
+      const result = parseOccurrenceText(notes, "Sat, 01 Aug - Sun, 09 Aug 2026");
+      expect(result).not.toBeNull();
+      // 3 + 3 + 1 + 1 + 1 + 3 + 3 = 15 occurrences across 7 days
+      expect(result!.occurrences).toHaveLength(15);
+
+      const aug1 = result!.occurrences!.filter((o) => o.date === "2026-08-01");
+      expect(aug1).toHaveLength(3);
+      expect(aug1.map((o) => o.start_time)).toEqual(["09:30", "11:30", "14:30"]);
+
+      const aug5 = result!.occurrences!.filter((o) => o.date === "2026-08-05");
+      expect(aug5).toHaveLength(1);
+      expect(aug5[0].start_time).toBe("11:30");
+    });
+
+    it("parses mixed AM/PM colon-list format", () => {
+      const notes =
+        "<p>Saturday, 12 Jul 2026: 10am, 1pm &amp; 4pm\nSunday, 13 Jul 2026: 10am, 1pm</p>";
+      const result = parseOccurrenceText(notes, "Sat, 12 Jul - Sun, 13 Jul 2026");
+      expect(result).not.toBeNull();
+      expect(result!.occurrences).toHaveLength(5);
+      const jul12 = result!.occurrences!.filter((o) => o.date === "2026-07-12");
+      expect(jul12.map((o) => o.start_time)).toEqual(["10:00", "13:00", "16:00"]);
+      const jul13 = result!.occurrences!.filter((o) => o.date === "2026-07-13");
+      expect(jul13.map((o) => o.start_time)).toEqual(["10:00", "13:00"]);
+    });
+
     // Variant: theater format with date ranges and preview label (OUTLIER)
     // Source: title0426
     it("handles theater format with date ranges and labels", () => {

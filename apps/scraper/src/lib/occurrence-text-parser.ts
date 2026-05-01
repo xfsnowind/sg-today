@@ -103,6 +103,43 @@ function cleanDayName(name: string): string {
 const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:rsday)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?`;
 
 /**
+ * EXPLICIT-WITH-TIME-LIST format: a single date followed by a colon and a
+ * comma/&-separated list of times — emits one occurrence per (date, time).
+ * Example: "Saturday, 12 Jul 2026: 10am, 1pm & 4pm" → 3 occurrences on Jul 12.
+ * Multiple lines stack: each "Day, DD Mon YYYY: TIME, TIME" line yields its
+ * own set. Must run before tryParseExplicit because the colon between year
+ * and time list would otherwise prevent that branch from matching.
+ */
+function tryParseExplicitWithTimeList(text: string): OccurrenceInsert[] | null {
+  // Match "[Day,] DD Mon YYYY: TIME[, TIME, & TIME ...]" — the colon
+  // distinguishes this from the bare-time EXPLICIT branch. Single-time
+  // entries are allowed so a mixed schedule like
+  //   "Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM
+  //    Wed, 05 Aug 2026: 11.30AM"
+  // produces occurrences for every line.
+  const re = new RegExp(
+    String.raw`(?:\w{3,9},?\s+)?(\d{1,2})\s+(\w{3})\s+(\d{4})\s*:\s*` +
+      String.raw`((?:${TIME_TOKEN})(?:\s*[,&]\s*(?:${TIME_TOKEN}))*)`,
+    "gi",
+  );
+  const results: OccurrenceInsert[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const date = parseDateStr(m[1], m[2], m[3]);
+    if (!date) continue;
+    const timesPart = m[4];
+    const timeRe = new RegExp(TIME_TOKEN, "gi");
+    let tm: RegExpExecArray | null;
+    while ((tm = timeRe.exec(timesPart)) !== null) {
+      const start = parseTimeToHHMM(tm[0]);
+      if (!start) continue;
+      results.push({ date, start_time: start, end_time: null });
+    }
+  }
+  return results.length > 0 ? results : null;
+}
+
+/**
  * EXPLICIT format: individual date+time per session.
  * Handles: separate <p>, <br>-separated, with/without comma, "to"/"-"/"–" separators,
  * &nbsp; entities, colon times (4:15PM), dot times (2.30PM), start-only times.
@@ -473,7 +510,12 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
 
   const year = extractYearFromEventDate(eventDate);
 
-  // Try EXPLICIT first (most precise — individual date+time per session)
+  // Try EXPLICIT-WITH-TIME-LIST (date followed by ":" and a list of times)
+  // before EXPLICIT so the colon + time-list pattern is captured intact.
+  const explicitTimeList = tryParseExplicitWithTimeList(plain);
+  if (explicitTimeList) return { occurrences: explicitTimeList };
+
+  // Try EXPLICIT (individual date+time per session)
   const explicit = tryParseExplicit(plain);
   if (explicit) return { occurrences: explicit };
 
