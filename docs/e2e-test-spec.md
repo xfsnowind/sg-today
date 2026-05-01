@@ -1,13 +1,13 @@
-# SG Today Home Page — E2E Test Specification
+# SG Today — E2E Test Specification
 
 ## Overview
 
-Comprehensive end-to-end tests for the SG Today home page. Each test case maximizes coverage by verifying all features relevant to a given context (mockDate + viewport). Uses Playwright with `?mockDate=YYYY-MM-DDTHH:mm:ss` to control the SGT date/time.
+Comprehensive end-to-end tests for the SG Today web app: home page (date-/category-filtered events), `/exhibitions` index page (chip filters, visit-date popover, sticky filter bar), plus secondary pages (FAQ, About, Contact). Each home-page test case maximizes coverage by verifying all features relevant to a given context (mockDate + viewport). Uses Playwright with `?mockDate=YYYY-MM-DDTHH:mm:ss` to control the SGT date/time. Exhibitions tests live in `test8-exhibitions.spec.ts` (home rail + page core, desktop), `test9-exhibitions-popover.spec.ts` (visit-date popover, desktop) and `test4-mobile-exhibitions.spec.ts` (mobile bottom sheet).
 
 ## Test Environment
 
 - **Framework:** Playwright
-- **Base URL:** `http://localhost:3000` (auto-started via `webServer` config)
+- **Base URL:** `http://localhost:3000` by default (auto-started via `webServer` config). Override with `PLAYWRIGHT_BASE_URL` env var (skips the auto webserver) or `PLAYWRIGHT_PORT` (customises both base URL and managed webserver port). Useful when running E2E from a parallel git-worktree on an alternate port.
 - **Viewports:**
   - Desktop: 1280x800
   - Mobile: 375x812 (iPhone 13/14, with touch emulation)
@@ -374,3 +374,8 @@ Test each route returns a valid page (HTTP 200, has h1, has event content or emp
 | 3 | Filters, search, multi-day, modal | Thu 2pm + Sat/Sun | Desktop | All date/category switches, URL sync, weekend/week grouping, Sat/Sun "Next Week" pill, search, empty state, pagination, loading overlay, report modal, calendar button |
 | 4 | Mobile full experience | Thu 2pm | Mobile | Dropdown filters, sticky, single-column grid, mobile search overlay, scroll-to-top |
 | 5 | SSG route parity | — | Desktop | 7 static routes load with correct active filters |
+| 6 | About / Contact | — | Desktop | Static page render + contact form happy path |
+| 7 | FAQ | — | Desktop | FAQ accordion, anchor links, deep-linked answers |
+| 8 | Exhibitions home rail + page | Fri 10am | Desktop | Home rail render / overflow end card / equal heights / lifecycle ranking; `/exhibitions` hero + Nav + Footer; sticky filter; chip filter applies to type sections AND Last chance; visit-window-driven Last chance / Recently ended visibility; "Back to all events" link |
+| 9 | Exhibitions visit-date popover | — | Desktop | Portal anchored to trigger + scroll-resize follow; Apply commits / Cancel-Escape-outside-click discard / Clear immediate-commit; preset chips (Today / Weekend / Next 7 / Next 30); reopen resets draft; from > to disables Apply with red error |
+| 4b | Exhibitions mobile bottom sheet | — | Mobile | Sticky filter strip; popover renders as `fixed bottom-0` full-width sheet with drag handle + backdrop; backdrop tap dismisses; z-index above page content; preset+Apply commits to URL; horizontal Last chance rail scrolls; touch targets ≥32×32 |
