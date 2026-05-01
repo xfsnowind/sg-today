@@ -30,6 +30,32 @@ export function decodeEntities(html: string): string {
 
 const stripTags = stripHtmlTags;
 
+const FREE_TEXT_RE =
+  /\bfree\b|\bcomplimentary\b|\bno charge\b|\bfoc\b|\bfree admission\b|\bfree entry\b|\bfree event\b/i;
+const FREE_PILL_RE = /^(free programmes?|free events?)$/i;
+const PRICE_TEXT_RE = /\b(?:S\$|SGD|US\$|USD|\$)\s?\d/i;
+
+/**
+ * VisitSG cards have no structured price field — many "Free programmes",
+ * heritage open houses and community walks are wrongly tagged paid by default.
+ * Detect free admission from pill categories ("Free programmes"), title, and
+ * description keywords. Bail out if the same text mentions a concrete price
+ * to avoid false positives like "Free shipping with $50 ticket".
+ */
+export function isVisitSgFree(card: {
+  cardTitle_t?: string;
+  cardDescription_t?: string;
+  cardPillCategory?: string[];
+}): boolean {
+  const pills = card.cardPillCategory ?? [];
+  if (pills.some((p) => FREE_PILL_RE.test(p.trim()))) return true;
+  const title = card.cardTitle_t ?? "";
+  const desc = stripHtmlTags(card.cardDescription_t ?? "");
+  const combined = `${title} ${desc}`;
+  if (PRICE_TEXT_RE.test(combined)) return false;
+  return FREE_TEXT_RE.test(combined);
+}
+
 /**
  * Build a deterministic source_id slug from the event URL or title.
  */
@@ -181,13 +207,15 @@ export async function scrapeVisitSG(): Promise<{
       const pillCategories = (card.cardPillCategory ?? []).join(" ");
       const categoryHint = `${pillCategories} ${title}`;
 
+      const isFree = isVisitSgFree(card);
+
       return {
         title,
         description,
         start_time: startTime,
         end_time: endIso ?? null,
-        category: categorizeEvent(categoryHint, description),
-        is_free: false,
+        category: categorizeEvent(categoryHint, description, isFree, "visitsg"),
+        is_free: isFree,
         is_sold_out: false,
         ticket_url: ticketUrl,
         image_url: imageUrl,

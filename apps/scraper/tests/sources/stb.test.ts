@@ -24,7 +24,13 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeVisitSG, decodeEntities, toSourceId, extractCards } from "../../src/sources/stb.js";
+import {
+  scrapeVisitSG,
+  decodeEntities,
+  toSourceId,
+  extractCards,
+  isVisitSgFree,
+} from "../../src/sources/stb.js";
 import type { VisitSGCard } from "../../src/sources/stb.js";
 
 function makeVisitSGCard(overrides: Record<string, unknown> = {}) {
@@ -290,6 +296,57 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents).toHaveLength(1);
     // Falls back to VisitSG's (incorrect but available) end date
     expect(insertedEvents[0].end_time).toContain("2026-05-02");
+  });
+});
+
+describe("isVisitSgFree", () => {
+  it("returns true when pillCategory contains 'Free programmes'", () => {
+    expect(
+      isVisitSgFree({
+        cardTitle_t: "Heritage Walking Tour",
+        cardPillCategory: ["Free Programmes"],
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true when title or description matches free keyword", () => {
+    expect(
+      isVisitSgFree({
+        cardTitle_t: "Open House at the Asian Civilisations Museum",
+        cardDescription_t: "<p>Free admission for all visitors.</p>",
+      }),
+    ).toBe(true);
+    expect(
+      isVisitSgFree({
+        cardTitle_t: "Singapore HeritageFest 2026",
+        cardDescription_t: "<p>Tours, trails, talks. No charge.</p>",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false when description mentions an actual price", () => {
+    // Free in title but description carries a paid ticket price → not free
+    expect(
+      isVisitSgFree({
+        cardTitle_t: "Free shipping with our SGD 50 voucher",
+        cardDescription_t: "<p>Tickets from S$50.</p>",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false when no free signal", () => {
+    expect(
+      isVisitSgFree({
+        cardTitle_t: "Singapore Food Festival",
+        cardDescription_t: "<p>A celebration of local cuisine.</p>",
+        cardPillCategory: ["Food & Drink"],
+      }),
+    ).toBe(false);
+  });
+
+  it("trims and is case-insensitive on the pill match", () => {
+    expect(isVisitSgFree({ cardTitle_t: "X", cardPillCategory: [" free events "] })).toBe(true);
+    expect(isVisitSgFree({ cardTitle_t: "X", cardPillCategory: ["FREE PROGRAMME"] })).toBe(true);
   });
 });
 
