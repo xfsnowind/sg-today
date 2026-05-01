@@ -226,9 +226,9 @@ export function VisitDatePicker({
                   ? { top: `${anchor.top}px`, left: `${anchor.left}px` }
                   : undefined
               }
-              className={`bg-white border border-[var(--color-border)] shadow-2xl overflow-hidden fixed z-[70] ${
+              className={`bg-white border border-[var(--color-border)] shadow-2xl fixed z-[70] overflow-x-hidden ${
                 isDesktop
-                  ? "w-[320px] max-h-none rounded-2xl"
+                  ? "w-[320px] max-h-none rounded-2xl overflow-hidden"
                   : "inset-x-0 bottom-0 rounded-t-2xl border-x-0 border-b-0 max-h-[85vh] overflow-y-auto"
               }`}
             >
@@ -268,9 +268,10 @@ export function VisitDatePicker({
                 </div>
               </div>
 
-              {/* Date inputs */}
+              {/* Date inputs — `min-w-0` on grid items lets <input type=date> shrink
+                  below its native chrome's intrinsic min-width on narrow phones. */}
               <div className="px-4 pt-3 grid grid-cols-2 gap-2">
-                <label className="text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+                <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
                   From
                   <input
                     type="date"
@@ -281,7 +282,7 @@ export function VisitDatePicker({
                     className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
                   />
                 </label>
-                <label className="text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+                <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
                   To
                   <input
                     type="date"
