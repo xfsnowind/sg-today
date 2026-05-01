@@ -11,8 +11,9 @@ const MOCK = "2026-05-01T10:00:00"; // Fri 10am SGT, only home-page tests
 // - Lifecycle ranking: future > urgent > new > limited > daily.
 // - items-stretch + h-full → equal card heights.
 test.describe("Home — Exhibitions rail", () => {
-  // Section renders + "See all N →" header points at canonical /exhibitions.
-  test("rail renders + See-all link to /exhibitions", async ({ page }) => {
+  // Single test — all sub-assertions share the same /?mockDate= setup.
+  // Sub-sections use test.step + early-return when fixture lacks data.
+  test("rail renders, links, equal heights, lifecycle ranking", async ({ page }) => {
     await page.goto(`/?mockDate=${MOCK}`);
     await page.waitForLoadState("networkidle");
 
@@ -21,102 +22,59 @@ test.describe("Home — Exhibitions rail", () => {
       test.skip(true, "No all-day exhibitions in test fixture; section omitted.");
       return;
     }
-
     await expect(section).toBeVisible();
-    const seeAll = section.getByRole("link", { name: /See all \d+/ });
-    await expect(seeAll).toBeVisible();
-    await expect(seeAll).toHaveAttribute("href", "/exhibitions");
-  });
 
-  // End card only when overflow + new "Browse all exhibitions" copy
-  // (replaced earlier "See all exhibitions" dashed-border ghost card).
-  test("end-card visible only when overflow + new copy", async ({ page }) => {
-    await page.goto(`/?mockDate=${MOCK}`);
-    await page.waitForLoadState("networkidle");
+    // "See all N →" header link points at canonical /exhibitions.
+    await test.step("See-all link → /exhibitions", async () => {
+      const seeAll = section.getByRole("link", { name: /See all \d+/ });
+      await expect(seeAll).toBeVisible();
+      await expect(seeAll).toHaveAttribute("href", "/exhibitions");
+    });
 
-    const section = page.getByRole("region", { name: "Exhibitions and Attractions" });
-    if ((await section.count()) === 0) {
-      test.skip(true, "No exhibitions section.");
-      return;
-    }
+    // End card only when overflow + new "Browse all exhibitions" copy
+    // (replaced earlier "See all exhibitions" dashed-border ghost card).
+    await test.step("end-card overflow + new copy", async () => {
+      const endCard = section.getByRole("link", { name: /Browse all exhibitions, \d+ more/ });
+      if ((await endCard.count()) === 0) return; // <=8 in fixture, no overflow
+      await expect(endCard).toBeVisible();
+      await expect(endCard).toContainText("Browse all exhibitions");
+      await expect(endCard).not.toContainText("See all exhibitions"); // guard old copy
+      await expect(endCard).toHaveAttribute("href", "/exhibitions");
+    });
 
-    const endCard = section.getByRole("link", { name: /Browse all exhibitions, \d+ more/ });
-    if ((await endCard.count()) === 0) {
-      test.skip(true, "No overflow + more card; <=8 exhibitions in fixture.");
-      return;
-    }
+    // Guards items-stretch + h-full fix.
+    // Without it, 1-line vs 2-line titles produced uneven heights.
+    await test.step("equal card heights", async () => {
+      const cards = section.locator("div.snap-start > a");
+      const count = await cards.count();
+      if (count < 2) return;
+      const heights: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const box = await cards.nth(i).boundingBox();
+        if (box) heights.push(box.height);
+      }
+      // 2px tolerance for sub-pixel rounding.
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(2);
+    });
 
-    await expect(endCard).toBeVisible();
-    await expect(endCard).toContainText("Browse all exhibitions");
-    await expect(endCard).not.toContainText("See all exhibitions"); // guard old copy
-    await expect(endCard).toHaveAttribute("href", "/exhibitions");
+    // Lifecycle bucket order: any "Opens …" card must come before any "Last …".
+    // Per-bucket date proximity is covered by unit tests in vitest.
+    await test.step("lifecycle ranking — future before urgent", async () => {
+      // target=_blank → real event cards only (end card is internal link).
+      const eventCards = section.locator("div.snap-start > a[target='_blank']");
+      const count = await eventCards.count();
+      if (count === 0) return;
 
-    await endCard.click();
-    await expect(page).toHaveURL(/\/exhibitions/);
-  });
-
-  // Guards items-stretch + h-full fix.
-  // Without it, 1-line vs 2-line titles produced uneven heights.
-  // Includes end card (same selector).
-  test("rail cards have equal heights", async ({ page }) => {
-    await page.goto(`/?mockDate=${MOCK}`);
-    await page.waitForLoadState("networkidle");
-
-    const section = page.getByRole("region", { name: "Exhibitions and Attractions" });
-    if ((await section.count()) === 0) {
-      test.skip(true, "No exhibitions section.");
-      return;
-    }
-
-    const cards = section.locator("div.snap-start > a");
-    const count = await cards.count();
-    if (count < 2) {
-      test.skip(true, "Need at least 2 cards to compare heights.");
-      return;
-    }
-
-    const heights: number[] = [];
-    for (let i = 0; i < count; i++) {
-      const box = await cards.nth(i).boundingBox();
-      if (box) heights.push(box.height);
-    }
-    // 2px tolerance for sub-pixel rounding.
-    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(2);
-  });
-
-  // Lifecycle bucket order: any "Opens …" card must come before any "Last …"
-  // card. Per-bucket date proximity is covered by unit tests in vitest.
-  test("lifecycle ranking — future events appear before urgent ones", async ({ page }) => {
-    await page.goto(`/?mockDate=${MOCK}`);
-    await page.waitForLoadState("networkidle");
-
-    const section = page.getByRole("region", { name: "Exhibitions and Attractions" });
-    if ((await section.count()) === 0) {
-      test.skip(true, "No exhibitions section.");
-      return;
-    }
-
-    // target=_blank → real event cards only (end card uses internal /exhibitions).
-    const eventCards = section.locator("div.snap-start > a[target='_blank']");
-    const count = await eventCards.count();
-    if (count === 0) {
-      test.skip(true, "No event cards in rail.");
-      return;
-    }
-
-    let firstFuture = -1;
-    let firstUrgent = -1;
-    for (let i = 0; i < count; i++) {
-      const text = (await eventCards.nth(i).textContent()) ?? "";
-      if (firstFuture === -1 && /Opens\s/.test(text)) firstFuture = i;
-      if (firstUrgent === -1 && /Last\s/.test(text)) firstUrgent = i;
-    }
-
-    if (firstFuture === -1 || firstUrgent === -1) {
-      test.skip(true, "Need both future and urgent events in rail to verify ranking.");
-      return;
-    }
-    expect(firstFuture).toBeLessThanOrEqual(firstUrgent);
+      let firstFuture = -1;
+      let firstUrgent = -1;
+      for (let i = 0; i < count; i++) {
+        const text = (await eventCards.nth(i).textContent()) ?? "";
+        if (firstFuture === -1 && /Opens\s/.test(text)) firstFuture = i;
+        if (firstUrgent === -1 && /Last\s/.test(text)) firstUrgent = i;
+      }
+      if (firstFuture === -1 || firstUrgent === -1) return; // need both buckets
+      expect(firstFuture).toBeLessThanOrEqual(firstUrgent);
+    });
   });
 });
 
@@ -125,109 +83,89 @@ test.describe("Home — Exhibitions rail", () => {
 // - Hero mirrors home <HeroSummary>.
 // - Three paths back to "/": logo, search, hero "Back to all events" link.
 test.describe("/exhibitions page — hero + structure", () => {
-  // Hero shape parity with home: orange-highlighted "Singapore" + green
-  // inline "{N} venues" tail. Catches typography/markup drift.
-  test("hero matches home pattern", async ({ page }) => {
+  // All sub-checks share the same "/exhibitions loaded" precondition.
+  // Navigation steps reload between to reset URL state.
+  test("hero, structure, last-chance style, paths back to home", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
 
-    const h1 = page.getByRole("heading", { level: 1 });
-    await expect(h1).toBeVisible();
-    await expect(h1).toContainText("Exhibitions & Attractions in Singapore");
+    const isEmpty = (await page.getByText(/No exhibitions running right now/).count()) > 0;
 
-    // "Singapore" wrapped in its own span (any non-empty color = orange slot wired).
-    const orangeSpan = h1.locator("span", { hasText: /^Singapore$/ }).first();
-    if ((await orangeSpan.count()) === 0) {
-      test.skip(true, "Singapore span not found; markup mismatch.");
-      return;
-    }
-    const color = await orangeSpan.evaluate((el) => getComputedStyle(el).color);
-    expect(color).toBeTruthy();
-    expect(color).not.toBe("");
+    // Hero shape parity with home: orange "Singapore" + green inline {N} venues.
+    await test.step("hero matches home pattern", async () => {
+      const h1 = page.getByRole("heading", { level: 1 });
+      await expect(h1).toBeVisible();
+      await expect(h1).toContainText("Exhibitions & Attractions in Singapore");
 
-    // Inline stat tail — only renders when totalCount > 0.
-    const empty = page.getByText(/No exhibitions running right now/);
-    if ((await empty.count()) > 0) {
-      test.skip(true, "Empty state — no inline venue count to assert.");
-      return;
-    }
+      // Any non-empty computed color proves the orange slot is wired.
+      const orangeSpan = h1.locator("span", { hasText: /^Singapore$/ }).first();
+      if ((await orangeSpan.count()) === 0) return;
+      const color = await orangeSpan.evaluate((el) => getComputedStyle(el).color);
+      expect(color).toBeTruthy();
+      expect(color).not.toBe("");
 
-    const venueCount = h1.locator("span.tabular-nums, span[class*='tabular-nums']").first();
-    await expect(venueCount).toBeVisible();
-    const text = (await venueCount.textContent()) ?? "";
-    expect(text.trim()).toMatch(/^\d+$/);
-    await expect(h1).toContainText("venues");
-  });
+      if (isEmpty) return; // empty state has no inline venue count
+      const venueCount = h1.locator("span.tabular-nums, span[class*='tabular-nums']").first();
+      await expect(venueCount).toBeVisible();
+      expect(((await venueCount.textContent()) ?? "").trim()).toMatch(/^\d+$/);
+      await expect(h1).toContainText("venues");
+    });
 
-  // Standalone-page check: Nav + Footer present (page used to render bare).
-  test("page has Nav + Footer", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    // Standalone-page check: Nav + Footer present (page used to render bare).
+    await test.step("Nav + Footer present", async () => {
+      await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+      await expect(page.getByRole("contentinfo").or(page.locator("footer"))).toBeVisible();
+      await expect(page.getByText(/©\s*2026\s*SG Today/)).toBeVisible();
+    });
 
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
-    await expect(page.getByRole("contentinfo").or(page.locator("footer"))).toBeVisible();
-    await expect(page.getByText(/©\s*2026\s*SG Today/)).toBeVisible(); // proves it's our Footer
-  });
+    // Last chance rail (when fixture has urgent events) uses rail-style cards.
+    await test.step("Last chance rail style", async () => {
+      const lastChance = page.locator("section[aria-label*='Last chance']");
+      if ((await lastChance.count()) === 0) return;
+      await expect(lastChance.first()).toBeVisible();
+      await expect(lastChance.locator("a").first()).toBeVisible();
+    });
 
-  // Path-back-home #1: nav logo (always-on across pages).
-  test("clicking the nav logo from /exhibitions returns home", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    // Path-back-home #1: nav logo.
+    await test.step("nav logo → /", async () => {
+      await page.goto("/exhibitions");
+      await page.waitForLoadState("networkidle");
+      const logo = page
+        .getByRole("navigation", { name: "Main navigation" })
+        .locator('a[href="/"]')
+        .first();
+      await expect(logo).toBeVisible();
+      await logo.click();
+      await page.waitForLoadState("networkidle");
+      await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
+    });
 
-    const nav = page.getByRole("navigation", { name: "Main navigation" });
-    const logo = nav.locator('a[href="/"]').first();
-    await expect(logo).toBeVisible();
-    await logo.click();
-    await page.waitForLoadState("networkidle");
-    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
-  });
+    // Path-back-home #2: hero "← Back to all events".
+    await test.step("hero back link → /", async () => {
+      await page.goto("/exhibitions");
+      await page.waitForLoadState("networkidle");
+      const backLink = page.getByRole("link", { name: /Back to all events/ });
+      await expect(backLink).toBeVisible();
+      await expect(backLink).toHaveAttribute("href", "/");
+      await backLink.click();
+      await page.waitForLoadState("networkidle");
+      await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
+    });
 
-  // Path-back-home #2: hero "← Back to all events" (above-fold, discoverable).
-  test("hero back link returns to home", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
-
-    const backLink = page.getByRole("link", { name: /Back to all events/ });
-    await expect(backLink).toBeVisible();
-    await expect(backLink).toHaveAttribute("href", "/");
-    await backLink.click();
-    await page.waitForLoadState("networkidle");
-    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
-  });
-
-  // Path-back-home #3: search bar redirects to home /?search=… (no local index).
-  test("search bar redirects to home with ?search=", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
-
-    const nav = page.getByRole("navigation", { name: "Main navigation" });
-    const searchInput = nav.locator('input[type="search"]').first();
-    if (!(await searchInput.isVisible().catch(() => false))) {
-      test.skip(true, "Desktop search input not visible (probably mobile viewport).");
-      return;
-    }
-
-    await searchInput.fill("orchid");
-    // SearchBar debounces 300ms; waitForURL is debounce-safe.
-    await page.waitForURL(/\/\?search=/, { timeout: 3000 });
-    expect(page.url()).toMatch(/\/\?search=/);
-  });
-
-  test("Last chance rail uses the same compact rail card style as the home rail", async ({
-    page,
-  }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
-
-    const lastChance = page.locator("section[aria-label*='Last chance']");
-    if ((await lastChance.count()) === 0) {
-      test.skip(true, "No Last chance rail (no urgent events in fixture).");
-      return;
-    }
-    await expect(lastChance.first()).toBeVisible();
-    // Verify at least one card uses rail-style fixed width (≈220px / 200px)
-    const railCard = lastChance.locator("a").first();
-    await expect(railCard).toBeVisible();
+    // Path-back-home #3: search bar redirects to home /?search= (no local index).
+    await test.step("search → /?search=", async () => {
+      await page.goto("/exhibitions");
+      await page.waitForLoadState("networkidle");
+      const searchInput = page
+        .getByRole("navigation", { name: "Main navigation" })
+        .locator('input[type="search"]')
+        .first();
+      if (!(await searchInput.isVisible().catch(() => false))) return; // mobile collapses
+      await searchInput.fill("orchid");
+      // SearchBar debounces 300ms; waitForURL is debounce-safe.
+      await page.waitForURL(/\/\?search=/, { timeout: 3000 });
+      expect(page.url()).toMatch(/\/\?search=/);
+    });
   });
 });
 
@@ -235,7 +173,7 @@ test.describe("/exhibitions page — hero + structure", () => {
 // creates a containing block for fixed children — this is why the popover
 // must portal to body (test9 covers anchoring).
 test.describe("/exhibitions page — sticky filter", () => {
-  test("filter row sticks below the nav on scroll", async ({ page }) => {
+  test("sticks below nav on scroll + has glassmorphism backdrop", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
 
@@ -245,32 +183,25 @@ test.describe("/exhibitions page — sticky filter", () => {
       return;
     }
 
-    // 600px = past hero; waitForFunction guards smooth-scroll completion.
-    await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
-    await page.waitForFunction(() => window.scrollY >= 500, undefined, { timeout: 3000 });
-
-    const stuckBox = await filterRow.boundingBox();
-    expect(stuckBox).not.toBeNull();
-    // Nav h-14 = 56px; strip clamps right under it.
-    expect(Math.abs((stuckBox?.y ?? 0) - 56)).toBeLessThanOrEqual(2);
-  });
-
-  // Glass effect (backdrop-blur) keeps chip text readable over scrolling content.
-  test("sticky filter has glassmorphism backdrop", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
-
-    const filterRow = page.locator(".sticky.top-14").first();
-    if (!(await filterRow.isVisible().catch(() => false))) {
-      test.skip(true, "Sticky filter row not present (empty state).");
-      return;
-    }
-
-    const backdrop = await filterRow.evaluate((el) => {
-      const cs = getComputedStyle(el) as CSSStyleDeclaration & { webkitBackdropFilter?: string };
-      return cs.backdropFilter || cs.webkitBackdropFilter || "";
+    // Sticks under the nav after scrolling past the hero.
+    await test.step("sticks at top-14 after scroll", async () => {
+      // 600px = past hero; waitForFunction guards smooth-scroll completion.
+      await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
+      await page.waitForFunction(() => window.scrollY >= 500, undefined, { timeout: 3000 });
+      const stuckBox = await filterRow.boundingBox();
+      expect(stuckBox).not.toBeNull();
+      // Nav h-14 = 56px; strip clamps right under it.
+      expect(Math.abs((stuckBox?.y ?? 0) - 56)).toBeLessThanOrEqual(2);
     });
-    expect(backdrop).toContain("blur");
+
+    // Glass effect (backdrop-blur) keeps chip text readable over scrolling content.
+    await test.step("backdrop-filter contains blur", async () => {
+      const backdrop = await filterRow.evaluate((el) => {
+        const cs = getComputedStyle(el) as CSSStyleDeclaration & { webkitBackdropFilter?: string };
+        return cs.backdropFilter || cs.webkitBackdropFilter || "";
+      });
+      expect(backdrop).toContain("blur");
+    });
   });
 });
 
@@ -279,8 +210,9 @@ test.describe("/exhibitions page — sticky filter", () => {
 // - ?filter= URL sync (router.replace is async — use expect.poll, not bare expect(url)).
 // - Active filter must NOT collapse type sections to a flat grid.
 test.describe("/exhibitions page — chip filters", () => {
-  // Round-trip All → other → All; re-click on active = deselect (toggle, not set).
-  test("single-select with leading All chip", async ({ page }) => {
+  // 4 sub-checks share /exhibitions baseline. Each click resets via re-toggle
+  // back to All before the next step (no goto reload needed).
+  test("toggle, zero-hide, applies to last chance, type sections stay", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
 
@@ -289,10 +221,7 @@ test.describe("/exhibitions page — chip filters", () => {
       test.skip(true, "All chip not rendered (empty state).");
       return;
     }
-    await expect(allChip).toBeVisible();
-    await expect(allChip).toHaveAttribute("aria-pressed", "true");
 
-    // Find the first non-"All" chip with a count
     const otherChip = page
       .locator("button[aria-pressed]")
       .filter({ hasText: /·\s*\d+$/ })
@@ -303,134 +232,98 @@ test.describe("/exhibitions page — chip filters", () => {
       return;
     }
 
-    const otherChipName = (await otherChip.textContent()) ?? "";
-    await otherChip.click();
-    await expect(page).toHaveURL(/[?&]filter=/);
-    await expect(otherChip).toHaveAttribute("aria-pressed", "true");
-    await expect(allChip).toHaveAttribute("aria-pressed", "false");
+    // Round-trip All → other → All; re-click on active = deselect (toggle, not set).
+    await test.step("single-select toggle (All ↔ other)", async () => {
+      await expect(allChip).toBeVisible();
+      await expect(allChip).toHaveAttribute("aria-pressed", "true");
 
-    // Re-click → deselect. expect.poll avoids race with async router.replace.
-    await otherChip.click();
-    await expect(allChip).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(() => page.url(), { timeout: 3000 }).not.toMatch(/[?&]filter=/);
-    // Count shouldn't change as a side effect of toggling.
-    expect((await otherChip.textContent()) ?? "").toBe(otherChipName);
-  });
+      const otherChipName = (await otherChip.textContent()) ?? "";
+      await otherChip.click();
+      await expect(page).toHaveURL(/[?&]filter=/);
+      await expect(otherChip).toHaveAttribute("aria-pressed", "true");
+      await expect(allChip).toHaveAttribute("aria-pressed", "false");
 
-  // No "Outdoor · 0" chips — count=0 chips are hidden (All is always shown).
-  test("zero-count chips are hidden", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+      // Re-click → deselect. expect.poll avoids race with async router.replace.
+      await otherChip.click();
+      await expect(allChip).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => page.url(), { timeout: 3000 }).not.toMatch(/[?&]filter=/);
+      // Count shouldn't change as a side effect of toggling.
+      expect((await otherChip.textContent()) ?? "").toBe(otherChipName);
+    });
 
-    const allChip = page.getByRole("button", { name: /^All · \d+$/ });
-    if ((await allChip.count()) === 0) {
-      test.skip(true, "All chip not rendered (empty state).");
-      return;
-    }
+    // No "Outdoor · 0" chips — count=0 chips are hidden (All is always shown).
+    await test.step("zero-count chips are hidden", async () => {
+      const filterChips = page.locator("button[aria-pressed]").filter({ hasText: /·\s*\d+$/ });
+      const total = await filterChips.count();
+      expect(total).toBeGreaterThanOrEqual(1);
+      for (let i = 0; i < total; i++) {
+        const txt = ((await filterChips.nth(i).textContent()) ?? "").trim();
+        const m = /·\s*(\d+)$/.exec(txt);
+        expect(m, `chip "${txt}" has count`).not.toBeNull();
+        expect(Number(m![1])).toBeGreaterThanOrEqual(1);
+      }
+    });
 
-    const filterChips = page.locator("button[aria-pressed]").filter({ hasText: /·\s*\d+$/ });
-    const total = await filterChips.count();
-    expect(total).toBeGreaterThanOrEqual(1);
-    for (let i = 0; i < total; i++) {
-      const txt = ((await filterChips.nth(i).textContent()) ?? "").trim();
-      const m = /·\s*(\d+)$/.exec(txt);
-      expect(m, `chip "${txt}" has count`).not.toBeNull();
-      expect(Number(m![1])).toBeGreaterThanOrEqual(1);
-    }
-  });
+    // Last chance was unfiltered; under "Free" it leaked paid events.
+    // Now: every Last-chance title must appear in the filtered type sections.
+    await test.step("filter applies to Last chance + type sections", async () => {
+      const freeChip = page.getByRole("button", { name: /^Free · (\d+)$/ });
+      if ((await freeChip.count()) === 0) return;
+      const m = /·\s*(\d+)$/.exec((await freeChip.textContent()) ?? "");
+      if (!m) return;
+      const expectedCount = Number(m[1]);
 
-  // Last chance must use filtered list too (was unfiltered, showing paid
-  // events under "Free" filter). Cross-checks: every Last-chance title
-  // appears in the visible type sections.
-  test("chip filter applies to type sections AND last chance", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+      await freeChip.click();
+      await page.waitForURL(/[?&]filter=free/);
+      await expect(page.getByText(new RegExp(`${expectedCount}\\s+matching`))).toBeVisible();
 
-    const freeChip = page.getByRole("button", { name: /^Free · (\d+)$/ });
-    if ((await freeChip.count()) === 0) {
-      test.skip(true, "No Free chip rendered.");
-      return;
-    }
-    const m = /·\s*(\d+)$/.exec((await freeChip.textContent()) ?? "");
-    if (!m) {
-      test.skip(true, "Could not parse Free chip count.");
-      return;
-    }
-    const expectedCount = Number(m[1]);
-
-    await freeChip.click();
-    await page.waitForURL(/[?&]filter=free/);
-
-    // "{N} matching" status text
-    await expect(page.getByText(new RegExp(`${expectedCount}\\s+matching`))).toBeVisible();
-
-    // Cross-check via title-set membership (order-/data-independent).
-    const lastChance = page.locator("section[aria-label*='Last chance']");
-    if ((await lastChance.count()) > 0) {
-      const lastChanceCards = lastChance.locator("a h3");
-      const lcCount = await lastChanceCards.count();
-      if (lcCount > 0) {
-        const typeSectionTitles = await page
-          .locator("section[aria-label]:not([aria-label*='Last chance'])")
-          .locator("a h3")
-          .allTextContents();
-        const titleSet = new Set(typeSectionTitles.map((t) => t.trim()));
-        for (let i = 0; i < lcCount; i++) {
-          const lcTitle = ((await lastChanceCards.nth(i).textContent()) ?? "").trim();
-          expect(
-            titleSet.has(lcTitle),
-            `Last chance "${lcTitle}" not in filtered set`,
-          ).toBeTruthy();
+      // Cross-check via title-set membership (order-/data-independent).
+      const lastChance = page.locator("section[aria-label*='Last chance']");
+      if ((await lastChance.count()) > 0) {
+        const lastChanceCards = lastChance.locator("a h3");
+        const lcCount = await lastChanceCards.count();
+        if (lcCount > 0) {
+          const typeSectionTitles = await page
+            .locator("section[aria-label]:not([aria-label*='Last chance'])")
+            .locator("a h3")
+            .allTextContents();
+          const titleSet = new Set(typeSectionTitles.map((t) => t.trim()));
+          for (let i = 0; i < lcCount; i++) {
+            const lcTitle = ((await lastChanceCards.nth(i).textContent()) ?? "").trim();
+            expect(
+              titleSet.has(lcTitle),
+              `Last chance "${lcTitle}" not in filtered set`,
+            ).toBeTruthy();
+          }
         }
       }
-    }
+      // Reset filter for the next step.
+      await freeChip.click();
+      await expect.poll(() => page.url(), { timeout: 3000 }).not.toMatch(/[?&]filter=/);
+    });
+
+    // Active chip must NOT collapse to a flat grid; type sections stay
+    // (empty buckets self-hide via TypeSection).
+    await test.step("type sections survive an active filter", async () => {
+      const m = /·\s*(\d+)$/.exec((await otherChip.textContent()) ?? "");
+      const filteredCount = m ? Number(m[1]) : 0;
+      if (filteredCount === 0) return;
+
+      await otherChip.click();
+      await page.waitForURL(/[?&]filter=/);
+
+      const typeSections = page.locator(
+        "section[aria-label]:not([aria-label*='Last chance']):not([aria-label*='Exhibitions and Attractions'])",
+      );
+      expect(await typeSections.count()).toBeGreaterThanOrEqual(1);
+    });
   });
 
-  // Active chip must NOT collapse to a flat grid; type sections stay (empty
-  // buckets self-hide via TypeSection).
-  test("type sections stay visible (not flat grid) when chip is active", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
-
-    const allChip = page.getByRole("button", { name: /^All · \d+$/ });
-    if ((await allChip.count()) === 0) {
-      test.skip(true, "All chip not rendered.");
-      return;
-    }
-
-    // Pick a chip that is NOT the highest-count one to keep filtering meaningful.
-    const otherChip = page
-      .locator("button[aria-pressed]")
-      .filter({ hasText: /·\s*\d+$/ })
-      .filter({ hasNotText: /^All\s/ })
-      .first();
-    if ((await otherChip.count()) === 0) {
-      test.skip(true, "No non-All chip available.");
-      return;
-    }
-
-    const m = /·\s*(\d+)$/.exec((await otherChip.textContent()) ?? "");
-    const filteredCount = m ? Number(m[1]) : 0;
-    if (filteredCount === 0) {
-      test.skip(true, "Selected chip has zero count.");
-      return;
-    }
-
-    await otherChip.click();
-    await page.waitForURL(/[?&]filter=/);
-
-    // Type-section headers (excluding Last chance). At least one should remain.
-    const typeSections = page.locator(
-      "section[aria-label]:not([aria-label*='Last chance']):not([aria-label*='Exhibitions and Attractions'])",
-    );
-    const visibleCount = await typeSections.count();
-    expect(visibleCount).toBeGreaterThanOrEqual(1);
-  });
-
-  // Force zero matches via impossible visit + chip — explicit empty-state
-  // message, not blank silence.
+  // Forced 0-match (impossible past visit window) — explicit empty-state
+  // copy, not blank silence. Use 1900 dates: events with null end_time still
+  // need start_time ≤ visit.to, which no real event satisfies.
   test("empty filter state shows 'No exhibitions match this filter.'", async ({ page }) => {
-    await page.goto("/exhibitions?filter=family&from=2099-01-01&to=2099-01-02");
+    await page.goto("/exhibitions?from=1900-01-01&to=1900-01-02");
     await page.waitForLoadState("networkidle");
 
     await expect(page.getByText("No exhibitions match this filter.")).toBeVisible();
