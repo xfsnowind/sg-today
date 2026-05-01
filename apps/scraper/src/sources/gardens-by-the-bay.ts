@@ -1,7 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
-import { parseDateRange } from "../lib/handlers/gbtb.js";
+import { parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
@@ -97,21 +97,44 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       //              <span class="gbb-location">Flower Dome</span>
       const infoText = (item.info ?? "").replace(/<[^>]+>/g, " ").trim();
 
-      // Try extractDateTime first (DB rules → shared parsers → source handler)
-      const extracted = await extractDateTime(infoText, "gbtb");
-      const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+      // Detect single-edge "Until X" phrasing first — the pipeline's date
+      // parsers can't tell that there's no real start, so they happily
+      // return today + extracted time and we'd overwrite the historical
+      // start on every re-scrape.
+      const detailed = parseDateRangeDetailed(infoText);
 
       let resolvedStartTime: string;
       let resolvedEndTime: string | null;
 
-      if (fromPipeline) {
-        // Pipeline returned date+time — use it directly
-        [resolvedStartTime, resolvedEndTime] = fromPipeline;
+      if (detailed.kind === "until" && detailed.end) {
+        // Long-running exhibition page after it has opened. Preserve any
+        // historical start_time in DB; if no row exists yet, collapse to
+        // the end-date so re-scrapes stay idempotent.
+        const sourceId = item.url
+          ? slugFromUrl(item.url)
+          : (item.title ?? "")
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .slice(0, 80);
+        const { data: existing } = await supabase
+          .from("events")
+          .select("start_time")
+          .eq("source", "gbtb")
+          .eq("source_id", sourceId)
+          .maybeSingle();
+        resolvedStartTime = existing?.start_time ?? detailed.end;
+        resolvedEndTime = detailed.end;
       } else {
-        // Fallback: date-only parsing via parseDateRange
-        const [startTime, endTime] = parseDateRange(infoText);
-        resolvedStartTime = startTime;
-        resolvedEndTime = endTime;
+        // Try extractDateTime (DB rules → shared parsers → source handler).
+        const extracted = await extractDateTime(infoText, "gbtb");
+        const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+
+        if (fromPipeline) {
+          [resolvedStartTime, resolvedEndTime] = fromPipeline;
+        } else {
+          resolvedStartTime = detailed.start;
+          resolvedEndTime = detailed.end;
+        }
       }
 
       const imageUrl = item.imagePath16x9

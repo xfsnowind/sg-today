@@ -1,18 +1,34 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
-  supabase: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            single: () => Promise.resolve({ data: null }),
-          }),
+// Lookup of existing DB rows by source_id, used by both `single()` (post-upsert
+// occurrence write) and `maybeSingle()` (Until-X start_time preservation).
+const existingRowsBySourceId: Record<string, Record<string, unknown>> = {};
+
+vi.mock("../../src/lib/supabase.js", () => {
+  const select = () => {
+    let lastSourceId: string | null = null;
+    const chain = {
+      eq: (col: string, val: string) => {
+        if (col === "source_id") lastSourceId = val;
+        return chain;
+      },
+      single: () =>
+        Promise.resolve({
+          data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null,
         }),
-      }),
-    }),
-  },
-}));
+      maybeSingle: () =>
+        Promise.resolve({
+          data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null,
+        }),
+    };
+    return chain;
+  };
+  return {
+    supabase: {
+      from: () => ({ select }),
+    },
+  };
+});
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
@@ -83,6 +99,7 @@ const sampleItems = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  for (const k of Object.keys(existingRowsBySourceId)) delete existingRowsBySourceId[k];
 });
 
 describe("scrapeGBTB", () => {
@@ -347,6 +364,54 @@ describe("scrapeGBTB", () => {
     await scrapeGBTB();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].source_id).toBe("special-night-event");
+  });
+
+  // ----------------------------------------------------------------
+  // "Until X" phrasing: GBTB cards drop the historical start once a
+  // long-running exhibition has opened. We must NOT overwrite the
+  // existing DB start_time with a today-fallback on re-scrape.
+  // ----------------------------------------------------------------
+  it("preserves existing DB start_time when info text only has 'Until DD Mon YYYY'", async () => {
+    const itemUntil = {
+      title: "Singapore Garden Festival",
+      info: '<span class="gbb-event">Until 30 Jun 2026</span>',
+      url: "/en/things-to-do/calendar-of-events/sgf.html",
+    };
+    // Existing DB row from a prior scrape — the original opening date
+    existingRowsBySourceId["sgf"] = { start_time: "2026-02-13T01:00:00.000Z" };
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, json: async () => makeGBTBResponse([itemUntil]) };
+      }
+      return { ok: true, text: async () => "<html></html>" };
+    });
+
+    await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toBe("2026-02-13T01:00:00.000Z");
+    expect(inserted[0].end_time).toBe("2026-06-30T00:00:00.000Z");
+  });
+
+  it("collapses 'Until X' to end-date for both start_time and end_time when no DB row exists", async () => {
+    const itemUntil = {
+      title: "Brand New Exhibition",
+      info: '<span class="gbb-event">Until 30 Jun 2026</span>',
+      url: "/en/things-to-do/calendar-of-events/brand-new.html",
+    };
+    // No existing row in existingRowsBySourceId
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, json: async () => makeGBTBResponse([itemUntil]) };
+      }
+      return { ok: true, text: async () => "<html></html>" };
+    });
+
+    await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toBe("2026-06-30T00:00:00.000Z");
+    expect(inserted[0].end_time).toBe("2026-06-30T00:00:00.000Z");
   });
 
   it("falls back to parseDateRange when extractDateTime pipeline returns null", async () => {

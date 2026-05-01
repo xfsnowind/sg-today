@@ -17,10 +17,13 @@
  * only "Free" with no $ amount.
  */
 
+// Anchored fee labels. Audit round 2026-05-01 added: "Activity Fee:",
+// "Admission From", "Adult/Child" tier labels, bare "From" preceding a $.
 const FEE_LABEL_RE =
-  /\b(?:Admission(?:\s+From)?|Activity\s+Fee|Programme\s+Fee|Workshop\s+Fee|Tickets?\s+From|From)\b\s*:?/gi;
+  /\b(?:Admission(?:\s+From)?|Activity\s+Fee|Programme\s+Fee|Workshop\s+Fee|Class\s+Fee|Tickets?\s+From|Tickets?\s+at|Adult|Child|Senior|From)\b\s*:?/gi;
 
-const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
+// Match $XX, $XX.YY, S$XX, S$ XX. Currency prefix is optional.
+const DOLLAR_RE = /(?:S\$|\$)\s*(\d+(?:\.\d+)?)/g;
 
 const WINDOW = 150;
 
