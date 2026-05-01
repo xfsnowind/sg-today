@@ -123,6 +123,37 @@ describe("getEvents", () => {
       // Timestamps assembled from occurrence date + time
       expect(recurring!.start_time).toBe("2026-04-18T14:00:00+08:00");
       expect(recurring!.end_time).toBe("2026-04-18T16:00:00+08:00");
+      // Parent series boundaries preserved alongside per-occurrence timestamps
+      // so exhibition-level dedup can recover the full campaign window.
+      expect(recurring!._parent_start_time).toBe("2026-04-11T14:00:00+08:00");
+      expect(recurring!._parent_end_time).toBe("2026-04-11T16:00:00+08:00");
+    });
+
+    it("preserves null parent end_time on Daily-style recurring events", async () => {
+      const recurringOcc = {
+        date: "2026-05-01",
+        start_time: null,
+        end_time: null,
+        event: {
+          id: "evt-rec-daily",
+          title: "Ranger Buddies Quest",
+          start_time: "2026-04-30T16:00:00Z", // SGT midnight 2026-05-01
+          end_time: null, // Daily / open-ended
+          status: "active",
+          is_recurring: true,
+          source: "mandai",
+          venue: null,
+        },
+      };
+
+      const { client } = createClient({ occurrencesData: [recurringOcc] });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      const daily = result.data.find((e) => e.id === "evt-rec-daily");
+      expect(daily).toBeDefined();
+      expect(daily!._parent_start_time).toBe("2026-04-30T16:00:00Z");
+      expect(daily!._parent_end_time).toBeNull();
     });
 
     it("extracts time from parent event when occurrence has no time", async () => {

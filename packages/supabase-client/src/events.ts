@@ -239,6 +239,12 @@ export async function getEvents(
           ? `${occ.date}T${parentEndTime}+08:00`
           : null,
       _occurrence_date: occ.date,
+      // Preserve the parent series boundaries so consumers (e.g. /exhibitions
+      // dedup) can recover the campaign window after we overwrite start/end
+      // above for time-bucket rendering. Purely additive — existing readers
+      // ignore these fields.
+      _parent_start_time: occ.event.start_time,
+      _parent_end_time: occ.event.end_time ?? null,
     };
   });
 

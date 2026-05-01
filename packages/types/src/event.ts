@@ -31,6 +31,14 @@ export interface Event {
   _occurrence_date?: string;
   /** Set by query layer for multi-day filters — all occurrences in range */
   _occurrences?: { date: string; start_time: string | null; end_time: string | null }[];
+  /**
+   * Set by query layer on occurrence-expanded rows — the parent event's
+   * original series window. Lets exhibition views recover the campaign's
+   * true start/end after dedup, since `start_time`/`end_time` get
+   * overwritten with per-occurrence values for time-bucket rendering.
+   */
+  _parent_start_time?: string;
+  _parent_end_time?: string | null;
 }
 
 export interface Venue {
