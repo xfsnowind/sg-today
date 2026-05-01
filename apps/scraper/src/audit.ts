@@ -27,12 +27,16 @@ import {
 } from "./lib/audit-db.js";
 import { partitionSources } from "./lib/partition.js";
 import path from "node:path";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export { partitionSources } from "./lib/partition.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AUDIT_DB_PATH = path.resolve(__dirname, "..", "audit.db");
+const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
+const TMP_DIR = path.resolve(REPO_ROOT, "tmp");
+mkdirSync(TMP_DIR, { recursive: true });
+const AUDIT_DB_PATH = path.resolve(TMP_DIR, "audit.db");
 
 // ---------------------------------------------------------------------------
 // Scraper groups (mirrored from index.ts)

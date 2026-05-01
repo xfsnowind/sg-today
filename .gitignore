@@ -11,11 +11,15 @@ dist/
 .next/
 .wrangler/
 
-# Audit — scratch artifacts produced by /sg-today-event-audit
+# Audit — all scratch artifacts produced by /sg-today-event-audit live under tmp/
+/tmp/
+# Throwaway subagent scripts (regenerated each run, see SKILL.md Phase 2)
+apps/scraper/scripts/agent-*.ts
+# Belt-and-suspenders for any legacy code still writing to apps/scraper/ —
+# the current pipeline writes everything to /tmp/ instead.
 audit.db
 apps/scraper/audit-*.json
 apps/scraper/audit-*.mjs
-apps/scraper/audit-*.ts
 apps/scraper/audit-result-*.json
 apps/scraper/category-audit-*.json
 apps/scraper/agent[A-Z0-9]-*.json

@@ -56,7 +56,7 @@ const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
 const PRICE_NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|prize\s+pool|prize\s+purse|US\$|usd\s*\$|s\$\d{4,}/i;
 
-interface EventRow {
+export interface EventRow {
   id: string;
   source: Source;
   source_id: string | null;
@@ -70,7 +70,7 @@ interface EventRow {
   description: string | null;
 }
 
-interface Observed {
+export interface Observed {
   priceMin: number | null;
   priceMax: number | null;
   currency: string | null;
@@ -194,7 +194,7 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-function findJsonLdOffers(
+export function findJsonLdOffers(
   html: string,
 ): { min: number | null; max: number | null; currency: string | null } | null {
   const blocks = Array.from(
@@ -288,7 +288,7 @@ function detectFreeSignal(text: string): boolean {
 
 // ---------- Per-source extractors ----------
 
-async function extractEventbrite(event: EventRow): Promise<Observed | null> {
+export async function extractEventbrite(event: EventRow): Promise<Observed | null> {
   const apiKey = process.env.EVENTBRITE_API_KEY;
   if (apiKey && event.source_id) {
     const apiUrl = `https://www.eventbriteapi.com/v3/events/${encodeURIComponent(
@@ -341,7 +341,7 @@ async function extractEventbrite(event: EventRow): Promise<Observed | null> {
   return extractGenericFromHtml(html);
 }
 
-async function extractMeetup(event: EventRow): Promise<Observed | null> {
+export async function extractMeetup(event: EventRow): Promise<Observed | null> {
   if (!event.source_url) return null;
   const html = await fetchTextWithTimeout(event.source_url);
   if (!html) return null;
@@ -374,7 +374,7 @@ async function extractMeetup(event: EventRow): Promise<Observed | null> {
   return extractGenericFromHtml(html);
 }
 
-async function extractSistic(event: EventRow): Promise<Observed | null> {
+export async function extractSistic(event: EventRow): Promise<Observed | null> {
   if (!event.source_url) return null;
   const html = await fetchTextWithTimeout(event.source_url);
   if (!html) return null;
@@ -425,7 +425,7 @@ async function extractSistic(event: EventRow): Promise<Observed | null> {
   return extractGenericFromHtml(html);
 }
 
-async function extractNatGallery(event: EventRow): Promise<Observed | null> {
+export async function extractNatGallery(event: EventRow): Promise<Observed | null> {
   if (!event.source_url) return null;
   const html = await fetchTextWithTimeout(event.source_url);
   if (!html) return null;
@@ -456,14 +456,14 @@ async function extractNatGallery(event: EventRow): Promise<Observed | null> {
   return extractGenericFromHtml(html);
 }
 
-async function extractGeneric(event: EventRow): Promise<Observed | null> {
+export async function extractGeneric(event: EventRow): Promise<Observed | null> {
   if (!event.source_url) return null;
   const html = await fetchTextWithTimeout(event.source_url);
   if (!html) return null;
   return extractGenericFromHtml(html);
 }
 
-async function extractNparks(event: EventRow): Promise<Observed | null> {
+export async function extractNparks(event: EventRow): Promise<Observed | null> {
   if (!event.source_url) return null;
   const html = await fetchTextWithTimeout(event.source_url);
   if (!html) return null;
@@ -501,7 +501,7 @@ async function extractNparks(event: EventRow): Promise<Observed | null> {
   return extractGenericFromHtml(html);
 }
 
-function extractGenericFromHtml(html: string): Observed | null {
+export function extractGenericFromHtml(html: string): Observed | null {
   // Try JSON-LD offers first (cheap win for any schema.org-tagged page)
   const offers = findJsonLdOffers(html);
   if (offers && (offers.min != null || offers.max != null)) {
@@ -940,7 +940,14 @@ async function main() {
   console.log(text);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Only auto-run main() when this file is the script entry-point (e.g.
+// `tsx audit-prices.ts`). When agent-N.ts imports this module to reuse the
+// extractor helpers, do NOT trigger a full price audit.
+const __thisFile = fileURLToPath(import.meta.url);
+const __invokedFile = process.argv[1] ? resolve(process.argv[1]) : "";
+if (__thisFile === __invokedFile) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

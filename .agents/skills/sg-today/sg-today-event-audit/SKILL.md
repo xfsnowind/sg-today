@@ -66,80 +66,35 @@ For half-open recurring events ("every Saturday", no explicit end): treat the ne
 
 ## Workflow
 
+> **Important:**
+> - Every command must be run from `apps/scraper/` (committed scripts use relative paths to `../../.env` and to workspace `src/lib/*` extractors). Bare `pnpm audit` triggers `pnpm`'s built-in security audit, NOT the scraper's audit script — always use `pnpm run audit`.
+> - **All audit artifacts (audit.db, JSON sidecars, agent results, merged + retry files) live under `<repo-root>/tmp/`** — never write to `apps/scraper/` directly. The committed scripts and `apps/scraper/src/audit.ts` already point there via `apps/scraper/scripts/audit-paths.ts` (`PATHS.auditDb`, `PATHS.merged`, `PATHS.agentResult(id)`, etc.). The skill creates `tmp/` automatically; it is gitignored.
+
 ### Phase 1: Scrape + Snapshot
 
-Run the audit pipeline to scrape all sources and snapshot active events into SQLite (the snapshot now includes `price_min`, `price_max`, `currency`, `ticket_url` alongside the existing fields):
+Run the audit pipeline (scrapes all sources and snapshots active events into SQLite — `events` snapshot includes `price_min`, `price_max`, `currency`, `ticket_url`):
 
 ```bash
-pnpm --filter @sg-today/scraper audit
+cd apps/scraper && pnpm run audit
 ```
 
-Wait for completion. Confirm `apps/scraper/audit.db` exists. Read per-source counts:
+The script logs per-source counts at the end, e.g.:
+
+```
+[audit] Exported 1442 events to <repo-root>/tmp/audit.db
+  sistic: 366
+  nlb: 310
+  ...
+```
+
+`audit.db` only snapshots the `events` table (see `apps/scraper/src/lib/audit-db.ts`) — it does NOT include `is_recurring` or any `event_occurrences` rows. Dump both directly from Supabase into JSON sidecar files via the committed orchestration script:
 
 ```bash
-cd apps/scraper && pnpm tsx -e "
-import Database from 'better-sqlite3';
-const db = new Database('audit.db');
-const sources = db.prepare('SELECT source, COUNT(*) as count FROM events GROUP BY source ORDER BY count DESC').all();
-console.log(JSON.stringify(sources, null, 2));
-const total = db.prepare('SELECT COUNT(*) as total FROM events').get();
-console.log('Total events:', JSON.stringify(total));
-db.close();
-"
+cd apps/scraper && pnpm tsx --env-file=../../.env scripts/dump-audit-sidecars.ts
 ```
 
-`audit.db` only snapshots the `events` table (see `apps/scraper/src/lib/audit-db.ts`); it does NOT include `is_recurring` or any `event_occurrences` rows. Before spawning subagents, dump both directly from Supabase into JSON sidecar files. Agents will read these alongside `audit.db`:
-
-```bash
-cd apps/scraper && pnpm tsx --env-file=../../.env -e "
-import { createClient } from '@supabase/supabase-js';
-import { writeFileSync } from 'fs';
-const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
-
-// 1) is_recurring map for every active event
-const recurringMap = {};
-let from = 0;
-while (true) {
-  const { data, error } = await sb
-    .from('events')
-    .select('id, is_recurring')
-    .eq('status', 'active')
-    .range(from, from + 999);
-  if (error) throw error;
-  if (!data?.length) break;
-  for (const r of data) recurringMap[r.id] = !!r.is_recurring;
-  if (data.length < 1000) break;
-  from += 1000;
-}
-writeFileSync('audit-is-recurring.json', JSON.stringify(recurringMap));
-const recurringCount = Object.values(recurringMap).filter(Boolean).length;
-console.log('Saved is_recurring for', Object.keys(recurringMap).length, 'events;', recurringCount, 'recurring');
-
-// 2) event_occurrences for all of them
-const occByEvent = {};
-from = 0;
-let total = 0;
-while (true) {
-  const { data, error } = await sb
-    .from('event_occurrences')
-    .select('event_id, date, start_time, end_time')
-    .order('event_id', { ascending: true })
-    .range(from, from + 999);
-  if (error) throw error;
-  if (!data?.length) break;
-  for (const o of data) (occByEvent[o.event_id] ||= []).push({ date: o.date, start_time: o.start_time, end_time: o.end_time });
-  total += data.length;
-  if (data.length < 1000) break;
-  from += 1000;
-}
-for (const id of Object.keys(occByEvent)) occByEvent[id].sort((a, b) => a.date.localeCompare(b.date));
-writeFileSync('audit-occurrences.json', JSON.stringify(occByEvent));
-console.log('Saved', total, 'occurrence rows across', Object.keys(occByEvent).length, 'events to audit-occurrences.json');
-"
-```
-
-After this step you should have three artifacts in `apps/scraper/`:
-- `audit.db` — events snapshot from the audit pipeline
+After this step `<repo-root>/tmp/` contains:
+- `audit.db` — events snapshot
 - `audit-is-recurring.json` — `{ [event_id]: boolean }`
 - `audit-occurrences.json` — `{ [event_id]: [{date, start_time, end_time}, ...] }`
 
@@ -154,7 +109,12 @@ Hard limit: **at most 5 agents** (parallel subagent dispatch beyond this risks A
 - `num_agents = min(5, ceil(total_events / 275))`
 - Minimum 3 agents, **maximum 5 agents**
 - Greedy bin-packing: sort sources by event count desc, assign each to the bin with the smallest current total
-- Sources >300 events (e.g. nlb, sistic): split across multiple agents via `apps/scraper/unchecked-{source}-{a|b|...}.json`. Each agent reads only its assigned IDs.
+- Sources >300 events (e.g. nlb, sistic): split across multiple agents via `tmp/unchecked-{source}-{a|b|...}.json`. Each agent reads only its assigned IDs. For SISTIC there's a committed split helper:
+
+```bash
+cd apps/scraper && pnpm tsx scripts/split-sistic.ts
+# writes tmp/unchecked-sistic-a.json + tmp/unchecked-sistic-b.json (half each)
+```
 
 Example partitioning for ~1300 events across 13 sources (sistic 350, nlb 243, natgallery 192, eventbrite 178, meetup 156, onepa 79, nparks 46, visitsg 34, gbtb 26, sportshub 24, ...):
 
@@ -176,7 +136,7 @@ For OnePA: detail-page inline JSON (`"minPrice":N,"maxPrice":N`) is the trustwor
 
 Loading hundreds of events into LLM context per call is wasteful. Tell each agent to write a small `mjs`/`tsx` script that:
 
-1. Reads its assigned event slice from `audit.db` (or from `apps/scraper/unchecked-{source}-{slice}.json` for split sources)
+1. Reads its assigned event slice from `tmp/audit.db` (or from `tmp/unchecked-{source}-{slice}.json` for split sources). Easiest is to import `PATHS` from `./audit-paths.js` — `PATHS.auditDb`, `PATHS.uncheckedSlice('sistic', 'a')`, etc.
 2. For each event: fetches source URL once, applies source-specific extractors for date/time + price, and applies category rules in code
 3. Writes its output JSON in one pass
 
@@ -196,35 +156,40 @@ description + price, (d) price vs source URL. Fetch each source URL ONCE and jud
 all of them from that single fetch.
 
 **Setup:**
-Read events from apps/scraper/audit.db, then merge
-in `is_recurring` and the per-event occurrence list from the two JSON sidecars
-created in Phase 1 (`audit-is-recurring.json`, `audit-occurrences.json`):
 
-```bash
-cd apps/scraper && pnpm tsx -e "
-import Database from 'better-sqlite3';
-import { readFileSync, writeFileSync } from 'fs';
-const db = new Database('audit.db');
-const events = db.prepare(\"SELECT * FROM events WHERE source IN (SOURCES_SQL_LIST)\").all();
-db.close();
+Write your agent script to `apps/scraper/scripts/agent-AGENT_ID.ts` (this path is
+gitignored — it is throwaway, regenerated each run). Inside the script:
 
-const recurringMap = JSON.parse(readFileSync('audit-is-recurring.json', 'utf8'));
-const occByEvent = JSON.parse(readFileSync('audit-occurrences.json', 'utf8'));
+1. Import the shared paths helper to get all artifact locations under `tmp/`:
+   ```ts
+   import { PATHS } from './audit-paths.js';
+   import Database from 'better-sqlite3';
+   import { readFileSync, writeFileSync } from 'fs';
+   const db = new Database(PATHS.auditDb);
+   const events = db.prepare("SELECT * FROM events WHERE source IN ('SOURCE_1','SOURCE_2')").all();
+   db.close();
+   ```
+2. If you were assigned a split-source ID list, read
+   `PATHS.uncheckedSlice('sistic', 'a')` (or the appropriate source/slice) and
+   filter by those IDs instead.
+3. Read the two Phase-1 sidecars synchronously:
+   ```ts
+   const recurringMap = JSON.parse(readFileSync(PATHS.isRecurring, 'utf8'));
+   const occByEvent   = JSON.parse(readFileSync(PATHS.occurrences, 'utf8'));
+   ```
+4. Annotate each event with `is_recurring = !!recurringMap[ev.id]` and pull
+   `occByEvent[ev.id] || []` when you need occurrence rows.
+5. At the end, write your combined output JSON to
+   `PATHS.agentResult(AGENT_ID)` — i.e. `<repo-root>/tmp/audit-result-<AGENT_ID>.json`.
+   **Do NOT write to `apps/scraper/`** — the merge step only reads from `tmp/`.
 
-// Annotate each event with is_recurring (default false if missing from the dump)
-for (const ev of events) ev.is_recurring = !!recurringMap[ev.id];
-
-writeFileSync('agent-AGENT_ID-input.json', JSON.stringify({ events, occByEvent }));
-const recurringInSlice = events.filter(e => e.is_recurring).length;
-console.log('Events in slice:', events.length, 'recurring:', recurringInSlice);
-"
-```
-
-(If you were assigned a split-source ID list, read `unchecked-{source}-{slice}.json`
-and filter by those IDs instead.)
+Run the script with `pnpm tsx --env-file=../../.env scripts/agent-AGENT_ID.ts`
+from `apps/scraper/`. Use a top-level async IIFE (`await main()` in module scope
+fails under tsx's CJS transform — wrap in `async function main(){...} main()`) or
+just use a module-level `await` only via the file (not via `pnpm tsx -e`).
 
 Relevant fields per event for your verdicts:
-- date/time: `start_time`, `end_time`, `raw_date_text` (audit.db) + `is_recurring` (merged from `audit-is-recurring.json`)
+- date/time: `start_time`, `end_time`, `raw_date_text` (audit.db) + `is_recurring` (merged from `tmp/audit-is-recurring.json`)
 - occurrences: `occByEvent[event_id]` — array of `{date, start_time, end_time}` (HH:MM:SS in SGT, may be null). Empty/undefined when the event has no occurrence rows.
 - category: `category` (JSON-encoded string array), `title`, `description` (audit.db)
 - price: `price_min`, `price_max`, `currency`, `is_free`, `ticket_url` (audit.db)
@@ -395,7 +360,8 @@ where helpful by reusing the same fetched HTML for date AND price extraction.
 ---
 
 **Output:**
-Write one combined JSON to apps/scraper/audit-result-AGENT_ID.json:
+Write one combined JSON to `tmp/audit-result-AGENT_ID.json` (use
+`PATHS.agentResult(AGENT_ID)` from `./audit-paths.js`):
 
 ```json
 {
@@ -477,41 +443,18 @@ Process ALL assigned events — no sampling, no caps. Every event must appear on
 
 ### Phase 3: Merge + Coverage Check
 
-After all subagents finish, read every `apps/scraper/audit-result-*.json`. Use the audit DB as the source of truth for the `source` field (some agents mis-set it). Resolve `source_url` from DB so report tables can use clickable markdown links.
+After all subagents finish, run the committed merge script. It reads every
+`tmp/audit-result-*.json` (excluding the retry file) plus `tmp/audit.db`,
+resolves the canonical `source` and `source_url` per event from the DB (some
+agents mis-set these), tolerates both wrapped (`{results:[...]}`) and bare-array
+result files, and prints any events still missing per source:
 
 ```bash
-cd apps/scraper && pnpm tsx -e "
-import { readFileSync, readdirSync, writeFileSync } from 'fs';
-import Database from 'better-sqlite3';
-
-const db = new Database('audit.db');
-const allEvents = db.prepare('SELECT id, source, source_url FROM events').all();
-const idMap = new Map(allEvents.map(e => [e.id, e]));
-db.close();
-
-const files = readdirSync('.').filter(f => f.startsWith('audit-result-') && f.endsWith('.json') && !f.includes('retry')).sort();
-const resultMap = new Map();
-for (const f of files) {
-  const data = JSON.parse(readFileSync(f, 'utf8'));
-  for (const r of data.results || []) {
-    const ev = idMap.get(r.event_id);
-    if (!ev) continue;
-    resultMap.set(r.event_id, {
-      ...r,
-      source: ev.source,
-      source_url: r.source_url || ev.source_url || null,
-    });
-  }
-}
-
-const unchecked = allEvents.filter(e => !resultMap.has(e.id));
-console.log('Total DB:', allEvents.length, 'Checked:', resultMap.size, 'Unchecked:', unchecked.length);
-
-writeFileSync('audit-merged.json', JSON.stringify({ results: [...resultMap.values()], unchecked: unchecked.map(e => e.id) }, null, 2));
-"
+cd apps/scraper && pnpm tsx scripts/merge-audit-results.ts
+# writes tmp/audit-merged.json + logs Total/Checked/Unchecked counts
 ```
 
-If `unchecked > 0`, spawn additional agents for the missing IDs before continuing.
+If `Unchecked > 0`, spawn additional agents for the missing IDs before continuing.
 
 ### Phase 4: Retry Unverifiable (date/time + occurrences + price)
 
@@ -538,15 +481,46 @@ strategies:
 7. **Instagram / social URLs**: mark as `permanently_unverifiable` — no retry
 8. **Redirect / empty**: retry with longer timeout
 
-Spawn a single retry agent. It writes `apps/scraper/audit-result-retry.json`. Merge
-into `audit-merged.json`. Events still failing become `confirmed_unverifiable` for
-date/time, occurrences, and/or price.
+Use the committed helper to surface the candidate list:
+
+```bash
+cd apps/scraper && pnpm tsx scripts/list-retry-candidates.ts
+# writes tmp/audit-retry-candidates.json + logs counts per (datetime/occurrence/price)
+# bucket plus a per-source breakdown — feed this into the retry agent's prompt.
+```
+
+Spawn a single retry agent (its script lives at `apps/scraper/scripts/agent-retry.ts`,
+gitignored). It writes `tmp/audit-result-retry.json` (must be a wrapped
+object `{ agent_id, results: [...] }` for the merger to find it). Use
+`PATHS.retryResult` from `./audit-paths.js` for the output path.
+
+Merge the retry results into `tmp/audit-merged.json`:
+
+```bash
+cd apps/scraper && pnpm tsx scripts/merge-retry.ts
+# overrides datetime_issue/occurrence_issue/price_issue per event when the retry
+# resolved it, and logs upgrade counts.
+```
+
+Events still failing become `permanently_unverifiable` for date/time, occurrences,
+and/or price.
 
 Category verdicts do not need a retry pass (no fetching dependency).
 
 ### Phase 5: Unified Report
 
-Generate `docs/audits/event/YYYY-MM-DD.md` (use today's date — today is 2026-04-29).
+Generate the unified report via the committed script. It reads
+`tmp/audit-merged.json`, groups by source, computes per-source accuracy for all
+four verdicts (excluding unverifiable rows from each denominator), and writes to
+`docs/audits/event/YYYY-MM-DD.md` (today's date is computed at runtime — no
+hardcoded values):
+
+```bash
+cd apps/scraper && pnpm tsx scripts/generate-audit-report.ts
+# logs the output path; ~700 lines of markdown depending on issue count.
+```
+
+The resulting report follows this structure:
 
 ```markdown
 # SG Today Event Audit Report — DD Mon YYYY
@@ -708,5 +682,5 @@ Print a short summary to the terminal (full detail lives in the Markdown report)
 After applying fixes, re-run the scraper to recalculate categories, occurrences, and prices on upsert (no DB migration needed):
 
 ```bash
-pnpm --filter @sg-today/scraper start:local
+cd apps/scraper && pnpm run start:local
 ```
