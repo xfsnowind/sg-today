@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
@@ -10,7 +10,12 @@ import { Nav } from "@/components/nav";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
 import { getOpenStatus } from "@/lib/museum-hours";
-import { ExhibitionFilters, type FilterCounts, type FilterKey } from "./exhibition-filters";
+import {
+  ExhibitionFilters,
+  ExhibitionFiltersMobile,
+  type FilterCounts,
+  type FilterKey,
+} from "./exhibition-filters";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
@@ -56,7 +61,17 @@ const TYPE_ORDER: ExhibitionType[] = (Object.keys(EXHIBITION_TYPE_META) as Exhib
   (a, b) => EXHIBITION_TYPE_META[a].order - EXHIBITION_TYPE_META[b].order,
 );
 
-export function ExhibitionsClient({ events }: { events: Event[] }) {
+export function ExhibitionsClient({
+  events,
+  browseAllSlot,
+}: {
+  events: Event[];
+  // Optional server-rendered <BrowseAllNav /> mounted above <Footer> (#106).
+  // Lifted in from the server page so we keep the client component free of
+  // server-only imports while still placing the nav inside the same shell
+  // that owns <Footer>.
+  browseAllSlot?: React.ReactNode;
+}) {
   const [tick, setTick] = useState(0);
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -75,15 +90,6 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
   const [active, setActiveState] = useState<FilterKey | null>(() =>
     parseFilterParam(searchParams.get("filter")),
   );
-
-  const setActive = (next: FilterKey | null) => {
-    setActiveState(next);
-    const params = new URLSearchParams(searchParams.toString());
-    if (next) params.set("filter", next);
-    else params.delete("filter");
-    const qs = params.toString();
-    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
-  };
 
   const [visit, setVisitState] = useState<VisitRange>(() => ({
     from: searchParams.get("from"),
@@ -116,6 +122,43 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
     }),
     [exhibitions, now],
   );
+
+  const setActive = (next: FilterKey | null) => {
+    trackEvent("exhibition_filter_change", {
+      old_value: active ?? "all",
+      new_value: next ?? "all",
+      total_count: totalCount,
+    });
+    setActiveState(next);
+    const params = new URLSearchParams(searchParams.toString());
+    if (next) params.set("filter", next);
+    else params.delete("filter");
+    const qs = params.toString();
+    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+
+  // #127 — when "Open now" is the active filter and the open-count drops on a
+  // `now` tick (every 10 minutes), surface a transient toast so users notice
+  // venues silently leaving the list mid-session. Compares the previous open
+  // count to the current one; ignores the first render.
+  const prevOpenCountRef = useRef<number | null>(null);
+  const [closedToast, setClosedToast] = useState<{ delta: number; key: number } | null>(null);
+  useEffect(() => {
+    const current = counts.open;
+    const prev = prevOpenCountRef.current;
+    prevOpenCountRef.current = current;
+    if (active !== "open") return;
+    if (prev === null) return;
+    const delta = prev - current;
+    if (delta > 0) {
+      setClosedToast({ delta, key: Date.now() });
+    }
+  }, [counts.open, active]);
+  useEffect(() => {
+    if (!closedToast) return;
+    const t = setTimeout(() => setClosedToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [closedToast]);
 
   const filtered = useMemo(() => {
     let list = exhibitions;
@@ -192,6 +235,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
           </h1>
           <p className="mt-4 text-[var(--color-text-muted)]">No exhibitions running right now.</p>
         </main>
+        {browseAllSlot}
         <Footer />
       </div>
     );
@@ -210,7 +254,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
             className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
           >
             <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
-            <span>venues</span>
+            <span>ongoing</span>
           </span>
         </h1>
         <p className="sr-only">
@@ -221,14 +265,39 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
 
       <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
-          <ExhibitionFilters
-            active={active}
-            totalCount={totalCount}
-            counts={counts}
-            onChange={setActive}
-          />
-          <VisitDatePicker value={visit} onChange={setVisit} />
+          {/* Mobile: compact <select> pill, paired with VisitDatePicker. */}
+          <div className="flex sm:hidden items-center gap-2">
+            <ExhibitionFiltersMobile
+              active={active}
+              totalCount={totalCount}
+              counts={counts}
+              onChange={setActive}
+            />
+            <VisitDatePicker value={visit} onChange={setVisit} />
+          </div>
+          {/* Desktop unchanged: chip strip + visit-date picker. */}
+          <div className="hidden sm:flex flex-wrap items-center gap-3">
+            <ExhibitionFilters
+              active={active}
+              totalCount={totalCount}
+              counts={counts}
+              onChange={setActive}
+            />
+            <VisitDatePicker value={visit} onChange={setVisit} />
+          </div>
         </div>
+        {closedToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="max-w-[1200px] mx-auto px-4 sm:px-10 pb-2 -mt-1"
+          >
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+              <span aria-hidden>⏳</span>
+              {closedToast.delta} venue{closedToast.delta === 1 ? "" : "s"} just closed
+            </span>
+          </div>
+        )}
       </div>
 
       <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
@@ -250,6 +319,7 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
 
         {showRecentlyEnded && <RecentlyEnded events={events} now={now} />}
       </main>
+      {browseAllSlot}
       <Footer />
     </div>
   );

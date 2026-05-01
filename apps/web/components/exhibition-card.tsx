@@ -28,6 +28,7 @@ export function ExhibitionCard({
   variant = "grid",
   priority = false,
   bordered = true,
+  placement,
 }: {
   event: Event;
   now: Date;
@@ -35,6 +36,7 @@ export function ExhibitionCard({
   variant?: "grid" | "rail";
   priority?: boolean;
   bordered?: boolean;
+  placement?: string;
 }) {
   const status: OpenStatus = showStatus
     ? getOpenStatus(event.title, event.source_url, event.description, now, event.venue?.name)
@@ -48,6 +50,7 @@ export function ExhibitionCard({
       event_source: event.source,
       is_free: event.is_free,
       time_kind: display.kind,
+      ...(placement ? { placement } : {}),
     });
 
   if (variant === "rail") {

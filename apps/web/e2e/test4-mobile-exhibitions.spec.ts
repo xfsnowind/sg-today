@@ -49,25 +49,22 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       await page.waitForTimeout(50);
     });
 
-    // Touch-target floor for chips. iOS HIG asks ≥44px; we render ~32px tall,
-    // so 32 is the regression bound — anything smaller is a real shrink bug.
-    await test.step("chip touch targets ≥ 32×32", async () => {
+    // #128: on <640px the chip strip is replaced by a compact <select> pill +
+    // VisitDatePicker trigger. Both must meet the 32px touch-target floor.
+    // The <select> overlay is opacity-0 so we measure its visible parent.
+    await test.step("mobile filter pill + visit-date trigger ≥ 32×32", async () => {
       const strip = page.locator(".sticky.top-14");
-      const boxes = await strip.locator("button").evaluateAll((els) =>
-        els
-          .filter(
-            (el) => (el as HTMLElement).getAttribute("aria-label") !== "Filter by visit dates",
-          )
-          .map((el) => {
-            const r = (el as HTMLElement).getBoundingClientRect();
-            return { w: r.width, h: r.height };
-          }),
-      );
-      expect(boxes.length).toBeGreaterThan(0);
-      for (const b of boxes) {
-        expect(b.w).toBeGreaterThanOrEqual(32);
-        expect(b.h).toBeGreaterThanOrEqual(32);
-      }
+      const filterSelect = strip.locator('select[aria-label="Filter exhibitions"]');
+      await expect(filterSelect).toHaveCount(1);
+      const pillBox = await filterSelect
+        .evaluateHandle((el) => el.parentElement as HTMLElement)
+        .then((h) => h.evaluate((el) => el.getBoundingClientRect()));
+      expect(pillBox.width).toBeGreaterThanOrEqual(32);
+      expect(pillBox.height).toBeGreaterThanOrEqual(32);
+      const triggerBox = await trigger.boundingBox();
+      expect(triggerBox).not.toBeNull();
+      expect(triggerBox!.width).toBeGreaterThanOrEqual(32);
+      expect(triggerBox!.height).toBeGreaterThanOrEqual(32);
     });
 
     // Last chance rail scrolls horizontally on touch devices.

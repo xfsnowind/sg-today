@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 import { CollectionPageJsonLd, EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
@@ -59,7 +60,7 @@ export default async function ExhibitionsPage() {
         events={exhibitions.slice(0, 30)}
         heading="Exhibitions and attractions in Singapore"
       />
-      <ExhibitionsClient events={initialEvents} />
+      <ExhibitionsClient events={initialEvents} browseAllSlot={<BrowseAllNav />} />
     </>
   );
 }

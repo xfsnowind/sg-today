@@ -104,11 +104,12 @@ test.describe("/exhibitions page — hero + structure", () => {
       expect(color).toBeTruthy();
       expect(color).not.toBe("");
 
-      if (isEmpty) return; // empty state has no inline venue count
-      const venueCount = h1.locator("span.tabular-nums, span[class*='tabular-nums']").first();
-      await expect(venueCount).toBeVisible();
-      expect(((await venueCount.textContent()) ?? "").trim()).toMatch(/^\d+$/);
-      await expect(h1).toContainText("venues");
+      if (isEmpty) return; // empty state has no inline ongoing count
+      const ongoingCount = h1.locator("span.tabular-nums, span[class*='tabular-nums']").first();
+      await expect(ongoingCount).toBeVisible();
+      expect(((await ongoingCount.textContent()) ?? "").trim()).toMatch(/^\d+$/);
+      // #126: stat tail label is "ongoing" (these are runs, not venues).
+      await expect(h1).toContainText("ongoing");
     });
 
     // Standalone-page check: Nav + Footer present (page used to render bare).

@@ -15,7 +15,14 @@ export function RecentlyEnded({ events, now }: { events: Event[]; now: Date }) {
       </summary>
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-3 opacity-60">
         {past.slice(0, VISIBLE_LIMIT).map((e) => (
-          <ExhibitionCard key={e.id} event={e} now={now} variant="grid" bordered={false} />
+          <ExhibitionCard
+            key={e.id}
+            event={e}
+            now={now}
+            variant="grid"
+            bordered={false}
+            placement="recently_ended"
+          />
         ))}
       </div>
     </details>
