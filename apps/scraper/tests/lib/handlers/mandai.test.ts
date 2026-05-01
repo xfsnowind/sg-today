@@ -31,7 +31,8 @@ describe("parseMandaiDateLabels", () => {
     expect(result).not.toBeNull();
     expect(result!.start_time).toBe("2026-04-02T16:00:00.000Z");
     expect(result!.end_time).toBe("2026-05-02T16:00:00.000Z");
-    expect(result!.is_recurring).toBe(true);
+    // Continuous campaigns are not periodic; web Q1 surfaces them via [start, end] overlap.
+    expect(result!.is_recurring).toBe(false);
     expect(result!.raw_date_text).toBe("3 April - 3 May 2026");
   });
 
@@ -40,14 +41,14 @@ describe("parseMandaiDateLabels", () => {
     expect(result).not.toBeNull();
     expect(result!.start_time).toBe("2026-05-01T16:00:00.000Z");
     expect(result!.end_time).toBe("2026-05-30T16:00:00.000Z");
-    expect(result!.is_recurring).toBe(true);
+    expect(result!.is_recurring).toBe(false);
   });
 
   it("parses an em-dash range with left-side year '1 Apr – 31 Jul 2026' (Pango-pup)", () => {
     const result = parseMandaiDateLabels(["1 Apr – 31 Jul 2026"]);
     expect(result!.start_time).toBe("2026-03-31T16:00:00.000Z");
     expect(result!.end_time).toBe("2026-07-30T16:00:00.000Z");
-    expect(result!.is_recurring).toBe(true);
+    expect(result!.is_recurring).toBe(false);
   });
 
   it("parses '&' separated discrete dates '20 Jun & 4 Jul 2026' (PLUME) — REGRESSION: year is 2026, not 2004", () => {
@@ -111,7 +112,7 @@ describe("parseMandaiDateLabels", () => {
     }
   });
 
-  it("parses 'Daily' as today 00:00 SGT, recurring, no end_time", () => {
+  it("parses 'Daily' as today 00:00 SGT, recurring, no end_time, with 30 forward occurrences", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-01T03:30:00Z"));
     try {
@@ -121,6 +122,11 @@ describe("parseMandaiDateLabels", () => {
       expect(result!.end_time).toBeNull();
       expect(result!.is_recurring).toBe(true);
       expect(result!.raw_date_text).toBe("Daily");
+      // Web Q2 reads event_occurrences for is_recurring events, so Daily must
+      // emit forward occurrences or it disappears from every date filter.
+      expect(result!.occurrences).toHaveLength(30);
+      expect(result!.occurrences![0]).toEqual({ date: "2026-05-01" });
+      expect(result!.occurrences![29]).toEqual({ date: "2026-05-30" });
     } finally {
       vi.useRealTimers();
     }

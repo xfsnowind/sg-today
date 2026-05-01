@@ -81,13 +81,6 @@ function parseRange(label: string): {
   return { start: { y: sy, m: sm, d: sd }, end: { y: ey, m: em, d: ed } };
 }
 
-function dayDiff(
-  a: { y: number; m: number; d: number },
-  b: { y: number; m: number; d: number },
-): number {
-  return Math.round((Date.UTC(b.y, b.m, b.d) - Date.UTC(a.y, a.m, a.d)) / 86_400_000);
-}
-
 type DateAtom = { y: number; m: number; d: number };
 
 /** Expand "<segments separated by '&'> <Year>" into a flat list of dates.
@@ -186,11 +179,26 @@ export function parseMandaiDateLabels(
     const y = sgtNow.getUTCFullYear();
     const m = sgtNow.getUTCMonth();
     const d = sgtNow.getUTCDate();
+    // Daily events need occurrence rows so the web's dual-path query (Q2 reads
+    // event_occurrences for is_recurring events) can surface them on every
+    // date filter. Generate 30 days forward; cron refreshes on each run.
+    const occurrences: OccurrenceInsert[] = [];
+    for (let i = 0; i < 30; i++) {
+      const occDate = new Date(Date.UTC(y, m, d + i));
+      occurrences.push({
+        date: isoDate({
+          y: occDate.getUTCFullYear(),
+          m: occDate.getUTCMonth(),
+          d: occDate.getUTCDate(),
+        }),
+      });
+    }
     return {
       start_time: sgtIso(y, m, d),
       end_time: null,
       is_recurring: true,
       raw_date_text: label,
+      occurrences,
     };
   }
 
@@ -207,11 +215,14 @@ export function parseMandaiDateLabels(
 
   const range = parseRange(trimmed);
   if (range) {
-    const span = dayDiff(range.start, range.end);
+    // Date ranges represent continuous campaigns (a single event spanning many
+    // days), not periodic events. is_recurring=false lets the web's Q1 overlap
+    // logic surface them via [start_time, end_time]; is_recurring=true would
+    // require occurrence rows we don't generate for ranges.
     return {
       start_time: sgtIso(range.start.y, range.start.m, range.start.d),
       end_time: sgtIso(range.end.y, range.end.m, range.end.d),
-      is_recurring: span >= 7,
+      is_recurring: false,
       raw_date_text: label,
     };
   }
