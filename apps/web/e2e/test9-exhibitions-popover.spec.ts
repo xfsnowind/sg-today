@@ -1,14 +1,37 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 /**
- * Visit-date popover (desktop) — exhaustive coverage of the redesigned
- * `/exhibitions` date picker.
+ * Visit-date popover on /exhibitions (desktop).
  *
- * The popover is rendered via React Portal to document.body and carries a
- * `data-visit-popover` attribute on its dialog root. It implements a draft
- * pattern: input/preset edits live in local state until `Apply` is clicked.
- * `Cancel` / Escape / outside-click discard the draft. `Clear` immediately
- * commits `{from:null, to:null}` and closes.
+ * Why a portal:
+ * - The trigger lives inside a sticky strip with `backdrop-filter: blur`.
+ * - `backdrop-filter` creates a containing block for `position: fixed` children,
+ *   so a fixed popover would be positioned relative to the strip, not the viewport.
+ * - Fix: render the dialog via React Portal to document.body.
+ *
+ * Desktop anchor:
+ * - Portalled dialog can't use CSS-relative absolute positioning.
+ * - We compute top/left from `trigger.getBoundingClientRect()` in JS,
+ *   re-running on window scroll/resize so the dialog tracks the trigger.
+ *
+ * Draft pattern:
+ * - Inputs and preset clicks update local `draft` state only.
+ * - Apply commits draft → `value` → URL (only when dirty AND valid).
+ * - Cancel / Escape / outside-click discard the draft.
+ * - Clear is the one immediate-commit shortcut: writes {null, null} and closes.
+ *
+ * Outside-click detection:
+ * - Portalled dialog is NOT a descendant of `rootRef` (the trigger wrapper).
+ * - Handler uses `target.closest('[data-visit-popover]')` to recognize "inside".
+ *
+ * Selectors:
+ * - Trigger:  getByRole('button', { name: /Filter by visit dates/ })
+ * - Dialog:   page.locator('[data-visit-popover]')
+ * - Children: scope queries with `dialog.getByRole(...)`.
+ *
+ * URL timing:
+ * - `setVisit` calls `router.replace`, which is async.
+ * - Use `expect.poll` or `page.waitForURL`; never read `page.url()` synchronously.
  */
 
 const TRIGGER_NAME = /Filter by visit dates/;
@@ -41,10 +64,14 @@ function isoPlusDays(iso: string, n: number): string {
 }
 
 /**
- * Set a controlled `<input type="date">` to a target ISO value in a way that
- * triggers React's synthetic onChange. Playwright's `.fill()` works for some
- * date inputs but is unreliable for controlled inputs in React + Next dev mode
- * — the native value setter + `input` event is the canonical workaround.
+ * Set a controlled `<input type="date">` so React's onChange actually fires.
+ *
+ * Plain `.value = "..."` doesn't work: React's value-tracker sees no change
+ * and skips onChange. Workaround: pull the prototype value setter and call
+ * it manually — bypasses the tracker. Then dispatch input + change events.
+ *
+ * Playwright's `.fill()` also proved unreliable for our controlled date
+ * inputs (DOM updated, draft state didn't), so we use this helper instead.
  */
 async function setDateInput(page: Page, input: Locator, iso: string) {
   const handle = await input.elementHandle();
@@ -65,6 +92,8 @@ async function setDateInput(page: Page, input: Locator, iso: string) {
 }
 
 test.describe("Visit-date popover (desktop)", () => {
+  // Smoke test for the dialog scaffold (header + presets + inputs + footer).
+  // Apply must start disabled (draft === value → isDirty=false).
   test("opening the popover renders the dialog with header + preset chips", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -87,6 +116,8 @@ test.describe("Visit-date popover (desktop)", () => {
     await expect(apply).toBeDisabled();
   });
 
+  // Anchor contract: dialog.top ≈ trigger.bottom + 8, dialog.left ≈ trigger.left.
+  // Only achievable via JS getBoundingClientRect after portal-to-body.
   test("dialog is anchored to the trigger button (desktop)", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -108,6 +139,8 @@ test.describe("Visit-date popover (desktop)", () => {
     expect(Math.abs(dBox.x - tBox.x)).toBeLessThanOrEqual(4);
   });
 
+  // Anchor follows scroll: dialog re-positions via the window scroll listener
+  // so it always hugs the trigger even as the sticky strip moves.
   test("dialog reanchors on scroll", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -140,6 +173,7 @@ test.describe("Visit-date popover (desktop)", () => {
     expect(Math.abs(afterOffset - 8)).toBeLessThanOrEqual(4);
   });
 
+  // Preset chip writes to draft → both inputs populated, Apply enables.
   test("clicking a preset fills inputs and enables Apply", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -169,6 +203,8 @@ test.describe("Visit-date popover (desktop)", () => {
     await expect(placeholder).toHaveCount(0);
   });
 
+  // Happy path: preset → Apply → URL gains ?from=&to=, dialog unmounts,
+  // trigger label switches from placeholder to the active date range.
   test("Apply commits draft to URL and closes the dialog", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -197,6 +233,7 @@ test.describe("Visit-date popover (desktop)", () => {
     expect(label).toMatch(/\d{1,2}\s+[A-Z][a-z]{2}/);
   });
 
+  // Cancel discards draft. URL must NOT change.
   test("Cancel closes the dialog WITHOUT updating URL", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -216,6 +253,9 @@ test.describe("Visit-date popover (desktop)", () => {
     expect(url).not.toMatch(/[?&]to=/);
   });
 
+  // Outside click on a portalled dialog requires the data-attr-based check
+  // (target.closest('[data-visit-popover]')) to detect "inside" — H1 click
+  // proves the false branch dismisses correctly.
   test("Outside click discards the draft (no URL update) and closes", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -225,7 +265,7 @@ test.describe("Visit-date popover (desktop)", () => {
 
     await dialog.getByRole("button", { name: "Today", exact: true }).click();
 
-    // Click the page H1 — clearly outside the portalled dialog.
+    // H1 is unambiguously outside the dialog AND outside the trigger wrapper.
     await page.locator("h1").first().click();
 
     await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
@@ -236,6 +276,7 @@ test.describe("Visit-date popover (desktop)", () => {
     expect(url).not.toMatch(/[?&]to=/);
   });
 
+  // Keyboard escape — accessibility parity with Cancel button.
   test("Escape key discards the draft and closes", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -254,6 +295,8 @@ test.describe("Visit-date popover (desktop)", () => {
     expect(url).not.toMatch(/[?&]to=/);
   });
 
+  // Clear is the only commit-without-Apply path. Both inputs cleared from URL.
+  // expect.poll because router.replace is async after setOpen(false).
   test("Clear immediately commits {from:null, to:null} and closes", async ({ page }) => {
     await gotoExhibitions(page, "?from=2026-06-01&to=2026-06-15");
     const trigger = await getTrigger(page);
@@ -274,6 +317,9 @@ test.describe("Visit-date popover (desktop)", () => {
     expect(page.url()).not.toMatch(/[?&]to=/);
   });
 
+  // After Cancel discards a draft, reopening must show the committed value.
+  // Without the `useEffect(() => setDraft(value), [open, value])`, the
+  // discarded edit would leak back into the next session.
   test("reopening the popover resets draft to committed value", async ({ page }) => {
     await gotoExhibitions(page, "?from=2026-06-01&to=2026-06-15");
     const trigger = await getTrigger(page);
@@ -289,9 +335,7 @@ test.describe("Visit-date popover (desktop)", () => {
     await expect(toInput).toHaveValue("2026-06-15");
     await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
 
-    // Mutate the draft via the React-aware native setter so the controlled
-    // input's onChange actually fires (Playwright's .fill on date inputs is
-    // unreliable across browsers / form-state libraries).
+    // setDateInput bypasses React's value-tracker (see helper docs).
     await setDateInput(page, fromInput, "2026-05-15");
     await expect(fromInput).toHaveValue("2026-05-15");
     await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeEnabled();
@@ -315,6 +359,9 @@ test.describe("Visit-date popover (desktop)", () => {
     await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
   });
 
+  // Invalid range (from > to) disables Apply and shows red error copy.
+  // Native min/max attrs would normally block this in the calendar UI,
+  // so we force the invalid state via setDateInput.
   test("invalid range disables Apply with red error message", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
@@ -328,14 +375,10 @@ test.describe("Visit-date popover (desktop)", () => {
     const fromInput = dialog.locator('input[type="date"]').first();
     const toInput = dialog.locator('input[type="date"]').nth(1);
 
-    // The component sets `min` on `to` to draft.from and `max` on `from` to
-    // draft.to, which would prevent typing an out-of-order value via the
-    // calendar UI. We inject the value via the React-aware native setter to
-    // force the invalid state.
     await setDateInput(page, fromInput, "2099-12-31");
 
     await expect(fromInput).toHaveValue("2099-12-31");
-    // To still has the seeded today value, so from > to → invalid.
+    // From=2099-12-31 > To=today → invalid.
     const toVal = await toInput.inputValue();
     expect(toVal).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect("2099-12-31" > toVal).toBe(true);

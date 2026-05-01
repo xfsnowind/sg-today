@@ -1,7 +1,15 @@
 import { test, expect } from "@playwright/test";
 
-// Helper — open the visit-date popover. Returns false when the trigger is not
-// rendered (empty fixture state); test should test.skip in that case.
+/**
+ * Mobile (375×812) — /exhibitions visit-date bottom sheet.
+ *
+ * On <640px the popover renders as a `fixed inset-x-0 bottom-0 max-h-[85vh]`
+ * sheet portalled to body, with a drag handle pill and a `bg-black/40`
+ * backdrop sibling. Filter chips wrap to multiple rows and the strip stays
+ * sticky under the nav.
+ */
+
+// Returns false when trigger isn't rendered (empty fixture).
 async function openVisitPopover(page: import("@playwright/test").Page): Promise<boolean> {
   const trigger = page.getByRole("button", { name: /Filter by visit dates/ });
   if ((await trigger.count()) === 0) return false;
@@ -11,6 +19,8 @@ async function openVisitPopover(page: import("@playwright/test").Page): Promise<
 }
 
 test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
+  // Sticky strip clamps under the nav after scroll.
+  // Asserts strip top (not trigger top) — chips wrap, trigger may land lower.
   test("the visit-date trigger is visible inside a sticky filter strip on mobile", async ({
     page,
   }) => {
@@ -24,10 +34,6 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     }
     await expect(trigger).toBeVisible();
 
-    // Filter strip sits in `.sticky.top-14` (top-14 = 56px nav height). Its
-    // top edge — not the trigger's — should clamp just below the nav after
-    // scrolling. Chips wrap to multiple rows on 375px so the trigger itself
-    // can land further down inside the strip.
     const strip = page.locator(".sticky.top-14");
     await expect(strip).toBeVisible();
 
@@ -36,14 +42,13 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
 
     const stripBox = await strip.boundingBox();
     expect(stripBox).not.toBeNull();
-    // Sticky strip top should clamp at ~56px (just under the nav). Allow up
-    // to 80 for sub-pixel and rendering tolerance.
+    // Nav h-14 = 56px; strip clamps right under it. ≤80 allows render tolerance.
     expect(stripBox!.y).toBeLessThanOrEqual(80);
 
-    // Trigger is still visible inside the (multi-row) strip
     await expect(trigger).toBeVisible();
   });
 
+  // Popover layout shape on mobile: bottom-anchored, full-bleed, ≤ 85vh tall.
   test("opening the popover renders a fixed-bottom sheet", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -81,6 +86,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     expect(metrics!.height).toBeLessThanOrEqual(metrics!.vh * 0.85 + 2);
   });
 
+  // The h-1 w-10 pill at the top of the sheet (sm:hidden wrapper).
   test("drag-handle indicator is visible only on mobile", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -95,12 +101,13 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
 
     const handleBox = await handle.boundingBox();
     expect(handleBox).not.toBeNull();
-    // Sanity-check the pill dimensions: h-1 ≈ 4px tall, w-10 ≈ 40px wide
+    // h-1 ≈ 4px, w-10 ≈ 40px; bounds catch a misclassed handle.
     expect(handleBox!.height).toBeLessThanOrEqual(8);
     expect(handleBox!.width).toBeGreaterThanOrEqual(30);
     expect(handleBox!.width).toBeLessThanOrEqual(60);
   });
 
+  // The bg-black/40 backdrop is a fixed full-viewport sibling of the dialog.
   test("backdrop is visible behind the sheet", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -139,6 +146,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     expect(Math.abs(backdrop.left)).toBeLessThanOrEqual(2);
   });
 
+  // Backdrop click → dismiss without committing (URL unchanged).
   test("tapping the backdrop closes the sheet", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -152,15 +160,14 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     const dialog = page.locator("[data-visit-popover]");
     await expect(dialog).toBeVisible();
 
-    // Click the backdrop (the aria-hidden div with bg-black). The dialog sits
-    // bottom-anchored, so clicking near the very top of the viewport is safely
-    // inside the backdrop and outside the dialog.
+    // (20, 20) is unambiguously inside the backdrop (sheet sits at the bottom).
     await page.mouse.click(20, 20);
     await expect(dialog).toHaveCount(0, { timeout: 3000 });
 
     expect(page.url()).toBe(urlBefore);
   });
 
+  // Mobile happy path: Today preset → Apply → URL gains range, trigger label updates.
   test("preset chip + Apply commits to URL on mobile", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -177,12 +184,14 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}.*to=\d{4}-\d{2}-\d{2}/);
     await expect(dialog).toHaveCount(0);
 
+    // Trigger label should switch from placeholder "📅 Visiting on…" to a date.
     const trigger = page.getByRole("button", { name: /Filter by visit dates/ });
     const label = (await trigger.textContent()) ?? "";
-    // Default placeholder is "📅 Visiting on…" — after Apply, it should change.
     expect(label.replace(/\s+/g, " ").trim()).not.toMatch(/^📅?\s*Visiting on/);
   });
 
+  // Sheet sits ABOVE page content. Probes the bottom-center pixel and walks
+  // up the parent chain — must hit the dialog before any page content.
   test("the bottom sheet does NOT bleed under sticky filter / nav (z-index)", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -205,6 +214,8 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     expect(onTop).toBe(true);
   });
 
+  // Touch-target floor for chips. iOS HIG asks ≥44px; we render ~32px tall,
+  // so 32 is the regression bound — anything smaller is a real shrink bug.
   test("filter row keeps a horizontal touchable area on small viewport", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -228,16 +239,15 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
         }),
     );
 
-    // At least the "All" chip should always be there
     expect(boxes.length).toBeGreaterThan(0);
     for (const b of boxes) {
-      // HIG recommends ≥44px; tailwind py-1.5 + text-sm yields ~32px height,
-      // so 32px is the realistic floor. Any chip below that is a regression.
       expect(b.w).toBeGreaterThanOrEqual(32);
       expect(b.h).toBeGreaterThanOrEqual(32);
     }
   });
 
+  // Last chance rail must scroll horizontally on touch devices.
+  // Skips when fixture content doesn't overflow (nothing to scroll).
   test("Last chance rail is horizontally scrollable on mobile", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
@@ -254,8 +264,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       const scroller = section.querySelector(".overflow-x-auto") as HTMLElement | null;
       if (!scroller) return null;
       const before = scroller.scrollLeft;
-      // If content doesn't overflow, scrollWidth ≤ clientWidth → can't scroll.
-      // Treat that as an early exit.
+      // No overflow → can't scroll; skip cleanly.
       if (scroller.scrollWidth <= scroller.clientWidth + 1) {
         return { skipped: true as const, before, after: before };
       }
@@ -270,6 +279,8 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     }
   });
 
+  // Draft pattern: preset writes ONLY to local draft until Apply.
+  // URL must not reflect a pending preset selection.
   test("chip filter applied while popover open does not leak to URL until Apply", async ({
     page,
   }) => {
@@ -284,7 +295,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     const dialog = page.locator("[data-visit-popover]");
     await dialog.getByRole("button", { name: "Next 7 days" }).click();
 
-    // Draft is local — URL must not yet contain `from=` or `to=`.
+    // Pre-Apply: draft is local-only, URL stays clean.
     expect(page.url()).not.toMatch(/[?&]from=/);
     expect(page.url()).not.toMatch(/[?&]to=/);
 
