@@ -15,7 +15,11 @@ const SUN_MOCK = "2026-04-26T14:00:00";
 test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", () => {
   // Group A: weekday flows. Each step reloads its own URL but shares the
   // same mockDate baseline + viewport.
+  // Bumped timeout because the "past" filter step issues an extra heavy
+  // Supabase query that can be slow under parallel test load on a shared
+  // dev server.
   test("filter interactions, search, report modal", async ({ page }) => {
+    test.setTimeout(60_000);
     // -----------------------------------------------------------------------
     // Step 1: filter interactions + URL sync.
     // Walks all date pills (Tomorrow / Weekend / Week / Past) and a category

@@ -99,6 +99,9 @@ export function VisitDatePicker({
 
   useEffect(() => {
     setMounted(true);
+    // matchMedia is not implemented in JSDOM; gate the listener so tests
+    // don't blow up while still working in real browsers.
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(min-width: 640px)");
     const onChange = () => setIsDesktop(mq.matches);
     onChange();
