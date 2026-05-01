@@ -170,6 +170,19 @@ test.describe("/exhibitions page — hero + structure", () => {
     await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
   });
 
+  test("hero back link returns to home", async ({ page }) => {
+    await page.goto("/exhibitions");
+    await page.waitForLoadState("networkidle");
+
+    // Back link sits in the page header (above H1), not inside the nav
+    const backLink = page.getByRole("link", { name: /Back to all events/ });
+    await expect(backLink).toBeVisible();
+    await expect(backLink).toHaveAttribute("href", "/");
+    await backLink.click();
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
+  });
+
   test("search bar redirects to home with ?search=", async ({ page }) => {
     await page.goto("/exhibitions");
     await page.waitForLoadState("networkidle");
