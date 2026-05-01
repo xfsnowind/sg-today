@@ -17,7 +17,7 @@ const MAX_DESC_FETCHES = 20;
 // Max paid events to enrich via per-event API for price recovery. The
 // destination/search response often omits ticket_availability even when
 // expand is requested, so we fall back to /v3/events/{id}/?expand=...
-const MAX_PRICE_FETCHES = 100;
+const MAX_PRICE_FETCHES = 250;
 const PRICE_FETCH_BATCH = 5;
 
 export async function fetchImageUrl(imageId: string | number): Promise<string | null> {
@@ -95,19 +95,33 @@ export async function fetchEventbritePrice(
 }
 
 export function toISOTimestamp(date: string, time: string, timezone?: string): string {
-  // When a non-Singapore timezone is provided, interpret the date/time in that
-  // timezone and convert to UTC.  For SGT (or when no timezone is given) we
-  // simply append the +08:00 offset.
-  if (timezone && timezone !== "Asia/Singapore") {
-    const localStr = `${date}T${time}:00`;
-    const utcGuess = new Date(localStr + "Z");
-    const utcFmt = utcGuess.toLocaleString("en-US", { timeZone: "UTC" });
-    const tzFmt = utcGuess.toLocaleString("en-US", { timeZone: timezone });
-    const offsetMs = new Date(tzFmt).getTime() - new Date(utcFmt).getTime();
-    return new Date(utcGuess.getTime() - offsetMs).toISOString();
+  const tz = timezone && timezone !== "" ? timezone : "Asia/Singapore";
+  if (tz === "Asia/Singapore") {
+    return new Date(`${date}T${time}:00+08:00`).toISOString();
   }
-  const localISO = `${date}T${time}:00+08:00`;
-  return new Date(localISO).toISOString();
+  const utcGuess = new Date(`${date}T${time}:00Z`);
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(utcGuess);
+  const get = (t: string): string => parts.find((p) => p.type === t)?.value ?? "00";
+  const tzAsIfUtc = Date.UTC(
+    Number(get("year")),
+    Number(get("month")) - 1,
+    Number(get("day")),
+    Number(get("hour")) % 24,
+    Number(get("minute")),
+    Number(get("second")),
+  );
+  const offsetMs = tzAsIfUtc - utcGuess.getTime();
+  return new Date(utcGuess.getTime() - offsetMs).toISOString();
 }
 
 export function isMidnightUTC(iso: string): boolean {
@@ -253,9 +267,15 @@ export async function scrapeEventbrite(): Promise<{
   // Per-event price enrichment: search API silently drops ticket_availability
   // even with expand requested, leaving price_min/max null on most paid
   // events. Refetch each paid event with null price via /v3/events/{id}.
-  const needsPrice = rawEvents
-    .filter(({ insert }) => !insert.is_free && insert.price_min == null)
-    .slice(0, MAX_PRICE_FETCHES);
+  const allNeedsPrice = rawEvents.filter(
+    ({ insert }) => !insert.is_free && insert.price_min == null,
+  );
+  if (allNeedsPrice.length > MAX_PRICE_FETCHES) {
+    console.warn(
+      `[eventbrite] ${allNeedsPrice.length} paid events need price enrichment but cap is ${MAX_PRICE_FETCHES}; ${allNeedsPrice.length - MAX_PRICE_FETCHES} will be left null`,
+    );
+  }
+  const needsPrice = allNeedsPrice.slice(0, MAX_PRICE_FETCHES);
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
     for (let i = 0; i < needsPrice.length; i += PRICE_FETCH_BATCH) {

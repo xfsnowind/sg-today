@@ -1306,6 +1306,42 @@ describe("toISOTimestamp", () => {
     const result = toISOTimestamp("2026-05-06", "13:00", "Asia/Singapore");
     expect(result).toBe("2026-05-06T05:00:00.000Z");
   });
+
+  it("converts ICT (Bangkok UTC+7) to UTC", () => {
+    // 18:00 Bangkok (UTC+7) = 11:00 UTC
+    const result = toISOTimestamp("2026-04-25", "18:00", "Asia/Bangkok");
+    expect(result).toBe("2026-04-25T11:00:00.000Z");
+  });
+
+  it("converts AEST (Sydney UTC+10) to UTC for the audit case", () => {
+    // 13:00 Sydney (UTC+10) = 03:00 UTC
+    const result = toISOTimestamp("2026-05-06", "13:00", "Australia/Sydney");
+    expect(result).toBe("2026-05-06T03:00:00.000Z");
+  });
+
+  it("matches SGT pure +08:00 path when timezone is Asia/Singapore", () => {
+    // 20:10 SGT = 12:10 UTC
+    const result = toISOTimestamp("2026-05-18", "20:10", "Asia/Singapore");
+    expect(result).toBe("2026-05-18T12:10:00.000Z");
+  });
+
+  it("falls back to SGT when timezone is empty string", () => {
+    // 20:10 SGT = 12:10 UTC
+    const result = toISOTimestamp("2026-05-18", "20:10", "");
+    expect(result).toBe("2026-05-18T12:10:00.000Z");
+  });
+
+  it("converts US Eastern winter (EST, UTC-5) to UTC", () => {
+    // 09:00 New York 2026-01-15 (EST, UTC-5) = 14:00 UTC
+    const result = toISOTimestamp("2026-01-15", "09:00", "America/New_York");
+    expect(result).toBe("2026-01-15T14:00:00.000Z");
+  });
+
+  it("converts US Eastern summer (EDT, UTC-4) to UTC across DST boundary", () => {
+    // 09:00 New York 2026-07-15 (EDT, UTC-4) = 13:00 UTC
+    const result = toISOTimestamp("2026-07-15", "09:00", "America/New_York");
+    expect(result).toBe("2026-07-15T13:00:00.000Z");
+  });
 });
 
 describe("isMidnightUTC", () => {
