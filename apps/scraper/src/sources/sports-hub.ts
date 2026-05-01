@@ -2,7 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
-import { parseDateString } from "../lib/handlers/sportshub.js";
+import { parseDateString, extractKallangDate } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
@@ -200,6 +200,17 @@ export async function scrapeSportsHub(): Promise<{
     return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
   };
 
+  const mergeDateWithTime = (existingISO: string | null, newDate: string): string => {
+    if (!existingISO) {
+      return `${newDate}T00:00:00.000Z`;
+    }
+    const d = new Date(existingISO);
+    const hh = String(d.getUTCHours()).padStart(2, "0");
+    const mm = String(d.getUTCMinutes()).padStart(2, "0");
+    const ss = String(d.getUTCSeconds()).padStart(2, "0");
+    return `${newDate}T${hh}:${mm}:${ss}.000Z`;
+  };
+
   const toEnrich = inserts.filter((e) => e.source_url != null).slice(0, MAX_DETAIL_FETCHES);
 
   if (toEnrich.length > 0) {
@@ -216,7 +227,36 @@ export async function scrapeSportsHub(): Promise<{
             if (!res.ok) return;
             const html = await res.text();
 
-            // 1. Price extraction (always).
+            // 1. Date enrichment (always). The card date sometimes drifts
+            //    from the actual schedule (audit 2026-05-01: Dragon Boat
+            //    Sprint off by 1 day, PGL Major off by 3 days). When the
+            //    detail page provides clear evidence (JSON-LD or labelled
+            //    "Date:" prose) and the date differs from the card by at
+            //    least 1 day, replace it. Time component of start_time is
+            //    preserved so subsequent time enrichment still has a valid
+            //    base.
+            const detailDate = extractKallangDate(html);
+            if (detailDate) {
+              const cardStart = new Date(event.start_time);
+              const detailStart = new Date(`${detailDate.start}T00:00:00Z`);
+              const cardDayUTC = Date.UTC(
+                cardStart.getUTCFullYear(),
+                cardStart.getUTCMonth(),
+                cardStart.getUTCDate(),
+              );
+              const dayDiff = Math.abs(detailStart.getTime() - cardDayUTC) / 86400000;
+              if (dayDiff >= 1) {
+                event.start_time = mergeDateWithTime(event.start_time, detailDate.start);
+                event.end_time = detailDate.end
+                  ? mergeDateWithTime(event.end_time ?? event.start_time, detailDate.end)
+                  : null;
+                console.log(
+                  `[sportshub] Date corrected for "${event.title?.slice(0, 40)}" → ${event.start_time}`,
+                );
+              }
+            }
+
+            // 2. Price extraction (always).
             const price = extractKallangPrice(html);
             if (price) {
               event.price_min = price.min;
@@ -224,7 +264,7 @@ export async function scrapeSportsHub(): Promise<{
               event.currency = price.currency;
             }
 
-            // 2. Time enrichment (only when start_time has no time component).
+            // 3. Time enrichment (only when start_time has no time component).
             if (!needsTime(event)) return;
 
             const text = html.replace(/<[^>]+>/g, " ");

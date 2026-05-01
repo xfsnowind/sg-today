@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { parseDateString, handle } from "../../../src/lib/handlers/sportshub.js";
+import {
+  parseDateString,
+  handle,
+  extractKallangDate,
+} from "../../../src/lib/handlers/sportshub.js";
 
 describe("sportshub handler", () => {
   describe("parseDateString", () => {
@@ -147,6 +151,109 @@ describe("sportshub handler", () => {
         endDate: "2026-05-24",
         end: null,
       });
+    });
+  });
+
+  describe("extractKallangDate", () => {
+    it("returns null for empty html", () => {
+      expect(extractKallangDate("")).toBeNull();
+    });
+
+    it("returns null when no JSON-LD or labelled date found", () => {
+      expect(extractKallangDate("<html><body>Just some text</body></html>")).toBeNull();
+    });
+
+    it("extracts startDate from Event JSON-LD", () => {
+      const html = `<html><head><script type="application/ld+json">${JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "Event",
+        name: "PGL Major Singapore",
+        startDate: "2026-12-13T10:00:00+08:00",
+        endDate: "2026-12-21T22:00:00+08:00",
+      })}</script></head></html>`;
+      expect(extractKallangDate(html)).toEqual({
+        start: "2026-12-13",
+        end: "2026-12-21",
+      });
+    });
+
+    it("extracts startDate from MusicEvent JSON-LD", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@type": "MusicEvent",
+        startDate: "2026-05-23",
+      })}</script>`;
+      expect(extractKallangDate(html)).toEqual({ start: "2026-05-23", end: null });
+    });
+
+    it("extracts Event nested in @graph", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "Organization", name: "The Kallang" },
+          { "@type": "SportsEvent", startDate: "2026-05-23" },
+        ],
+      })}</script>`;
+      expect(extractKallangDate(html)).toEqual({ start: "2026-05-23", end: null });
+    });
+
+    it("ignores invalid JSON-LD and falls back to prose", () => {
+      const html = `
+        <script type="application/ld+json">{not valid json</script>
+        <p>Date: 23 May 2026</p>
+      `;
+      expect(extractKallangDate(html)).toEqual({ start: "2026-05-23", end: null });
+    });
+
+    it("ignores non-Event JSON-LD nodes", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@type": "Organization",
+        name: "Kallang",
+        startDate: "2026-12-13",
+      })}</script>`;
+      expect(extractKallangDate(html)).toBeNull();
+    });
+
+    it("extracts 'Date: DD Mon YYYY' label from prose", () => {
+      const html = `<div>Some intro <strong>Date:</strong> 23 May 2026, Saturday</div>`;
+      expect(extractKallangDate(html)).toEqual({ start: "2026-05-23", end: null });
+    });
+
+    it("extracts 'Date: DD Mon YYYY - DD Mon YYYY' range", () => {
+      const html = `<div>Date: 13 Dec 2026 - 21 Dec 2026</div>`;
+      expect(extractKallangDate(html)).toEqual({
+        start: "2026-12-13",
+        end: "2026-12-21",
+      });
+    });
+
+    it("extracts compact same-month range 'Date: DD - DD Mon YYYY'", () => {
+      const html = `<div>Date: 13 - 21 Dec 2026</div>`;
+      expect(extractKallangDate(html)).toEqual({
+        start: "2026-12-13",
+        end: "2026-12-21",
+      });
+    });
+
+    it("extracts 'Saturday, 23 May 2026' weekday-prefixed date", () => {
+      const html = `<h2>Saturday, 23 May 2026</h2>`;
+      expect(extractKallangDate(html)).toEqual({ start: "2026-05-23", end: null });
+    });
+
+    it("does not match arbitrary 'DD Mon YYYY' in body without label or weekday", () => {
+      // Conservative: bare body text shouldn't override the card date.
+      const html = `<p>Past performances on 1 Jan 2024 were held here.</p>`;
+      expect(extractKallangDate(html)).toBeNull();
+    });
+
+    it("prefers JSON-LD when both prose and JSON-LD are present", () => {
+      const html = `
+        <script type="application/ld+json">${JSON.stringify({
+          "@type": "Event",
+          startDate: "2026-12-13",
+        })}</script>
+        <p>Date: 1 Jan 2030</p>
+      `;
+      expect(extractKallangDate(html)).toEqual({ start: "2026-12-13", end: null });
     });
   });
 });

@@ -647,6 +647,105 @@ describe("scrapeSportsHub", () => {
     expect(inserted[0].price_max).toBe(80);
   });
 
+  it("corrects card date when detail page JSON-LD startDate differs (audit: PGL Major)", async () => {
+    // Card lists 10 Dec 2026 but the actual run is 13 Dec 2026 per JSON-LD.
+    const card = makeSportsHubCard({
+      href: "/events/pgl-major-2026",
+      title: "PGL Major Singapore 2026",
+      date: "10 Dec 2026",
+      imageUrl: "/sites/default/files/pgl.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("pgl-major-2026")) {
+        const ld = {
+          "@context": "https://schema.org",
+          "@type": "SportsEvent",
+          name: "PGL Major Singapore 2026",
+          startDate: "2026-12-13T10:00:00+08:00",
+          endDate: "2026-12-21T22:00:00+08:00",
+        };
+        return {
+          ok: true,
+          text: async () =>
+            `<html><body><script type="application/ld+json">${JSON.stringify(ld)}</script></body></html>`,
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toContain("2026-12-13");
+    expect(inserted[0].end_time).toContain("2026-12-21");
+  });
+
+  it("corrects card date when detail page has 'Date:' label (audit: Dragon Boat Sprint)", async () => {
+    // Card lists 22 May 2026 but actual is 23 May 2026 per detail page.
+    const card = makeSportsHubCard({
+      href: "/events/dragon-boat-sprint-2026",
+      title: "Dragon Boat Sprint @ The Kallang",
+      date: "22 May 2026",
+      imageUrl: "/sites/default/files/dbs.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("dragon-boat-sprint-2026")) {
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body><h2>Saturday, 23 May 2026</h2><p>Date: 23 May 2026</p></body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toContain("2026-05-23");
+  });
+
+  it("does not override card date when detail page lacks clear date evidence", async () => {
+    const card = makeSportsHubCard({
+      href: "/events/safe-event-2026",
+      title: "Safe Event",
+      date: "10 May 2026",
+      imageUrl: "/sites/default/files/safe.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("safe-event-2026")) {
+        // Body has bare dates from past performances but no JSON-LD or "Date:" label.
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body><p>Past performances on 1 Jan 2024 were held here.</p></body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Card date preserved
+    expect(inserted[0].start_time).toContain("2026-05-10");
+  });
+
   it("uses extractDateTime pipeline result when start time is available", async () => {
     // When extractDateTime returns a result with start, the pipeline result
     // should override the card-parsed start_time/end_time (lines 179-180)
