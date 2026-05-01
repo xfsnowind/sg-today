@@ -97,12 +97,30 @@ export async function upsertOccurrences(
 
   if (occurrences.length === 0) return { created: 0 };
 
-  const rows = occurrences.map((o) => ({
-    event_id: eventId,
-    date: o.date,
-    start_time: o.start_time ?? null,
-    end_time: o.end_time ?? null,
-  }));
+  // Defensive dedup by (date, start_time). The DB constraint is
+  // UNIQUE(event_id, date, start_time) (see migration
+  // 20260501000000_widen_event_occurrences_unique.sql) so multi-show days
+  // with distinct times INSERT cleanly, but parsers occasionally emit the
+  // same (date, time) pair twice. Without dedup the bulk INSERT would
+  // 23505 and the surrounding DELETE would leave zero rows.
+  const seen = new Set<string>();
+  const rows: Array<{
+    event_id: string;
+    date: string;
+    start_time: string | null;
+    end_time: string | null;
+  }> = [];
+  for (const o of occurrences) {
+    const key = `${o.date}|${o.start_time ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      event_id: eventId,
+      date: o.date,
+      start_time: o.start_time ?? null,
+      end_time: o.end_time ?? null,
+    });
+  }
 
   const { error } = await supabase.from("event_occurrences").insert(rows);
   if (error) throw error;
