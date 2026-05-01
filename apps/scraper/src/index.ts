@@ -23,7 +23,10 @@ import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
 import { runCategoryFix } from "./lib/category-fix.js";
-import { purgePastEventbriteEvents } from "./lib/cleanup-eventbrite.js";
+import {
+  pruneCancelledEventbriteEvents,
+  purgePastEventbriteEvents,
+} from "./lib/cleanup-eventbrite.js";
 
 // ---------------------------------------------------------------------------
 // Scraper groups
@@ -39,6 +42,12 @@ async function runFastScrapers(): Promise<void> {
   ]);
   // Eventbrite ToS §3.1: must purge past-event data on each refresh.
   await purgePastEventbriteEvents();
+  // Soft-cancel rows whose public Eventbrite URL now 404s (organizer deleted
+  // or unlisted the event between scrapes — search API silently drops them).
+  const audit = await pruneCancelledEventbriteEvents();
+  if (audit.cancelled > 0) {
+    console.log(`[eventbrite-cleanup] Cancelled ${audit.cancelled}/${audit.checked} stale URLs`);
+  }
   console.log("[scheduler] Fast scrapers complete.");
 }
 
