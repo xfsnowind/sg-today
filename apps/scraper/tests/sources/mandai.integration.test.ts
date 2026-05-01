@@ -59,6 +59,8 @@ describe("scrapeMandai integration with real 2026-05-01 fixture", () => {
 
     for (const ev of inserted) {
       expect(ev.raw_date_text, `${ev.title} missing raw_date_text`).toBeTruthy();
+      // DB column events.currency is NOT NULL; passing null/undefined fails the upsert.
+      expect(ev.currency, `${ev.title} currency must be a string, not null/undefined`).toBe("SGD");
     }
 
     const now = Date.now();

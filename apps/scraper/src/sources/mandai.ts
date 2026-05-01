@@ -167,7 +167,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
       category: categorizeEvent(title, description),
       price_min: priceResult?.price_min ?? null,
       price_max: priceResult?.price_max ?? null,
-      currency: priceResult?.currency ?? undefined,
+      currency: "SGD",
       is_free: priceResult?.is_free ?? false,
       is_sold_out: false,
       ticket_url: sourceUrl,
