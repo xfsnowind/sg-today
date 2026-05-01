@@ -58,6 +58,7 @@ cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 - **Module type:** `apps/scraper` uses ESM (`"type": "module"`), imports need `.js` extension
 - **Commit style:** Conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`)
 - **No AI attribution:** Never include Co-Authored-By or Claude/AI mentions in commits
+- **TDD always:** Every change — bugfix, feature, refactor — follows test-driven development. Write a failing test first (unit when behavior is in `lib/`/components/route handlers; e2e when behavior is UI-level), watch it fail for the right reason, then implement until green. Never ship code without a test that would have caught the bug or asserted the new behavior. Update existing tests when the spec legitimately changes; don't update them just to make red turn green.
 - **Language:** TypeScript throughout, strict mode
 
 ## Key Patterns
