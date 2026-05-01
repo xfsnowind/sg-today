@@ -20,6 +20,38 @@ E2E frontend tests are **not** part of this skill — run `/sg-today-e2e-audit` 
 | **Category** | Stored `category[]` vs title + description + price/free flag (with optional source-page context) |
 | **Price** | Stored `price_min` / `price_max` / `currency` / `is_free` vs source URL (±1 SGD tolerance) |
 
+## Guardrails — avoid known false-positive families
+
+The 2026-05-01 audit produced ~150 false positives that were later traced to
+audit-side bugs, not scraper bugs. Subagents MUST follow these rules to keep the
+report signal high:
+
+1. **Compare dates in SGT, never UTC slices.** The DB stores UTC; converting via
+   `iso.slice(0,10)` drifts to the previous day for any SGT 00:00–07:59 event.
+   Use `Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Singapore", ... })` for
+   both DB and source dates before comparison. Past audits misjudged 11 NParks
+   + 1 SportsHub events as `wrong_date` purely because of this.
+2. **Detect placeholder JSON-LD ranges.** When source JSON-LD reports
+   `endDate − startDate ≥ 365 days` or `endDate.year ≥ 2099`, the source is
+   declaring "ongoing", not committing to a moment. Look for the next concrete
+   session in `subEvent[]` / "Next session" / "When:" prose; if none, classify
+   `unverifiable` (not `wrong_date`). Past audits flagged 4 NatGallery events as
+   `wrong_date` because of 5-year placeholder ranges.
+3. **Don't trust body-text dates on STB articles.** Bodies often quote the
+   announcement / publish date (e.g. "released 14 January 2026"). Trust order
+   for VisitSG events: STB API `eventStartDate` → venue JSON-LD via the
+   allow-listed `ctaUrl` venues → labelled "Date:" prose only as a last resort.
+   Past audits misjudged 2-3 VisitSG events because of this.
+4. **Respect source-aware category defaults.** NatGallery/Esplanade/SISTIC art
+   venues are correctly `arts`; SportsHub/Kallang are correctly `sports`; Mandai
+   exhibits are correctly `family`; Meetup networking/language/boardgame
+   defaults to `others`. Don't suggest `music` for a "Curator Tour" or `workshops`
+   for a "Sunday Reading" — those are scraper-correct. Past audits over-flagged
+   ~190 such events. (Detail rules below in "Category verdict".)
+5. **Mark Cloudflare-blocked domains permanently_unverifiable.** Don't retry
+   meetup.com 403/503 from the same machine — it will fail again. The scraper
+   uses GraphQL, not HTML, so audit-side failure is not a scraper bug.
+
 ## Valid Categories
 
 | Category | Description |
@@ -218,11 +250,62 @@ Relevant fields per event for your verdicts:
 For recurring events (`is_recurring = true`): verify the overall range here. The
 per-session occurrence comparison is its own separate verdict (next section).
 
+**Comparison rules — always compare in SGT, never UTC slices.** The DB stores
+`start_time` as UTC ISO (e.g. `2025-07-19T01:00:00Z`). That's SGT 19 Jul 09:00.
+A naïve `iso.slice(0,10)` gives `2025-07-19` (UTC date) which is the SGT date
+when the SGT hour is 08:00–23:59 — but for SGT 00:00–07:59, UTC slice gives the
+*previous* day. Source pages always render dates in SGT. Compare like this:
+
+```ts
+function toSGTDate(iso: string): string {
+  const d = new Date(iso);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Singapore",
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(d); // returns YYYY-MM-DD in SGT
+}
+const dbDate     = toSGTDate(stored_start);
+const sourceDate = toSGTDate(observed_start);
+const datetimeIssue = dbDate === sourceDate ? "correct" : "wrong_date";
+```
+
+Apply the same rule to occurrence dates. Past audits (2026-05-01) misjudged 11
+NParks events + 1 SportsHub event as `wrong_date` purely because the audit
+script sliced UTC and the correct SGT-9am storage drifted to "previous UTC day".
+That's a pure measurement bug; the scrapers were correct.
+
+**Detect & accept placeholder source dates** — some CMS-driven sources (notably
+NatGallery, occasionally STB) emit JSON-LD with year-long or multi-year date
+ranges as a "this is open / running" placeholder rather than a real event start.
+If the JSON-LD's `endDate − startDate ≥ 365 days`, or `endDate.year ≥ 2099`, or
+the JSON-LD start has SGT 00:00 with span > 1 year, treat it as a placeholder:
+
+- Do NOT compare DB `start_time` against the raw JSON-LD `startDate`.
+- Look for the next concrete session: visible "When:" / "Next session" prose, or
+  a `subEvent[]` array. If the DB matches one of those, mark `correct`.
+- Otherwise classify as `unverifiable` (not `wrong_date`) — the source itself
+  doesn't commit to a single moment.
+
+**VisitSG (STB) body-text dates are unreliable.** STB articles often reference
+the announcement / publish date in body text (e.g. "released 14 January 2026")
+that is NOT the event date. Trust order:
+
+1. STB list-API field `eventStartDate` (already what the scraper uses).
+2. The venue's JSON-LD `Event.startDate` reachable via the card's `ctaUrl`
+   (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage,
+   STB media releases). Mirror the same allow-list the scraper uses in
+   `enrichFromVenueJsonLd`.
+3. Visible labelled date prose on the venue page (`Date:`, `When:`, `Schedule:`).
+
+Never lift a bare "DD Mon YYYY" out of free body text on either the STB article
+page or a venue page when (1) above already gave a date — body-text dates are
+only a last resort.
+
 Date/time classification:
-- `correct` — dates match (1-day tolerance for recurring/multi-session)
-- `wrong_date` — date differs
-- `wrong_time` — date matches but time differs by > 30 min
-- `unverifiable` — page has no clear date info
+- `correct` — dates match in SGT (1-day tolerance for recurring/multi-session)
+- `wrong_date` — SGT date differs
+- `wrong_time` — SGT date matches but time differs by > 30 min
+- `unverifiable` — page has no clear date info, or returns a placeholder range
 - `fetch_failed` — HTTP error
 - `no_source_url` — source_url was null
 
@@ -340,6 +423,37 @@ Common-sense rules:
   tagged `others`; sistic/sportshub event with only `arts` when it's clearly music)
 - Don't flag minor multi-tag ambiguity (a dance fitness class as both `sports` and
   `arts` is fine)
+
+**Source-aware defaults — do NOT flag the following:**
+
+The scraper applies source-aware category defaults (see `apps/scraper/src/lib/categorize.ts` —
+e.g. natgallery/esplanade/sistic events default to `arts`, sportshub/kallang to `sports`,
+mandai to `family`). Past audits over-flagged these because the audit's title-keyword
+heuristic is naïve (e.g. "Curator Tour" matched a generic "tour"→music keyword and
+flagged `arts → music` for 90 NatGallery events that were correctly `arts`). To avoid
+drowning the report in noise:
+
+- **NatGallery / Esplanade / SISTIC art venues** — `arts` is virtually always correct
+  for their guided tours, exhibitions, talks, panels, gallery openings, art jams,
+  curator walks. Do NOT suggest `music` for these unless the title literally says
+  "concert", "live music", "DJ", "symphony", "orchestra", or names a musician.
+- **NatGallery festivals tagged `["arts"]`** — accept; these are art festivals.
+- **SportsHub / The Kallang sporting events tagged `["sports"]`** — accept even
+  when the title contains words like "music night" or "concert" (those are typically
+  half-time entertainment, not the main billing).
+- **Mandai exhibits and animal experiences** — `family` is correct; do not suggest
+  `music` for "Songbird Discovery" / "Pango-pup" / "Capy Celebration" types just
+  because a song or animal name matches a music keyword.
+- **Meetup networking / language exchange / boardgame nights / dating / casual
+  social meetups** — `others` is the right home; do NOT flag stored `["others"]`
+  as `category_missing` and demand `workshops`/`arts`. The 46 false positives in
+  the 2026-05-01 audit were almost all from this overreach. Only flag a meetup
+  event when the title clearly maps to a specific bucket (e.g. "Spec Coding
+  Workshop", "Volleyball Clinic", "Toastmasters Public Speaking" → workshops;
+  music gigs → music).
+
+When in doubt, prefer `category_correct` over speculative `category_wrong`. False
+positives waste reviewer time and obscure the real misses.
 
 Category classification:
 - `category_correct` — stored array is acceptable
@@ -479,7 +593,12 @@ strategies:
    source page. If the source clearly is recurring, the occurrence-generation step
    in the scraper failed — keep `occurrence_empty` and log this as a critical fix.
 7. **Instagram / social URLs**: mark as `permanently_unverifiable` — no retry
-8. **Redirect / empty**: retry with longer timeout
+8. **Cloudflare-blocked domains** (`meetup.com`, sometimes `eventbrite.com`): if the
+   first fetch returned 403/503 with a Cloudflare challenge body, retrying from the
+   same machine will fail again. Mark `permanently_unverifiable` immediately — do
+   not waste time retrying. The scrapers themselves don't fetch these URLs (they use
+   structured APIs), so the audit failure is purely audit-side and not a scraper bug.
+9. **Redirect / empty**: retry with longer timeout
 
 Use the committed helper to surface the candidate list:
 
