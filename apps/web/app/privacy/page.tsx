@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Footer } from "@/components/footer";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
+import { ManageCookies } from "./manage-cookies";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -42,6 +44,10 @@ export default function PrivacyPage() {
             cookies in your browser. We don't collect any personal information beyond what you
             choose to submit through the contact or feedback forms.
           </p>
+          <p className="text-[var(--color-text-secondary)] mt-3">
+            Even before you accept the cookie notice, anonymised pings without cookies are sent so
+            we can measure how many people see this site (Consent Mode v2 default).
+          </p>
 
           <h2 className="text-xl font-semibold mt-10 mb-2">Cookies</h2>
           <ul className="list-disc pl-6 text-[var(--color-text-secondary)] space-y-1">
@@ -71,6 +77,14 @@ export default function PrivacyPage() {
             and we'll action the request within a reasonable time.
           </p>
 
+          <h2 className="text-xl font-semibold mt-10 mb-2">Manage cookies</h2>
+          <p className="text-[var(--color-text-secondary)]">
+            Changed your mind? Resetting clears the cookie-notice dismissal stored on this device
+            and tells GA4 to stop using analytics cookies. The notice will reappear next time you
+            load a page.
+          </p>
+          <ManageCookies />
+
           <h2 className="text-xl font-semibold mt-10 mb-2">Updates</h2>
           <p className="text-[var(--color-text-secondary)]">
             Last updated 2026-04-30. If anything material changes we'll revise this page — check
@@ -78,6 +92,7 @@ export default function PrivacyPage() {
           </p>
         </div>
       </div>
+      <BrowseAllNav />
       <Footer />
     </div>
   );
