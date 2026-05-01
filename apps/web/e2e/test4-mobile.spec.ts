@@ -76,6 +76,31 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
       expect(box!.y).toBeLessThan(80);
     });
 
+    // Conditional: only when the fixture has a section with >10 events.
+    // The 1-col mobile grid is what motivates the bottom toggle — 27 events
+    // span many viewport heights, so collapse-from-bottom matters most here.
+    await test.step("section bottom toggle (collapse from end of section)", async () => {
+      const viewAllLink = page.getByText(/View all \d+/);
+      if ((await viewAllLink.count()) === 0) return;
+
+      const bottomMore = page.getByRole("button", { name: /Show \d+ more events?/ });
+      await bottomMore.first().scrollIntoViewIfNeeded();
+      await expect(bottomMore.first()).toBeVisible();
+
+      // Tap to expand. Bottom button swaps to aria-label "Collapse <label>"
+      // (visible text still "Show less" — the aria-label disambiguates it
+      // from the top header button for AT).
+      await bottomMore.first().tap();
+      const bottomCollapse = page.getByRole("button", { name: /^Collapse / });
+      await bottomCollapse.first().scrollIntoViewIfNeeded();
+      await expect(bottomCollapse.first()).toBeVisible();
+
+      // Tap to collapse. After commit the section shrinks back to 10 cards
+      // and the "View all" link reappears in the header.
+      await bottomCollapse.first().tap();
+      await expect(viewAllLink.first()).toBeVisible();
+    });
+
     // On mobile the inline search input becomes an icon button → opens an
     // overlay with a visible <input type="search"/>. Escape dismisses.
     await test.step("mobile search overlay opens + dismisses on Escape", async () => {

@@ -129,24 +129,30 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
 
       await expect(eventCards.first().locator("h3, h4").first()).toBeVisible();
 
+      // Use count() (sync snapshot of the locator) to gate the block, then
+      // expect().toBeVisible() to auto-wait for hydration. The previous
+      // isVisible() shortcut would silently skip on a slow page.
       const viewAllLink = page.getByText(/View all \d+/);
-      if (await viewAllLink.first().isVisible()) {
-        // Bottom pill mirrors the top button when the section is collapsed.
-        const bottomMore = page.getByRole("button", { name: /Show \d+ more events? ↓/ });
-        await expect(bottomMore.first()).toBeVisible();
+      if ((await viewAllLink.count()) === 0) return;
+      await expect(viewAllLink.first()).toBeVisible();
 
-        // Expand via the top button. After expansion, two "Show less"
-        // buttons exist (header + mirrored bottom toggle); the bottom
-        // is the last one in DOM order.
-        await viewAllLink.first().click();
-        const showLess = page.getByRole("button", { name: "Show less", exact: true });
-        await expect(showLess).toHaveCount(2);
+      // Bottom pill mirrors the top button when the section is collapsed.
+      const bottomMore = page.getByRole("button", { name: /Show \d+ more events?/ });
+      await expect(bottomMore.first()).toBeVisible();
 
-        // Collapse via the bottom button — proves the new path works
-        // end-to-end (and triggers the scroll-to-section-end behaviour).
-        await showLess.last().click();
-        await expect(page.getByText(/View all \d+/).first()).toBeVisible();
-      }
+      // Expand via the top button. After expansion the bottom button
+      // changes to a "Collapse <section>" aria-labelled button (visible
+      // text still "Show less") so AT can disambiguate the two.
+      await viewAllLink.first().click();
+      const topShowLess = page.getByRole("button", { name: "Show less", exact: true });
+      const bottomCollapse = page.getByRole("button", { name: /^Collapse / });
+      await expect(topShowLess.first()).toBeVisible();
+      await expect(bottomCollapse.first()).toBeVisible();
+
+      // Collapse via the bottom button — proves the new path works
+      // end-to-end (and triggers the scroll-to-section-end behaviour).
+      await bottomCollapse.first().click();
+      await expect(viewAllLink.first()).toBeVisible();
     });
 
     // DatePills/CategoryTabs measurement ghosts used absolute+left:0 without

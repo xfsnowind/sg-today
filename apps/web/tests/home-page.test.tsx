@@ -750,8 +750,10 @@ describe("TimeSections", () => {
 
       expect(screen.getByText("Event 14")).toBeInTheDocument();
       // Both the top header button and the bottom-of-section toggle render
-      // "Show less" once expanded.
+      // "Show less" as visible text once expanded; the bottom one is
+      // disambiguated for AT via aria-label "Collapse <label>".
       expect(screen.getAllByText("Show less")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: /^Collapse /i })).toBeInTheDocument();
     });
 
     it("shows a bottom 'Show N more' pill when collapsed and >10 events", () => {
@@ -760,7 +762,7 @@ describe("TimeSections", () => {
       );
       render(<TimeSections events={events} dateFilter="today" />);
 
-      expect(screen.getByText(/Show 5 more events ↓/)).toBeInTheDocument();
+      expect(screen.getByText(/Show 5 more events/)).toBeInTheDocument();
     });
 
     it("singularises the bottom pill when exactly one event is hidden", () => {
@@ -769,7 +771,7 @@ describe("TimeSections", () => {
       );
       render(<TimeSections events={events} dateFilter="today" />);
 
-      expect(screen.getByText(/Show 1 more event ↓/)).toBeInTheDocument();
+      expect(screen.getByText(/Show 1 more event\b/)).toBeInTheDocument();
     });
 
     it("expands when the bottom pill is clicked and the bottom toggle swaps to 'Show less'", () => {
@@ -780,11 +782,28 @@ describe("TimeSections", () => {
 
       expect(screen.queryByText("Event 14")).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByText(/Show 5 more events ↓/));
+      fireEvent.click(screen.getByText(/Show 5 more events/));
 
       expect(screen.getByText("Event 14")).toBeInTheDocument();
       // After expanding, both the top button and the bottom toggle read "Show less".
       expect(screen.getAllByText("Show less")).toHaveLength(2);
+    });
+
+    it("links both buttons to the grid via aria-controls", () => {
+      const events = Array.from({ length: 15 }, (_, i) =>
+        makeAfternoonEvent({ id: `evt-${i}`, title: `Event ${i}` }),
+      );
+      render(<TimeSections events={events} dateFilter="today" />);
+
+      // Both top and bottom buttons must point at the same grid id.
+      const topButton = screen.getByText(/View all 15/);
+      const bottomButton = screen.getByText(/Show 5 more events/);
+      const topControls = topButton.getAttribute("aria-controls");
+      const bottomControls = bottomButton.getAttribute("aria-controls");
+      expect(topControls).toBeTruthy();
+      expect(topControls).toBe(bottomControls);
+      // And the referenced element exists in the document.
+      expect(document.getElementById(topControls!)).toBeInTheDocument();
     });
   });
 
