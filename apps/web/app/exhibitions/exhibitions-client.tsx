@@ -186,26 +186,26 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <Nav onSearch={handleSearch} />
-      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-10 w-full">
-        <header className="mb-8">
-          <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-            Exhibitions &amp; Attractions in{" "}
-            <span className="text-[var(--color-orange)]">Singapore</span>
-            <span
-              aria-hidden
-              className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
-            >
-              <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
-              <span>venues</span>
-            </span>
-          </h1>
-          <p className="sr-only">
-            {totalCount} exhibitions, museums, gardens, and attractions running in Singapore,
-            refreshed every 6 hours from 20+ official sources.
-          </p>
-        </header>
+      <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-6 w-full">
+        <h1 className="font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+          Exhibitions &amp; Attractions in{" "}
+          <span className="text-[var(--color-orange)]">Singapore</span>
+          <span
+            aria-hidden
+            className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
+          >
+            <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
+            <span>venues</span>
+          </span>
+        </h1>
+        <p className="sr-only">
+          {totalCount} exhibitions, museums, gardens, and attractions running in Singapore,
+          refreshed every 6 hours from 20+ official sources.
+        </p>
+      </header>
 
-        <div className="mb-8 flex flex-wrap items-center gap-3">
+      <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
           <ExhibitionFilters
             active={active}
             totalCount={totalCount}
@@ -214,7 +214,9 @@ export function ExhibitionsClient({ events }: { events: Event[] }) {
           />
           <VisitDatePicker value={visit} onChange={setVisit} />
         </div>
+      </div>
 
+      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
         {showLastChance && <LastChanceRail events={filtered} now={now} />}
 
         {(active !== null || visit.from || visit.to) && (
