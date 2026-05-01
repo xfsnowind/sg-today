@@ -121,19 +121,38 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       expect(Math.abs(logoBox!.x - heroH1Box!.x)).toBeLessThanOrEqual(2);
     });
 
-    // Conditional: only run if fixture has cards. Tests collapse/expand.
-    await test.step("event cards + section collapse/expand", async () => {
+    // Conditional: only run if fixture has cards. Tests collapse/expand
+    // via the top header button AND the mirrored bottom-of-section pill.
+    await test.step("event cards + section collapse/expand (top + bottom)", async () => {
       const eventCards = page.locator("a").filter({ has: page.locator("h3, h4") });
       if ((await eventCards.count()) === 0) return;
 
       await expect(eventCards.first().locator("h3, h4").first()).toBeVisible();
 
+      // Use count() (sync snapshot of the locator) to gate the block, then
+      // expect().toBeVisible() to auto-wait for hydration. The previous
+      // isVisible() shortcut would silently skip on a slow page.
       const viewAllLink = page.getByText(/View all \d+/);
-      if (await viewAllLink.first().isVisible()) {
-        await viewAllLink.first().click();
-        await expect(page.getByText("Show less").first()).toBeVisible();
-        await page.getByText("Show less").first().click();
-      }
+      if ((await viewAllLink.count()) === 0) return;
+      await expect(viewAllLink.first()).toBeVisible();
+
+      // Bottom pill mirrors the top button when the section is collapsed.
+      const bottomMore = page.getByRole("button", { name: /Show \d+ more events?/ });
+      await expect(bottomMore.first()).toBeVisible();
+
+      // Expand via the top button. After expansion the bottom button
+      // changes to a "Collapse <section>" aria-labelled button (visible
+      // text still "Show less") so AT can disambiguate the two.
+      await viewAllLink.first().click();
+      const topShowLess = page.getByRole("button", { name: "Show less", exact: true });
+      const bottomCollapse = page.getByRole("button", { name: /^Collapse / });
+      await expect(topShowLess.first()).toBeVisible();
+      await expect(bottomCollapse.first()).toBeVisible();
+
+      // Collapse via the bottom button — proves the new path works
+      // end-to-end (and triggers the scroll-to-section-end behaviour).
+      await bottomCollapse.first().click();
+      await expect(viewAllLink.first()).toBeVisible();
     });
 
     // DatePills/CategoryTabs measurement ghosts used absolute+left:0 without

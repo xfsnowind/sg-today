@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
@@ -25,6 +25,9 @@ function CollapsibleSection({
   priorityCount?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const pendingScroll = useRef(false);
+  const gridId = useId();
   // Sort: active events first, sold out events at the bottom
   const sorted = useMemo(
     () =>
@@ -36,6 +39,34 @@ function CollapsibleSection({
   );
   const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
+  const hiddenCount = events.length - DEFAULT_VISIBLE;
+
+  const toggle = (surface: "top" | "bottom") => {
+    trackEvent("time_section_expand", {
+      section: label,
+      total_events: events.length,
+      was_expanded: expanded,
+      surface,
+    });
+    // Schedule the post-collapse scroll only when the bottom button is
+    // collapsing the section. The actual scrollIntoView runs in a layout
+    // effect so React has finished committing the shrunken DOM first.
+    if (expanded && surface === "bottom") {
+      pendingScroll.current = true;
+    }
+    setExpanded(!expanded);
+  };
+
+  // After collapse from the bottom, anchor the section's tail to the
+  // viewport bottom — the user was reading the last events and clicked
+  // Show less to move on, not to teleport back to the heading they
+  // already scrolled past.
+  useLayoutEffect(() => {
+    if (!expanded && pendingScroll.current) {
+      pendingScroll.current = false;
+      bottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    }
+  }, [expanded]);
 
   return (
     <section className={isPast ? "opacity-60" : ""} aria-label={label}>
@@ -55,22 +86,44 @@ function CollapsibleSection({
         </h2>
         {hasMore && (
           <button
-            onClick={() => {
-              trackEvent("time_section_expand", {
-                section: label,
-                total_events: events.length,
-                was_expanded: expanded,
-              });
-              setExpanded(!expanded);
-            }}
+            onClick={() => toggle("top")}
             aria-expanded={expanded}
+            aria-controls={gridId}
             className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
           >
             {expanded ? "Show less" : `View all ${events.length} →`}
           </button>
         )}
       </div>
-      <EventGrid events={visible} dateFilter={dateFilter} priorityCount={priorityCount} />
+      <div id={gridId}>
+        <EventGrid events={visible} dateFilter={dateFilter} priorityCount={priorityCount} />
+      </div>
+      {hasMore && (
+        <div ref={bottomRef} className="mt-6 flex justify-center scroll-mb-8">
+          {expanded ? (
+            // aria-label disambiguates this from the top "Show less" button
+            // for screen-reader users navigating by buttons.
+            <button
+              onClick={() => toggle("bottom")}
+              aria-expanded={expanded}
+              aria-controls={gridId}
+              aria-label={`Collapse ${label}`}
+              className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
+            >
+              Show less
+            </button>
+          ) : (
+            <button
+              onClick={() => toggle("bottom")}
+              aria-expanded={expanded}
+              aria-controls={gridId}
+              className="px-6 py-2.5 rounded-3xl text-sm font-medium text-[var(--color-orange)] bg-[var(--color-orange)]/5 border border-[var(--color-orange)]/20 transition-colors hover:bg-[var(--color-orange)]/10 hover:shadow-[0_0_16px_rgba(255,107,53,0.15)] cursor-pointer"
+            >
+              Show {hiddenCount} more {hiddenCount === 1 ? "event" : "events"} ↓
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

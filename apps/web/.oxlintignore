@@ -1,0 +1,8 @@
+# NOTE: oxlint's default ignore-file is .eslintignore, so this file is
+# only honoured when oxlint is invoked with `--ignore-path .oxlintignore`
+# (see the `lint` script in package.json). Plain `oxlint .` will not
+# pick it up.
+
+# Next.js auto-generates this file on dev/build. The triple-slash references
+# are inserted by Next itself; manual edits get overwritten.
+next-env.d.ts

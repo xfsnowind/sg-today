@@ -137,7 +137,7 @@ Frontend features:
 - **Dev server:** Auto-started via `webServer` config on port 3000 (or `PLAYWRIGHT_PORT`); skipped when `PLAYWRIGHT_BASE_URL` is set
 - **Mock dates:** Tests use `?mockDate=YYYY-MM-DDTHH:mm:ss` to control SGT time (Wed 8am/2pm/8pm, Sat/Sun)
 - **Vitest exclusion:** `e2e/` directory excluded from vitest via `vitest.config.ts`
-- **Skill:** `/sg-today-e2e-audit` runs the full Playwright suite and reports results
+- **Skill:** `/sg-today-precommit-checks` runs the full pre-commit gate (tsc + lint + unit + Playwright) and reports a green/red summary
 
 ## Social Media Post Generator
 
