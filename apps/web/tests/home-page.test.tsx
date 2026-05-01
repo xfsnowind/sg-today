@@ -805,6 +805,77 @@ describe("TimeSections", () => {
       // And the referenced element exists in the document.
       expect(document.getElementById(topControls!)).toBeInTheDocument();
     });
+
+    // #124 — when collapsing the last section via the bottom button, skip
+    // the smooth scrollIntoView. Otherwise the footer + LoadMore button get
+    // yanked into view because the section's tail is already near the
+    // document bottom.
+    describe("bottom-collapse scroll edge case (#124)", () => {
+      const setup = (remainingSpacePx: number) => {
+        const events = Array.from({ length: 15 }, (_, i) =>
+          makeAfternoonEvent({ id: `evt-${i}`, title: `Event ${i}` }),
+        );
+        const scrollIntoView = vi.fn();
+        // JSDOM does not implement scrollIntoView; install on the prototype
+        // so every Element instance picks it up.
+        const proto = window.HTMLElement.prototype as unknown as {
+          scrollIntoView: typeof scrollIntoView;
+        };
+        const original = proto.scrollIntoView;
+        proto.scrollIntoView = scrollIntoView;
+        // Pin scrollHeight so remainingSpace math is deterministic.
+        const docEl = document.documentElement;
+        const scrollHeightSpy = vi
+          .spyOn(docEl, "scrollHeight", "get")
+          .mockReturnValue(1000 + remainingSpacePx);
+        // window.scrollY = 0; bottomRef rect.bottom = 1000 → remainingSpace = arg.
+        const rectSpy = vi
+          .spyOn(window.HTMLElement.prototype, "getBoundingClientRect")
+          .mockReturnValue({
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 1000,
+            width: 0,
+            height: 0,
+            toJSON: () => ({}),
+          });
+        render(<TimeSections events={events} dateFilter="today" />);
+        // Expand then collapse via bottom button.
+        fireEvent.click(screen.getByText(/Show 5 more events/));
+        scrollIntoView.mockClear();
+        fireEvent.click(screen.getByRole("button", { name: /^Collapse /i }));
+        return {
+          scrollIntoView,
+          cleanup: () => {
+            proto.scrollIntoView = original;
+            scrollHeightSpy.mockRestore();
+            rectSpy.mockRestore();
+          },
+        };
+      };
+
+      it("scrolls when the section is NOT near document bottom", () => {
+        const { scrollIntoView, cleanup } = setup(500); // 500px remaining
+        try {
+          expect(scrollIntoView).toHaveBeenCalledTimes(1);
+          expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "end" });
+        } finally {
+          cleanup();
+        }
+      });
+
+      it("skips the scroll when remaining space below the section is < 200px", () => {
+        const { scrollIntoView, cleanup } = setup(50); // 50px remaining
+        try {
+          expect(scrollIntoView).not.toHaveBeenCalled();
+        } finally {
+          cleanup();
+        }
+      });
+    });
   });
 
   describe("returns null", () => {

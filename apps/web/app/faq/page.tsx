@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { FAQ_SECTIONS } from "./faq-data";
 import { Footer } from "@/components/footer";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 import { FaqDetails } from "@/components/faq-details";
 import { FAQPageJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
@@ -89,6 +90,7 @@ export default function FaqPage() {
           </div>
         </div>
       </div>
+      <BrowseAllNav />
       <Footer />
     </div>
   );
