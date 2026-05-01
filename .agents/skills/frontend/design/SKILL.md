@@ -1,5 +1,5 @@
 ---
-name: frontend-design
+name: fe-design
 description: Frontend design domain — Web Interface Guidelines compliance review for UI code, accessibility audits, UX checks, and visual / interaction design audits. Use when the user asks to "review my UI", "check accessibility", "audit design", "review UX", "check my site against best practices", or wants any guideline-driven critique of frontend visuals, motion, or interaction patterns.
 metadata:
   version: 1.0.0
