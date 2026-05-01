@@ -33,14 +33,18 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
       );
     });
 
-    const mobileFilters = page.locator("div.sm\\:hidden");
+    // Anchor on the sticky filter strip — `div.sm:hidden` alone matches many
+    // per-card mobile-only divs after #117 introduced an overflow menu.
+    const mobileFilters = page
+      .locator(".sticky.top-14 div.sm\\:hidden")
+      .filter({ has: page.locator('select[aria-label="Date filter"]') });
     const dateSelect = mobileFilters.locator('select[aria-label="Date filter"]');
     const categorySelect = mobileFilters.locator('select[aria-label="Category filter"]');
 
     // <640px replaces desktop pills/tabs with two compact <select>s.
     // Switching them updates URL + select value (H1 is SSR, doesn't reflect filter).
     await test.step("mobile <select> dropdowns replace desktop pills", async () => {
-      await expect(page.locator("div.hidden.sm\\:block")).not.toBeVisible();
+      await expect(page.locator(".sticky.top-14 div.hidden.sm\\:block")).not.toBeVisible();
       await expect(mobileFilters).toBeVisible();
       await expect(dateSelect).toBeVisible();
       await expect(categorySelect).toBeVisible();

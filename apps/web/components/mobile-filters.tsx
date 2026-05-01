@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { CATEGORIES } from "@sg-today/types";
 import type { DateFilter } from "@sg-today/types";
+import { trackEvent } from "@sg-today/analytics";
 import { getDateLabels } from "./date-pills";
 
 interface MobileFiltersProps {
@@ -37,12 +38,21 @@ function SelectPill<T extends string>({
   onChange,
   label,
   variant,
+  isActive,
+  filterType,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   label: string;
   variant: "orange" | "dark";
+  // Audit #120: when the filter is non-default, render a visible dot so
+  // mobile users can spot at-a-glance that a filter is applied.
+  isActive: boolean;
+  // Audit #140: register a `mobile_filter_open` event onFocus so we can
+  // measure how often each filter's native picker is opened — pairs with
+  // `filter_change` for funnel math.
+  filterType: string;
 }) {
   const current = options.find((o) => o.value === value)?.label ?? "";
   const bg =
@@ -56,11 +66,18 @@ function SelectPill<T extends string>({
     <div
       className={`relative inline-flex items-center pl-3.5 pr-7 py-1.5 rounded-full text-sm font-medium text-white shadow-sm cursor-pointer ${bg}`}
     >
+      {isActive && (
+        <span
+          aria-hidden="true"
+          className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-white shadow-[0_0_0_2px_rgba(255,255,255,0.25)]"
+        />
+      )}
       <span className="whitespace-nowrap pointer-events-none">{current}</span>
       <span className="text-white">{chevron}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
+        onFocus={() => trackEvent("mobile_filter_open", { filter_type: filterType })}
         aria-label={label}
         className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
       >
@@ -95,6 +112,9 @@ export function MobileFilters({
         onChange={onDateChange}
         label="Date filter"
         variant="orange"
+        // Default date is "today" — anything else is a deliberate selection.
+        isActive={date !== "today"}
+        filterType="date"
       />
       <SelectPill
         value={category}
@@ -102,6 +122,8 @@ export function MobileFilters({
         onChange={onCategoryChange}
         label="Category filter"
         variant="dark"
+        isActive={category !== "all"}
+        filterType="category"
       />
     </div>
   );

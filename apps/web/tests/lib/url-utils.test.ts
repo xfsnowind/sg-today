@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { buildShareUrl, buildOutboundUrl, buildSocialOutboundUrl } from "@/lib/url-utils";
+import {
+  buildShareUrl,
+  buildOutboundUrl,
+  buildSocialOutboundUrl,
+  stripQuery,
+} from "@/lib/url-utils";
 
 describe("buildShareUrl", () => {
   it("appends UTM params to source_url", () => {
@@ -57,6 +62,32 @@ describe("buildOutboundUrl", () => {
 
   it("returns the input unchanged when URL parsing fails", () => {
     expect(buildOutboundUrl("not-a-url", "eventbrite")).toBe("not-a-url");
+  });
+});
+
+describe("stripQuery (audit #145)", () => {
+  it("strips query string and returns origin + pathname", () => {
+    const out = stripQuery(
+      "https://www.eventbrite.sg/e/12345?utm_source=sgtoday&utm_medium=event_card&utm_campaign=eventbrite",
+    );
+    expect(out).toBe("https://www.eventbrite.sg/e/12345");
+  });
+
+  it("strips fragment too (URL parser drops it via origin+pathname)", () => {
+    const out = stripQuery("https://example.com/foo/bar?x=1#frag");
+    expect(out).toBe("https://example.com/foo/bar");
+  });
+
+  it("returns origin+pathname for URL with no query", () => {
+    expect(stripQuery("https://sgtoday.sg/exhibitions")).toBe("https://sgtoday.sg/exhibitions");
+  });
+
+  it("returns origin + '/' for bare origin", () => {
+    expect(stripQuery("https://sgtoday.sg")).toBe("https://sgtoday.sg/");
+  });
+
+  it("returns input unchanged when URL parsing fails", () => {
+    expect(stripQuery("not-a-url")).toBe("not-a-url");
   });
 });
 

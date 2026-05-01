@@ -1,13 +1,15 @@
 "use client";
 
-import { memo, useState, useCallback, useRef, useEffect } from "react";
+import { memo, useState, useCallback, useRef, useEffect, useSyncExternalStore } from "react";
 import Image from "next/image";
 import type { Event } from "@sg-today/types";
-import { CATEGORY_GRADIENTS } from "@sg-today/types";
+import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isNew } from "@/lib/event-utils";
-import { buildShareUrl, buildOutboundUrl } from "@/lib/url-utils";
+import { prettySourceName } from "@/lib/source-utils";
+import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
+import { isSaved as readIsSaved, toggleSaved, subscribeSaved } from "@/lib/saved-events";
 import { ReportModal } from "./report-modal";
 
 function handleShare(e: React.MouseEvent, event: Event) {
@@ -42,6 +44,115 @@ const CATEGORY_ICONS: Record<string, string> = {
   workshops: "🎓",
 };
 
+// Lookup of canonical category metadata (icon + sentence-case label) for
+// chips on the card — keeps homepage tabs and per-card chips visually aligned.
+// Audit item #114.
+const CATEGORY_LOOKUP: Record<string, { icon: string; label: string }> = Object.fromEntries(
+  CATEGORIES.filter((c) => c.id !== "all").map((c) => [c.id, { icon: c.icon, label: c.label }]),
+);
+
+// Mobile-only bottom sheet that exposes share / calendar / report — replaces
+// the cramped trio of icons that used to crowd the right edge on <640px.
+// Audit item #117. The sheet renders next to the card itself (not portaled)
+// because EventCard is rendered inside a flowing list — the fixed positioning
+// keeps it pinned to the viewport regardless.
+const OverflowSheet = ({
+  ref,
+  onClose,
+  onCalendarGoogle,
+  onCalendarICS,
+  onReport,
+  onShare,
+}: {
+  ref: React.RefObject<HTMLDivElement | null>;
+  onClose: () => void;
+  onCalendarGoogle: (e: React.MouseEvent) => void;
+  onCalendarICS: (e: React.MouseEvent) => void;
+  onReport: (e: React.MouseEvent) => void;
+  onShare: (e: React.MouseEvent) => void;
+}) => {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Event actions"
+      className="fixed inset-0 z-50 sm:hidden"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div className="absolute inset-0 bg-black/40" />
+      <div
+        ref={ref}
+        onClick={(e) => e.stopPropagation()}
+        className="absolute bottom-0 inset-x-0 bg-white rounded-t-2xl shadow-2xl pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="flex justify-center pt-2 pb-1">
+          <span className="block w-10 h-1 rounded-full bg-gray-300" aria-hidden />
+        </div>
+        <div className="px-2 py-1">
+          <button
+            onClick={onShare}
+            className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
+          >
+            Share event
+          </button>
+          <button
+            onClick={onCalendarGoogle}
+            className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
+          >
+            Add to Google Calendar
+          </button>
+          <button
+            onClick={onCalendarICS}
+            className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
+          >
+            Download .ics file
+          </button>
+          <button
+            onClick={onReport}
+            className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
+          >
+            Report event issue
+          </button>
+        </div>
+        <button
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }}
+          className="w-full px-4 py-3 text-sm font-medium text-[var(--color-text-muted)] border-t border-[var(--color-border)]"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// Bookmark glyph — outlined when un-saved, filled when saved. Audit item #9.
+function BookmarkIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
 export const EventCard = memo(function EventCard({
   event,
   dateFilter,
@@ -53,7 +164,35 @@ export const EventCard = memo(function EventCard({
 }) {
   const [reportOpen, setReportOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
   const calendarRef = useRef<HTMLDivElement>(null);
+  const overflowRef = useRef<HTMLDivElement>(null);
+
+  // useSyncExternalStore + saved-events store keeps the bookmark icon
+  // reactive to changes from any other card / nav badge in the same tab.
+  // The getServerSnapshot returns false to avoid SSR hydration mismatch —
+  // localStorage is browser-only.
+  const saved = useSyncExternalStore(
+    subscribeSaved,
+    () => readIsSaved(event.id),
+    () => false,
+  );
+
+  const handleSaveToggle = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const result = toggleSaved(event.id);
+      trackEvent(result.saved ? "event_save" : "event_unsave", {
+        event_id: event.id,
+        event_title: event.title,
+        event_source: event.source,
+        event_category: event.category[0] ?? "unknown",
+        saved_count: result.ids.length,
+      });
+    },
+    [event.id, event.title, event.source, event.category],
+  );
   const openReport = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
@@ -125,6 +264,25 @@ export const EventCard = memo(function EventCard({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [calendarOpen]);
 
+  // Close mobile overflow menu (•••) on Escape so the bottom-sheet matches
+  // the report-modal / search-overlay dismissal contract.
+  useEffect(() => {
+    if (!overflowOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOverflowOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [overflowOpen]);
+
+  const closeOverflow = useCallback(() => setOverflowOpen(false), []);
+
+  const openOverflow = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOverflowOpen(true);
+  }, []);
+
   const sold = event.is_sold_out;
   const rawHref = event.source_url ?? event.ticket_url ?? null;
   const href = rawHref ? buildOutboundUrl(rawHref, event.source) : null;
@@ -165,7 +323,9 @@ export const EventCard = memo(function EventCard({
           is_sold_out: !!event.is_sold_out,
           has_image: !!event.image_url,
           price_min: event.price_min ?? null,
-          link_url: href,
+          // Audit #145: drop UTM bloat — origin + pathname only. UTMs are
+          // already inferable from `event_source`.
+          link_url: stripQuery(href),
         })
     : undefined;
 
@@ -241,39 +401,105 @@ export const EventCard = memo(function EventCard({
           {event.title}
         </h3>
 
-        {/* Venue */}
-        <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
-          📍{" "}
-          {event.venue?.name ||
+        {/* Venue — audit #89: drop the bare "Singapore" fallback. If we have
+            no venue + the description doesn't start with a 📍 marker, fall
+            back to the source attribution so the line still says something
+            meaningful (e.g. "via Eventbrite") instead of pointing at the
+            entire country. */}
+        {(() => {
+          const venueLabel =
+            event.venue?.name ||
             (event.description?.startsWith("📍")
               ? event.description.split("—")[0].replace("📍", "").trim()
-              : "Singapore")}
-        </p>
+              : null);
+          if (venueLabel) {
+            return (
+              <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
+                📍 {venueLabel}
+              </p>
+            );
+          }
+          return (
+            <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
+              via {prettySourceName(event.source)}
+            </p>
+          );
+        })()}
 
-        {/* Category tags + share */}
+        {/* Category tags + actions */}
         <div className="flex items-center justify-between gap-2 mt-1.5 min-w-0">
           {event.category.length > 0 ? (
             <div className="flex gap-1.5 min-w-0 overflow-hidden">
               {event.category
                 .filter((c) => c !== "free")
                 .slice(0, 3)
-                .map((c) => (
-                  <span
-                    key={c}
-                    className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)] whitespace-nowrap"
-                  >
-                    {c}
-                  </span>
-                ))}
+                .map((c) => {
+                  const meta = CATEGORY_LOOKUP[c];
+                  return (
+                    <span
+                      key={c}
+                      className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)] whitespace-nowrap"
+                    >
+                      {meta ? `${meta.icon} ${meta.label}` : c}
+                    </span>
+                  );
+                })}
             </div>
           ) : (
             <span />
           )}
-          <div className="flex items-center gap-1 shrink-0">
+
+          {/* Mobile (<640px): collapse share/save/calendar/report into a
+              single ••• overflow trigger that opens a bottom-sheet. Audit
+              #117. Desktop layout below is unchanged + Save added. */}
+          <div className="flex items-center gap-1 shrink-0 sm:hidden">
+            <button
+              onClick={handleSaveToggle}
+              aria-label={saved ? "Remove from saved" : "Save event"}
+              aria-pressed={saved}
+              className={`opacity-80 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] ${
+                saved ? "text-[var(--color-orange)]" : "text-[var(--color-text-muted)]"
+              }`}
+            >
+              <BookmarkIcon filled={saved} />
+            </button>
+            <button
+              onClick={openOverflow}
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={overflowOpen}
+              className="opacity-80 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Desktop (≥640px): individual icon buttons. */}
+          <div className="hidden sm:flex items-center gap-1 shrink-0">
+            <button
+              onClick={handleSaveToggle}
+              aria-label={saved ? "Remove from saved" : "Save event"}
+              aria-pressed={saved}
+              className={`opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] ${
+                saved ? "text-[var(--color-orange)] !opacity-100" : "text-[var(--color-text-muted)]"
+              }`}
+            >
+              <BookmarkIcon filled={saved} />
+            </button>
             <button
               onClick={openReport}
               aria-label="Report event issue"
-              className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+              className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -294,7 +520,7 @@ export const EventCard = memo(function EventCard({
               <button
                 onClick={toggleCalendar}
                 aria-label="Add to Calendar"
-                className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+                className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -335,7 +561,7 @@ export const EventCard = memo(function EventCard({
             <button
               onClick={(e) => handleShare(e, event)}
               aria-label="Share event"
-              className="opacity-60 sm:opacity-30 sm:group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
+              className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -359,6 +585,28 @@ export const EventCard = memo(function EventCard({
         </div>
       </div>
       {reportOpen && <ReportModal event={event} open={reportOpen} onClose={closeReport} />}
+      {overflowOpen && (
+        <OverflowSheet
+          ref={overflowRef}
+          onClose={closeOverflow}
+          onCalendarGoogle={(e) => {
+            handleGoogleCalendar(e);
+            closeOverflow();
+          }}
+          onCalendarICS={(e) => {
+            handleDownloadICS(e);
+            closeOverflow();
+          }}
+          onReport={(e) => {
+            openReport(e);
+            closeOverflow();
+          }}
+          onShare={(e) => {
+            handleShare(e, event);
+            closeOverflow();
+          }}
+        />
+      )}
     </>
   );
 

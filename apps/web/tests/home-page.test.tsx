@@ -1283,9 +1283,11 @@ describe("EventCard", () => {
       expect(screen.getByText(/Esplanade/)).toBeInTheDocument();
     });
 
-    it("renders 'Singapore' when venue is null", () => {
-      render(<EventCard event={makeEvent({ venue: null })} />);
-      expect(screen.getByText(/Singapore/)).toBeInTheDocument();
+    it("falls back to 'via {source}' when venue is null (audit #89: no 'Singapore' junk fallback)", () => {
+      render(<EventCard event={makeEvent({ venue: null, source: "eventbrite" })} />);
+      expect(screen.getByText(/via Eventbrite/)).toBeInTheDocument();
+      // The old "Singapore" fallback must NOT appear.
+      expect(screen.queryByText(/^📍 Singapore$/)).not.toBeInTheDocument();
     });
 
     it("extracts venue from description starting with pin emoji", () => {
@@ -1475,16 +1477,20 @@ describe("EventCard", () => {
   });
 
   describe("category tags", () => {
-    it("renders category tags", () => {
+    // Audit #114: chips render "{icon} {sentence-case label}" — e.g.
+    // "🎵 Music & Nightlife" / "🎨 Arts & Culture" — sourced from the
+    // canonical CATEGORIES constant in @sg-today/types.
+    it("renders category tags with emoji + sentence-case label", () => {
       render(<EventCard event={makeEvent({ category: ["music", "arts"] })} />);
-      expect(screen.getByText("music")).toBeInTheDocument();
-      expect(screen.getByText("arts")).toBeInTheDocument();
+      expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
+      expect(screen.getByText("🎨 Arts & Culture")).toBeInTheDocument();
     });
 
     it("does NOT render 'free' category tag", () => {
       render(<EventCard event={makeEvent({ category: ["music", "free"] })} />);
-      expect(screen.getByText("music")).toBeInTheDocument();
+      expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
       expect(screen.queryByText("free")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Free/i)).not.toBeInTheDocument();
     });
 
     it("limits to 3 category tags (excluding free)", () => {
@@ -1495,11 +1501,11 @@ describe("EventCard", () => {
           })}
         />,
       );
-      expect(screen.getByText("music")).toBeInTheDocument();
-      expect(screen.getByText("arts")).toBeInTheDocument();
-      expect(screen.getByText("food")).toBeInTheDocument();
+      expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
+      expect(screen.getByText("🎨 Arts & Culture")).toBeInTheDocument();
+      expect(screen.getByText("🍜 Food & Drink")).toBeInTheDocument();
       expect(screen.queryByText("free")).not.toBeInTheDocument();
-      expect(screen.queryByText("sports")).not.toBeInTheDocument();
+      expect(screen.queryByText("⚽ Sports & Fitness")).not.toBeInTheDocument();
     });
 
     it("handles empty category array", () => {
@@ -1699,9 +1705,9 @@ describe("LoadMore", () => {
     expect(screen.getByRole("button", { name: /show more events/i })).toBeInTheDocument();
   });
 
-  it("shows 'Loading...' when loading", () => {
+  it("shows 'Loading…' when loading (uses ellipsis glyph per audit #134)", () => {
     render(<LoadMore onClick={vi.fn()} loading={true} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
   it("is disabled when loading", () => {
@@ -1838,11 +1844,11 @@ describe("edge cases", () => {
         })}
       />,
     );
-    expect(screen.getByText("music")).toBeInTheDocument();
-    expect(screen.getByText("arts")).toBeInTheDocument();
-    expect(screen.getByText("food")).toBeInTheDocument();
-    expect(screen.queryByText("sports")).not.toBeInTheDocument();
-    expect(screen.queryByText("family")).not.toBeInTheDocument();
+    expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
+    expect(screen.getByText("🎨 Arts & Culture")).toBeInTheDocument();
+    expect(screen.getByText("🍜 Food & Drink")).toBeInTheDocument();
+    expect(screen.queryByText("⚽ Sports & Fitness")).not.toBeInTheDocument();
+    expect(screen.queryByText("👨‍👩‍👧 Family & Kids")).not.toBeInTheDocument();
   });
 
   it("handles event with single category correctly for gradient", () => {

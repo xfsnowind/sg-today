@@ -142,22 +142,30 @@ describe("formatTime", () => {
 // ---------------------------------------------------------------------------
 // isNew
 // ---------------------------------------------------------------------------
-describe("isNew", () => {
-  it("returns true for event created less than 24 hours ago", () => {
-    // 1 hour ago
+describe("isNew (12h window — audit #116)", () => {
+  it("returns true for event created less than 12 hours ago", () => {
+    // 1 hour ago — well inside window
     const oneHourAgo = new Date(FAKE_NOW.getTime() - 3600000).toISOString();
     expect(isNew(oneHourAgo)).toBe(true);
   });
 
-  it("returns false for event created more than 24 hours ago", () => {
-    // 25 hours ago
-    const twentyFiveHoursAgo = new Date(FAKE_NOW.getTime() - 25 * 3600000).toISOString();
-    expect(isNew(twentyFiveHoursAgo)).toBe(false);
+  it("returns true at 11h ago (just inside window)", () => {
+    const elevenHoursAgo = new Date(FAKE_NOW.getTime() - 11 * 3600000).toISOString();
+    expect(isNew(elevenHoursAgo)).toBe(true);
   });
 
-  it("returns false for event created exactly 24 hours ago (edge)", () => {
-    // Exactly 24 hours ago — Date.now() - createdAt === 86400000, which is NOT < 86400000
-    const exactly24h = new Date(FAKE_NOW.getTime() - 86400000).toISOString();
-    expect(isNew(exactly24h)).toBe(false);
+  it("returns false for event created exactly 12 hours ago (edge)", () => {
+    const exactly12h = new Date(FAKE_NOW.getTime() - 12 * 3600000).toISOString();
+    expect(isNew(exactly12h)).toBe(false);
+  });
+
+  it("returns false for event created 13 hours ago", () => {
+    const thirteenHoursAgo = new Date(FAKE_NOW.getTime() - 13 * 3600000).toISOString();
+    expect(isNew(thirteenHoursAgo)).toBe(false);
+  });
+
+  it("returns false for event created more than 24 hours ago", () => {
+    const twentyFiveHoursAgo = new Date(FAKE_NOW.getTime() - 25 * 3600000).toISOString();
+    expect(isNew(twentyFiveHoursAgo)).toBe(false);
   });
 });

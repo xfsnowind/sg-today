@@ -12,6 +12,10 @@ const LINKS = [
   { label: "FAQ", href: "/faq" },
   { label: "Contact", href: "/contact" },
   { label: "Feedback", href: "/feedback" },
+  // Audit #119: surface the RSS feed in the visible footer (the
+  // <link rel="alternate"> in <head> is auto-discoverable but humans need
+  // a clickable entry too).
+  { label: "RSS", href: "/feed.xml" },
   { label: "This Weekend", href: "/events/weekend" },
   { label: "Family", href: "/events/today/family" },
   { label: "Concerts", href: "/events/today/music" },

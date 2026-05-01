@@ -239,7 +239,7 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
               }}
               className="mt-2.5 w-full text-center text-xs text-[var(--color-text-muted)] font-[family-name:var(--font-body)] py-1"
             >
-              Tap outside or press Esc to close
+              Tap outside to close
             </button>
           </div>
         </div>

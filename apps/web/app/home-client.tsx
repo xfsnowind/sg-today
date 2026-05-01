@@ -39,6 +39,10 @@ interface HomeClientProps {
   initialCategory?: string;
 }
 
+// Per-tab guard so `sticky_filter_engaged` only fires once even if the user
+// flips multiple filters while the strip is in its sticky state. Audit #141.
+let stickyFilterEngagedFired = false;
+
 function HomeClientInner({
   initialEvents,
   initialCount,
@@ -77,6 +81,38 @@ function HomeClientInner({
   // Skip first fetch — initial data is pre-loaded from server
   const hasMounted = useRef(false);
 
+  // Audit #141: the sticky filter strip lives below the nav and only enters
+  // its sticky state once the page is scrolled. We measure "engagement" as
+  // any filter change made while the strip is actually pinned (not just
+  // sitting inline at the top). An IntersectionObserver on a sentinel
+  // element that lives just above the strip flips `stickyEngagedRef` —
+  // when a chip mutates filters and `stickyEngagedRef.current` is true,
+  // we fire `sticky_filter_engaged` once per session.
+  const stickyEngagedRef = useRef(false);
+  const stickySentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const node = stickySentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          // Sentinel out of view → strip is in its sticky state.
+          stickyEngagedRef.current = !entry.isIntersecting;
+        }
+      },
+      { threshold: 0 },
+    );
+    obs.observe(node);
+    return () => obs.disconnect();
+  }, []);
+
+  function maybeFireStickyEngaged() {
+    if (stickyFilterEngagedFired) return;
+    if (!stickyEngagedRef.current) return;
+    stickyFilterEngagedFired = true;
+    trackEvent("sticky_filter_engaged", {});
+  }
+
   function updateURL(newDate: DateFilter, newCategory: string, newSearch: string) {
     const params = new URLSearchParams();
     if (newDate !== "today") params.set("date", newDate);
@@ -104,6 +140,7 @@ function HomeClientInner({
       new_value: newDate,
       device: deviceBreakpoint(),
     });
+    maybeFireStickyEngaged();
     setDateState(newDate);
     updateURL(newDate, category, search);
   }
@@ -115,6 +152,7 @@ function HomeClientInner({
       new_value: newCategory,
       device: deviceBreakpoint(),
     });
+    maybeFireStickyEngaged();
     setCategoryState(newCategory);
     updateURL(date, newCategory, search);
   }
@@ -198,8 +236,18 @@ function HomeClientInner({
     <div className="min-h-screen bg-white">
       <Nav onSearch={setSearch} initialSearch={search} />
 
+      {/* Audit #141 sentinel — sits above the sticky strip in document flow.
+          When this scrolls out of the viewport, the strip below is in its
+          pinned state. */}
+      <div ref={stickySentinelRef} aria-hidden="true" className="h-px w-full" />
+
       <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2 sm:py-4">
+          {/* Audit #121: convert dead glassmorphism strip into a continuous
+              trust signal — show the live event count above the filters. */}
+          <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] mb-1.5 sm:mb-2 tabular-nums">
+            {totalCount.toLocaleString("en-SG")} {totalCount === 1 ? "event" : "events"}
+          </p>
           <div className="sm:hidden">
             <MobileFilters
               date={date}
@@ -263,9 +311,18 @@ function HomeClientInner({
             </>
           ) : loading ? null : fetchError ? (
             <div className="text-center py-20">
-              <p className="text-[var(--color-text-muted)] text-lg">Couldn’t load events</p>
-              <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                Something didn’t go through. Check your connection and try again.
+              {/* Audit #122: collapse the 2-sentence error into one line and
+                  thread a /contact recovery link so persistent failures
+                  surface as user feedback instead of just bouncing. */}
+              <p className="text-[var(--color-text-muted)] text-lg">
+                Couldn’t load events. Check your connection, then retry. Still stuck?{" "}
+                <a
+                  href="/contact"
+                  className="underline decoration-[var(--color-orange)] underline-offset-2 hover:text-[var(--color-orange)] transition-colors"
+                >
+                  Tell us
+                </a>
+                .
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
@@ -283,6 +340,24 @@ function HomeClientInner({
                 Try a venue name like “Esplanade” or a keyword like “jazz”.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {/* Audit #123: search-empty recovery chip — flips the date
+                    filter to "week" so we hunt the same query across a wider
+                    window before forcing the user to clear and start over. */}
+                {date !== "week" && (
+                  <button
+                    onClick={() => {
+                      trackEvent("empty_state_recovery", {
+                        action: "search_all_dates",
+                        from_search: search,
+                        from_date: date,
+                      });
+                      setDate("week");
+                    }}
+                    className="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
+                  >
+                    Search all dates
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     trackEvent("empty_state_recovery", {

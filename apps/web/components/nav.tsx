@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { trackEvent } from "@sg-today/analytics";
+import { getSaved, subscribeSaved } from "@/lib/saved-events";
 import { SearchBar } from "./search-bar";
 
 interface NavProps {
@@ -48,6 +50,38 @@ const SOCIAL_ICON: Record<string, () => React.ReactElement> = {
   小红书: RednoteIcon,
 };
 
+function SavedBadge() {
+  // Subtle live counter — "★ 3" — visible only once the user has saved at
+  // least one event. We don't link to a /saved page yet (v1 is just the
+  // per-card toggle); the badge is the recall affordance + a discoverability
+  // signal that the bookmark icon does something. Audit item #9.
+  const count = useSyncExternalStore(
+    subscribeSaved,
+    () => getSaved().length,
+    () => 0,
+  );
+  if (count === 0) return null;
+  return (
+    <span
+      aria-label={`${count} saved event${count === 1 ? "" : "s"}`}
+      title={`${count} saved event${count === 1 ? "" : "s"}`}
+      className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--color-orange)]/10 text-[var(--color-orange)] tabular-nums"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+      </svg>
+      {count}
+    </span>
+  );
+}
+
 export function Nav({ onSearch, initialSearch }: NavProps) {
   return (
     <nav
@@ -65,6 +99,7 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
         </Link>
         <SearchBar onSearch={onSearch} initialValue={initialSearch} />
         <div className="flex items-center gap-3 shrink-0">
+          <SavedBadge />
           {SOCIAL_LINKS.map((s) => {
             const Icon = SOCIAL_ICON[s.label];
             const network = s.label === "小红书" ? "xiaohongshu" : s.label.toLowerCase();
