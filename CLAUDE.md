@@ -85,11 +85,13 @@ Handler chain (in priority order):
 5. **DeepSeek Inline** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
 6. **DeepSeek Post-Scrape** (`auto-fix.ts`) — catches remaining failures, generates new DB rules
 
-Scrapers with `raw_date_text` (GBTB, NParks, SportsHub, SISTIC) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, Mandai, STB, Esplanade, NatGallery) use their API fields directly.
+Scrapers with `raw_date_text` (GBTB, NParks, SportsHub, SISTIC; Mandai uses its own structured parser `parseMandaiDateLabels` but also persists `raw_date_text`) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, STB, Esplanade, NatGallery) use their API fields directly.
 
 STB (visitsg) cards often surface a third-party "feature window" instead of the actual run when the `ctaUrl` points to an external venue. `enrichFromVenueJsonLd()` in `apps/scraper/src/sources/stb.ts` refetches Esplanade detail pages (capped at 50/run, 10s timeout each) and overrides `start_time`/`end_time` with the schema.org Event JSON-LD via `extractEventJsonLd()` + `parseEsplanadeDate()`. Best-effort — failures are silently skipped.
 
 NatGallery uses a **sitemap + schema.org JSON-LD** pipeline (`lib/sitemap-parser.ts` + `lib/jsonld-extractor.ts`): fetch sitemap.xml → filter `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html` → parse Event JSON-LD from each detail page → map to EventInsert. ISO dates with `+08:00` come pre-baked, no extraction needed. JSON-LD has no offers/price, so `lib/handlers/natgallery-ticket.ts` lifts numeric prices from the visible "Ticket Information:" block (single amount or range) into `price_min`/`price_max`/`currency=SGD`.
+
+Mandai uses three dedicated handlers in `lib/handlers/`: `mandai-filter.ts` filters non-event cards (PDFs, venue rentals, external brand pages) before insert; `mandai.ts` (`parseMandaiDateLabels`) handles single date / range / discrete `&` / Daily forms in SGT and stores `raw_date_text`; `mandai-price.ts` extracts $ amounts and free-admission keywords from descriptions while skipping fee-context phrases.
 
 `scheduleToISO()` in `date-handler.ts` converts `ScheduleResult` → ISO timestamp pair for scraper use.
 

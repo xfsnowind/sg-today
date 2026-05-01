@@ -1,8 +1,11 @@
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { parseMandaiDate } from "../lib/handlers/mandai.js";
+import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { supabase } from "../lib/supabase.js";
+import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
+import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
+import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const EVENTS_URL = "https://www.mandai.com/en/discover-mandai/events.html";
 const BASE_URL = "https://www.mandai.com";
@@ -16,6 +19,7 @@ const BROWSER_HEADERS = {
 export interface MandaiCard {
   title?: string;
   dateLabels?: string | string[];
+  timeLabels?: string[];
   image?: { src?: string; alt?: string } | string;
   ctaLink?: string;
   shortDescription?: string;
@@ -124,9 +128,12 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
 
   console.log(`[mandai] Found ${cards.length} cards`);
 
-  const inserts: EventInsert[] = [];
+  const inserts: ScraperEvent[] = [];
 
   for (const card of cards) {
+    const decision = isLikelyMandaiEvent(card);
+    if (!decision.ok) continue;
+
     const title = card.title?.trim();
     if (!title) continue;
 
@@ -145,22 +152,32 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
         : `${BASE_URL}${ctaLink.startsWith("/") ? "" : "/"}${ctaLink}`
       : EVENTS_URL;
 
-    const startTime = parseMandaiDate(card.dateLabels);
+    const dateResult = parseMandaiDateLabels(card.dateLabels, card.timeLabels);
+    if (!dateResult) continue;
+
+    const priceResult = extractMandaiPrice(description);
 
     inserts.push({
       title,
       description,
-      start_time: startTime,
-      end_time: null,
+      start_time: dateResult.start_time,
+      end_time: dateResult.end_time,
+      is_recurring: dateResult.is_recurring,
+      raw_date_text: dateResult.raw_date_text,
       category: categorizeEvent(title, description),
-      is_free: false,
+      price_min: priceResult?.price_min ?? null,
+      price_max: priceResult?.price_max ?? null,
+      currency: "SGD",
+      is_free: priceResult?.is_free ?? false,
       is_sold_out: false,
       ticket_url: sourceUrl,
       image_url: imageUrl,
       source: "mandai",
       source_id: sourceId,
       source_url: sourceUrl,
-    } satisfies EventInsert);
+      ...(decision.review ? { review_status: decision.review } : {}),
+      ...(dateResult.occurrences ? { _pendingOccurrences: dateResult.occurrences } : {}),
+    } satisfies ScraperEvent);
   }
 
   if (inserts.length === 0) {
@@ -168,5 +185,18 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   }
 
   const { created, updated } = await upsertEvents(inserts);
+
+  for (const ev of inserts) {
+    const pending = ev._pendingOccurrences;
+    if (!pending?.length || !ev.source_id) continue;
+    const { data } = await supabase
+      .from("events")
+      .select("id")
+      .eq("source", "mandai")
+      .eq("source_id", ev.source_id)
+      .single();
+    if (data?.id) await upsertOccurrences(data.id, pending);
+  }
+
   return { found: inserts.length, created, updated };
 }
