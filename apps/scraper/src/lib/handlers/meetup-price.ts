@@ -1,0 +1,220 @@
+/**
+ * Extract a ticket price (min, max, SGD) from a meetup event description.
+ *
+ * The meetup GraphQL `recommendedEvents` feed almost always returns
+ * `feeSettings = null` even when an event is paid. The actual price lives
+ * in the description prose, in one of three patterns:
+ *
+ *   1. Labelled cost prose ("Cost: $12", "Entry: $15/pax", "Fee: $2.00",
+ *      "Tickets: $28 - $45", etc.) — high precision.
+ *   2. Bare $-amounts near price-context words — lower precision, only
+ *      consulted when no labelled price was found, with a sponsor / prize /
+ *      processing-fee exclusion list to avoid mis-flagging "$50,000 in
+ *      credits" or "S$10 non-refundable fee".
+ *   3. Free-admission keywords ("free of charge", "no cost", etc.) when
+ *      neither $ amount nor a sponsor mention is present.
+ *
+ * Donation IS treated as a price for meetup (different from Mandai) — the
+ * audit shows meetup hosts use "Donation: $X" as their actual entry fee.
+ *
+ * Returns:
+ *   - `{ min, max, currency: "SGD", isFree: false }` when prices are found.
+ *   - `{ min: 0, max: 0, currency: "SGD", isFree: true }` when only an
+ *     explicit free signal is present (no surviving $ amount).
+ *   - `null` when ambiguous — e.g. foreign-currency only ("499 THB"), or
+ *     a $ amount fully captured by the exclusion list. Lets the existing
+ *     `feeSettings`-based logic prevail.
+ */
+
+const NUM = String.raw`\d+(?:\.\d+)?`;
+
+// Labels that introduce a ticket price. Sorted longest-first so multi-word
+// phrases match before single-word substrings. The trailing optional
+// `\s*[:：]?` allows "Cost:" / "Cost " / "Entry fee:" / "Entry  $X".
+const LABEL_RE = new RegExp(
+  String.raw`\b(?:Entrance\s+fee|Entry\s+fee|Early\s+Bird\s+Tickets?|Regular\s+Tickets?|Lady'?s?\s+Ticket|Gentlemen'?s?\s+Tickets?|Admission\s+fee|Ticket\s+price|Cost|Entry|Price|Pricing|Fees?|Tickets?|Admission|Charges?|Donation)\b\s*[:：]?\s*`,
+  "gi",
+);
+
+// Explicit currency markers that anchor a number we should accept.
+//   $12  S$12  SGD 12  SGD12   (decimals, optional spaces)
+const PRICED_NUMBER_RE = new RegExp(String.raw`(?:S?\$\s*|SGD\s*)(${NUM})`, "gi");
+
+// Range form following a label: "$28 per person Regular Tickets: $35" is
+// captured as two separate single-amounts (the labels collide), but
+// "$28 - $35" or "$28 to $35" right next to each other is a real range.
+const RANGE_NUMBER_RE = new RegExp(
+  String.raw`(?:S?\$\s*|SGD\s*)(${NUM})\s*(?:[-–—]|to)\s*(?:S?\$\s*|SGD\s*)?(${NUM})`,
+  "gi",
+);
+
+// Foreign-currency hints — used to suppress fallback bare-$ matches when
+// the description is denominated in another currency (e.g. "499 THB").
+const FOREIGN_CURRENCY_RE =
+  /\b(?:THB|MYR|IDR|VND|PHP|KRW|JPY|CNY|HKD|TWD|GBP|EUR|AUD|NZD|CAD|CHF|INR)\b/i;
+
+// Bare `$N` matches the dollar sign without an SGD/S$ qualifier.
+const BARE_DOLLAR_RE = new RegExp(String.raw`\$\s*(${NUM})`, "g");
+
+// Surrounding 50-char window patterns that mean "this $X is NOT a ticket
+// price" (sponsor money, prizes, credits, credit-card processing fees,
+// discounts, "save $X" copy, etc.).
+const NEGATIVE_CONTEXT_RE =
+  /\b(?:credits?|vouchers?|RedeemSG|Redeem|prize(?:\s+money)?|gift\s+card|cash\s+back|cashback|discount|save\s+\$|sponsored|sponsorship|funding|valued\s+at|worth|in\s+(?:credits|prizes|funding)|non[- ]?refundable|processing\s+fee|service\s+(?:charge|fee)|booking\s+fee|admin(?:istration)?\s+fee|handling\s+fee|since\s+(?:19|20)\d{2})\b/i;
+
+// Foreign-currency conversion hint right next to the $ sign — e.g.
+// "(~$16 USD)" or ">$20 USD". Reject these.
+const USD_HINT_RE = /(?:USD|US\$|us\s*dollar)/i;
+
+// Free-admission keywords. We look for these only when no $ amount survived
+// (so "Entry: $15 > FREE 1*Dessert" still reads as $15).
+const FREE_KEYWORDS_RE =
+  /\b(?:free\s+of\s+charge|free\s+admission|free\s+entry|no\s+cost|no\s+charge|complimentary|free\s+event)\b/i;
+
+interface RawMatch {
+  amount: number;
+  index: number;
+  isRange?: boolean;
+  rangeMax?: number;
+}
+
+function toNumber(raw: string): number {
+  return Number.parseFloat(raw.replace(/,/g, ""));
+}
+
+function hasForeignCurrencyNear(text: string, index: number, length: number): boolean {
+  const start = Math.max(0, index - 10);
+  const end = Math.min(text.length, index + length + 10);
+  const window = text.slice(start, end);
+  return USD_HINT_RE.test(window) || FOREIGN_CURRENCY_RE.test(window);
+}
+
+function hasNegativeContextNear(text: string, index: number, length: number): boolean {
+  const start = Math.max(0, index - 50);
+  const end = Math.min(text.length, index + length + 50);
+  const window = text.slice(start, end);
+  return NEGATIVE_CONTEXT_RE.test(window);
+}
+
+/**
+ * Pass 1: scan for label → number patterns. Returns numeric matches found
+ * after a price-label keyword within 100 chars.
+ */
+function collectLabelledPrices(text: string): RawMatch[] {
+  const out: RawMatch[] = [];
+  LABEL_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+
+  while ((m = LABEL_RE.exec(text)) !== null) {
+    const labelEnd = m.index + m[0].length;
+    const window = text.slice(labelEnd, labelEnd + 100);
+
+    // Try a range first (e.g. "$28 - $35"). If found, take the whole range
+    // as one match and continue.
+    RANGE_NUMBER_RE.lastIndex = 0;
+    const rangeMatch = RANGE_NUMBER_RE.exec(window);
+    if (rangeMatch && rangeMatch.index <= 20) {
+      const lo = toNumber(rangeMatch[1]);
+      const hi = toNumber(rangeMatch[2]);
+      if (Number.isFinite(lo) && Number.isFinite(hi)) {
+        const absIndex = labelEnd + rangeMatch.index;
+        if (
+          !hasForeignCurrencyNear(text, absIndex, rangeMatch[0].length) &&
+          !hasNegativeContextNear(text, absIndex, rangeMatch[0].length)
+        ) {
+          out.push({
+            amount: Math.min(lo, hi),
+            rangeMax: Math.max(lo, hi),
+            isRange: true,
+            index: absIndex,
+          });
+          continue;
+        }
+      }
+    }
+
+    // Otherwise take the first single $/S$/SGD-prefixed number within 20
+    // chars of the label end.
+    PRICED_NUMBER_RE.lastIndex = 0;
+    const singleMatch = PRICED_NUMBER_RE.exec(window);
+    if (singleMatch && singleMatch.index <= 20) {
+      const n = toNumber(singleMatch[1]);
+      if (Number.isFinite(n)) {
+        const absIndex = labelEnd + singleMatch.index;
+        if (
+          !hasForeignCurrencyNear(text, absIndex, singleMatch[0].length) &&
+          !hasNegativeContextNear(text, absIndex, singleMatch[0].length)
+        ) {
+          out.push({ amount: n, index: absIndex });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Pass 2: scan for bare `$N` amounts anywhere, dropping any whose
+ * surrounding 50-char window mentions sponsor money, prizes, credits,
+ * processing fees, etc.
+ */
+function collectBareDollarPrices(text: string): RawMatch[] {
+  const out: RawMatch[] = [];
+  BARE_DOLLAR_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+
+  while ((m = BARE_DOLLAR_RE.exec(text)) !== null) {
+    const idx = m.index;
+    const len = m[0].length;
+    if (hasForeignCurrencyNear(text, idx, len)) continue;
+    if (hasNegativeContextNear(text, idx, len)) continue;
+    const n = toNumber(m[1]);
+    if (Number.isFinite(n) && n > 0) {
+      out.push({ amount: n, index: idx });
+    }
+  }
+  return out;
+}
+
+export function extractMeetupPriceFromText(
+  text: string,
+): { min: number; max: number; currency: string; isFree: boolean } | null {
+  if (!text) return null;
+
+  // Pass 1 — labelled price prose (high precision).
+  const labelled = collectLabelledPrices(text);
+  if (labelled.length > 0) {
+    let min = Number.POSITIVE_INFINITY;
+    let max = 0;
+    for (const m of labelled) {
+      if (m.amount < min) min = m.amount;
+      if (m.amount > max) max = m.amount;
+      if (m.isRange && m.rangeMax !== undefined && m.rangeMax > max) max = m.rangeMax;
+    }
+    if (min === Number.POSITIVE_INFINITY) return null;
+    if (max === 0) {
+      // All amounts were $0 — treat as free.
+      return { min: 0, max: 0, currency: "SGD", isFree: true };
+    }
+    return { min, max, currency: "SGD", isFree: false };
+  }
+
+  // Pass 2 — bare $ amounts with sponsor / fee context filtered out.
+  const bare = collectBareDollarPrices(text);
+  if (bare.length > 0) {
+    let min = Number.POSITIVE_INFINITY;
+    let max = 0;
+    for (const m of bare) {
+      if (m.amount < min) min = m.amount;
+      if (m.amount > max) max = m.amount;
+    }
+    return { min, max, currency: "SGD", isFree: false };
+  }
+
+  // Pass 3 — explicit free signal with no $ amount at all.
+  if (FREE_KEYWORDS_RE.test(text)) {
+    return { min: 0, max: 0, currency: "SGD", isFree: true };
+  }
+
+  return null;
+}

@@ -1,0 +1,205 @@
+import { describe, it, expect } from "vitest";
+import { extractMeetupPriceFromText } from "../../../src/lib/handlers/meetup-price.js";
+
+describe("extractMeetupPriceFromText — labelled prices", () => {
+  it("Entry: $12/pax → 12-12 SGD", () => {
+    const result = extractMeetupPriceFromText("Entry: $12/pax. Snacks provided.");
+    expect(result).toEqual({ min: 12, max: 12, currency: "SGD", isFree: false });
+  });
+
+  it("Cost: $8 per pax → 8-8 SGD", () => {
+    const result = extractMeetupPriceFromText("Cost: $8 per pax for venue rental.");
+    expect(result).toEqual({ min: 8, max: 8, currency: "SGD", isFree: false });
+  });
+
+  it("Lady's Ticket $45 Gentlemen's Tickets $45 → 45-45 SGD", () => {
+    const result = extractMeetupPriceFromText(
+      "Speed dating event! Lady's Ticket $45 Gentlemen's Tickets $45. Drinks included.",
+    );
+    expect(result).not.toBeNull();
+    expect(result!.min).toBe(45);
+    expect(result!.max).toBe(45);
+    expect(result!.currency).toBe("SGD");
+    expect(result!.isFree).toBe(false);
+  });
+
+  it("Lady's Ticket $29 Gentlemen's Tickets $45 → 29-45 SGD", () => {
+    const result = extractMeetupPriceFromText(
+      "Lady's Ticket $29 Gentlemen's Tickets $45. Two-hour event.",
+    );
+    expect(result).not.toBeNull();
+    expect(result!.min).toBe(29);
+    expect(result!.max).toBe(45);
+    expect(result!.isFree).toBe(false);
+  });
+
+  it("Early Bird Tickets: $28 ... Regular Tickets: $35 → 28-35 SGD", () => {
+    const result = extractMeetupPriceFromText(
+      "Early Bird Tickets: $28 per person. Regular Tickets: $35 per person.",
+    );
+    expect(result).not.toBeNull();
+    expect(result!.min).toBe(28);
+    expect(result!.max).toBe(35);
+    expect(result!.isFree).toBe(false);
+  });
+
+  it("Entry: $15/pax > FREE 1*Dessert (post-entry FREE doesn't override)", () => {
+    const result = extractMeetupPriceFromText("Entry: $15/pax > FREE 1*Dessert per person.");
+    expect(result).not.toBeNull();
+    expect(result!.min).toBe(15);
+    expect(result!.max).toBe(15);
+    expect(result!.isFree).toBe(false);
+  });
+
+  it("Fee: $2.00 per person ( CASH only ... FREE GS!R Pass) → 2-2 SGD", () => {
+    const result = extractMeetupPriceFromText(
+      "Fee: $2.00 per person ( CASH only , or use your unexpired FREE GS!R Pass)",
+    );
+    expect(result).not.toBeNull();
+    expect(result!.min).toBe(2);
+    expect(result!.max).toBe(2);
+    expect(result!.isFree).toBe(false);
+  });
+
+  it("Tickets: $13 → 13-13 SGD", () => {
+    const result = extractMeetupPriceFromText("Tickets: $13 per pax. Bring your own snacks.");
+    expect(result).toEqual({ min: 13, max: 13, currency: "SGD", isFree: false });
+  });
+
+  it("Price: $699 (Thai class) → 699-699 SGD", () => {
+    const result = extractMeetupPriceFromText("Price: $699 for the full course. Limited seats.");
+    expect(result).toEqual({ min: 699, max: 699, currency: "SGD", isFree: false });
+  });
+
+  it("Donation: $5 → 5-5 SGD (donation IS treated as a price for meetup)", () => {
+    const result = extractMeetupPriceFromText("Donation: $5 to cover venue costs.");
+    expect(result).toEqual({ min: 5, max: 5, currency: "SGD", isFree: false });
+  });
+
+  it("Cost: S$10 → 10-10 SGD (S$ prefix)", () => {
+    const result = extractMeetupPriceFromText("Cost: S$10 per pax.");
+    expect(result).toEqual({ min: 10, max: 10, currency: "SGD", isFree: false });
+  });
+
+  it("Cost: SGD 25 → 25-25 SGD (SGD prefix)", () => {
+    const result = extractMeetupPriceFromText("Cost: SGD 25 per ticket.");
+    expect(result).toEqual({ min: 25, max: 25, currency: "SGD", isFree: false });
+  });
+
+  it("Tickets: $12 - $16 → 12-16 SGD (range)", () => {
+    const result = extractMeetupPriceFromText("Tickets: $12 - $16 depending on tier.");
+    expect(result).not.toBeNull();
+    expect(result!.min).toBe(12);
+    expect(result!.max).toBe(16);
+  });
+
+  it("Entrance fee: $30 → 30-30 SGD", () => {
+    const result = extractMeetupPriceFromText("Entrance fee: $30 at the door.");
+    expect(result).toEqual({ min: 30, max: 30, currency: "SGD", isFree: false });
+  });
+});
+
+describe("extractMeetupPriceFromText — bare $ with sponsor / fee filtering", () => {
+  it("$50,000 in credits to build → null (credit context filter)", () => {
+    const result = extractMeetupPriceFromText(
+      "We're giving away $50,000 in credits to build the next big thing.",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("up to $50,000 in credits → null", () => {
+    const result = extractMeetupPriceFromText(
+      "Win up to $50,000 in credits and a slot at our hackathon.",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("non-refundable fee of S$10 → null (processing fee context)", () => {
+    const result = extractMeetupPriceFromText(
+      "Note: A non-refundable fee of S$10 per item applies to credit-card transactions.",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("save $20 with this code → null (discount context)", () => {
+    const result = extractMeetupPriceFromText("Use code FOO to save $20 on your next purchase.");
+    expect(result).toBeNull();
+  });
+
+  it("$15 valued at $50 → null (valued at context catches both)", () => {
+    const result = extractMeetupPriceFromText("Get a kit valued at $50 in your goody bag.");
+    expect(result).toBeNull();
+  });
+
+  it("worth $30 in vouchers → null", () => {
+    const result = extractMeetupPriceFromText("First 10 attendees get vouchers worth $30 each.");
+    expect(result).toBeNull();
+  });
+
+  it("bare $5 in plain prose → 5-5 SGD (no exclusion context)", () => {
+    const result = extractMeetupPriceFromText(
+      "Join us for bouldering and dinner. Bring $5 cash for the venue.",
+    );
+    expect(result).not.toBeNull();
+    expect(result!.min).toBe(5);
+    expect(result!.max).toBe(5);
+    expect(result!.isFree).toBe(false);
+  });
+});
+
+describe("extractMeetupPriceFromText — foreign currency", () => {
+  it("Early Bird: 499 THB (~$16 USD) Regular Price: 699 THB → null (foreign + USD hint)", () => {
+    const result = extractMeetupPriceFromText(
+      "Early Bird: 499 THB (~$16 USD) Regular Price: 699 THB (~$20 USD)",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("(~$16 USD) → null", () => {
+    const result = extractMeetupPriceFromText("Cost is around (~$16 USD) per session.");
+    expect(result).toBeNull();
+  });
+});
+
+describe("extractMeetupPriceFromText — free admission", () => {
+  it("free of charge → isFree", () => {
+    const result = extractMeetupPriceFromText("This event is free of charge. Just RSVP.");
+    expect(result).toEqual({ min: 0, max: 0, currency: "SGD", isFree: true });
+  });
+
+  it("free admission → isFree", () => {
+    const result = extractMeetupPriceFromText("Free admission for all members.");
+    expect(result).toEqual({ min: 0, max: 0, currency: "SGD", isFree: true });
+  });
+
+  it("no cost → isFree", () => {
+    const result = extractMeetupPriceFromText("No cost to attend, just bring yourself.");
+    expect(result).toEqual({ min: 0, max: 0, currency: "SGD", isFree: true });
+  });
+
+  it("description with $price wins over later 'FREE' word", () => {
+    const result = extractMeetupPriceFromText("Cost: $20. FREE drinks while supplies last.");
+    expect(result).not.toBeNull();
+    expect(result!.isFree).toBe(false);
+    expect(result!.min).toBe(20);
+  });
+});
+
+describe("extractMeetupPriceFromText — null / edge cases", () => {
+  it("returns null for empty string", () => {
+    expect(extractMeetupPriceFromText("")).toBeNull();
+  });
+
+  it("returns null for description with no price signal", () => {
+    const result = extractMeetupPriceFromText(
+      "Join us for an evening of networking and conversation.",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("returns null for all-zero labelled prices when free context is absent", () => {
+    // The labelled pass collapses $0 to free, even without keywords.
+    const result = extractMeetupPriceFromText("Cost: $0. Just RSVP.");
+    expect(result).toEqual({ min: 0, max: 0, currency: "SGD", isFree: true });
+  });
+});

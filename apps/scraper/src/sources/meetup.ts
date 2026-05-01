@@ -3,6 +3,7 @@ import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { supabase } from "../lib/supabase.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
@@ -109,9 +110,31 @@ export function buildImageUrl(node: MeetupEventNode): string | null {
 }
 
 export function normalizeEvent(node: MeetupEventNode): EventInsert {
-  const isFree =
-    node.feeSettings == null || node.feeSettings.amount == null || node.feeSettings.amount === 0;
-  const description = node.description ? String(node.description).slice(0, 500) : null;
+  const feeAmount = node.feeSettings?.amount ?? null;
+  const feeCurrency = node.feeSettings?.currency ?? null;
+  const rawDescription = node.description ? String(node.description) : null;
+  const description = rawDescription ? rawDescription.slice(0, 500) : null;
+
+  let isFree = feeAmount == null || feeAmount === 0;
+  let priceMin = feeAmount;
+  let priceMax = feeAmount;
+  let currency = feeCurrency ?? "SGD";
+
+  // feeSettings is null for the vast majority of paid meetup events. When
+  // we have no structured price, fall back to description-prose extraction.
+  // Use the full raw description (not the 500-char truncated one) so prices
+  // buried below the cut-off still get caught.
+  if (priceMin == null && rawDescription) {
+    const fromText = extractMeetupPriceFromText(rawDescription);
+    if (fromText && !fromText.isFree && fromText.max > 0) {
+      priceMin = fromText.min;
+      priceMax = fromText.max;
+      currency = fromText.currency;
+      isFree = false;
+    } else if (fromText?.isFree) {
+      isFree = true;
+    }
+  }
 
   return {
     title: node.title ?? "Untitled",
@@ -119,9 +142,9 @@ export function normalizeEvent(node: MeetupEventNode): EventInsert {
     start_time: node.dateTime ?? new Date().toISOString(),
     end_time: node.endTime ?? null,
     category: categorizeEvent(node.title ?? "", description, isFree, "meetup"),
-    price_min: node.feeSettings?.amount ?? null,
-    price_max: node.feeSettings?.amount ?? null,
-    currency: node.feeSettings?.currency ?? "SGD",
+    price_min: priceMin,
+    price_max: priceMax,
+    currency,
     is_free: isFree,
     is_sold_out: false,
     ticket_url: node.eventUrl ?? null,

@@ -479,4 +479,60 @@ describe("normalizeEvent", () => {
     expect(result.ticket_url).toBeNull();
     expect(result.source_url).toBeNull();
   });
+
+  it("extracts description-prose price when feeSettings is null", () => {
+    const node = makeMeetupNode({
+      id: "desc-priced-1",
+      title: "Speed Dating Night",
+      description: "Lady's Ticket $45 Gentlemen's Tickets $45. Drinks included.",
+      feeSettings: null,
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.is_free).toBe(false);
+    expect(result.price_min).toBe(45);
+    expect(result.price_max).toBe(45);
+    expect(result.currency).toBe("SGD");
+  });
+
+  it("extracts a description-prose price range when feeSettings is null", () => {
+    const node = makeMeetupNode({
+      id: "desc-priced-2",
+      title: "KTV Karaoke",
+      description: "Tickets: $12 - $16 depending on tier.",
+      feeSettings: null,
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.is_free).toBe(false);
+    expect(result.price_min).toBe(12);
+    expect(result.price_max).toBe(16);
+  });
+
+  it("does NOT override real feeSettings with description-prose price", () => {
+    const node = makeMeetupNode({
+      id: "fee-set-paid",
+      description: "Cost: $99 if you skip the early bird discount.",
+      feeSettings: { amount: 20, currency: "USD" },
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.is_free).toBe(false);
+    expect(result.price_min).toBe(20);
+    expect(result.price_max).toBe(20);
+    expect(result.currency).toBe("USD");
+  });
+
+  it("ignores sponsor / credit copy when extracting from description", () => {
+    const node = makeMeetupNode({
+      id: "sponsor-credits",
+      description: "Win up to $50,000 in credits to build your startup.",
+      feeSettings: null,
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.is_free).toBe(true);
+    expect(result.price_min).toBeNull();
+    expect(result.price_max).toBeNull();
+  });
 });
