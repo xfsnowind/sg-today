@@ -9,6 +9,11 @@ export const NO_TIME_SOURCES = new Set([
   "sportshub",
   "visitsg",
   "onepa",
+  // Mandai's CMS rarely publishes timeLabels — most events store SGT-midnight
+  // start_time as a placeholder (campaigns "open during park hours"). Treating
+  // mandai as a no-time source suppresses the misleading "12:00 am" badge on
+  // event cards and lets multi-day Mandai exhibitions appear on /exhibitions.
+  "mandai",
 ]);
 
 const MULTI_DAY_THRESHOLD_MS = 2 * 86_400_000; // ≥ 2 days

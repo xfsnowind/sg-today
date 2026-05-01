@@ -3,14 +3,14 @@ import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent } from "@/lib/event-utils
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
-    const expected = ["esplanade", "natgallery", "sportshub", "visitsg", "onepa"];
+    const expected = ["esplanade", "natgallery", "sportshub", "visitsg", "onepa", "mandai"];
     for (const source of expected) {
       expect(NO_TIME_SOURCES.has(source)).toBe(true);
     }
   });
 
-  it("has exactly 5 sources", () => {
-    expect(NO_TIME_SOURCES.size).toBe(5);
+  it("has exactly 6 sources", () => {
+    expect(NO_TIME_SOURCES.size).toBe(6);
   });
 
   it("does not contain unknown sources", () => {

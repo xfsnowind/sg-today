@@ -45,9 +45,7 @@ function makeEvent(id: string, source: string, title = `Ev ${id}`): Event {
 describe("<ExhibitionsClient>", () => {
   it("renders type sections for each non-empty type (>=3 events)", () => {
     // Use sources that are in NO_TIME_SOURCES so isAllDayEvent() keeps them.
-    // visitsg + zoo title is the supported path into wildlife_nature
-    // (mandai is in classify but not in NO_TIME_SOURCES, so its events
-    // would be filtered out by isAllDayEvent before bucketing).
+    // visitsg + zoo title is the supported path into wildlife_nature.
     const events = [
       ...Array.from({ length: 3 }, (_, i) => makeEvent(`a${i}`, "natgallery")),
       ...Array.from({ length: 3 }, (_, i) => makeEvent(`b${i}`, "esplanade")),
