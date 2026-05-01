@@ -255,9 +255,46 @@ async function runOccurrenceGeneration(): Promise<void> {
 // Entry point
 // ---------------------------------------------------------------------------
 
+/** Map of source name → scraper function. Used for `--source <name>` filtering. */
+const SCRAPERS: Record<string, () => Promise<unknown>> = {
+  eventbrite: scrapeEventbrite,
+  sistic: scrapeSistic,
+  onepa: scrapeOnePA,
+  visitsg: scrapeVisitSG,
+  gbtb: scrapeGBTB,
+  natgallery: scrapeNatGallery,
+  sentosa: scrapeSentosa,
+  nparks: scrapeNParks,
+  sportshub: scrapeSportsHub,
+  esplanade: scrapeEsplanade,
+  nlb: scrapeNLB,
+  mandai: scrapeMandai,
+  activesg: scrapeActiveSG,
+  meetup: scrapeMeetup,
+};
+
+const sourceArgIdx = process.argv.indexOf("--source");
+const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
 const mode = process.argv.includes("--cron") ? "cron" : "once";
 
-if (mode === "once") {
+if (sourceArg) {
+  // Single-source mode: skip cross-source post-steps (dedup, validation, etc.)
+  // Useful for verification after touching a specific source's logic.
+  console.log(`=== SG Today Scraper (--source ${sourceArg}) ===`);
+  const names = sourceArg
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const name of names) {
+    const fn = SCRAPERS[name];
+    if (!fn) {
+      console.error(`Unknown source "${name}". Valid: ${Object.keys(SCRAPERS).join(", ")}`);
+      process.exit(1);
+    }
+    await runScraper(name, fn);
+  }
+  console.log(`\nDone at ${new Date().toISOString()}`);
+} else if (mode === "once") {
   // Manual / CI run: execute everything once and exit
   console.log("=== SG Today Scraper ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
