@@ -1018,7 +1018,7 @@ describe("ExhibitionRail", () => {
     expect(h2.textContent?.trim()).toBe("Exhibitions & Attractions");
   });
 
-  it("places the section icon AFTER the h2 in DOM order (trailing decorative tail, not leading badge)", () => {
+  it("places the section icon as a leading badge before the h2 (sibling, aria-hidden, no tinted background)", () => {
     const events = [makeAllDayEvent({ title: "Art Exhibition" })];
     const { container } = render(<ExhibitionRail events={events} />);
 
@@ -1028,7 +1028,10 @@ describe("ExhibitionRail", () => {
     );
     expect(icon).not.toBeNull();
     expect(icon?.textContent).toContain("🏛️");
-    expect(h2.compareDocumentPosition(icon!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Icon precedes the h2 (leading-badge pattern). aria-hidden keeps the
+    // emoji out of the screen-reader title.
+    expect(h2.compareDocumentPosition(icon!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    // Icon must not be a chip-style tinted badge — no surface-color bg.
     expect(icon?.className ?? "").not.toMatch(/bg-\[var\(--color-surface/);
   });
 
