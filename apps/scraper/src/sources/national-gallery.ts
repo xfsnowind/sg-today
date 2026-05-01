@@ -31,6 +31,38 @@ const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
 const FETCH_CONCURRENCY = 5;
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/**
+ * Decide whether a NatGallery event is genuinely free.
+ *
+ * Returns true only when:
+ *   - title or description matches /\bfree\b|\bcomplimentary\b|\bno charge\b/i, AND
+ *   - no numeric price was extracted from the ticket block (priceMin == null), AND
+ *   - the description does NOT contain a competing $N or S$N price expression.
+ *
+ * This rejects copy like "Free admission for citizens, S$5 for non-members"
+ * which the prior regex would have flagged as is_free=true. The upsert-time
+ * price-priority correction in lib/upsert.ts is still the bottom-line guard:
+ * a price > 0 always wins over an optimistic free flag.
+ */
+export function computeIsFree(
+  title: string,
+  description: string | null,
+  priceMin: number | null | undefined,
+): boolean {
+  const haystack = `${title} ${description ?? ""}`;
+  if (!/\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(haystack)) return false;
+  if (priceMin != null && priceMin > 0) return false;
+  // Reject when a competing numeric price expression is present in description.
+  // Match $5, $5.50, S$5, S$ 5 — but tolerate $0 / "0" since that's free.
+  const desc = description ?? "";
+  const priceRe = /(?:S\$|\$)\s*(\d+(?:\.\d+)?)/gi;
+  for (const m of desc.matchAll(priceRe)) {
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n) && n > 0) return false;
+  }
+  return true;
+}
+
 /** Derive a source_id slug from the page URL. Preserves case. */
 export function slugFromUrl(url: string): string {
   if (!url) return "";
@@ -208,7 +240,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     start_time: ev.startDate,
     end_time: ev.endDate,
     category: categorizeEvent(categoryHint, description, false, "natgallery"),
-    is_free: /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`),
+    is_free: false,
     is_sold_out: false,
     ticket_url: finalUrl,
     image_url: imageUrl,
@@ -229,6 +261,8 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
       event.currency = price.currency;
     }
   }
+
+  event.is_free = computeIsFree(title, description, event.price_min);
 
   applyWhenProse(event, fetched.text);
 
