@@ -482,18 +482,27 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   const { created, updated } = await upsertEvents(validInserts);
 
-  // Persist occurrences for recurring events
+  // Persist occurrences for recurring events. Wrap each call so a single
+  // failing event (e.g. an unexpected DB constraint regression) doesn't
+  // abort the per-event loop and silently leave the rest unpersisted.
   for (const ev of validInserts) {
     const pending = ev._pendingOccurrences;
     if (pending && pending.length > 0 && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "sistic")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) {
-        await upsertOccurrences(data.id, pending);
+      try {
+        const { data } = await supabase
+          .from("events")
+          .select("id")
+          .eq("source", "sistic")
+          .eq("source_id", ev.source_id)
+          .single();
+        if (data?.id) {
+          await upsertOccurrences(data.id, pending);
+        }
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[sistic] upsertOccurrences failed for ${ev.source_id} ("${ev.title?.slice(0, 60)}"): ${reason}`,
+        );
       }
     }
   }
