@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
 
+/**
+ * Statically-generated route parity (`/events/[date]/[category]`).
+ *
+ * Each route is a separate test() — same shape of assertions but distinct URL,
+ * so the README rule "consolidate when external conditions match" doesn't
+ * apply (each path is a different external condition). Parametric `for…of`
+ * keeps the surface symmetric.
+ */
+
 const ROUTES = [
   { path: "/events/today/music", dateText: "today", category: "Music" },
   { path: "/events/tomorrow/arts", dateText: "tomorrow", category: "Arts" },
