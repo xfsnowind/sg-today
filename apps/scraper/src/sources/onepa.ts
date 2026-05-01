@@ -7,6 +7,16 @@ import {
   parseRecurringWithMonthRange,
 } from "../lib/handlers/onepa.js";
 import { extractOnepaInlinePrices } from "../lib/handlers/onepa-price.js";
+import {
+  extractOnepaSessions,
+  parseSessionDate,
+  parseSessionTime,
+  parseExplicitDateList,
+  parseWeekdayRange,
+  parseDailyRange,
+  expandWeekdayOccurrences,
+  expandDailyOccurrences,
+} from "../lib/handlers/onepa-sessions.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -197,14 +207,18 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
     return { found: 0, created: 0, updated: 0 };
   }
 
-  // Detail page enrichment — fetch every event's detail page. Two extractions
+  // Detail page enrichment — fetch every event's detail page. Three extractions
   // happen per page:
   //   1. Price (always) — the SPA inlines a JSON state blob with canonical
   //      "minPrice"/"maxPrice" pairs. The list API always returns price=0 so
   //      this is the only trustworthy signal. min===0 && max===0 means free.
-  //   2. Date/time (multi-day only) — events spanning > 7 days often have
-  //      their real schedule in a "Date & Time:" prose field, e.g. "Every
-  //      Thursday, April to June 2026 | 7:30 PM - 8:30 PM".
+  //   2. Sessions (always) — the inline JSON's `sessions` field carries the
+  //      canonical full run. The list API rolls forward `startDate` to the
+  //      next upcoming session, so we override start_time/end_time from
+  //      sessions whenever it parses.
+  //   3. Description (always) — discrete date lists, weekday ranges with
+  //      exclusions, and daily ranges expand into _pendingOccurrences. Falls
+  //      back to legacy "Date & Time" prose for multi-day pages.
   const isMultiDay = (e: ScraperEvent): boolean => {
     if (!e.end_time) return false;
     const days = (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 86400000;
@@ -215,7 +229,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
 
   if (toEnrich.length > 0) {
     console.log(
-      `[onepa] Fetching detail pages for ${toEnrich.length} events (price + multi-day date)...`,
+      `[onepa] Fetching detail pages for ${toEnrich.length} events (price + sessions + schedule)...`,
     );
 
     for (let i = 0; i < toEnrich.length; i += DETAIL_BATCH_SIZE) {
@@ -230,9 +244,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
             if (!res.ok) return;
             const html = await res.text();
 
-            // 1. Price extraction (always). Inline JSON minPrice/maxPrice is
-            // the source of truth — overrides the list API price=0 and the
-            // title/description regex used at insert time.
+            // 1. Price extraction (always).
             const price = extractOnepaInlinePrices(html);
             if (price) {
               event.price_min = price.min;
@@ -241,8 +253,96 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
               event.is_free = price.min === 0 && price.max === 0;
             }
 
-            // 2. Date/time extraction (multi-day only).
-            if (isMultiDay(event)) {
+            // 2. Sessions extraction (always). Override start_time/end_time
+            // with the canonical full-run dates from sessions[].date — the
+            // list API rolls these forward to the next upcoming session.
+            const blob = extractOnepaSessions(html);
+            const session = blob.sessions[0];
+            if (session) {
+              const dateInfo = parseSessionDate(session.dateText);
+              const timeInfo = parseSessionTime(session.timeText);
+              if (dateInfo) {
+                const startTimeStr = timeInfo?.start ?? "00:00";
+                const endTimeStr = timeInfo?.end ?? null;
+                event.start_time = `${dateInfo.startDate}T${startTimeStr}:00+08:00`;
+                if (endTimeStr) {
+                  event.end_time = `${dateInfo.endDate}T${endTimeStr}:00+08:00`;
+                } else if (dateInfo.endDate !== dateInfo.startDate) {
+                  event.end_time = `${dateInfo.endDate}T${startTimeStr}:00+08:00`;
+                }
+                event.raw_date_text =
+                  `${session.dateText}${session.timeText ? ` ${session.timeText}` : ""}`.trim();
+              }
+            }
+
+            // 3. Description-driven finer schedule. Try in order:
+            //    a) Explicit date list ("9, 16, 23 May; 6 Jun 2026")
+            //    b) Weekday range with exclusions ("Every Wed from 1 May to 31 Aug, excluding 1 May")
+            //    c) Daily range ("Daily from 1 Jan to 31 Dec 2026")
+            const descSources: string[] = [];
+            if (blob.description) descSources.push(blob.description);
+            descSources.push(html);
+
+            for (const text of descSources) {
+              const explicit = parseExplicitDateList(text);
+              if (explicit && explicit.dates.length >= 2) {
+                event._pendingOccurrences = explicit.dates.map((date) => ({
+                  date,
+                  start_time: explicit.start,
+                  end_time: explicit.end,
+                }));
+                event.is_recurring = true;
+                event.recurrence_pattern = text.slice(0, 200);
+                if (explicit.start) {
+                  event.start_time = `${explicit.dates[0]}T${explicit.start}:00+08:00`;
+                  const lastDate = explicit.dates[explicit.dates.length - 1];
+                  const endTime = explicit.end ?? explicit.start;
+                  event.end_time = `${lastDate}T${endTime}:00+08:00`;
+                }
+                break;
+              }
+
+              const weekday = parseWeekdayRange(text);
+              if (weekday) {
+                const occs = expandWeekdayOccurrences(weekday);
+                if (occs.length > 0) {
+                  event._pendingOccurrences = occs;
+                  event.is_recurring = true;
+                  event.recurrence_pattern = text.slice(0, 200);
+                  if (weekday.start) {
+                    event.start_time = `${occs[0].date}T${weekday.start}:00+08:00`;
+                    const endTime = weekday.end ?? weekday.start;
+                    event.end_time = `${occs[occs.length - 1].date}T${endTime}:00+08:00`;
+                  }
+                  // Surface a human-readable schedule excerpt for diagnostics
+                  // and to keep `shouldGenerateOccurrences` recurring signals
+                  // available downstream.
+                  const everyMatch = text.match(
+                    /every\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*[^.<]{0,120}/i,
+                  );
+                  if (everyMatch) {
+                    event.raw_date_text = everyMatch[0].replace(/\s+/g, " ").trim();
+                  }
+                  break;
+                }
+              }
+
+              const daily = parseDailyRange(text);
+              if (daily) {
+                const occs = expandDailyOccurrences(daily);
+                if (occs.length > 0) {
+                  event._pendingOccurrences = occs;
+                  event.is_recurring = true;
+                  event.recurrence_pattern = text.slice(0, 200);
+                  break;
+                }
+              }
+            }
+
+            // Legacy fallback for long runs without a description-driven
+            // schedule: scan a "Date & Time:" prose field with the original
+            // narrow grammar.
+            if (!event._pendingOccurrences && isMultiDay(event)) {
               const dtMatch =
                 html.match(/Date\s*&amp;\s*Time[:\s]*([^<]+)/i) ||
                 html.match(/Date\s*&\s*Time[:\s]*([^<]+)/i);
