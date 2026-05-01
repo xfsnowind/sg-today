@@ -263,9 +263,9 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].end_time).toBe("2026-05-09T00:00:00.000+08:00");
   });
 
-  it("does not enrich non-Esplanade ctaUrls", async () => {
+  it("does not enrich unknown ctaUrls", async () => {
     const card = makeVisitSGCard({
-      ctaUrl: "https://www.gardensbythebay.com.sg/tickets",
+      ctaUrl: "https://www.example.com/some/event",
     });
     const html = makePageHtml([card]);
 
@@ -275,6 +275,116 @@ describe("scrapeVisitSG", () => {
 
     // Only the visitsg page fetch — no enrichment
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("enriches Gardens by the Bay events with ISO JSON-LD dates", async () => {
+    const card = makeVisitSGCard({
+      cardTitle_t: "Lilytopia at Gardens by the Bay",
+      eventStartDate: "08-21-2026",
+      eventEndDate: "09-30-2026",
+      ctaUrl: "https://www.gardensbythebay.com.sg/whats-on/lilytopia",
+    });
+    const visitSgHtml = makePageHtml([card]);
+
+    const gbtbHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Event","name":"Lilytopia",
+       "startDate":"2026-05-05T10:00:00+08:00","endDate":"2026-05-25T22:00:00+08:00",
+       "offers":{"@type":"Offer","price":"12","priceCurrency":"SGD"}}
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(gbtbHtml) });
+
+    await scrapeVisitSG();
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[1][0]).toBe(
+      "https://www.gardensbythebay.com.sg/whats-on/lilytopia",
+    );
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].start_time).toBe("2026-05-05T10:00:00+08:00");
+    expect(insertedEvents[0].end_time).toBe("2026-05-25T22:00:00+08:00");
+    expect(insertedEvents[0].price_min).toBe(12);
+    expect(insertedEvents[0].price_max).toBe(12);
+    expect(insertedEvents[0].currency).toBe("SGD");
+    expect(insertedEvents[0].is_free).toBe(false);
+  });
+
+  it("enriches National Gallery events with ISO JSON-LD dates", async () => {
+    const card = makeVisitSGCard({
+      cardTitle_t: "Special Exhibition",
+      eventStartDate: "07-01-2026",
+      eventEndDate: "07-31-2026",
+      ctaUrl: "https://www.nationalgallery.sg/exhibitions/special",
+    });
+    const visitSgHtml = makePageHtml([card]);
+
+    const ngHtml = `<html><body><script type="application/ld+json">
+      [{"@type":"Organization","name":"NGS"},
+       {"@type":"Event","name":"Special Exhibition",
+        "startDate":"2026-06-15T10:00:00+08:00","endDate":"2026-08-30T19:00:00+08:00"}]
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(ngHtml) });
+
+    await scrapeVisitSG();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].start_time).toBe("2026-06-15T10:00:00+08:00");
+    expect(insertedEvents[0].end_time).toBe("2026-08-30T19:00:00+08:00");
+  });
+
+  it("uses parseEsplanadeDate (not raw ISO) for Esplanade URLs", async () => {
+    // Regression: Esplanade JSON-LD ships US-format dates ("4/22/2026 12:00:00 AM +08:00")
+    // which are NOT valid ISO. They must go through parseEsplanadeDate.
+    const card = makeVisitSGCard({
+      ctaUrl: "https://www.esplanade.com/SomeShow",
+      eventStartDate: "04-22-2026",
+      eventEndDate: "04-30-2026",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const esplanadeHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Event",
+       "startDate":"5/3/2026 7:30:00 PM +08:00","endDate":"5/9/2026 10:00:00 PM +08:00"}
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(esplanadeHtml) });
+
+    await scrapeVisitSG();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].start_time).toBe("2026-05-03T19:30:00.000+08:00");
+    expect(insertedEvents[0].end_time).toBe("2026-05-09T22:00:00.000+08:00");
+  });
+
+  it("lifts AggregateOffer price range from venue JSON-LD", async () => {
+    const card = makeVisitSGCard({
+      ctaUrl: "https://www.kempinski.com/en/capitol-singapore/events/classics-at-capitol",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const venueHtml = `<html><body><script type="application/ld+json">
+      {"@type":"Event","name":"Classics at Capitol",
+       "startDate":"2026-05-03T19:30:00+08:00","endDate":"2026-05-03T21:30:00+08:00",
+       "offers":{"@type":"AggregateOffer","lowPrice":"45","highPrice":"120","priceCurrency":"SGD"}}
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(venueHtml) });
+
+    await scrapeVisitSG();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].price_min).toBe(45);
+    expect(insertedEvents[0].price_max).toBe(120);
+    expect(insertedEvents[0].currency).toBe("SGD");
   });
 
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
