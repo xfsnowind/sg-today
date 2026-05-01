@@ -4,6 +4,15 @@
  * instead of the raw slug ("eventbrite", "sistic", ...).
  */
 
+/**
+ * Canonical source count, derived from `apps/scraper/src/sources/` and the
+ * row count in `/data-sources.txt`. Used everywhere we mention "N official
+ * sources" so the public number stays in sync. Update this constant — and
+ * SOURCE_LABELS / SOURCE_URLS / data-sources.txt — when a scraper is added
+ * or removed.
+ */
+export const SOURCE_COUNT = 15;
+
 export const SOURCE_LABELS: Record<string, string> = {
   eventbrite: "Eventbrite",
   sistic: "SISTIC",

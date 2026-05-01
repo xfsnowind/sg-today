@@ -1,0 +1,121 @@
+import { describe, it, expect } from "vitest";
+import { render } from "@testing-library/react";
+import type { Event } from "@sg-today/types";
+import { StaticEventsForCrawlers } from "@/components/static-events";
+
+// Tests for the #111 <dl> triplet restructure of the sr-only crawler payload.
+// Each <li> now exposes When/Where/Cost as <dt>/<dd> pairs so LLMs (ChatGPT,
+// Perplexity, Claude) can extract them as structured fields rather than parsing
+// inline prose. The visual experience is unchanged — the section stays
+// sr-only.
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "test-1",
+    title: "Test Event",
+    description: "A test event",
+    language: "en",
+    start_time: "2026-04-13T10:00:00Z",
+    end_time: null,
+    venue_id: null,
+    category: ["arts"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: false,
+    is_sold_out: false,
+    ticket_url: null,
+    image_url: null,
+    source: "test",
+    source_id: "test-1",
+    source_url: null,
+    status: "active",
+    created_at: "2026-04-12T00:00:00Z",
+    updated_at: "2026-04-12T00:00:00Z",
+    raw_date_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    venue: {
+      id: "v1",
+      name: "Esplanade",
+      address: null,
+      area: null,
+      location: null,
+      website: null,
+    },
+    ...overrides,
+  };
+}
+
+describe("<StaticEventsForCrawlers>", () => {
+  it("renders nothing when the event list is empty", () => {
+    const { container } = render(<StaticEventsForCrawlers events={[]} />);
+    expect(container.querySelector("section")).toBeNull();
+  });
+
+  it("emits a <dl> with When/Where/Cost <dt>/<dd> pairs per event (#111)", () => {
+    const events = [makeEvent({ is_free: true })];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const dl = container.querySelector("dl");
+    expect(dl).not.toBeNull();
+    const dts = Array.from(dl?.querySelectorAll("dt") ?? []).map((n) => n.textContent);
+    const dds = Array.from(dl?.querySelectorAll("dd") ?? []).map((n) => n.textContent);
+    expect(dts).toEqual(["When", "Where", "Cost"]);
+    expect(dds[1]).toBe("Esplanade");
+    expect(dds[2]).toBe("Free");
+  });
+
+  it("falls back to 'Singapore' when the event has no venue", () => {
+    const events = [makeEvent({ venue: null })];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const dds = Array.from(container.querySelectorAll("dd")).map((n) => n.textContent);
+    expect(dds[1]).toBe("Singapore");
+  });
+
+  it("renders 'Sold out' as Cost when the event is sold out and not free", () => {
+    const events = [makeEvent({ is_sold_out: true })];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const dds = Array.from(container.querySelectorAll("dd")).map((n) => n.textContent);
+    expect(dds[2]).toBe("Sold out");
+  });
+
+  it("renders an SGD price range when both min and max are set", () => {
+    const events = [makeEvent({ price_min: 25, price_max: 80, currency: "SGD" })];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const dds = Array.from(container.querySelectorAll("dd")).map((n) => n.textContent);
+    expect(dds[2]).toBe("SGD 25-80");
+  });
+
+  it("renders a single SGD price when only price_min is set", () => {
+    const events = [makeEvent({ price_min: 30 })];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const dds = Array.from(container.querySelectorAll("dd")).map((n) => n.textContent);
+    expect(dds[2]).toBe("SGD 30");
+  });
+
+  it("falls back to 'See source' when no pricing information is available", () => {
+    const events = [makeEvent()];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const dds = Array.from(container.querySelectorAll("dd")).map((n) => n.textContent);
+    expect(dds[2]).toBe("See source");
+  });
+
+  it("keeps the entire crawler payload sr-only (no visible regression)", () => {
+    const events = [makeEvent()];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const section = container.querySelector("section");
+    expect(section?.className).toContain("sr-only");
+  });
+
+  it("caps at the first 20 events", () => {
+    const events = Array.from({ length: 25 }, (_, i) =>
+      makeEvent({ id: `e-${i}`, source_id: `e-${i}`, title: `Event ${i}` }),
+    );
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const items = container.querySelectorAll("li");
+    expect(items.length).toBe(20);
+  });
+});

@@ -38,20 +38,34 @@ export function StaticEventsForCrawlers({
         {top.map((e) => {
           const venue = e.venue?.name ?? "Singapore";
           const when = formatSgtDateTime(e.start_time);
-          const tags: string[] = [];
-          if (e.is_free) tags.push("Free");
-          if (e.is_sold_out) tags.push("Sold out");
-          const tagSuffix = tags.length > 0 ? ` (${tags.join(", ")})` : "";
+          // Cost cell: prefer an explicit "Free" / "Sold out" tag, otherwise
+          // surface a numeric SGD price when the scraper captured one. LLMs
+          // index `<dl>` term/value pairs much more reliably than inline
+          // prose (#111).
+          let cost: string;
+          if (e.is_free) cost = "Free";
+          else if (e.is_sold_out) cost = "Sold out";
+          else if (e.price_min != null && e.price_max != null && e.price_max > e.price_min) {
+            cost = `${e.currency ?? "SGD"} ${e.price_min}-${e.price_max}`;
+          } else if (e.price_min != null) {
+            cost = `${e.currency ?? "SGD"} ${e.price_min}`;
+          } else {
+            cost = "See source";
+          }
           const desc = e.description?.slice(0, 200).trim();
           return (
             <li key={e.id}>
               <article>
                 <h3>{e.title}</h3>
-                <p>
-                  {venue} · {when}
-                  {tagSuffix}
-                  {desc ? ` — ${desc}` : ""}
-                </p>
+                <dl>
+                  <dt>When</dt>
+                  <dd>{when}</dd>
+                  <dt>Where</dt>
+                  <dd>{venue}</dd>
+                  <dt>Cost</dt>
+                  <dd>{cost}</dd>
+                </dl>
+                {desc ? <p>{desc}</p> : null}
               </article>
             </li>
           );

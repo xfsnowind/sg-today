@@ -15,13 +15,20 @@ export function HeroSummary({
   variant,
   dateLabel,
   categoryLabel,
+  lastRefreshedISO,
 }: {
   events: Event[];
   totalCount: number;
   variant: "home" | "date" | "date-category";
   dateLabel: string;
   categoryLabel?: string;
+  // ISO timestamp of the most recent successful scraper run (#108-MIN).
+  // Wired through from `app/page.tsx` → `scraper_runs.finished_at`. When
+  // present and recent, surfaces a tight "Updated NNm ago" inline next to
+  // the existing `{N events}` tail. NOT a new lede.
+  lastRefreshedISO?: string | null;
 }) {
+  const refreshedAgo = formatRefreshedAgo(lastRefreshedISO);
   const heading =
     variant === "home" ? (
       <>
@@ -54,6 +61,18 @@ export function HeroSummary({
           >
             <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
             <span>events</span>
+            {refreshedAgo && (
+              // Inline freshness signal — sits in the same stat row, muted.
+              // Not a new lede; just enough for crawlers and humans to see
+              // the data is fresh without scrolling (#108-MIN).
+              <>
+                {" "}
+                <span className="text-[var(--color-text-muted)]">·</span>{" "}
+                <span className="text-[var(--color-text-muted)] tabular-nums">
+                  Updated {refreshedAgo}
+                </span>
+              </>
+            )}
           </span>
         )}
       </h1>
@@ -66,13 +85,36 @@ export function HeroSummary({
         // Citation-friendly sentence for LLM crawlers and search engines.
         // Visually hidden but in DOM, so GPTBot/ClaudeBot/PerplexityBot and
         // Google can quote it without competing with the visible stat row.
-        // Mirrors the visible "indexing page, no price comparison" stance.
-        <p className="sr-only">
+        // `data-speakable` flags this paragraph for the page's
+        // SpeakableSpecification (#102) so voice assistants and AI overviews
+        // pick it as the answer. Mirrors the visible "indexing page, no price
+        // comparison" stance.
+        <p className="sr-only" data-speakable>
           {citationSentence({ totalCount, variant, dateLabel, categoryLabel })}
         </p>
       )}
     </div>
   );
+}
+
+// Compact relative-time helper for the inline "Updated NNm ago" tail.
+// Returns null when the timestamp is missing or unparseable so the caller
+// renders nothing — we don't want to surface a dud freshness pill on errors.
+// Buckets: <60s "just now", <60m "Nm ago", <24h "Nh ago", else "Nd ago".
+export function formatRefreshedAgo(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  const deltaMs = Date.now() - t;
+  if (deltaMs < 0) return null;
+  const seconds = Math.floor(deltaMs / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
 }
 
 function citationSentence({

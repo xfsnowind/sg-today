@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
+import type React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { Event } from "@sg-today/types";
 import { buildEventSchema, escapeJsonLd, buildBreadcrumbSchema } from "@/lib/event-utils";
+import {
+  CollectionPageJsonLd,
+  DatasetJsonLd,
+  EventListJsonLd,
+  PersonJsonLd,
+} from "@/components/json-ld";
 
 /**
  * Tests for the JSON-LD schema-building and serialization logic.
@@ -475,5 +483,153 @@ describe("BreadcrumbListJsonLd schema", () => {
   it("category item links to /events/{date}/{category}", () => {
     const schema = buildBreadcrumbSchema("today", "food");
     expect(schema.itemListElement[2].item).toBe("https://sgtoday.sg/events/today/food");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Helper — extract the JSON-LD payload from a rendered <script type="application/ld+json">
+// produced by one of the JsonLd components above.
+// ---------------------------------------------------------------------------
+
+function extractJsonLd(node: React.ReactElement): Record<string, unknown> {
+  const html = renderToStaticMarkup(node);
+  // dangerouslySetInnerHTML output sits between the opening and closing tags
+  const match = html.match(/<script[^>]*>([\s\S]*?)<\/script>/);
+  if (!match) throw new Error("No JSON-LD script tag rendered");
+  // escapeJsonLd replaces < and > with their unicode escapes; un-escape so
+  // JSON.parse sees the original characters back. Real browsers do this
+  // automatically when the script body is read.
+  const raw = match[1].replace(/\\u003c/g, "<").replace(/\\u003e/g, ">");
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+describe("EventListJsonLd component (rendered output)", () => {
+  it("omits dateModified when no events have updated_at (#109)", () => {
+    const schema = extractJsonLd(EventListJsonLd({ events: [], pageTitle: "Empty Cell" }));
+    expect(schema).not.toHaveProperty("dateModified");
+  });
+
+  it("omits dateModified when no event has a parseable updated_at (#109)", () => {
+    const events = [
+      makeEvent({ updated_at: null as unknown as string }),
+      makeEvent({ updated_at: "not-a-date" }),
+    ];
+    const schema = extractJsonLd(EventListJsonLd({ events, pageTitle: "Junk" }));
+    expect(schema).not.toHaveProperty("dateModified");
+  });
+
+  it("emits dateModified when at least one event carries a real timestamp", () => {
+    const events = [makeEvent({ updated_at: "2026-04-13T10:00:00Z" })];
+    const schema = extractJsonLd(EventListJsonLd({ events, pageTitle: "Real" }));
+    expect(schema.dateModified).toBe("2026-04-13T10:00:00.000Z");
+  });
+
+  it("uses the newest updated_at across the event list", () => {
+    const events = [
+      makeEvent({ id: "e-1", source_id: "e-1", updated_at: "2026-04-10T00:00:00Z" }),
+      makeEvent({ id: "e-2", source_id: "e-2", updated_at: "2026-04-13T05:30:00Z" }),
+      makeEvent({ id: "e-3", source_id: "e-3", updated_at: "2026-04-12T00:00:00Z" }),
+    ];
+    const schema = extractJsonLd(EventListJsonLd({ events, pageTitle: "Multi" }));
+    expect(schema.dateModified).toBe("2026-04-13T05:30:00.000Z");
+  });
+
+  it("emits Speakable specification covering the H1 + data-speakable paragraph (#102)", () => {
+    const schema = extractJsonLd(EventListJsonLd({ events: [], pageTitle: "Speakable" }));
+    expect(schema.speakable).toEqual({
+      "@type": "SpeakableSpecification",
+      cssSelector: ["h1", "p[data-speakable]"],
+    });
+  });
+
+  it("uses CollectionPage as the top-level @type", () => {
+    const schema = extractJsonLd(EventListJsonLd({ events: [], pageTitle: "x" }));
+    expect(schema["@type"]).toBe("CollectionPage");
+  });
+});
+
+describe("CollectionPageJsonLd component", () => {
+  it("emits Speakable specification for the page H1 + lede (#102)", () => {
+    const schema = extractJsonLd(
+      CollectionPageJsonLd({
+        url: "https://sgtoday.sg/exhibitions",
+        name: "Exhibitions",
+        description: "All exhibitions",
+        itemCount: 12,
+      }),
+    );
+    expect(schema.speakable).toEqual({
+      "@type": "SpeakableSpecification",
+      cssSelector: ["h1", "p[data-speakable]"],
+    });
+  });
+
+  it("threads name/description/url through to the schema", () => {
+    const schema = extractJsonLd(
+      CollectionPageJsonLd({
+        url: "https://sgtoday.sg/exhibitions",
+        name: "Exhibitions",
+        description: "All exhibitions",
+        itemCount: 12,
+      }),
+    );
+    expect(schema.name).toBe("Exhibitions");
+    expect(schema.description).toBe("All exhibitions");
+    expect(schema.url).toBe("https://sgtoday.sg/exhibitions");
+  });
+});
+
+describe("PersonJsonLd component (#104)", () => {
+  it("emits a Person schema with @id matching the Organization.founder ref", () => {
+    const schema = extractJsonLd(PersonJsonLd());
+    expect(schema["@type"]).toBe("Person");
+    expect(schema["@id"]).toBe("https://sgtoday.sg/#founder");
+  });
+
+  it("references the Organization via worksFor", () => {
+    const schema = extractJsonLd(PersonJsonLd());
+    expect(schema.worksFor).toEqual({ "@id": "https://sgtoday.sg/#organization" });
+  });
+});
+
+describe("DatasetJsonLd component (#112)", () => {
+  it("emits a Dataset schema with the canonical @id", () => {
+    const schema = extractJsonLd(DatasetJsonLd());
+    expect(schema["@type"]).toBe("Dataset");
+    expect(schema["@id"]).toBe("https://sgtoday.sg/#dataset");
+  });
+
+  it("wraps /feed.xml as an RSS distribution", () => {
+    const schema = extractJsonLd(DatasetJsonLd());
+    const distribution = schema.distribution as Array<Record<string, unknown>>;
+    const feed = distribution.find((d) => d.contentUrl === "https://sgtoday.sg/feed.xml");
+    expect(feed).toBeDefined();
+    expect(feed?.encodingFormat).toBe("application/rss+xml");
+  });
+
+  it("wraps /data-sources.txt as a flat-text distribution", () => {
+    const schema = extractJsonLd(DatasetJsonLd());
+    const distribution = schema.distribution as Array<Record<string, unknown>>;
+    const sources = distribution.find(
+      (d) => d.contentUrl === "https://sgtoday.sg/data-sources.txt",
+    );
+    expect(sources).toBeDefined();
+    expect(sources?.encodingFormat).toBe("text/plain");
+  });
+
+  it("declares Singapore as the spatial coverage", () => {
+    const schema = extractJsonLd(DatasetJsonLd());
+    expect(schema.spatialCoverage).toEqual({ "@type": "Place", name: "Singapore" });
+  });
+
+  it("declares isAccessibleForFree=true so Google Dataset Search marks it as open", () => {
+    const schema = extractJsonLd(DatasetJsonLd());
+    expect(schema.isAccessibleForFree).toBe(true);
+  });
+
+  it("links creator + publisher to the Organization @id", () => {
+    const schema = extractJsonLd(DatasetJsonLd());
+    expect(schema.creator).toEqual({ "@id": "https://sgtoday.sg/#organization" });
+    expect(schema.publisher).toEqual({ "@id": "https://sgtoday.sg/#organization" });
   });
 });
