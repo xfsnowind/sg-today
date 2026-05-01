@@ -307,10 +307,6 @@ export async function generateSisticOccurrences(
       continue;
     }
 
-    // Mark as recurring regardless of whether we can parse occurrences
-    ev.is_recurring = true;
-    ev.recurrence_pattern = ev.raw_date_text ?? null;
-
     // Fetch the detail API to get event_date_notes
     let notes: string | null = null;
     try {
@@ -326,7 +322,8 @@ export async function generateSisticOccurrences(
         notes = detail.event_date_notes ?? null;
       }
     } catch {
-      // Network failure — event still has is_recurring=true for DeepSeek fallback later
+      // Network failure — leave event as non-recurring; DeepSeek post-scrape
+      // pass can revisit it later
       continue;
     }
 
@@ -358,7 +355,12 @@ export async function generateSisticOccurrences(
       });
     }
 
+    // Only flip is_recurring after we have at least one materialised
+    // occurrence — otherwise the event would be persisted as recurring
+    // with an empty event_occurrences row set (the occurrence_empty bug).
     if (occurrences && occurrences.length > 0) {
+      ev.is_recurring = true;
+      ev.recurrence_pattern = ev.raw_date_text ?? null;
       ev._pendingOccurrences = occurrences;
     }
   }
