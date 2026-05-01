@@ -158,8 +158,11 @@ export function formatTime(
   return `${datePrefix}${startTime}`;
 }
 
+// 12h window (down from 24h). With a 6-hourly scrape cadence the 24h window
+// kept the "New" badge lit on every other card; halving it keeps "New" actually
+// signalling something fresh. Audit item #116.
 export function isNew(createdAt: string): boolean {
-  return Date.now() - new Date(createdAt).getTime() < 86400000;
+  return Date.now() - new Date(createdAt).getTime() < 12 * 3600 * 1000;
 }
 
 export function buildEventSchema(event: {

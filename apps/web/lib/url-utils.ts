@@ -1,4 +1,19 @@
 /**
+ * Strip the query string from a URL for analytics payloads — keeps origin +
+ * pathname only. Audit item #145: avoid sending UTM-stamped 200+ char URLs
+ * into `event_card_click.link_url`. Falls back to the bare input on any
+ * parsing failure (relative paths, mailto:, tel:, malformed URLs).
+ */
+export function stripQuery(href: string): string {
+  try {
+    const u = new URL(href);
+    return u.origin + u.pathname;
+  } catch {
+    return href;
+  }
+}
+
+/**
  * Build a share URL with WhatsApp UTM tracking params.
  * Used by the share button on event cards.
  */

@@ -1,9 +1,11 @@
+import { SOURCE_COUNT } from "@/lib/source-utils";
+
 export const runtime = "edge";
 
 // Flat-text manifest of every scraper backing sgtoday.sg, intended for
 // LLM crawlers and curious humans answering "where does the data come from?"
 // in a single fetch. Pair this with /llms.txt and /robots.txt.
-const BODY = `# SG Today — Data Sources
+const BODY = `# SG Today — Data Sources (${SOURCE_COUNT})
 
 Singapore event aggregator at https://sgtoday.sg, refreshed every 6 hours.
 Each source below is fetched by a dedicated scraper in apps/scraper/src/sources/.

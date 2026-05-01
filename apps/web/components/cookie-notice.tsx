@@ -52,7 +52,7 @@ export function CookieNotice() {
       */}
       <div className="flex flex-row-reverse items-center gap-3">
         <p className="text-sm text-[var(--color-text-secondary)] flex-1">
-          We use cookies for anonymous analytics — no ads, no third-party tracking. Details in{" "}
+          We use cookies for analytics — no ads, no third-party tracking. Details in{" "}
           <Link href="/privacy" className="text-[var(--color-orange)] hover:underline font-medium">
             Privacy
           </Link>

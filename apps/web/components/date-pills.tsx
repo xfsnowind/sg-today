@@ -22,9 +22,18 @@ interface DatePillsProps {
   active: DateFilter;
   onChange: (filter: DateFilter) => void;
   mockNow?: Date;
+  /**
+   * Live event count for the currently-active filter combination. When > 0,
+   * the active pill shows it as a `· {count}` suffix (e.g. `Today · 78`).
+   * Inactive pills stay short. Single source of truth for the count vs.
+   * stuffing it into a separate label line above the strip — the count is
+   * the "what does my current filter return" cue, integrated with the
+   * primary control rather than orphaned as small caption text.
+   */
+  count?: number;
 }
 
-export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
+export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) {
   const options = useMemo(() => getDateLabels(mockNow ?? new Date()), [mockNow]);
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -94,10 +103,15 @@ export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
         : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]/80"
     }`;
 
+  const showCount = count != null && count > 0;
+  const fmtCount = showCount ? count.toLocaleString("en-SG") : "";
+
   return (
     <div className="relative">
       {/* Hidden measurement layer — renders every pill at its natural width
           plus a "More" button so the layout effect can pick a fitting count.
+          The would-be-active pill mirrors its real wider form (with the
+          count suffix) so width estimation matches what's actually rendered.
           Wrapped in a 0×0 overflow-hidden container so its width doesn't leak
           into the document's horizontal scrollable overflow. */}
       <div className="absolute top-0 left-0 w-0 h-0 overflow-hidden pointer-events-none">
@@ -105,6 +119,7 @@ export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
           {options.map((opt) => (
             <span key={opt.value} className={pillClass(false)}>
               {opt.label}
+              {showCount && opt.value === active ? ` · ${fmtCount}` : ""}
             </span>
           ))}
           <span className={pillClass(false)}>More ▾</span>
@@ -125,6 +140,12 @@ export function DatePills({ active, onChange, mockNow }: DatePillsProps) {
               className={pillClass(isActive)}
             >
               {opt.label}
+              {isActive && showCount && (
+                <>
+                  {" · "}
+                  <span className="tabular-nums">{fmtCount}</span>
+                </>
+              )}
             </button>
           );
         })}

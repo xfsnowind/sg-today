@@ -5,7 +5,6 @@ import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { HeroSummary } from "@/components/hero-summary";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
@@ -103,19 +102,15 @@ export default async function DateCategoryPage({
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
       <BreadcrumbListJsonLd date={date} category={category} />
-      <HeroSummary
-        events={initialEvents}
-        totalCount={initialCount}
-        variant="date-category"
-        dateLabel={dateLabel}
-        categoryLabel={catLabel}
-      />
       <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
         initialDate={date}
         initialCategory={category}
+        heroVariant="date-category"
+        heroDateLabel={dateLabel}
+        heroCategoryLabel={catLabel}
       />
       <RelatedLinks date={date} category={category} />
       <BrowseAllNav />

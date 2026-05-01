@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
-import { CollectionPageJsonLd } from "@/components/json-ld";
+import { BrowseAllNav } from "@/components/browse-all-nav";
+import { CollectionPageJsonLd, EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { ExhibitionsClient } from "./exhibitions-client";
@@ -48,11 +49,18 @@ export default async function ExhibitionsPage() {
         description="All exhibitions, museums, gardens, and attractions running in Singapore."
         itemCount={exhibitions.length}
       />
+      {/*
+        Per-event ItemList (#105) — gives /exhibitions the same rich-result
+        eligibility as the [date]/[category] cells. CollectionPageJsonLd
+        above carries the page-level scaffold; EventListJsonLd here carries
+        the actual Event[] payload with venue, organizer, offers, etc.
+      */}
+      <EventListJsonLd events={exhibitions} pageTitle="Exhibitions in Singapore" />
       <StaticEventsForCrawlers
         events={exhibitions.slice(0, 30)}
         heading="Exhibitions and attractions in Singapore"
       />
-      <ExhibitionsClient events={initialEvents} />
+      <ExhibitionsClient events={initialEvents} browseAllSlot={<BrowseAllNav />} />
     </>
   );
 }

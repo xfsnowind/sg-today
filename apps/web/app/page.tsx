@@ -3,9 +3,8 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "./home-client";
-import { EventListJsonLd } from "@/components/json-ld";
+import { DatasetJsonLd, EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { HeroSummary } from "@/components/hero-summary";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 
 export const metadata: Metadata = {
@@ -20,15 +19,32 @@ export const metadata: Metadata = {
   },
 };
 
+// Defense-in-depth (#94): if the Cloudflare Pages deploy hook silently fails
+// after a scrape, the SSG `[date]/[category]` cells stay fresh on their own
+// `revalidate=1800` while the homepage would otherwise go stale forever.
+export const revalidate = 1800;
+
 export default async function Home() {
   let initialEvents: Event[] = [];
   let initialCount = 0;
+  let lastRefreshedISO: string | null = null;
 
   try {
     const supabase = getServerSupabase();
     const { data, count } = await getEvents(supabase, { date: "today", limit: 200 });
     initialEvents = data;
     initialCount = count;
+    // Most recent successful scraper run's finished_at — wired through to
+    // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). Best
+    // effort: any error keeps lastRefreshedISO null and the tail hides.
+    const { data: runRow } = await supabase
+      .from("scraper_runs")
+      .select("finished_at")
+      .eq("status", "success")
+      .order("finished_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    lastRefreshedISO = runRow?.finished_at ?? null;
   } catch {
     // Client will fetch on mount if server-side prefetch fails
   }
@@ -36,14 +52,15 @@ export default async function Home() {
   return (
     <>
       <EventListJsonLd events={initialEvents} pageTitle="Things to Do in Singapore Today" />
-      <HeroSummary
-        events={initialEvents}
-        totalCount={initialCount}
-        variant="home"
-        dateLabel="today"
-      />
+      <DatasetJsonLd />
       <StaticEventsForCrawlers events={initialEvents} />
-      <HomeClient initialEvents={initialEvents} initialCount={initialCount} />
+      <HomeClient
+        initialEvents={initialEvents}
+        initialCount={initialCount}
+        heroVariant="home"
+        heroDateLabel="today"
+        lastRefreshedISO={lastRefreshedISO}
+      />
       <BrowseAllNav />
     </>
   );

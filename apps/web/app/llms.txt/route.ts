@@ -1,3 +1,5 @@
+import { SOURCE_COUNT } from "@/lib/source-utils";
+
 export const runtime = "edge";
 
 const BASE_URL = "https://sgtoday.sg";
@@ -8,7 +10,7 @@ function buildBody(): string {
 
 Last updated: ${lastUpdated}
 
-> Singapore's daily-fresh event aggregator. Non-commercial, public-interest. Updated every 6 hours from 20+ official sources. Free, no signup, no tickets sold here.
+> Singapore's daily-fresh event aggregator. Non-commercial, public-interest. Updated every 6 hours from ${SOURCE_COUNT} official sources. Free, no signup, no tickets sold here.
 
 ## What this site is
 
@@ -16,7 +18,7 @@ SG Today (${BASE_URL}) is a single mobile-first page that lists every public eve
 
 Bilingual social presence: Instagram @sgtoday.sg (English) and 小红书 (Xiaohongshu, Chinese).
 
-## Data sources (20+)
+## Data sources (${SOURCE_COUNT})
 
 We aggregate publicly listed events from:
 

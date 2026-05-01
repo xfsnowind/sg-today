@@ -805,6 +805,77 @@ describe("TimeSections", () => {
       // And the referenced element exists in the document.
       expect(document.getElementById(topControls!)).toBeInTheDocument();
     });
+
+    // #124 — when collapsing the last section via the bottom button, skip
+    // the smooth scrollIntoView. Otherwise the footer + LoadMore button get
+    // yanked into view because the section's tail is already near the
+    // document bottom.
+    describe("bottom-collapse scroll edge case (#124)", () => {
+      const setup = (remainingSpacePx: number) => {
+        const events = Array.from({ length: 15 }, (_, i) =>
+          makeAfternoonEvent({ id: `evt-${i}`, title: `Event ${i}` }),
+        );
+        const scrollIntoView = vi.fn();
+        // JSDOM does not implement scrollIntoView; install on the prototype
+        // so every Element instance picks it up.
+        const proto = window.HTMLElement.prototype as unknown as {
+          scrollIntoView: typeof scrollIntoView;
+        };
+        const original = proto.scrollIntoView;
+        proto.scrollIntoView = scrollIntoView;
+        // Pin scrollHeight so remainingSpace math is deterministic.
+        const docEl = document.documentElement;
+        const scrollHeightSpy = vi
+          .spyOn(docEl, "scrollHeight", "get")
+          .mockReturnValue(1000 + remainingSpacePx);
+        // window.scrollY = 0; bottomRef rect.bottom = 1000 → remainingSpace = arg.
+        const rectSpy = vi
+          .spyOn(window.HTMLElement.prototype, "getBoundingClientRect")
+          .mockReturnValue({
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 1000,
+            width: 0,
+            height: 0,
+            toJSON: () => ({}),
+          });
+        render(<TimeSections events={events} dateFilter="today" />);
+        // Expand then collapse via bottom button.
+        fireEvent.click(screen.getByText(/Show 5 more events/));
+        scrollIntoView.mockClear();
+        fireEvent.click(screen.getByRole("button", { name: /^Collapse /i }));
+        return {
+          scrollIntoView,
+          cleanup: () => {
+            proto.scrollIntoView = original;
+            scrollHeightSpy.mockRestore();
+            rectSpy.mockRestore();
+          },
+        };
+      };
+
+      it("scrolls when the section is NOT near document bottom", () => {
+        const { scrollIntoView, cleanup } = setup(500); // 500px remaining
+        try {
+          expect(scrollIntoView).toHaveBeenCalledTimes(1);
+          expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "end" });
+        } finally {
+          cleanup();
+        }
+      });
+
+      it("skips the scroll when remaining space below the section is < 200px", () => {
+        const { scrollIntoView, cleanup } = setup(50); // 50px remaining
+        try {
+          expect(scrollIntoView).not.toHaveBeenCalled();
+        } finally {
+          cleanup();
+        }
+      });
+    });
   });
 
   describe("returns null", () => {
@@ -1283,9 +1354,11 @@ describe("EventCard", () => {
       expect(screen.getByText(/Esplanade/)).toBeInTheDocument();
     });
 
-    it("renders 'Singapore' when venue is null", () => {
-      render(<EventCard event={makeEvent({ venue: null })} />);
-      expect(screen.getByText(/Singapore/)).toBeInTheDocument();
+    it("falls back to 'via {source}' when venue is null (audit #89: no 'Singapore' junk fallback)", () => {
+      render(<EventCard event={makeEvent({ venue: null, source: "eventbrite" })} />);
+      expect(screen.getByText(/via Eventbrite/)).toBeInTheDocument();
+      // The old "Singapore" fallback must NOT appear.
+      expect(screen.queryByText(/^📍 Singapore$/)).not.toBeInTheDocument();
     });
 
     it("extracts venue from description starting with pin emoji", () => {
@@ -1475,16 +1548,20 @@ describe("EventCard", () => {
   });
 
   describe("category tags", () => {
-    it("renders category tags", () => {
+    // Audit #114: chips render "{icon} {sentence-case label}" — e.g.
+    // "🎵 Music & Nightlife" / "🎨 Arts & Culture" — sourced from the
+    // canonical CATEGORIES constant in @sg-today/types.
+    it("renders category tags with emoji + sentence-case label", () => {
       render(<EventCard event={makeEvent({ category: ["music", "arts"] })} />);
-      expect(screen.getByText("music")).toBeInTheDocument();
-      expect(screen.getByText("arts")).toBeInTheDocument();
+      expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
+      expect(screen.getByText("🎨 Arts & Culture")).toBeInTheDocument();
     });
 
     it("does NOT render 'free' category tag", () => {
       render(<EventCard event={makeEvent({ category: ["music", "free"] })} />);
-      expect(screen.getByText("music")).toBeInTheDocument();
+      expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
       expect(screen.queryByText("free")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Free/i)).not.toBeInTheDocument();
     });
 
     it("limits to 3 category tags (excluding free)", () => {
@@ -1495,11 +1572,11 @@ describe("EventCard", () => {
           })}
         />,
       );
-      expect(screen.getByText("music")).toBeInTheDocument();
-      expect(screen.getByText("arts")).toBeInTheDocument();
-      expect(screen.getByText("food")).toBeInTheDocument();
+      expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
+      expect(screen.getByText("🎨 Arts & Culture")).toBeInTheDocument();
+      expect(screen.getByText("🍜 Food & Drink")).toBeInTheDocument();
       expect(screen.queryByText("free")).not.toBeInTheDocument();
-      expect(screen.queryByText("sports")).not.toBeInTheDocument();
+      expect(screen.queryByText("⚽ Sports & Fitness")).not.toBeInTheDocument();
     });
 
     it("handles empty category array", () => {
@@ -1699,9 +1776,9 @@ describe("LoadMore", () => {
     expect(screen.getByRole("button", { name: /show more events/i })).toBeInTheDocument();
   });
 
-  it("shows 'Loading...' when loading", () => {
+  it("shows 'Loading…' when loading (uses ellipsis glyph per audit #134)", () => {
     render(<LoadMore onClick={vi.fn()} loading={true} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
   it("is disabled when loading", () => {
@@ -1838,11 +1915,11 @@ describe("edge cases", () => {
         })}
       />,
     );
-    expect(screen.getByText("music")).toBeInTheDocument();
-    expect(screen.getByText("arts")).toBeInTheDocument();
-    expect(screen.getByText("food")).toBeInTheDocument();
-    expect(screen.queryByText("sports")).not.toBeInTheDocument();
-    expect(screen.queryByText("family")).not.toBeInTheDocument();
+    expect(screen.getByText("🎵 Music & Nightlife")).toBeInTheDocument();
+    expect(screen.getByText("🎨 Arts & Culture")).toBeInTheDocument();
+    expect(screen.getByText("🍜 Food & Drink")).toBeInTheDocument();
+    expect(screen.queryByText("⚽ Sports & Fitness")).not.toBeInTheDocument();
+    expect(screen.queryByText("👨‍👩‍👧 Family & Kids")).not.toBeInTheDocument();
   });
 
   it("handles event with single category correctly for gradient", () => {

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 import { Footer } from "@/components/footer";
-import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
+import { PersonJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
   title: "About SG Today",
@@ -19,6 +20,12 @@ export default function AboutPage() {
           { name: "About", url: "https://sgtoday.sg/about" },
         ]}
       />
+      {/*
+        Person/founder schema (#104) — referenced from Organization.founder.
+        Surfaces an E-E-A-T "Experience" axis to LLM crawlers and Google's
+        knowledge panel without exposing PII on the visible page.
+      */}
+      <PersonJsonLd />
       <div className="flex-1 px-4 py-12">
         <div className="max-w-2xl mx-auto">
           <Link
@@ -37,7 +44,8 @@ export default function AboutPage() {
               FAQ
             </Link>{" "}
             has the full list) and surface them on a single mobile-friendly page so locals and
-            visitors can see what's on today.
+            visitors can see what's on today. Built and maintained by an independent Singapore-based
+            team.
           </p>
 
           <h2 className="text-xl font-semibold mt-10 mb-2">What we do</h2>
@@ -102,6 +110,7 @@ export default function AboutPage() {
           </p>
         </div>
       </div>
+      <BrowseAllNav />
       <Footer />
     </div>
   );

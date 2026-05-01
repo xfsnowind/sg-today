@@ -63,7 +63,7 @@ describe("<ExhibitionsClient>", () => {
       makeEvent("b0", "esplanade"), // 1 performance — sparse, should fold
     ];
     render(<ExhibitionsClient events={events} />);
-    expect(screen.queryByText(/Performances & Long Runs/)).toBeNull();
+    expect(screen.queryByText(/Theatre & Performances/)).toBeNull();
     expect(screen.getByText(/Other Experiences/)).toBeInTheDocument();
   });
 

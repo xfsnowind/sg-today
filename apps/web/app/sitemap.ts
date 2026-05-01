@@ -8,24 +8,113 @@ const BASE_URL = "https://sgtoday.sg";
 const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
 const CATEGORIES = ["music", "arts", "food", "sports", "family", "workshops", "others"] as const;
 
-async function getEventsLastModified(): Promise<Date> {
+type DateKey = (typeof DATES)[number];
+type CategoryKey = (typeof CATEGORIES)[number];
+
+// SGT (UTC+8) — used to bucket event start_time into the same date keys that
+// `app/events/[date]/page.tsx` queries against. Avoids importing the full
+// supabase-client filter graph here (the sitemap runs in the edge runtime
+// during build + ISR, so we want the smallest possible dependency surface).
+const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+function startOfSgtDay(d: Date): Date {
+  const sgt = new Date(d.getTime() + SGT_OFFSET_MS);
+  sgt.setUTCHours(0, 0, 0, 0);
+  return new Date(sgt.getTime() - SGT_OFFSET_MS);
+}
+
+export function _dateKeyForStartForTest(start: Date, now: Date): DateKey | null {
+  return dateKeyForStart(start, now);
+}
+
+export function _categoryKeyForTest(categories: string[] | null): CategoryKey {
+  return categoryKey(categories);
+}
+
+function dateKeyForStart(start: Date, now: Date): DateKey | null {
+  const todayStart = startOfSgtDay(now).getTime();
+  const tomorrowStart = todayStart + 24 * 60 * 60 * 1000;
+  const dayOfWeek = new Date(todayStart + SGT_OFFSET_MS).getUTCDay(); // 0=Sun,6=Sat
+  // Saturday or Sunday window starts: this Saturday 00:00 SGT.
+  const daysUntilSat = (6 - dayOfWeek + 7) % 7;
+  const weekendStart = todayStart + daysUntilSat * 24 * 60 * 60 * 1000;
+  const weekendEnd = weekendStart + 2 * 24 * 60 * 60 * 1000; // Sat + Sun
+  const weekEnd = todayStart + 7 * 24 * 60 * 60 * 1000;
+  const nextWeekStart = weekEnd;
+  const nextWeekEnd = nextWeekStart + 7 * 24 * 60 * 60 * 1000;
+  const t = start.getTime();
+  if (t >= todayStart && t < tomorrowStart) return "today";
+  if (t >= tomorrowStart && t < tomorrowStart + 24 * 60 * 60 * 1000) return "tomorrow";
+  if (t >= weekendStart && t < weekendEnd) return "weekend";
+  if (t >= todayStart && t < weekEnd) return "week";
+  if (t >= nextWeekStart && t < nextWeekEnd) return "next-week";
+  return null;
+}
+
+function categoryKey(categories: string[] | null): CategoryKey {
+  if (!categories || categories.length === 0) return "others";
+  for (const c of categories) {
+    if ((CATEGORIES as readonly string[]).includes(c)) return c as CategoryKey;
+  }
+  return "others";
+}
+
+type CellRow = {
+  category: string[] | null;
+  start_time: string | null;
+  updated_at: string | null;
+};
+
+async function getCellLastModified(): Promise<{
+  global: Date;
+  byDate: Map<DateKey, Date>;
+  byCell: Map<string, Date>;
+}> {
+  const global = new Date();
+  const byDate = new Map<DateKey, Date>();
+  const byCell = new Map<string, Date>();
+  let newest = 0;
   try {
     const supabase = getServerSupabase();
+    // Pull active events with their bucketing fields. Page-size is generous
+    // because we only need {category, start_time, updated_at} per row and the
+    // backing table is on the order of low thousands.
     const { data } = await supabase
       .from("events")
-      .select("updated_at")
+      .select("category, start_time, updated_at")
+      .eq("status", "active")
       .order("updated_at", { ascending: false })
-      .limit(1)
-      .single();
-    if (data?.updated_at) return new Date(data.updated_at);
+      .limit(5000);
+    const rows: CellRow[] = (data ?? []) as CellRow[];
+    const now = new Date();
+    for (const r of rows) {
+      const t = r.updated_at ? Date.parse(r.updated_at) : NaN;
+      if (Number.isNaN(t)) continue;
+      if (t > newest) newest = t;
+      if (!r.start_time) continue;
+      const start = new Date(r.start_time);
+      if (Number.isNaN(start.getTime())) continue;
+      const dk = dateKeyForStart(start, now);
+      if (!dk) continue;
+      const ck = categoryKey(r.category);
+      const prevDate = byDate.get(dk)?.getTime() ?? 0;
+      if (t > prevDate) byDate.set(dk, new Date(t));
+      const cellKey = `${dk}/${ck}`;
+      const prevCell = byCell.get(cellKey)?.getTime() ?? 0;
+      if (t > prevCell) byCell.set(cellKey, new Date(t));
+    }
   } catch {
-    // Fall back to build/request time if Supabase is unreachable
+    // Fall back to request time if Supabase is unreachable
   }
-  return new Date();
+  return {
+    global: newest > 0 ? new Date(newest) : global,
+    byDate,
+    byCell,
+  };
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const lastModified = await getEventsLastModified();
+  const { global: lastModified, byDate, byCell } = await getCellLastModified();
   const staticInfo = new Date("2026-04-28");
 
   const entries: MetadataRoute.Sitemap = [
@@ -61,7 +150,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const isDaily = date === "today" || date === "tomorrow";
     entries.push({
       url: `${BASE_URL}/events/${date}`,
-      lastModified,
+      lastModified: byDate.get(date) ?? lastModified,
       changeFrequency: isDaily ? "daily" : "weekly",
       priority: 0.9,
     });
@@ -72,7 +161,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const category of CATEGORIES) {
       entries.push({
         url: `${BASE_URL}/events/${date}/${category}`,
-        lastModified,
+        // Per-cell MAX(updated_at) (#86) — falls back to the global
+        // newest-event timestamp when a cell currently has zero events.
+        lastModified: byCell.get(`${date}/${category}`) ?? lastModified,
         changeFrequency: isDaily ? "daily" : "weekly",
         priority: 0.8,
       });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ContactForm } from "./contact-form";
 import { Footer } from "@/components/footer";
+import { BrowseAllNav } from "@/components/browse-all-nav";
 import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
 // Cloudflare Pages requires non-static routes to declare edge runtime
@@ -58,6 +59,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
           </div>
         </div>
       </div>
+      <BrowseAllNav />
       <Footer />
     </div>
   );

@@ -60,11 +60,19 @@ function CollapsibleSection({
   // After collapse from the bottom, anchor the section's tail to the
   // viewport bottom — the user was reading the last events and clicked
   // Show less to move on, not to teleport back to the heading they
-  // already scrolled past.
+  // already scrolled past. Skip the scroll when this is the last visible
+  // section in document flow: scrollIntoView({block:"end"}) would yank
+  // the footer + LoadMore button into view, which is worse than the
+  // natural collapse position.
   useLayoutEffect(() => {
     if (!expanded && pendingScroll.current) {
       pendingScroll.current = false;
-      bottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+      const node = bottomRef.current;
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      const remainingSpace = document.documentElement.scrollHeight - (rect.bottom + window.scrollY);
+      if (remainingSpace < 200) return;
+      node.scrollIntoView?.({ behavior: "smooth", block: "end" });
     }
   }, [expanded]);
 

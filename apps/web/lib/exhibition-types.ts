@@ -22,7 +22,7 @@ export const EXHIBITION_TYPE_META: Record<
   { label: string; emoji: string; slug: string; order: number }
 > = {
   art_galleries: { label: "Art & Galleries", emoji: "🎨", slug: "art-galleries", order: 1 },
-  performances: { label: "Performances & Long Runs", emoji: "🎭", slug: "performances", order: 2 },
+  performances: { label: "Theatre & Performances", emoji: "🎭", slug: "performances", order: 2 },
   gardens_outdoors: {
     label: "Gardens, Trails & Outdoors",
     emoji: "🌿",

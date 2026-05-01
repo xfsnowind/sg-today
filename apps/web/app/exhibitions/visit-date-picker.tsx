@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { trackEvent } from "@sg-today/analytics";
 
 export interface VisitRange {
   from: string | null; // YYYY-MM-DD
@@ -174,13 +175,33 @@ export function VisitDatePicker({
   )?.key;
 
   const apply = () => {
-    if (isDirty && draftValid) onChange(draft);
+    if (isDirty && draftValid) {
+      trackEvent("visit_date_apply", {
+        from: draft.from ?? "",
+        to: draft.to ?? "",
+        nights: draftNights,
+        preset: matchingPreset ?? "custom",
+      });
+      onChange(draft);
+    }
     setOpen(false);
   };
   const clear = () => {
+    trackEvent("visit_date_clear", {});
     setDraft({ from: null, to: null });
     onChange({ from: null, to: null });
     setOpen(false);
+  };
+  const cancel = () => {
+    trackEvent("visit_date_cancel", {});
+    setOpen(false);
+  };
+  const openPicker = () => {
+    setOpen((o) => {
+      const next = !o;
+      if (next) trackEvent("visit_date_open", {});
+      return next;
+    });
   };
 
   return (
@@ -188,7 +209,7 @@ export function VisitDatePicker({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={openPicker}
         aria-expanded={open}
         aria-label="Filter by visit dates"
         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
@@ -272,7 +293,8 @@ export function VisitDatePicker({
               </div>
 
               {/* Date inputs — `min-w-0` on grid items lets <input type=date> shrink
-                  below its native chrome's intrinsic min-width on narrow phones. */}
+                  below its native chrome's intrinsic min-width on narrow phones.
+                  Enter on either input commits the draft when valid+dirty (#131). */}
               <div className="px-4 pt-3 grid grid-cols-2 gap-2">
                 <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
                   From
@@ -282,6 +304,12 @@ export function VisitDatePicker({
                     min={minDateIso}
                     max={draft.to ?? undefined}
                     onChange={(e) => setDraft((d) => ({ from: e.target.value || null, to: d.to }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && draftValid && isDirty) {
+                        e.preventDefault();
+                        apply();
+                      }
+                    }}
                     className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
                   />
                 </label>
@@ -294,6 +322,12 @@ export function VisitDatePicker({
                     onChange={(e) =>
                       setDraft((d) => ({ from: d.from, to: e.target.value || null }))
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && draftValid && isDirty) {
+                        e.preventDefault();
+                        apply();
+                      }
+                    }}
                     className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
                   />
                 </label>
@@ -338,27 +372,31 @@ export function VisitDatePicker({
                 )}
               </div>
 
-              {/* Footer actions */}
-              <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[var(--color-surface)] border-t border-[var(--color-border)]">
-                <button
-                  type="button"
-                  className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                  onClick={clear}
-                  disabled={!isActive && !draft.from && !draft.to}
-                >
-                  Clear
-                </button>
-                <div className="flex items-center gap-2">
+              {/* Footer actions — Apply is the full-width primary CTA along the
+                  bottom (#129); Clear / Cancel sit as text-secondary buttons on
+                  the row above. Affects desktop popover and mobile sheet. */}
+              <div className="border-t border-[var(--color-border)] bg-[var(--color-surface)]">
+                <div className="flex items-center justify-between gap-2 px-4 pt-2.5 pb-2">
                   <button
                     type="button"
-                    className="text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] px-2 py-1 transition-colors"
-                    onClick={() => setOpen(false)}
+                    className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    onClick={clear}
+                    disabled={!isActive && !draft.from && !draft.to}
                   >
-                    Cancel
+                    Clear
                   </button>
                   <button
                     type="button"
-                    className="text-xs font-semibold px-4 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                    className="text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] px-2 py-1 transition-colors"
+                    onClick={cancel}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="px-4 pb-3">
+                  <button
+                    type="button"
+                    className="w-full text-sm font-semibold px-4 py-2.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
                     onClick={apply}
                     disabled={!isDirty || !draftValid}
                   >
