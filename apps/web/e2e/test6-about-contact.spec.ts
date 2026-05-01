@@ -12,6 +12,11 @@ import { test, expect } from "@playwright/test";
 test.describe("Test 6: About + Contact pages", () => {
   // Group A: /about page. Single goto, single test.
   test("about renders mission + sources + links to contact", async ({ page }) => {
+    // Prewarm /contact: this is the suite's first hit to that route, and
+    // Turbopack's first-compile in CI dev mode can exceed the default 5s
+    // expect timeout, causing the post-click toHaveURL below to flake.
+    await page.goto("/contact");
+
     await page.goto("/about");
     await page.waitForLoadState("networkidle");
 
