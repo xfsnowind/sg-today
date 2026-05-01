@@ -429,6 +429,55 @@ describe("parseEventCards", () => {
     expect(result[0].category).toContain("workshops");
   });
 
+  it("extracts price from cost pill wrapped in <p> (audit: Nature Keeper $55.05)", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Nature Keeper">
+        <div class="event-card-type-cost"><p>WORKSHOP | ONE-OFF $55.05</p></div>
+        <a class="event-card-title" href="/visit/events/nature-keeper" title="Nature Keeper">Nature Keeper</a>
+        <div class="event-card-particular">19 Apr 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].price_min).toBe(55.05);
+    expect(result[0].price_max).toBe(55.05);
+    expect(result[0].currency).toBe("SGD");
+  });
+
+  it("extracts price from cost pill wrapped in <span> (audit: Plant-A-Tree $22.94)", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Plant A Tree">
+        <div class="event-card-type-cost"><span>WORKSHOP | RECURRING $22.94</span></div>
+        <a class="event-card-title" href="/visit/events/plant-a-tree" title="Plant A Tree">Plant A Tree</a>
+        <div class="event-card-particular">22 May 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].price_min).toBe(22.94);
+    expect(result[0].price_max).toBe(22.94);
+    expect(result[0].currency).toBe("SGD");
+  });
+
+  it("extracts price from cost pill with naked text (no inner tag)", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Naked Cost">
+        <div class="event-card-type-cost">WORKSHOP | ONE-OFF $44.00</div>
+        <a class="event-card-title" href="/visit/events/naked-cost" title="Naked Cost">Naked Cost</a>
+        <div class="event-card-particular">22 May 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].price_min).toBe(44);
+    expect(result[0].price_max).toBe(44);
+    expect(result[0].currency).toBe("SGD");
+    expect(result[0].description).toBe("Workshop | One-Off");
+  });
+
   it("parses multiple event cards separated by padding", () => {
     const card1 = `
       <div class="card-wrapper event-card">

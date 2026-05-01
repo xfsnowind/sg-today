@@ -172,15 +172,15 @@ export function parseEventCards(html: string): EventInsert[] {
       : null;
 
     // Event type + cost label, e.g. "EXHIBITIONS | LIMITED PERIOD", "GUIDED TOURS | RECURRING $10".
-    // NParks listing cards expose this via `event-card-type-cost > p`. We feed the label to
-    // the categorizer (keywords like "exhibition", "guided tour", "performance" match) so
-    // events don't fall back to "others" just because the bare title lacks a category keyword.
-    // The categorizer uses singular keywords + word-boundary regex, so we normalize plural
-    // taxonomy heads ("EXHIBITIONS" → "Exhibition", "GUIDED TOURS" → "Guided Tour") to Title
-    // Case singular form. Keeps the description short and human-readable.
-    const typeMatch = wrapper.match(/event-card-type-cost[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/i);
-    const rawTypeCost = typeMatch ? typeMatch[1].replace(/<[^>]+>/g, " ").trim() : "";
-    const eventType = typeMatch ? normalizeEventType(typeMatch[1]) : null;
+    // NParks listing cards expose this via `event-card-type-cost`. The cost text may sit
+    // inside a `<p>`, a `<span>`, a nested `<div>`, or directly as the element's text node —
+    // anchor on the outer element's own tag (\1 backreference) so the inner wrapping is
+    // irrelevant. The strip-tags fallback below then flattens whatever HTML survives.
+    const typeMatch = wrapper.match(
+      /<(\w+)[^>]*class="[^"]*event-card-type-cost[^"]*"[^>]*>([\s\S]*?)<\/\1>/i,
+    );
+    const rawTypeCost = typeMatch ? typeMatch[2].replace(/<[^>]+>/g, " ").trim() : "";
+    const eventType = typeMatch ? normalizeEventType(typeMatch[2]) : null;
 
     // Price — when the pill carries a $ amount (e.g. "$55.05"), preserve it
     // before normalizeEventType strips it off. Free events have no $ and
