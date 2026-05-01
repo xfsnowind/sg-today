@@ -121,8 +121,9 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       expect(Math.abs(logoBox!.x - heroH1Box!.x)).toBeLessThanOrEqual(2);
     });
 
-    // Conditional: only run if fixture has cards. Tests collapse/expand.
-    await test.step("event cards + section collapse/expand", async () => {
+    // Conditional: only run if fixture has cards. Tests collapse/expand
+    // via the top header button AND the mirrored bottom-of-section pill.
+    await test.step("event cards + section collapse/expand (top + bottom)", async () => {
       const eventCards = page.locator("a").filter({ has: page.locator("h3, h4") });
       if ((await eventCards.count()) === 0) return;
 
@@ -130,9 +131,21 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
 
       const viewAllLink = page.getByText(/View all \d+/);
       if (await viewAllLink.first().isVisible()) {
+        // Bottom pill mirrors the top button when the section is collapsed.
+        const bottomMore = page.getByRole("button", { name: /Show \d+ more events? ↓/ });
+        await expect(bottomMore.first()).toBeVisible();
+
+        // Expand via the top button. After expansion, two "Show less"
+        // buttons exist (header + mirrored bottom toggle); the bottom
+        // is the last one in DOM order.
         await viewAllLink.first().click();
-        await expect(page.getByText("Show less").first()).toBeVisible();
-        await page.getByText("Show less").first().click();
+        const showLess = page.getByRole("button", { name: "Show less", exact: true });
+        await expect(showLess).toHaveCount(2);
+
+        // Collapse via the bottom button — proves the new path works
+        // end-to-end (and triggers the scroll-to-section-end behaviour).
+        await showLess.last().click();
+        await expect(page.getByText(/View all \d+/).first()).toBeVisible();
       }
     });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
@@ -25,6 +25,7 @@ function CollapsibleSection({
   priorityCount?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
   // Sort: active events first, sold out events at the bottom
   const sorted = useMemo(
     () =>
@@ -36,6 +37,27 @@ function CollapsibleSection({
   );
   const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
+  const hiddenCount = events.length - DEFAULT_VISIBLE;
+
+  const toggle = (surface: "top" | "bottom") => {
+    trackEvent("time_section_expand", {
+      section: label,
+      total_events: events.length,
+      was_expanded: expanded,
+      surface,
+    });
+    const next = !expanded;
+    setExpanded(next);
+    // After collapsing from the bottom button, anchor the (now shorter)
+    // section's tail to the viewport bottom — the user was reading the
+    // last events and clicked Show less to move on, not to teleport
+    // back to the heading they already scrolled past.
+    if (!next && surface === "bottom") {
+      requestAnimationFrame(() => {
+        bottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+      });
+    }
+  };
 
   return (
     <section className={isPast ? "opacity-60" : ""} aria-label={label}>
@@ -55,14 +77,7 @@ function CollapsibleSection({
         </h2>
         {hasMore && (
           <button
-            onClick={() => {
-              trackEvent("time_section_expand", {
-                section: label,
-                total_events: events.length,
-                was_expanded: expanded,
-              });
-              setExpanded(!expanded);
-            }}
+            onClick={() => toggle("top")}
             aria-expanded={expanded}
             className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
           >
@@ -71,6 +86,27 @@ function CollapsibleSection({
         )}
       </div>
       <EventGrid events={visible} dateFilter={dateFilter} priorityCount={priorityCount} />
+      {hasMore && (
+        <div ref={bottomRef} className="mt-6 flex justify-center scroll-mb-8">
+          {expanded ? (
+            <button
+              onClick={() => toggle("bottom")}
+              aria-expanded={true}
+              className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
+            >
+              Show less
+            </button>
+          ) : (
+            <button
+              onClick={() => toggle("bottom")}
+              aria-expanded={false}
+              className="px-6 py-2.5 rounded-3xl text-sm font-medium text-[var(--color-orange)] bg-[var(--color-orange)]/5 border border-[var(--color-orange)]/20 transition-colors hover:bg-[var(--color-orange)]/10 hover:shadow-[0_0_16px_rgba(255,107,53,0.15)] cursor-pointer"
+            >
+              Show {hiddenCount} more {hiddenCount === 1 ? "event" : "events"} ↓
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }
