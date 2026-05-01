@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
+import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -21,9 +22,11 @@ export interface MandaiCard {
   dateLabels?: string | string[];
   timeLabels?: string[];
   image?: { src?: string; alt?: string } | string;
-  ctaLink?: string;
+  ctaLink?: string | null;
   shortDescription?: string;
   description?: string;
+  filterTagPropertiesList?: Array<{ name?: string; title?: string }>;
+  locationLabels?: string[];
 }
 
 export interface MandaiProps {
@@ -145,12 +148,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
         .slice(0, 500) || null;
 
     const imageUrl = extractImageUrl(card.image);
-    const ctaLink = card.ctaLink ?? null;
-    const sourceUrl = ctaLink
-      ? ctaLink.startsWith("http")
-        ? ctaLink
-        : `${BASE_URL}${ctaLink.startsWith("/") ? "" : "/"}${ctaLink}`
-      : EVENTS_URL;
+    const sourceUrl = resolveMandaiSourceUrl(card);
 
     const dateResult = parseMandaiDateLabels(card.dateLabels, card.timeLabels);
     if (!dateResult) continue;

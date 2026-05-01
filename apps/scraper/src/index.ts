@@ -1,5 +1,5 @@
 import cron from "node-cron";
-import { runScraper } from "./runner.js";
+import { runScraper, type ScraperFn } from "./runner.js";
 import { scrapeEventbrite } from "./sources/eventbrite.js";
 import { scrapeVisitSG } from "./sources/stb.js";
 // import { scrapeReddit } from "./sources/reddit.js"; // Temporarily disabled — low content quality
@@ -256,7 +256,7 @@ async function runOccurrenceGeneration(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /** Map of source name → scraper function. Used for `--source <name>` filtering. */
-const SCRAPERS: Record<string, () => Promise<unknown>> = {
+const SCRAPERS: Record<string, ScraperFn> = {
   eventbrite: scrapeEventbrite,
   sistic: scrapeSistic,
   onepa: scrapeOnePA,

@@ -76,5 +76,40 @@ describe("scrapeMandai integration with real 2026-05-01 fixture", () => {
     expect(plume!.price_min).toBe(50);
     expect(plume!.price_max).toBe(50);
     expect(plume!.is_free).toBe(false);
+
+    // Source URL routing: events without their own detail page must NOT fall back
+    // to the global events index — they should land on the venue-specific page so
+    // users see content related to where the event actually takes place.
+    const byTitle = (t: string) => inserted.find((e: { title: string }) => e.title === t)!;
+
+    expect(byTitle("Save Our Songbirds").source_url).toBe(
+      "https://www.mandai.com/en/bird-paradise.html",
+    );
+    expect(byTitle("Songbird Discovery Booth").source_url).toBe(
+      "https://www.mandai.com/en/bird-paradise.html",
+    );
+    expect(byTitle("Leopard Keeper Talk").source_url).toBe(
+      "https://www.mandai.com/en/see-and-do/keeper-talks.html",
+    );
+    // Mandai's own ctaLink for AI Robodogs points to a global ticketing index;
+    // the resolver overrides this to the most relevant location landing page.
+    expect(byTitle("AI Robodogs Now at Exploria & Curiosity Cove").source_url).toBe(
+      "https://www.mandai.com/en/see-and-do/exploria.html",
+    );
+    // Sanity: events that DO have a real detail page are passed through unchanged.
+    expect(byTitle("It's a Capy Celebration").source_url).toBe(
+      "https://www.mandai.com/en/discover-mandai/events/river-wonders/welcome-to-the-capy-crew.html",
+    );
+    expect(byTitle("Meet Our Pango-pup!").source_url).toBe(
+      "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html",
+    );
+
+    // Nothing should still be falling back to the events index page after this fix.
+    for (const ev of inserted) {
+      expect(
+        ev.source_url,
+        `${ev.title} still falls back to events.html — fix the resolver`,
+      ).not.toBe("https://www.mandai.com/en/discover-mandai/events.html");
+    }
   });
 });
