@@ -5,7 +5,6 @@ import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { HeroSummary } from "@/components/hero-summary";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
@@ -74,14 +73,14 @@ export default async function DatePage({ params }: { params: Promise<{ date: str
     <>
       <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
       <BreadcrumbListJsonLd date={date} />
-      <HeroSummary
-        events={initialEvents}
-        totalCount={initialCount}
-        variant="date"
-        dateLabel={DATE_LABELS[date]}
-      />
       <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
-      <HomeClient initialEvents={initialEvents} initialCount={initialCount} initialDate={date} />
+      <HomeClient
+        initialEvents={initialEvents}
+        initialCount={initialCount}
+        initialDate={date}
+        heroVariant="date"
+        heroDateLabel={DATE_LABELS[date]}
+      />
       <RelatedLinks date={date} />
       <BrowseAllNav />
     </>

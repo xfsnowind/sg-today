@@ -58,12 +58,17 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     await test.step("date pills (weekday set, Today active)", async () => {
       const desktopPills = filterSection.locator("div.hidden.sm\\:block button");
       const pillTexts = await desktopPills.allTextContents();
-      for (const p of ["Today", "Tomorrow", "This Weekend", "This Week", "Past Events"]) {
+      // Active pill carries a "· {count}" suffix (e.g. "Today · 39") since
+      // the count was integrated into the active control instead of an
+      // orphan label line. Match by startsWith for that one, exact for
+      // the rest.
+      expect(pillTexts.some((t) => t.startsWith("Today"))).toBe(true);
+      for (const p of ["Tomorrow", "This Weekend", "This Week", "Past Events"]) {
         expect(pillTexts).toContain(p);
       }
       expect(pillTexts).not.toContain("Next Week");
 
-      const todayPill = desktopPills.filter({ hasText: /^Today$/ });
+      const todayPill = desktopPills.filter({ hasText: /^Today(?:\s+·\s+\d|$)/ });
       await expect(todayPill).toHaveClass(/from-\[var\(--color-orange\)\]/);
     });
 

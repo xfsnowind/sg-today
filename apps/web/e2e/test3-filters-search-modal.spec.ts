@@ -31,7 +31,10 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
 
       // Excludes the aria-hidden measurement layer (uses <span>, not <button>).
       const filterArea = page.locator("div.hidden.sm\\:block");
-      const pillBtn = (name: string) => filterArea.getByRole("button", { name, exact: true });
+      // Active date pill carries a "· {count}" suffix (e.g. "Today · 39"),
+      // so match either the bare label or label + suffix.
+      const pillBtn = (name: string) =>
+        filterArea.getByRole("button", { name: new RegExp(`^${name}(?: · \\d+)?$`) });
 
       // Tomorrow
       await pillBtn("Tomorrow").click();
@@ -83,7 +86,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       // Category switching: back to Today, then Arts (may be in More overflow).
       await filterArea
         .locator("button")
-        .filter({ hasText: /^Today$/ })
+        .filter({ hasText: /^Today(?: · \d+)?$/ })
         .click();
       await page.waitForLoadState("networkidle");
       const artsTab = filterArea.locator('[role="tab"]').filter({ hasText: "Arts & Culture" });
@@ -112,9 +115,9 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       expect(params.has("date")).toBe(false);
       expect(params.has("category")).toBe(false);
       expect(params.has("mockDate")).toBe(true);
-      await expect(filterArea.locator("button").filter({ hasText: /^Today$/ })).toHaveClass(
-        /from-\[var\(--color-orange\)\]/,
-      );
+      await expect(
+        filterArea.locator("button").filter({ hasText: /^Today(?: · \d+)?$/ }),
+      ).toHaveClass(/from-\[var\(--color-orange\)\]/);
       await expect(
         filterArea.locator('[role="tab"]').filter({ hasText: /All/ }).first(),
       ).toHaveAttribute("aria-selected", "true");

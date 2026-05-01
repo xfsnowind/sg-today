@@ -5,6 +5,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event, DateFilter } from "@sg-today/types";
+import { HeroSummary } from "@/components/hero-summary";
 import { Nav } from "@/components/nav";
 import { DatePills } from "@/components/date-pills";
 import { CategoryTabs } from "@/components/category-tabs";
@@ -37,6 +38,14 @@ interface HomeClientProps {
   initialCount: number;
   initialDate?: DateFilter;
   initialCategory?: string;
+  // HeroSummary is rendered inside HomeClient (not above) so its inline
+  // {N events} stat tail can update live as the user changes filters.
+  // Server-side initial render still emits the H1 + count + sr-only
+  // citation in SSR HTML, so non-JS crawlers see the same content.
+  heroVariant?: "home" | "date" | "date-category";
+  heroDateLabel?: string;
+  heroCategoryLabel?: string;
+  lastRefreshedISO?: string | null;
 }
 
 // Per-tab guard so `sticky_filter_engaged` only fires once even if the user
@@ -48,11 +57,17 @@ function HomeClientInner({
   initialCount,
   initialDate,
   initialCategory,
+  heroVariant,
+  heroDateLabel,
+  heroCategoryLabel,
+  lastRefreshedISO,
 }: HomeClientProps) {
-  // Hero (h1 + lead) and the "Browse all events" hub grid are now rendered
-  // server-side by `<HeroSummary>` and `<BrowseAllNav>` in app/page.tsx,
-  // app/events/[date]/page.tsx, and [date]/[category]/page.tsx. Keeping them
-  // out of this client component lets non-JS crawlers see them in SSR HTML.
+  // HeroSummary's count is part of HomeClient state so it updates live
+  // when the user changes filter (was previously a one-shot SSR render
+  // outside HomeClient, which left it stuck on the initial server count).
+  // SSR still emits the full H1 + count + sr-only citation so non-JS
+  // crawlers and Google's first pass see the same content. The
+  // <BrowseAllNav> hub grid stays outside in the page files.
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -234,6 +249,16 @@ function HomeClientInner({
 
   return (
     <div className="min-h-screen bg-white">
+      {heroVariant && heroDateLabel && (
+        <HeroSummary
+          events={events}
+          totalCount={totalCount}
+          variant={heroVariant}
+          dateLabel={heroDateLabel}
+          categoryLabel={heroCategoryLabel}
+          lastRefreshedISO={lastRefreshedISO}
+        />
+      )}
       <Nav onSearch={setSearch} initialSearch={search} />
 
       {/* Audit #141 sentinel — sits above the sticky strip in document flow.
@@ -243,11 +268,12 @@ function HomeClientInner({
 
       <div className="sticky top-14 z-40 bg-white/90 backdrop-blur-md border-b border-[var(--color-border)]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2 sm:py-4">
-          {/* Audit #121: convert dead glassmorphism strip into a continuous
-              trust signal — show the live event count above the filters. */}
-          <p className="text-[11px] sm:text-xs font-medium text-[var(--color-text-muted)] mb-1.5 sm:mb-2 tabular-nums">
-            {totalCount.toLocaleString("en-SG")} {totalCount === 1 ? "event" : "events"}
-          </p>
+          {/* Audit #121 (revised per WIG): the live event count is now
+              suffixed onto the active date pill (e.g. "Today · 78") rather
+              than rendered as an orphaned small-text line above the filters.
+              Single source of truth, no visual duplication with the hero
+              stat tail, integrated with the primary control instead of
+              competing with it. */}
           <div className="sm:hidden">
             <MobileFilters
               date={date}
@@ -255,10 +281,11 @@ function HomeClientInner({
               onDateChange={setDate}
               onCategoryChange={setCategory}
               mockNow={validMockNow}
+              count={totalCount}
             />
           </div>
           <div className="hidden sm:block space-y-3">
-            <DatePills active={date} onChange={setDate} mockNow={validMockNow} />
+            <DatePills active={date} onChange={setDate} mockNow={validMockNow} count={totalCount} />
             <CategoryTabs active={category} onChange={setCategory} />
           </div>
         </div>
