@@ -43,8 +43,14 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeMeetup, buildImageUrl, normalizeEvent } from "../../src/sources/meetup.js";
+import {
+  scrapeMeetup,
+  buildImageUrl,
+  normalizeEvent,
+  enrichOnlineEventTimezones,
+} from "../../src/sources/meetup.js";
 import type { MeetupEventNode } from "../../src/sources/meetup.js";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 function makeMeetupNode(overrides: Record<string, unknown> = {}) {
   return {
@@ -534,5 +540,165 @@ describe("normalizeEvent", () => {
     expect(result.is_free).toBe(true);
     expect(result.price_min).toBeNull();
     expect(result.price_max).toBeNull();
+  });
+
+  it("flags ONLINE events with the transient _meetupOnline marker", () => {
+    const node = makeMeetupNode({
+      id: "online-evt",
+      eventType: "ONLINE",
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node) as ScraperEvent & { _meetupOnline?: boolean };
+    expect(result._meetupOnline).toBe(true);
+  });
+
+  it("does NOT flag PHYSICAL events", () => {
+    const node = makeMeetupNode({
+      id: "physical-evt",
+      eventType: "PHYSICAL",
+    }) as MeetupEventNode;
+    const result = normalizeEvent(node) as ScraperEvent & { _meetupOnline?: boolean };
+    expect(result._meetupOnline).toBeUndefined();
+  });
+});
+
+function buildJsonLdHtml(startDate: string, endDate: string): string {
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "Event",
+    name: "Test event",
+    startDate,
+    endDate,
+  };
+  return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body></body></html>`;
+}
+
+function makeOnlineInsert(overrides: Partial<EventInsert> = {}): ScraperEvent & {
+  _meetupOnline?: boolean;
+} {
+  return {
+    title: "Online Meetup",
+    description: null,
+    start_time: "2026-04-25T18:00:00+08:00", // wrong: scraper assumed +08:00
+    end_time: "2026-04-25T20:00:00+08:00",
+    category: ["others"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: true,
+    is_sold_out: false,
+    ticket_url: "https://www.meetup.com/online-evt/events/abc/",
+    image_url: null,
+    source: "meetup",
+    source_id: "abc",
+    source_url: "https://www.meetup.com/online-evt/events/abc/",
+    raw_date_text: "2026-04-25T18:00:00+08:00",
+    _meetupOnline: true,
+    ...overrides,
+  };
+}
+
+describe("enrichOnlineEventTimezones", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("overrides start_time when JSON-LD reports a different timezone (Bangkok +07:00)", async () => {
+    const event = makeOnlineInsert();
+    // Real event is 18:00 Bangkok (+07:00) = 11:00Z, NOT 10:00Z (wrong DB).
+    const html = buildJsonLdHtml("2026-04-25T18:00:00+07:00", "2026-04-25T20:00:00+07:00");
+    const fetchFn = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(html),
+    });
+
+    const corrected = await enrichOnlineEventTimezones([event], fetchFn as unknown as typeof fetch);
+
+    expect(corrected).toBe(1);
+    expect(new Date(event.start_time).toISOString()).toBe("2026-04-25T11:00:00.000Z");
+    expect(new Date(event.end_time!).toISOString()).toBe("2026-04-25T13:00:00.000Z");
+  });
+
+  it("overrides start_time for India +05:30 events", async () => {
+    const event = makeOnlineInsert();
+    const html = buildJsonLdHtml("2026-04-25T20:00:00+05:30", "2026-04-25T22:00:00+05:30");
+    const fetchFn = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(html),
+    });
+
+    const corrected = await enrichOnlineEventTimezones([event], fetchFn as unknown as typeof fetch);
+
+    expect(corrected).toBe(1);
+    // 20:00 +05:30 = 14:30 UTC
+    expect(new Date(event.start_time).toISOString()).toBe("2026-04-25T14:30:00.000Z");
+  });
+
+  it("does NOT override when JSON-LD matches stored time (within threshold)", async () => {
+    const event = makeOnlineInsert({ start_time: "2026-04-25T10:00:00+00:00" });
+    // Same instant, expressed differently.
+    const html = buildJsonLdHtml("2026-04-25T18:00:00+08:00", "2026-04-25T20:00:00+08:00");
+    const fetchFn = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(html),
+    });
+
+    const before = event.start_time;
+    const corrected = await enrichOnlineEventTimezones([event], fetchFn as unknown as typeof fetch);
+
+    expect(corrected).toBe(0);
+    expect(event.start_time).toBe(before);
+  });
+
+  it("skips events without the _meetupOnline marker", async () => {
+    const event = makeOnlineInsert({}) as ScraperEvent & { _meetupOnline?: boolean };
+    delete event._meetupOnline;
+    const fetchFn = vi.fn();
+
+    const corrected = await enrichOnlineEventTimezones([event], fetchFn as unknown as typeof fetch);
+
+    expect(corrected).toBe(0);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("silently skips events that 403 (Cloudflare) or fail JSON-LD parse", async () => {
+    const event1 = makeOnlineInsert({
+      source_id: "tz-403",
+      source_url: "https://www.meetup.com/x/events/tz-403/",
+    });
+    const event2 = makeOnlineInsert({
+      source_id: "tz-empty",
+      source_url: "https://www.meetup.com/x/events/tz-empty/",
+    });
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 403, text: () => Promise.resolve("blocked") })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve("<html></html>") });
+
+    const corrected = await enrichOnlineEventTimezones(
+      [event1, event2],
+      fetchFn as unknown as typeof fetch,
+    );
+
+    expect(corrected).toBe(0);
+    // Should not throw — both failures handled gracefully.
+    expect(event1.start_time).toBe("2026-04-25T18:00:00+08:00");
+    expect(event2.start_time).toBe("2026-04-25T18:00:00+08:00");
+  });
+
+  it("caps fetches at 50 per run", async () => {
+    const events = Array.from({ length: 60 }, (_, i) =>
+      makeOnlineInsert({
+        source_id: `tz-${i}`,
+        source_url: `https://www.meetup.com/x/events/tz-${i}/`,
+      }),
+    );
+    // Each fetch returns a Bangkok JSON-LD that triggers an override.
+    const html = buildJsonLdHtml("2026-04-25T18:00:00+07:00", "2026-04-25T20:00:00+07:00");
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(html) });
+
+    const corrected = await enrichOnlineEventTimezones(events, fetchFn as unknown as typeof fetch);
+
+    expect(corrected).toBe(50);
+    expect(fetchFn).toHaveBeenCalledTimes(50);
   });
 });
