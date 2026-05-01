@@ -1,7 +1,38 @@
-import { isSGTMidnight } from "@sg-today/types";
+import { isSGTMidnight, type Event } from "@sg-today/types";
 import { prettySourceName, sourceUrl } from "@/lib/source-utils";
 
 export { isSGTMidnight };
+
+/**
+ * Collapse occurrence-expanded rows back to one row per event.id, restoring
+ * the parent's series window so lifecycle copy ("Daily", "Until 31 Jul",
+ * "Opens 2 May") reflects the campaign — not whichever single occurrence
+ * happened to fall in the queried date range.
+ *
+ * Use this ONLY for "campaign-level" views (`/exhibitions`, `ExhibitionRail`).
+ * Time-bucketed views (`TimeSections`) intentionally render per-occurrence so
+ * a Saturday workshop and Sunday workshop show on their respective days.
+ *
+ * Rows without `_parent_start_time` keep their own start/end as a defensive
+ * fallback — Q1 (non-recurring) rows pass through unchanged, since they only
+ * appear once in the input.
+ */
+export function dedupExhibitionEvents(events: Event[]): Event[] {
+  const byId = new Map<string, Event>();
+  for (const e of events) {
+    if (byId.has(e.id)) continue;
+    if (e._parent_start_time) {
+      byId.set(e.id, {
+        ...e,
+        start_time: e._parent_start_time,
+        end_time: e._parent_end_time ?? null,
+      });
+    } else {
+      byId.set(e.id, e);
+    }
+  }
+  return Array.from(byId.values());
+}
 
 export const NO_TIME_SOURCES = new Set([
   "esplanade",

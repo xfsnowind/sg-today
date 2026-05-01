@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Event, DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
-import { isAllDayEvent } from "@/lib/event-utils";
+import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { getTimeDisplay, type TimeKind } from "@/lib/exhibition-time";
 import { ExhibitionCard } from "./exhibition-card";
 import { ExhibitionEndCard } from "./exhibition-end-card";
@@ -66,7 +66,10 @@ export function ExhibitionRail({
   const { railEvents, totalCount } = useMemo(() => {
     void tick;
     const now = mockNow ?? new Date();
-    const all = events.filter((e) => isAllDayEvent(e));
+    // Dedup occurrence-expanded rows so a Daily Mandai event or a year-long
+    // NatGallery tour doesn't burn 8 rail slots with the same id; ranking
+    // then operates on parent series windows for accurate lifecycle bucketing.
+    const all = dedupExhibitionEvents(events).filter((e) => isAllDayEvent(e));
     const ranked = [...all].sort((a, b) => rankForRail(a, now) - rankForRail(b, now));
     return { railEvents: ranked.slice(0, RAIL_MAX), totalCount: all.length };
   }, [events, mockNow, tick]);

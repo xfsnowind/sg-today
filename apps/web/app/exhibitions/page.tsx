@@ -4,7 +4,7 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
 import { CollectionPageJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { isAllDayEvent } from "@/lib/event-utils";
+import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { ExhibitionsClient } from "./exhibitions-client";
 
 export const dynamic = "force-static";
@@ -29,7 +29,11 @@ export default async function ExhibitionsPage() {
   try {
     const supabase = getServerSupabase();
     const { data } = await getEvents(supabase, { date: "week", limit: 200 });
-    initialEvents = data;
+    // Dedup occurrence-expanded rows into one row per event.id BEFORE the rest
+    // of the page sees the data. /exhibitions is a campaign-level view; a Daily
+    // Mandai event or a year-long NatGallery tour should render once with its
+    // true series window, not N times for each occurrence in the week.
+    initialEvents = dedupExhibitionEvents(data);
   } catch {
     // Client renders empty-state if SSG prefetch fails
   }
