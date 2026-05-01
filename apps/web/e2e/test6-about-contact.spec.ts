@@ -1,21 +1,29 @@
 import { test, expect } from "@playwright/test";
 
+/**
+ * About + Contact pages.
+ *
+ * Three top-level setups so we can't fully consolidate:
+ *   /about             — about page render + outbound link to contact
+ *   /contact           — form submit + dropdown options (share setup)
+ *   /                  — footer references both pages
+ */
+
 test.describe("Test 6: About + Contact pages", () => {
-  test("about page renders mission, sources, and links to contact", async ({ page }) => {
+  // Group A: /about page. Single goto, single test.
+  test("about renders mission + sources + links to contact", async ({ page }) => {
     await page.goto("/about");
     await page.waitForLoadState("networkidle");
 
     await expect(page.locator("h1")).toContainText(/About SG Today|About/);
-
-    // Mission language
+    // Mission copy
     await expect(page.locator("body")).toContainText(/non-commercial|aggregat/i);
-
-    // Some representative sources surfaced
+    // Representative sources surfaced
     await expect(page.locator("body")).toContainText(/Eventbrite/);
     await expect(page.locator("body")).toContainText(/SISTIC/);
     await expect(page.locator("body")).toContainText(/National Gallery/);
 
-    // Contact link works
+    // Outbound to /contact resolves.
     const contactLink = page.locator('a[href="/contact"]').first();
     await expect(contactLink).toBeVisible();
     await contactLink.click();
@@ -23,12 +31,11 @@ test.describe("Test 6: About + Contact pages", () => {
     await expect(page.locator("h1")).toContainText(/Contact/i);
   });
 
-  test("contact form submits successfully and shows confirmation", async ({ page }) => {
-    // Stub the API so we don't actually call Resend
+  // Group B: /contact page. Form-submit + dropdown both load /contact.
+  test("contact form submission + category dropdown options", async ({ page }) => {
+    // Stub the API so we don't actually call Resend.
     await page.route("**/api/contact", async (route) => {
-      const req = route.request();
-      const body = JSON.parse(req.postData() ?? "{}");
-      // Echo the category back so we can assert it was sent through
+      const body = JSON.parse(route.request().postData() ?? "{}");
       if (!body.email || !body.message || !body.category) {
         return route.fulfill({ status: 400, body: JSON.stringify({ error: "missing" }) });
       }
@@ -38,41 +45,37 @@ test.describe("Test 6: About + Contact pages", () => {
     await page.goto("/contact");
     await page.waitForLoadState("networkidle");
 
-    // Heading visible
     await expect(page.locator("h1")).toContainText(/Contact/i);
 
-    // Submit button starts disabled
-    const submit = page.getByRole("button", { name: /send|submit/i });
-    await expect(submit).toBeDisabled();
+    // Dropdown surfaces the legally-important takedown / data-source option.
+    await test.step("dropdown contains takedown / data-source option", async () => {
+      const categorySelect = page.getByLabel(/issue type|category/i);
+      const options = (await categorySelect.locator("option").allTextContents())
+        .join(" ")
+        .toLowerCase();
+      expect(options).toMatch(/takedown|cease-and-desist|data source/);
+    });
 
-    // Fill form
-    await page.getByLabel(/email/i).fill("user@example.com");
-    await page.getByLabel(/message/i).fill("This is a takedown test message.");
+    // Submit button starts disabled, enables after required fields, calls API.
+    await test.step("happy-path submit + confirmation", async () => {
+      const submit = page.getByRole("button", { name: /send|submit/i });
+      await expect(submit).toBeDisabled();
 
-    // Pick the data-source / takedown category
-    const categorySelect = page.getByLabel(/issue type|category/i);
-    await categorySelect.selectOption("data-source");
-    await expect(categorySelect).toHaveValue("data-source");
+      await page.getByLabel(/email/i).fill("user@example.com");
+      await page.getByLabel(/message/i).fill("This is a takedown test message.");
 
-    // Now enabled
-    await expect(submit).toBeEnabled();
-    await submit.click();
+      const categorySelect = page.getByLabel(/issue type|category/i);
+      await categorySelect.selectOption("data-source");
+      await expect(categorySelect).toHaveValue("data-source");
 
-    // Confirmation
-    await expect(page.locator("body")).toContainText(/thank|received|sent/i);
+      await expect(submit).toBeEnabled();
+      await submit.click();
+      await expect(page.locator("body")).toContainText(/thank|received|sent/i);
+    });
   });
 
-  test("contact form dropdown contains takedown / cease-and-desist option", async ({ page }) => {
-    await page.goto("/contact");
-    await page.waitForLoadState("networkidle");
-
-    const categorySelect = page.getByLabel(/issue type|category/i);
-    const options = await categorySelect.locator("option").allTextContents();
-    const all = options.join(" ").toLowerCase();
-    expect(all).toMatch(/takedown|cease-and-desist|data source/);
-  });
-
-  test("footer contains About + Contact links", async ({ page }) => {
+  // Group C: footer links from /. Single goto, single test.
+  test("footer links to About + Contact", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 

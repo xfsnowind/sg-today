@@ -1,0 +1,256 @@
+# E2E test conventions
+
+Rules to keep these tests fast, readable, and easy to review.
+Apply when writing new specs or auditing existing ones.
+
+---
+
+## 1. Group by shared external condition
+
+Pack as many assertions as possible into **one `test()`** when they share the
+same setup (`page.goto`, `mockDate`, viewport, fixture data shape).
+
+- Setup runs once per `test()` — repeating it 5× across 5 sibling `test()`s
+  costs 5× the dev-server hits, hydration, and Playwright fixture spin-up.
+- Run-time win is real: 18 → 7 tests cut test8 wall-clock from ~30s → ~11s.
+
+Split into **separate `test()`** only when:
+
+- Setup URL/query is genuinely different (e.g. `?mockDate=2026-04-25` vs
+  `?mockDate=2026-04-26`).
+- Viewport is different (mobile vs desktop) — Playwright projects already
+  enforce this via `testMatch: /test4-mobile/`.
+- One scenario commits state and the next needs a clean slate AND going via
+  `test.step` with an inline reload would be confusing.
+
+If a sub-scenario only differs in URL after an interaction (e.g. one clicks
+Apply, another clicks Cancel), do them as `test.step()` blocks inside one
+test and reload between with `await page.goto(...)`.
+
+---
+
+## 2. Use `test.step()` for sub-sections
+
+Inside a consolidated test, wrap each logical sub-check in `await test.step()`.
+
+```ts
+test("scaffold + anchor + scroll", async ({ page }) => {
+  await page.goto("/exhibitions");
+  await page.waitForLoadState("networkidle");
+  const { dialog } = await openPopover(page);
+
+  // Scaffold smoke test.
+  await test.step("renders header + presets + footer", async () => {
+    await expect(dialog.getByRole("heading", ...)).toBeVisible();
+    // ...
+  });
+
+  // Anchor contract: dialog.top ≈ trigger.bottom + 8.
+  await test.step("anchored to trigger", async () => {
+    // ...
+  });
+});
+```
+
+**Why steps over inline blocks:**
+
+- Playwright's HTML report shows steps as collapsible nodes — you can spot
+  exactly which sub-check failed without reading the test code.
+- Trace viewer breaks each step into its own timeline, making debugging
+  state-dependent failures much easier.
+
+**Don't** wrap a single assertion in a step; the noise outweighs the signal.
+Use steps when a sub-section has 3+ lines or a coherent purpose.
+
+---
+
+## 3. Section delimiter style
+
+Inside any file, use the **bold horizontal rule** for top-level groupings
+(usually a `test.describe` boundary):
+
+```ts
+// ─────────────────────────────────────────────────────────────────────────────
+// Group N: short title.
+// - Bullet point 1.
+// - Bullet point 2.
+// ─────────────────────────────────────────────────────────────────────────────
+test.describe("Group N", () => {
+  // ...
+});
+```
+
+Inside a `test()`, use a **plain comment block** above each `test.step()`:
+
+```ts
+// 1-line "why this step exists".
+// Optional 2nd line for non-obvious selector / timing detail.
+await test.step("step name", async () => {
+  // ...
+});
+```
+
+Use **multi-line list comments** when one comment carries multiple points:
+
+```ts
+// Group X: chip filters.
+// - Single-select with leading "All · N".
+// - ?filter= URL sync (router.replace is async — use expect.poll).
+// - Active filter must NOT collapse type sections to a flat grid.
+```
+
+Never join multiple points with `;` — newlines read more clearly:
+
+```ts
+// BAD:  Renders fine; All chip is on; URL has filter=.
+// GOOD:
+//   Renders fine.
+//   All chip is on.
+//   URL has filter=.
+```
+
+---
+
+## 4. File-level docstring
+
+Each spec file starts with a JSDoc block that names:
+
+- What surface it covers.
+- Sister files (mobile vs desktop counterparts).
+- Any non-obvious context (portal, draft pattern, async router, etc.).
+
+```ts
+/**
+ * Visit-date popover on /exhibitions (desktop).
+ *
+ * Why a portal: trigger lives inside a sticky strip with backdrop-blur,
+ * which creates a containing block for fixed children — without portal,
+ * the bottom-sheet would float halfway up the page on mobile.
+ *
+ * Sister: test4-mobile-exhibitions.spec.ts.
+ */
+```
+
+---
+
+## 5. Skip cleanly when fixture data is missing
+
+Use `test.skip(condition, "reason")` at the top of a test, NOT `expect()`,
+when the fixture lacks the data shape the test needs (e.g. no urgent events
+in the DB → no Last chance rail to assert against).
+
+Inside `test.step()` blocks, prefer **early-return** over `test.skip()`
+because a step-level `test.skip()` skips the entire test from that point.
+
+```ts
+test("rail behaviours", async ({ page }) => {
+  await page.goto(...);
+  const section = page.getByRole(...);
+  if ((await section.count()) === 0) {
+    test.skip(true, "No exhibitions in fixture; section omitted.");
+    return;
+  }
+
+  await test.step("step that needs a special data shape", async () => {
+    if ((await someLocator.count()) === 0) return; // skip just this step
+    await expect(...).toBeVisible();
+  });
+});
+```
+
+---
+
+## 6. URL assertions: poll, don't read
+
+Next.js's `router.replace`/`router.push` are async. Reading `page.url()`
+synchronously after a click is racy and produces flakes.
+
+```ts
+// BAD: race
+await chip.click();
+expect(page.url()).toMatch(/filter=/); // may read pre-update URL
+
+// GOOD options:
+await chip.click();
+await page.waitForURL(/filter=/, { timeout: 3000 });
+
+// or:
+await chip.click();
+await expect.poll(() => page.url(), { timeout: 3000 }).toMatch(/filter=/);
+
+// expect(page).toHaveURL also polls internally:
+await chip.click();
+await expect(page).toHaveURL(/filter=/);
+```
+
+---
+
+## 7. Controlled date inputs need a React-aware setter
+
+`<input type="date">` controlled by React state ignores `Playwright.fill()`
+sometimes — React's value-tracker sees no change and skips onChange. Use a
+helper that pulls the prototype value setter:
+
+```ts
+async function setDateInput(page: Page, input: Locator, iso: string) {
+  const handle = await input.elementHandle();
+  await page.evaluate(
+    ({ el, value }) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(el as HTMLInputElement, value);
+      (el as HTMLInputElement).dispatchEvent(new Event("input", { bubbles: true }));
+      (el as HTMLInputElement).dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    { el: handle!, value: iso },
+  );
+}
+```
+
+See `test9-exhibitions-popover.spec.ts` for the canonical implementation.
+
+---
+
+## 8. Match by shape, not by literal data
+
+Fixture data changes over time (events come and go). Tests must not
+hard-code specific event titles or counts:
+
+```ts
+// BAD
+await expect(page.getByText("Roald Dahl's BFG")).toBeVisible();
+
+// GOOD
+await expect(page.getByRole("region", { name: "Exhibitions and Attractions" })).toBeVisible();
+await expect(page.getByText(/See all \d+/)).toBeVisible();
+await expect(page.getByText(/^All · \d+$/)).toBeVisible();
+```
+
+---
+
+## 9. Run
+
+```bash
+# Default (auto-managed dev server on :3000)
+cd apps/web && pnpm test:e2e
+
+# Against an existing dev server (e.g. parallel git worktree on :3002)
+PLAYWRIGHT_BASE_URL=http://localhost:3002 pnpm test:e2e
+
+# Single file / project / grep
+pnpm test:e2e --project=desktop e2e/test8-exhibitions.spec.ts
+pnpm test:e2e --project=mobile -g "bottom sheet"
+```
+
+---
+
+## 10. Naming
+
+- Files: `testN-{slug}.spec.ts` for desktop, `test4-mobile{-suffix}.spec.ts`
+  for mobile (Playwright project routing matches `/test4-mobile/`).
+- Test names: imperative, summary of the WHOLE consolidated test
+  (e.g. `"hero, structure, last-chance style, paths back to home"`).
+- `test.step` names: short and concrete (`"Apply commits draft → URL"`,
+  not `"verify URL after Apply"`).

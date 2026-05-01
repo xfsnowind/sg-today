@@ -132,6 +132,7 @@ Frontend features:
 
 - **Config:** `apps/web/playwright.config.ts` — Chromium, desktop (1280x800) + mobile (375x812) projects. Project routing by filename: `testMatch: /test4-mobile/` for mobile, `testIgnore: /test4-mobile/` for desktop. Port + base URL configurable via `PLAYWRIGHT_PORT` / `PLAYWRIGHT_BASE_URL` env vars (when `PLAYWRIGHT_BASE_URL` is set, the auto-managed `webServer` is skipped — useful for parallel git-worktree testing on alternate ports).
 - **Spec:** `docs/e2e-test-spec.md` — comprehensive test cases covering all page states
+- **Conventions:** `apps/web/e2e/README.md` — required reading before writing/refactoring tests. Covers consolidation rules (one test() per shared setup), `test.step` naming, comment style, async router pitfalls, controlled-input helper, fixture-resilient matchers
 - **Test files:** `apps/web/e2e/test{1-8}-*.spec.ts` plus `test4-mobile-exhibitions.spec.ts`. Coverage: 1=morning, 2=evening, 3=filters/search/modal, 4=mobile (homepage), 4b=mobile-exhibitions (bottom-sheet popover), 5=SSG routes, 6=about/contact, 7=faq, 8=exhibitions home rail + page, 9=exhibitions popover. ~53 total tests.
 - **Dev server:** Auto-started via `webServer` config on port 3000 (or `PLAYWRIGHT_PORT`); skipped when `PLAYWRIGHT_BASE_URL` is set
 - **Mock dates:** Tests use `?mockDate=YYYY-MM-DDTHH:mm:ss` to control SGT time (Wed 8am/2pm/8pm, Sat/Sun)
