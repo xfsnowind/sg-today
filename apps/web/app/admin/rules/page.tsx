@@ -16,10 +16,13 @@ interface Rule {
   created_at: string;
 }
 
+type StatusFilter = "all" | "active" | "inactive";
+
 export default function AdminRulesPage() {
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(true);
   const [sourceFilter, setSourceFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   useEffect(() => {
     loadRules();
@@ -48,9 +51,23 @@ export default function AdminRulesPage() {
   }
 
   const sources = [...new Set(rules.map((r) => r.source))].sort();
-  const filtered = sourceFilter === "all" ? rules : rules.filter((r) => r.source === sourceFilter);
 
-  // Group by source
+  // Issue #8 — split active vs inactive count for the header so admins can see
+  // at a glance how big the "needs review" backlog is.
+  const activeCount = rules.filter((r) => r.is_active).length;
+  const inactiveCount = rules.length - activeCount;
+  const pendingReviewCount = rules.filter((r) => !r.is_active && r.auto_generated).length;
+
+  let filtered = rules;
+  if (sourceFilter !== "all") {
+    filtered = filtered.filter((r) => r.source === sourceFilter);
+  }
+  if (statusFilter === "active") {
+    filtered = filtered.filter((r) => r.is_active);
+  } else if (statusFilter === "inactive") {
+    filtered = filtered.filter((r) => !r.is_active);
+  }
+
   const grouped: Record<string, Rule[]> = {};
   for (const r of filtered) {
     if (!grouped[r.source]) grouped[r.source] = [];
@@ -59,13 +76,34 @@ export default function AdminRulesPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h1 className="font-[family-name:var(--font-display)] font-bold text-2xl">
           Extraction Rules
         </h1>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-[var(--color-text-muted)]">{rules.length} rules</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-[var(--color-text-muted)]">
+            {rules.length} total · {activeCount} active · {inactiveCount} inactive
+          </span>
+          {pendingReviewCount > 0 && (
+            <span className="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium">
+              {pendingReviewCount} pending review
+            </span>
+          )}
+          <label className="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            Status:
+            <select
+              aria-label="Status filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              className="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"
+            >
+              <option value="all">All</option>
+              <option value="active">Active only</option>
+              <option value="inactive">Inactive only (pending review)</option>
+            </select>
+          </label>
           <select
+            aria-label="Source filter"
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value)}
             className="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"
@@ -95,50 +133,64 @@ export default function AdminRulesPage() {
                 </span>
               </h2>
               <div className="space-y-2">
-                {sourceRules.map((rule) => (
-                  <div
-                    key={rule.id}
-                    className={`bg-white rounded-xl border border-[var(--color-border)] p-4 ${!rule.is_active ? "opacity-50" : ""}`}
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="font-medium text-sm">{rule.pattern_name}</span>
-                          <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]">
-                            P{rule.priority}
-                          </span>
-                          {rule.auto_generated && (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">
-                              auto
+                {sourceRules.map((rule) => {
+                  const isPending = !rule.is_active && rule.auto_generated;
+                  return (
+                    <div
+                      key={rule.id}
+                      className={`bg-white rounded-xl border p-4 ${
+                        isPending
+                          ? "border-amber-300 ring-1 ring-amber-200"
+                          : !rule.is_active
+                            ? "border-[var(--color-border)] opacity-50"
+                            : "border-[var(--color-border)]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 mb-1 flex-wrap">
+                            <span className="font-medium text-sm">{rule.pattern_name}</span>
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]">
+                              P{rule.priority}
                             </span>
+                            {rule.auto_generated && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">
+                                auto
+                              </span>
+                            )}
+                            {isPending && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">
+                                needs review
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-mono text-[var(--color-text-muted)] truncate">
+                            {rule.regex_pattern}
+                          </p>
+                          {rule.example_input && (
+                            <p className="text-xs text-[var(--color-text-muted)] mt-1">
+                              Example: {rule.example_input.slice(0, 80)}
+                            </p>
                           )}
                         </div>
-                        <p className="text-xs font-mono text-[var(--color-text-muted)] truncate">
-                          {rule.regex_pattern}
-                        </p>
-                        {rule.example_input && (
-                          <p className="text-xs text-[var(--color-text-muted)] mt-1">
-                            Example: {rule.example_input.slice(0, 80)}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          onClick={() => toggleActive(rule.id, !rule.is_active)}
-                          className={`text-xs px-2 py-1 rounded cursor-pointer ${rule.is_active ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-500"}`}
-                        >
-                          {rule.is_active ? "Active" : "Disabled"}
-                        </button>
-                        <button
-                          onClick={() => deleteRule(rule.id)}
-                          className="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
-                        >
-                          Delete
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => toggleActive(rule.id, !rule.is_active)}
+                            className={`text-xs px-2 py-1 rounded cursor-pointer ${rule.is_active ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-500"}`}
+                          >
+                            {rule.is_active ? "Active" : "Disabled"}
+                          </button>
+                          <button
+                            onClick={() => deleteRule(rule.id)}
+                            className="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}
