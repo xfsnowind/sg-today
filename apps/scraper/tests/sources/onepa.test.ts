@@ -149,6 +149,53 @@ describe("scrapeOnePA", () => {
     expect(ev2.source_url).toBe("https://www.onepa.gov.sg/events/kids-art-workshop");
   });
 
+  // Issue #4 Solution A — extraction_fallback marker
+  it("flags review_status='extraction_fallback' when list API has no startDate", async () => {
+    const noDateItem = [
+      {
+        eventId: "EVT-NODATE",
+        title: "Mystery Workshop",
+        outlet: "Tampines CC",
+        startDate: null, // Missing → scraper falls back to today's ISO
+        sessionTime: null,
+        price: { minPrice: 0, maxPrice: 0 },
+        productUrl: "/events/mystery",
+        share: { description: "TBD" },
+        totalVacancies: 10,
+        availableVacancies: 10,
+        isRegistrationOpen: true,
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, json: async () => makeOnePAResponse(noDateItem) };
+      // detail-page enrichment fetch returns plain HTML with no inline JSON
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    await scrapeOnePA();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status).toBe("extraction_fallback");
+  });
+
+  it("leaves review_status null when list API has a usable startDate", async () => {
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1)
+        return { ok: true, json: async () => makeOnePAResponse([sampleResults[0]]) };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    await scrapeOnePA();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status ?? null).toBeNull();
+  });
+
   it("returns zeros when no events found", async () => {
     mockFetch.mockResolvedValue({
       ok: true,

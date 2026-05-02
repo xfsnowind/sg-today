@@ -177,13 +177,21 @@ export async function scrapeSportsHub(): Promise<{
     return { found: 0, created: 0, updated: 0 };
   }
 
-  // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
+  // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
+  // Issue #4 Solution A: when the pipeline returns null the scraper kept the
+  // parseDateRange / 00:00 placeholder; flag the event so DeepSeek learns the
+  // format via runValidationAndAutoFix.
   for (const event of inserts) {
-    if (!event.raw_date_text) continue;
+    if (!event.raw_date_text) {
+      event.review_status = "extraction_fallback";
+      continue;
+    }
     const extracted = await extractDateTime(event.raw_date_text, "sportshub");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
     if (fromPipeline && extracted?.start) {
       [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
+    } else {
+      event.review_status = "extraction_fallback";
     }
   }
 

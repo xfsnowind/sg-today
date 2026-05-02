@@ -105,6 +105,10 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
       let resolvedStartTime: string;
       let resolvedEndTime: string | null;
+      // Issue #4 Solution A — flip when the scraper takes the ad-hoc
+      // parseDateRange fallback. runValidationAndAutoFix picks these up
+      // alongside review_status=null events so the format reaches DeepSeek.
+      let extractionFallback = false;
 
       if (detailed.kind === "until" && detailed.end) {
         // Long-running exhibition page after it has opened. Preserve any
@@ -134,6 +138,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         } else {
           resolvedStartTime = detailed.start;
           resolvedEndTime = detailed.end;
+          extractionFallback = true;
         }
       }
 
@@ -171,6 +176,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         raw_date_text: infoText || null,
         source_id: sourceId,
         source_url: sourceUrl,
+        review_status: extractionFallback ? "extraction_fallback" : null,
       } satisfies EventInsert);
     }
 

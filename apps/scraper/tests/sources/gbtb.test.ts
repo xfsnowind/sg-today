@@ -434,6 +434,48 @@ describe("scrapeGBTB", () => {
     expect(inserted[0].start_time).toBeTruthy();
     expect(inserted[0].source_id).toBe("mystery");
   });
+
+  // Issue #4 — Solution A: scraper self-reports the ad-hoc fallback so the
+  // event enters the runValidationAndAutoFix → DeepSeek queue. Otherwise
+  // GBTB events whose date wasn't parseable by the pipeline silently land
+  // in DB with whatever parseDateRange guessed (often today's date) and
+  // never reach the rule-learning pipeline.
+  it("flags review_status='extraction_fallback' when pipeline returns null", async () => {
+    const itemWithUnparsableInfo = {
+      title: "Mystery Event",
+      info: "",
+      url: "/en/things-to-do/calendar-of-events/mystery.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([itemWithUnparsableInfo]),
+    });
+
+    await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status).toBe("extraction_fallback");
+  });
+
+  it("leaves review_status null when extractDateTime pipeline succeeds", async () => {
+    // Standard date range info text — pipeline returns a valid ScheduleResult,
+    // so the scraper takes the happy path and does NOT mark fallback.
+    const okItem = {
+      title: "Garden Rhapsody",
+      info: '<span class="gbb-event">Mon, 04 May 2026</span><span class="gbb-hours">7.45pm - 8.15pm</span>',
+      url: "/en/things-to-do/calendar-of-events/garden-rhapsody.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([okItem]),
+    });
+
+    await scrapeGBTB();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].title).toBe("Garden Rhapsody");
+    expect(inserted[0].review_status ?? null).toBeNull();
+  });
 });
 
 describe("scrapeGBTB occurrence integration", () => {
