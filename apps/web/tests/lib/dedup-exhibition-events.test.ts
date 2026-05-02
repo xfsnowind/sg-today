@@ -26,6 +26,7 @@ function ev(partial: Partial<Event>): Event {
     created_at: "2026-05-01T00:00:00Z",
     updated_at: "2026-05-01T00:00:00Z",
     raw_date_text: null,
+    raw_price_text: null,
     review_status: null,
     deepseek_response: null,
     reviewed_at: null,
