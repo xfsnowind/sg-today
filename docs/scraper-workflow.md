@@ -181,6 +181,40 @@ source page text
        a code change.
 ```
 
+### Price sticky-learning loop (issue #6, MVP — visitsg + mandai only)
+
+Same C-style pattern as date and category, MVP-scoped to the two sources
+with the largest price-missing audit gaps. Other sources still use their
+hardcoded extractors and will be migrated incrementally.
+
+```
+event with no extractable price (e.g. visitsg description "Tickets from S$25")
+    │
+    ▼  ① scraper runs hardcoded extractor → still no price
+    │     extractPriceProse pulls a snippet around $/SGD/free token
+    │     tryPricePatterns(source, snippet) tries learned regex
+    │     ├─ hit → use {min, max, currency, isFree}, done
+    │     └─ miss → ev.raw_price_text = snippet
+    │
+    ▼  ② cron 5AM SGT: runPriceFixStep queries
+    │     events WHERE price_min IS NULL AND raw_price_text IS NOT NULL
+    │           AND is_free = false
+    │
+    ▼  ③ processPriceAutoFix(source, raw_price_text)
+    │     callDeepSeekPrice → {extracted, confidence, is_reusable, rule}
+    │     ├─ confidence < 70 → skip
+    │     ├─ confidence ≥ 70 + is_reusable + ≥ 80 → savePricePattern active
+    │     └─ confidence ≥ 70 + (one-off OR < 80) → savePricePattern inactive
+    │
+    ▼  ④ events.price_min/max/currency/is_free updated; clearPricePatternCache
+    │
+    ▼  ⑤ next scrape: same scraper hits the new pattern at step ① — no
+    │     DeepSeek call needed for events with that format anymore.
+    │
+    └─ Loop closes for visitsg/mandai. Other sources to be migrated in
+       separate PRs once this MVP shows the loop converges.
+```
+
 ### Category sticky-learning loop (issue #5 + #7, shipped)
 
 The same C-style pattern repeated for category, replacing the bespoke
@@ -224,6 +258,10 @@ event with bad category (e.g. ["others"])
 | Category keyword cache | `lib/category-keyword-cache.ts` | `loadCategoryKeywords` (cached) + `clearCategoryKeywordCache` (issue #5) |
 | Category fix + writer | `lib/category-fix.ts` | `extractCategoryKeyword` + `buildKeywordRules` + DeepSeek batch + persist (issue #5) |
 | Category-aware categorize | `lib/categorize.ts` | Step 0 DB rules → fallback hardcoded (issue #5) |
+| Price runner | `lib/price-runner.ts` | `loadPricePatterns` + `tryPricePatterns` + `savePricePattern` (issue #6) |
+| Price prose snippet | `lib/price-prose.ts` | `extractPriceProse` — pulls $/SGD/free snippet (issue #6) |
+| Price autofix | `lib/price-auto-fix.ts` | `processPriceAutoFix` — DeepSeek + tiered #8 thresholds (issue #6) |
+| DeepSeek price prompt | `lib/deepseek.ts:callDeepSeekPrice` | Returns `{extracted, confidence, rule}` (issue #6) |
 
 ### Risk-tag values
 
@@ -480,6 +518,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   Same shape as `/admin/rules` — split counts, status filter, "needs
   review" badge. Each row also shows `source_event_count` (how many
   DeepSeek corrections back the rule) and `last_used_at` telemetry.
+- **`/admin/price-patterns`** — `price_patterns` browser (issue #6).
+  Same shape — split counts, status filter, "needs review" badge,
+  `match_count` and `last_matched_at` telemetry per row.
 - **`/admin/review`** — events flagged `needs_review`. Admin promotes to
   `confirmed` or fixes manually.
 
