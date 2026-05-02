@@ -61,7 +61,11 @@ export async function saveRule(
     extract_function: string;
     examples: string[];
   },
+  options: { is_active?: boolean } = {},
 ): Promise<void> {
+  // Low-confidence / one-off rules persist with is_active=false so admins can
+  // promote them via /admin/rules instead of the rule being silently dropped.
+  const isActive = options.is_active ?? true;
   const { error } = await supabase.from("date_format_rules").upsert(
     {
       source,
@@ -70,7 +74,7 @@ export async function saveRule(
       extract_logic: rule.extract_function,
       example_input: rule.examples[0] ?? null,
       priority: 5,
-      is_active: true,
+      is_active: isActive,
       auto_generated: true,
     },
     { onConflict: "source,pattern_name" },

@@ -266,4 +266,63 @@ describe("saveRule", () => {
       }),
     ).resolves.toBeUndefined();
   });
+
+  it("defaults is_active=true when no options are provided", async () => {
+    const upsertMock = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert: upsertMock });
+
+    await saveRule("sistic", {
+      pattern_name: "p",
+      regex_pattern: ".*",
+      extract_function: "return null;",
+      examples: [],
+    });
+
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ is_active: true }),
+      expect.anything(),
+    );
+  });
+
+  it("persists is_active=false when caller opts in (low-confidence rule bypass)", async () => {
+    const upsertMock = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert: upsertMock });
+
+    await saveRule(
+      "sistic",
+      {
+        pattern_name: "p",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+      { is_active: false },
+    );
+
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ is_active: false }),
+      expect.anything(),
+    );
+  });
+
+  it("persists is_active=true when caller passes it explicitly", async () => {
+    const upsertMock = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert: upsertMock });
+
+    await saveRule(
+      "sistic",
+      {
+        pattern_name: "p",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+      { is_active: true },
+    );
+
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ is_active: true }),
+      expect.anything(),
+    );
+  });
 });

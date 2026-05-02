@@ -168,4 +168,121 @@ describe("processAutoFix", () => {
     expect(result.ruleSaved).toBe(true);
     expect(result.ruleSaveError).toBeNull();
   });
+
+  // --- Issue #8: tiered thresholds + is_active=false bypass -----------------
+
+  it("saves rule as ACTIVE when reusable + confidence >= 80", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "10:30", end_date: null, end_time: null },
+      is_reusable: true,
+      confidence: 85,
+      rule: {
+        pattern_name: "active_rule",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+    });
+    vi.mocked(saveRule).mockResolvedValue(undefined);
+
+    const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
+
+    expect(result.resolved).toBe(true);
+    expect(result.ruleSaved).toBe(true);
+    expect(result.ruleSavedActive).toBe(true);
+    expect(saveRule).toHaveBeenCalledWith(
+      "sistic",
+      expect.objectContaining({ pattern_name: "active_rule" }),
+      { is_active: true },
+    );
+  });
+
+  it("saves rule as INACTIVE when one-off but confidence >= 80", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "14:00", end_date: null, end_time: null },
+      is_reusable: false,
+      confidence: 85,
+      rule: {
+        pattern_name: "one_off_high_conf",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+    });
+    vi.mocked(saveRule).mockResolvedValue(undefined);
+
+    const result = await processAutoFix("sistic", "TBA around 2pm");
+
+    expect(result.resolved).toBe(true);
+    expect(result.ruleSaved).toBe(true);
+    expect(result.ruleSavedActive).toBe(false);
+    expect(saveRule).toHaveBeenCalledWith(
+      "sistic",
+      expect.objectContaining({ pattern_name: "one_off_high_conf" }),
+      { is_active: false },
+    );
+  });
+
+  it("resolves event AND saves rule as INACTIVE when 70 <= confidence < 80 (low-conf bypass)", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "19:00", end_date: null, end_time: null },
+      is_reusable: true,
+      confidence: 72,
+      rule: {
+        pattern_name: "low_conf_rule",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+    });
+    vi.mocked(saveRule).mockResolvedValue(undefined);
+
+    const result = await processAutoFix("sistic", "ambiguous date text");
+
+    expect(result.resolved).toBe(true);
+    expect(result.startTime).toBe("2026-04-07T19:00:00+08:00");
+    expect(result.ruleSaved).toBe(true);
+    expect(result.ruleSavedActive).toBe(false);
+    expect(saveRule).toHaveBeenCalledWith(
+      "sistic",
+      expect.objectContaining({ pattern_name: "low_conf_rule" }),
+      { is_active: false },
+    );
+  });
+
+  it("does NOT resolve and does NOT save when confidence < 70", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "19:00", end_date: null, end_time: null },
+      is_reusable: false,
+      confidence: 68,
+      rule: {
+        pattern_name: "too_low",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+    });
+    vi.mocked(saveRule).mockResolvedValue(undefined);
+
+    const result = await processAutoFix("sistic", "very vague text");
+
+    expect(result.resolved).toBe(false);
+    expect(result.ruleSaved).toBe(false);
+    expect(saveRule).not.toHaveBeenCalled();
+  });
+
+  it("resolves but does NOT call saveRule when DeepSeek returns rule=null", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "20:00", end_date: null, end_time: null },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+
+    const result = await processAutoFix("sistic", "rule-less response");
+
+    expect(result.resolved).toBe(true);
+    expect(result.ruleSaved).toBe(false);
+    expect(saveRule).not.toHaveBeenCalled();
+  });
 });
