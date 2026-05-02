@@ -52,6 +52,10 @@ export interface ScrapeDigest {
     autoResolved: AutoResolvedItem[];
     needsReview: NeedsReviewItem[];
     rulesSaved: number;
+    /** Total active rows in date_format_rules at end of run (issue #8 metric). */
+    activeRuleCount?: number;
+    /** Distinct sources covering those active rules. */
+    activeSourceCount?: number;
   };
   category: {
     fixed: CategoryFixItem[];
@@ -77,6 +81,12 @@ function renderDateSection(date: ScrapeDigest["date"]): string {
     `Needs review:  ${date.needsReview.length}`,
     `Rules saved:   ${date.rulesSaved}`,
   ];
+
+  if (date.activeRuleCount !== undefined) {
+    lines.push(
+      `Active rules in DB: ${date.activeRuleCount} across ${date.activeSourceCount ?? 0} sources`,
+    );
+  }
 
   if (date.autoResolved.length > 0) {
     lines.push("", "Auto-Resolved:");

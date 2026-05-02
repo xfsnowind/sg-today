@@ -233,6 +233,41 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("[one-off]");
   });
 
+  it("renders activeRuleCount / activeSourceCount in the Date section when provided", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: {
+          autoResolved: [],
+          needsReview: [],
+          rulesSaved: 0,
+          activeRuleCount: 113,
+          activeSourceCount: 8,
+        },
+        ruleSaveFailures: [{ source: "x", patternName: "y", field: "date", errorMessage: "boom" }],
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/Active rules in DB:\s*113.*8 sources/);
+  });
+
+  it("omits the active-rule line when activeRuleCount is undefined", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toMatch(/Active rules in DB/);
+  });
+
   it("renders Category fixed entries when category.fixed is non-empty", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
