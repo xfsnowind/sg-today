@@ -6,6 +6,8 @@ interface DeepSeekStats {
   date_calls_by_source: Record<string, number>;
   category_batches: number;
   category_events: number;
+  /** Issue #6 — optional for back-compat with older stats files */
+  price_calls_by_source?: Record<string, number>;
   total_api_calls: number;
 }
 
@@ -642,6 +644,26 @@ if (deepseekStats) {
         ? (deepseekStats.category_events / deepseekStats.category_batches).toFixed(1)
         : "—";
     lines.push(`- Avg events per batch: **${avg}**`);
+  }
+  lines.push("");
+
+  // Issue #6 — price extraction calls (separate counter from date)
+  const priceEntries = Object.entries(deepseekStats.price_calls_by_source ?? {}).sort(
+    (a, b) => b[1] - a[1],
+  );
+  const priceTotal = priceEntries.reduce((acc, [, n]) => acc + n, 0);
+
+  lines.push("### Price extraction (by source)");
+  lines.push("");
+  if (priceEntries.length === 0) {
+    lines.push("_No price-fix DeepSeek calls fired during this run._");
+  } else {
+    lines.push("| Source | Calls |");
+    lines.push("| ------ | ----: |");
+    for (const [source, count] of priceEntries) {
+      lines.push(`| ${source} | ${count} |`);
+    }
+    lines.push(`| **TOTAL** | **${priceTotal}** |`);
   }
   lines.push("");
 }

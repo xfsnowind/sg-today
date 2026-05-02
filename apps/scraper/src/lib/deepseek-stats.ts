@@ -15,12 +15,15 @@ export interface DeepSeekStats {
   date_calls_by_source: Record<string, number>;
   category_batches: number;
   category_events: number;
+  /** Issue #6 — price calls per source (one call per event) */
+  price_calls_by_source: Record<string, number>;
   total_api_calls: number;
 }
 
 let dateCallsBySource: Record<string, number> = {};
 let categoryBatches = 0;
 let categoryEvents = 0;
+let priceCallsBySource: Record<string, number> = {};
 
 export function recordDateCall(source: string): void {
   dateCallsBySource[source] = (dateCallsBySource[source] ?? 0) + 1;
@@ -31,13 +34,19 @@ export function recordCategoryCall(batchSize: number): void {
   categoryEvents += batchSize;
 }
 
+export function recordPriceCall(source: string): void {
+  priceCallsBySource[source] = (priceCallsBySource[source] ?? 0) + 1;
+}
+
 export function getStats(): DeepSeekStats {
   const dateTotal = Object.values(dateCallsBySource).reduce((a, b) => a + b, 0);
+  const priceTotal = Object.values(priceCallsBySource).reduce((a, b) => a + b, 0);
   return {
     date_calls_by_source: { ...dateCallsBySource },
     category_batches: categoryBatches,
     category_events: categoryEvents,
-    total_api_calls: dateTotal + categoryBatches,
+    price_calls_by_source: { ...priceCallsBySource },
+    total_api_calls: dateTotal + categoryBatches + priceTotal,
   };
 }
 
@@ -45,6 +54,7 @@ export function resetStats(): void {
   dateCallsBySource = {};
   categoryBatches = 0;
   categoryEvents = 0;
+  priceCallsBySource = {};
 }
 
 export function dumpStats(path: string): void {

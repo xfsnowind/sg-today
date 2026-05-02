@@ -278,7 +278,15 @@ interface CategoryDigest {
   category: ScrapeDigest["category"];
 }
 
+function isDeepSeekSkipped(): boolean {
+  return process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
+}
+
 async function runCategoryFixStep(): Promise<CategoryDigest> {
+  if (isDeepSeekSkipped()) {
+    console.log("\n[scheduler] Skipping category fix (SKIP_DEEPSEEK)");
+    return { category: { fixed: [], rulesSaved: 0 } };
+  }
   if (!process.env.DEEPSEEK_API_KEY) {
     console.log("\n[scheduler] Skipping category fix (no DEEPSEEK_API_KEY)");
     return { category: { fixed: [], rulesSaved: 0 } };
@@ -304,6 +312,10 @@ async function runCategoryFixStep(): Promise<CategoryDigest> {
  * runCategoryFixStep).
  */
 async function runPriceFixStep(): Promise<{ fixed: number }> {
+  if (isDeepSeekSkipped()) {
+    console.log("\n[scheduler] Skipping price fix (SKIP_DEEPSEEK)");
+    return { fixed: 0 };
+  }
   if (!process.env.DEEPSEEK_API_KEY) {
     console.log("\n[scheduler] Skipping price fix (no DEEPSEEK_API_KEY)");
     return { fixed: 0 };
@@ -413,8 +425,9 @@ async function runOccurrenceGeneration(): Promise<void> {
       continue;
     }
 
-    // DeepSeek fallback for events with no occurrences
-    if (process.env.DEEPSEEK_API_KEY && event.raw_date_text) {
+    // DeepSeek fallback for events with no occurrences (gated by both
+    // env vars so SKIP_DEEPSEEK=1 short-circuits before any DB query).
+    if (process.env.DEEPSEEK_API_KEY && !isDeepSeekSkipped() && event.raw_date_text) {
       try {
         const { callDeepSeek } = await import("./lib/deepseek.js");
         const result = await callDeepSeek(event.source, event.raw_date_text);

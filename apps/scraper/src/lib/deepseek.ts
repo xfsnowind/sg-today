@@ -1,5 +1,5 @@
 import type { DeepSeekResponse } from "@sg-today/types";
-import { recordDateCall } from "./deepseek-stats.js";
+import { recordDateCall, recordPriceCall } from "./deepseek-stats.js";
 
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 
@@ -160,10 +160,9 @@ export async function callDeepSeekPrice(
     return null;
   }
 
-  // Counter — same recordDateCall accumulator since the runtime cost is
-  // identical to a date call. Distinguishing kinds for stats is a separate
-  // issue (#9 — defer until that ships its purpose-tag refactor).
-  recordDateCall(source);
+  // Issue #6 — independent price counter so the audit "DeepSeek Calls"
+  // section can break out date / category / price separately.
+  recordPriceCall(source);
 
   try {
     const res = await fetch(DEEPSEEK_API_URL, {
