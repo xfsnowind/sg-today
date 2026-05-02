@@ -119,6 +119,21 @@ describe("scrapeEventbrite", () => {
           json: async () => makeSearchResponse(sampleEvents, null),
         };
       }
+      // Per-event price fetch (issue: EB ticket_availability is fee-inclusive,
+      // we use ticket_classes for cost-only price). Sample event 0 is paid.
+      if (typeof url === "string" && url.includes("/events/123456789/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            id: "123456789",
+            is_free: false,
+            ticket_classes: [
+              { donation: false, hidden: false, cost: { value: 1500, currency: "SGD" } },
+              { donation: false, hidden: false, cost: { value: 2500, currency: "SGD" } },
+            ],
+          }),
+        };
+      }
       // Any other GET request (image, description, etc.) — return 404
       return { ok: false, status: 404 };
     });
@@ -1124,8 +1139,11 @@ describe("scrapeEventbrite", () => {
       expect(seenInUrl || seenInBody).toBe(true);
     });
 
-    it("extracts currency from ticket_availability and writes 'SGD'", async () => {
-      const evWithCurrency = [
+    it("extracts cost-only price + currency via per-event ticket_classes endpoint", async () => {
+      // Issue: EB's ticket_availability.minimum_ticket_price is fee-inclusive
+      // (see fetchEventbritePrice doc). The user-visible cost lives in
+      // ticket_classes[].cost.value (cents). This test pins that contract.
+      const ev = [
         {
           id: "cur-1",
           name: "Concert",
@@ -1136,17 +1154,26 @@ describe("scrapeEventbrite", () => {
           end_time: "23:00",
           is_free: false,
           image: { url: "https://img.evbuc.com/c.jpg" },
-          ticket_availability: {
-            is_sold_out: false,
-            minimum_ticket_price: { major_value: "50.00", currency: "SGD" },
-            maximum_ticket_price: { major_value: "150.00", currency: "SGD" },
-          },
+          ticket_availability: { is_sold_out: false },
         },
       ];
 
       mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
         if (opts?.method === "POST") {
-          return { ok: true, json: async () => makeSearchResponse(evWithCurrency, null) };
+          return { ok: true, json: async () => makeSearchResponse(ev, null) };
+        }
+        if (typeof url === "string" && url.includes("/events/cur-1/")) {
+          return {
+            ok: true,
+            json: async () => ({
+              id: "cur-1",
+              is_free: false,
+              ticket_classes: [
+                { donation: false, hidden: false, cost: { value: 5000, currency: "SGD" } },
+                { donation: false, hidden: false, cost: { value: 15000, currency: "SGD" } },
+              ],
+            }),
+          };
         }
         return { ok: false, status: 404 };
       });
@@ -1158,10 +1185,11 @@ describe("scrapeEventbrite", () => {
       expect(inserted[0].price_max).toBe(150);
     });
 
-    it("falls back to per-event API when search returns paid event with null price", async () => {
-      // Search response has no ticket_availability at all (or has it but with
-      // null prices). Real-world failure mode that left 9/9 audited paid
-      // events with null DB price.
+    it("uses per-event ticket_classes endpoint for paid events (cost.value/100)", async () => {
+      // After the fee-inclusive bug fix, EVERY paid event triggers a
+      // per-event fetch (search-API price is fee-inclusive and unsafe).
+      // This test pins that ticket_classes[].cost.value is the canonical
+      // numeric source.
       const paidNoPrice = [
         {
           id: "paid-no-price-1",
@@ -1173,7 +1201,6 @@ describe("scrapeEventbrite", () => {
           end_time: "12:00",
           is_free: false,
           image: { url: "https://img.evbuc.com/w.jpg" },
-          // ticket_availability OMITTED — this is the audit failure mode
         },
       ];
 
@@ -1181,16 +1208,17 @@ describe("scrapeEventbrite", () => {
         if (opts?.method === "POST") {
           return { ok: true, json: async () => makeSearchResponse(paidNoPrice, null) };
         }
-        // Per-event API — returns full ticket_availability
-        if (url.includes("/events/paid-no-price-1") && url.includes("expand=ticket_availability")) {
+        // Per-event API — returns ticket_classes
+        if (typeof url === "string" && url.includes("/events/paid-no-price-1/")) {
           return {
             ok: true,
             json: async () => ({
               id: "paid-no-price-1",
-              ticket_availability: {
-                minimum_ticket_price: { major_value: "30.00", currency: "SGD" },
-                maximum_ticket_price: { major_value: "60.00", currency: "SGD" },
-              },
+              is_free: false,
+              ticket_classes: [
+                { donation: false, hidden: false, cost: { value: 3000, currency: "SGD" } },
+                { donation: false, hidden: false, cost: { value: 6000, currency: "SGD" } },
+              ],
             }),
           };
         }
@@ -1227,10 +1255,9 @@ describe("scrapeEventbrite", () => {
       });
 
       await scrapeEventbrite();
-      // No GET to /events/free-1?expand=ticket_availability
-      const enrichCall = mockFetch.mock.calls.find(
-        (c: [string, RequestInit?]) =>
-          c[0].includes("/events/free-1") && c[0].includes("expand=ticket_availability"),
+      // No per-event /events/free-1 fetch should fire — free events skip enrichment
+      const enrichCall = mockFetch.mock.calls.find((c: [string, RequestInit?]) =>
+        c[0].includes("/events/free-1/"),
       );
       expect(enrichCall).toBeUndefined();
 
@@ -1261,16 +1288,15 @@ describe("scrapeEventbrite", () => {
         if (opts?.method === "POST") {
           return { ok: true, json: async () => makeSearchResponse(looksPaid, null) };
         }
-        if (url.includes("/events/secretly-free-1") && url.includes("expand=ticket_availability")) {
+        if (typeof url === "string" && url.includes("/events/secretly-free-1/")) {
           return {
             ok: true,
             json: async () => ({
               id: "secretly-free-1",
               is_free: true,
-              ticket_availability: {
-                minimum_ticket_price: { major_value: "0.00", currency: "USD" },
-                maximum_ticket_price: { major_value: "0.00", currency: "USD" },
-              },
+              // No ticket_classes (or all donation/zero) — handler should
+              // still surface isFree=true via the apiIsFree fallback.
+              ticket_classes: [],
             }),
           };
         }
@@ -1282,12 +1308,16 @@ describe("scrapeEventbrite", () => {
       expect(inserted[0].is_free).toBe(true);
     });
 
-    it("does NOT re-enrich paid events that already have price from search", async () => {
-      const paidWithPrice = [
+    // After the fee-inclusive bug fix: paid events ALWAYS trigger a
+    // per-event ticket_classes fetch, even when search-API exposed a price.
+    // Reason: search-API price is fee-inclusive (cost + EB service fee)
+    // and unsafe — see fetchEventbritePrice docstring.
+    it("ALWAYS re-enriches paid events via per-event fetch (search price is fee-inclusive)", async () => {
+      const paidWithSearchPrice = [
         {
-          id: "priced-already-1",
-          name: "Workshop",
-          summary: "Has price already",
+          id: "fee-inclusive-1",
+          name: "Function Room Rental",
+          summary: "Has price already in search but fee-inclusive",
           start_date: "2026-06-01",
           start_time: "10:00",
           end_date: "2026-06-01",
@@ -1295,25 +1325,89 @@ describe("scrapeEventbrite", () => {
           is_free: false,
           image: { url: "https://img.evbuc.com/w.jpg" },
           ticket_availability: {
-            minimum_ticket_price: { major_value: "20.00", currency: "SGD" },
-            maximum_ticket_price: { major_value: "20.00", currency: "SGD" },
+            // fee-inclusive: $524.99 = $500 cost + $24.99 EB service fee
+            minimum_ticket_price: { major_value: "524.99", currency: "SGD" },
+            maximum_ticket_price: { major_value: "1258.46", currency: "SGD" },
           },
         },
       ];
 
       mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
         if (opts?.method === "POST") {
-          return { ok: true, json: async () => makeSearchResponse(paidWithPrice, null) };
+          return { ok: true, json: async () => makeSearchResponse(paidWithSearchPrice, null) };
+        }
+        if (typeof url === "string" && url.includes("/events/fee-inclusive-1/")) {
+          // ticket_classes returns cost-only ($500 / $1200)
+          return {
+            ok: true,
+            json: async () => ({
+              id: "fee-inclusive-1",
+              is_free: false,
+              ticket_classes: [
+                { donation: false, hidden: false, cost: { value: 50000, currency: "SGD" } },
+                { donation: false, hidden: false, cost: { value: 120000, currency: "SGD" } },
+              ],
+            }),
+          };
         }
         return { ok: false, status: 404 };
       });
 
       await scrapeEventbrite();
-      const enrichCall = mockFetch.mock.calls.find(
-        (c: [string, RequestInit?]) =>
-          c[0].includes("/events/priced-already-1") && c[0].includes("expand=ticket_availability"),
+      // Per-event call MUST have fired
+      const enrichCall = mockFetch.mock.calls.find((c: [string, RequestInit?]) =>
+        c[0].includes("/events/fee-inclusive-1/"),
       );
-      expect(enrichCall).toBeUndefined();
+      expect(enrichCall).toBeDefined();
+      // And the persisted price is cost-only, not fee-inclusive
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(inserted[0].price_min).toBe(500);
+      expect(inserted[0].price_max).toBe(1200);
+    });
+
+    it("filters out donation, hidden, and zero-cost ticket_classes", async () => {
+      const ev = [
+        {
+          id: "filter-1",
+          name: "Mixed Tickets",
+          summary: "Has donation + hidden + paid + free RSVP tickets",
+          start_date: "2026-06-01",
+          start_time: "10:00",
+          end_date: "2026-06-01",
+          end_time: "12:00",
+          is_free: false,
+          image: { url: "https://img.evbuc.com/m.jpg" },
+        },
+      ];
+
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse(ev, null) };
+        }
+        if (typeof url === "string" && url.includes("/events/filter-1/")) {
+          return {
+            ok: true,
+            json: async () => ({
+              id: "filter-1",
+              is_free: false,
+              ticket_classes: [
+                { donation: true, hidden: false, cost: { value: 0, currency: "SGD" } },
+                { donation: false, hidden: true, cost: { value: 99999, currency: "SGD" } },
+                { donation: false, hidden: false, cost: { value: 0, currency: "SGD" } }, // free RSVP
+                { donation: false, hidden: false, cost: { value: 2500, currency: "SGD" } },
+                { donation: false, hidden: false, cost: { value: 7500, currency: "SGD" } },
+              ],
+            }),
+          };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      // Only the two paid-real tickets (25, 75) count
+      expect(inserted[0].price_min).toBe(25);
+      expect(inserted[0].price_max).toBe(75);
     });
   });
 });
