@@ -238,6 +238,20 @@ async function main(): Promise<void> {
 
   await runValidationAndAutoFix(filter);
 
+  // Mirror the production cron's post-scrape fixes so --with-deepseek
+  // exercises the FULL learning loop (date, category, price, occurrence).
+  // When SKIP_DEEPSEEK=1 each step short-circuits early — same behaviour as
+  // the index.ts cron path — but we still call them so the audit pipeline
+  // structure matches production verbatim.
+  const { runCategoryFix } = await import("./lib/category-fix.js");
+  await runCategoryFix();
+
+  const { runPriceFix } = await import("./lib/price-auto-fix.js");
+  await runPriceFix();
+
+  const { runOccurrenceGenerationCron } = await import("./lib/occurrence-cron.js");
+  await runOccurrenceGenerationCron();
+
   const { total, sources } = await snapshotToSQLite(filter);
 
   // Persist DeepSeek call counts for the report generator. Skip when
@@ -247,11 +261,13 @@ async function main(): Promise<void> {
   if (!skipped) {
     dumpStats(DEEPSEEK_STATS_PATH);
     const s = getStats();
+    const dateTotal = Object.values(s.date_calls_by_source).reduce((a, b) => a + b, 0);
+    const priceTotal = Object.values(s.price_calls_by_source).reduce((a, b) => a + b, 0);
     console.log(
       `[audit] DeepSeek calls: ${s.total_api_calls} total ` +
-        `(date: ${Object.values(s.date_calls_by_source).reduce((a, b) => a + b, 0)} ` +
-        `across ${Object.keys(s.date_calls_by_source).length} sources, ` +
-        `category: ${s.category_batches} batches / ${s.category_events} events)`,
+        `(date: ${dateTotal} across ${Object.keys(s.date_calls_by_source).length} sources, ` +
+        `category: ${s.category_batches} batches / ${s.category_events} events, ` +
+        `price: ${priceTotal} across ${Object.keys(s.price_calls_by_source).length} sources)`,
     );
   } else if (existsSync(DEEPSEEK_STATS_PATH)) {
     rmSync(DEEPSEEK_STATS_PATH);
