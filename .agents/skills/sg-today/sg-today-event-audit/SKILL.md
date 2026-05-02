@@ -122,27 +122,29 @@ See CLAUDE.md → "Local audit (shadow Supabase)" for the full setup walk-throug
 
 ### DeepSeek mode (default vs `--with-deepseek`)
 
-The wrapper defaults to **DeepSeek-skipped**. `SKIP_DEEPSEEK=1` (set in `.env.audit`) short-circuits `callDeepSeek()` and `callDeepSeekCategory()`, so:
+The wrapper defaults to **DeepSeek-skipped**. `SKIP_DEEPSEEK=1` (set in `.env.audit`) short-circuits all four DeepSeek call sites — `callDeepSeek()`, `callDeepSeekCategory()`, `callDeepSeekPrice()`, and the inline calls in sistic / eventbrite / onepa scrapers — so:
 
 - The audit measures *current scraper code + current prod rules*, deterministically.
 - Re-running the audit on the same branch yields the same accuracy numbers.
-- DeepSeek won't write new rows to the local `date_format_rules` table mid-run.
+- No rules are written to `date_format_rules`, `category_keywords`, or `price_patterns` mid-run.
 
-Pass `--with-deepseek` to the wrapper when the goal is the opposite — verify the **rule-learning loop closes**:
+Pass `--with-deepseek` to the wrapper when the goal is the opposite — verify the **four rule-learning loops close**:
 
-- DeepSeek runs against `extraction_fallback` / `occurrence_picked` / `audit_flagged` events.
-- New rules land in the local `date_format_rules` table during the run.
-- A second scrape pass would (in principle) hit those rules at Layer 1 instead of falling back.
-- Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; not directly comparable to baseline `--with-deepseek=off` runs.
+- **Date** (issue #4 + #8): scrapers flag events with `extraction_fallback` / `occurrence_picked` / `audit_flagged` → `runValidationAndAutoFix` sends them to DeepSeek → new rows in `date_format_rules`.
+- **Category** (issue #5): `runCategoryFix` detects suspicious events ("others"-only, sistic/sportshub-only "arts") → DeepSeek reclassifies → new rows in `category_keywords`.
+- **Price** (issue #6): visitsg / mandai scrapers save `raw_price_text` on hardcoded-extractor miss → `runPriceFix` sends to DeepSeek → new rows in `price_patterns`.
+- **Occurrence**: `runOccurrenceGenerationCron` finds `is_recurring=true` events with no occurrence rows → DeepSeek single-occurrence backstop.
 
-Use `--with-deepseek` for: verifying that issue #4 (extraction_fallback / occurrence_picked / audit_flagged) and issue #8 (saveRule `is_active` bypass) actually feed events through to rule writes. Don't use it for week-over-week accuracy regression diffing — for that, stick to the deterministic default.
+The audit Phase-1 (`src/audit.ts:main`) runs all four post-scrape steps in the same order and with the same gating as the production cron, so `--with-deepseek` exercises the full prod-equivalent pipeline end-to-end. The DeepSeek call counts (per source for date + price, per batch for category) are persisted to `tmp/deepseek-stats.json` and surfaced as a "DeepSeek Calls" section in the audit report.
+
+Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; not directly comparable to baseline `--with-deepseek=off` runs. Use it for: verifying that issues #4 / #5 / #6 / #8 actually feed events through to rule writes. Don't use it for week-over-week accuracy regression diffing — for that, stick to the deterministic default.
 
 ### Audit invariants
 
 All 6 invariants below MUST hold for every audit run. The Phase-1 wrapper enforces them; if you bypass the wrapper, you are responsible for preserving each.
 
 1. **Storage:** local Docker Postgres only. Started via `supabase start` (Supabase CLI), torn down via `supabase stop --no-backup` (volume wiped).
-2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. By default `SKIP_DEEPSEEK=1` short-circuits `callDeepSeek()` in `lib/deepseek.ts` and `callDeepSeekCategory()` in `lib/category-fix.ts`; passing `--with-deepseek` to the wrapper drops that single short-circuit so the audit becomes the full prod-equivalent pipeline. No other config, gate, or feature flag changes between local-audit and prod.
+2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The audit pipeline (`src/audit.ts:main`) mirrors the production cron's order: scrape → dedup → `runValidationAndAutoFix` (date) → `runCategoryFix` (#5) → `runPriceFix` (#6) → `runOccurrenceGenerationCron` → snapshot. `audit.ts` calls these via lib modules (`lib/category-fix.ts`, `lib/price-auto-fix.ts`, `lib/occurrence-cron.ts`) instead of importing `index.ts` — `index.ts`'s top-level cron.schedule block would fire on import otherwise. By default `SKIP_DEEPSEEK=1` short-circuits all DeepSeek call sites; passing `--with-deepseek` drops that short-circuit and exercises every learning loop. No other config, gate, or feature flag changes between local-audit and prod.
 3. **Prod isolation:** the only prod read is `audit:seed-rules` copying `date_format_rules` (read-only via `PROD_SUPABASE_SERVICE_ROLE_KEY`). Prod is **never** written to. Inspecting the local Supabase URL after `supabase start` shows `127.0.0.1:54321`, never the prod URL.
 4. **Seed parity:** `date_format_rules` is fetched from prod **before** the scraper starts (Phase-1 step 2). This guarantees the audit measures *current scraper code + current prod rules*, not *current scraper code + empty rules*.
 5. **Verdict coverage:** every event gets four verdicts:
