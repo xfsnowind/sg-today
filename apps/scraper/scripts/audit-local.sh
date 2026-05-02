@@ -72,7 +72,19 @@ done
 # existing process.env vars (Node's --env-file behavior), so the export wins.
 if [[ "$WITH_DEEPSEEK" -eq 1 ]]; then
   export SKIP_DEEPSEEK=0
-  echo "[audit-local] --with-deepseek: DeepSeek ENABLED (rule-learning will run; accuracy non-deterministic)"
+  # Sanity check: --with-deepseek without DEEPSEEK_API_KEY in .env.audit is a
+  # no-op (every callsite skips). Surface this before the long scrape rather
+  # than after, so the user can fix .env.audit and re-run instead of getting
+  # 25min into a baseline-equivalent audit.
+  if ! grep -qE '^DEEPSEEK_API_KEY=.+' .env.audit 2>/dev/null; then
+    echo "[audit-local] ⚠ --with-deepseek requested but DEEPSEEK_API_KEY is not set in .env.audit"
+    echo "[audit-local] ⚠ All four learning loops (date/category/price/occurrence) will skip."
+    echo "[audit-local] ⚠ Add DEEPSEEK_API_KEY=sk-... to .env.audit, or drop --with-deepseek for the deterministic baseline."
+    echo "[audit-local] ⚠ Continuing in 5s — Ctrl-C to abort."
+    sleep 5
+  else
+    echo "[audit-local] --with-deepseek: DeepSeek ENABLED (rule-learning will run; accuracy non-deterministic)"
+  fi
 fi
 
 cleanup() {
