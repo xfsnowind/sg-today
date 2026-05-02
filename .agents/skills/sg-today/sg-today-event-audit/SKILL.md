@@ -99,36 +99,94 @@ For half-open recurring events ("every Saturday", no explicit end): treat the ne
 ## Workflow
 
 > **Important:**
-> - Every command must be run from `apps/scraper/` (committed scripts use relative paths to `../../.env` and to workspace `src/lib/*` extractors). Bare `pnpm audit` triggers `pnpm`'s built-in security audit, NOT the scraper's audit script — always use `pnpm run audit`.
+> - Most commands run from `apps/scraper/`; the Phase-1 wrapper runs from repo root. Committed scripts read `../../.env.audit` and import workspace `src/lib/*` extractors. Bare `pnpm audit` triggers `pnpm`'s built-in security audit, NOT this audit — use `pnpm run audit:local` (or the wrapper script) instead.
 > - **All audit artifacts (audit.db, JSON sidecars, agent results, merged + retry files) live under `<repo-root>/tmp/`** — never write to `apps/scraper/` directly. The committed scripts and `apps/scraper/src/audit.ts` already point there via `apps/scraper/scripts/audit-paths.ts` (`PATHS.auditDb`, `PATHS.merged`, `PATHS.agentResult(id)`, etc.). The skill creates `tmp/` automatically; it is gitignored.
 
-### Phase 1: Scrape + Snapshot
+### Prerequisites (one-time)
 
-Run the audit pipeline (scrapes all sources and snapshots active events into SQLite — `events` snapshot includes `price_min`, `price_max`, `currency`, `ticket_url`):
+The audit runs against an **isolated local Supabase** (Docker-based shadow DB) so prod is never touched and the accuracy reading is deterministic. Setup:
 
 ```bash
-cd apps/scraper && pnpm run audit
+brew install supabase/tap/supabase     # if not already installed
+cd <repo-root> && supabase init        # only if supabase/config.toml is missing
+cp .env.audit.example .env.audit       # then fill in the values per the template comment
 ```
 
-The script logs per-source counts at the end, e.g.:
+`.env.audit` needs:
+- **local** Supabase URL+keys (printed by `supabase start`)
+- **prod** URL + service-role key (read-only — used to seed `date_format_rules` from prod)
+- `EVENTBRITE_API_KEY` for date/price verification
+- `SKIP_DEEPSEEK=1` so the audit measures the existing code+rules, not a moving target
+
+See CLAUDE.md → "Local audit (shadow Supabase)" for the full setup walk-through.
+
+### Audit invariants
+
+All 6 invariants below MUST hold for every audit run. The Phase-1 wrapper enforces them; if you bypass the wrapper, you are responsible for preserving each.
+
+1. **Storage:** local Docker Postgres only. Started via `supabase start` (Supabase CLI), torn down via `supabase stop --no-backup` (volume wiped).
+2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The **only** behavioural difference is `SKIP_DEEPSEEK=1` short-circuits `callDeepSeek()` in `lib/deepseek.ts` and `callDeepSeekCategory()` in `lib/category-fix.ts`. No other config, gate, or feature flag changes between local-audit and prod.
+3. **Prod isolation:** the only prod read is `audit:seed-rules` copying `date_format_rules` (read-only via `PROD_SUPABASE_SERVICE_ROLE_KEY`). Prod is **never** written to. Inspecting the local Supabase URL after `supabase start` shows `127.0.0.1:54321`, never the prod URL.
+4. **Seed parity:** `date_format_rules` is fetched from prod **before** the scraper starts (Phase-1 step 2). This guarantees the audit measures *current scraper code + current prod rules*, not *current scraper code + empty rules*.
+5. **Verdict coverage:** every event gets four verdicts:
+   - **date/time** — `start_time` AND `end_time` vs source URL (a mismatch in either side flags `wrong_time`)
+   - **occurrence** — `event_occurrences` rows vs source schedule (recurring events only; gated on date/time being correct)
+   - **category** — stored `category[]` vs title + description + price/free flag
+   - **price** — `price_min` / `price_max` / `currency` / `is_free` vs source page (±1 SGD tolerance)
+6. **Branch parity:** the audit measures the scraper code on the **currently checked-out branch**. Switch branches → re-run wrapper to re-audit. For PR validation, check out the PR branch locally and run the wrapper; compare the resulting `docs/audits/event/<date>.md` against `main`'s.
+
+### Phase 1: Scrape + Snapshot (local shadow DB)
+
+The committed wrapper at `apps/scraper/scripts/audit-local.sh` runs the full Phase-1 pipeline against an isolated local Supabase: starts Docker stack, seeds `date_format_rules` from prod, runs the scraper, snapshots events to SQLite, dumps the recurring + occurrences sidecars, then tears down (volume wiped).
+
+```bash
+cd <repo-root> && apps/scraper/scripts/audit-local.sh
+# Flags:
+#   --keep                    leave local supabase running after audit (skip teardown)
+#   --skip-seed               don't re-copy date_format_rules from prod (reuse last seed)
+#   --source <name1,name2>    scrape only the named sources. Skips cross-source dedup
+#                             (subset audits never have a complete picture).
+#                             Valid: visitsg, gbtb, natgallery, sentosa, nparks,
+#                             sportshub, esplanade, nlb, mandai, activesg,
+#                             eventbrite, meetup, sistic, onepa
+```
+
+**Smoke-test before a full run.** A full audit takes ~15-30 min. When you're iterating on a single source's parser, scrape just that one first to catch wrapper / .env.audit / scraper-bug issues fast:
+
+```bash
+cd <repo-root> && apps/scraper/scripts/audit-local.sh --source mandai
+# completes in 2-3 min, produces tmp/audit.db with just mandai events
+```
+
+What the wrapper runs (each step is also runnable standalone):
+
+1. `supabase start` — boots the local Postgres + REST stack via Docker, auto-applies `supabase/migrations/`. `supabase/config.toml` disables `realtime / inbucket / storage / studio / edge_runtime / analytics` to lower the resource footprint.
+2. `pnpm --filter @sg-today/scraper run audit:seed-rules` — copies `date_format_rules` from prod → local (uses `PROD_SUPABASE_URL` + `PROD_SUPABASE_SERVICE_ROLE_KEY` from `.env.audit`). Without this, the audit would measure the scraper's accuracy with empty rules rather than against prod's accumulated rule set.
+3. `pnpm --filter @sg-today/scraper run audit:local` — full scrape pipeline (slow + fast scrapers → dedup → validation/auto-fix → snapshot to SQLite). DeepSeek is short-circuited via `SKIP_DEEPSEEK=1` so no rules are learned mid-run.
+4. `pnpm --filter @sg-today/scraper run audit:dump-sidecars-local` — dumps `is_recurring` + `event_occurrences` from the local DB into JSON sidecars **before** teardown (the local volume is wiped on stop).
+5. `supabase stop --no-backup` — wipes the local volume so the next audit starts clean. (Skipped under `--keep`.)
+
+The wrapper logs per-source counts at the end, e.g.:
 
 ```
-[audit] Exported 1442 events to <repo-root>/tmp/audit.db
-  sistic: 366
-  nlb: 310
+[audit] Exported 1166 events to <repo-root>/tmp/audit.db
+  sistic: 321
+  nlb: 258
   ...
 ```
 
-`audit.db` only snapshots the `events` table (see `apps/scraper/src/lib/audit-db.ts`) — it does NOT include `is_recurring` or any `event_occurrences` rows. Dump both directly from Supabase into JSON sidecar files via the committed orchestration script:
+After Phase 1 finishes, `<repo-root>/tmp/` contains all three Phase-2 inputs:
 
-```bash
-cd apps/scraper && pnpm tsx --env-file=../../.env scripts/dump-audit-sidecars.ts
-```
-
-After this step `<repo-root>/tmp/` contains:
-- `audit.db` — events snapshot
+- `audit.db` — events snapshot from local DB (includes `price_min`, `price_max`, `currency`, `ticket_url`; see `apps/scraper/src/lib/audit-db.ts`)
 - `audit-is-recurring.json` — `{ [event_id]: boolean }`
 - `audit-occurrences.json` — `{ [event_id]: [{date, start_time, end_time}, ...] }`
+
+> **Why local instead of prod?** Running scrapers + audit against an isolated local Supabase has three advantages over the old prod-scrape flow:
+> 1. **Zero risk of polluting prod** — local volume is wiped after audit; prod data is untouched.
+> 2. **Reproducible baseline** — `SKIP_DEEPSEEK=1` freezes the code+rules combo for the duration of the audit, so the accuracy reading is deterministic.
+> 3. **Pre-merge regression detection** — can run on any branch (including unmerged PRs); compare runs across branches to see whether a PR moved accuracy.
+>
+> **Diagnostic side effect:** the local DB applies the latest schema constraints unconditionally (e.g. `events.currency NOT NULL`). Running the audit pipeline against a fresh local DB has historically surfaced silent prod bugs (scrapers passing `currency: null` defeating the column default; per-source ISO time builders producing `T30:00:00` malformed timestamps). When the wrapper logs `[<source>] Failed: upsertEvents failed: ...`, that's a real bug to file.
 
 ### Phase 2: Combined Verification (single iteration per event)
 
@@ -215,10 +273,13 @@ gitignored — it is throwaway, regenerated each run). Inside the script:
    `PATHS.agentResult(AGENT_ID)` — i.e. `<repo-root>/tmp/audit-result-<AGENT_ID>.json`.
    **Do NOT write to `apps/scraper/`** — the merge step only reads from `tmp/`.
 
-Run the script with `pnpm tsx --env-file=../../.env scripts/agent-AGENT_ID.ts`
+Run the script with `pnpm tsx --env-file=../../.env.audit scripts/agent-AGENT_ID.ts`
 from `apps/scraper/`. Use a top-level async IIFE (`await main()` in module scope
 fails under tsx's CJS transform — wrap in `async function main(){...} main()`) or
 just use a module-level `await` only via the file (not via `pnpm tsx -e`).
+Note: `.env.audit` is needed by the agent script for `EVENTBRITE_API_KEY` (for
+the Eventbrite per-event API). The agent does NOT touch the local Supabase —
+all DB reads come from `tmp/audit.db` + JSON sidecars produced in Phase 1.
 
 Relevant fields per event for your verdicts:
 - date/time: `start_time`, `end_time`, `raw_date_text` (audit.db) + `is_recurring` (merged from `tmp/audit-is-recurring.json`)
@@ -467,9 +528,31 @@ verdicts will drift the same way). Use the observed price to judge the `free` ta
 
 ---
 
-**Rate limiting:** process events in batches of 10. Run `sleep 2` between batches.
-Never exceed 1 request per second to the same domain. Pre-warm the response cache
-where helpful by reusing the same fetched HTML for date AND price extraction.
+**Rate limiting and transient-failure handling:**
+
+Phase-2 agents fan out hundreds of HTTP requests to the same set of domains. To
+keep individual sources happy and minimise spurious `unverifiable` verdicts:
+
+- **Throttle per domain:** group events by `URL.host`. Process in batches of 10
+  per host with `await sleep(2000)` between batches. Never exceed **1 req/sec
+  per host**. (Cross-host concurrency is fine — fetch eventbrite + meetup +
+  sistic pages in parallel.)
+- **Reuse fetched HTML:** one event = one fetch. Run all four extractors
+  (date / occurrence / category / price) over the same HTML/JSON response.
+  Re-fetching the same URL for each extractor is the #1 cause of self-induced
+  rate limits.
+- **Set User-Agent:** include a real-browser UA string. Bare `node-fetch` UA
+  triggers WAF on several domains (notably `meetup.com`, `eventbrite.com`).
+- **On 429 / 503 / connection-reset (transient):** mark `unverifiable` for now.
+  Do NOT retry inline — Phase 4 owns retries with longer cool-downs (`sleep 5`
+  to `sleep 15`). Inline retry inside Phase 2 amplifies the rate-limit storm.
+- **On 403 with Cloudflare body / `cf-mitigated` header:** mark
+  `permanently_unverifiable` immediately. Retrying from the same IP fails
+  identically. The scraper itself uses different paths (GraphQL / detail APIs
+  with auth) — the audit failure is audit-side, not a scraper bug.
+- **On HTML / SPA shell with no schema-org Event:** mark `unverifiable`.
+  Phase 4's retry plan has source-specific fallbacks (SISTIC detail API,
+  Eventbrite destination API, JSON-LD `subEvent[]` deeper scan).
 
 ---
 
@@ -574,31 +657,43 @@ If `Unchecked > 0`, spawn additional agents for the missing IDs before continuin
 
 Events whose `datetime_issue` is `unverifiable` / `fetch_failed`, whose
 `occurrence_issue` is `occurrence_unverifiable` / `occurrence_empty`, OR whose
-`price_issue` is `price_unverifiable` get a single retry pass with alternative
-strategies:
+`price_issue` is `price_unverifiable` get **one** retry pass with alternative
+strategies. The committed pipeline reuses the same Phase-4 logic on every audit
+run — the retry agent's script template is in this skill (Phase 4 prompt below)
+and the merge step is `merge-retry.ts`.
 
-1. **fetch_failed**: retry the same URL after `sleep 5`
-2. **SISTIC** (CSR): skip WebFetch — fetch the detail API
+**Cool-down before retry batch starts:** wait 60s after Phase 2 ends before
+issuing any retry fetches. Most "rate-limit"-class `unverifiable` (429/503/
+connection-reset) clear within that window. This is more effective than
+per-request `sleep 5` and applied uniformly by the retry agent.
+
+**Retry strategies by failure mode** (apply in order; first match wins):
+
+1. **`fetch_failed` due to 429 / 503 / ECONNRESET / ETIMEDOUT** — retry the same
+   URL with `sleep 5` between requests, max 2 attempts. If still failing, mark
+   `permanently_unverifiable`.
+2. **SISTIC** (CSR shell — first pass returned `unverifiable` from HTML): skip
+   WebFetch, fetch the detail API
    (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`)
    and parse `event_date_notes` for date/time + the EXPLICIT/RECURRING/GROUPED
-   session list for occurrences + `tickets[].price` for price
-3. **No date on page**: re-fetch and look for `<script type="application/ld+json">`,
-   `<meta property="og:*">`, `<time datetime="...">` and any `subEvent[]` array
-4. **Eventbrite "Multiple dates"**: check `raw_date_text` in DB OR call
+   session list for occurrences + `tickets[].price` for price.
+3. **No date on page** — re-fetch and look for `<script type="application/ld+json">`,
+   `<meta property="og:*">`, `<time datetime="...">`, any `subEvent[]` array.
+4. **Eventbrite "Multiple dates"** — check `raw_date_text` in DB OR call
    `https://www.eventbrite.sg/api/v3/destination/events/?event_ids={id}` —
-   the response also enumerates the full session list for the occurrence verdict
-5. **Eventbrite price_unverifiable**: refetch via `extractEventbrite()` with the
-   API key to recover `ticket_availability` (search-API responses often drop it)
-6. **occurrence_empty for recurring**: re-confirm `is_recurring=true` against the
-   source page. If the source clearly is recurring, the occurrence-generation step
-   in the scraper failed — keep `occurrence_empty` and log this as a critical fix.
-7. **Instagram / social URLs**: mark as `permanently_unverifiable` — no retry
-8. **Cloudflare-blocked domains** (`meetup.com`, sometimes `eventbrite.com`): if the
-   first fetch returned 403/503 with a Cloudflare challenge body, retrying from the
-   same machine will fail again. Mark `permanently_unverifiable` immediately — do
-   not waste time retrying. The scrapers themselves don't fetch these URLs (they use
-   structured APIs), so the audit failure is purely audit-side and not a scraper bug.
-9. **Redirect / empty**: retry with longer timeout
+   the response also enumerates the full session list for the occurrence verdict.
+5. **Eventbrite `price_unverifiable`** — refetch via `extractEventbrite()` with the
+   API key to recover `ticket_availability` (search-API responses often drop it).
+6. **`occurrence_empty` for recurring** — re-confirm `is_recurring=true` against
+   the source page. If the source clearly is recurring, the occurrence-generation
+   step in the scraper failed — keep `occurrence_empty` and log as critical.
+7. **Instagram / social URLs** — mark `permanently_unverifiable` immediately, no retry.
+8. **Cloudflare-blocked domains** (`meetup.com`, sometimes `eventbrite.com`) — if
+   the first fetch returned 403/503 with a Cloudflare challenge body or
+   `cf-mitigated` header, retrying from the same IP fails identically. Mark
+   `permanently_unverifiable` immediately. The scrapers use GraphQL / authed
+   APIs, NOT HTML, so the audit-side failure is not a scraper bug.
+9. **Redirect / empty body** — retry with `timeout = 30s` (vs Phase 2's 10s).
 
 Use the committed helper to surface the candidate list:
 
@@ -639,16 +734,21 @@ cd apps/scraper && pnpm tsx scripts/generate-audit-report.ts
 # logs the output path; ~700 lines of markdown depending on issue count.
 ```
 
-The resulting report follows this structure:
+The resulting report **MUST match the format of the canonical baseline at
+`docs/audits/event/2026-05-01.md` exactly** so report-to-report diffs (via
+`scripts/diff-audit-reports.ts` and visual review) line up. The format below
+mirrors that baseline column-for-column. If the baseline ever changes its
+structure, update this template AND `scripts/generate-audit-report.ts` together.
 
 ```markdown
 # SG Today Event Audit Report — DD Mon YYYY
 
-**Method:** /sg-today-event-audit skill — single-pass verification of date/time +
-occurrences (for recurring events) + category + price across N subagents. Date/time,
+**Method:** `/sg-today-event-audit` skill — single-pass verification of date/time +
+occurrences (for recurring events) + category + price across N parallel subagents
+(Phase 2) followed by a single retry agent for unverifiable rows (Phase 4). Date/time,
 occurrence, and price unverifiable events were retried with alternative methods;
 category verdicts are first-pass only. Price tolerance: ±1 SGD. Occurrence time
-tolerance: ±30 min.
+tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise.
 
 **Total DB events:** N active (R recurring, N-R non-recurring)
 **Events verified:** N/N — 100% coverage
@@ -657,47 +757,66 @@ tolerance: ±30 min.
 
 ## Date/Time Accuracy
 
-| Source | DB Count | Correct | Wrong Date | Wrong Time | Unverifiable | Accuracy |
-| ------ | -------- | ------- | ---------- | ---------- | ------------ | -------- |
+| Source | DB Count | Correct | Wrong Date | Wrong Time | Unverifiable | Fetch Failed | Permanently Unverifiable | Accuracy |
+| ------ | -------- | ------- | ---------- | ---------- | ------------ | ------------ | ------------------------ | -------- |
 
-(One row per source, sorted by accuracy ascending — worst first.)
+(One row per source, sorted by accuracy ascending — worst first. Last row is
+**TOTAL** with bolded values across all numeric columns. Accuracy denominator
+excludes `Unverifiable / Fetch Failed / Permanently Unverifiable` from the
+denominator.)
 
-### Issues by Source
+### Date/Time Issues by Source
 
-(For each source with errors: title as a markdown link to source_url, DB start_time,
-actual start, error detail. List ALL wrong/unverifiable events individually — never
-summarize with "N more". Every title MUST be a clickable link.)
+For each source with errors, a `#### {source} (N issues)` sub-section, then a
+table:
+
+| Title | Issue | DB Start | Actual Start | Detail |
+| ----- | ----- | -------- | ------------ | ------ |
+
+Title is a markdown link to `source_url` with affiliate / utm params preserved
+(reuse the value from `tmp/audit-merged.json`). Issue is one of `wrong_date`,
+`wrong_time`. List ALL events individually — never summarise with "N more"
+(except for the very long sistic batch where the report uses `_(32 more)_`
+as the LAST row of a long table). Every title MUST be a clickable link.
 
 ### Confirmed Unverifiable Events (N total)
 
-(Events that failed both the initial pass AND the retry. List individually with what
-was tried on each attempt.)
+Events that failed both the initial pass AND the retry. List per-source as
+sub-sections (`#### {source} (M unverifiable)`) with title + reason + what
+was tried on each attempt. Used for triaging which sources need a better
+verifier (audit-side) vs better scraper (scraper-side).
 
 ---
 
 ## Occurrence Accuracy (recurring events only)
 
-Denominator is the recurring subset whose date/time verdict is `correct`. Events
-with `skipped_datetime_wrong` are excluded — fix the parent first.
+Denominator is the recurring subset whose date/time verdict is `correct`
+(excludes `skipped_datetime_wrong`).
 
-| Source | Recurring | Correct | Missing | Extra | Wrong Time | Empty | Unverifiable | Accuracy |
-| ------ | --------- | ------- | ------- | ----- | ---------- | ----- | ------------ | -------- |
+| Source | Recurring | Correct | Missing | Extra | Wrong Time | Empty | Unverifiable | Skipped (DT wrong) | Accuracy |
+| ------ | --------- | ------- | ------- | ----- | ---------- | ----- | ------------ | ------------------- | -------- |
 
-(One row per source with at least one recurring event. Accuracy denominator excludes
-`Unverifiable`. Sort worst first.)
+(One row per source with at least one recurring event. Sources where the
+denominator is 0 (all events `skipped_datetime_wrong`) show `—` in the
+Accuracy column. Last row **TOTAL** bolded.)
 
-### Issues by Source
+### Occurrence Issues
 
-For each event with an occurrence problem: title (markdown link), `is_recurring`
-flag, DB session count, source session count, issue type, and detail (e.g. "DB
-covers 2026-05-03 → 2026-05-31 (5 sessions); source schedule extends through
-2026-08-30 (18 sessions) — 13 missing"). List ALL events individually.
+| Title | Source | Issue | DB Sessions | Actual Sessions | Detail |
+| ----- | ------ | ----- | ----------- | --------------- | ------ |
+
+For each event with an occurrence problem: title (markdown link), source,
+issue type, DB session count, source session count, and detail (e.g. "DB has
+26 sessions; source lists 1; extra 25 (e.g. 2026-01-18, 2026-01-25, 2026-02-01)"
+or "DB has 1 sessions; source lists 7; missing 4 (e.g. 2026-05-09, 2026-05-16,
+2026-05-23)"). List ALL events individually.
 
 ### Critical: occurrence_empty events (N total)
 
-Events flagged `is_recurring=true` but with zero rows in `event_occurrences`. These
-indicate occurrence-generation failures in the scraper pipeline. List individually
-with the source schedule that should have been generated.
+Events flagged `is_recurring=true` but with zero rows in `event_occurrences`.
+These indicate occurrence-generation failures in the scraper pipeline. List
+as bullets with title (markdown link), source, and the source schedule that
+should have been generated.
 
 ### Suggested fixes
 
@@ -716,20 +835,38 @@ with the source schedule that should have been generated.
 
 ## Category Accuracy
 
-| Source | DB Count | Correct | Wrong | Accuracy |
-| ------ | -------- | ------- | ----- | -------- |
+| Source | DB Count | Correct | Wrong | Missing | Wrong Free | Accuracy |
+| ------ | -------- | ------- | ----- | ------- | ---------- | -------- |
 
-(One row per source, worst first.)
+(One row per source, sorted by accuracy ascending — worst first. Last row
+**TOTAL** bolded. The four issue columns split out so the diff helper can
+spot which class of mistake is moving.)
 
-### Wrong Categories
+### category missing (N)
 
-Group by issue type:
-- **Missing category** — stored as `["others"]` but a specific category fits
-- **Wrong category** — has a specific tag but it's wrong
-- **Wrong `free`** — marked free with prices, or paid but should be free
+| Title | Source | Current | Suggested | Reason |
+| ----- | ------ | ------- | --------- | ------ |
 
-For each group: a table with title (markdown link to source_url),
-current → suggested category, and reason. List ALL wrong events individually.
+Events stored as `["others"]` (or `["others", "free"]`) where a specific
+category fits. Suggested column is the cat list the verifier proposes.
+Reason is one short line (e.g. `current=["others"] but suggested=workshops`).
+List ALL events individually.
+
+### category wrong (N)
+
+| Title | Source | Current | Suggested | Reason |
+| ----- | ------ | ------- | --------- | ------ |
+
+Events with a specific tag that is clearly wrong. Same column spec as above.
+List ALL events individually.
+
+### category wrong free (N)
+
+| Title | Source | Current | Suggested | Reason |
+| ----- | ------ | ------- | --------- | ------ |
+
+Events whose `free` tag disagrees with the source price (paid event tagged
+free, or free event tagged paid). Same column spec.
 
 ### Suggested keyword updates
 
@@ -743,14 +880,27 @@ additions to `apps/scraper/src/lib/categorize.ts`.
 | Source | DB Count | Correct | Missing | Wrong | is_free Mismatch | Unverifiable | Accuracy |
 | ------ | -------- | ------- | ------- | ----- | ---------------- | ------------ | -------- |
 
-(Accuracy denominator excludes `Unverifiable` rows. One row per source, worst first.)
+(Accuracy denominator excludes `Unverifiable` rows. One row per source,
+sorted by accuracy ascending — worst first. Last row **TOTAL** bolded.)
 
-### Issues by Source
+### price missing (N)
 
-For each source with errors: title (markdown link), DB price (`min–max SGD` or `null`),
-DB `is_free`, observed price, observed notes (the extractor's `notes` field). Group
-by issue type (`price_missing` / `price_wrong` / `is_free_mismatch`). List ALL events
-individually.
+| Title | Source | DB Price | DB is_free | Observed Price | Observed Notes |
+| ----- | ------ | -------- | ---------- | -------------- | -------------- |
+
+Events where DB has `price_min/max = null` but the source page shows a
+numeric price. List ALL events individually.
+
+### price wrong (N)
+
+(Same column spec — when both have prices but they differ by > $1 SGD.)
+
+### is free mismatch (N)
+
+| Title | Source | DB is_free | Observed Price | Detail |
+| ----- | ------ | ---------- | -------------- | ------ |
+
+Events where the `is_free` flag disagrees with the source page.
 
 ### Suggested fixes
 
@@ -798,8 +948,24 @@ Print a short summary to the terminal (full detail lives in the Markdown report)
 - **Category errors** — update keywords in `apps/scraper/src/lib/categorize.ts` per the report's "Suggested keyword updates" section.
 - **Price errors** — extend the per-source price extraction in `apps/scraper/src/sources/{source}.ts` and/or add detail-page enrichment matching the patterns in `audit-prices.ts`.
 
-After applying fixes, re-run the scraper to recalculate categories, occurrences, and prices on upsert (no DB migration needed):
+After applying fixes, **re-run this audit** end-to-end to confirm the delta. The local-audit pipeline is fast (~15-30 min) and isolated, so iterating fix → audit → fix is cheap:
 
 ```bash
-cd apps/scraper && pnpm run start:local
+# Full re-run (all sources)
+cd <repo-root> && apps/scraper/scripts/audit-local.sh
+
+# Or scope down to the source(s) you just changed:
+cd <repo-root> && apps/scraper/scripts/audit-local.sh --source nparks,gbtb
+
+# Then re-spawn Phase 2 verifier subagents (or a single agent for the source slice)
+# and merge as before.
 ```
+
+After both reports exist (before-fix and after-fix), use the committed diff helper to print a per-source × per-dimension Δ table:
+
+```bash
+cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
+# or pass full paths if outside docs/audits/event/
+```
+
+It writes a markdown table to stdout — paste into the PR description / commit message to make the regression-vs-improvement story explicit.
