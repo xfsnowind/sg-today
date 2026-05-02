@@ -6,6 +6,8 @@ import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
+import { extractPriceProse } from "../lib/price-prose.js";
+import { tryPricePatterns } from "../lib/price-runner.js";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
 
@@ -227,9 +229,38 @@ export async function scrapeVisitSG(): Promise<{
     });
 
   await enrichFromVenueJsonLd(inserts);
+  await enrichPriceFromPatterns(inserts);
 
   const { created, updated } = await upsertEvents(inserts);
   return { found: inserts.length, created, updated };
+}
+
+/**
+ * Issue #6 — for events still missing price after JSON-LD enrichment,
+ * try learned price patterns from `price_patterns` table. If still no
+ * match, save a price-relevant prose snippet to `raw_price_text` so
+ * the post-scrape `runPriceFix` cron can teach DeepSeek the format.
+ *
+ * Both visitsg and mandai are wired this way as the MVP for #6 (the
+ * two sources with the largest price-missing audit gaps). Other
+ * sources still rely on their hardcoded extractors and will be
+ * migrated incrementally.
+ */
+export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<void> {
+  for (const ev of inserts) {
+    if (ev.price_min != null || ev.is_free || !ev.description) continue;
+    const prose = extractPriceProse(ev.description);
+    if (!prose) continue;
+    const learned = await tryPricePatterns("visitsg", prose);
+    if (learned) {
+      ev.price_min = learned.min;
+      ev.price_max = learned.max;
+      ev.currency = learned.currency;
+      if (learned.isFree) ev.is_free = true;
+    } else {
+      ev.raw_price_text = prose;
+    }
+  }
 }
 
 type VenueId =

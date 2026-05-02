@@ -4,6 +4,8 @@ import { supabase } from "../lib/supabase.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
+import { extractPriceProse } from "../lib/price-prose.js";
+import { tryPricePatterns } from "../lib/price-runner.js";
 import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -180,6 +182,24 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
 
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
+  }
+
+  // Issue #6 — for events still missing price after the hardcoded
+  // extractMandaiPrice path, try learned patterns then save raw_price_text
+  // for the cron's runPriceFix to learn from.
+  for (const ev of inserts) {
+    if (ev.price_min != null || ev.is_free || !ev.description) continue;
+    const prose = extractPriceProse(ev.description);
+    if (!prose) continue;
+    const learned = await tryPricePatterns("mandai", prose);
+    if (learned) {
+      ev.price_min = learned.min;
+      ev.price_max = learned.max;
+      ev.currency = learned.currency;
+      if (learned.isFree) ev.is_free = true;
+    } else {
+      ev.raw_price_text = prose;
+    }
   }
 
   const { created, updated } = await upsertEvents(inserts);

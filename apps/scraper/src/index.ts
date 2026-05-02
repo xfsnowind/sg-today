@@ -290,13 +290,90 @@ async function runCategoryFixStep(): Promise<CategoryDigest> {
 }
 
 /**
- * Combined daily digest step: runs validation + category fix and dispatches
- * a single unified email covering date / category / price plus any
- * rule-save failures captured along the way.
+ * Issue #6 — DeepSeek-driven price autofix step. Reads events whose
+ * scrapers saved a `raw_price_text` snippet but never landed a numeric
+ * price (because the hardcoded extractor and any learned price_patterns
+ * both missed). For each, calls processPriceAutoFix to either learn a
+ * new pattern (saved to price_patterns + applied to the event) or leave
+ * the row for the next attempt.
+ *
+ * Currently scoped to events where the scraper populated raw_price_text:
+ * visitsg + mandai per the MVP (other sources still rely on hardcoded
+ * extraction). Price digest fields are left unfilled because
+ * processPriceAutoFix doesn't yet surface per-event details (parallels
+ * runCategoryFixStep).
+ */
+async function runPriceFixStep(): Promise<{ fixed: number }> {
+  if (!process.env.DEEPSEEK_API_KEY) {
+    console.log("\n[scheduler] Skipping price fix (no DEEPSEEK_API_KEY)");
+    return { fixed: 0 };
+  }
+
+  const { data: events } = await supabase
+    .from("events")
+    .select("id, title, source, raw_price_text")
+    .eq("status", "active")
+    .eq("is_free", false)
+    .is("price_min", null)
+    .not("raw_price_text", "is", null);
+
+  if (!events || events.length === 0) {
+    console.log("\n[scheduler] No events need price fix");
+    return { fixed: 0 };
+  }
+
+  console.log(`\n[scheduler] Running price fix on ${events.length} events via DeepSeek...`);
+  const { processPriceAutoFix } = await import("./lib/price-auto-fix.js");
+  const { clearPricePatternCache } = await import("./lib/price-runner.js");
+
+  let fixed = 0;
+  for (const ev of events) {
+    if (!ev.raw_price_text) continue;
+    try {
+      const result = await processPriceAutoFix(ev.source, ev.raw_price_text);
+      if (result.resolved && result.price) {
+        await supabase
+          .from("events")
+          .update({
+            price_min: result.price.min,
+            price_max: result.price.max,
+            currency: result.price.currency,
+            is_free: result.price.isFree,
+          })
+          .eq("id", ev.id);
+        fixed++;
+        const marker = result.ruleSaved
+          ? result.ruleSavedActive
+            ? " (rule saved, active)"
+            : " (rule saved, inactive)"
+          : "";
+        console.log(
+          `[scheduler]   → ${ev.title.slice(0, 40)} (${ev.source}): ${result.price.min}-${result.price.max} ${result.price.currency}${marker}`,
+        );
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[scheduler] processPriceAutoFix failed for "${ev.title}" (${ev.source}):`,
+        message,
+      );
+    }
+  }
+
+  if (fixed > 0) clearPricePatternCache();
+  console.log(`[scheduler] Price fix: ${fixed} events updated`);
+  return { fixed };
+}
+
+/**
+ * Combined daily digest step: runs validation + category fix + price fix
+ * and dispatches a single unified email covering date / category / price
+ * plus any rule-save failures captured along the way.
  */
 async function runValidationAndDigest(): Promise<void> {
   const validation = await runValidationAndAutoFix();
   const cat = await runCategoryFixStep();
+  await runPriceFixStep();
 
   const digest: ScrapeDigest = {
     totalProcessed: validation.totalProcessed,
