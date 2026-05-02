@@ -167,6 +167,42 @@ Frontend features:
 - Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
 - Optional: `EVENTBRITE_API_KEY`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `DEEPSEEK_API_KEY`, `RESEND_API_KEY`, `ADMIN_EMAIL`
 
+## Local audit (shadow Supabase)
+
+To measure audit accuracy without touching prod, run scrapers + audit against an isolated local Supabase. Migrations apply automatically; `date_format_rules` is copied from prod each run; DeepSeek is short-circuited so the run is deterministic.
+
+Setup (once):
+
+```bash
+brew install supabase/tap/supabase
+cp .env.audit.example .env.audit  # then fill PROD_* keys + paste local keys after first `supabase start`
+```
+
+Run an audit:
+
+```bash
+apps/scraper/scripts/audit-local.sh
+# Flags:
+#   --keep                    leave local supabase running after audit
+#   --skip-seed               don't re-copy date_format_rules from prod
+#   --source <name1,name2>    scope to specific sources (e.g. --source mandai,nparks).
+#                             Skips cross-source dedup. Useful for ~2-min smoke tests
+#                             when iterating on a single source's parser.
+```
+
+Pipeline: `supabase start` → `audit:seed-rules` (prod → local `date_format_rules`) → `audit:local` (scrape into local DB + snapshot to `tmp/audit.db`, with `--source` filter when set) → `audit:dump-sidecars-local` (export `is_recurring` + `event_occurrences` to JSON sidecars before teardown) → `supabase stop --no-backup` (wipe).
+
+`supabase/config.toml` disables `realtime / inbucket / storage / studio / edge_runtime / analytics` to lower docker resource use; `auth` stays on because RLS policies reference `auth.role()`.
+
+`SKIP_DEEPSEEK=1` gates `lib/deepseek.ts` and `lib/category-fix.ts`; both return `null` / `[]` when set so existing rules are measured against the live source pages without learning new ones mid-run.
+
+Compare two audit reports (per-source × per-dimension Δ table):
+
+```bash
+cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
+# resolves filenames under docs/audits/event/ if not absolute
+```
+
 ## Deployment
 
 - **Web**: Cloudflare Pages — auto-deploys from GitHub `main` branch
