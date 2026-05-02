@@ -225,6 +225,11 @@ export function parseEventCards(html: string): EventInsert[] {
           if (mer.toUpperCase() === "PM" && h !== 12) h += 12;
           if (mer.toUpperCase() === "AM" && h === 12) h = 0;
         }
+        // Final clamp: NParks listings occasionally surface malformed times
+        // like "30:00PM" verbatim. Postgres rejects T30:00:00, so clip to a
+        // valid range. Better to pin to 23:59 than fail the entire batch.
+        if (h > 23) h = 23;
+        if (h < 0) h = 0;
         return { h, m: mm };
       };
       const open = parseTime(openHHMM, openMer);
@@ -245,8 +250,15 @@ export function parseEventCards(html: string): EventInsert[] {
       const [hhStr, mmStr] = hhmm.split(":");
       let hours = parseInt(hhStr, 10);
       const minutes = parseInt(mmStr, 10);
-      if (meridiem.toUpperCase() === "PM" && hours !== 12) hours += 12;
-      if (meridiem.toUpperCase() === "AM" && hours === 12) hours = 0;
+      // Guard: same as the range-time branch above. NParks listings
+      // occasionally surface "18:00PM" already in 24-hour form; without this
+      // guard we'd add 12 → hour 30 → ISO out-of-range and the upsert fails.
+      if (hours <= 12) {
+        if (meridiem.toUpperCase() === "PM" && hours !== 12) hours += 12;
+        if (meridiem.toUpperCase() === "AM" && hours === 12) hours = 0;
+      }
+      if (hours > 23) hours = 23;
+      if (hours < 0) hours = 0;
       const dateObj = new Date(startTime);
       resolvedStartTime = `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(2, "0")}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
     }

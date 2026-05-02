@@ -66,6 +66,11 @@ export async function upsertEvents(
       is_free: isFree,
       category,
       is_recurring: insert.is_recurring ?? false,
+      // events.currency is NOT NULL DEFAULT 'SGD'. Some scrapers (gbtb /
+      // sportshub / natgallery / mandai detail-page price extractors) set
+      // price_min/max but leave currency unset; explicit null defeats the
+      // column default and fails the constraint. Fall back to SGD.
+      currency: insert.currency ?? "SGD",
       source_url: tagAffiliateUrl(insert.source_url ?? null, source),
       ticket_url: tagAffiliateUrl(insert.ticket_url ?? null, source),
     };
