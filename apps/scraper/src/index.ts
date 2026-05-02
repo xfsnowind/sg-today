@@ -106,11 +106,15 @@ async function runValidationAndAutoFix(): Promise<ValidationDigest> {
     `[scheduler] date_format_rules: ${ruleCountBefore.total} active rules across ${ruleCountBefore.sources} sources`,
   );
 
+  // Issue #4 Solution A — pick up scraper-flagged extraction_fallback rows
+  // alongside review_status=null. Scrapers self-report when they took an
+  // ad-hoc fallback path (extractDateTime returned null / list API had no
+  // startDate / etc.) so DeepSeek sees the format and can learn a rule.
   const { data: events } = await supabase
     .from("events")
     .select("id, title, start_time, end_time, source, raw_date_text, review_status")
     .eq("status", "active")
-    .is("review_status", null)
+    .or("review_status.is.null,review_status.eq.extraction_fallback")
     .not("raw_date_text", "is", null);
 
   const empty: ValidationDigest = {
