@@ -22,6 +22,7 @@ import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
+import { getActiveRuleCount } from "./lib/active-rules.js";
 import { runCategoryFix } from "./lib/category-fix.js";
 import {
   pruneCancelledEventbriteEvents,
@@ -98,6 +99,13 @@ async function runValidationAndAutoFix(): Promise<ValidationDigest> {
   console.log("\n[scheduler] Running validation and auto-fix...");
   clearRuleCache();
 
+  // Issue #8: log the rule baseline so GitHub Actions output captures the
+  // metric even when RESEND_API_KEY is missing or email send fails silently.
+  const ruleCountBefore = await getActiveRuleCount();
+  console.log(
+    `[scheduler] date_format_rules: ${ruleCountBefore.total} active rules across ${ruleCountBefore.sources} sources`,
+  );
+
   const { data: events } = await supabase
     .from("events")
     .select("id, title, start_time, end_time, source, raw_date_text, review_status")
@@ -107,7 +115,13 @@ async function runValidationAndAutoFix(): Promise<ValidationDigest> {
 
   const empty: ValidationDigest = {
     totalProcessed: 0,
-    date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+    date: {
+      autoResolved: [],
+      needsReview: [],
+      rulesSaved: 0,
+      activeRuleCount: ruleCountBefore.total,
+      activeSourceCount: ruleCountBefore.sources,
+    },
     ruleSaveFailures: [],
   };
 
@@ -136,7 +150,13 @@ async function runValidationAndAutoFix(): Promise<ValidationDigest> {
     `[scheduler] Validated ${events.length} events: ${validCount} ok, ${failedCount} need fixing`,
   );
 
-  const date: ScrapeDigest["date"] = { autoResolved: [], needsReview: [], rulesSaved: 0 };
+  const date: ScrapeDigest["date"] = {
+    autoResolved: [],
+    needsReview: [],
+    rulesSaved: 0,
+    activeRuleCount: ruleCountBefore.total,
+    activeSourceCount: ruleCountBefore.sources,
+  };
   const ruleSaveFailures: ScrapeDigest["ruleSaveFailures"] = [];
 
   if (failedEvents.length === 0) {
@@ -144,66 +164,96 @@ async function runValidationAndAutoFix(): Promise<ValidationDigest> {
     return { totalProcessed: events.length, date, ruleSaveFailures };
   }
 
+  // Issue #8 P1: each iteration is wrapped in try/catch so a single throw
+  // (e.g., transient supabase update failure, callDeepSeek network error)
+  // doesn't terminate the whole loop and skip every subsequent event.
   for (let i = 0; i < failedEvents.length; i++) {
     const event = failedEvents[i];
     console.log(
       `[scheduler] Auto-fixing ${i + 1}/${failedEvents.length}: "${event.title.slice(0, 40)}" (${event.source})`,
     );
 
-    const fix = await processAutoFix(event.source, event.raw_date_text);
+    try {
+      const fix = await processAutoFix(event.source, event.raw_date_text);
 
-    if (fix.resolved && fix.startTime) {
-      await supabase
-        .from("events")
-        .update({
-          start_time: fix.startTime,
-          end_time: fix.endTime,
-          review_status: "auto_resolved",
-          deepseek_response: fix.deepseekResponse,
-        })
-        .eq("id", event.id);
+      if (fix.resolved && fix.startTime) {
+        await supabase
+          .from("events")
+          .update({
+            start_time: fix.startTime,
+            end_time: fix.endTime,
+            review_status: "auto_resolved",
+            deepseek_response: fix.deepseekResponse,
+          })
+          .eq("id", event.id);
 
-      console.log(
-        `[scheduler]   → auto-resolved: ${fix.startTime}${fix.ruleSaved ? " (rule saved)" : ""}`,
-      );
-      date.autoResolved.push({
-        title: event.title,
-        source: event.source,
-        time: fix.startTime,
-        ruleSaved: fix.ruleSaved,
-        ruleSaveError: fix.ruleSaveError ?? undefined,
-      });
-      if (fix.ruleSaved) date.rulesSaved++;
-      if (fix.ruleSaveError) {
-        // Pattern name not surfaced from auto-fix.ts; use a stable placeholder
-        // so the operator can still grep DeepSeek logs / event id from console.
-        ruleSaveFailures.push({
+        const activeMarker = fix.ruleSaved
+          ? fix.ruleSavedActive
+            ? " (rule saved, active)"
+            : " (rule saved, inactive)"
+          : "";
+        console.log(`[scheduler]   → auto-resolved: ${fix.startTime}${activeMarker}`);
+        date.autoResolved.push({
+          title: event.title,
           source: event.source,
-          patternName: fix.deepseekResponse?.rule?.pattern_name ?? "(unknown)",
-          field: "date",
-          errorMessage: fix.ruleSaveError,
+          time: fix.startTime,
+          ruleSaved: fix.ruleSaved,
+          ruleSaveError: fix.ruleSaveError ?? undefined,
+        });
+        if (fix.ruleSaved) date.rulesSaved++;
+        if (fix.ruleSaveError) {
+          ruleSaveFailures.push({
+            source: event.source,
+            patternName: fix.deepseekResponse?.rule?.pattern_name ?? "(unknown)",
+            field: "date",
+            errorMessage: fix.ruleSaveError,
+          });
+        }
+      } else {
+        await supabase
+          .from("events")
+          .update({
+            review_status: "needs_review",
+            deepseek_response: fix.deepseekResponse,
+          })
+          .eq("id", event.id);
+
+        console.log(
+          `[scheduler]   → needs review (confidence: ${fix.deepseekResponse?.confidence ?? 0})`,
+        );
+        date.needsReview.push({
+          title: event.title,
+          source: event.source,
+          rawText: event.raw_date_text,
+          confidence: fix.deepseekResponse?.confidence ?? 0,
         });
       }
-    } else {
-      await supabase
-        .from("events")
-        .update({
-          review_status: "needs_review",
-          deepseek_response: fix.deepseekResponse,
-        })
-        .eq("id", event.id);
-
-      console.log(
-        `[scheduler]   → needs review (confidence: ${fix.deepseekResponse?.confidence ?? 0})`,
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[scheduler] processAutoFix failed for "${event.title}" (${event.source}):`,
+        message,
       );
-      date.needsReview.push({
-        title: event.title,
+      ruleSaveFailures.push({
         source: event.source,
-        rawText: event.raw_date_text,
-        confidence: fix.deepseekResponse?.confidence ?? 0,
+        patternName: "(loop-error)",
+        field: "date",
+        errorMessage: message,
       });
+      // Don't break — continue to the next event.
     }
   }
+
+  // Snapshot rule count after the loop so the digest reports the post-run
+  // total (active rows only). Inactive bypass writes still raise the visible
+  // /admin/rules row count but only the active total moves the metric.
+  const ruleCountAfter = await getActiveRuleCount();
+  date.activeRuleCount = ruleCountAfter.total;
+  date.activeSourceCount = ruleCountAfter.sources;
+  const delta = ruleCountAfter.total - ruleCountBefore.total;
+  console.log(
+    `[scheduler] date_format_rules: ${ruleCountAfter.total} active rules (${delta >= 0 ? "+" : ""}${delta} this run)`,
+  );
 
   console.log(
     `[scheduler] Validation: ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review, ${ruleSaveFailures.length} rule save failures`,
