@@ -26,8 +26,9 @@ import {
   type AuditEvent,
 } from "./lib/audit-db.js";
 import { partitionSources } from "./lib/partition.js";
+import { dumpStats, getStats } from "./lib/deepseek-stats.js";
 import path from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export { partitionSources } from "./lib/partition.js";
@@ -37,6 +38,7 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 const TMP_DIR = path.resolve(REPO_ROOT, "tmp");
 mkdirSync(TMP_DIR, { recursive: true });
 const AUDIT_DB_PATH = path.resolve(TMP_DIR, "audit.db");
+const DEEPSEEK_STATS_PATH = path.resolve(TMP_DIR, "deepseek-stats.json");
 
 // ---------------------------------------------------------------------------
 // Scraper groups (mirrored from index.ts)
@@ -237,6 +239,23 @@ async function main(): Promise<void> {
   await runValidationAndAutoFix(filter);
 
   const { total, sources } = await snapshotToSQLite(filter);
+
+  // Persist DeepSeek call counts for the report generator. Skip when
+  // SKIP_DEEPSEEK was on — there were no real calls and a leftover file from
+  // a previous --with-deepseek run would mislead the report.
+  const skipped = process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
+  if (!skipped) {
+    dumpStats(DEEPSEEK_STATS_PATH);
+    const s = getStats();
+    console.log(
+      `[audit] DeepSeek calls: ${s.total_api_calls} total ` +
+        `(date: ${Object.values(s.date_calls_by_source).reduce((a, b) => a + b, 0)} ` +
+        `across ${Object.keys(s.date_calls_by_source).length} sources, ` +
+        `category: ${s.category_batches} batches / ${s.category_events} events)`,
+    );
+  } else if (existsSync(DEEPSEEK_STATS_PATH)) {
+    rmSync(DEEPSEEK_STATS_PATH);
+  }
 
   console.log(`\n=== Audit Phase 1 Complete ===`);
   console.log(`Total events exported: ${total}`);
