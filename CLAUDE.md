@@ -38,6 +38,13 @@ cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 
 ## Architecture
 
+> **Scraper-specific deep dive:** see `docs/scraper-workflow.md` for the
+> end-to-end pipeline diagram, the self-healing rule-learning loop wiring,
+> and a per-source playbook (one row per source covering listing endpoint,
+> detail enrichment, primary date signal, price signal, and known
+> risk-tags). Recommended reading before adding a new source or debugging
+> a wrong-date event.
+
 - `apps/web` — Next.js 15 App Router frontend, Tailwind v4, client-side Supabase
 - `apps/web/app/admin/` — Admin panel (Supabase Auth): review flagged events, manage rules
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
