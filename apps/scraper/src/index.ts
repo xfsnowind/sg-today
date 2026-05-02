@@ -17,7 +17,6 @@ import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
 import { dedup } from "./dedup.js";
 import { supabase } from "./lib/supabase.js";
-import { upsertOccurrences } from "./lib/upsert.js";
 import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
@@ -298,83 +297,14 @@ async function runCategoryFixStep(): Promise<CategoryDigest> {
 }
 
 /**
- * Issue #6 — DeepSeek-driven price autofix step. Reads events whose
- * scrapers saved a `raw_price_text` snippet but never landed a numeric
- * price (because the hardcoded extractor and any learned price_patterns
- * both missed). For each, calls processPriceAutoFix to either learn a
- * new pattern (saved to price_patterns + applied to the event) or leave
- * the row for the next attempt.
- *
- * Currently scoped to events where the scraper populated raw_price_text:
- * visitsg + mandai per the MVP (other sources still rely on hardcoded
- * extraction). Price digest fields are left unfilled because
- * processPriceAutoFix doesn't yet surface per-event details (parallels
- * runCategoryFixStep).
+ * Issue #6 — DeepSeek-driven price autofix step. Delegates to runPriceFix
+ * in lib/price-auto-fix.ts so the same logic is reachable from audit.ts
+ * without pulling in this index.ts (whose top-level cron.schedule block
+ * would fire on import).
  */
 async function runPriceFixStep(): Promise<{ fixed: number }> {
-  if (isDeepSeekSkipped()) {
-    console.log("\n[scheduler] Skipping price fix (SKIP_DEEPSEEK)");
-    return { fixed: 0 };
-  }
-  if (!process.env.DEEPSEEK_API_KEY) {
-    console.log("\n[scheduler] Skipping price fix (no DEEPSEEK_API_KEY)");
-    return { fixed: 0 };
-  }
-
-  const { data: events } = await supabase
-    .from("events")
-    .select("id, title, source, raw_price_text")
-    .eq("status", "active")
-    .eq("is_free", false)
-    .is("price_min", null)
-    .not("raw_price_text", "is", null);
-
-  if (!events || events.length === 0) {
-    console.log("\n[scheduler] No events need price fix");
-    return { fixed: 0 };
-  }
-
-  console.log(`\n[scheduler] Running price fix on ${events.length} events via DeepSeek...`);
-  const { processPriceAutoFix } = await import("./lib/price-auto-fix.js");
-  const { clearPricePatternCache } = await import("./lib/price-runner.js");
-
-  let fixed = 0;
-  for (const ev of events) {
-    if (!ev.raw_price_text) continue;
-    try {
-      const result = await processPriceAutoFix(ev.source, ev.raw_price_text);
-      if (result.resolved && result.price) {
-        await supabase
-          .from("events")
-          .update({
-            price_min: result.price.min,
-            price_max: result.price.max,
-            currency: result.price.currency,
-            is_free: result.price.isFree,
-          })
-          .eq("id", ev.id);
-        fixed++;
-        const marker = result.ruleSaved
-          ? result.ruleSavedActive
-            ? " (rule saved, active)"
-            : " (rule saved, inactive)"
-          : "";
-        console.log(
-          `[scheduler]   → ${ev.title.slice(0, 40)} (${ev.source}): ${result.price.min}-${result.price.max} ${result.price.currency}${marker}`,
-        );
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(
-        `[scheduler] processPriceAutoFix failed for "${ev.title}" (${ev.source}):`,
-        message,
-      );
-    }
-  }
-
-  if (fixed > 0) clearPricePatternCache();
-  console.log(`[scheduler] Price fix: ${fixed} events updated`);
-  return { fixed };
+  const { runPriceFix } = await import("./lib/price-auto-fix.js");
+  return runPriceFix();
 }
 
 /**
@@ -397,59 +327,12 @@ async function runValidationAndDigest(): Promise<void> {
   await sendScrapeDigest(digest);
 }
 
-/** Generate occurrences for recurring events that have none, using DeepSeek fallback */
+/** Generate occurrences for recurring events that have none. Delegates to
+ * lib/occurrence-cron.ts so the same logic is reachable from audit.ts
+ * without importing this index.ts (top-level cron.schedule would fire). */
 async function runOccurrenceGeneration(): Promise<void> {
-  console.log("\n[scheduler] Running occurrence generation for unfilled recurring events...");
-
-  const { data: events } = await supabase
-    .from("events")
-    .select("id, title, raw_date_text, start_time, end_time, recurrence_pattern, source")
-    .eq("is_recurring", true)
-    .eq("status", "active");
-
-  if (!events || events.length === 0) {
-    console.log("[scheduler] No recurring events to process");
-    return;
-  }
-
-  let filled = 0;
-  let skipped = 0;
-  for (const event of events) {
-    const { count } = await supabase
-      .from("event_occurrences")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", event.id);
-
-    if (count && count > 0) {
-      skipped++;
-      continue;
-    }
-
-    // DeepSeek fallback for events with no occurrences (gated by both
-    // env vars so SKIP_DEEPSEEK=1 short-circuits before any DB query).
-    if (process.env.DEEPSEEK_API_KEY && !isDeepSeekSkipped() && event.raw_date_text) {
-      try {
-        const { callDeepSeek } = await import("./lib/deepseek.js");
-        const result = await callDeepSeek(event.source, event.raw_date_text);
-        if (result && result.confidence >= 80 && result.extracted.start_date) {
-          await upsertOccurrences(event.id, [
-            {
-              date: result.extracted.start_date,
-              start_time: result.extracted.start_time ?? null,
-              end_time: result.extracted.end_time ?? null,
-            },
-          ]);
-          filled++;
-        }
-      } catch {
-        // swallow DeepSeek errors
-      }
-    }
-  }
-
-  console.log(
-    `[scheduler] Occurrence generation: ${filled} filled via DeepSeek, ${skipped} already had occurrences`,
-  );
+  const { runOccurrenceGenerationCron } = await import("./lib/occurrence-cron.js");
+  await runOccurrenceGenerationCron();
 }
 
 // ---------------------------------------------------------------------------

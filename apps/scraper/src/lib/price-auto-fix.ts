@@ -9,8 +9,13 @@
  *     pattern is still persisted but inactive (admin promotes via
  *     /admin/price-patterns).
  */
+import { supabase } from "./supabase.js";
 import { callDeepSeekPrice, type DeepSeekPriceResponse } from "./deepseek.js";
-import { savePricePattern } from "./price-runner.js";
+import { savePricePattern, clearPricePatternCache } from "./price-runner.js";
+
+function isDeepSeekSkipped(): boolean {
+  return process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
+}
 
 const CONFIDENCE_THRESHOLD_RESOLVE = 70;
 const CONFIDENCE_THRESHOLD_ACTIVATE = 80;
@@ -85,4 +90,78 @@ export async function processPriceAutoFix(
     ruleSaveError: null,
     deepseekResponse: response,
   };
+}
+
+/**
+ * Issue #6 — cron-time + audit-time price-fix step.
+ *
+ * Reads events whose scraper saved a `raw_price_text` snippet but never
+ * landed a numeric price, sends each through DeepSeek via
+ * processPriceAutoFix, persists learned patterns + applies prices.
+ *
+ * Extracted from index.ts so audit.ts can call it without importing
+ * index.ts (which would trigger the cron.schedule top-level block).
+ */
+export async function runPriceFix(): Promise<{ fixed: number }> {
+  if (isDeepSeekSkipped()) {
+    console.log("\n[price-fix] Skipping price fix (SKIP_DEEPSEEK)");
+    return { fixed: 0 };
+  }
+  if (!process.env.DEEPSEEK_API_KEY) {
+    console.log("\n[price-fix] Skipping price fix (no DEEPSEEK_API_KEY)");
+    return { fixed: 0 };
+  }
+
+  const { data: events } = await supabase
+    .from("events")
+    .select("id, title, source, raw_price_text")
+    .eq("status", "active")
+    .eq("is_free", false)
+    .is("price_min", null)
+    .not("raw_price_text", "is", null);
+
+  if (!events || events.length === 0) {
+    console.log("\n[price-fix] No events need price fix");
+    return { fixed: 0 };
+  }
+
+  console.log(`\n[price-fix] Running on ${events.length} events via DeepSeek...`);
+
+  let fixed = 0;
+  for (const ev of events) {
+    if (!ev.raw_price_text) continue;
+    try {
+      const result = await processPriceAutoFix(ev.source, ev.raw_price_text);
+      if (result.resolved && result.price) {
+        await supabase
+          .from("events")
+          .update({
+            price_min: result.price.min,
+            price_max: result.price.max,
+            currency: result.price.currency,
+            is_free: result.price.isFree,
+          })
+          .eq("id", ev.id);
+        fixed++;
+        const marker = result.ruleSaved
+          ? result.ruleSavedActive
+            ? " (rule saved, active)"
+            : " (rule saved, inactive)"
+          : "";
+        console.log(
+          `[price-fix]   → ${ev.title.slice(0, 40)} (${ev.source}): ${result.price.min}-${result.price.max} ${result.price.currency}${marker}`,
+        );
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[price-fix] processPriceAutoFix failed for "${ev.title}" (${ev.source}):`,
+        message,
+      );
+    }
+  }
+
+  if (fixed > 0) clearPricePatternCache();
+  console.log(`[price-fix] Done: ${fixed} events updated`);
+  return { fixed };
 }
