@@ -696,4 +696,193 @@ describe("categorizeEvent", () => {
       expect(categorizeEvent("Singapore Walking Tour")).toContain("sports");
     });
   });
+
+  // Issue #5 — DB-aware categorization (sticky learning).
+  // categorizeEvent accepts an optional dbKeywords param. When at least
+  // one DB rule matches, the hardcoded keyword block is BYPASSED; only
+  // DB-matched categories survive (plus the free/others finalization).
+  // This is what lets runCategoryFix's DeepSeek corrections "stick" —
+  // upsertEvents will reproduce the corrected category on every recompute.
+  describe("DB-aware (issue #5)", () => {
+    it("skips hardcoded patterns when at least one DB rule fires (overrides bad hardcoded)", () => {
+      // "Curator Tour: Modernism" + source=sistic — sistic is in
+      // MUSIC_SOURCES, so the hardcoded source-aware rule pushes "music"
+      // even though it's an art-museum curator tour. The DB rule
+      // "curator tour → arts" should suppress hardcoded entirely so the
+      // "music" tag does NOT appear.
+      const without = categorizeEvent("Curator Tour: Modernism", null, false, "sistic", 15, 15);
+      expect(without).toContain("music"); // sanity: hardcoded miscategorizes
+
+      const dbKeywords = [
+        {
+          keyword: "curator tour",
+          category: "arts",
+          source: null,
+          match_scope: "both" as const,
+          priority: 10,
+        },
+      ];
+      const cats = categorizeEvent(
+        "Curator Tour: Modernism",
+        null,
+        false,
+        "sistic",
+        15,
+        15,
+        dbKeywords,
+      );
+      expect(cats).toContain("arts");
+      expect(cats).not.toContain("music");
+    });
+
+    it("DB rule promotes 'others' to a meaningful category", () => {
+      // "Tech Speech Networking" hardcoded → ["others"]. DB rule
+      // "tech speech → workshops" makes the answer "workshops".
+      const without = categorizeEvent(
+        "Tech Speech Networking",
+        "Casual networking",
+        false,
+        undefined,
+        0,
+        0,
+      );
+      expect(without).toEqual(["others"]); // sanity
+
+      const dbKeywords = [
+        {
+          keyword: "tech speech",
+          category: "workshops",
+          source: null,
+          match_scope: "both" as const,
+          priority: 5,
+        },
+      ];
+      const cats = categorizeEvent(
+        "Tech Speech Networking",
+        "Casual networking",
+        false,
+        undefined,
+        0,
+        0,
+        dbKeywords,
+      );
+      expect(cats).toContain("workshops");
+      expect(cats).not.toContain("others");
+    });
+
+    it("falls back to hardcoded when DB has no matching rule", () => {
+      const dbKeywords = [
+        {
+          keyword: "wine tasting",
+          category: "food",
+          source: null,
+          match_scope: "both" as const,
+          priority: 5,
+        },
+      ];
+      // "Yoga in the Park" — DB has no matching rule, hardcoded fires.
+      const cats = categorizeEvent(
+        "Yoga in the Park",
+        null,
+        true,
+        undefined,
+        null,
+        null,
+        dbKeywords,
+      );
+      expect(cats).toContain("sports");
+    });
+
+    it("respects source filter — rule scoped to natgallery does not fire for sistic", () => {
+      const dbKeywords = [
+        {
+          keyword: "curator tour",
+          category: "arts",
+          source: "natgallery",
+          match_scope: "both" as const,
+          priority: 5,
+        },
+      ];
+      // Same title + sistic source — rule should NOT fire (source mismatch).
+      // Hardcoded therefore wins and pushes "music".
+      const cats = categorizeEvent(
+        "Curator Tour: Modernism",
+        null,
+        false,
+        "sistic",
+        15,
+        15,
+        dbKeywords,
+      );
+      expect(cats).toContain("music"); // hardcoded fired (DB rule didn't apply)
+    });
+
+    it("respects match_scope=title — keyword in description only does not fire", () => {
+      const dbKeywords = [
+        {
+          keyword: "fundraiser",
+          category: "others",
+          source: null,
+          match_scope: "title" as const,
+          priority: 5,
+        },
+      ];
+      // "Curator Tour" title + "fundraiser" only in description.
+      // match_scope=title → no DB hit → hardcoded fires → music
+      const cats = categorizeEvent(
+        "Curator Tour: Modernism",
+        "A charity fundraiser supporting local arts",
+        false,
+        "sistic",
+        15,
+        15,
+        dbKeywords,
+      );
+      expect(cats).toContain("music"); // hardcoded path
+    });
+
+    it("union of multiple DB rules for the same event", () => {
+      // Hardcoded for "Kids Cooking Class" already gives ["food", "family",
+      // "workshops", "free"] so this test verifies that DB rules do not
+      // *narrow* the result when DB-matched categories are a subset.
+      // Specifically, when DB rules add "food" and "family" via different
+      // keywords, both should be in the result — not just one.
+      const dbKeywords = [
+        {
+          keyword: "kids cooking",
+          category: "food",
+          source: null,
+          match_scope: "both" as const,
+          priority: 5,
+        },
+        {
+          keyword: "kids cooking",
+          category: "family",
+          source: null,
+          match_scope: "both" as const,
+          priority: 5,
+        },
+      ];
+      const cats = categorizeEvent(
+        "Kids Cooking Class",
+        null,
+        false,
+        undefined,
+        20,
+        20,
+        dbKeywords,
+      );
+      expect(cats).toContain("food");
+      expect(cats).toContain("family");
+      // "workshops" comes from hardcoded — should be SUPPRESSED because
+      // DB rules fired (skip-hardcoded semantics)
+      expect(cats).not.toContain("workshops");
+    });
+
+    it("undefined dbKeywords is identical to current behavior (back-compat)", () => {
+      const before = categorizeEvent("Yoga in the Park", null, true);
+      const after = categorizeEvent("Yoga in the Park", null, true, undefined, null, null);
+      expect(after).toEqual(before);
+    });
+  });
 });
