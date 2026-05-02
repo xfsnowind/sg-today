@@ -1141,6 +1141,50 @@ describe("scrapeEventbrite", () => {
       expect(inserted[0].is_free).toBe(true);
     });
 
+    // 2026-05-02 audit: 53 eventbrite events had EB API min=0 max=0 currency=USD
+    // is_free=true but DB stored is_free=false. Search-API didn't surface
+    // is_free correctly, scraper defaulted to false. Per-event API enrichment
+    // must lift is_free=true when the canonical API confirms it.
+    it("lifts is_free=true from per-event API when search-API misses it", async () => {
+      const looksPaid = [
+        {
+          id: "secretly-free-1",
+          name: "Online Seminar",
+          summary: "Search API didn't say is_free=true",
+          start_date: "2026-06-01",
+          start_time: "10:00",
+          end_date: "2026-06-01",
+          end_time: "11:00",
+          is_free: false, // search API got it wrong
+          image: { url: "https://img.evbuc.com/x.jpg" },
+        },
+      ];
+
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse(looksPaid, null) };
+        }
+        if (url.includes("/events/secretly-free-1") && url.includes("expand=ticket_availability")) {
+          return {
+            ok: true,
+            json: async () => ({
+              id: "secretly-free-1",
+              is_free: true,
+              ticket_availability: {
+                minimum_ticket_price: { major_value: "0.00", currency: "USD" },
+                maximum_ticket_price: { major_value: "0.00", currency: "USD" },
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(inserted[0].is_free).toBe(true);
+    });
+
     it("does NOT re-enrich paid events that already have price from search", async () => {
       const paidWithPrice = [
         {

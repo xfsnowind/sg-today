@@ -67,7 +67,7 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  */
 export async function fetchEventbritePrice(
   id: string,
-): Promise<{ min: number; max: number; currency: string } | null> {
+): Promise<{ min: number; max: number; currency: string; isFree: boolean } | null> {
   if (!API_KEY) return null;
   try {
     const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}&expand=ticket_availability`, {
@@ -76,19 +76,28 @@ export async function fetchEventbritePrice(
     if (!res.ok) return null;
     const data = await res.json();
     const ta = data.ticket_availability;
-    if (!ta) return null;
+    // Per-event API surfaces a top-level `is_free` that the search endpoint
+    // sometimes omits (audit 2026-05-02 found 53 events flagged paid in the
+    // search response but free per the canonical per-event API).
+    const apiIsFree = data.is_free === true;
+    if (!ta) {
+      // No ticket_availability: still useful if API explicitly says free.
+      return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
+    }
     const minRaw = ta.minimum_ticket_price?.major_value;
     const maxRaw = ta.maximum_ticket_price?.major_value;
     const min = minRaw != null ? Number.parseFloat(minRaw) : NaN;
     const max = maxRaw != null ? Number.parseFloat(maxRaw) : NaN;
-    if (!Number.isFinite(min) && !Number.isFinite(max)) return null;
+    if (!Number.isFinite(min) && !Number.isFinite(max)) {
+      return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
+    }
     const currency =
       ta.minimum_ticket_price?.currency ?? ta.maximum_ticket_price?.currency ?? "SGD";
-    return {
-      min: Number.isFinite(min) ? min : max,
-      max: Number.isFinite(max) ? max : min,
-      currency,
-    };
+    const resolvedMin = Number.isFinite(min) ? min : max;
+    const resolvedMax = Number.isFinite(max) ? max : min;
+    // Treat min=max=0 as free even if the API didn't explicitly say so.
+    const isFree = apiIsFree || (resolvedMin === 0 && resolvedMax === 0);
+    return { min: resolvedMin, max: resolvedMax, currency, isFree };
   } catch {
     return null;
   }
@@ -285,9 +294,17 @@ export async function scrapeEventbrite(): Promise<{
       );
       results.forEach((result, idx) => {
         if (result.status === "fulfilled" && result.value) {
-          batch[idx].insert.price_min = result.value.min;
-          batch[idx].insert.price_max = result.value.max;
-          batch[idx].insert.currency = result.value.currency;
+          const v = result.value;
+          if (v.isFree) {
+            // Per-event API canonical answer overrides search-API miss.
+            batch[idx].insert.is_free = true;
+            batch[idx].insert.price_min = null;
+            batch[idx].insert.price_max = null;
+          } else {
+            batch[idx].insert.price_min = v.min;
+            batch[idx].insert.price_max = v.max;
+            batch[idx].insert.currency = v.currency;
+          }
         }
       });
     }
