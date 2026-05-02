@@ -48,15 +48,23 @@ export function computeIsFree(
   title: string,
   description: string | null,
   priceMin: number | null | undefined,
+  ticketProse?: string | null,
 ): boolean {
-  const haystack = `${title} ${description ?? ""}`;
-  if (!/\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(haystack)) return false;
+  // ticketProse is the lifted "Ticket Information:" block when available.
+  // Past audits found 45 NatGallery events whose pages clearly said
+  // "Free admission, no booking required" in this block but title/description
+  // didn't carry the keyword — this fourth arg fixes that miss.
+  const haystack = `${title} ${description ?? ""} ${ticketProse ?? ""}`;
+  // Widened: free admission / free entry / free programme / FOC / no fee.
+  if (!/\bfree\b|\bcomplimentary\b|\bno\s+charge\b|\bno\s+fee\b|\bfoc\b/i.test(haystack))
+    return false;
   if (priceMin != null && priceMin > 0) return false;
-  // Reject when a competing numeric price expression is present in description.
-  // Match $5, $5.50, S$5, S$ 5 — but tolerate $0 / "0" since that's free.
-  const desc = description ?? "";
+  // Reject when a competing numeric price expression is present anywhere in
+  // the haystack (description OR ticketProse). Match $5, $5.50, S$5, S$ 5 —
+  // but tolerate $0 / "0" since that's free.
+  const competingHaystack = `${description ?? ""} ${ticketProse ?? ""}`;
   const priceRe = /(?:S\$|\$)\s*(\d+(?:\.\d+)?)/gi;
-  for (const m of desc.matchAll(priceRe)) {
+  for (const m of competingHaystack.matchAll(priceRe)) {
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0) return false;
   }
@@ -262,7 +270,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     }
   }
 
-  event.is_free = computeIsFree(title, description, event.price_min);
+  event.is_free = computeIsFree(title, description, event.price_min, ticketProse);
 
   applyWhenProse(event, fetched.text);
 

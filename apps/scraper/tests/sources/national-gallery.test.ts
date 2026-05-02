@@ -683,6 +683,45 @@ describe("computeIsFree", () => {
   it("returns false when description has no free keyword (regression)", () => {
     expect(computeIsFree("Workshop", "Tickets at S$15 each.", null)).toBe(false);
   });
+
+  // 2026-05-02 audit: 45 natgallery events had "Free admission" in the
+  // ticket-block prose but not in title/description. The 3-arg form misses
+  // them. The 4-arg form must include ticketProse in the haystack.
+  it("returns true when ticketProse contains 'Free admission' even if title/desc don't", () => {
+    expect(
+      computeIsFree(
+        "Curator Tour",
+        "Join us for a guided walk.",
+        null,
+        "Ticket Information: Free admission, no booking required",
+      ),
+    ).toBe(true);
+  });
+
+  it("returns true when ticketProse contains 'Free, registration required'", () => {
+    expect(
+      computeIsFree("Workshop", "Hands-on session.", null, "Free, registration required"),
+    ).toBe(true);
+  });
+
+  it("returns true when ticketProse contains 'foc' (Free of Charge)", () => {
+    expect(computeIsFree("Talk", "Panel discussion.", null, "Admission: FOC")).toBe(true);
+  });
+
+  it("returns false when ticketProse mentions 'Free' but a competing price is also present", () => {
+    expect(
+      computeIsFree(
+        "Workshop",
+        "Limited seats.",
+        null,
+        "$15 per pax. Free for Friends of the Gallery.",
+      ),
+    ).toBe(false);
+  });
+
+  it("4-arg ticketProse is optional — 3-arg call still works", () => {
+    expect(computeIsFree("Talk", "Free admission for all.", null)).toBe(true);
+  });
 });
 
 describe("Ticket Information block (broader patterns)", () => {
