@@ -22,6 +22,7 @@ import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
+import { getActiveRuleCount } from "./lib/active-rules.js";
 import { runCategoryFix } from "./lib/category-fix.js";
 import {
   pruneCancelledEventbriteEvents,
@@ -83,10 +84,27 @@ async function runDedup(): Promise<void> {
   console.log("[scheduler] Deduplication complete.");
 }
 
-/** Post-scrape: validate events, auto-fix failures via DeepSeek, send email digest */
-async function runValidationAndAutoFix(): Promise<void> {
+/**
+ * Post-scrape: validate events, auto-fix failures via DeepSeek.
+ * Returns a partial digest: caller (runOnce) merges category/price segments
+ * before sending the unified email.
+ */
+interface ValidationDigest {
+  totalProcessed: number;
+  date: ScrapeDigest["date"];
+  ruleSaveFailures: ScrapeDigest["ruleSaveFailures"];
+}
+
+async function runValidationAndAutoFix(): Promise<ValidationDigest> {
   console.log("\n[scheduler] Running validation and auto-fix...");
   clearRuleCache();
+
+  // Issue #8: log the rule baseline so GitHub Actions output captures the
+  // metric even when RESEND_API_KEY is missing or email send fails silently.
+  const ruleCountBefore = await getActiveRuleCount();
+  console.log(
+    `[scheduler] date_format_rules: ${ruleCountBefore.total} active rules across ${ruleCountBefore.sources} sources`,
+  );
 
   const { data: events } = await supabase
     .from("events")
@@ -95,12 +113,23 @@ async function runValidationAndAutoFix(): Promise<void> {
     .is("review_status", null)
     .not("raw_date_text", "is", null);
 
+  const empty: ValidationDigest = {
+    totalProcessed: 0,
+    date: {
+      autoResolved: [],
+      needsReview: [],
+      rulesSaved: 0,
+      activeRuleCount: ruleCountBefore.total,
+      activeSourceCount: ruleCountBefore.sources,
+    },
+    ruleSaveFailures: [],
+  };
+
   if (!events || events.length === 0) {
     console.log("[scheduler] No events to validate");
-    return;
+    return empty;
   }
 
-  // Count validation failures first
   let validCount = 0;
   let failedCount = 0;
   const failedEvents: typeof events = [];
@@ -121,89 +150,155 @@ async function runValidationAndAutoFix(): Promise<void> {
     `[scheduler] Validated ${events.length} events: ${validCount} ok, ${failedCount} need fixing`,
   );
 
-  if (failedEvents.length === 0) {
-    console.log("[scheduler] All events passed validation");
-    await sendScrapeDigest({
-      totalProcessed: events.length,
-      autoResolved: [],
-      needsReview: [],
-      newRules: 0,
-    });
-    return;
-  }
-
-  const digest: ScrapeDigest = {
-    totalProcessed: events.length,
+  const date: ScrapeDigest["date"] = {
     autoResolved: [],
     needsReview: [],
-    newRules: 0,
+    rulesSaved: 0,
+    activeRuleCount: ruleCountBefore.total,
+    activeSourceCount: ruleCountBefore.sources,
   };
+  const ruleSaveFailures: ScrapeDigest["ruleSaveFailures"] = [];
 
+  if (failedEvents.length === 0) {
+    console.log("[scheduler] All events passed validation");
+    return { totalProcessed: events.length, date, ruleSaveFailures };
+  }
+
+  // Issue #8 P1: each iteration is wrapped in try/catch so a single throw
+  // (e.g., transient supabase update failure, callDeepSeek network error)
+  // doesn't terminate the whole loop and skip every subsequent event.
   for (let i = 0; i < failedEvents.length; i++) {
     const event = failedEvents[i];
     console.log(
       `[scheduler] Auto-fixing ${i + 1}/${failedEvents.length}: "${event.title.slice(0, 40)}" (${event.source})`,
     );
 
-    const fix = await processAutoFix(event.source, event.raw_date_text);
+    try {
+      const fix = await processAutoFix(event.source, event.raw_date_text);
 
-    if (fix.resolved && fix.startTime) {
-      await supabase
-        .from("events")
-        .update({
-          start_time: fix.startTime,
-          end_time: fix.endTime,
-          review_status: "auto_resolved",
-          deepseek_response: fix.deepseekResponse,
-        })
-        .eq("id", event.id);
+      if (fix.resolved && fix.startTime) {
+        await supabase
+          .from("events")
+          .update({
+            start_time: fix.startTime,
+            end_time: fix.endTime,
+            review_status: "auto_resolved",
+            deepseek_response: fix.deepseekResponse,
+          })
+          .eq("id", event.id);
 
-      console.log(
-        `[scheduler]   → auto-resolved: ${fix.startTime}${fix.ruleSaved ? " (rule saved)" : ""}`,
+        const activeMarker = fix.ruleSaved
+          ? fix.ruleSavedActive
+            ? " (rule saved, active)"
+            : " (rule saved, inactive)"
+          : "";
+        console.log(`[scheduler]   → auto-resolved: ${fix.startTime}${activeMarker}`);
+        date.autoResolved.push({
+          title: event.title,
+          source: event.source,
+          time: fix.startTime,
+          ruleSaved: fix.ruleSaved,
+          ruleSaveError: fix.ruleSaveError ?? undefined,
+        });
+        if (fix.ruleSaved) date.rulesSaved++;
+        if (fix.ruleSaveError) {
+          ruleSaveFailures.push({
+            source: event.source,
+            patternName: fix.deepseekResponse?.rule?.pattern_name ?? "(unknown)",
+            field: "date",
+            errorMessage: fix.ruleSaveError,
+          });
+        }
+      } else {
+        await supabase
+          .from("events")
+          .update({
+            review_status: "needs_review",
+            deepseek_response: fix.deepseekResponse,
+          })
+          .eq("id", event.id);
+
+        console.log(
+          `[scheduler]   → needs review (confidence: ${fix.deepseekResponse?.confidence ?? 0})`,
+        );
+        date.needsReview.push({
+          title: event.title,
+          source: event.source,
+          rawText: event.raw_date_text,
+          confidence: fix.deepseekResponse?.confidence ?? 0,
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[scheduler] processAutoFix failed for "${event.title}" (${event.source}):`,
+        message,
       );
-      digest.autoResolved.push({
-        title: event.title,
+      ruleSaveFailures.push({
         source: event.source,
-        time: fix.startTime,
-        ruleSaved: fix.ruleSaved,
+        patternName: "(loop-error)",
+        field: "date",
+        errorMessage: message,
       });
-      if (fix.ruleSaved) digest.newRules++;
-    } else {
-      await supabase
-        .from("events")
-        .update({
-          review_status: "needs_review",
-          deepseek_response: fix.deepseekResponse,
-        })
-        .eq("id", event.id);
-
-      console.log(
-        `[scheduler]   → needs review (confidence: ${fix.deepseekResponse?.confidence ?? 0})`,
-      );
-      digest.needsReview.push({
-        title: event.title,
-        source: event.source,
-        rawText: event.raw_date_text,
-        confidence: fix.deepseekResponse?.confidence ?? 0,
-      });
+      // Don't break — continue to the next event.
     }
   }
 
-  await sendScrapeDigest(digest);
+  // Snapshot rule count after the loop so the digest reports the post-run
+  // total (active rows only). Inactive bypass writes still raise the visible
+  // /admin/rules row count but only the active total moves the metric.
+  const ruleCountAfter = await getActiveRuleCount();
+  date.activeRuleCount = ruleCountAfter.total;
+  date.activeSourceCount = ruleCountAfter.sources;
+  const delta = ruleCountAfter.total - ruleCountBefore.total;
   console.log(
-    `[scheduler] Validation: ${digest.autoResolved.length} auto-fixed, ${digest.needsReview.length} need review`,
+    `[scheduler] date_format_rules: ${ruleCountAfter.total} active rules (${delta >= 0 ? "+" : ""}${delta} this run)`,
   );
+
+  console.log(
+    `[scheduler] Validation: ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review, ${ruleSaveFailures.length} rule save failures`,
+  );
+  return { totalProcessed: events.length, date, ruleSaveFailures };
 }
 
-/** Post-scrape: use DeepSeek to fix suspicious categories (others-only, arts-only from sistic) */
-async function runCategoryFixStep(): Promise<void> {
+/**
+ * Post-scrape: use DeepSeek to fix suspicious categories (others-only,
+ * arts-only from sistic). Returns the partial category digest. Currently
+ * `category.fixed` is left empty because runCategoryFix() does not yet emit
+ * per-event details (issue #5 follow-up); only the count is logged.
+ */
+interface CategoryDigest {
+  category: ScrapeDigest["category"];
+}
+
+async function runCategoryFixStep(): Promise<CategoryDigest> {
   if (!process.env.DEEPSEEK_API_KEY) {
     console.log("\n[scheduler] Skipping category fix (no DEEPSEEK_API_KEY)");
-    return;
+    return { category: { fixed: [], rulesSaved: 0 } };
   }
   console.log("\n[scheduler] Running category fix via DeepSeek...");
   const { fixed, total } = await runCategoryFix();
   console.log(`[scheduler] Category fix: ${fixed} fixed out of ${total} suspicious events`);
+  return { category: { fixed: [], rulesSaved: 0 } };
+}
+
+/**
+ * Combined daily digest step: runs validation + category fix and dispatches
+ * a single unified email covering date / category / price plus any
+ * rule-save failures captured along the way.
+ */
+async function runValidationAndDigest(): Promise<void> {
+  const validation = await runValidationAndAutoFix();
+  const cat = await runCategoryFixStep();
+
+  const digest: ScrapeDigest = {
+    totalProcessed: validation.totalProcessed,
+    date: validation.date,
+    category: cat.category,
+    price: { fixed: [], rulesSaved: 0 },
+    ruleSaveFailures: validation.ruleSaveFailures,
+  };
+  await sendScrapeDigest(digest);
 }
 
 /** Generate occurrences for recurring events that have none, using DeepSeek fallback */
@@ -304,15 +399,14 @@ if (sourceArg) {
   }
   console.log(`\nDone at ${new Date().toISOString()}`);
 } else if (mode === "once") {
-  // Manual / CI run: execute everything once and exit
+  // Manual / CI run: execute everything once, then send a unified digest.
   console.log("=== SG Today Scraper ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
 
   await runSlowScrapers();
   await runFastScrapers();
   await runDedup();
-  await runValidationAndAutoFix();
-  await runCategoryFixStep();
+  await runValidationAndDigest();
   await runOccurrenceGeneration();
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
@@ -334,9 +428,9 @@ if (sourceArg) {
   cron.schedule("0 4 * * *", runDedup, { timezone: "Asia/Singapore" });
   console.log("[scheduler] Dedup: daily at 04:00 SGT");
 
-  // Validation + auto-fix: daily at 05:00 SGT (after dedup)
-  cron.schedule("0 5 * * *", runValidationAndAutoFix, { timezone: "Asia/Singapore" });
-  console.log("[scheduler] Validation: daily at 05:00 SGT");
+  // Validation + category fix + email digest: daily at 05:00 SGT (after dedup)
+  cron.schedule("0 5 * * *", runValidationAndDigest, { timezone: "Asia/Singapore" });
+  console.log("[scheduler] Validation + digest email: daily at 05:00 SGT");
 
   // Occurrence generation: daily at 05:30 SGT (after validation)
   cron.schedule("30 5 * * *", runOccurrenceGeneration, { timezone: "Asia/Singapore" });
@@ -347,7 +441,7 @@ if (sourceArg) {
   runSlowScrapers()
     .then(runFastScrapers)
     .then(runDedup)
-    .then(runValidationAndAutoFix)
+    .then(runValidationAndDigest)
     .then(runOccurrenceGeneration)
     .catch(console.error);
 }

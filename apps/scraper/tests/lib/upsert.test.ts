@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { EventInsert } from "@sg-today/types";
+import type { EventInsert, OccurrenceInsert } from "@sg-today/types";
 
 const mockUpsert = vi.fn();
 const mockIn = vi.fn();
 const mockEq = vi.fn();
 const mockSelect = vi.fn();
+const mockInsert = vi.fn();
+const mockDeleteEq = vi.fn();
+const mockDelete = vi.fn();
 
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
@@ -15,11 +18,13 @@ vi.mock("../../src/lib/supabase.js", () => ({
         }),
       }),
       upsert: mockUpsert,
+      insert: mockInsert,
+      delete: mockDelete.mockReturnValue({ eq: mockDeleteEq }),
     })),
   },
 }));
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents, upsertOccurrences } from "../../src/lib/upsert.js";
 
 function makeEvent(overrides: Partial<EventInsert> = {}): EventInsert {
   return {
@@ -274,5 +279,96 @@ describe("upsertEvents", () => {
       expect(upsertedData[0].source_url).toBeNull();
       expect(upsertedData[0].ticket_url).toBeNull();
     });
+  });
+});
+
+describe("upsertOccurrences", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDeleteEq.mockResolvedValue({ error: null });
+    mockInsert.mockResolvedValue({ error: null });
+  });
+
+  it("returns 0 when occurrences array is empty (no insert call)", async () => {
+    const result = await upsertOccurrences("event-1", []);
+
+    expect(result).toEqual({ created: 0 });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("inserts unique (date, start_time) pairs once", async () => {
+    const occurrences: OccurrenceInsert[] = [
+      { date: "2026-05-09", start_time: "09:30", end_time: "12:00" },
+      { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
+      { date: "2026-05-24", start_time: "15:00", end_time: "17:30" },
+    ];
+
+    const result = await upsertOccurrences("event-1", occurrences);
+
+    expect(result).toEqual({ created: 3 });
+    const inserted = mockInsert.mock.calls[0][0] as Array<{
+      event_id: string;
+      date: string;
+      start_time: string | null;
+    }>;
+    expect(inserted).toHaveLength(3);
+    expect(inserted.every((r) => r.event_id === "event-1")).toBe(true);
+  });
+
+  it("deduplicates exact (date, start_time) duplicates before insert", async () => {
+    // Two parser branches that emit the same occurrence twice should not
+    // 23505 the bulk INSERT and wipe the row set.
+    const occurrences: OccurrenceInsert[] = [
+      { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
+      { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
+      { date: "2026-05-24", start_time: "15:00", end_time: "17:30" },
+    ];
+
+    const result = await upsertOccurrences("event-1", occurrences);
+
+    expect(result).toEqual({ created: 2 });
+    const inserted = mockInsert.mock.calls[0][0] as Array<{
+      date: string;
+      start_time: string | null;
+    }>;
+    expect(inserted).toHaveLength(2);
+    expect(inserted[0].start_time).toBe("09:30");
+    expect(inserted[1].start_time).toBe("15:00");
+  });
+
+  it("preserves multi-show same-day rows when start_time differs", async () => {
+    // Mirrors SISTIC's lite_chinesepenjing01: Sat with both 09:30 and 15:00.
+    const occurrences: OccurrenceInsert[] = [
+      { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
+      { date: "2026-05-24", start_time: "15:00", end_time: "17:30" },
+      { date: "2026-05-30", start_time: "09:30", end_time: "12:00" },
+      { date: "2026-05-30", start_time: "15:00", end_time: "17:30" },
+    ];
+
+    const result = await upsertOccurrences("event-1", occurrences);
+
+    expect(result).toEqual({ created: 4 });
+    const inserted = mockInsert.mock.calls[0][0] as Array<unknown>;
+    expect(inserted).toHaveLength(4);
+  });
+
+  it("treats a null start_time as its own dedup key", async () => {
+    const occurrences: OccurrenceInsert[] = [
+      { date: "2026-05-09", start_time: null, end_time: null },
+      { date: "2026-05-09", start_time: null, end_time: null },
+      { date: "2026-05-09", start_time: "10:00", end_time: null },
+    ];
+
+    const result = await upsertOccurrences("event-1", occurrences);
+
+    expect(result).toEqual({ created: 2 });
+  });
+
+  it("throws when supabase insert fails", async () => {
+    mockInsert.mockResolvedValue({ error: { message: "constraint violation" } });
+
+    await expect(
+      upsertOccurrences("event-1", [{ date: "2026-05-09", start_time: "10:00", end_time: null }]),
+    ).rejects.toEqual({ message: "constraint violation" });
   });
 });

@@ -307,10 +307,6 @@ export async function generateSisticOccurrences(
       continue;
     }
 
-    // Mark as recurring regardless of whether we can parse occurrences
-    ev.is_recurring = true;
-    ev.recurrence_pattern = ev.raw_date_text ?? null;
-
     // Fetch the detail API to get event_date_notes
     let notes: string | null = null;
     try {
@@ -326,7 +322,8 @@ export async function generateSisticOccurrences(
         notes = detail.event_date_notes ?? null;
       }
     } catch {
-      // Network failure — event still has is_recurring=true for DeepSeek fallback later
+      // Network failure — leave event as non-recurring; DeepSeek post-scrape
+      // pass can revisit it later
       continue;
     }
 
@@ -358,7 +355,12 @@ export async function generateSisticOccurrences(
       });
     }
 
+    // Only flip is_recurring after we have at least one materialised
+    // occurrence — otherwise the event would be persisted as recurring
+    // with an empty event_occurrences row set (the occurrence_empty bug).
     if (occurrences && occurrences.length > 0) {
+      ev.is_recurring = true;
+      ev.recurrence_pattern = ev.raw_date_text ?? null;
       ev._pendingOccurrences = occurrences;
     }
   }
@@ -480,18 +482,27 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   const { created, updated } = await upsertEvents(validInserts);
 
-  // Persist occurrences for recurring events
+  // Persist occurrences for recurring events. Wrap each call so a single
+  // failing event (e.g. an unexpected DB constraint regression) doesn't
+  // abort the per-event loop and silently leave the rest unpersisted.
   for (const ev of validInserts) {
     const pending = ev._pendingOccurrences;
     if (pending && pending.length > 0 && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "sistic")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) {
-        await upsertOccurrences(data.id, pending);
+      try {
+        const { data } = await supabase
+          .from("events")
+          .select("id")
+          .eq("source", "sistic")
+          .eq("source_id", ev.source_id)
+          .single();
+        if (data?.id) {
+          await upsertOccurrences(data.id, pending);
+        }
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[sistic] upsertOccurrences failed for ${ev.source_id} ("${ev.title?.slice(0, 60)}"): ${reason}`,
+        );
       }
     }
   }

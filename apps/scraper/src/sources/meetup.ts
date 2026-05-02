@@ -3,12 +3,30 @@ import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
+import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
+import { SGTODAY_UA } from "../lib/fetch.js";
 import { supabase } from "../lib/supabase.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const GQL_ENDPOINT = "https://www.meetup.com/gql2";
 const MAX_PAGES = 5;
 const PAGE_SIZE = 20;
+
+// JSON-LD enrichment cap for online events (timezone correction). Meetup
+// detail pages rate-limit aggressively; 50 fetches keeps us well below.
+const ONLINE_TZ_FETCH_LIMIT = 50;
+const ONLINE_TZ_FETCH_TIMEOUT_MS = 10_000;
+// Override start_time / end_time only when JSON-LD differs from the GraphQL
+// value by more than this many minutes — small clock skews (DST boundary,
+// timezone-name vs offset) shouldn't trigger a rewrite.
+const TZ_OVERRIDE_THRESHOLD_MINUTES = 30;
+
+const BROWSER_HEADERS: Record<string, string> = {
+  "User-Agent": SGTODAY_UA,
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+};
 
 const RECOMMENDED_EVENTS_QUERY = `
   query ($filter: RecommendedEventsFilter!, $first: Int, $after: String) {
@@ -109,19 +127,41 @@ export function buildImageUrl(node: MeetupEventNode): string | null {
 }
 
 export function normalizeEvent(node: MeetupEventNode): EventInsert {
-  const isFree =
-    node.feeSettings == null || node.feeSettings.amount == null || node.feeSettings.amount === 0;
-  const description = node.description ? String(node.description).slice(0, 500) : null;
+  const feeAmount = node.feeSettings?.amount ?? null;
+  const feeCurrency = node.feeSettings?.currency ?? null;
+  const rawDescription = node.description ? String(node.description) : null;
+  const description = rawDescription ? rawDescription.slice(0, 500) : null;
 
-  return {
+  let isFree = feeAmount == null || feeAmount === 0;
+  let priceMin = feeAmount;
+  let priceMax = feeAmount;
+  let currency = feeCurrency ?? "SGD";
+
+  // feeSettings is null for the vast majority of paid meetup events. When
+  // we have no structured price, fall back to description-prose extraction.
+  // Use the full raw description (not the 500-char truncated one) so prices
+  // buried below the cut-off still get caught.
+  if (priceMin == null && rawDescription) {
+    const fromText = extractMeetupPriceFromText(rawDescription);
+    if (fromText && !fromText.isFree && fromText.max > 0) {
+      priceMin = fromText.min;
+      priceMax = fromText.max;
+      currency = fromText.currency;
+      isFree = false;
+    } else if (fromText?.isFree) {
+      isFree = true;
+    }
+  }
+
+  const insert: EventInsert = {
     title: node.title ?? "Untitled",
     description,
     start_time: node.dateTime ?? new Date().toISOString(),
     end_time: node.endTime ?? null,
     category: categorizeEvent(node.title ?? "", description, isFree, "meetup"),
-    price_min: node.feeSettings?.amount ?? null,
-    price_max: node.feeSettings?.amount ?? null,
-    currency: node.feeSettings?.currency ?? "SGD",
+    price_min: priceMin,
+    price_max: priceMax,
+    currency,
     is_free: isFree,
     is_sold_out: false,
     ticket_url: node.eventUrl ?? null,
@@ -131,6 +171,89 @@ export function normalizeEvent(node: MeetupEventNode): EventInsert {
     source_url: node.eventUrl ?? null,
     raw_date_text: node.dateTime ?? null,
   };
+
+  // Tag online events so enrichOnlineEventTimezones can find them later.
+  // We strip this marker manually before upsertEvents (see scrapeMeetup).
+  if (isOnlineEvent(node)) {
+    (insert as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline = true;
+  }
+
+  return insert;
+}
+
+/** True when an event's eventType signals an online (non-physical) event. */
+function isOnlineEvent(node: MeetupEventNode): boolean {
+  const t = (node.eventType ?? "").toUpperCase();
+  return t === "ONLINE" || t === "VIRTUAL";
+}
+
+/**
+ * Re-fetch the meetup detail page for online events and override
+ * start_time / end_time from the schema.org Event JSON-LD when the JSON-LD
+ * carries a different timezone offset than the GraphQL value.
+ *
+ * Why: the gql2 `recommendedEvents` feed always stamps `dateTime` with
+ * +08:00 (the caller's filter timezone) regardless of where the host
+ * actually is. For non-SG online events (Bangkok +07:00, India +05:30,
+ * etc.) this produces a UTC value that's off by `8 - actualOffset` hours.
+ * The detail page's JSON-LD includes the host's true offset, so we trust
+ * that as the source of truth.
+ *
+ * Best-effort: any fetch / parse failure is silently skipped, so a
+ * Cloudflare 403 on one event won't break the whole scrape.
+ */
+export async function enrichOnlineEventTimezones(
+  events: EventInsert[],
+  fetchFn: typeof fetch = fetch,
+): Promise<number> {
+  let count = 0;
+  let scanned = 0;
+  for (let i = 0; i < events.length; i++) {
+    if (count >= ONLINE_TZ_FETCH_LIMIT) break;
+    const ev = events[i];
+    // _meetupOnline is a transient marker set during normalizeEvent. We can't
+    // re-derive eventType from the EventInsert shape, so the scrapeMeetup
+    // pipeline tags online events on the way in.
+    const flagged = (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline;
+    if (!flagged) continue;
+    if (!ev.source_url) continue;
+
+    scanned++;
+    try {
+      const res = await fetchFn(ev.source_url, {
+        headers: BROWSER_HEADERS,
+        signal: AbortSignal.timeout(ONLINE_TZ_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const ld = extractEventJsonLd(html);
+      if (!ld?.startDate) continue;
+
+      const newStart = new Date(String(ld.startDate));
+      if (Number.isNaN(newStart.getTime())) continue;
+      const oldStart = new Date(ev.start_time);
+      if (Number.isNaN(oldStart.getTime())) continue;
+      const deltaMin = Math.abs(newStart.getTime() - oldStart.getTime()) / 60_000;
+
+      if (deltaMin >= TZ_OVERRIDE_THRESHOLD_MINUTES) {
+        ev.start_time = newStart.toISOString();
+        if (ld.endDate) {
+          const newEnd = new Date(String(ld.endDate));
+          if (!Number.isNaN(newEnd.getTime())) {
+            ev.end_time = newEnd.toISOString();
+          }
+        }
+        count++;
+      }
+    } catch {
+      // Best-effort — skip any per-event failure (timeout, Cloudflare 403,
+      // malformed JSON-LD, etc.).
+    }
+  }
+  if (scanned > 0) {
+    console.log(`[meetup] Re-fetched ${scanned} online events; corrected ${count} timezones`);
+  }
+  return count;
 }
 
 async function fetchAllEvents(): Promise<MeetupEventNode[]> {
@@ -160,6 +283,18 @@ export async function scrapeMeetup(): Promise<{
   console.log(`[meetup] Found ${rawNodes.length} events from gql2 API`);
 
   const allEvents: ScraperEvent[] = rawNodes.map(normalizeEvent);
+
+  // For online events, the GraphQL feed always reports +08:00 (caller's
+  // filter timezone) regardless of the host's actual location. Re-fetch
+  // the detail page's JSON-LD to recover the true offset for non-SG hosts.
+  await enrichOnlineEventTimezones(allEvents);
+
+  // Strip the transient _meetupOnline marker — it's only used to route the
+  // enrichment pass and is not a real DB column. (upsertEvents only
+  // strips _pendingOccurrences, so we clean up here.)
+  for (const ev of allEvents) {
+    delete (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline;
+  }
 
   // Generate occurrences for recurring events
   for (const event of allEvents) {

@@ -35,6 +35,14 @@ export async function callDeepSeek(
   source: string,
   rawText: string,
 ): Promise<DeepSeekResponse | null> {
+  // Audit mode short-circuit. The audit pipeline runs against a frozen
+  // snapshot of code + rules — letting DeepSeek learn new rules mid-run
+  // would change the answer between scraper invocation and audit, making
+  // the accuracy reading unreliable. Set SKIP_DEEPSEEK=1 in .env.audit.
+  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
+    return null;
+  }
+
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     console.warn("[deepseek] DEEPSEEK_API_KEY not set, skipping");

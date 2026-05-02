@@ -66,4 +66,44 @@ describe("extractGbtbPrice", () => {
     const html = `Admission $30 (Adult) $20 (Senior) $15 (Child)`;
     expect(extractGbtbPrice(html)).toEqual({ min: 15, max: 30, currency: "SGD" });
   });
+
+  it("parses 'Activity Fee: $15' with colon (audit round 2026-05-01)", () => {
+    expect(extractGbtbPrice("Activity Fee: $15 per pax")).toEqual({
+      min: 15,
+      max: 15,
+      currency: "SGD",
+    });
+  });
+
+  it("parses 'Adult $9.30, Child $12' tiered pricing", () => {
+    expect(extractGbtbPrice("Adult $9.30, Child $12")).toEqual({
+      min: 9.3,
+      max: 12,
+      currency: "SGD",
+    });
+  });
+
+  it("parses 'S$15' with explicit SGD prefix", () => {
+    expect(extractGbtbPrice("Admission S$15 per visitor")).toEqual({
+      min: 15,
+      max: 15,
+      currency: "SGD",
+    });
+  });
+
+  it("parses 'S$ 12.50' with space after S$ prefix", () => {
+    expect(extractGbtbPrice("Programme Fee S$ 12.50 per pax")).toEqual({
+      min: 12.5,
+      max: 12.5,
+      currency: "SGD",
+    });
+  });
+
+  it("parses 'Class Fee $20'", () => {
+    expect(extractGbtbPrice("Class Fee $20 includes refreshments")).toEqual({
+      min: 20,
+      max: 20,
+      currency: "SGD",
+    });
+  });
 });

@@ -52,6 +52,9 @@ interface CategoryFixResult {
 async function callDeepSeekCategory(
   events: Array<{ id: string; title: string; description: string | null; source: string }>,
 ): Promise<CategoryFixResult[]> {
+  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
+    return [];
+  }
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     console.warn("[category-fix] DEEPSEEK_API_KEY not set, skipping");

@@ -1564,8 +1564,10 @@ describe("generateSisticOccurrences", () => {
     expect(pending[0].end_time).toBe("15:00");
   });
 
-  it("still sets is_recurring when notes are empty but classifier detects recurring", async () => {
-    // Long date span (>14 days) triggers shouldGenerateOccurrences even without notes
+  it("does NOT set is_recurring when classifier matches but notes are empty", async () => {
+    // Long date span (>14 days) triggers shouldGenerateOccurrences, but with
+    // no notes we can't materialise occurrences. is_recurring must remain
+    // unset so the event isn't persisted as recurring with zero occurrences.
     const inserts: EventInsert[] = [
       makeInsert({
         title: "Long Exhibition",
@@ -1593,9 +1595,7 @@ describe("generateSisticOccurrences", () => {
 
     await generateSisticOccurrences(inserts, aliasMap);
 
-    // Classifier should detect it as recurring due to >14 day span
-    expect(inserts[0].is_recurring).toBe(true);
-    // No occurrences because no notes to parse
+    expect(inserts[0].is_recurring).toBeUndefined();
     const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences;
     expect(pending).toBeUndefined();
   });
@@ -1637,9 +1637,10 @@ describe("generateSisticOccurrences", () => {
 
     await generateSisticOccurrences(inserts, aliasMap);
 
-    // Should still set is_recurring (classifier runs before fetch)
-    expect(inserts[0].is_recurring).toBe(true);
-    // No occurrences due to network failure
+    // is_recurring stays unset on network failure — without notes we can't
+    // materialise occurrences, so persisting recurring=true would yield an
+    // empty event_occurrences row set.
+    expect(inserts[0].is_recurring).toBeUndefined();
     const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences;
     expect(pending).toBeUndefined();
   });

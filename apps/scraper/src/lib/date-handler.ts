@@ -100,19 +100,37 @@ export async function extractDateTime(
 }
 
 /**
+ * Defensive: clamp HH in "HH:MM" to [00, 23] so a malformed parser, rule,
+ * or upstream source (e.g. NParks "18:00 PM" → 30:00) can't produce a
+ * Postgres-rejected timestamp and kill the whole upsertEvents batch.
+ */
+function clampHHMM(t: string | null | undefined): string | null {
+  if (!t) return null;
+  const m = t.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  if (h < 0) h = 0;
+  if (h > 23) h = 23;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+
+/**
  * Convert a ScheduleResult to ISO timestamp pair [startISO, endISO].
  * Returns null if the result has no date.
  */
 export function scheduleToISO(result: ScheduleResult): [string, string | null] | null {
   if (!result.date) return null;
 
-  const startTime = result.start
-    ? `${result.date}T${result.start}:00+08:00`
+  const safeStart = clampHHMM(result.start);
+  const safeEnd = clampHHMM(result.end);
+
+  const startTime = safeStart
+    ? `${result.date}T${safeStart}:00+08:00`
     : `${result.date}T00:00:00+08:00`;
 
   const endDate = result.endDate ?? result.date;
-  const endTime = result.end
-    ? `${endDate}T${result.end}:00+08:00`
+  const endTime = safeEnd
+    ? `${endDate}T${safeEnd}:00+08:00`
     : result.endDate
       ? `${result.endDate}T00:00:00+08:00`
       : null;

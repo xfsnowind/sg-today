@@ -25,13 +25,34 @@ const WEEKDAY_MAP: Record<string, number> = {
   saturday: 6,
 };
 
-export function parseDateRange(raw: string): [string, string | null] {
+/**
+ * Detailed parse result. `kind` distinguishes single-edge phrasings so the
+ * scraper can decide whether to overwrite a historical start_time on re-scrape.
+ *
+ * - "range": both edges parsed (start + end)
+ * - "until": only end-edge parsed ("Until 30 Jun 2026") — start is today-fallback,
+ *   scraper should preserve any existing start_time in DB
+ * - "from": only start-edge parsed ("From 13 Feb 2026") — end is null
+ * - "single": a single bare date — start only
+ * - "recurring": every-weekday phrase
+ * - "fallback": nothing parseable, today as start
+ */
+export type GbtbDateKind = "range" | "until" | "from" | "single" | "recurring" | "fallback";
+
+export interface GbtbDateResult {
+  start: string;
+  end: string | null;
+  kind: GbtbDateKind;
+}
+
+export function parseDateRangeDetailed(raw: string): GbtbDateResult {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const fallback = today.toISOString();
 
+  // Two-edge range: hyphen, en-dash, or "to" separator.
   const rangeMatch = raw.match(
-    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*[-–]\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*(?:[-–]|\s+to\s+)\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
   );
   if (rangeMatch) {
     const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
@@ -42,7 +63,38 @@ export function parseDateRange(raw: string): [string, string | null] {
       const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
       const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
       if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
+        return { start: start.toISOString(), end: end.toISOString(), kind: "range" };
+      }
+    }
+  }
+
+  // Single-edge "Until/Through/Till <DD Mon YYYY>" — only end is known.
+  // GBTB renders long-running exhibitions this way once they've started.
+  const untilMatch = raw.match(
+    /\b(?:Until|Through|Till)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
+  );
+  if (untilMatch) {
+    const [, day, mon, year] = untilMatch;
+    const mi = MONTH_MAP[mon.toLowerCase()];
+    if (mi !== undefined) {
+      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
+      if (!isNaN(d.getTime())) {
+        return { start: fallback, end: d.toISOString(), kind: "until" };
+      }
+    }
+  }
+
+  // Single-edge "From/Starts <DD Mon YYYY>" — only start is known.
+  const fromMatch = raw.match(
+    /\b(?:From|Starts|Starting)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
+  );
+  if (fromMatch) {
+    const [, day, mon, year] = fromMatch;
+    const mi = MONTH_MAP[mon.toLowerCase()];
+    if (mi !== undefined) {
+      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
+      if (!isNaN(d.getTime())) {
+        return { start: d.toISOString(), end: null, kind: "from" };
       }
     }
   }
@@ -53,7 +105,9 @@ export function parseDateRange(raw: string): [string, string | null] {
     const mi = MONTH_MAP[mon.toLowerCase()];
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) return [d.toISOString(), null];
+      if (!isNaN(d.getTime())) {
+        return { start: d.toISOString(), end: null, kind: "single" };
+      }
     }
   }
 
@@ -78,11 +132,17 @@ export function parseDateRange(raw: string): [string, string | null] {
         if (ahead < minAhead) minAhead = ahead;
       }
       const next = new Date(today.getTime() + minAhead * 86400000);
-      return [next.toISOString(), null];
+      return { start: next.toISOString(), end: null, kind: "recurring" };
     }
   }
 
-  return [fallback, null];
+  return { start: fallback, end: null, kind: "fallback" };
+}
+
+/** Backward-compatible tuple wrapper. Prefer parseDateRangeDetailed for new callers. */
+export function parseDateRange(raw: string): [string, string | null] {
+  const r = parseDateRangeDetailed(raw);
+  return [r.start, r.end];
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {

@@ -1,6 +1,7 @@
 /**
  * Sports Hub (The Kallang) specific date handling.
- * Handles: parseDateString (DD Mon YYYY ranges from card HTML).
+ * Handles: parseDateString (DD Mon YYYY ranges from card HTML) and
+ * extractKallangDate (DD Mon YYYY from detail page JSON-LD or labelled prose).
  * Detail page enrichment (DOORS OPEN, exhibition hours) stays in scraper (async fetch).
  */
 
@@ -54,6 +55,155 @@ export function parseDateString(raw: string): [string | null, string | null] {
   }
 
   return [null, null];
+}
+
+/**
+ * Extract the canonical event start (and optional end) date from a Kallang
+ * detail page when the listing card's date drifts from the actual schedule
+ * (audit 2026-05-01 found 2 such drifts: Dragon Boat Sprint, PGL Major).
+ *
+ * Strategy (in priority order):
+ *   1. schema.org Event / MusicEvent JSON-LD `startDate` / `endDate`
+ *   2. Visible "Date: DD Mon YYYY" label (and date-range variants)
+ *   3. "Weekday, DD Mon YYYY" near the top of the page
+ *
+ * Returns ISO YYYY-MM-DD strings (date only). `end` is null when not found.
+ * Returns null when no clear evidence is present — caller must NOT override
+ * the card date in that case (avoids false positives from prose dates in
+ * "Past performances on …" body copy).
+ */
+export function extractKallangDate(html: string): { start: string; end: string | null } | null {
+  if (!html) return null;
+
+  const jsonLd = extractJsonLdEventDates(html);
+  if (jsonLd) return jsonLd;
+
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ");
+
+  return extractLabelledDate(text);
+}
+
+function extractJsonLdEventDates(html: string): { start: string; end: string | null } | null {
+  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = scriptRe.exec(html)) !== null) {
+    const raw = m[1].trim();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    const nodes = Array.isArray(parsed) ? parsed : [parsed];
+    for (const node of nodes) {
+      const found = findEventDates(node);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function findEventDates(node: unknown): { start: string; end: string | null } | null {
+  if (!node || typeof node !== "object") return null;
+  const obj = node as Record<string, unknown>;
+
+  if (Array.isArray(obj["@graph"])) {
+    for (const child of obj["@graph"]) {
+      const found = findEventDates(child);
+      if (found) return found;
+    }
+  }
+
+  const type = obj["@type"];
+  const isEventType = (t: unknown): boolean =>
+    typeof t === "string" &&
+    /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/.test(t);
+  const matchesEvent = Array.isArray(type) ? type.some(isEventType) : isEventType(type);
+  if (matchesEvent) {
+    const startRaw = obj["startDate"];
+    const endRaw = obj["endDate"];
+    if (typeof startRaw === "string") {
+      const start = isoDateOnly(startRaw);
+      if (start) {
+        const end = typeof endRaw === "string" ? isoDateOnly(endRaw) : null;
+        return { start, end };
+      }
+    }
+  }
+  return null;
+}
+
+function isoDateOnly(value: string): string | null {
+  const m = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+const MONTH_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)";
+
+function extractLabelledDate(text: string): { start: string; end: string | null } | null {
+  // "Date: DD Mon YYYY - DD Mon YYYY"
+  const labelRangeRe = new RegExp(
+    String.raw`\bDate\s*:?\s*(\d{1,2})\s+${MONTH_RE}[a-z]*\s+(\d{4})\s*[-–—]\s*(\d{1,2})\s+${MONTH_RE}[a-z]*\s+(\d{4})`,
+    "i",
+  );
+  const labelRangeM = text.match(labelRangeRe);
+  if (labelRangeM) {
+    const start = toISODate(labelRangeM[1], labelRangeM[2], labelRangeM[3]);
+    const end = toISODate(labelRangeM[4], labelRangeM[5], labelRangeM[6]);
+    if (start) return { start, end };
+  }
+
+  // "Date: DD - DD Mon YYYY" (compact same-month range)
+  const labelCompactRe = new RegExp(
+    String.raw`\bDate\s*:?\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\s+${MONTH_RE}[a-z]*\s+(\d{4})`,
+    "i",
+  );
+  const labelCompactM = text.match(labelCompactRe);
+  if (labelCompactM) {
+    const start = toISODate(labelCompactM[1], labelCompactM[3], labelCompactM[4]);
+    const end = toISODate(labelCompactM[2], labelCompactM[3], labelCompactM[4]);
+    if (start) return { start, end };
+  }
+
+  // "Date: DD Mon YYYY"
+  const labelSingleRe = new RegExp(
+    String.raw`\bDate\s*:?\s*(\d{1,2})\s+${MONTH_RE}[a-z]*\s+(\d{4})`,
+    "i",
+  );
+  const labelSingleM = text.match(labelSingleRe);
+  if (labelSingleM) {
+    const start = toISODate(labelSingleM[1], labelSingleM[2], labelSingleM[3]);
+    if (start) return { start, end: null };
+  }
+
+  // "Weekday, DD Mon YYYY" — e.g. "Saturday, 23 May 2026"
+  const weekdayRe = new RegExp(
+    String.raw`\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+(\d{1,2})\s+${MONTH_RE}[a-z]*\s+(\d{4})`,
+    "i",
+  );
+  const weekdayM = text.match(weekdayRe);
+  if (weekdayM) {
+    const start = toISODate(weekdayM[1], weekdayM[2], weekdayM[3]);
+    if (start) return { start, end: null };
+  }
+
+  return null;
+}
+
+function toISODate(day: string, mon: string, year: string): string | null {
+  const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
+  if (mi === undefined) return null;
+  const d = parseInt(day, 10);
+  const y = parseInt(year, 10);
+  if (!Number.isFinite(d) || !Number.isFinite(y)) return null;
+  const dt = new Date(Date.UTC(y, mi, d));
+  if (isNaN(dt.getTime())) return null;
+  return dt.toISOString().slice(0, 10);
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {

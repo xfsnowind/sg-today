@@ -3,36 +3,71 @@
  * HTML page and parse out a numeric price range.
  *
  * NatGallery's schema.org JSON-LD does not expose price/offers, but the
- * detail page renders ticket info as plain text under an icon-list item:
+ * detail page renders ticket info in several layouts:
  *
- *   <li><i class="icon-ngs icon-ticket"></i>
- *     <span><b>Ticket Information:</b> $15 (per adult-child pair)<br />
- *       <i>Suitable for children aged 2-3 years old</i></span>
- *   </li>
+ *   1. Strict span (icon-list item):
+ *        <span><b>Ticket Information:</b> $15 (per adult-child pair)<br />…</span>
+ *   2. Heading + paragraph:
+ *        <h4>Ticket Information</h4><p>$15 …</p>
+ *   3. Bold inline label inside any wrapper:
+ *        <strong>Admission:</strong> S$5 …
+ *   4. Plain prose anywhere in the page / description:
+ *        Programme Fees: $20 per pax
  *
- * `extractTicketBlock` returns the inner text after "Ticket Information:" with
- * `<br>` tags normalised to " | " and other inline tags stripped, mirroring
- * `extractWhenBlock` in natgallery-when.ts. `parseTicketPrice` then turns the
- * prose into { min, max, currency }, used by the scraper to populate
- * price_min / price_max / currency on the EventInsert.
+ * The label set is also broader than the original "Ticket Information": we now
+ * accept "Admission", "Programme Fees", "Workshop Fees" since NatGallery uses
+ * them interchangeably depending on the event type.
+ *
+ * `extractTicketBlock` walks each strategy in order and returns the first
+ * normalised prose snippet whose `parseTicketPrice` would resolve a numeric
+ * range. The text is normalised the same way across all strategies so
+ * `parseTicketPrice` sees a consistent shape.
  */
+const LABEL_RE = /Ticket\s+Information|Admission|Programme\s+Fees?|Workshop\s+Fees?/i;
+const LABEL_SOURCE = "(?:Ticket\\s+Information|Admission|Programme\\s+Fees?|Workshop\\s+Fees?)";
 
-const TICKET_BLOCK_RE = /<span[^>]*>\s*<b>\s*Ticket\s+Information\s*:\s*<\/b>([\s\S]*?)<\/span>/i;
+const STRICT_SPAN_RE = new RegExp(
+  `<span[^>]*>\\s*<b>\\s*${LABEL_SOURCE}\\s*:?\\s*</b>([\\s\\S]*?)</span>`,
+  "i",
+);
 
-export function extractTicketBlock(html: string): string | null {
-  if (!html) return null;
-  const m = TICKET_BLOCK_RE.exec(html);
-  if (!m) return null;
+const HEADING_PARAGRAPH_RE = new RegExp(
+  `<h\\d[^>]*>\\s*${LABEL_SOURCE}\\s*:?\\s*</h\\d>\\s*(?:<[^>]+>\\s*)*<p[^>]*>([\\s\\S]*?)</p>`,
+  "i",
+);
 
-  const text = m[1]
+const BOLD_INLINE_RE = new RegExp(
+  `<(?:b|strong)[^>]*>\\s*${LABEL_SOURCE}\\s*:?\\s*</(?:b|strong)>([\\s\\S]{0,300}?)(?:<br|</(?:span|div|p|li))`,
+  "i",
+);
+
+const PROSE_RE = new RegExp(`${LABEL_SOURCE}\\s*:?\\s*([\\s\\S]{0,200}?)(?:\\n|<br)`, "i");
+
+function normaliseProse(raw: string): string {
+  return raw
     .replace(/<br\s*\/?>/gi, " | ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
+}
 
-  return text || null;
+export function extractTicketBlock(html: string): string | null {
+  if (!html) return null;
+
+  const strategies: RegExp[] = [STRICT_SPAN_RE, HEADING_PARAGRAPH_RE, BOLD_INLINE_RE, PROSE_RE];
+
+  let firstNonEmpty: string | null = null;
+  for (const re of strategies) {
+    const m = re.exec(html);
+    if (!m) continue;
+    const text = normaliseProse(m[1]);
+    if (!text) continue;
+    if (firstNonEmpty === null) firstNonEmpty = text;
+    if (parseTicketPrice(text)) return text;
+  }
+  return firstNonEmpty;
 }
 
 export interface TicketPrice {
@@ -41,24 +76,55 @@ export interface TicketPrice {
   currency: string;
 }
 
+/**
+ * Parse a ticket-info prose snippet into { min, max, currency }. Handles:
+ *   $5 / $5.50  — bare dollar amount
+ *   $5 - $15 / $5–15 / $5—15  — ranges
+ *   S$5 / SGD 5 / 5 SGD       — Singapore-dollar prefixed/suffixed amounts
+ * Returns null when no numeric amount is present (e.g. "Free admission").
+ */
 export function parseTicketPrice(prose: string): TicketPrice | null {
-  if (!prose || !prose.includes("$")) return null;
+  if (!prose) return null;
 
   const numbers: number[] = [];
 
-  // Dollar-prefixed amounts: "$15", "$12.50"
-  for (const m of prose.matchAll(/\$\s*(\d+(?:\.\d+)?)/g)) {
+  // $ / S$ prefixed amounts. "S$" is a literal Singapore-dollar prefix; we
+  // do NOT want to match "$" inside other tokens, so anchor on a non-digit
+  // boundary on the left where possible.
+  for (const m of prose.matchAll(/(?:S\$|\$)\s*(\d+(?:\.\d+)?)/gi)) {
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n)) numbers.push(n);
   }
 
-  // Range continuation after a $ amount: "$15-25", "$15 – 25", "$15 — 25"
-  // Captures the second number even when it lacks a $ prefix.
-  for (const m of prose.matchAll(/\$\s*\d+(?:\.\d+)?\s*[-–—]\s*(\d+(?:\.\d+)?)/g)) {
+  // SGD-prefixed: "SGD 5", "SGD5"
+  for (const m of prose.matchAll(/SGD\s*(\d+(?:\.\d+)?)/gi)) {
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n)) numbers.push(n);
+  }
+
+  // SGD-suffixed: "5 SGD"
+  for (const m of prose.matchAll(/(\d+(?:\.\d+)?)\s*SGD\b/gi)) {
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n)) numbers.push(n);
+  }
+
+  // Range continuation after a $ / S$ amount: "$15-25", "S$15 – 25", "$15 — 25"
+  for (const m of prose.matchAll(/(?:S\$|\$)\s*\d+(?:\.\d+)?\s*[-–—]\s*(\d+(?:\.\d+)?)/gi)) {
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n)) numbers.push(n);
+  }
+
+  // Range continuation after an SGD amount: "SGD 5 - 15"
+  for (const m of prose.matchAll(/SGD\s*\d+(?:\.\d+)?\s*[-–—]\s*(\d+(?:\.\d+)?)/gi)) {
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n)) numbers.push(n);
   }
 
   if (numbers.length === 0) return null;
   return { min: Math.min(...numbers), max: Math.max(...numbers), currency: "SGD" };
+}
+
+/** Exported for cross-module reuse (scraper free-flag tightening). */
+export function hasTicketLabel(text: string): boolean {
+  return LABEL_RE.test(text);
 }

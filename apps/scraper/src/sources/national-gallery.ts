@@ -31,6 +31,46 @@ const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
 const FETCH_CONCURRENCY = 5;
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/**
+ * Decide whether a NatGallery event is genuinely free.
+ *
+ * Returns true only when:
+ *   - title or description matches /\bfree\b|\bcomplimentary\b|\bno charge\b/i, AND
+ *   - no numeric price was extracted from the ticket block (priceMin == null), AND
+ *   - the description does NOT contain a competing $N or S$N price expression.
+ *
+ * This rejects copy like "Free admission for citizens, S$5 for non-members"
+ * which the prior regex would have flagged as is_free=true. The upsert-time
+ * price-priority correction in lib/upsert.ts is still the bottom-line guard:
+ * a price > 0 always wins over an optimistic free flag.
+ */
+export function computeIsFree(
+  title: string,
+  description: string | null,
+  priceMin: number | null | undefined,
+  ticketProse?: string | null,
+): boolean {
+  // ticketProse is the lifted "Ticket Information:" block when available.
+  // Past audits found 45 NatGallery events whose pages clearly said
+  // "Free admission, no booking required" in this block but title/description
+  // didn't carry the keyword — this fourth arg fixes that miss.
+  const haystack = `${title} ${description ?? ""} ${ticketProse ?? ""}`;
+  // Widened: free admission / free entry / free programme / FOC / no fee.
+  if (!/\bfree\b|\bcomplimentary\b|\bno\s+charge\b|\bno\s+fee\b|\bfoc\b/i.test(haystack))
+    return false;
+  if (priceMin != null && priceMin > 0) return false;
+  // Reject when a competing numeric price expression is present anywhere in
+  // the haystack (description OR ticketProse). Match $5, $5.50, S$5, S$ 5 —
+  // but tolerate $0 / "0" since that's free.
+  const competingHaystack = `${description ?? ""} ${ticketProse ?? ""}`;
+  const priceRe = /(?:S\$|\$)\s*(\d+(?:\.\d+)?)/gi;
+  for (const m of competingHaystack.matchAll(priceRe)) {
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n) && n > 0) return false;
+  }
+  return true;
+}
+
 /** Derive a source_id slug from the page URL. Preserves case. */
 export function slugFromUrl(url: string): string {
   if (!url) return "";
@@ -208,7 +248,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     start_time: ev.startDate,
     end_time: ev.endDate,
     category: categorizeEvent(categoryHint, description, false, "natgallery"),
-    is_free: /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`),
+    is_free: false,
     is_sold_out: false,
     ticket_url: finalUrl,
     image_url: imageUrl,
@@ -229,6 +269,8 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
       event.currency = price.currency;
     }
   }
+
+  event.is_free = computeIsFree(title, description, event.price_min, ticketProse);
 
   applyWhenProse(event, fetched.text);
 

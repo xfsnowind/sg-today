@@ -63,8 +63,15 @@ export function handle(rawText: string, _context?: Record<string, unknown>): Sch
     if (!m) return null;
     let h = parseInt(m[1]);
     const min = m[2] ? parseInt(m[2]) : 0;
-    if (m[3].toUpperCase() === "PM" && h !== 12) h += 12;
-    if (m[3].toUpperCase() === "AM" && h === 12) h = 0;
+    // Guard: skip meridiem adjustment when input already 24-hour
+    // (e.g. NParks listings sometimes surface "18:00 PM" verbatim →
+    // without this we'd add 12 → hour 30 → ISO out-of-range).
+    if (h <= 12) {
+      if (m[3].toUpperCase() === "PM" && h !== 12) h += 12;
+      if (m[3].toUpperCase() === "AM" && h === 12) h = 0;
+    }
+    if (h > 23) h = 23;
+    if (h < 0) h = 0;
     return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
   }
 

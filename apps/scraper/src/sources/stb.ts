@@ -232,16 +232,110 @@ export async function scrapeVisitSG(): Promise<{
   return { found: inserts.length, created, updated };
 }
 
-const ESPLANADE_URL_RE = /^https?:\/\/(www\.)?esplanade\.com\//i;
+type VenueId =
+  | "esplanade"
+  | "gbtb"
+  | "natgallery"
+  | "sentosa"
+  | "kempinski"
+  | "malayheritage"
+  | "mandai"
+  | "stb";
+
+const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
+  { id: "esplanade", re: /^https?:\/\/(www\.)?esplanade\.com\//i },
+  { id: "gbtb", re: /^https?:\/\/(www\.)?gardensbythebay\.com\.sg\//i },
+  { id: "natgallery", re: /^https?:\/\/(www\.)?nationalgallery\.sg\//i },
+  { id: "sentosa", re: /^https?:\/\/(www\.)?sentosa\.com\.sg\//i },
+  { id: "kempinski", re: /^https?:\/\/(www\.)?kempinski\.com\//i },
+  { id: "malayheritage", re: /^https?:\/\/(www\.)?malayheritage\.gov\.sg\//i },
+  { id: "mandai", re: /^https?:\/\/(www\.)?mandai\.com\//i },
+  { id: "stb", re: /^https?:\/\/(www\.)?stb\.gov\.sg\//i },
+];
+
+export function venueOf(url: string): VenueId | null {
+  for (const { id, re } of VENUE_PATTERNS) {
+    if (re.test(url)) return id;
+  }
+  return null;
+}
+
 const ENRICH_FETCH_LIMIT = 50;
 const ENRICH_FETCH_TIMEOUT_MS = 10_000;
+const SANITY_MIN_YEAR = 2020;
+
+/**
+ * Coerce a JSON-LD ISO datetime (e.g. "2026-05-03T19:30:00+08:00") to the
+ * scraper's standard ISO output. Returns null when the value is missing or
+ * obviously invalid (unparseable / before SANITY_MIN_YEAR).
+ */
+function parseIsoDate(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const ts = Date.parse(trimmed);
+  if (!Number.isFinite(ts)) return null;
+  const year = new Date(ts).getUTCFullYear();
+  if (year < SANITY_MIN_YEAR) return null;
+  return trimmed;
+}
+
+interface NormalisedOffer {
+  price?: number;
+  highPrice?: number;
+  lowPrice?: number;
+  priceCurrency?: string;
+}
+
+/**
+ * Lift numeric price + currency from schema.org `offers`. Accepts a single
+ * Offer object, an AggregateOffer (`lowPrice`/`highPrice`), or an array of
+ * Offer entries. Free-text price strings ("Free", "TBA") are rejected.
+ */
+function extractOfferPrice(offers: unknown): {
+  price_min: number;
+  price_max: number;
+  currency: string;
+} | null {
+  if (!offers) return null;
+
+  const items: NormalisedOffer[] = Array.isArray(offers)
+    ? (offers as NormalisedOffer[])
+    : [offers as NormalisedOffer];
+
+  const numbers: number[] = [];
+  let currency: string | undefined;
+
+  for (const o of items) {
+    if (!o || typeof o !== "object") continue;
+    const cur = typeof o.priceCurrency === "string" ? o.priceCurrency : undefined;
+    if (cur && !currency) currency = cur;
+
+    for (const key of ["price", "lowPrice", "highPrice"] as const) {
+      const v = o[key];
+      const n = typeof v === "number" ? v : typeof v === "string" ? Number.parseFloat(v) : NaN;
+      if (Number.isFinite(n) && n >= 0 && n <= 5000) numbers.push(n);
+    }
+  }
+
+  if (numbers.length === 0) return null;
+  return {
+    price_min: Math.min(...numbers),
+    price_max: Math.max(...numbers),
+    currency: currency ?? "SGD",
+  };
+}
 
 /**
  * VisitSG's API often returns the editorial "feature window" rather than the
  * actual event run for events that link out to third-party venues. When the
- * ctaUrl points to a venue with reliable schema.org JSON-LD (currently:
- * Esplanade), refetch and override start_time/end_time with the source-of-truth
- * dates from the venue page. Capped at ENRICH_FETCH_LIMIT per run.
+ * ctaUrl points to a venue with reliable schema.org JSON-LD, refetch and
+ * override start_time/end_time (and price when offered) with the source-of-
+ * truth values from the venue page. Capped at ENRICH_FETCH_LIMIT per run.
+ *
+ * Esplanade pages use a US-format date string and need parseEsplanadeDate;
+ * every other supported venue exposes ISO dates with explicit timezone, so
+ * we use them as-is.
  */
 export async function enrichFromVenueJsonLd(
   inserts: EventInsert[],
@@ -250,7 +344,10 @@ export async function enrichFromVenueJsonLd(
   let count = 0;
   for (const ev of inserts) {
     if (count >= ENRICH_FETCH_LIMIT) break;
-    if (!ev.source_url || !ESPLANADE_URL_RE.test(ev.source_url)) continue;
+    if (!ev.source_url) continue;
+    const venue = venueOf(ev.source_url);
+    if (!venue) continue;
+
     const fetchUrl = ev.source_url.split("?")[0];
     try {
       const res = await fetchFn(fetchUrl, {
@@ -261,11 +358,35 @@ export async function enrichFromVenueJsonLd(
       const html = await res.text();
       const ld = extractEventJsonLd(html);
       if (!ld) continue;
-      const newStart = parseEsplanadeDate(ld.startDate);
-      const newEnd = parseEsplanadeDate(ld.endDate);
-      if (newStart) ev.start_time = newStart;
-      if (newEnd) ev.end_time = newEnd;
-      if (newStart || newEnd) count++;
+
+      const newStart =
+        venue === "esplanade" ? parseEsplanadeDate(ld.startDate) : parseIsoDate(ld.startDate);
+      const newEnd =
+        venue === "esplanade" ? parseEsplanadeDate(ld.endDate) : parseIsoDate(ld.endDate);
+
+      let touched = false;
+      if (newStart) {
+        ev.start_time = newStart;
+        touched = true;
+      }
+      if (newEnd) {
+        ev.end_time = newEnd;
+        touched = true;
+      }
+
+      const priceMissing = ev.price_min === undefined || ev.price_min === null;
+      if (priceMissing) {
+        const offers = extractOfferPrice(ld.offers);
+        if (offers) {
+          ev.price_min = offers.price_min;
+          ev.price_max = offers.price_max;
+          ev.currency = offers.currency;
+          if (offers.price_min > 0) ev.is_free = false;
+          touched = true;
+        }
+      }
+
+      if (touched) count++;
     } catch {
       // best-effort enrichment — skip on any failure
     }

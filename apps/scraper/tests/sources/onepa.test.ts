@@ -894,4 +894,148 @@ describe("scrapeOnePA", () => {
     expect(inserted[0].is_recurring).toBeUndefined();
     expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
   });
+
+  // ----------------------------------------------------------------
+  // Detail-page sessions[] override the list-API roll-forward.
+  // ----------------------------------------------------------------
+  it("overrides start_time/end_time using detail-page sessions object", async () => {
+    // List API returns a rolled-forward range — sessions[] should win.
+    const listResults = [
+      {
+        eventId: "SESSIONS-1",
+        title: "FitnessX Club Apr-Jun 2026",
+        startDate: "08 May 2026 - 25 Jun 2026", // rolled forward
+        sessionTime: "7:30 PM - 8:30 PM",
+        outlet: "Limbang CC",
+        productUrl: "/events/fitnessx-sessions",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(listResults) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      return {
+        ok: true,
+        text: async () =>
+          '<html>...},"sessions":{"$id":"15","day":null,"startDate":null,"date":"02 Apr 2026 - 25 Jun 2026","time":"7:30 PM - 8:30 PM"},"venue":...',
+      };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // start_time should be 02 Apr (sessions), NOT 08 May (list API).
+    expect(inserted[0].start_time).toContain("2026-04-02");
+    expect(inserted[0].end_time).toContain("2026-06-25");
+    expect(inserted[0].raw_date_text).toContain("02 Apr 2026 - 25 Jun 2026");
+  });
+
+  // ----------------------------------------------------------------
+  // Description-driven explicit date list expands occurrences.
+  // ----------------------------------------------------------------
+  it("expands explicit date list from detail-page description", async () => {
+    const listResults = [
+      {
+        eventId: "EXPLICIT-1",
+        title: "Public Speaking Workshop",
+        startDate: "09 May 2026 - 06 Jun 2026",
+        sessionTime: "2:00 PM - 3:00 PM",
+        outlet: "Tanjong Pagar CC",
+        productUrl: "/events/public-speaking",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(listResults) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      return {
+        ok: true,
+        text: async () =>
+          '<html>"sessions":{"date":"09 May 2026 - 06 Jun 2026","time":"2:00 PM - 3:00 PM"},...,' +
+          '"description":"DATE: 9, 16, 23 May; 6 Jun 2026 (Saturday)<br />TIME: 2 - 3pm","type":"Event"...',
+      };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    expect(pending.map((p) => p.date)).toEqual([
+      "2026-05-09",
+      "2026-05-16",
+      "2026-05-23",
+      "2026-06-06",
+    ]);
+    expect(pending[0].start_time).toBe("14:00");
+    expect(pending[0].end_time).toBe("15:00");
+    expect(inserted[0].is_recurring).toBe(true);
+  });
+
+  // ----------------------------------------------------------------
+  // Description-driven weekday range with exclusions expands occurrences.
+  // ----------------------------------------------------------------
+  it("expands weekday range with exclusions from detail-page description", async () => {
+    const listResults = [
+      {
+        eventId: "EXCLUDE-1",
+        title: "Tampines GreenEmerald Bootcamp",
+        startDate: "10 Apr 2026 - 08 May 2026",
+        sessionTime: "7:00 PM - 8:00 PM",
+        outlet: "Tampines Changkat CC",
+        productUrl: "/events/bootcamp-emerald",
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (url.includes("pacesapi")) {
+        if (callCount === 1) {
+          return { ok: true, json: async () => makeOnePAResponse(listResults) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      return {
+        ok: true,
+        text: async () =>
+          '<html>"sessions":{"date":"10 Apr 2026 - 08 May 2026","time":"7:00 PM - 8:00 PM"},' +
+          '"description":"Every Friday from 10 Apr 2026 to 8 May 2026, excluding 1 May 2026 (Labour Day) | 7pm - 8pm","type":"Event"...',
+      };
+    });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
+      date: string;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+    expect(pending).toBeDefined();
+    // Fridays 10 Apr, 17 Apr, 24 Apr, [1 May excluded], 8 May
+    expect(pending.map((p) => p.date)).toEqual([
+      "2026-04-10",
+      "2026-04-17",
+      "2026-04-24",
+      "2026-05-08",
+    ]);
+    expect(inserted[0].is_recurring).toBe(true);
+  });
 });

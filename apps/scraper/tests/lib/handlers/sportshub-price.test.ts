@@ -77,4 +77,65 @@ describe("extractKallangPrice", () => {
     expect(extractKallangPrice(html)?.min).toBe(50);
     expect(extractKallangPrice(html)?.max).toBe(200);
   });
+
+  it("parses 'Tickets from S$50'", () => {
+    const html = `<div>Tickets from S$50. Buy now!</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 50, max: 50, currency: "SGD" });
+  });
+
+  it("parses 'Tickets: S$50 - S$120'", () => {
+    const html = `<div>Tickets: S$50 - S$120</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 50, max: 120, currency: "SGD" });
+  });
+
+  it("parses 'Tickets from $50 to $120' (no S prefix, 'to' separator)", () => {
+    const html = `<div>Tickets from $50 to $120 available now.</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 50, max: 120, currency: "SGD" });
+  });
+
+  it("parses 'Admission $25'", () => {
+    const html = `<div>Admission $25 at the door.</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 25, max: 25, currency: "SGD" });
+  });
+
+  it("parses 'Admission From $10 to $50'", () => {
+    const html = `<div>Admission From $10 to $50.</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 10, max: 50, currency: "SGD" });
+  });
+
+  it("parses 'Admission: S$30 - S$60'", () => {
+    const html = `<div>Admission: S$30 - S$60</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 30, max: 60, currency: "SGD" });
+  });
+
+  it("parses standalone 'From S$80' (only with explicit S prefix)", () => {
+    const html = `<div>From S$80. Don't miss out!</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 80, max: 80, currency: "SGD" });
+  });
+
+  it("parses 'From S$80 - S$200' range", () => {
+    const html = `<div>From S$80 - S$200 across all categories.</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 80, max: 200, currency: "SGD" });
+  });
+
+  it("ignores 'From S$10' when preceded by 'deposit' fee context", () => {
+    const html = `<div>A deposit From S$10 may be required.</div>`;
+    expect(extractKallangPrice(html)).toBeNull();
+  });
+
+  it("ignores 'Tickets from S$10' when preceded by 'service fee'", () => {
+    const html = `<div>An additional service fee Tickets from S$10 applies.</div>`;
+    // contrived but verifies the skip filter — no other ticket label present
+    expect(extractKallangPrice(html)).toBeNull();
+  });
+
+  it("still ignores 'non-refundable fee of S$10' even though pattern broadened", () => {
+    const html = `<div>For a non-refundable fee of S$10 per item, the Stadium ...</div>`;
+    expect(extractKallangPrice(html)).toBeNull();
+  });
+
+  it("does not double-count when both Price and Tickets labels are present", () => {
+    const html = `<div>Price S$50 - S$120. Tickets from S$50.</div>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 50, max: 120, currency: "SGD" });
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseDateRange, handle } from "../../../src/lib/handlers/gbtb.js";
+import { parseDateRange, parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
 
 describe("gbtb handler", () => {
   describe("parseDateRange", () => {
@@ -146,6 +146,86 @@ describe("gbtb handler", () => {
       const [start, end] = parseDateRange("10 Xyz 2026");
       expect(start).toBe(today.toISOString());
       expect(end).toBeNull();
+    });
+
+    it("parses range with 'to' separator (audit round 2026-05-01)", () => {
+      const [start, end] = parseDateRange("13 Feb 2026 to 30 Jun 2026");
+      expect(start).toBe("2026-02-13T00:00:00.000Z");
+      expect(end).toBe("2026-06-30T00:00:00.000Z");
+    });
+  });
+
+  describe("parseDateRangeDetailed", () => {
+    it("returns kind='range' for two-edge dates", () => {
+      const r = parseDateRangeDetailed("13 Feb 2026 - 30 Jun 2026");
+      expect(r.kind).toBe("range");
+      expect(r.start).toBe("2026-02-13T00:00:00.000Z");
+      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    });
+
+    it("returns kind='until' for 'Until DD Mon YYYY' (only end known)", () => {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const r = parseDateRangeDetailed("Until 30 Jun 2026");
+      expect(r.kind).toBe("until");
+      expect(r.start).toBe(today.toISOString());
+      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    });
+
+    it("returns kind='until' for 'Until Mon, 30 Jun 2026' with weekday prefix", () => {
+      const r = parseDateRangeDetailed("Until Mon, 30 Jun 2026");
+      expect(r.kind).toBe("until");
+      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    });
+
+    it("returns kind='until' for 'Through 30 Jun 2026'", () => {
+      const r = parseDateRangeDetailed("Through 30 Jun 2026");
+      expect(r.kind).toBe("until");
+      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    });
+
+    it("returns kind='until' for 'Till 30 Jun 2026'", () => {
+      const r = parseDateRangeDetailed("Till 30 Jun 2026");
+      expect(r.kind).toBe("until");
+      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    });
+
+    it("returns kind='from' for 'From 13 Feb 2026' (only start known)", () => {
+      const r = parseDateRangeDetailed("From 13 Feb 2026");
+      expect(r.kind).toBe("from");
+      expect(r.start).toBe("2026-02-13T00:00:00.000Z");
+      expect(r.end).toBeNull();
+    });
+
+    it("returns kind='from' for 'Starts 13 Feb 2026'", () => {
+      const r = parseDateRangeDetailed("Starts 13 Feb 2026");
+      expect(r.kind).toBe("from");
+      expect(r.start).toBe("2026-02-13T00:00:00.000Z");
+      expect(r.end).toBeNull();
+    });
+
+    it("returns kind='single' for a bare date", () => {
+      const r = parseDateRangeDetailed("15 May 2026");
+      expect(r.kind).toBe("single");
+      expect(r.start).toBe("2026-05-15T00:00:00.000Z");
+    });
+
+    it("returns kind='recurring' for 'Every Saturday'", () => {
+      const r = parseDateRangeDetailed("Every Saturday");
+      expect(r.kind).toBe("recurring");
+    });
+
+    it("returns kind='fallback' for unparseable input", () => {
+      const r = parseDateRangeDetailed("no date here");
+      expect(r.kind).toBe("fallback");
+    });
+
+    it("prefers 'range' over 'until' when both are present", () => {
+      // "From 13 Feb to 30 Jun 2026" should match the two-edge range first
+      const r = parseDateRangeDetailed("From 13 Feb 2026 to 30 Jun 2026");
+      expect(r.kind).toBe("range");
+      expect(r.start).toBe("2026-02-13T00:00:00.000Z");
+      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
     });
   });
 

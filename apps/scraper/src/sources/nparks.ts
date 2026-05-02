@@ -172,15 +172,15 @@ export function parseEventCards(html: string): EventInsert[] {
       : null;
 
     // Event type + cost label, e.g. "EXHIBITIONS | LIMITED PERIOD", "GUIDED TOURS | RECURRING $10".
-    // NParks listing cards expose this via `event-card-type-cost > p`. We feed the label to
-    // the categorizer (keywords like "exhibition", "guided tour", "performance" match) so
-    // events don't fall back to "others" just because the bare title lacks a category keyword.
-    // The categorizer uses singular keywords + word-boundary regex, so we normalize plural
-    // taxonomy heads ("EXHIBITIONS" → "Exhibition", "GUIDED TOURS" → "Guided Tour") to Title
-    // Case singular form. Keeps the description short and human-readable.
-    const typeMatch = wrapper.match(/event-card-type-cost[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/i);
-    const rawTypeCost = typeMatch ? typeMatch[1].replace(/<[^>]+>/g, " ").trim() : "";
-    const eventType = typeMatch ? normalizeEventType(typeMatch[1]) : null;
+    // NParks listing cards expose this via `event-card-type-cost`. The cost text may sit
+    // inside a `<p>`, a `<span>`, a nested `<div>`, or directly as the element's text node —
+    // anchor on the outer element's own tag (\1 backreference) so the inner wrapping is
+    // irrelevant. The strip-tags fallback below then flattens whatever HTML survives.
+    const typeMatch = wrapper.match(
+      /<(\w+)[^>]*class="[^"]*event-card-type-cost[^"]*"[^>]*>([\s\S]*?)<\/\1>/i,
+    );
+    const rawTypeCost = typeMatch ? typeMatch[2].replace(/<[^>]+>/g, " ").trim() : "";
+    const eventType = typeMatch ? normalizeEventType(typeMatch[2]) : null;
 
     // Price — when the pill carries a $ amount (e.g. "$55.05"), preserve it
     // before normalizeEventType strips it off. Free events have no $ and
@@ -225,6 +225,11 @@ export function parseEventCards(html: string): EventInsert[] {
           if (mer.toUpperCase() === "PM" && h !== 12) h += 12;
           if (mer.toUpperCase() === "AM" && h === 12) h = 0;
         }
+        // Final clamp: NParks listings occasionally surface malformed times
+        // like "30:00PM" verbatim. Postgres rejects T30:00:00, so clip to a
+        // valid range. Better to pin to 23:59 than fail the entire batch.
+        if (h > 23) h = 23;
+        if (h < 0) h = 0;
         return { h, m: mm };
       };
       const open = parseTime(openHHMM, openMer);
@@ -245,8 +250,15 @@ export function parseEventCards(html: string): EventInsert[] {
       const [hhStr, mmStr] = hhmm.split(":");
       let hours = parseInt(hhStr, 10);
       const minutes = parseInt(mmStr, 10);
-      if (meridiem.toUpperCase() === "PM" && hours !== 12) hours += 12;
-      if (meridiem.toUpperCase() === "AM" && hours === 12) hours = 0;
+      // Guard: same as the range-time branch above. NParks listings
+      // occasionally surface "18:00PM" already in 24-hour form; without this
+      // guard we'd add 12 → hour 30 → ISO out-of-range and the upsert fails.
+      if (hours <= 12) {
+        if (meridiem.toUpperCase() === "PM" && hours !== 12) hours += 12;
+        if (meridiem.toUpperCase() === "AM" && hours === 12) hours = 0;
+      }
+      if (hours > 23) hours = 23;
+      if (hours < 0) hours = 0;
       const dateObj = new Date(startTime);
       resolvedStartTime = `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(2, "0")}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00+08:00`;
     }

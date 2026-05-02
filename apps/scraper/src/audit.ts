@@ -42,44 +42,56 @@ const AUDIT_DB_PATH = path.resolve(TMP_DIR, "audit.db");
 // Scraper groups (mirrored from index.ts)
 // ---------------------------------------------------------------------------
 
-async function runSlowScrapers(): Promise<void> {
-  console.log("\n[audit] Running slow scrapers...");
-  await Promise.allSettled([
-    runScraper("visitsg", scrapeVisitSG),
-    runScraper("gbtb", scrapeGBTB),
-    runScraper("natgallery", scrapeNatGallery),
-    runScraper("sentosa", scrapeSentosa),
-    runScraper("nparks", scrapeNParks),
-    runScraper("sportshub", scrapeSportsHub),
-    runScraper("esplanade", scrapeEsplanade),
-    runScraper("nlb", scrapeNLB),
-    runScraper("mandai", scrapeMandai),
-    runScraper("activesg", scrapeActiveSG),
-  ]);
+const SLOW_SCRAPERS: Record<string, () => Promise<void>> = {
+  visitsg: () => runScraper("visitsg", scrapeVisitSG),
+  gbtb: () => runScraper("gbtb", scrapeGBTB),
+  natgallery: () => runScraper("natgallery", scrapeNatGallery),
+  sentosa: () => runScraper("sentosa", scrapeSentosa),
+  nparks: () => runScraper("nparks", scrapeNParks),
+  sportshub: () => runScraper("sportshub", scrapeSportsHub),
+  esplanade: () => runScraper("esplanade", scrapeEsplanade),
+  nlb: () => runScraper("nlb", scrapeNLB),
+  mandai: () => runScraper("mandai", scrapeMandai),
+  activesg: () => runScraper("activesg", scrapeActiveSG),
+};
+
+const FAST_SCRAPERS: Record<string, () => Promise<void>> = {
+  eventbrite: () => runScraper("eventbrite", scrapeEventbrite),
+  meetup: () => runScraper("meetup", scrapeMeetup),
+  sistic: () => runScraper("sistic", scrapeSistic),
+  onepa: () => runScraper("onepa", scrapeOnePA),
+};
+
+async function runSlowScrapers(filter?: Set<string>): Promise<void> {
+  const entries = Object.entries(SLOW_SCRAPERS).filter(([n]) => !filter || filter.has(n));
+  if (entries.length === 0) return;
+  console.log(`\n[audit] Running slow scrapers (${entries.map(([n]) => n).join(", ")})...`);
+  await Promise.allSettled(entries.map(([, fn]) => fn()));
   console.log("[audit] Slow scrapers complete.");
 }
 
-async function runFastScrapers(): Promise<void> {
-  console.log("\n[audit] Running fast scrapers...");
-  await Promise.allSettled([
-    runScraper("eventbrite", scrapeEventbrite),
-    runScraper("meetup", scrapeMeetup),
-    runScraper("sistic", scrapeSistic),
-    runScraper("onepa", scrapeOnePA),
-  ]);
+async function runFastScrapers(filter?: Set<string>): Promise<void> {
+  const entries = Object.entries(FAST_SCRAPERS).filter(([n]) => !filter || filter.has(n));
+  if (entries.length === 0) return;
+  console.log(`\n[audit] Running fast scrapers (${entries.map(([n]) => n).join(", ")})...`);
+  await Promise.allSettled(entries.map(([, fn]) => fn()));
   console.log("[audit] Fast scrapers complete.");
 }
 
-async function runValidationAndAutoFix(): Promise<void> {
+async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
   console.log("\n[audit] Running validation and auto-fix...");
   clearRuleCache();
 
-  const { data: events } = await supabase
+  let query = supabase
     .from("events")
     .select("id, title, start_time, end_time, source, raw_date_text, review_status")
     .eq("status", "active")
     .is("review_status", null)
     .not("raw_date_text", "is", null);
+  if (filter && filter.size > 0) {
+    query = query.in("source", Array.from(filter));
+  }
+  const { data: events } = await query;
 
   if (!events || events.length === 0) {
     console.log("[audit] No events to validate");
@@ -125,7 +137,7 @@ async function runValidationAndAutoFix(): Promise<void> {
 // Snapshot: export Supabase → SQLite
 // ---------------------------------------------------------------------------
 
-async function snapshotToSQLite(): Promise<{
+async function snapshotToSQLite(filter?: Set<string>): Promise<{
   total: number;
   sources: { source: string; count: number }[];
 }> {
@@ -139,13 +151,16 @@ async function snapshotToSQLite(): Promise<{
   let offset = 0;
 
   while (true) {
-    const { data, error } = await supabase
+    let query = supabase
       .from("events")
       .select(
         "id, title, source, source_id, source_url, ticket_url, start_time, end_time, raw_date_text, review_status, category, is_free, is_sold_out, price_min, price_max, currency, image_url, description",
       )
-      .eq("status", "active")
-      .range(offset, offset + PAGE_SIZE - 1);
+      .eq("status", "active");
+    if (filter && filter.size > 0) {
+      query = query.in("source", Array.from(filter));
+    }
+    const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1);
 
     if (error) {
       console.error(`[audit] Supabase fetch error: ${error.message}`);
@@ -176,20 +191,52 @@ async function snapshotToSQLite(): Promise<{
 // Entry point
 // ---------------------------------------------------------------------------
 
+/**
+ * Parse `--source name1,name2,...` from argv. Empty/missing → audit all.
+ * Validates against known sources to catch typos early.
+ */
+function parseSourceFilter(): Set<string> | undefined {
+  const idx = process.argv.indexOf("--source");
+  if (idx < 0 || !process.argv[idx + 1]) return undefined;
+  const known = new Set([...Object.keys(SLOW_SCRAPERS), ...Object.keys(FAST_SCRAPERS)]);
+  const requested = process.argv[idx + 1]
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const unknown = requested.filter((s) => !known.has(s));
+  if (unknown.length > 0) {
+    console.error(`[audit] Unknown source(s): ${unknown.join(", ")}`);
+    console.error(`[audit] Valid sources: ${Array.from(known).sort().join(", ")}`);
+    process.exit(1);
+  }
+  return new Set(requested);
+}
+
 async function main(): Promise<void> {
   console.log("=== SG Today Audit ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
 
-  await runSlowScrapers();
-  await runFastScrapers();
+  const filter = parseSourceFilter();
+  if (filter) {
+    console.log(`[audit] --source filter active: ${Array.from(filter).join(", ")}`);
+  }
 
-  console.log("\n[audit] Running deduplication...");
-  await dedup();
-  console.log("[audit] Deduplication complete.");
+  await runSlowScrapers(filter);
+  await runFastScrapers(filter);
 
-  await runValidationAndAutoFix();
+  // Cross-source dedup makes no sense when only a subset was scraped — DB
+  // still has stale data from other sources whose latest scrape did NOT run.
+  if (!filter) {
+    console.log("\n[audit] Running deduplication...");
+    await dedup();
+    console.log("[audit] Deduplication complete.");
+  } else {
+    console.log("\n[audit] Skipping dedup (--source filter is partial).");
+  }
 
-  const { total, sources } = await snapshotToSQLite();
+  await runValidationAndAutoFix(filter);
+
+  const { total, sources } = await snapshotToSQLite(filter);
 
   console.log(`\n=== Audit Phase 1 Complete ===`);
   console.log(`Total events exported: ${total}`);

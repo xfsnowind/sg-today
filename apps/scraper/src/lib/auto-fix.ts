@@ -2,11 +2,20 @@ import { callDeepSeek } from "./deepseek.js";
 import { saveRule } from "./rule-engine.js";
 import type { DeepSeekResponse } from "@sg-today/types";
 
-const CONFIDENCE_THRESHOLD = 80;
+// Issue #8 — tiered confidence thresholds.
+//   * RESOLVE: minimum confidence to apply the extracted date/time to the event.
+//     Below this, the event stays in needs_review and no rule is saved.
+//   * ACTIVATE: minimum confidence (combined with is_reusable=true) for the
+//     learned rule to be saved with is_active=true. Otherwise the rule is still
+//     persisted but with is_active=false so admins can spot-check / promote it.
+const CONFIDENCE_THRESHOLD_RESOLVE = 70;
+const CONFIDENCE_THRESHOLD_ACTIVATE = 80;
 
 export interface AutoFixResult {
   resolved: boolean;
   ruleSaved: boolean;
+  ruleSavedActive: boolean;
+  ruleSaveError: string | null;
   startTime: string | null;
   endTime: string | null;
   deepseekResponse: DeepSeekResponse | null;
@@ -19,6 +28,8 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
     return {
       resolved: false,
       ruleSaved: false,
+      ruleSavedActive: false,
+      ruleSaveError: null,
       startTime: null,
       endTime: null,
       deepseekResponse: null,
@@ -27,8 +38,7 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
 
   const { extracted, is_reusable, confidence, rule } = response;
 
-  if (confidence >= CONFIDENCE_THRESHOLD && extracted.start_date) {
-    // Build ISO timestamps
+  if (confidence >= CONFIDENCE_THRESHOLD_RESOLVE && extracted.start_date) {
     const startTime = extracted.start_time
       ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
       : `${extracted.start_date}T00:00:00+08:00`;
@@ -40,19 +50,40 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
           ? `${extracted.end_date}T00:00:00+08:00`
           : null;
 
-    // Save rule only if reusable
+    // Persist every learned rule (no longer gated on is_reusable). High-conf
+    // reusable rules go in active; everything else (one-off OR confidence
+    // 70-79) goes in inactive so admins can promote via /admin/rules.
     let ruleSaved = false;
-    if (is_reusable && rule) {
-      await saveRule(source, rule);
-      ruleSaved = true;
+    let ruleSavedActive = false;
+    let ruleSaveError: string | null = null;
+    if (rule) {
+      const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
+      try {
+        await saveRule(source, rule, { is_active: shouldBeActive });
+        ruleSaved = true;
+        ruleSavedActive = shouldBeActive;
+      } catch (err) {
+        ruleSaveError = err instanceof Error ? err.message : String(err);
+        console.error(`[autofix] saveRule failed for ${source}:`, ruleSaveError);
+      }
     }
 
-    return { resolved: true, ruleSaved, startTime, endTime, deepseekResponse: response };
+    return {
+      resolved: true,
+      ruleSaved,
+      ruleSavedActive,
+      ruleSaveError,
+      startTime,
+      endTime,
+      deepseekResponse: response,
+    };
   }
 
   return {
     resolved: false,
     ruleSaved: false,
+    ruleSavedActive: false,
+    ruleSaveError: null,
     startTime: null,
     endTime: null,
     deepseekResponse: response,

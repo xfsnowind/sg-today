@@ -27,6 +27,7 @@ import {
   slugFromUrl,
   looksLikePlaceholderEnd,
   looksLikePlaceholderStart,
+  computeIsFree,
 } from "../../src/sources/national-gallery.js";
 
 const SITEMAP_URL = "https://www.nationalgallery.sg/sitemap.xml";
@@ -641,5 +642,193 @@ describe("slugFromUrl", () => {
     for (const url of candidates) {
       expect(slugFromUrl(url).toLowerCase()).not.toMatch(/\.html$/);
     }
+  });
+});
+
+describe("computeIsFree", () => {
+  it("returns true when description matches /\\bfree\\b/ and no price extracted", () => {
+    expect(computeIsFree("Talk", "Free admission for all.", null)).toBe(true);
+  });
+
+  it("returns true when title contains 'Complimentary' and no price", () => {
+    expect(computeIsFree("Complimentary tour", null, null)).toBe(true);
+  });
+
+  it("returns false when no free keyword is present", () => {
+    expect(computeIsFree("Workshop", "Join us for a hands-on session.", null)).toBe(false);
+  });
+
+  it("returns false when price_min > 0 even if 'free' keyword is present", () => {
+    expect(computeIsFree("Workshop", "Free admission for members only.", 5)).toBe(false);
+  });
+
+  it("returns false when description contains a competing $N price", () => {
+    expect(
+      computeIsFree(
+        "Dalam Southeast Asia: Figuring A Scene",
+        "Free for Friends of the Gallery (members). $5 per non-member.",
+        null,
+      ),
+    ).toBe(false);
+  });
+
+  it("returns false when description contains a competing S$N price", () => {
+    expect(computeIsFree("Talk", "Free for citizens, S$10 otherwise.", null)).toBe(false);
+  });
+
+  it("returns true when only $0 appears alongside 'free'", () => {
+    expect(computeIsFree("Talk", "Free admission ($0).", null)).toBe(true);
+  });
+
+  it("returns false when description has no free keyword (regression)", () => {
+    expect(computeIsFree("Workshop", "Tickets at S$15 each.", null)).toBe(false);
+  });
+
+  // 2026-05-02 audit: 45 natgallery events had "Free admission" in the
+  // ticket-block prose but not in title/description. The 3-arg form misses
+  // them. The 4-arg form must include ticketProse in the haystack.
+  it("returns true when ticketProse contains 'Free admission' even if title/desc don't", () => {
+    expect(
+      computeIsFree(
+        "Curator Tour",
+        "Join us for a guided walk.",
+        null,
+        "Ticket Information: Free admission, no booking required",
+      ),
+    ).toBe(true);
+  });
+
+  it("returns true when ticketProse contains 'Free, registration required'", () => {
+    expect(
+      computeIsFree("Workshop", "Hands-on session.", null, "Free, registration required"),
+    ).toBe(true);
+  });
+
+  it("returns true when ticketProse contains 'foc' (Free of Charge)", () => {
+    expect(computeIsFree("Talk", "Panel discussion.", null, "Admission: FOC")).toBe(true);
+  });
+
+  it("returns false when ticketProse mentions 'Free' but a competing price is also present", () => {
+    expect(
+      computeIsFree(
+        "Workshop",
+        "Limited seats.",
+        null,
+        "$15 per pax. Free for Friends of the Gallery.",
+      ),
+    ).toBe(false);
+  });
+
+  it("4-arg ticketProse is optional — 3-arg call still works", () => {
+    expect(computeIsFree("Talk", "Free admission for all.", null)).toBe(true);
+  });
+});
+
+describe("Ticket Information block (broader patterns)", () => {
+  const baseEvent = {
+    name: "Programme Fees Test",
+    startDate: "2026-05-02T10:30:00.000+08:00",
+    endDate: "2026-05-02T12:10:00.000+08:00",
+    description: "Workshop.",
+    location: { "@type": "Place", name: "City Hall Wing", address: {} },
+    image: ["https://www.nationalgallery.sg/x.webp"],
+  };
+
+  function htmlWithBody(event: Record<string, unknown>, body: string): string {
+    const ld = [
+      { "@type": "Organization", name: "NGS" },
+      { "@type": "Event", "@context": "https://schema.org", ...event },
+    ];
+    return `<html><head><script type="application/ld+json">${JSON.stringify(
+      ld,
+    )}</script></head><body>${body}</body></html>`;
+  }
+
+  it("extracts price from heading + paragraph layout", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/heading.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () =>
+          htmlWithBody(
+            baseEvent,
+            `<div class="info"><h4>Ticket Information</h4><p>$20 per pax</p></div>`,
+          ),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min).toBe(20);
+    expect(e.price_max).toBe(20);
+    expect(e.currency).toBe("SGD");
+  });
+
+  it("extracts price from <strong>Admission:</strong> bold inline label", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/talks/admission.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () =>
+          htmlWithBody(baseEvent, `<div><strong>Admission:</strong> S$5 per adult<br></div>`),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min).toBe(5);
+    expect(e.price_max).toBe(5);
+  });
+
+  it("extracts a Programme Fees range like 'S$7 - S$10'", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/workshops/range-sg.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () =>
+          htmlWithBody(baseEvent, `<p><b>Programme Fees:</b> S$7 - S$10 per pax</p>`),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min).toBe(7);
+    expect(e.price_max).toBe(10);
+  });
+
+  it("forces is_free=false when description has 'Free for members' but a competing price exists", async () => {
+    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/dalam.html";
+    const ev = {
+      ...baseEvent,
+      name: "Dalam Southeast Asia: Figuring A Scene",
+      description: "Free for Friends of the Gallery (members). S$5 per non-member.",
+    };
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => htmlWithBody(ev, `<p><b>Admission:</b> S$5 per non-member</p>`),
+      };
+    });
+
+    await scrapeNatGallery();
+    const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(e.price_min).toBe(5);
+    expect(e.is_free).toBe(false);
   });
 });

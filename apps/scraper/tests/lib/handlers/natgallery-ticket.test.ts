@@ -5,7 +5,7 @@ import {
 } from "../../../src/lib/handlers/natgallery-ticket.js";
 
 describe("extractTicketBlock", () => {
-  it("extracts the prose after 'Ticket Information:'", () => {
+  it("extracts the prose after 'Ticket Information:' (strict span)", () => {
     const html = `<html><body>
       <li><i class="icon-ngs icon-ticket"></i>
       <span><b>Ticket Information:</b> $15 (per adult-child pair)<br /><i>Suitable for children aged 2-3 years old</i></span>
@@ -35,6 +35,57 @@ describe("extractTicketBlock", () => {
   it("strips inline tags (e.g. <i>) and decodes &amp;", () => {
     const html = `<span><b>Ticket Information:</b> $20 <i>per pax</i> &amp; up</span>`;
     expect(extractTicketBlock(html)).toBe("$20 per pax & up");
+  });
+
+  it("handles heading + paragraph layout: <h4>Ticket Information</h4><p>$15 …</p>", () => {
+    const html = `<div class="ticket"><h4>Ticket Information</h4><p>$15 per adult</p></div>`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("$15");
+    expect(out).toContain("per adult");
+  });
+
+  it("handles heading + paragraph with intermediate wrapper", () => {
+    const html = `<h3>Programme Fees</h3><div><p>S$25 per pax</p></div>`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("S$25");
+  });
+
+  it("handles bold inline label inside any wrapper (Admission)", () => {
+    const html = `<div><strong>Admission:</strong> S$5 per adult<br></div>`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("S$5");
+  });
+
+  it("handles bold inline label with Workshop Fees", () => {
+    const html = `<p><b>Workshop Fees:</b> $50 per session</p>`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("$50");
+  });
+
+  it("falls back to plain prose pattern (Ticket Information: $5 …)", () => {
+    const html = `Some surrounding text. Ticket Information: $5 (per adult)\nMore text.`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("$5");
+  });
+
+  it("falls back to plain prose for 'Programme Fees: $20'", () => {
+    const html = `Programme Fees: $20 per pax<br>Includes materials.`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("$20");
+  });
+
+  it("recognises Admission heading in plain prose", () => {
+    const html = `Admission: S$10\nDoors open at 7pm.`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("S$10");
+  });
+
+  it("prefers the first strategy that yields a parseable price", () => {
+    // Strict span has 'Free for members' (no $); heading+paragraph has $50
+    const html = `<span><b>Ticket Information:</b> Free for members</span>
+      <h4>Programme Fees</h4><p>$50 per pax</p>`;
+    const out = extractTicketBlock(html);
+    expect(out).toContain("$50");
   });
 });
 
@@ -77,5 +128,29 @@ describe("parseTicketPrice", () => {
 
   it("returns null on empty string", () => {
     expect(parseTicketPrice("")).toBeNull();
+  });
+
+  it("parses S$-prefixed amounts: 'S$5'", () => {
+    expect(parseTicketPrice("S$5")).toEqual({ min: 5, max: 5, currency: "SGD" });
+  });
+
+  it("parses S$-prefixed range: 'S$7 - S$10'", () => {
+    expect(parseTicketPrice("S$7 - S$10")).toEqual({ min: 7, max: 10, currency: "SGD" });
+  });
+
+  it("parses SGD-prefixed amounts: 'SGD 5'", () => {
+    expect(parseTicketPrice("SGD 5")).toEqual({ min: 5, max: 5, currency: "SGD" });
+  });
+
+  it("parses SGD-prefixed range: 'SGD 5 - 15'", () => {
+    expect(parseTicketPrice("SGD 5 - 15")).toEqual({ min: 5, max: 15, currency: "SGD" });
+  });
+
+  it("parses SGD-suffixed amounts: '5 SGD'", () => {
+    expect(parseTicketPrice("5 SGD")).toEqual({ min: 5, max: 5, currency: "SGD" });
+  });
+
+  it("parses S$-prefixed range without second prefix: 'S$15-25'", () => {
+    expect(parseTicketPrice("S$15-25")).toEqual({ min: 15, max: 25, currency: "SGD" });
   });
 });
