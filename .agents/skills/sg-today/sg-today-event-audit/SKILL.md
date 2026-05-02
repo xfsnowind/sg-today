@@ -181,6 +181,14 @@ After Phase 1 finishes, `<repo-root>/tmp/` contains all three Phase-2 inputs:
 - `audit-is-recurring.json` — `{ [event_id]: boolean }`
 - `audit-occurrences.json` — `{ [event_id]: [{date, start_time, end_time}, ...] }`
 
+> **Pre-flight Bash hint.** Use **atomic single-purpose** Bash calls for the
+> pre-flight checks (`supabase --version`, `docker info | grep Server`,
+> `test -f .env.audit && echo ok`). Compound chains of the form
+> `cmd1 && cmd2; echo ---; cmd3 | head` trigger this harness's permission
+> sandbox and get denied. Sandbox-denial is recoverable but wastes a turn.
+> Same applies to listing files in possibly-sensitive paths — `test -f` is
+> safer than `ls -la` against `.env*` paths.
+
 > **Why local instead of prod?** Running scrapers + audit against an isolated local Supabase has three advantages over the old prod-scrape flow:
 > 1. **Zero risk of polluting prod** — local volume is wiped after audit; prod data is untouched.
 > 2. **Reproducible baseline** — `SKIP_DEEPSEEK=1` freezes the code+rules combo for the duration of the audit, so the accuracy reading is deterministic.
@@ -463,6 +471,24 @@ When `is_free` is `true` in DB AND source page has no $ AND no free signal AND
 both DB price fields are null → classify as `price_correct` (both agree there is no fee).
 This matches the existing `audit-prices.ts` `classify()` rule.
 
+> **Critical: never label `price_unverifiable` when ANY signal was observed.**
+> The 2026-05-02 audit had 173 events the verifier saw a "Free" pill / ticket-block /
+> EB API `min=0 max=0 free=true` for, but classified as `price_unverifiable`.
+> ~~Half were real `is_free_mismatch` scraper bugs~~ that got hidden in the
+> unverifiable bucket. The remainder were `price_correct` mislabeled.
+>
+> Decision tree the verifier MUST follow:
+> 1. Did the source page emit a "Free" signal (pill, ticket-block, free-text, EB API `free=true`, etc.)?
+>    - YES → DB `is_free=true` ⇒ `price_correct` (both agree free)
+>    - YES → DB `is_free=false` ⇒ `is_free_mismatch` (DB wrong)
+>    - **NEVER** `price_unverifiable` when a Free signal was found.
+> 2. Did the source page emit a numeric price?
+>    - YES + DB has price → compare ±1 SGD (`price_correct`/`price_wrong`)
+>    - YES + DB price null → `price_missing`
+>    - NEVER `price_unverifiable` when a numeric price was found.
+> 3. ONLY when the page returned a SPA shell, fetch failed, or had absolutely no
+>    price-related text/markup → `price_unverifiable`.
+
 ---
 
 **Category verdict** — judge the stored `category[]` using:
@@ -636,6 +662,23 @@ Process ALL assigned events — no sampling, no caps. Every event must appear on
 `results` with `datetime_issue`, `occurrence_issue`, `category_issue`, AND
 `price_issue` fields. For non-recurring events, `occurrence_issue` is
 `"not_recurring"` and `stored_occurrences` / `actual_occurrences` are empty arrays.
+
+**MANDATORY self-check before signing off.** A recurring agent failure mode is:
+"agent kicks off the script in the background, then exits before the script
+finishes" — the result file never gets written, or gets written with 0 records,
+and the orchestrator has to re-run the script manually. To prevent this:
+
+1. Run the script in the **foreground** (do not use a background flag). The
+   agent must not exit until the tsx process finishes.
+2. Before responding "done", verify the output file exists and has all
+   assigned records:
+   ```ts
+   const out = JSON.parse(readFileSync(PATHS.agentResult(AGENT_ID), 'utf8'));
+   if (out.total_checked !== EXPECTED_COUNT) throw new Error(`expected ${EXPECTED_COUNT}, got ${out.total_checked}`);
+   ```
+3. End the response with a single line proving the file was written:
+   `✓ wrote tmp/audit-result-<AGENT_ID>.json (N events)`. If you can't write
+   this line truthfully, you have NOT finished — keep working.
 ````
 
 ### Phase 3: Merge + Coverage Check
@@ -666,6 +709,20 @@ and the merge step is `merge-retry.ts`.
 issuing any retry fetches. Most "rate-limit"-class `unverifiable` (429/503/
 connection-reset) clear within that window. This is more effective than
 per-request `sleep 5` and applied uniformly by the retry agent.
+
+> **Critical: NEVER synthesize observed values.** The 2026-05-02 retry pass had
+> to be rolled back because the retry agent, when it fetched a page and found
+> no date, fell back to writing `actual_start = today's date` and then flagged
+> the DB value as `wrong_date`. This produced 161 false-positive `wrong_date`
+> verdicts (24 gbtb + 50 onepa + others all stamped with the same SGT
+> "today" timestamp) that contaminated `audit-merged.json` after merge.
+>
+> Retry rule: if the retry strategy did not OBSERVE a concrete date / price /
+> session, leave the verdict as `unverifiable` (or upgrade to
+> `permanently_unverifiable`). Do NOT fill `actual_start` / `actual_price_*`
+> with placeholder values like "today", `null`, `0`, or any synthesized data.
+> If the retry truly resolved the case, only then update both the verdict AND
+> the `actual_*` fields with the observed value.
 
 **Retry strategies by failure mode** (apply in order; first match wins):
 
@@ -940,6 +997,19 @@ Common patterns from prior audits:
 ```
 
 ### Phase 6: Suggest Fixes
+
+Before generating fix suggestions, **triage the unverified events by root-cause class**. Per-dimension accuracy numbers (date 91% / price 97%) hide scraper bugs that the verifier mislabeled as `unverifiable`. Run:
+
+```bash
+cd apps/scraper && pnpm tsx scripts/triage-unverified.ts
+# writes tmp/audit-triage.md grouping unverified events into:
+#   - scraper-bug         (signal observed; DB doesn't match — fix scraper)
+#   - verifier-mislabel   (signal observed; DB matches — fix Phase-2 classifier)
+#   - verifier-gap        (no signal reachable — improve verifier strategy)
+#   - source-genuine      (source itself ambiguous — accept as permanent)
+```
+
+The triage output is the input for the fix recommendations below — focus on `scraper-bug` clusters first.
 
 Print a short summary to the terminal (full detail lives in the Markdown report). Then suggest concrete fixes:
 
