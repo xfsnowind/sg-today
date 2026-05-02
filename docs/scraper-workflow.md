@@ -181,6 +181,33 @@ source page text
        a code change.
 ```
 
+### Category sticky-learning loop (issue #5 + #7, shipped)
+
+The same C-style pattern repeated for category, replacing the bespoke
+issue-#7 "override the upsert" approach. Fewer concepts, no new override
+table.
+
+```
+event with bad category (e.g. ["others"])
+    │
+    ▼  ① every 6h: runCategoryFix detects suspicious patterns
+    │     (only "others" / sistic+sportshub-only "arts")
+    │
+    ▼  ② DeepSeek batch reclassify (batches of 20)
+    │     → events.category UPDATE (one-event fix)
+    │     → buildKeywordRules: strip "@ Venue" / "(May 2026)" suffix,
+    │        lowercase → upsert into category_keywords
+    │     → clearCategoryKeywordCache()
+    │
+    ▼  ③ next cron's upsertEvents (any source)
+    │     → loadCategoryKeywords() returns the new rule
+    │     → categorize() Step 0 hits → returns ["workshops"]
+    │     → recompute output equals DeepSeek's correction → no clobber
+    │
+    └─ Loop closes. Same series at any venue / source (when not scoped)
+       gets the corrected category, no DeepSeek re-call needed.
+```
+
 ### Where each piece lives
 
 | Component | File | Purpose |
@@ -194,6 +221,9 @@ source page text
 | Email digest | `lib/email.ts` | Three-section daily report; surfaces active-rule baseline |
 | Active rule count | `lib/active-rules.ts` | Observability metric for the loop |
 | Audit-flagged loader | `src/scripts/import-audit-flags.ts` | Issue #4 Strategy 3 |
+| Category keyword cache | `lib/category-keyword-cache.ts` | `loadCategoryKeywords` (cached) + `clearCategoryKeywordCache` (issue #5) |
+| Category fix + writer | `lib/category-fix.ts` | `extractCategoryKeyword` + `buildKeywordRules` + DeepSeek batch + persist (issue #5) |
+| Category-aware categorize | `lib/categorize.ts` | Step 0 DB rules → fallback hardcoded (issue #5) |
 
 ### Risk-tag values
 
@@ -446,6 +476,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   - Header shows split counts (active / inactive / pending review)
   - Status filter (All / Active only / Inactive only)
   - Amber "needs review" badge on auto-generated inactive rules
+- **`/admin/category-keywords`** — `category_keywords` browser (issue #5).
+  Same shape as `/admin/rules` — split counts, status filter, "needs
+  review" badge. Each row also shows `source_event_count` (how many
+  DeepSeek corrections back the rule) and `last_used_at` telemetry.
 - **`/admin/review`** — events flagged `needs_review`. Admin promotes to
   `confirmed` or fixes manually.
 
