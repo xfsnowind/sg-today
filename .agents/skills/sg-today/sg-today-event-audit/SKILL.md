@@ -116,16 +116,33 @@ cp .env.audit.example .env.audit       # then fill in the values per the templat
 - **local** Supabase URL+keys (printed by `supabase start`)
 - **prod** URL + service-role key (read-only — used to seed `date_format_rules` from prod)
 - `EVENTBRITE_API_KEY` for date/price verification
-- `SKIP_DEEPSEEK=1` so the audit measures the existing code+rules, not a moving target
+- `SKIP_DEEPSEEK=1` (default) so the audit measures the existing code+rules, not a moving target. Override per-run with the wrapper's `--with-deepseek` flag when you want to test the rule-learning close.
 
 See CLAUDE.md → "Local audit (shadow Supabase)" for the full setup walk-through.
+
+### DeepSeek mode (default vs `--with-deepseek`)
+
+The wrapper defaults to **DeepSeek-skipped**. `SKIP_DEEPSEEK=1` (set in `.env.audit`) short-circuits `callDeepSeek()` and `callDeepSeekCategory()`, so:
+
+- The audit measures *current scraper code + current prod rules*, deterministically.
+- Re-running the audit on the same branch yields the same accuracy numbers.
+- DeepSeek won't write new rows to the local `date_format_rules` table mid-run.
+
+Pass `--with-deepseek` to the wrapper when the goal is the opposite — verify the **rule-learning loop closes**:
+
+- DeepSeek runs against `extraction_fallback` / `occurrence_picked` / `audit_flagged` events.
+- New rules land in the local `date_format_rules` table during the run.
+- A second scrape pass would (in principle) hit those rules at Layer 1 instead of falling back.
+- Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; not directly comparable to baseline `--with-deepseek=off` runs.
+
+Use `--with-deepseek` for: verifying that issue #4 (extraction_fallback / occurrence_picked / audit_flagged) and issue #8 (saveRule `is_active` bypass) actually feed events through to rule writes. Don't use it for week-over-week accuracy regression diffing — for that, stick to the deterministic default.
 
 ### Audit invariants
 
 All 6 invariants below MUST hold for every audit run. The Phase-1 wrapper enforces them; if you bypass the wrapper, you are responsible for preserving each.
 
 1. **Storage:** local Docker Postgres only. Started via `supabase start` (Supabase CLI), torn down via `supabase stop --no-backup` (volume wiped).
-2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The **only** behavioural difference is `SKIP_DEEPSEEK=1` short-circuits `callDeepSeek()` in `lib/deepseek.ts` and `callDeepSeekCategory()` in `lib/category-fix.ts`. No other config, gate, or feature flag changes between local-audit and prod.
+2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. By default `SKIP_DEEPSEEK=1` short-circuits `callDeepSeek()` in `lib/deepseek.ts` and `callDeepSeekCategory()` in `lib/category-fix.ts`; passing `--with-deepseek` to the wrapper drops that single short-circuit so the audit becomes the full prod-equivalent pipeline. No other config, gate, or feature flag changes between local-audit and prod.
 3. **Prod isolation:** the only prod read is `audit:seed-rules` copying `date_format_rules` (read-only via `PROD_SUPABASE_SERVICE_ROLE_KEY`). Prod is **never** written to. Inspecting the local Supabase URL after `supabase start` shows `127.0.0.1:54321`, never the prod URL.
 4. **Seed parity:** `date_format_rules` is fetched from prod **before** the scraper starts (Phase-1 step 2). This guarantees the audit measures *current scraper code + current prod rules*, not *current scraper code + empty rules*.
 5. **Verdict coverage:** every event gets four verdicts:
@@ -144,6 +161,10 @@ cd <repo-root> && apps/scraper/scripts/audit-local.sh
 # Flags:
 #   --keep                    leave local supabase running after audit (skip teardown)
 #   --skip-seed               don't re-copy date_format_rules from prod (reuse last seed)
+#   --with-deepseek           run the FULL pipeline incl. DeepSeek learning. Default is
+#                             SKIP_DEEPSEEK=1 (deterministic baseline). Use this only
+#                             when you want to verify the rule-learning loop closes.
+#                             Accuracy becomes non-deterministic between runs.
 #   --source <name1,name2>    scrape only the named sources. Skips cross-source dedup
 #                             (subset audits never have a complete picture).
 #                             Valid: visitsg, gbtb, natgallery, sentosa, nparks,
@@ -162,7 +183,7 @@ What the wrapper runs (each step is also runnable standalone):
 
 1. `supabase start` — boots the local Postgres + REST stack via Docker, auto-applies `supabase/migrations/`. `supabase/config.toml` disables `realtime / inbucket / storage / studio / edge_runtime / analytics` to lower the resource footprint.
 2. `pnpm --filter @sg-today/scraper run audit:seed-rules` — copies `date_format_rules` from prod → local (uses `PROD_SUPABASE_URL` + `PROD_SUPABASE_SERVICE_ROLE_KEY` from `.env.audit`). Without this, the audit would measure the scraper's accuracy with empty rules rather than against prod's accumulated rule set.
-3. `pnpm --filter @sg-today/scraper run audit:local` — full scrape pipeline (slow + fast scrapers → dedup → validation/auto-fix → snapshot to SQLite). DeepSeek is short-circuited via `SKIP_DEEPSEEK=1` so no rules are learned mid-run.
+3. `pnpm --filter @sg-today/scraper run audit:local` — full scrape pipeline (slow + fast scrapers → dedup → validation/auto-fix → snapshot to SQLite). DeepSeek is short-circuited via `SKIP_DEEPSEEK=1` so no rules are learned mid-run. Pass `--with-deepseek` to the wrapper to override (`SKIP_DEEPSEEK=0` exported by the wrapper takes precedence over the file value because Node's `--env-file` does not override existing process env).
 4. `pnpm --filter @sg-today/scraper run audit:dump-sidecars-local` — dumps `is_recurring` + `event_occurrences` from the local DB into JSON sidecars **before** teardown (the local volume is wiped on stop).
 5. `supabase stop --no-backup` — wipes the local volume so the next audit starts clean. (Skipped under `--keep`.)
 
@@ -191,7 +212,7 @@ After Phase 1 finishes, `<repo-root>/tmp/` contains all three Phase-2 inputs:
 
 > **Why local instead of prod?** Running scrapers + audit against an isolated local Supabase has three advantages over the old prod-scrape flow:
 > 1. **Zero risk of polluting prod** — local volume is wiped after audit; prod data is untouched.
-> 2. **Reproducible baseline** — `SKIP_DEEPSEEK=1` freezes the code+rules combo for the duration of the audit, so the accuracy reading is deterministic.
+> 2. **Reproducible baseline** — default `SKIP_DEEPSEEK=1` freezes the code+rules combo for the duration of the audit, so the accuracy reading is deterministic. (Override with `--with-deepseek` only when verifying the learning loop, not for regression diffing.)
 > 3. **Pre-merge regression detection** — can run on any branch (including unmerged PRs); compare runs across branches to see whether a PR moved accuracy.
 >
 > **Diagnostic side effect:** the local DB applies the latest schema constraints unconditionally (e.g. `events.currency NOT NULL`). Running the audit pipeline against a fresh local DB has historically surfaced silent prod bugs (scrapers passing `currency: null` defeating the column default; per-source ISO time builders producing `T30:00:00` malformed timestamps). When the wrapper logs `[<source>] Failed: upsertEvents failed: ...`, that's a real bug to file.
