@@ -10,9 +10,12 @@
 #   5. supabase stop --no-backup              (wipe local data)
 #
 # Run from repo root or any subdir. Reads $REPO_ROOT/.env.audit
-# (template: .env.audit.example). DeepSeek is short-circuited via
-# SKIP_DEEPSEEK=1 so the audit measures the current code + rules, not
-# a moving target.
+# (template: .env.audit.example). By default DeepSeek is short-circuited
+# via SKIP_DEEPSEEK=1 (set in .env.audit) so the audit measures the
+# current code + rules, not a moving target. Pass --with-deepseek to
+# override and run the FULL pipeline (incl. DeepSeek learning); use this
+# only when you want to test that the rule-learning loop closes — the
+# accuracy reading becomes non-deterministic between runs.
 
 set -euo pipefail
 
@@ -35,27 +38,42 @@ fi
 KEEP=0
 SKIP_SEED=0
 SOURCES=""
+WITH_DEEPSEEK=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --keep)      KEEP=1; shift ;;
-    --skip-seed) SKIP_SEED=1; shift ;;
-    --source)    SOURCES="$2"; shift 2 ;;
-    --source=*)  SOURCES="${1#*=}"; shift ;;
+    --keep)           KEEP=1; shift ;;
+    --skip-seed)      SKIP_SEED=1; shift ;;
+    --with-deepseek)  WITH_DEEPSEEK=1; shift ;;
+    --source)         SOURCES="$2"; shift 2 ;;
+    --source=*)       SOURCES="${1#*=}"; shift ;;
     -h|--help)
-      sed -n '2,15p' "$0"
+      sed -n '2,17p' "$0"
       echo
       echo "Flags:"
       echo "  --keep                    leave supabase running after audit (skip teardown)"
       echo "  --skip-seed               don't copy date_format_rules from prod"
+      echo "  --with-deepseek           run the FULL pipeline including DeepSeek learning."
+      echo "                            Default is to short-circuit DeepSeek (SKIP_DEEPSEEK=1)"
+      echo "                            so accuracy is reproducible. Pass --with-deepseek when"
+      echo "                            you want to test rule-learning close — accuracy will"
+      echo "                            then vary between runs."
       echo "  --source <name1,name2>    scrape only the named sources (skips cross-source dedup)."
       echo "                            Valid: visitsg, gbtb, natgallery, sentosa, nparks,"
       echo "                            sportshub, esplanade, nlb, mandai, activesg,"
       echo "                            eventbrite, meetup, sistic, onepa"
       exit 0
       ;;
-    *)           echo "[audit-local] unknown flag: $1" >&2; exit 1 ;;
+    *)                echo "[audit-local] unknown flag: $1" >&2; exit 1 ;;
   esac
 done
+
+# When --with-deepseek is passed, override the SKIP_DEEPSEEK=1 from .env.audit
+# by exporting SKIP_DEEPSEEK=0 in the shell. tsx's --env-file does NOT override
+# existing process.env vars (Node's --env-file behavior), so the export wins.
+if [[ "$WITH_DEEPSEEK" -eq 1 ]]; then
+  export SKIP_DEEPSEEK=0
+  echo "[audit-local] --with-deepseek: DeepSeek ENABLED (rule-learning will run; accuracy non-deterministic)"
+fi
 
 cleanup() {
   if [[ "$KEEP" -eq 0 ]]; then

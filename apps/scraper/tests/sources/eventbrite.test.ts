@@ -373,6 +373,101 @@ describe("scrapeEventbrite", () => {
     expect(result.found).toBe(1);
   });
 
+  // Issue #4 Strategy 2 — eventbrite occurrence_picked
+  it("flags review_status='occurrence_picked' when DeepSeek not configured for a multi-day recurring event", async () => {
+    delete process.env.DEEPSEEK_API_KEY;
+
+    const recurringEvent = [
+      {
+        id: "rec789",
+        name: "Weekly Tuesday Workshop",
+        summary: "Every week",
+        start_date: "2026-04-01",
+        start_time: "09:00",
+        end_date: "2026-06-30",
+        end_time: "10:00",
+        is_free: true,
+        image: { url: "https://img.evbuc.com/w.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST")
+        return { ok: true, json: async () => makeSearchResponse(recurringEvent, null) };
+      if (typeof url === "string" && url.includes("/events/rec789")) {
+        // Description fetched but parser-unfriendly text — no schedule extracted
+        return {
+          ok: true,
+          json: async () => ({
+            description: { text: "Join us for a workshop. Limited seats. Sign up via the link." },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status).toBe("occurrence_picked");
+  });
+
+  it("flags review_status='occurrence_picked' when DeepSeek returns low confidence for a multi-day event", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: vi.fn().mockResolvedValue({
+        extracted: {
+          start_date: "2026-04-01",
+          start_time: "09:00",
+          end_date: null,
+          end_time: null,
+        },
+        is_reusable: false,
+        confidence: 50, // low → skipped
+        rule: null,
+      }),
+    }));
+
+    const recurringEvent = [
+      {
+        id: "rec790",
+        name: "Friday Yoga (every week)",
+        summary: "Recurring",
+        start_date: "2026-04-01",
+        start_time: "08:00",
+        end_date: "2026-06-30",
+        end_time: "09:00",
+        is_free: true,
+        image: { url: "https://img.evbuc.com/y.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST")
+        return { ok: true, json: async () => makeSearchResponse(recurringEvent, null) };
+      if (typeof url === "string" && url.includes("/events/rec790")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: { text: "Recurring yoga class. Bring a mat. Meet at the park entrance." },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    // Re-import to pick up the doMock
+    vi.resetModules();
+    const { scrapeEventbrite: scrape2 } = await import("../../src/sources/eventbrite.js");
+    await scrape2();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status).toBe("occurrence_picked");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+    vi.resetModules();
+  });
+
   it("skips description enrichment when description is too short", async () => {
     const midnightEvent = [
       {
@@ -693,8 +788,9 @@ describe("scrapeEventbrite", () => {
     // Should succeed despite DeepSeek error
     expect(result.found).toBe(1);
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Should not have review_status set since DeepSeek failed
-    expect(inserted[0].review_status).toBeUndefined();
+    // Issue #4 Strategy 2 — DeepSeek threw, so the event is flagged for retry
+    // by runValidationAndAutoFix instead of being silently swallowed.
+    expect(inserted[0].review_status).toBe("occurrence_picked");
 
     vi.doUnmock("../../src/lib/deepseek.js");
   });
@@ -740,8 +836,8 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Should not have been enriched by DeepSeek
-    expect(inserted[0].review_status).toBeUndefined();
+    // Issue #4 Strategy 2 — needs enrichment but no API key → flag for retry.
+    expect(inserted[0].review_status).toBe("occurrence_picked");
   });
 
   it("does not update event when DeepSeek returns low confidence", async () => {
@@ -799,8 +895,9 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Should NOT have been updated by DeepSeek
-    expect(inserted[0].review_status).toBeUndefined();
+    // Issue #4 Strategy 2 — DeepSeek confidence < 80, scraper kept the
+    // midnight start_time and flagged for retry.
+    expect(inserted[0].review_status).toBe("occurrence_picked");
     // Start time should remain midnight UTC
     expect(inserted[0].start_time).toBe("2026-05-15T00:00:00.000Z");
 

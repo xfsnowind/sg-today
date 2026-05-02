@@ -133,6 +133,11 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
         // Parse start date and combine with session time
         const startDateObj = item.startDate ? parseOnePADate(item.startDate) : null;
         let startTime: string;
+        // Issue #4 Solution A — when the list API has no startDate the
+        // scraper bottoms out to today's ISO. Flag the row so DeepSeek sees
+        // the raw text via runValidationAndAutoFix; cleared below if detail
+        // enrichment recovers the canonical date from the inline session JSON.
+        let extractionFallback = false;
         if (startDateObj) {
           startTime = item.sessionTime
             ? combineDateAndTime(startDateObj, item.sessionTime)
@@ -141,6 +146,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           const fallbackDay = new Date();
           fallbackDay.setUTCHours(0, 0, 0, 0);
           startTime = fallbackDay.toISOString();
+          extractionFallback = true;
         }
 
         // end_time: use series end date + session end time
@@ -195,6 +201,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           raw_date_text: `${item.startDate ?? ""} ${item.sessionTime ?? ""}`.trim() || null,
           source_id: eventId,
           source_url: sourceUrl,
+          review_status: extractionFallback ? "extraction_fallback" : null,
         } satisfies EventInsert);
       }
 
@@ -272,6 +279,12 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                 }
                 event.raw_date_text =
                   `${session.dateText}${session.timeText ? ` ${session.timeText}` : ""}`.trim();
+                // Issue #4 Solution A — sessions JSON gave us the canonical
+                // date, so the earlier list-API fallback is no longer in
+                // effect. Clear the flag so the event isn't sent to DeepSeek.
+                if (event.review_status === "extraction_fallback") {
+                  event.review_status = null;
+                }
               }
             }
 

@@ -1,4 +1,5 @@
 import type { DeepSeekResponse } from "@sg-today/types";
+import { recordDateCall } from "./deepseek-stats.js";
 
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 
@@ -48,6 +49,10 @@ export async function callDeepSeek(
     console.warn("[deepseek] DEEPSEEK_API_KEY not set, skipping");
     return null;
   }
+
+  // Audit-mode counter (no-op when not running under audit). Counted before
+  // fetch so HTTP errors / timeouts still appear in the API quota tally.
+  recordDateCall(source);
 
   try {
     const res = await fetch(DEEPSEEK_API_URL, {

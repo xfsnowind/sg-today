@@ -38,6 +38,13 @@ cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 
 ## Architecture
 
+> **Scraper-specific deep dive:** see `docs/scraper-workflow.md` for the
+> end-to-end pipeline diagram, the self-healing rule-learning loop wiring,
+> and a per-source playbook (one row per source covering listing endpoint,
+> detail enrichment, primary date signal, price signal, and known
+> risk-tags). Recommended reading before adding a new source or debugging
+> a wrong-date event.
+
 - `apps/web` — Next.js 15 App Router frontend, Tailwind v4, client-side Supabase
 - `apps/web/app/admin/` — Admin panel (Supabase Auth): review flagged events, manage rules
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
@@ -185,6 +192,10 @@ apps/scraper/scripts/audit-local.sh
 # Flags:
 #   --keep                    leave local supabase running after audit
 #   --skip-seed               don't re-copy date_format_rules from prod
+#   --with-deepseek           run the FULL pipeline incl. DeepSeek learning. Default
+#                             is SKIP_DEEPSEEK=1 (deterministic baseline). Use this
+#                             only when verifying the rule-learning loop closes.
+#                             Accuracy becomes non-deterministic between runs.
 #   --source <name1,name2>    scope to specific sources (e.g. --source mandai,nparks).
 #                             Skips cross-source dedup. Useful for ~2-min smoke tests
 #                             when iterating on a single source's parser.
@@ -194,7 +205,7 @@ Pipeline: `supabase start` → `audit:seed-rules` (prod → local `date_format_r
 
 `supabase/config.toml` disables `realtime / inbucket / storage / studio / edge_runtime / analytics` to lower docker resource use; `auth` stays on because RLS policies reference `auth.role()`.
 
-`SKIP_DEEPSEEK=1` gates `lib/deepseek.ts` and `lib/category-fix.ts`; both return `null` / `[]` when set so existing rules are measured against the live source pages without learning new ones mid-run.
+By default `SKIP_DEEPSEEK=1` (set in `.env.audit`) gates `lib/deepseek.ts` and `lib/category-fix.ts`; both return `null` / `[]` when set so existing rules are measured against the live source pages without learning new ones mid-run. Pass `--with-deepseek` to `audit-local.sh` to override (the wrapper exports `SKIP_DEEPSEEK=0`, which takes precedence over `.env.audit` because tsx's `--env-file` doesn't override existing process env). Use the override only when you want to verify the rule-learning loop closes — not for week-over-week accuracy diffs.
 
 Compare two audit reports (per-source × per-dimension Δ table):
 

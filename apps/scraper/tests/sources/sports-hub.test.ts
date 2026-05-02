@@ -229,6 +229,46 @@ describe("scrapeSportsHub", () => {
     expect(result.found).toBe(1);
   });
 
+  // Issue #4 Solution A — extraction_fallback marker
+  it("flags review_status='extraction_fallback' when extractDateTime returns null", async () => {
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => makeSportsHubPage(sampleCards) };
+      return { ok: true, text: async () => "<html><body>empty</body></html>" };
+    });
+
+    // Default mock: extractDateTime returns null, so the scraper kept the
+    // parseDateRange result. Each event must carry the fallback flag so it
+    // reaches DeepSeek via runValidationAndAutoFix.
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status).toBe("extraction_fallback");
+    expect(inserted[1].review_status).toBe("extraction_fallback");
+  });
+
+  it("leaves review_status null when extractDateTime pipeline succeeds", async () => {
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1)
+        return { ok: true, text: async () => makeSportsHubPage([sampleCards[1]]) };
+      return { ok: true, text: async () => "<html><body>empty</body></html>" };
+    });
+
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "00:00",
+      end: null,
+      date: "2026-04-04",
+      endDate: null,
+    });
+    mockScheduleToISO.mockReturnValueOnce(["2026-04-04T00:00:00+08:00", null]);
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status ?? null).toBeNull();
+  });
+
   it("skips events without parseable dates", async () => {
     const neDateCard = makeSportsHubCard({
       href: "/events/no-date",

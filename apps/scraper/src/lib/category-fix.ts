@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { recordCategoryCall } from "./deepseek-stats.js";
 
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 
@@ -60,6 +61,10 @@ async function callDeepSeekCategory(
     console.warn("[category-fix] DEEPSEEK_API_KEY not set, skipping");
     return [];
   }
+
+  // Audit-mode counter (no-op when not running under audit). Counts the batch
+  // and the events inside it; the API charge is per-batch.
+  recordCategoryCall(events.length);
 
   try {
     const res = await fetch(DEEPSEEK_API_URL, {

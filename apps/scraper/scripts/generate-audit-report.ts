@@ -1,6 +1,18 @@
-import { readFileSync, writeFileSync, mkdirSync } from "fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { resolve } from "path";
-import { PATHS, REPO_ROOT } from "./audit-paths.js";
+import { PATHS, REPO_ROOT, TMP_DIR } from "./audit-paths.js";
+
+interface DeepSeekStats {
+  date_calls_by_source: Record<string, number>;
+  category_batches: number;
+  category_events: number;
+  total_api_calls: number;
+}
+
+const DEEPSEEK_STATS_PATH = resolve(TMP_DIR, "deepseek-stats.json");
+const deepseekStats: DeepSeekStats | null = existsSync(DEEPSEEK_STATS_PATH)
+  ? (JSON.parse(readFileSync(DEEPSEEK_STATS_PATH, "utf8")) as DeepSeekStats)
+  : null;
 
 const OUT_DIR = resolve(REPO_ROOT, "docs/audits/event");
 mkdirSync(OUT_DIR, { recursive: true });
@@ -586,6 +598,53 @@ const overall = (dtPctNum + pxPctNum + catPctNum) / 3;
 const health = overall >= 0.95 ? "Good" : overall >= 0.85 ? "Issues Found" : "Critical";
 lines.push(`- Overall health: **${health}** (composite ${(overall * 100).toFixed(1)}%)`);
 lines.push("");
+
+// ---------- DeepSeek Calls (only present when --with-deepseek was used) ----------
+
+if (deepseekStats) {
+  lines.push("---");
+  lines.push("");
+  lines.push("## DeepSeek Calls");
+  lines.push("");
+  lines.push(
+    `Audit ran with \`--with-deepseek\` (SKIP_DEEPSEEK=0). DeepSeek made **${deepseekStats.total_api_calls} API call(s)** during the scrape pipeline.`,
+  );
+  lines.push("");
+
+  const dateEntries = Object.entries(deepseekStats.date_calls_by_source).sort(
+    (a, b) => b[1] - a[1],
+  );
+  const dateTotal = dateEntries.reduce((acc, [, n]) => acc + n, 0);
+
+  lines.push("### Date format extraction (by source)");
+  lines.push("");
+  if (dateEntries.length === 0) {
+    lines.push("_No date-format DeepSeek calls fired during this run._");
+  } else {
+    lines.push("| Source | Calls |");
+    lines.push("| ------ | ----: |");
+    for (const [source, count] of dateEntries) {
+      lines.push(`| ${source} | ${count} |`);
+    }
+    lines.push(`| **TOTAL** | **${dateTotal}** |`);
+  }
+  lines.push("");
+
+  lines.push("### Category reclassification");
+  lines.push("");
+  if (deepseekStats.category_batches === 0) {
+    lines.push("_No category-fix DeepSeek calls fired during this run._");
+  } else {
+    lines.push(`- Batches (API calls): **${deepseekStats.category_batches}**`);
+    lines.push(`- Events processed across all batches: **${deepseekStats.category_events}**`);
+    const avg =
+      deepseekStats.category_batches > 0
+        ? (deepseekStats.category_events / deepseekStats.category_batches).toFixed(1)
+        : "—";
+    lines.push(`- Avg events per batch: **${avg}**`);
+  }
+  lines.push("");
+}
 
 writeFileSync(OUT_PATH, lines.join("\n"));
 console.log("Wrote", OUT_PATH);

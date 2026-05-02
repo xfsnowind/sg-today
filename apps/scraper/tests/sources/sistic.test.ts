@@ -443,6 +443,50 @@ describe("scrapeSistic", () => {
     expect(ev.start_time).toContain("2026-04-25");
   });
 
+  // Issue #4 Solution A — extraction_fallback marker
+  it("flags review_status='extraction_fallback' when pipeline returns null", async () => {
+    // Default mock: extractDateTime returns null → parseDateField fallback
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([sampleEvents[1]], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status).toBe("extraction_fallback");
+  });
+
+  it("leaves review_status null when pipeline succeeds", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2026-04-25",
+      start: "20:00",
+      endDate: null,
+      end: null,
+    });
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([sampleEvents[1]], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status ?? null).toBeNull();
+  });
+
   it("uses pipeline date even when start time is null", async () => {
     // Bug fix: When extractDateTime returns { date: "2025-12-28", start: null }
     // the scraper should use that date as start_time via scheduleToISO, NOT fall back

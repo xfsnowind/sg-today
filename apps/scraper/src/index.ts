@@ -106,11 +106,18 @@ async function runValidationAndAutoFix(): Promise<ValidationDigest> {
     `[scheduler] date_format_rules: ${ruleCountBefore.total} active rules across ${ruleCountBefore.sources} sources`,
   );
 
+  // Issue #4 — pick up scraper-flagged rows (Strategy 1+2) and
+  // audit-flagged rows (Strategy 3) alongside review_status=null. Scrapers
+  // self-report when they took an ad-hoc fallback path or when EB
+  // enrichment didn't resolve. audit_flagged comes from
+  // `import-audit-flags.ts` after a /sg-today-event-audit run.
   const { data: events } = await supabase
     .from("events")
     .select("id, title, start_time, end_time, source, raw_date_text, review_status")
     .eq("status", "active")
-    .is("review_status", null)
+    .or(
+      "review_status.is.null,review_status.eq.extraction_fallback,review_status.eq.occurrence_picked,review_status.eq.audit_flagged",
+    )
     .not("raw_date_text", "is", null);
 
   const empty: ValidationDigest = {

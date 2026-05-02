@@ -204,6 +204,46 @@ describe("scrapeNParks", () => {
 
     expect(result.found).toBe(2);
   });
+
+  // Issue #4 Solution A
+  it("flags review_status='extraction_fallback' when extractDateTime returns null", async () => {
+    const pageHtml = makeNParksPage([sampleCards[0]]);
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => pageHtml };
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    // Default mock: extractDateTime returns null → scraper kept parseDateRange
+    // result, must mark fallback so the event reaches DeepSeek.
+    await scrapeNParks();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status).toBe("extraction_fallback");
+  });
+
+  it("leaves review_status null when extractDateTime pipeline succeeds", async () => {
+    const pageHtml = makeNParksPage([sampleCards[0]]);
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => pageHtml };
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    const { extractDateTime, scheduleToISO } = await import("../../src/lib/date-handler.js");
+    vi.mocked(extractDateTime).mockResolvedValueOnce({
+      start: "09:00",
+      end: "11:00",
+      date: "2026-04-18",
+      endDate: null,
+    });
+    vi.mocked(scheduleToISO).mockReturnValueOnce(["2026-04-18T09:00:00+08:00", null]);
+
+    await scrapeNParks();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status ?? null).toBeNull();
+  });
 });
 
 describe("slugFromPath", () => {

@@ -326,13 +326,22 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   }
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
-  // for events that have raw_date_text
+  // for events that have raw_date_text. Issue #4 Solution A: when the pipeline
+  // returns null (or there was no raw_date_text to begin with) the scraper
+  // already fell back to parseDateRange (or today's ISO) inside parseEventCards
+  // — flag the event so runValidationAndAutoFix sends it to DeepSeek and the
+  // format gets learned into date_format_rules.
   for (const event of allInserts) {
-    if (!event.raw_date_text) continue;
+    if (!event.raw_date_text) {
+      event.review_status = "extraction_fallback";
+      continue;
+    }
     const extracted = await extractDateTime(event.raw_date_text, "nparks");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
     if (fromPipeline && extracted?.start) {
       [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
+    } else {
+      event.review_status = "extraction_fallback";
     }
   }
 
