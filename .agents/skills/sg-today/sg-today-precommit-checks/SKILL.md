@@ -14,7 +14,7 @@ The project's standing rule (per the user's memory `feedback_pre_commit_checks.m
 | 1 | `npx tsc --noEmit` (from `apps/web`) | TypeScript correctness; web is the only app with strict checking that catches React/Next types. |
 | 2 | `pnpm lint` (root) | oxlint across the monorepo (web, scraper, packages). Note: web's lint script needs `--ignore-path .oxlintignore` to skip Next.js's auto-generated `next-env.d.ts` — already wired in `apps/web/package.json`. |
 | 3 | `pnpm test` (root) | vitest across web + scraper + packages (currently 1500+ tests). |
-| 4 | `pnpm --filter @sg-today/web test:e2e` | Playwright (~31 specs, ~40s on a warm dev server). Auto-starts a Turbopack dev server on `:3000`. |
+| 4 | `pnpm test:e2e` (root alias) | Playwright (~31 specs, ~40s on a warm dev server). Auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. |
 
 ## How to run them
 
@@ -25,7 +25,7 @@ Steps 1–3 are independent and can be **launched in parallel** in a single mess
 [parallel] lint     ← runs at repo root
 [parallel] tests    ← runs at repo root
         ↓
-[sequential] e2e    ← runs via --filter @sg-today/web test:e2e
+[sequential] e2e    ← runs via root `test:e2e` script (filter wrapper)
 ```
 
 If any of steps 1–3 fail, fix first and re-run only the failed step. Don't proceed to E2E with a broken type check or failing unit test — E2E will likely cascade.
@@ -42,8 +42,8 @@ pnpm lint
 # Step 3 — unit tests (from anywhere)
 pnpm test
 
-# Step 4 — E2E (filter so we don't try to run e2e in scraper/packages)
-pnpm --filter @sg-today/web test:e2e
+# Step 4 — E2E (root alias forwards to --filter @sg-today/web test:e2e)
+pnpm test:e2e
 ```
 
 ## Reporting

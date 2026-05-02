@@ -6,6 +6,7 @@
     "build": "turbo build",
     "lint": "turbo lint",
     "test": "turbo test",
+    "test:e2e": "pnpm --filter @sg-today/web test:e2e",
     "format": "oxfmt",
     "prepare": "husky"
   },
