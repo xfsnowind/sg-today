@@ -350,7 +350,13 @@ export async function scrapeEventbrite(): Promise<{
     for (const { idx, id, reason } of candidates.slice(0, MAX_DESC_FETCHES)) {
       const event = allEvents[idx];
       const fullDesc = await fetchEventbriteDescription(id);
-      if (!fullDesc || fullDesc.trim().length < 20) continue;
+      if (!fullDesc || fullDesc.trim().length < 20) {
+        // Issue #4 Strategy 2 — flag the event so DeepSeek-via-cron retries it
+        // later. The description was unfetchable now but may be available at
+        // 5 AM SGT.
+        event.review_status = "occurrence_picked";
+        continue;
+      }
 
       // 1. Try schedule parsers first (fast, no API cost)
       const parsedSchedule = parseRecurringSchedule(fullDesc) ?? parseMultiSessionNotes(fullDesc);
@@ -377,7 +383,13 @@ export async function scrapeEventbrite(): Promise<{
       }
 
       // 2. Fall back to DeepSeek with full description
-      if (!callDeepSeek) continue;
+      if (!callDeepSeek) {
+        // Issue #4 Strategy 2 — DeepSeek not configured but we identified this
+        // event as needing enrichment (multi-day recurring or midnight). Flag
+        // so the next cron with DEEPSEEK_API_KEY set picks it up.
+        event.review_status = "occurrence_picked";
+        continue;
+      }
       try {
         const rawText = `${event.title}. Start: ${event.start_time}, End: ${event.end_time ?? "unknown"}. ${fullDesc.slice(0, 800)}`;
         const ds = await callDeepSeek("eventbrite", rawText);
@@ -398,9 +410,14 @@ export async function scrapeEventbrite(): Promise<{
           console.log(
             `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
+        } else {
+          // DeepSeek returned but confidence too low or missing fields — flag
+          // so runValidationAndAutoFix retries with a fresh attempt.
+          event.review_status = "occurrence_picked";
         }
       } catch {
-        /* skip individual failures */
+        // network / timeout — flag for retry.
+        event.review_status = "occurrence_picked";
       }
     }
   }
