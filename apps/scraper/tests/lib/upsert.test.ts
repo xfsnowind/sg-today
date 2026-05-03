@@ -37,13 +37,24 @@ vi.mock("../../src/lib/category-keyword-cache.js", () => ({
 // these unit tests can assert call shape without exercising buffer flush.
 // vi.hoisted is required: vi.mock factories run before plain top-level
 // const declarations.
-const { mockEnqueueSuspicious } = vi.hoisted(() => ({
+const { mockEnqueueSuspicious, mockApplyOccurrenceAutoFix } = vi.hoisted(() => ({
   mockEnqueueSuspicious: vi.fn(),
+  mockApplyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../src/lib/category-fix-buffer.js", () => ({
   enqueueSuspicious: mockEnqueueSuspicious,
   flushAll: vi.fn().mockResolvedValue(undefined),
   _resetBuffer: vi.fn(),
+}));
+
+// PR 6b: upsert wires applyOccurrenceAutoFix as the inline single-
+// occurrence backstop for is_recurring=true events whose scrapers'
+// parseOccurrenceText failed. Mock at the boundary so these tests
+// verify call shape without exercising callDeepSeek.
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyOccurrenceAutoFix: mockApplyOccurrenceAutoFix,
 }));
 
 import { upsertEvents, upsertOccurrences } from "../../src/lib/upsert.js";
@@ -496,6 +507,95 @@ describe("upsertEvents", () => {
       const enqueueCalls = mockEnqueueSuspicious.mock.calls.map((c) => (c[0] as { id: string }).id);
       expect(enqueueCalls).toEqual(expect.arrayContaining(["db-a", "db-c"]));
       expect(enqueueCalls).not.toContain("db-b");
+    });
+  });
+
+  // ---- PR 6b: applyOccurrenceAutoFix wiring ----
+  describe("applyOccurrenceAutoFix wiring (PR 6b)", () => {
+    it("calls applyOccurrenceAutoFix for is_recurring=true events without _pendingOccurrences", async () => {
+      const events = [
+        makeEvent({
+          source_id: "ev-recurring",
+          source: "esplanade",
+          is_recurring: true,
+          raw_date_text: "Every Saturday",
+          // No _pendingOccurrences — scraper's parseOccurrenceText failed.
+        }),
+      ];
+
+      await upsertEvents(events);
+
+      expect(mockApplyOccurrenceAutoFix).toHaveBeenCalledTimes(1);
+      const [eventArg, sourceArg] = mockApplyOccurrenceAutoFix.mock.calls[0];
+      expect((eventArg as { source_id: string }).source_id).toBe("ev-recurring");
+      expect(sourceArg).toBe("esplanade");
+    });
+
+    it("does NOT call applyOccurrenceAutoFix for non-recurring events", async () => {
+      const events = [makeEvent({ source_id: "ev-1", is_recurring: false })];
+
+      await upsertEvents(events);
+
+      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
+    });
+
+    it("does NOT call applyOccurrenceAutoFix when event already has _pendingOccurrences", async () => {
+      const events = [
+        Object.assign(
+          makeEvent({
+            source_id: "ev-with-pending",
+            is_recurring: true,
+            raw_date_text: "Every Saturday",
+          }),
+          {
+            _pendingOccurrences: [{ date: "2026-04-13", start_time: "10:00", end_time: "12:00" }],
+          },
+        ),
+      ];
+
+      await upsertEvents(events);
+
+      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
+    });
+
+    it("propagates _pendingOccurrences mutation set by applyOccurrenceAutoFix to the input array (so the scraper post-loop sees it)", async () => {
+      // Simulate a confident DeepSeek response: applyOccurrenceAutoFix
+      // mutates the in-memory event before upsertEvents returns.
+      mockApplyOccurrenceAutoFix.mockImplementationOnce(
+        async (ev: { _pendingOccurrences?: unknown[] }) => {
+          ev._pendingOccurrences = [{ date: "2026-04-13", start_time: "10:00", end_time: "12:00" }];
+        },
+      );
+
+      const ev = makeEvent({
+        source_id: "ev-recurring",
+        is_recurring: true,
+        raw_date_text: "Every Saturday",
+      });
+      await upsertEvents([ev]);
+
+      // The mutation must be visible on the input event reference
+      // because the scraper's post-loop iterates the same array.
+      expect((ev as { _pendingOccurrences?: unknown[] })._pendingOccurrences).toEqual([
+        { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
+      ]);
+    });
+
+    it("skips applyOccurrenceAutoFix when raw_date_text is null (nothing to feed DeepSeek)", async () => {
+      const events = [
+        makeEvent({
+          source_id: "ev-no-text",
+          is_recurring: true,
+          raw_date_text: null,
+        }),
+      ];
+
+      await upsertEvents(events);
+
+      // The helper itself early-returns on null raw_date_text, but
+      // upsertEvents is conservative: it doesn't even call the helper
+      // when raw_date_text is null. Either way, no call.
+      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
     });
   });
 });
