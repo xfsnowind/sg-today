@@ -17,6 +17,12 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
+// PR 4: mock applyDateAutoFix at the source-test boundary so the
+// sportshub scraper test verifies call shape, not the inline-autofix
+// behaviour (covered by tests/lib/inline-autofix.test.ts).
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
 
 const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
@@ -47,6 +53,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import {
   scrapeSportsHub,
   resolveUrl,
@@ -229,8 +236,11 @@ describe("scrapeSportsHub", () => {
     expect(result.found).toBe(1);
   });
 
-  // Issue #4 Solution A — extraction_fallback marker
-  it("flags review_status='extraction_fallback' when extractDateTime returns null", async () => {
+  // PR 4 — Inline autofix migration. Replaces the old `extraction_fallback`
+  // flag-and-forget pattern (Issue #4 Solution A). The scraper now invokes
+  // `applyDateAutoFix(event, "sportshub")` directly when the date pipeline
+  // returns null and raw_date_text is present.
+  it("calls applyDateAutoFix when extractDateTime returns null", async () => {
     let callCount = 0;
     mockFetch.mockImplementation(async () => {
       callCount++;
@@ -238,16 +248,48 @@ describe("scrapeSportsHub", () => {
       return { ok: true, text: async () => "<html><body>empty</body></html>" };
     });
 
-    // Default mock: extractDateTime returns null, so the scraper kept the
-    // parseDateRange result. Each event must carry the fallback flag so it
-    // reaches DeepSeek via runValidationAndAutoFix.
     await scrapeSportsHub();
+
+    // Both sample cards have raw_date_text, so applyDateAutoFix should
+    // be called for each (default mock: extractDateTime returns null).
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(2);
+    const calls = vi.mocked(applyDateAutoFix).mock.calls;
+    for (const [event, source] of calls) {
+      expect(source).toBe("sportshub");
+      expect(event.raw_date_text).toBeTruthy();
+    }
+
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("extraction_fallback");
-    expect(inserted[1].review_status).toBe("extraction_fallback");
+    // No more extraction_fallback stamp — applyDateAutoFix's default mock
+    // is a no-op so review_status stays null.
+    expect(inserted[0].review_status ?? null).toBeNull();
+    expect(inserted[1].review_status ?? null).toBeNull();
   });
 
-  it("leaves review_status null when extractDateTime pipeline succeeds", async () => {
+  it("propagates start_time / end_time / auto_resolved set by applyDateAutoFix", async () => {
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1)
+        return { ok: true, text: async () => makeSportsHubPage([sampleCards[0]]) };
+      return { ok: true, text: async () => "<html><body>empty</body></html>" };
+    });
+
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-04-04T20:00:00+08:00";
+      ev.end_time = "2026-04-04T22:30:00+08:00";
+      ev.review_status = "auto_resolved";
+    });
+
+    await scrapeSportsHub();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toBe("2026-04-04T20:00:00+08:00");
+    expect(inserted[0].end_time).toBe("2026-04-04T22:30:00+08:00");
+    expect(inserted[0].review_status).toBe("auto_resolved");
+  });
+
+  it("does NOT call applyDateAutoFix when extractDateTime pipeline succeeds", async () => {
     let callCount = 0;
     mockFetch.mockImplementation(async () => {
       callCount++;
@@ -267,6 +309,7 @@ describe("scrapeSportsHub", () => {
     await scrapeSportsHub();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].review_status ?? null).toBeNull();
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
   });
 
   it("skips events without parseable dates", async () => {

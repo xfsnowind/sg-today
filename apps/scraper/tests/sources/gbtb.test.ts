@@ -33,6 +33,12 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
+// PR 4: mock applyDateAutoFix at the source-test boundary so the gbtb
+// scraper test verifies the call shape, not the inline-autofix
+// behaviour (covered by tests/lib/inline-autofix.test.ts).
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
 
 const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
@@ -56,6 +62,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import { scrapeGBTB, slugFromUrl } from "../../src/sources/gardens-by-the-bay.js";
 
 function makeGBTBResponse(
@@ -435,12 +442,12 @@ describe("scrapeGBTB", () => {
     expect(inserted[0].source_id).toBe("mystery");
   });
 
-  // Issue #4 — Solution A: scraper self-reports the ad-hoc fallback so the
-  // event enters the runValidationAndAutoFix → DeepSeek queue. Otherwise
-  // GBTB events whose date wasn't parseable by the pipeline silently land
-  // in DB with whatever parseDateRange guessed (often today's date) and
-  // never reach the rule-learning pipeline.
-  it("flags review_status='extraction_fallback' when pipeline returns null", async () => {
+  // PR 4 — Inline autofix migration. Replaces the old `extraction_fallback`
+  // flag-and-forget pattern (Issue #4 Solution A): instead of marking the
+  // event for the 5:00 SGT cron, the scraper invokes
+  // `applyDateAutoFix(event, "gbtb")` directly when the date pipeline
+  // returns null.
+  it("calls applyDateAutoFix when extractDateTime returns null", async () => {
     const itemWithUnparsableInfo = {
       title: "Mystery Event",
       info: "",
@@ -453,11 +460,67 @@ describe("scrapeGBTB", () => {
     });
 
     await scrapeGBTB();
+
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    const [event, source] = vi.mocked(applyDateAutoFix).mock.calls[0];
+    expect(source).toBe("gbtb");
+    expect(event.title).toBe("Mystery Event");
+
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("extraction_fallback");
+    // No more extraction_fallback stamp — applyDateAutoFix's no-op (in
+    // this default-mock path) leaves review_status null.
+    expect(inserted[0].review_status ?? null).toBeNull();
   });
 
-  it("leaves review_status null when extractDateTime pipeline succeeds", async () => {
+  it("propagates start_time / end_time / auto_resolved set by applyDateAutoFix", async () => {
+    const itemWithUnparsableInfo = {
+      title: "Mystery Event",
+      info: "",
+      url: "/en/things-to-do/calendar-of-events/mystery.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([itemWithUnparsableInfo]),
+    });
+
+    // Simulate a confident DeepSeek response: applyDateAutoFix mutates
+    // the in-memory event before upsertEvents sees it.
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-04-18T19:45:00+08:00";
+      ev.end_time = "2026-04-18T20:15:00+08:00";
+      ev.review_status = "auto_resolved";
+    });
+
+    await scrapeGBTB();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toBe("2026-04-18T19:45:00+08:00");
+    expect(inserted[0].end_time).toBe("2026-04-18T20:15:00+08:00");
+    expect(inserted[0].review_status).toBe("auto_resolved");
+  });
+
+  it("does NOT call applyDateAutoFix on the 'until X' branch (preserves historical start_time)", async () => {
+    // 'Until 30 Jun 2026' takes the long-running-exhibition branch: it
+    // checks supabase for an existing start_time and skips the
+    // extractDateTime pipeline entirely, so applyDateAutoFix never fires.
+    const untilItem = {
+      title: "Long Exhibition",
+      info: '<span class="gbb-event">Until 30 Jun 2026</span>',
+      url: "/en/things-to-do/calendar-of-events/long-exhibition.html",
+    };
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([untilItem]),
+    });
+
+    await scrapeGBTB();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
+  it("does NOT call applyDateAutoFix when extractDateTime pipeline succeeds", async () => {
     // Standard date range info text — pipeline returns a valid ScheduleResult,
     // so the scraper takes the happy path and does NOT mark fallback.
     const okItem = {
@@ -475,6 +538,7 @@ describe("scrapeGBTB", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].title).toBe("Garden Rhapsody");
     expect(inserted[0].review_status ?? null).toBeNull();
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
   });
 });
 

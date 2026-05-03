@@ -6,6 +6,7 @@ import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -105,10 +106,13 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
       let resolvedStartTime: string;
       let resolvedEndTime: string | null;
-      // Issue #4 Solution A — flip when the scraper takes the ad-hoc
-      // parseDateRange fallback. runValidationAndAutoFix picks these up
-      // alongside review_status=null events so the format reaches DeepSeek.
-      let extractionFallback = false;
+      // PR 4 of inline-autofix-removal: flip when the scraper takes the
+      // ad-hoc parseDateRange fallback so we know to call
+      // applyDateAutoFix below (DeepSeek runs during the scrape, subject
+      // to throttle + scrape-session dedup) instead of writing
+      // review_status="extraction_fallback" and waiting for the 5:00 SGT
+      // cron.
+      let needsAutoFix = false;
 
       if (detailed.kind === "until" && detailed.end) {
         // Long-running exhibition page after it has opened. Preserve any
@@ -138,7 +142,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         } else {
           resolvedStartTime = detailed.start;
           resolvedEndTime = detailed.end;
-          extractionFallback = true;
+          needsAutoFix = true;
         }
       }
 
@@ -160,7 +164,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
             .replace(/[^a-z0-9]+/g, "-")
             .slice(0, 80);
 
-      inserts.push({
+      const event: EventInsert = {
         title,
         description,
         start_time: resolvedStartTime,
@@ -176,8 +180,11 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         raw_date_text: infoText || null,
         source_id: sourceId,
         source_url: sourceUrl,
-        review_status: extractionFallback ? "extraction_fallback" : null,
-      } satisfies EventInsert);
+      };
+      if (needsAutoFix) {
+        await applyDateAutoFix(event, "gbtb");
+      }
+      inserts.push(event);
     }
 
     // Stop if we've reached the last page

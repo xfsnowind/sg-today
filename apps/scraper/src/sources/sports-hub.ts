@@ -7,6 +7,7 @@ import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -178,20 +179,20 @@ export async function scrapeSportsHub(): Promise<{
   }
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
-  // Issue #4 Solution A: when the pipeline returns null the scraper kept the
-  // parseDateRange / 00:00 placeholder; flag the event so DeepSeek learns the
-  // format via runValidationAndAutoFix.
+  // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
+  // the event over to applyDateAutoFix directly (DeepSeek runs during the
+  // scrape, subject to throttle + scrape-session dedup) instead of writing
+  // review_status="extraction_fallback" and waiting for the 5:00 SGT cron.
+  // Events with no raw_date_text have nothing to feed DeepSeek; leave
+  // review_status null.
   for (const event of inserts) {
-    if (!event.raw_date_text) {
-      event.review_status = "extraction_fallback";
-      continue;
-    }
+    if (!event.raw_date_text) continue;
     const extracted = await extractDateTime(event.raw_date_text, "sportshub");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
     if (fromPipeline && extracted?.start) {
       [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
     } else {
-      event.review_status = "extraction_fallback";
+      await applyDateAutoFix(event, "sportshub");
     }
   }
 
