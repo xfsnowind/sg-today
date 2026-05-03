@@ -154,3 +154,53 @@ describe("parseTicketPrice", () => {
     expect(parseTicketPrice("S$15-25")).toEqual({ min: 15, max: 25, currency: "SGD" });
   });
 });
+
+describe("extractTicketBlock — tier-anchored fallback", () => {
+  // Regression for the 88 NatGallery `permanently_unverifiable` price events
+  // in the 2026-05-03 audit. Real-world example: Scarce City exhibition page
+  // renders prices as "$28 Group Discount", "$30 Concession", "$35 Standard"
+  // without any "Ticket Information:" / "Admission:" label. The label-based
+  // strategies all return null for these. The tier-anchored fallback finds
+  // them by scanning the body for `$N <tier-keyword>` patterns.
+  it("extracts a tier-table when no labelled block matched", () => {
+    const html = `<html><body>
+      <p>Some intro paragraph.</p>
+      <ul>
+        <li>$35 Standard</li>
+        <li>$30 Concession</li>
+        <li>$28 Group Discount</li>
+      </ul>
+      <p>Buy your ticket online.</p>
+    </body></html>`;
+    const block = extractTicketBlock(html);
+    expect(block).not.toBeNull();
+    const price = parseTicketPrice(block!);
+    expect(price).toEqual({ min: 28, max: 35, currency: "SGD" });
+  });
+
+  it("extracts $X per-participant workshop fee", () => {
+    const html = `<html><body>
+      <h2>Art for Young Explorers</h2>
+      <p>Fees: $100 per participant (Drop-off programme).</p>
+    </body></html>`;
+    const block = extractTicketBlock(html);
+    expect(block).not.toBeNull();
+    const price = parseTicketPrice(block!);
+    expect(price).toEqual({ min: 100, max: 100, currency: "SGD" });
+  });
+
+  it("returns null when no tier keyword anchors any $ amount", () => {
+    const html = `<html><body>
+      <p>Get a $5 gift card with your purchase.</p>
+      <p>$50 minimum spend applies at the museum cafe.</p>
+    </body></html>`;
+    expect(extractTicketBlock(html)).toBeNull();
+  });
+
+  it("falls through to firstNonEmpty when no number matches", () => {
+    const html = `<html><body>
+      <span><b>Admission:</b> Free for Singapore citizens</span>
+    </body></html>`;
+    expect(extractTicketBlock(html)).toContain("Free for Singapore citizens");
+  });
+});
