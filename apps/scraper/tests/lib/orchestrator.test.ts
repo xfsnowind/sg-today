@@ -1,0 +1,202 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// Track call ordering across the lifecycle so we can assert
+// "clear before scrape" and "flush after scrape" without depending on
+// real scraper bodies. Each spy push()es onto callOrder when invoked.
+const {
+  callOrder,
+  clearDedupMock,
+  flushAllMock,
+  runScraperMock,
+  purgePastMock,
+  pruneCancelMock,
+  stubScrape,
+} = vi.hoisted(() => {
+  const callOrder: string[] = [];
+  return {
+    callOrder,
+    clearDedupMock: vi.fn(() => {
+      callOrder.push("clearScrapeSessionDedup");
+    }),
+    flushAllMock: vi.fn(async () => {
+      callOrder.push("flushAll");
+    }),
+    runScraperMock: vi.fn(async (name: string) => {
+      callOrder.push(`runScraper:${name}`);
+    }),
+    purgePastMock: vi.fn(async () => {
+      callOrder.push("purgePastEventbriteEvents");
+    }),
+    pruneCancelMock: vi.fn(async () => {
+      callOrder.push("pruneCancelledEventbriteEvents");
+      return { cancelled: 0, checked: 0 };
+    }),
+    stubScrape: vi.fn(),
+  };
+});
+
+vi.mock("../../src/lib/scrape-session-dedup.js", () => ({
+  clearScrapeSessionDedup: clearDedupMock,
+  // dedupedDeepSeekCall is unused by orchestrator but exported by the
+  // module; provide a stub so other code paths (e.g. inline-autofix)
+  // don't break if they pull in the module via transitive imports.
+  dedupedDeepSeekCall: vi.fn(),
+}));
+
+vi.mock("../../src/lib/category-fix-buffer.js", () => ({
+  flushAll: flushAllMock,
+  // The orchestrator only calls flushAll; stub the rest of the buffer's
+  // surface so transitive imports work.
+  enqueueSuspicious: vi.fn(),
+  _resetBuffer: vi.fn(),
+}));
+
+vi.mock("../../src/runner.js", () => ({
+  runScraper: runScraperMock,
+}));
+
+vi.mock("../../src/lib/cleanup-eventbrite.js", () => ({
+  purgePastEventbriteEvents: purgePastMock,
+  pruneCancelledEventbriteEvents: pruneCancelMock,
+}));
+
+// Source modules — the orchestrator imports each `scrapeXxx` function for
+// the runScraper(name, fn) call. We don't actually run them (runScraper
+// is mocked), so a stub fn per source is enough.
+vi.mock("../../src/sources/eventbrite.js", () => ({ scrapeEventbrite: stubScrape }));
+vi.mock("../../src/sources/stb.js", () => ({ scrapeVisitSG: stubScrape }));
+vi.mock("../../src/sources/meetup.js", () => ({ scrapeMeetup: stubScrape }));
+vi.mock("../../src/sources/gardens-by-the-bay.js", () => ({ scrapeGBTB: stubScrape }));
+vi.mock("../../src/sources/national-gallery.js", () => ({ scrapeNatGallery: stubScrape }));
+vi.mock("../../src/sources/onepa.js", () => ({ scrapeOnePA: stubScrape }));
+vi.mock("../../src/sources/sentosa.js", () => ({ scrapeSentosa: stubScrape }));
+vi.mock("../../src/sources/nparks.js", () => ({ scrapeNParks: stubScrape }));
+vi.mock("../../src/sources/sports-hub.js", () => ({ scrapeSportsHub: stubScrape }));
+vi.mock("../../src/sources/esplanade.js", () => ({ scrapeEsplanade: stubScrape }));
+vi.mock("../../src/sources/sistic.js", () => ({ scrapeSistic: stubScrape }));
+vi.mock("../../src/sources/nlb.js", () => ({ scrapeNLB: stubScrape }));
+vi.mock("../../src/sources/mandai.js", () => ({ scrapeMandai: stubScrape }));
+vi.mock("../../src/sources/activesg.js", () => ({ scrapeActiveSG: stubScrape }));
+
+import { runFastScrapers, runSlowScrapers } from "../../src/lib/orchestrator.js";
+
+/**
+ * ES2022-compatible `findLastIndex`. The scraper's tsconfig targets ES2022
+ * (with `include: ["src"]` excluding tests from `tsc`), and `findLastIndex`
+ * is ES2023. Avoid the lib-bump or future-proof footgun by walking the
+ * array in reverse.
+ */
+function lastIndexWhere<T>(arr: readonly T[], pred: (el: T) => boolean): number {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (pred(arr[i])) return i;
+  }
+  return -1;
+}
+
+beforeEach(() => {
+  callOrder.length = 0;
+  clearDedupMock.mockClear();
+  flushAllMock.mockClear();
+  runScraperMock.mockClear();
+  purgePastMock.mockClear();
+  pruneCancelMock.mockClear();
+});
+
+describe("runFastScrapers", () => {
+  it("calls clearScrapeSessionDedup BEFORE any source scraper runs (R7 closure)", async () => {
+    await runFastScrapers();
+
+    // Find first scraper invocation index in the call order.
+    const clearIdx = callOrder.indexOf("clearScrapeSessionDedup");
+    const firstScrapeIdx = callOrder.findIndex((s) => s.startsWith("runScraper:"));
+
+    expect(clearIdx).toBeGreaterThanOrEqual(0);
+    expect(firstScrapeIdx).toBeGreaterThanOrEqual(0);
+    expect(clearIdx).toBeLessThan(firstScrapeIdx);
+  });
+
+  it("calls flushAll AFTER all source scrapers complete (category buffer drain)", async () => {
+    await runFastScrapers();
+
+    const lastScrapeIdx = lastIndexWhere(callOrder, (s) => s.startsWith("runScraper:"));
+    const flushIdx = callOrder.indexOf("flushAll");
+
+    expect(lastScrapeIdx).toBeGreaterThanOrEqual(0);
+    expect(flushIdx).toBeGreaterThanOrEqual(0);
+    expect(flushIdx).toBeGreaterThan(lastScrapeIdx);
+  });
+
+  it("runs the 3 fast sources via runScraper", async () => {
+    await runFastScrapers();
+
+    const scraperNames = callOrder
+      .filter((s) => s.startsWith("runScraper:"))
+      .map((s) => s.replace("runScraper:", ""));
+
+    expect(scraperNames).toEqual(expect.arrayContaining(["eventbrite", "sistic", "onepa"]));
+    expect(scraperNames).toHaveLength(3);
+  });
+
+  it("flushes the buffer even if an individual scraper fails (Promise.allSettled)", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      callOrder.push("runScraper:eventbrite-FAILED");
+      throw new Error("scraper crashed");
+    });
+    runScraperMock.mockImplementation(async (name: string) => {
+      callOrder.push(`runScraper:${name}`);
+    });
+
+    await runFastScrapers();
+
+    expect(callOrder).toContain("flushAll");
+    expect(flushAllMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("runSlowScrapers", () => {
+  it("calls clearScrapeSessionDedup BEFORE any source scraper runs (R7 closure)", async () => {
+    await runSlowScrapers();
+
+    const clearIdx = callOrder.indexOf("clearScrapeSessionDedup");
+    const firstScrapeIdx = callOrder.findIndex((s) => s.startsWith("runScraper:"));
+
+    expect(clearIdx).toBeGreaterThanOrEqual(0);
+    expect(firstScrapeIdx).toBeGreaterThanOrEqual(0);
+    expect(clearIdx).toBeLessThan(firstScrapeIdx);
+  });
+
+  it("calls flushAll AFTER all source scrapers complete", async () => {
+    await runSlowScrapers();
+
+    const lastScrapeIdx = lastIndexWhere(callOrder, (s) => s.startsWith("runScraper:"));
+    const flushIdx = callOrder.indexOf("flushAll");
+
+    expect(lastScrapeIdx).toBeGreaterThanOrEqual(0);
+    expect(flushIdx).toBeGreaterThanOrEqual(0);
+    expect(flushIdx).toBeGreaterThan(lastScrapeIdx);
+  });
+
+  it("runs all 11 slow sources", async () => {
+    await runSlowScrapers();
+
+    const scraperNames = callOrder
+      .filter((s) => s.startsWith("runScraper:"))
+      .map((s) => s.replace("runScraper:", ""));
+
+    expect(scraperNames).toEqual(
+      expect.arrayContaining([
+        "visitsg",
+        "gbtb",
+        "natgallery",
+        "sentosa",
+        "nparks",
+        "sportshub",
+        "esplanade",
+        "nlb",
+        "mandai",
+        "activesg",
+        "meetup",
+      ]),
+    );
+  });
+});

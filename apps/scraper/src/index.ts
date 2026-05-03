@@ -1,8 +1,8 @@
 import cron from "node-cron";
 import { runScraper, type ScraperFn } from "./runner.js";
+import { runFastScrapers, runSlowScrapers } from "./lib/orchestrator.js";
 import { scrapeEventbrite } from "./sources/eventbrite.js";
 import { scrapeVisitSG } from "./sources/stb.js";
-// import { scrapeReddit } from "./sources/reddit.js"; // Temporarily disabled — low content quality
 import { scrapeMeetup } from "./sources/meetup.js";
 import { scrapeGBTB } from "./sources/gardens-by-the-bay.js";
 import { scrapeNatGallery } from "./sources/national-gallery.js";
@@ -27,58 +27,13 @@ import {
 import { clearRuleCache } from "./lib/rule-engine.js";
 import { getActiveRuleCount } from "./lib/active-rules.js";
 import { runCategoryFix } from "./lib/category-fix.js";
-import {
-  pruneCancelledEventbriteEvents,
-  purgePastEventbriteEvents,
-} from "./lib/cleanup-eventbrite.js";
 
 // ---------------------------------------------------------------------------
 // Scraper groups
 // ---------------------------------------------------------------------------
-
-/** Fast scrapers: lightweight paginated APIs — run twice a day */
-async function runFastScrapers(): Promise<void> {
-  console.log("\n[scheduler] Running fast scrapers...");
-  await Promise.allSettled([
-    runScraper("eventbrite", scrapeEventbrite),
-    runScraper("sistic", scrapeSistic),
-    runScraper("onepa", scrapeOnePA),
-  ]);
-  // Eventbrite ToS §3.1: must purge past-event data on each refresh.
-  await purgePastEventbriteEvents();
-  // Soft-cancel rows whose public Eventbrite URL now 404s (organizer deleted
-  // or unlisted the event between scrapes — search API silently drops them).
-  const audit = await pruneCancelledEventbriteEvents();
-  if (audit.cancelled > 0) {
-    console.log(`[eventbrite-cleanup] Cancelled ${audit.cancelled}/${audit.checked} stale URLs`);
-  }
-  console.log("[scheduler] Fast scrapers complete.");
-}
-
-/**
- * Slow scrapers: HTML-heavy, paginated, or rate-limited — run daily.
- * Meetup is in this group (not fast) per docs/legal-compliance-audit.md:
- * its ToS §5.4 forbids commercial scraping and robots.txt blocks /gql*.
- * Once-daily reduces volume + visibility while we keep the source enabled.
- */
-async function runSlowScrapers(): Promise<void> {
-  console.log("\n[scheduler] Running slow scrapers...");
-  await Promise.allSettled([
-    runScraper("visitsg", scrapeVisitSG),
-    runScraper("gbtb", scrapeGBTB),
-    runScraper("natgallery", scrapeNatGallery),
-    runScraper("sentosa", scrapeSentosa),
-    runScraper("nparks", scrapeNParks),
-    runScraper("sportshub", scrapeSportsHub),
-    runScraper("esplanade", scrapeEsplanade),
-    runScraper("nlb", scrapeNLB),
-    runScraper("mandai", scrapeMandai),
-    runScraper("activesg", scrapeActiveSG),
-    runScraper("meetup", scrapeMeetup),
-    // runScraper("reddit", scrapeReddit), // Temporarily disabled
-  ]);
-  console.log("[scheduler] Slow scrapers complete.");
-}
+// runFastScrapers / runSlowScrapers live in `./lib/orchestrator.js` so
+// audit.ts and tests can import them without firing this file's
+// top-level `cron.schedule(...)` block.
 
 /** Cross-source deduplication — run after scrapers */
 async function runDedup(): Promise<void> {

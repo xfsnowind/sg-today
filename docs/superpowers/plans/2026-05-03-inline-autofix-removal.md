@@ -387,52 +387,89 @@ Files modified list for the actual wiring.
 
 ---
 
-### PR 5 — Migrate remaining 3 sources
+### PR 5 — R7 closure + category buffer wiring
 
-Sources: **mandai, activesg, meetup**.
+**Scope correction (2026-05-03):** the original plan listed
+**mandai, activesg, meetup** as the three sources to migrate in PR 5.
+A direct read of these source files (in the PR 5 prep session) showed
+**none of them have a `extraction_fallback` flag-and-forget pattern**:
 
-**Special concerns:**
-- meetup is Cloudflare-blocked from CI — DeepSeek call probably fires
-  often there. Throttle should absorb this.
-- mandai has a dedicated date parser already (`parseMandaiDateLabels`).
-  Inline DeepSeek only triggers when that parser returns null.
-- activesg is browser-only; the inline path matters less because the
-  scraper already returns 0 events in CI.
+| Source | Status |
+|--------|--------|
+| mandai (`mandai.ts`) | Uses `parseMandaiDateLabels` (custom parser). When that parser returns null, the scraper does `continue` and **drops** the event. There is no flag-and-forget pattern to migrate. Replacing `continue` with `applyDateAutoFix` would be **net-new feature** (recovers events the current code silently drops); not in PR 5's scope. |
+| activesg (`activesg.ts`) | The entire scraper is a stub — HubSpot CSRF blocks direct fetches; populated manually via the agent-browser workflow. Returns 0 events in CI. No code path to migrate. |
+| meetup (`meetup.ts`) | Uses Meetup GraphQL API field `node.dateTime` directly. No `extractDateTime` call, no fallback path. The plan's claim that "DeepSeek call probably fires often there" was speculative and untrue today. |
 
-**Also in this PR:** wire up category buffer.
+If a future audit shows date-accuracy gaps for any of these, follow
+the per-source defensive playbook (per-source PR with audit-driven
+trigger), not this plan's "PR 5" line item.
 
-For every source's `upsertEvents` call, the upsert internally calls
-`enqueueSuspicious(event, source)` for any event whose computed category
-is suspicious. After all scrapers in `runFastScrapers` / `runSlowScrapers`
-complete, `flushCategoryBuffer()` is called.
+**What PR 5 actually does** — the two wiring items the plan
+unambiguously requires:
+
+#### Item 1 — R7 closure: dedup-clear wiring
+
+Per the R7 row in [Risks Accepted](#risks-accepted) and PR 3's "Known
+issue" subsection, PR 5 closes the dedup-map-not-cleared gap by adding
+`clearScrapeSessionDedup()` at the top of `runFastScrapers` and
+`runSlowScrapers`. This makes the "per scrape-group invocation"
+semantic from Decisions Q3 actually hold.
+
+To make this testable without firing the top-level `cron.schedule(...)`
+block in `apps/scraper/src/index.ts`, this PR also extracts
+`runFastScrapers` and `runSlowScrapers` into a new
+`apps/scraper/src/lib/orchestrator.ts` module (pure refactor; index.ts
+becomes a thin import-and-schedule wrapper). The audit pipeline already
+follows this "import lib modules instead of index.ts" pattern.
+
+#### Item 2 — Category buffer wiring
+
+After `categorize()` runs in `apps/scraper/src/lib/upsert.ts`, if the
+event's computed category is "suspicious" (only "others", or
+sistic/sportshub-only "arts"), enqueue it to the
+`category-fix-buffer.ts` buffer (PR 1 infra). The orchestrator drains
+the buffer at end of scrape via `flushAll()`.
+
+The supabase `upsert(...)` call gains a `.select(...)` chain so the
+returned rows carry their DB IDs (the buffer's `processBatch` updates
+events by ID). `isSuspiciousCategory(category, source)` is extracted
+from the inline filter in `category-fix.ts:runCategoryFix` and exported
+so both call sites use the same predicate.
 
 **Files modified:**
 
-- `apps/scraper/src/lib/upsert.ts` — after `categorize()`, if
-  `isSuspiciousCategory(result, source)` → `enqueueSuspicious(...)`.
-- `apps/scraper/src/index.ts`:
-  - **`clearScrapeSessionDedup()` at the top of `runFastScrapers`
-    AND `runSlowScrapers`** (closes R7 — see PR 3's "Known issue"
-    section above). PR 3 is the first PR to populate the dedup map
-    via nparks; this wiring is what makes the "per scrape-group"
-    semantic from Q3 actually hold.
-  - `runFastScrapers` and `runSlowScrapers` end with
-    `await flushCategoryBuffer()` before returning.
+- `apps/scraper/src/lib/orchestrator.ts` (new) — `runFastScrapers` /
+  `runSlowScrapers` extracted from `index.ts`, plus the two wiring
+  calls (`clearScrapeSessionDedup` at top, `flushAll` at end).
+- `apps/scraper/src/index.ts` — `import { runFastScrapers,
+  runSlowScrapers } from "./lib/orchestrator.js"`. Body shrinks.
+- `apps/scraper/src/lib/upsert.ts` — `.select(...)` on the upsert
+  chain; loop returned rows; call `enqueueSuspicious` for each
+  suspicious event.
+- `apps/scraper/src/lib/category-fix.ts` — extract and export
+  `isSuspiciousCategory(category, source)`. Reuse it inside
+  `runCategoryFix`'s filter so both call sites stay in sync.
 
 **Tests:**
 
-- Existing `tests/lib/upsert.test.ts` extended: "calls enqueueSuspicious
-  when category is ['others'] only".
-- New: `tests/index.test.ts` (or similar) — assert
-  `clearScrapeSessionDedup` is called at the top of `runFastScrapers`
-  and `runSlowScrapers` so future refactors don't silently regress R7.
+- New `tests/lib/orchestrator.test.ts` — assert `clearScrapeSessionDedup`
+  is called BEFORE any source scraper runs and `flushAll` is called
+  AFTER all scrapers complete (regression test for R7).
+- Existing `tests/lib/upsert.test.ts` — supabase mock chain extended
+  to support `upsert(...).select(...)`. Add tests for "calls
+  enqueueSuspicious when category is ['others'] only" and "skips
+  enqueueSuspicious for healthy categories".
+- Existing `tests/lib/category-fix.test.ts` — add unit test for
+  `isSuspiciousCategory` covering both signals + the "free-only" edge.
 
 **Acceptance:**
-- Category fixes now happen inline during scrape; no further reliance
-  on the 5:00 cron for category.
-- `grep -rn "clearScrapeSessionDedup" apps/scraper/src/` shows ≥ 2 call
-  sites (the two orchestrators) plus the export at
-  `lib/scrape-session-dedup.ts:30`.
+- `grep -rn "clearScrapeSessionDedup(" apps/scraper/src/` shows the two
+  orchestrator call sites + the export — i.e. ≥ 3 lines, with the call
+  sites in `lib/orchestrator.ts`.
+- Category fixes now happen inline during scrape (sub-batches via
+  buffer); no reliance on the 5:00 cron for category. The 5:00 cron's
+  `runCategoryFixStep` continues to run until PR 6c removes it but
+  finds zero suspicious events on a fresh scrape.
 
 ---
 
@@ -608,7 +645,7 @@ Day 1   PR 1   Infrastructure                          (5h work, 0 risk)
 Day 2   PR 2   Migration + audit decoupling            (4h work, 1 manual step)
 Day 3   PR 3   nparks inline migration                 (3h work; visitsg / nlb / sentosa documented as no-op — see PR 3 section)
 Day 4   PR 4   gbtb + sportshub inline migration       (4h work; natgallery / esplanade documented as no-op — see PR 4 section)
-Day 5   PR 5   3 remaining + category buffer           (6h work)
+Day 5   PR 5   R7 closure + category buffer wiring     (5h work; mandai/activesg/meetup documented as no-op — see PR 5 section)
 Day 6   PR 6a  Inline price (visitsg + mandai)         (3h work)
 Day 6   PR 6b  Inline occurrence + delete 6:00 cron    (3h work)
 Day 7   PR 6c  Delete 5:00 cron + email reshape        (4h work + audit verification)
@@ -633,6 +670,12 @@ These are tempting but should NOT be conflated with this work:
   `extraction_fallback` write at the post-scrape loop; the detail-page
   loop's 4 time-enrichment strategies stay as-is. Add a 5th strategy
   only if the audit shows sportshub time-accuracy regressions.
+- Mandai's `parseMandaiDateLabels`-returns-null path. Today the scraper
+  `continue`s and drops the event; replacing that with
+  `applyDateAutoFix` would recover events that DeepSeek can date. That
+  is net-new feature work (changes which events make it into prod),
+  not migration; track separately if the audit shows mandai card-drop
+  rates worth recovering.
 
 ## Resolved questions (answered 2026-05-03)
 
