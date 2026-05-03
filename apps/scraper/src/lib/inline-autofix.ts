@@ -7,9 +7,15 @@
  * `review_status = "extraction_fallback"` (date) or
  * `event.raw_price_text = snippet` (price) and waited for the cron now
  * call `applyDateAutoFix` / `applyPriceAutoFix` directly, fixing the
- * event in-memory before `upsertEvents`. Both helpers are wired through
- * the scrape-session dedup map so parallel events with identical raw
- * text share one DeepSeek HTTP call.
+ * event in-memory before `upsertEvents`.
+ *
+ * `applyOccurrenceAutoFix` is the third helper, with a different call
+ * site: it runs from INSIDE `upsertEvents` (not by the scraper before),
+ * because the recurring-event post-loop reads `_pendingOccurrences`
+ * *after* `upsertEvents` returns to insert into `event_occurrences`.
+ *
+ * All three helpers are wired through the scrape-session dedup map so
+ * parallel events with identical raw text share one DeepSeek HTTP call.
  */
 
 import type { ScraperEvent } from "@sg-today/types";
