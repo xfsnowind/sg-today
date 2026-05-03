@@ -1,8 +1,7 @@
 import { supabase } from "./supabase.js";
 import { recordCategoryCall } from "./deepseek-stats.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
-
-const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+import { fetchDeepSeekJson } from "./deepseek.js";
 
 /**
  * Issue #5 — extract a generalizable keyword from an event title for the
@@ -128,13 +127,8 @@ async function callDeepSeekCategory(
   recordCategoryCall(events.length);
 
   try {
-    const res = await fetch(DEEPSEEK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
+    const parsed = await fetchDeepSeekJson(
+      {
         model: "deepseek-v4-flash",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
@@ -142,21 +136,16 @@ async function callDeepSeekCategory(
         ],
         temperature: 0.1,
         response_format: { type: "json_object" },
-      }),
-    });
+      },
+      apiKey,
+      "category-fix",
+    );
+    if (!parsed) return [];
 
-    if (!res.ok) {
-      console.error(`[category-fix] HTTP ${res.status}`);
-      return [];
-    }
-
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) return [];
-
-    const parsed = JSON.parse(content);
     // DeepSeek may return { results: [...] } or just [...]
-    const results: CategoryFixResult[] = Array.isArray(parsed) ? parsed : (parsed.results ?? []);
+    const results: CategoryFixResult[] = Array.isArray(parsed)
+      ? (parsed as CategoryFixResult[])
+      : ((parsed as { results?: CategoryFixResult[] }).results ?? []);
 
     // Validate: only keep results with valid categories
     const valid = results.filter(

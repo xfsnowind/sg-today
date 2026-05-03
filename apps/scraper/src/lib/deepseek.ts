@@ -1,7 +1,97 @@
 import type { DeepSeekResponse } from "@sg-today/types";
 import { recordDateCall, recordPriceCall } from "./deepseek-stats.js";
 
-const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+export const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+
+/** Per-attempt timeout, retry count, and backoff base. Read at CALL time so
+ * tests can override via env vars after the module has loaded. DeepSeek
+ * occasionally hangs with no body and the raw `fetch()` has no timeout —
+ * that's the root cause of the 30+ minute audit stalls observed in the
+ * 2026-05-02 --with-deepseek run. */
+function getRetryConfig() {
+  return {
+    timeoutMs: Number(process.env.DEEPSEEK_TIMEOUT_MS ?? 30_000),
+    maxRetries: Number(process.env.DEEPSEEK_MAX_RETRIES ?? 2),
+    retryBaseMs: Number(process.env.DEEPSEEK_RETRY_BASE_MS ?? 1_000),
+  };
+}
+
+const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/**
+ * Shared DeepSeek POST helper with timeout + retry.
+ *
+ * - Each attempt is bounded by `DEEPSEEK_TIMEOUT_MS` via AbortController so a
+ *   silent server hang can't stall the pipeline indefinitely.
+ * - Retries up to `DEEPSEEK_MAX_RETRIES` times on transient HTTP statuses
+ *   (408 / 425 / 429 / 5xx) and on AbortError / network errors. Backoff is
+ *   exponential: 1s, 3s, 7s.
+ * - On permanent failure (non-transient HTTP, or all retries exhausted)
+ *   returns the error tag and lets the caller fall back to `null`.
+ *
+ * Env overrides (mainly for tests / CI):
+ *   DEEPSEEK_TIMEOUT_MS    per-attempt deadline (default 30000)
+ *   DEEPSEEK_MAX_RETRIES   extra retries beyond the first try (default 2)
+ *   DEEPSEEK_RETRY_BASE_MS base backoff before exponential growth (default 1000)
+ */
+export async function fetchDeepSeekJson(
+  body: unknown,
+  apiKey: string,
+  tag: string,
+): Promise<unknown | null> {
+  const { timeoutMs, maxRetries, retryBaseMs } = getRetryConfig();
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(DEEPSEEK_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) {
+        if (TRANSIENT_STATUSES.has(res.status) && attempt < maxRetries) {
+          console.warn(`[${tag}] HTTP ${res.status}, retry ${attempt + 1}/${maxRetries}`);
+          await sleep(retryBaseMs * Math.pow(2, attempt));
+          continue;
+        }
+        console.error(`[${tag}] HTTP ${res.status}`);
+        return null;
+      }
+      const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) return null;
+      try {
+        return JSON.parse(content);
+      } catch {
+        return null;
+      }
+    } catch (err) {
+      const e = err as Error;
+      const isAbort = e.name === "AbortError";
+      if (attempt < maxRetries) {
+        console.warn(
+          `[${tag}] ${isAbort ? "timeout" : `error: ${e.message}`}, retry ${attempt + 1}/${maxRetries}`,
+        );
+        await sleep(retryBaseMs * Math.pow(2, attempt));
+        continue;
+      }
+      console.error(`[${tag}] ${isAbort ? "timeout (final)" : `Error: ${e.message}`}`);
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 const SYSTEM_PROMPT =
   "You are a date/time parser for Singapore events. Return JSON only, no markdown fences.";
@@ -57,38 +147,19 @@ export async function callDeepSeek(
   // fetch so HTTP errors / timeouts still appear in the API quota tally.
   recordDateCall(source);
 
-  try {
-    const res = await fetch(DEEPSEEK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "deepseek-v4-flash",
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserPrompt(source, rawText) },
-        ],
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    if (!res.ok) {
-      console.error(`[deepseek] HTTP ${res.status}`);
-      return null;
-    }
-
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) return null;
-
-    return JSON.parse(content) as DeepSeekResponse;
-  } catch (err) {
-    console.error(`[deepseek] Error: ${err}`);
-    return null;
-  }
+  return (await fetchDeepSeekJson(
+    {
+      model: "deepseek-v4-flash",
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildUserPrompt(source, rawText) },
+      ],
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+    },
+    apiKey,
+    "deepseek",
+  )) as DeepSeekResponse | null;
 }
 
 /**
@@ -164,36 +235,17 @@ export async function callDeepSeekPrice(
   // section can break out date / category / price separately.
   recordPriceCall(source);
 
-  try {
-    const res = await fetch(DEEPSEEK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "deepseek-v4-flash",
-        messages: [
-          { role: "system", content: PRICE_SYSTEM_PROMPT },
-          { role: "user", content: buildPricePrompt(source, rawText) },
-        ],
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    if (!res.ok) {
-      console.error(`[deepseek-price] HTTP ${res.status}`);
-      return null;
-    }
-
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) return null;
-
-    return JSON.parse(content) as DeepSeekPriceResponse;
-  } catch (err) {
-    console.error(`[deepseek-price] Error: ${err}`);
-    return null;
-  }
+  return (await fetchDeepSeekJson(
+    {
+      model: "deepseek-v4-flash",
+      messages: [
+        { role: "system", content: PRICE_SYSTEM_PROMPT },
+        { role: "user", content: buildPricePrompt(source, rawText) },
+      ],
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+    },
+    apiKey,
+    "deepseek-price",
+  )) as DeepSeekPriceResponse | null;
 }
