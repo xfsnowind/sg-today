@@ -22,14 +22,18 @@ vi.mock("../../src/lib/deepseek.js", () => ({
   callDeepSeek: callDeepSeekMock,
 }));
 
+// Default supabase mock is permissive — every chained query returns
+// `{ data: null }` / `{ count: 0 }` so existing tests assume no prior
+// DB occurrences. Tests that need richer behaviour (issue: skip
+// DeepSeek when DB already has occurrences) override `supabaseFromMock`
+// per-test.
+const { supabaseFromMock } = vi.hoisted(() => ({
+  supabaseFromMock: vi.fn(),
+}));
+
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
-    from: vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnThis(),
-      insert: vi.fn().mockReturnThis(),
-      update: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockResolvedValue({ data: null, error: null }),
-    }),
+    from: supabaseFromMock,
   },
 }));
 
@@ -39,6 +43,36 @@ import {
   applyOccurrenceAutoFix,
 } from "../../src/lib/inline-autofix.js";
 import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
+
+/**
+ * Reset supabase.from() to a permissive default: events lookup returns
+ * no row, occurrence count returns 0. Tests that need richer behaviour
+ * call `supabaseFromMock.mockImplementation(...)` after this.
+ */
+function resetSupabaseMockToDefault() {
+  supabaseFromMock.mockReset();
+  supabaseFromMock.mockImplementation((table: string) => {
+    if (table === "events") {
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      };
+    }
+    if (table === "event_occurrences") {
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+      };
+    }
+    return {
+      select: vi.fn().mockReturnThis(),
+      insert: vi.fn().mockReturnThis(),
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+    };
+  });
+}
 
 function makeEvent(overrides: Partial<ScraperEvent> = {}): ScraperEvent {
   return {
@@ -59,6 +93,7 @@ function makeEvent(overrides: Partial<ScraperEvent> = {}): ScraperEvent {
 describe("applyDateAutoFix", () => {
   beforeEach(() => {
     processAutoFixMock.mockReset();
+    resetSupabaseMockToDefault();
     clearScrapeSessionDedup();
   });
 
@@ -183,6 +218,7 @@ describe("applyPriceAutoFix", () => {
     // applyDateAutoFix describe would otherwise leak in.
     processAutoFixMock.mockReset();
     processPriceAutoFixMock.mockReset();
+    resetSupabaseMockToDefault();
     clearScrapeSessionDedup();
   });
 
@@ -352,6 +388,7 @@ describe("applyOccurrenceAutoFix", () => {
     callDeepSeekMock.mockReset();
     processAutoFixMock.mockReset();
     processPriceAutoFixMock.mockReset();
+    resetSupabaseMockToDefault();
     clearScrapeSessionDedup();
   });
 
@@ -506,5 +543,81 @@ describe("applyOccurrenceAutoFix", () => {
     // uses 'occurrence:${source}' prefix).
     expect(processAutoFixMock).toHaveBeenCalledTimes(1);
     expect(callDeepSeekMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips DeepSeek when DB already has occurrences for the event", async () => {
+    // Regression guard: prior scrape persisted 8 occurrences via
+    // parseOccurrenceText. This scrape's parseOccurrenceText fails, so
+    // applyOccurrenceAutoFix is reached. Without the DB guard, DeepSeek
+    // would return 1 row and the post-loop's DELETE+INSERT would shrink
+    // the schedule from 8 → 1.
+    supabaseFromMock.mockImplementation((table: string) => {
+      if (table === "events") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: { id: "uuid-existing" }, error: null }),
+        };
+      }
+      if (table === "event_occurrences") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockResolvedValue({ count: 8, error: null }),
+        };
+      }
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+      };
+    });
+
+    const event = makeEvent({
+      source_id: "X1",
+      is_recurring: true,
+      raw_date_text: "every Sat",
+    });
+
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(callDeepSeekMock).not.toHaveBeenCalled();
+    expect(event._pendingOccurrences ?? null).toBeNull();
+  });
+
+  it("calls DeepSeek when event is new (no DB row)", async () => {
+    // Brand-new event — events lookup returns null, so the DB guard
+    // doesn't short-circuit. DeepSeek runs and populates the backstop
+    // single occurrence as usual.
+    supabaseFromMock.mockImplementation((table: string) => {
+      if (table === "events") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+        };
+      }
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+      };
+    });
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+
+    const event = makeEvent({
+      source_id: "NEW1",
+      is_recurring: true,
+      raw_date_text: "Every Saturday",
+    });
+
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(callDeepSeekMock).toHaveBeenCalledWith("esplanade", "Every Saturday");
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
+    ]);
   });
 });

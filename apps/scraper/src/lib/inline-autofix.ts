@@ -17,6 +17,7 @@ import { processAutoFix } from "./auto-fix.js";
 import { processPriceAutoFix } from "./price-auto-fix.js";
 import { callDeepSeek } from "./deepseek.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
+import { supabase } from "./supabase.js";
 
 /**
  * Apply DeepSeek autofix to an event whose date pipeline returned null /
@@ -138,6 +139,26 @@ export async function applyPriceAutoFix(
 export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string): Promise<void> {
   if (!event.raw_date_text) return;
   if (event._pendingOccurrences?.length) return;
+
+  // Don't clobber occurrences inserted by a prior scrape's successful
+  // parseOccurrenceText: upsertOccurrences runs DELETE+INSERT on the
+  // scraper's post-loop, so calling DeepSeek here would shrink an 8-row
+  // schedule down to a 1-row backstop. Look up the parent event by
+  // (source, source_id) — at this call site the event hasn't been
+  // upserted yet, so `event.id` isn't available.
+  const { data: parent } = await supabase
+    .from("events")
+    .select("id")
+    .eq("source", source)
+    .eq("source_id", event.source_id)
+    .maybeSingle();
+  if (parent) {
+    const { count } = await supabase
+      .from("event_occurrences")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", parent.id);
+    if (count && count > 0) return;
+  }
 
   const result = await dedupedDeepSeekCall(`occurrence:${source}`, event.raw_date_text, () =>
     callDeepSeek(source, event.raw_date_text!),
