@@ -8,6 +8,7 @@ import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 import { extractPriceProse } from "../lib/price-prose.js";
 import { tryPricePatterns } from "../lib/price-runner.js";
+import { applyPriceAutoFix } from "../lib/inline-autofix.js";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
 
@@ -237,9 +238,11 @@ export async function scrapeVisitSG(): Promise<{
 
 /**
  * Issue #6 — for events still missing price after JSON-LD enrichment,
- * try learned price patterns from `price_patterns` table. If still no
- * match, save a price-relevant prose snippet to `raw_price_text` so
- * the post-scrape `runPriceFix` cron can teach DeepSeek the format.
+ * try learned price patterns from `price_patterns` table. PR 6a of
+ * inline-autofix-removal: when the learned-pattern miss too, hand the
+ * snippet to `applyPriceAutoFix` (DeepSeek runs during the scrape,
+ * subject to throttle + scrape-session dedup) instead of writing
+ * `raw_price_text` and waiting for the 5:00 SGT cron.
  *
  * Both visitsg and mandai are wired this way as the MVP for #6 (the
  * two sources with the largest price-missing audit gaps). Other
@@ -258,7 +261,7 @@ export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<v
       ev.currency = learned.currency;
       if (learned.isFree) ev.is_free = true;
     } else {
-      ev.raw_price_text = prose;
+      await applyPriceAutoFix(ev, "visitsg", prose);
     }
   }
 }
