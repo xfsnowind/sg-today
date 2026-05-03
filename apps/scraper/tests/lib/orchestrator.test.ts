@@ -80,6 +80,19 @@ vi.mock("../../src/sources/activesg.js", () => ({ scrapeActiveSG: stubScrape }))
 
 import { runFastScrapers, runSlowScrapers } from "../../src/lib/orchestrator.js";
 
+/**
+ * ES2022-compatible `findLastIndex`. The scraper's tsconfig targets ES2022
+ * (with `include: ["src"]` excluding tests from `tsc`), and `findLastIndex`
+ * is ES2023. Avoid the lib-bump or future-proof footgun by walking the
+ * array in reverse.
+ */
+function lastIndexWhere<T>(arr: readonly T[], pred: (el: T) => boolean): number {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (pred(arr[i])) return i;
+  }
+  return -1;
+}
+
 beforeEach(() => {
   callOrder.length = 0;
   clearDedupMock.mockClear();
@@ -105,7 +118,7 @@ describe("runFastScrapers", () => {
   it("calls flushAll AFTER all source scrapers complete (category buffer drain)", async () => {
     await runFastScrapers();
 
-    const lastScrapeIdx = callOrder.findLastIndex((s) => s.startsWith("runScraper:"));
+    const lastScrapeIdx = lastIndexWhere(callOrder, (s) => s.startsWith("runScraper:"));
     const flushIdx = callOrder.indexOf("flushAll");
 
     expect(lastScrapeIdx).toBeGreaterThanOrEqual(0);
@@ -155,7 +168,7 @@ describe("runSlowScrapers", () => {
   it("calls flushAll AFTER all source scrapers complete", async () => {
     await runSlowScrapers();
 
-    const lastScrapeIdx = callOrder.findLastIndex((s) => s.startsWith("runScraper:"));
+    const lastScrapeIdx = lastIndexWhere(callOrder, (s) => s.startsWith("runScraper:"));
     const flushIdx = callOrder.indexOf("flushAll");
 
     expect(lastScrapeIdx).toBeGreaterThanOrEqual(0);
