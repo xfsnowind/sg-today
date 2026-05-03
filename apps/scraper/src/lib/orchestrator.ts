@@ -5,6 +5,13 @@
  * (importing index.ts would fire its top-level `cron.schedule(...)`
  * block). Same pattern as `src/audit.ts`, which calls library modules
  * directly instead of importing index.ts.
+ *
+ * Wiring added in PR 5 of inline-autofix-removal:
+ *   - Top of each orchestrator: `clearScrapeSessionDedup()` resets the
+ *     per-scrape-group dedup map (closes R7; failed DeepSeek promises
+ *     no longer cache across cron ticks).
+ *   - End of each orchestrator: `flushAll()` drains the residual
+ *     category-fix buffer (any sub-batch < 20 still pending).
  */
 
 import { runScraper } from "../runner.js";
@@ -22,11 +29,17 @@ import { scrapeSistic } from "../sources/sistic.js";
 import { scrapeNLB } from "../sources/nlb.js";
 import { scrapeMandai } from "../sources/mandai.js";
 import { scrapeActiveSG } from "../sources/activesg.js";
+import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
+import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
 import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
 
 /** Fast scrapers: lightweight paginated APIs — run twice a day */
 export async function runFastScrapers(): Promise<void> {
   console.log("\n[scheduler] Running fast scrapers...");
+  // R7 closure: reset the inline-autofix dedup map at the top of each
+  // scrape group so failed DeepSeek promises from prior cron ticks
+  // don't poison the cache.
+  clearScrapeSessionDedup();
   await Promise.allSettled([
     runScraper("eventbrite", scrapeEventbrite),
     runScraper("sistic", scrapeSistic),
@@ -40,6 +53,8 @@ export async function runFastScrapers(): Promise<void> {
   if (audit.cancelled > 0) {
     console.log(`[eventbrite-cleanup] Cancelled ${audit.cancelled}/${audit.checked} stale URLs`);
   }
+  // Drain any residual category-fix buffer entries (sub-batch < 20).
+  await flushCategoryBuffer();
   console.log("[scheduler] Fast scrapers complete.");
 }
 
@@ -51,6 +66,8 @@ export async function runFastScrapers(): Promise<void> {
  */
 export async function runSlowScrapers(): Promise<void> {
   console.log("\n[scheduler] Running slow scrapers...");
+  // R7 closure: see runFastScrapers for the rationale.
+  clearScrapeSessionDedup();
   await Promise.allSettled([
     runScraper("visitsg", scrapeVisitSG),
     runScraper("gbtb", scrapeGBTB),
@@ -65,5 +82,7 @@ export async function runSlowScrapers(): Promise<void> {
     runScraper("meetup", scrapeMeetup),
     // runScraper("reddit", scrapeReddit), // Temporarily disabled
   ]);
+  // Drain any residual category-fix buffer entries (sub-batch < 20).
+  await flushCategoryBuffer();
   console.log("[scheduler] Slow scrapers complete.");
 }
