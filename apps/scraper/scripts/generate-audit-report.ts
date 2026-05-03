@@ -601,13 +601,23 @@ const health = overall >= 0.95 ? "Good" : overall >= 0.85 ? "Issues Found" : "Cr
 lines.push(`- Overall health: **${health}** (composite ${(overall * 100).toFixed(1)}%)`);
 lines.push("");
 
-// ---------- DeepSeek Calls (only present when --with-deepseek was used) ----------
+// ---------- DeepSeek Calls ----------
 
-if (deepseekStats) {
-  lines.push("---");
+lines.push("---");
+lines.push("");
+lines.push("## DeepSeek Calls");
+lines.push("");
+
+if (!deepseekStats) {
+  lines.push(
+    "_Audit ran with `SKIP_DEEPSEEK=1` (deterministic baseline). DeepSeek was short-circuited, no API calls made._",
+  );
   lines.push("");
-  lines.push("## DeepSeek Calls");
+  lines.push(
+    "_To exercise the rule-learning loop, run `apps/scraper/scripts/audit-local.sh --with-deepseek` (accuracy becomes non-deterministic)._",
+  );
   lines.push("");
+} else {
   lines.push(
     `Audit ran with \`--with-deepseek\` (SKIP_DEEPSEEK=0). DeepSeek made **${deepseekStats.total_api_calls} API call(s)** during the scrape pipeline.`,
   );

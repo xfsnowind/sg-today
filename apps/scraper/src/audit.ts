@@ -223,6 +223,33 @@ async function main(): Promise<void> {
     console.log(`[audit] --source filter active: ${Array.from(filter).join(", ")}`);
   }
 
+  // Persist DeepSeek stats on every termination path (success, fatal error,
+  // SIGTERM/SIGINT) so a partial --with-deepseek run still surfaces what was
+  // already spent. Without this, a hang interrupted by the wrapper's timeout
+  // leaves the report's "DeepSeek Calls" section empty even when 100s of
+  // calls already burned tokens.
+  const skipped = process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
+  if (!skipped) {
+    const flush = () => {
+      try {
+        dumpStats(DEEPSEEK_STATS_PATH);
+      } catch {
+        /* best effort */
+      }
+    };
+    process.on("exit", flush);
+    process.on("SIGINT", () => {
+      flush();
+      process.exit(130);
+    });
+    process.on("SIGTERM", () => {
+      flush();
+      process.exit(143);
+    });
+  } else if (existsSync(DEEPSEEK_STATS_PATH)) {
+    rmSync(DEEPSEEK_STATS_PATH);
+  }
+
   await runSlowScrapers(filter);
   await runFastScrapers(filter);
 
@@ -254,10 +281,9 @@ async function main(): Promise<void> {
 
   const { total, sources } = await snapshotToSQLite(filter);
 
-  // Persist DeepSeek call counts for the report generator. Skip when
-  // SKIP_DEEPSEEK was on — there were no real calls and a leftover file from
-  // a previous --with-deepseek run would mislead the report.
-  const skipped = process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
+  // Final stats flush + summary log. Stats already get persisted on every
+  // exit path via the handlers registered at the top of main(); this is
+  // just the success-path version that also prints a one-line summary.
   if (!skipped) {
     dumpStats(DEEPSEEK_STATS_PATH);
     const s = getStats();
@@ -269,8 +295,6 @@ async function main(): Promise<void> {
         `category: ${s.category_batches} batches / ${s.category_events} events, ` +
         `price: ${priceTotal} across ${Object.keys(s.price_calls_by_source).length} sources)`,
     );
-  } else if (existsSync(DEEPSEEK_STATS_PATH)) {
-    rmSync(DEEPSEEK_STATS_PATH);
   }
 
   console.log(`\n=== Audit Phase 1 Complete ===`);
