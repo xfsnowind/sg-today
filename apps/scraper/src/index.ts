@@ -20,6 +20,10 @@ import { supabase } from "./lib/supabase.js";
 import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
+import {
+  getStats as getDeepSeekStats,
+  resetStats as resetDeepSeekStats,
+} from "./lib/deepseek-stats.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
 import { getActiveRuleCount } from "./lib/active-rules.js";
 import { runCategoryFix } from "./lib/category-fix.js";
@@ -317,14 +321,22 @@ async function runValidationAndDigest(): Promise<void> {
   const cat = await runCategoryFixStep();
   await runPriceFixStep();
 
+  // Snapshot the DeepSeek call counters BEFORE reset so the email reflects
+  // exactly what this digest cycle (since the previous reset) consumed. The
+  // counters keep accumulating across all DeepSeek call sites — inline
+  // scraper calls (sistic / eventbrite / onepa), date / category / price
+  // post-scrape steps — until we reset them here.
+  const deepseek = getDeepSeekStats();
   const digest: ScrapeDigest = {
     totalProcessed: validation.totalProcessed,
     date: validation.date,
     category: cat.category,
     price: { fixed: [], rulesSaved: 0 },
     ruleSaveFailures: validation.ruleSaveFailures,
+    deepseek,
   };
   await sendScrapeDigest(digest);
+  resetDeepSeekStats();
 }
 
 /** Generate occurrences for recurring events that have none. Delegates to
