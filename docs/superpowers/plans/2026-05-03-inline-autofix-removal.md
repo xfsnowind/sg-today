@@ -492,19 +492,30 @@ price+currency+is_free to event in-memory before upsert.
 
 **Files modified:**
 
-- `apps/scraper/src/sources/stb.ts` (visitsg)
-- `apps/scraper/src/sources/mandai.ts`
+- `apps/scraper/src/sources/stb.ts` (visitsg) — `enrichPriceFromPatterns`
+  replaces the `ev.raw_price_text = prose` line with
+  `await applyPriceAutoFix(ev, "visitsg", prose)`.
+- `apps/scraper/src/sources/mandai.ts` — same shape at the equivalent
+  for-loop tail.
 - `apps/scraper/src/lib/inline-autofix.ts` — adds `applyPriceAutoFix`
-  wrapper
+  wrapper. Dedup key is namespaced as `price:${source}` to avoid any
+  theoretical key collision with the date dedup map (the same
+  `dedupedDeepSeekCall` map services both date and price). Internal
+  call to `processPriceAutoFix` still receives the bare source name.
 
 **Cron status after this PR:** 5:00 cron's `runPriceFixStep` is now a
 no-op for visitsg + mandai (the only sources that write
 `raw_price_text`), but stays scheduled. Date + category + occurrence
-crons still run.
+crons still run. Residual `raw_price_text` rows from before this PR
+will continue to drain through the cron until PR 6c removes the cron;
+no operator step required.
 
 **Acceptance:** `audit-local.sh --source visitsg,mandai --with-deepseek`
 shows price corrections happen during scrape (not at 5:00). Existing
-tests stay green.
+tests stay green; new applyPriceAutoFix tests in
+`tests/lib/inline-autofix.test.ts` cover the same five paths as
+applyDateAutoFix (confident → mutation, low-conf → no-op,
+short-circuit → no-op, dedup, isFree-only).
 
 ---
 
