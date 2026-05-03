@@ -188,6 +188,7 @@ Frontend features:
 - `.env` at project root (not committed)
 - Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
 - Optional: `EVENTBRITE_API_KEY`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `DEEPSEEK_API_KEY`, `RESEND_API_KEY`, `ADMIN_EMAIL`
+- DeepSeek tuning (all optional, default OK): `DEEPSEEK_TIMEOUT_MS` (default 30000), `DEEPSEEK_MAX_RETRIES` (default 2), `DEEPSEEK_RETRY_BASE_MS` (default 1000), `DEEPSEEK_MIN_INTERVAL_MS` (default 1000 — process-wide throttle so concurrent scrapers don't burst past the API's RPM cap; set to 0 in tests / one-off scripts)
 
 ## Local audit (shadow Supabase)
 

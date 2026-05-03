@@ -3,20 +3,64 @@ import { recordDateCall, recordPriceCall } from "./deepseek-stats.js";
 
 export const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 
-/** Per-attempt timeout, retry count, and backoff base. Read at CALL time so
- * tests can override via env vars after the module has loaded. DeepSeek
- * occasionally hangs with no body and the raw `fetch()` has no timeout —
- * that's the root cause of the 30+ minute audit stalls observed in the
- * 2026-05-02 --with-deepseek run. */
+/** Per-attempt timeout, retry count, backoff base, and minimum inter-request
+ * interval. Read at CALL time so tests can override via env vars after the
+ * module has loaded. DeepSeek occasionally hangs with no body and the raw
+ * `fetch()` has no timeout — that's the root cause of the 30+ minute audit
+ * stalls observed in the 2026-05-02 --with-deepseek run. */
 function getRetryConfig() {
   return {
     timeoutMs: Number(process.env.DEEPSEEK_TIMEOUT_MS ?? 30_000),
     maxRetries: Number(process.env.DEEPSEEK_MAX_RETRIES ?? 2),
     retryBaseMs: Number(process.env.DEEPSEEK_RETRY_BASE_MS ?? 1_000),
+    minIntervalMs: Number(process.env.DEEPSEEK_MIN_INTERVAL_MS ?? 1_000),
   };
 }
 
 const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/**
+ * Global per-process throttle for DeepSeek API requests.
+ *
+ * Why: scrapers fan out concurrently (sistic.ts:enrichWithDetailTimes runs
+ * Promise.all batches of 5 detail-fetches that can each call DeepSeek), and
+ * sequential post-scrape loops (auto-fix, price-fix, occurrence-cron) have
+ * no inter-call delay either. Without this gate, a fast machine + fast
+ * mock fetches can fire dozens of DeepSeek requests per second and trip
+ * the API's rate limit (HTTP 429), which then cascades through the
+ * existing exponential-backoff retry and burns the per-attempt timeout
+ * budget. The 2026-05-02 --with-deepseek audit stalled because of this
+ * pattern: every batch hit 429 → 7s of backoff → next batch repeats.
+ *
+ * How: serialize all `fetchDeepSeekJson` calls through a chained promise.
+ * Each turn waits until at least `DEEPSEEK_MIN_INTERVAL_MS` has elapsed
+ * since the previous turn started, then proceeds. Default 1000 ms (≈60
+ * RPM, comfortably under DeepSeek's free-tier ceiling). Set
+ * `DEEPSEEK_MIN_INTERVAL_MS=0` to disable for tests / one-off scripts.
+ */
+let throttleChain: Promise<void> = Promise.resolve();
+let throttleLastCallAt = 0;
+
+async function acquireThrottleSlot(intervalMs: number): Promise<void> {
+  if (intervalMs <= 0) return;
+  const slot = throttleChain.then(async () => {
+    const now = Date.now();
+    const wait = intervalMs - (now - throttleLastCallAt);
+    if (wait > 0) await sleep(wait);
+    throttleLastCallAt = Date.now();
+  });
+  // Don't let one slot's rejection break the chain — we always want
+  // subsequent callers to be able to wait their turn.
+  throttleChain = slot.catch(() => {});
+  return slot;
+}
+
+/** Test-only: reset the throttle so leak between test cases doesn't introduce
+ * order-dependent waits. Production code never calls this. */
+export function _resetDeepSeekThrottle(): void {
+  throttleChain = Promise.resolve();
+  throttleLastCallAt = 0;
+}
 
 /**
  * Shared DeepSeek POST helper with timeout + retry.
@@ -30,17 +74,24 @@ const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
  *   returns the error tag and lets the caller fall back to `null`.
  *
  * Env overrides (mainly for tests / CI):
- *   DEEPSEEK_TIMEOUT_MS    per-attempt deadline (default 30000)
- *   DEEPSEEK_MAX_RETRIES   extra retries beyond the first try (default 2)
- *   DEEPSEEK_RETRY_BASE_MS base backoff before exponential growth (default 1000)
+ *   DEEPSEEK_TIMEOUT_MS      per-attempt deadline (default 30000)
+ *   DEEPSEEK_MAX_RETRIES     extra retries beyond the first try (default 2)
+ *   DEEPSEEK_RETRY_BASE_MS   base backoff before exponential growth (default 1000)
+ *   DEEPSEEK_MIN_INTERVAL_MS minimum gap between successive requests across
+ *                            the whole process — see `acquireThrottleSlot`
+ *                            (default 1000; set to 0 to disable in tests)
  */
 export async function fetchDeepSeekJson(
   body: unknown,
   apiKey: string,
   tag: string,
 ): Promise<unknown | null> {
-  const { timeoutMs, maxRetries, retryBaseMs } = getRetryConfig();
+  const { timeoutMs, maxRetries, retryBaseMs, minIntervalMs } = getRetryConfig();
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    // Wait for our throttle slot BEFORE arming the abort timer so the
+    // per-attempt timeout only counts wall time spent on the actual fetch,
+    // not time spent queueing.
+    await acquireThrottleSlot(minIntervalMs);
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
