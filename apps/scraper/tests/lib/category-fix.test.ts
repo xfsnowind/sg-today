@@ -150,4 +150,39 @@ describe("category-fix", () => {
       expect(rules).toEqual([]);
     });
   });
+
+  describe("isSuspiciousCategory (PR 5)", () => {
+    it("returns true when 'others' is the only non-free category", async () => {
+      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      expect(isSuspiciousCategory(["others"], "meetup")).toBe(true);
+      expect(isSuspiciousCategory(["others", "free"], "meetup")).toBe(true);
+    });
+
+    it("returns true for sistic/sportshub with only 'arts'", async () => {
+      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      expect(isSuspiciousCategory(["arts"], "sistic")).toBe(true);
+      expect(isSuspiciousCategory(["arts", "free"], "sportshub")).toBe(true);
+    });
+
+    it("returns false for healthy multi-category events", async () => {
+      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      expect(isSuspiciousCategory(["music", "arts"], "sistic")).toBe(false);
+      expect(isSuspiciousCategory(["family", "workshops"], "nparks")).toBe(false);
+    });
+
+    it("returns false for non-sistic/sportshub sources with only 'arts'", async () => {
+      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      // 'arts' alone is the legitimate categorization for esplanade /
+      // natgallery / nlb art programmes — not suspicious there.
+      expect(isSuspiciousCategory(["arts"], "esplanade")).toBe(false);
+      expect(isSuspiciousCategory(["arts"], "natgallery")).toBe(false);
+      expect(isSuspiciousCategory(["arts"], "nlb")).toBe(false);
+    });
+
+    it("returns false for empty / free-only category arrays", async () => {
+      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      expect(isSuspiciousCategory([], "sistic")).toBe(false);
+      expect(isSuspiciousCategory(["free"], "sistic")).toBe(false);
+    });
+  });
 });

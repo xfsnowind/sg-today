@@ -44,6 +44,42 @@ export interface BuiltKeywordRule {
 
 const SKIP_CATEGORIES = new Set(["others", "free"]);
 
+/**
+ * Issue #5 — detect events whose computed category is "suspicious"
+ * enough to send to DeepSeek for reclassification. Two signals:
+ *
+ *   1. `["others"]` is the only non-free category — no keyword matched
+ *      at all, so the event landed in the fallback bucket.
+ *   2. `sistic` / `sportshub` event with `["arts"]` only — those venues
+ *      host plenty of music concerts that get mis-categorised as arts
+ *      because "concert"/"live"/etc. don't always trigger the music
+ *      keyword block.
+ *
+ * Used by both:
+ *   - `runCategoryFix` (the post-scrape cron's pre-filter), and
+ *   - `lib/upsert.ts` (the inline category-fix-buffer enqueue path
+ *     wired up in PR 5 of inline-autofix-removal).
+ *
+ * Both call sites stay in sync because they share this predicate.
+ */
+export function isSuspiciousCategory(category: string[], source: string): boolean {
+  const nonFree = category.filter((c) => c !== "free");
+
+  // Signal 1: "others" is the only real category
+  if (nonFree.length === 1 && nonFree[0] === "others") return true;
+
+  // Signal 2: sistic/sportshub with only "arts" (no "music")
+  if (
+    (source === "sistic" || source === "sportshub") &&
+    nonFree.length === 1 &&
+    nonFree[0] === "arts"
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function buildKeywordRules(
   ev: { title: string; source: string },
   categories: string[],
@@ -198,24 +234,7 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
     return { fixed: 0, total: 0 };
   }
 
-  const suspicious = events.filter((ev) => {
-    const cats: string[] = ev.category ?? [];
-    const nonFree = cats.filter((c: string) => c !== "free");
-
-    // Signal 1: "others" is the only real category
-    if (nonFree.length === 1 && nonFree[0] === "others") return true;
-
-    // Signal 2: sistic/sportshub with only "arts" (no "music")
-    if (
-      (ev.source === "sistic" || ev.source === "sportshub") &&
-      nonFree.length === 1 &&
-      nonFree[0] === "arts"
-    ) {
-      return true;
-    }
-
-    return false;
-  });
+  const suspicious = events.filter((ev) => isSuspiciousCategory(ev.category ?? [], ev.source));
 
   if (suspicious.length === 0) {
     return { fixed: 0, total: 0 };
