@@ -60,44 +60,60 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
 }
 
 /**
- * Fetch ticket_availability (price + currency) for a single Eventbrite event.
- * Used as a fallback when destination/search omits the field, which is the
- * common case for paid events even with expand requested. Returns null on
- * failure or when no price is available.
+ * Fetch ticket-level prices for a single Eventbrite event.
+ *
+ * IMPORTANT: this reads the per-event `/ticket_classes/` endpoint, NOT the
+ * `ticket_availability.minimum_ticket_price` field. Why: EB's
+ * `minimum_ticket_price` / `maximum_ticket_price` are the **fee-inclusive
+ * checkout totals** (cost + EB service fee), regardless of whether the
+ * organiser configured `include_fee=false` on the ticket.
+ *
+ * For example the KOKOMO Beach Club rental event has actual ticket costs
+ * of $500–$1200 (what the EB checkout page displays). The
+ * `ticket_availability` field reports $524.99–$1258.46 because EB's
+ * service fee ($24.99–$58.46) is bundled into those numbers. Reading
+ * `ticket_classes[].cost.value` instead gives the user-visible price.
+ *
+ * Returns null on fetch failure or when no usable ticket cost is
+ * available; `{0, 0, SGD, true}` when the API explicitly marks the
+ * event free.
  */
 export async function fetchEventbritePrice(
   id: string,
 ): Promise<{ min: number; max: number; currency: string; isFree: boolean } | null> {
   if (!API_KEY) return null;
   try {
-    const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}&expand=ticket_availability`, {
+    // Single event call surfaces both `is_free` (top-level) and the full
+    // `ticket_classes` array via expand.
+    const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}&expand=ticket_classes`, {
       headers: { Accept: "application/json" },
     });
     if (!res.ok) return null;
     const data = await res.json();
-    const ta = data.ticket_availability;
-    // Per-event API surfaces a top-level `is_free` that the search endpoint
-    // sometimes omits (audit 2026-05-02 found 53 events flagged paid in the
-    // search response but free per the canonical per-event API).
     const apiIsFree = data.is_free === true;
-    if (!ta) {
-      // No ticket_availability: still useful if API explicitly says free.
+    const classes = (data.ticket_classes ?? []) as Array<{
+      donation?: boolean;
+      hidden?: boolean;
+      cost?: { value?: number; currency?: string };
+    }>;
+
+    // Filter out donation tickets (free / pay-what-you-want), hidden
+    // tickets (admin-only / private), and zero-cost tickets (typically
+    // RSVP rows for events with one paid + one free option). For
+    // genuinely-free events the entire array is donation/zero-cost and
+    // we fall through to the apiIsFree branch below.
+    const paid = classes.filter((tc) => !tc.donation && !tc.hidden && (tc.cost?.value ?? 0) > 0);
+
+    if (paid.length === 0) {
       return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
     }
-    const minRaw = ta.minimum_ticket_price?.major_value;
-    const maxRaw = ta.maximum_ticket_price?.major_value;
-    const min = minRaw != null ? Number.parseFloat(minRaw) : NaN;
-    const max = maxRaw != null ? Number.parseFloat(maxRaw) : NaN;
-    if (!Number.isFinite(min) && !Number.isFinite(max)) {
-      return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
-    }
-    const currency =
-      ta.minimum_ticket_price?.currency ?? ta.maximum_ticket_price?.currency ?? "SGD";
-    const resolvedMin = Number.isFinite(min) ? min : max;
-    const resolvedMax = Number.isFinite(max) ? max : min;
-    // Treat min=max=0 as free even if the API didn't explicitly say so.
-    const isFree = apiIsFree || (resolvedMin === 0 && resolvedMax === 0);
-    return { min: resolvedMin, max: resolvedMax, currency, isFree };
+
+    const cents = paid.map((tc) => tc.cost!.value as number);
+    const min = Math.min(...cents) / 100;
+    const max = Math.max(...cents) / 100;
+    const currency = paid[0].cost?.currency ?? "SGD";
+
+    return { min, max, currency, isFree: false };
   } catch {
     return null;
   }
@@ -217,18 +233,11 @@ export async function scrapeEventbrite(): Promise<{
         }
       }
 
-      // Extract price from ticket_availability. The search API doesn't
-      // always populate this even with expand requested — paid events with
-      // null price get a per-event API fallback below.
-      const minPriceRaw = eb.ticket_availability?.minimum_ticket_price?.major_value;
-      const maxPriceRaw = eb.ticket_availability?.maximum_ticket_price?.major_value;
-      const priceMin = minPriceRaw != null ? parseFloat(minPriceRaw) || null : null;
-      const priceMax = maxPriceRaw != null ? parseFloat(maxPriceRaw) || null : null;
-      const currency =
-        eb.ticket_availability?.minimum_ticket_price?.currency ??
-        eb.ticket_availability?.maximum_ticket_price?.currency ??
-        undefined;
-
+      // Don't try to read price from search API's ticket_availability —
+      // those numbers are fee-inclusive (cost + EB service fee). Leave
+      // price null and rely on the per-event ticket_classes fetch below
+      // for accurate, user-visible cost-only prices. is_free + is_sold_out
+      // from search are still trustworthy.
       rawEvents.push({
         eb,
         insert: {
@@ -237,9 +246,8 @@ export async function scrapeEventbrite(): Promise<{
           start_time: startTime,
           end_time: endTime,
           category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
-          price_min: priceMin,
-          price_max: priceMax,
-          ...(currency ? { currency } : {}),
+          price_min: null,
+          price_max: null,
           is_free: eb.is_free ?? false,
           is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
           ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,

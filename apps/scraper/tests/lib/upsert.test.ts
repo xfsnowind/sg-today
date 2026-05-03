@@ -24,6 +24,12 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
+// Issue #5 — upsert now also calls loadCategoryKeywords. Mock it to return
+// no rules so the existing tests remain hardcoded-only behaviour.
+vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+  loadCategoryKeywords: vi.fn().mockResolvedValue([]),
+}));
+
 import { upsertEvents, upsertOccurrences } from "../../src/lib/upsert.js";
 
 function makeEvent(overrides: Partial<EventInsert> = {}): EventInsert {

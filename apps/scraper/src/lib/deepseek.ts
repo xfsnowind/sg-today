@@ -1,10 +1,154 @@
 import type { DeepSeekResponse } from "@sg-today/types";
-import { recordDateCall } from "./deepseek-stats.js";
+import { recordDateCall, recordPriceCall } from "./deepseek-stats.js";
 
-const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+export const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+
+/** Per-attempt timeout, retry count, backoff base, and minimum inter-request
+ * interval. Read at CALL time so tests can override via env vars after the
+ * module has loaded. DeepSeek occasionally hangs with no body and the raw
+ * `fetch()` has no timeout — that's the root cause of the 30+ minute audit
+ * stalls observed in the 2026-05-02 --with-deepseek run. */
+function getRetryConfig() {
+  return {
+    timeoutMs: Number(process.env.DEEPSEEK_TIMEOUT_MS ?? 30_000),
+    maxRetries: Number(process.env.DEEPSEEK_MAX_RETRIES ?? 2),
+    retryBaseMs: Number(process.env.DEEPSEEK_RETRY_BASE_MS ?? 1_000),
+    minIntervalMs: Number(process.env.DEEPSEEK_MIN_INTERVAL_MS ?? 1_000),
+  };
+}
+
+const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/**
+ * Global per-process throttle for DeepSeek API requests.
+ *
+ * Why: scrapers fan out concurrently (sistic.ts:enrichWithDetailTimes runs
+ * Promise.all batches of 5 detail-fetches that can each call DeepSeek), and
+ * sequential post-scrape loops (auto-fix, price-fix, occurrence-cron) have
+ * no inter-call delay either. Without this gate, a fast machine + fast
+ * mock fetches can fire dozens of DeepSeek requests per second and trip
+ * the API's rate limit (HTTP 429), which then cascades through the
+ * existing exponential-backoff retry and burns the per-attempt timeout
+ * budget. The 2026-05-02 --with-deepseek audit stalled because of this
+ * pattern: every batch hit 429 → 7s of backoff → next batch repeats.
+ *
+ * How: serialize all `fetchDeepSeekJson` calls through a chained promise.
+ * Each turn waits until at least `DEEPSEEK_MIN_INTERVAL_MS` has elapsed
+ * since the previous turn started, then proceeds. Default 1000 ms (≈60
+ * RPM, comfortably under DeepSeek's free-tier ceiling). Set
+ * `DEEPSEEK_MIN_INTERVAL_MS=0` to disable for tests / one-off scripts.
+ */
+let throttleChain: Promise<void> = Promise.resolve();
+let throttleLastCallAt = 0;
+
+async function acquireThrottleSlot(intervalMs: number): Promise<void> {
+  if (intervalMs <= 0) return;
+  const slot = throttleChain.then(async () => {
+    const now = Date.now();
+    const wait = intervalMs - (now - throttleLastCallAt);
+    if (wait > 0) await sleep(wait);
+    throttleLastCallAt = Date.now();
+  });
+  // Don't let one slot's rejection break the chain — we always want
+  // subsequent callers to be able to wait their turn.
+  throttleChain = slot.catch(() => {});
+  return slot;
+}
+
+/** Test-only: reset the throttle so leak between test cases doesn't introduce
+ * order-dependent waits. Production code never calls this. */
+export function _resetDeepSeekThrottle(): void {
+  throttleChain = Promise.resolve();
+  throttleLastCallAt = 0;
+}
+
+/**
+ * Shared DeepSeek POST helper with timeout + retry.
+ *
+ * - Each attempt is bounded by `DEEPSEEK_TIMEOUT_MS` via AbortController so a
+ *   silent server hang can't stall the pipeline indefinitely.
+ * - Retries up to `DEEPSEEK_MAX_RETRIES` times on transient HTTP statuses
+ *   (408 / 425 / 429 / 5xx) and on AbortError / network errors. Backoff is
+ *   exponential: 1s, 3s, 7s.
+ * - On permanent failure (non-transient HTTP, or all retries exhausted)
+ *   returns the error tag and lets the caller fall back to `null`.
+ *
+ * Env overrides (mainly for tests / CI):
+ *   DEEPSEEK_TIMEOUT_MS      per-attempt deadline (default 30000)
+ *   DEEPSEEK_MAX_RETRIES     extra retries beyond the first try (default 2)
+ *   DEEPSEEK_RETRY_BASE_MS   base backoff before exponential growth (default 1000)
+ *   DEEPSEEK_MIN_INTERVAL_MS minimum gap between successive requests across
+ *                            the whole process — see `acquireThrottleSlot`
+ *                            (default 1000; set to 0 to disable in tests)
+ */
+export async function fetchDeepSeekJson(
+  body: unknown,
+  apiKey: string,
+  tag: string,
+): Promise<unknown | null> {
+  const { timeoutMs, maxRetries, retryBaseMs, minIntervalMs } = getRetryConfig();
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    // Wait for our throttle slot BEFORE arming the abort timer so the
+    // per-attempt timeout only counts wall time spent on the actual fetch,
+    // not time spent queueing.
+    await acquireThrottleSlot(minIntervalMs);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(DEEPSEEK_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) {
+        if (TRANSIENT_STATUSES.has(res.status) && attempt < maxRetries) {
+          console.warn(`[${tag}] HTTP ${res.status}, retry ${attempt + 1}/${maxRetries}`);
+          await sleep(retryBaseMs * Math.pow(2, attempt));
+          continue;
+        }
+        console.error(`[${tag}] HTTP ${res.status}`);
+        return null;
+      }
+      const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) return null;
+      try {
+        return JSON.parse(content);
+      } catch {
+        return null;
+      }
+    } catch (err) {
+      const e = err as Error;
+      const isAbort = e.name === "AbortError";
+      if (attempt < maxRetries) {
+        console.warn(
+          `[${tag}] ${isAbort ? "timeout" : `error: ${e.message}`}, retry ${attempt + 1}/${maxRetries}`,
+        );
+        await sleep(retryBaseMs * Math.pow(2, attempt));
+        continue;
+      }
+      console.error(`[${tag}] ${isAbort ? "timeout (final)" : `Error: ${e.message}`}`);
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 const SYSTEM_PROMPT =
   "You are a date/time parser for Singapore events. Return JSON only, no markdown fences.";
+
+const PRICE_SYSTEM_PROMPT =
+  "You are a price parser for Singapore event listings. Return JSON only, no markdown fences.";
 
 function buildUserPrompt(source: string, rawText: string): string {
   const now = new Date().toLocaleString("en-SG", { timeZone: "Asia/Singapore" });
@@ -54,36 +198,105 @@ export async function callDeepSeek(
   // fetch so HTTP errors / timeouts still appear in the API quota tally.
   recordDateCall(source);
 
-  try {
-    const res = await fetch(DEEPSEEK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "deepseek-v4-flash",
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserPrompt(source, rawText) },
-        ],
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-      }),
-    });
+  return (await fetchDeepSeekJson(
+    {
+      model: "deepseek-v4-flash",
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildUserPrompt(source, rawText) },
+      ],
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+    },
+    apiKey,
+    "deepseek",
+  )) as DeepSeekResponse | null;
+}
 
-    if (!res.ok) {
-      console.error(`[deepseek] HTTP ${res.status}`);
-      return null;
-    }
+/**
+ * Issue #6 — DeepSeek price extractor + pattern learner.
+ *
+ * Returns a parsed price plus an optional reusable rule. The returned
+ * `rule` object is suitable for INSERT into price_patterns.
+ *
+ * Rule shape mirrors the date format flow: confidence, is_reusable,
+ * extracted, and rule { pattern_name, regex_pattern, extract_function,
+ * examples }.
+ */
+export interface DeepSeekPriceResponse {
+  extracted: {
+    min: number | null;
+    max: number | null;
+    currency: string | null;
+    isFree: boolean;
+  };
+  is_reusable: boolean;
+  confidence: number;
+  rule: {
+    pattern_name: string;
+    regex_pattern: string;
+    extract_function: string;
+    examples: string[];
+  } | null;
+}
 
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) return null;
+function buildPricePrompt(source: string, rawText: string): string {
+  return `INPUTS:
+- Source: ${source}
+- Raw price prose: "${rawText.slice(0, 800)}"
 
-    return JSON.parse(content) as DeepSeekResponse;
-  } catch (err) {
-    console.error(`[deepseek] Error: ${err}`);
+TASK 1: Extract the event price:
+- min: lowest numeric price seen (number, in source currency) or null if free
+- max: highest numeric price seen (number) or null if free
+- currency: ISO code like "SGD" / "USD" or null. Default "SGD" for SG sources.
+- isFree: true ONLY if the prose explicitly says free admission / no charge / FOC.
+  Otherwise false.
+
+TASK 2: Is this price format REUSABLE (a pattern other event prose
+on this source would share, e.g. "Tickets from $X to $Y") or ONE-OFF
+(arbitrary copy)?
+
+TASK 3: If reusable, generate a JavaScript function body that takes
+\`(text)\` and returns \`{ min, max, currency, isFree? }\` or null. Also
+provide a regex_pattern that quickly identifies this format.
+
+Return JSON:
+{
+  "extracted": { "min": <number|null>, "max": <number|null>, "currency": "SGD"|null, "isFree": <bool> },
+  "is_reusable": true/false,
+  "confidence": 0-100,
+  "rule": { "pattern_name": "snake_case", "regex_pattern": "...", "extract_function": "...", "examples": ["..."] } | null
+}`;
+}
+
+export async function callDeepSeekPrice(
+  source: string,
+  rawText: string,
+): Promise<DeepSeekPriceResponse | null> {
+  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
     return null;
   }
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  if (!apiKey) {
+    console.warn("[deepseek-price] DEEPSEEK_API_KEY not set, skipping");
+    return null;
+  }
+
+  // Issue #6 — independent price counter so the audit "DeepSeek Calls"
+  // section can break out date / category / price separately.
+  recordPriceCall(source);
+
+  return (await fetchDeepSeekJson(
+    {
+      model: "deepseek-v4-flash",
+      messages: [
+        { role: "system", content: PRICE_SYSTEM_PROMPT },
+        { role: "user", content: buildPricePrompt(source, rawText) },
+      ],
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+    },
+    apiKey,
+    "deepseek-price",
+  )) as DeepSeekPriceResponse | null;
 }

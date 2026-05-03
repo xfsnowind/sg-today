@@ -1,7 +1,11 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
-import { parseMultiSessionNotes, type ScheduleResult } from "../lib/schedule-parser.js";
+import {
+  parseMultiSessionNotes,
+  parseEventDateExplicit,
+  type ScheduleResult,
+} from "../lib/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField } from "../lib/handlers/sistic.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
@@ -112,6 +116,56 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
         detail.event_date ?? undefined,
       );
       if (multiSession) return multiSession;
+    }
+
+    // 1b. Parse `event_date` for an explicit first-session date when it
+    // disagrees with `start_date`. SISTIC's listing API often sets
+    // `start_date` to the ticket-release / preview day, not the actual
+    // first show. The detail API's `event_date` field carries the
+    // canonical performance dates as visible on the event page. Examples:
+    //   "From Wed, 29 Jul 2026" — Legally Blonde
+    //   "Fri, 15 May & Sat, 16 May 2026" — Beatles
+    //   "Thu, 26 Nov - Sun, 29 Nov 2026" — Nutcracker
+    //   "8 May 2026 - 24 May 2026" — Odissi Festival
+    // Without this step the scraper would store start_date and the audit
+    // flags wrong_date even though the source page says otherwise.
+    //
+    // Gate: only fire when event_date_notes is empty OR doesn't look like a
+    // schedule. When notes carry recurring/matinee/multi-show prose that
+    // step 1 couldn't parse, the start of the event_date range is usually
+    // a preview week — DeepSeek (step 2) will pick a safer first-public-show
+    // date than blindly returning the range start.
+    const notesAreScheduleLike = (() => {
+      if (!detail.event_date_notes) return false;
+      const stripped = detail.event_date_notes
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&nbsp;/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      return isScheduleText(stripped);
+    })();
+    if (detail.event_date && !notesAreScheduleLike) {
+      const explicit = parseEventDateExplicit(detail.event_date);
+      if (explicit && explicit.firstDate) {
+        // Pull a time from event_date (preferred — same string as the date)
+        // or from event_date_notes if present.
+        let start = explicit.time ?? null;
+        if (!start && detail.event_date_notes) {
+          const stripped = detail.event_date_notes
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&amp;/g, "&")
+            .replace(/&nbsp;/g, " ")
+            .replace(/\s+/g, " ");
+          start = parseTimeToHHMM(stripped);
+        }
+        return {
+          start: start ?? "00:00",
+          end: null,
+          date: explicit.firstDate,
+          endDate: explicit.lastDate,
+        };
+      }
     }
 
     // 2. If event_date_notes has schedule-like content that step 1 couldn't parse,

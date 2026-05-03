@@ -158,6 +158,79 @@ describe("callDeepSeek", () => {
     expect(result).toBeNull();
   });
 
+  it("retries on transient 429 then succeeds", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    process.env.DEEPSEEK_RETRY_BASE_MS = "5";
+
+    const okResponse = {
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                extracted: {
+                  start_date: "2026-04-10",
+                  start_time: "20:00",
+                  end_date: null,
+                  end_time: null,
+                },
+                is_reusable: false,
+                confidence: 50,
+                rule: null,
+              }),
+            },
+          },
+        ],
+      }),
+    };
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce(okResponse);
+    vi.stubGlobal("fetch", mockFetch);
+
+    const result = await callDeepSeek("sistic", "10 Apr 2026, 8pm");
+
+    expect(result?.extracted.start_date).toBe("2026-04-10");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    delete process.env.DEEPSEEK_RETRY_BASE_MS;
+  });
+
+  it("aborts an attempt after the per-request timeout", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    process.env.DEEPSEEK_TIMEOUT_MS = "30";
+    process.env.DEEPSEEK_MAX_RETRIES = "0";
+
+    // fetch() that hangs longer than the timeout — it should be aborted.
+    const mockFetch = vi.fn().mockImplementation((_url, opts) => {
+      return new Promise((resolve, reject) => {
+        const onAbort = () => reject(new DOMException("aborted", "AbortError"));
+        if (opts?.signal?.aborted) onAbort();
+        else opts?.signal?.addEventListener?.("abort", onAbort);
+        // Never resolves on its own — relies on the abort signal.
+      });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const result = await callDeepSeek("sistic", "stuck");
+
+    expect(result).toBeNull();
+    delete process.env.DEEPSEEK_TIMEOUT_MS;
+    delete process.env.DEEPSEEK_MAX_RETRIES;
+  });
+
+  it("does NOT retry on non-transient 4xx (e.g. 401)", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 401 });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const result = await callDeepSeek("sistic", "auth fail");
+
+    expect(result).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("sends correct model and temperature in request body", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
 

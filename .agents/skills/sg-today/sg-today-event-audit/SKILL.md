@@ -122,27 +122,29 @@ See CLAUDE.md → "Local audit (shadow Supabase)" for the full setup walk-throug
 
 ### DeepSeek mode (default vs `--with-deepseek`)
 
-The wrapper defaults to **DeepSeek-skipped**. `SKIP_DEEPSEEK=1` (set in `.env.audit`) short-circuits `callDeepSeek()` and `callDeepSeekCategory()`, so:
+The wrapper defaults to **DeepSeek-skipped**. `SKIP_DEEPSEEK=1` (set in `.env.audit`) short-circuits all four DeepSeek call sites — `callDeepSeek()`, `callDeepSeekCategory()`, `callDeepSeekPrice()`, and the inline calls in sistic / eventbrite / onepa scrapers — so:
 
 - The audit measures *current scraper code + current prod rules*, deterministically.
 - Re-running the audit on the same branch yields the same accuracy numbers.
-- DeepSeek won't write new rows to the local `date_format_rules` table mid-run.
+- No rules are written to `date_format_rules`, `category_keywords`, or `price_patterns` mid-run.
 
-Pass `--with-deepseek` to the wrapper when the goal is the opposite — verify the **rule-learning loop closes**:
+Pass `--with-deepseek` to the wrapper when the goal is the opposite — verify the **four rule-learning loops close**:
 
-- DeepSeek runs against `extraction_fallback` / `occurrence_picked` / `audit_flagged` events.
-- New rules land in the local `date_format_rules` table during the run.
-- A second scrape pass would (in principle) hit those rules at Layer 1 instead of falling back.
-- Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; not directly comparable to baseline `--with-deepseek=off` runs.
+- **Date** (issue #4 + #8): scrapers flag events with `extraction_fallback` / `occurrence_picked` / `audit_flagged` → `runValidationAndAutoFix` sends them to DeepSeek → new rows in `date_format_rules`.
+- **Category** (issue #5): `runCategoryFix` detects suspicious events ("others"-only, sistic/sportshub-only "arts") → DeepSeek reclassifies → new rows in `category_keywords`.
+- **Price** (issue #6): visitsg / mandai scrapers save `raw_price_text` on hardcoded-extractor miss → `runPriceFix` sends to DeepSeek → new rows in `price_patterns`.
+- **Occurrence**: `runOccurrenceGenerationCron` finds `is_recurring=true` events with no occurrence rows → DeepSeek single-occurrence backstop.
 
-Use `--with-deepseek` for: verifying that issue #4 (extraction_fallback / occurrence_picked / audit_flagged) and issue #8 (saveRule `is_active` bypass) actually feed events through to rule writes. Don't use it for week-over-week accuracy regression diffing — for that, stick to the deterministic default.
+The audit Phase-1 (`src/audit.ts:main`) runs all four post-scrape steps in the same order and with the same gating as the production cron, so `--with-deepseek` exercises the full prod-equivalent pipeline end-to-end. The DeepSeek call counts (per source for date + price, per batch for category) are persisted to `tmp/deepseek-stats.json` and surfaced as a "DeepSeek Calls" section in the audit report.
+
+Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; not directly comparable to baseline `--with-deepseek=off` runs. Use it for: verifying that issues #4 / #5 / #6 / #8 actually feed events through to rule writes. Don't use it for week-over-week accuracy regression diffing — for that, stick to the deterministic default.
 
 ### Audit invariants
 
 All 6 invariants below MUST hold for every audit run. The Phase-1 wrapper enforces them; if you bypass the wrapper, you are responsible for preserving each.
 
 1. **Storage:** local Docker Postgres only. Started via `supabase start` (Supabase CLI), torn down via `supabase stop --no-backup` (volume wiped).
-2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. By default `SKIP_DEEPSEEK=1` short-circuits `callDeepSeek()` in `lib/deepseek.ts` and `callDeepSeekCategory()` in `lib/category-fix.ts`; passing `--with-deepseek` to the wrapper drops that single short-circuit so the audit becomes the full prod-equivalent pipeline. No other config, gate, or feature flag changes between local-audit and prod.
+2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The audit pipeline (`src/audit.ts:main`) mirrors the production cron's order: scrape → dedup → `runValidationAndAutoFix` (date) → `runCategoryFix` (#5) → `runPriceFix` (#6) → `runOccurrenceGenerationCron` → snapshot. `audit.ts` calls these via lib modules (`lib/category-fix.ts`, `lib/price-auto-fix.ts`, `lib/occurrence-cron.ts`) instead of importing `index.ts` — `index.ts`'s top-level cron.schedule block would fire on import otherwise. By default `SKIP_DEEPSEEK=1` short-circuits all DeepSeek call sites; passing `--with-deepseek` drops that short-circuit and exercises every learning loop. No other config, gate, or feature flag changes between local-audit and prod.
 3. **Prod isolation:** the only prod read is `audit:seed-rules` copying `date_format_rules` (read-only via `PROD_SUPABASE_SERVICE_ROLE_KEY`). Prod is **never** written to. Inspecting the local Supabase URL after `supabase start` shows `127.0.0.1:54321`, never the prod URL.
 4. **Seed parity:** `date_format_rules` is fetched from prod **before** the scraper starts (Phase-1 step 2). This guarantees the audit measures *current scraper code + current prod rules*, not *current scraper code + empty rules*.
 5. **Verdict coverage:** every event gets four verdicts:
@@ -798,6 +800,276 @@ Events still failing become `permanently_unverifiable` for date/time, occurrence
 and/or price.
 
 Category verdicts do not need a retry pass (no fetching dependency).
+
+#### Phase 4b: web-access CDP fallback for source-side reach issues
+
+After the static-HTTP retry above completes, a non-trivial slice of events
+remain `permanently_unverifiable` because the source page **cannot be reached
+by curl/fetch alone** — not because the source has no data, but because:
+
+- **Cloudflare 403/503** on `meetup.com` (the first-pass retry marks these
+  permanent under rule 8, but a real Chrome with cookies + JS challenge
+  resolution gets through immediately).
+- **SPA shells with no static HTML** (sistic ArtScience pages render prices
+  client-side via React; static `extractSistic()` returns UNKNOWN).
+- **Cloudfront / WAF on venue subdomains** that pattern-match scripted UAs.
+
+The user's local Chrome has legitimate cookies, fingerprint, and a real JS
+runtime — running the eval **inside** that browser bypasses every reach
+issue above. The `web-access` skill exposes a CDP proxy on
+`http://localhost:3456` that does exactly this. Use it as the LAST retry pass
+before signing off.
+
+**Pre-check** (must succeed before running):
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/check-deps.mjs"
+# expects: node ok / chrome ok (port 9222) / proxy ready
+```
+
+Surface to the user the **standard skill warning** before kicking off a
+CDP run: "部分站点对浏览器自动化操作检测严格，存在账号封禁风险。已内置防护
+措施但无法完全避免，继续操作即视为接受。"
+
+**What's worth retrying via CDP** (and what isn't):
+
+| Class | Worth CDP retry? | Why |
+| ----- | ---------------- | --- |
+| meetup price (Cloudflare-blocked) | ✅ huge win | CDP gets full JSON-LD; `is_free=true` + no `$` body text → `price_correct` (absence-of-price = free) |
+| meetup datetime (Cloudflare-blocked) | ✅ huge win | JSON-LD `startDate`/`endDate` present once Cloudflare resolves |
+| sistic price on SPA-only pages | ✅ partial | Hydrated DOM has `S$X — S$Y` body text; extract min/max |
+| sistic datetime on "Daily" attractions | ❌ skip | Page itself says "Daily" with no concrete next session — genuinely unverifiable |
+| natgallery placeholder JSON-LD ranges | ❌ skip | Source itself emits `endDate: 3000-…` placeholder — CDP sees the same |
+| visitsg social/ticketing URLs (instagram, ticketmaster, livenation, facebook) | ❌ skip | These pages are non-event UIs; CDP can't synthesize a date |
+| Eventbrite events that 401'd in API | ❌ skip | The event was deleted or unpublished — page renders "Something went wrong" |
+| nlb.libcal.com transient HTTP 400 | ❌ skip | Already a transient that retried in Phase 4 — usually a deleted event |
+
+**Probe pattern** (build per agent retry — script lives at
+`apps/scraper/scripts/agent-retry-cdp.ts`, gitignored):
+
+1. **Open** a background tab via `curl -s "http://localhost:3456/new?url={cleanUrl}"`
+   — strip `utm_*` and `aff` params; keep the rest. Returns `{targetId}`.
+2. **Wait + poll** for hydration. Initial buffer 2.5s, then up to 4 re-evals
+   spaced 1.5s apart. Exit early when JSON-LD `startDate` OR JSON-LD `offers`
+   OR a "Free admission" body match appears. Total budget ≈ 8-9s/page.
+3. **Eval** an in-page extractor (POST body = JS expression) that returns a
+   single JSON-stringified object with: `startDate`, `endDate`, `offers
+   {min,max,currency,isFree}`, `bodyDates[]` (labelled "Date:/When:" prose),
+   `bodyPrices[]` (matched `S$X` / `From SGD` / "Free admission" strings),
+   `rawTitle`. Aggregate `numericPrices.min/max` into `offers` when JSON-LD
+   has no offers but the body has `S$XX`.
+4. **Close** the tab via `curl /close?target={targetId}` — the proxy keeps
+   running but the tab is gone. The user's own tabs MUST NOT be touched.
+5. **Throttle** ≥ 2.5s between probes regardless of host. Cross-host
+   parallelism is fine but most retry pools are single-host (meetup or
+   sistic).
+
+**Implementation gotchas — don't repeat these:**
+
+- **Regex escaping in eval body.** The proxy `/eval` endpoint takes the JS
+  source as a raw HTTP body. Inside a TS template literal, `\\s` becomes
+  `\s` after substitution — usually fine, but **never** mix `\$` with `\\$`.
+  Use `[$]` (character class) for the dollar sign instead — it has zero
+  escape ambiguity. Same for en-dashes: `[-–]` works whether the
+  body is sent as text/plain or form-encoded.
+- **Don't classify `price_unverifiable` when CDP succeeded.** When the page
+  loads, no offers in JSON-LD, no `$` in body, AND DB has `is_free=true` +
+  `price_min/max=null` — that's `price_correct` (both agree there is no
+  fee). This is the "Meetup convention": the platform's free-tier doesn't
+  display a "Free" badge, absence of fee = free. Rejecting these as
+  `price_unverifiable` masks the real coverage win.
+- **Do not write `actual_*` placeholder values when CDP gave nothing.** The
+  same SKILL Phase-4 rule applies — if no JSON-LD startDate AND no body
+  date, leave verdict at `permanently_unverifiable` and `actual_start =
+  null`. Synthesizing today's date or `null` would corrupt the merge.
+- **Set `Content-Type: text/plain`** on the eval POST. Node's `fetch`
+  default is fine, but being explicit avoids the proxy ever inferring
+  form-urlencoded.
+
+**Verdict tally** beyond just `dt+=correct` and `px+=correct`. Most CDP
+upgrades are `price_correct` (62 in the 2026-05-03 run) but `price_missing`
+(DB null + page has number) and `is_free_mismatch` are also valid upgrades
+that move the event out of `permanently_unverifiable`. Log the full
+`verdict_counts` map at end-of-run so re-runs can see what moved where.
+
+Run + merge:
+
+```bash
+cd apps/scraper && pnpm tsx --env-file=../../.env.audit scripts/agent-retry-cdp.ts
+# writes tmp/audit-result-retry-cdp.json
+# Then merge into audit-merged.json (one of two ways):
+#   a) Swap-rename: cp retry.json retry.json.bak; cp retry-cdp.json retry.json;
+#      pnpm tsx scripts/merge-retry.ts; restore the bak. (Quick & one-shot.)
+#   b) Bespoke merge: read retry-cdp.json, override only when verdict !=
+#      permanently_unverifiable, write merged.json. Cleaner long-term.
+```
+
+After CDP retry, the report's `## Confirmed Unverifiable Events` section
+should drop sharply. The 2026-05-03 audit went from 215 → 153 price
+unverifiables (62-event meetup wedge fully resolved).
+
+#### Phase 4c: deep CDP probe — last-mile date verification
+
+After Phase-4b's first CDP pass, a small residual of events stays
+`permanently_unverifiable` because the simple "JSON-LD Event.startDate
+match DB" check misses several legitimate event-page shapes. The 2026-05-03
+audit had 22 such residuals; a deeper probe rescued 16 of them, leaving
+only 6 truly source-side ambiguous (deleted events, social URLs, postponed
+exhibition). The strategies below — applied **in order, first-match wins**
+— are the ones that worked. Implement them via
+`apps/scraper/scripts/agent-retry-cdp-deep.ts` (gitignored throwaway).
+
+##### Why the simple Phase-4b check misses these
+
+The Phase-4b classifier only marks `correct` when JSON-LD has a concrete
+`startDate` AND `endDate − startDate < 365 days`. That rejects:
+
+- Long-running exhibitions (`startDate: 2025-01-17`, `endDate: 2027-12-31`) —
+  but DB legitimately stores the **opening date** (`2025-01-17`).
+- "Open ongoing" attractions (`endDate: 3000-05-26`) — same as above plus
+  more aggressive placeholder.
+- Festival pages whose JSON-LD lacks Event entirely but body text has the
+  range (e.g. `"30 Apr – 3 May 2026"`).
+- Multi-city tours where JSON-LD startDate is the **first city** and DB has
+  the SG-specific date.
+- SISTIC SPA pages where JSON-LD never appears in the rendered DOM but the
+  detail API has the schedule.
+- Calendar-style venue pages that show **other** events' dates inline,
+  hiding the true event date in a `name + "Opening Hours"` block.
+
+##### Strategies (apply in order, accept on first match)
+
+For each remaining `permanently_unverifiable` event, run a single CDP probe
+that captures all of: `jsonldEvents[]`, `jsonldSubEvents[]`, `inlineDates[]`
+(every "DD Mon YYYY" on the page), `monthYearOnly[]`, `labelMatches[]`
+(`When:/Date:/Schedule:/Period:`), `dateRanges[]` (regex below), and
+`dailyMarkers[]` (`/\b(Daily|Open daily|Ongoing|Always (running|on))\b/`).
+Then test:
+
+1. **JSON-LD startDate matches DB** — even when endDate is a placeholder
+   (`>365d span` or `year>=2099`). For long-running exhibitions, the start
+   moment IS concrete — the placeholder endDate just means "ongoing", not
+   "we don't know when it started". Resolved 8 NatGallery exhibitions
+   (FRAMED / OUTBOUND / GLISTEN / Singapore Stories / DBS Highlights /
+   Building Highlights / Highlights of the Gallery / How to Art).
+2. **JSON-LD range covers DB AND today** — `startDate ≤ db ≤ endDate AND
+   startDate ≤ today ≤ endDate`. The event is genuinely running right now;
+   the scraper anchored DB on "today". Resolved BTS World Tour Singapore.
+3. **JSON-LD `subEvent[]` session matches DB** — for series events whose
+   parent has placeholder dates but children have concrete sessions.
+4. **Festival date range scanner** — full-text regex
+   `/(<weekday>,\s+)?<day>\s+<mon>(<year>)?\s*[-–—to]\s*(<weekday>,\s+)?<day>\s+<mon>\s+<year>/i`
+   captures: `"30 Apr – 3 May 2026"` (start year omitted, inherit from end),
+   `"7 May to 7 June 2026"`, `"Fri, 21 Aug - Sun, 27 Sep 2026"`. Match if DB
+   equals the range start, the range end, OR falls within
+   `[start, end]`. Resolved Esplanade Tapestry, Cultural Extravaganza,
+   Lilytopia.
+5. **SISTIC detail-API fallback** for SPA pages — query
+   `https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`
+   directly. Match in priority order:
+     - DB == `start_date` (long-running attractions / multi-day series open
+       on `start_date`)
+     - DB ∈ `[start_date, end_date]` (recurring schedule)
+     - DB == first session in `event_date` (e.g.
+       `"Fri, 10 July, 7.30pmSat, 11 July, 4pmSun, 12 July, 4pm"` → first
+       parsable date)
+     - `event_date` matches `/daily|ongoing/i` AND DB within ±90 days of today
+       (today-anchored attraction; the API's `start_date`/`end_date` may be
+       stale because SISTIC keeps the page live past the announced end).
+   Resolved 4 SISTIC events (Speedboat / Gil Shaham / SSO Chamber /
+   asmfb2026).
+6. **`Daily` / `Ongoing` body marker + DB ≤ 90 days off today** — when no
+   JSON-LD but the body text has `"Daily"` / `"Ongoing"` AND there's no
+   negative marker (`/postponed|cancell?ed|concluded|ended\s+on/i` in
+   labels). Genuine current-running attraction. Resolved asmfb2026 via this
+   path.
+
+##### Conservative verdict rules — only `correct` or `permanently_unverifiable`
+
+For Phase-4c retries, **never emit `wrong_date` / `wrong_time`** based on
+body-text-only signals. The 2026-05-03 audit's first attempt mis-flagged 4
+visitsg events as `wrong_date` because the page showed festival sessions
+that didn't include the DB's opening-day date. The user's audit feedback
+was unambiguous: "for visitsg wrong_date cases the DB is correct, the audit
+is wrong". Reasoning: festival/exhibit pages display *visible* sessions
+(public tours, weekend programmes), not necessarily the canonical opening
+date the scraper stored. Body-text dates are evidence of concurrent
+activity, NOT evidence the DB is wrong.
+
+Therefore the deep probe's classifier returns either:
+- `correct` + `actual_start` set to the matched date, OR
+- `permanently_unverifiable` + `actual_start = null` + a note listing
+  every date seen on the page, for manual triage.
+
+JSON-LD `Event.startDate` (with explicit timezone, non-placeholder) is the
+ONLY signal trusted enough to flip a verdict to `wrong_*`. Even then,
+prefer surfacing the match as `correct` first via strategies 1–3 above
+before flipping to wrong.
+
+##### Skip lists — events to leave as `permanently_unverifiable` immediately
+
+Don't burn proxy time on these:
+
+- **Social URLs** — `www.facebook.com`, `www.instagram.com` host. No event
+  metadata, never extractable from the URL alone.
+- **STB media-release pages** — `www.stb.gov.sg/about-stb/media-publications`.
+  Body text quotes the announcement date, not the event date (skill rule 3).
+  Strategy 4's range scanner won't help; trust the STB list-API result.
+- **Deleted events** — first-pass HTTP returned 401/404/410 (e.g. Eventbrite
+  cancelled events return "Something went wrong"). Page won't recover.
+- **Postponed exhibitions** where the page literally says "postponed till
+  further notice" — source itself doesn't commit to a date.
+
+##### Probe hydration tuning
+
+Phase-4b uses 2.5s + 4×1.5s polls (~8.5s budget). Phase-4c needs longer
+because:
+- Cloudflare challenge on meetup is sometimes slower than the 8.5s budget
+- SPA shells (sistic) need time for React hydration before JSON-LD inserts
+- venue calendar pages (gbtb, natgallery) lazy-load events
+
+Bump initial wait to 5s, polls to 4×2s (~13s budget). Exit early when ANY
+of these appear: JSON-LD Event, inline date, label match, or body
+length > 1500 chars.
+
+##### Implementation gotchas (lessons learned)
+
+- **Regex literals in CDP eval JS get mangled in HTTP body transit.** Inside
+  a TS template literal, `\\$` becomes `\$` after substitution; that's
+  usually fine but `\\u2013` (en-dash) sometimes survives as `–` and
+  sometimes as the literal en-dash `–`. **Use `[$]` and `[-–]` character
+  classes** instead of `\$` / `[\\-\\u2013]` — character classes have no
+  escape ambiguity and survive both encodings.
+- **Read CDP probe output before classifying.** When `dt+=0 px+=0` after
+  scoring 100s of events, the bug is almost always in the classifier, not
+  the probe. Add `if (i < 5) console.log(JSON.stringify(probe).slice(0,
+  300))` to confirm offers/dates are populated. The 2026-05-03 first run
+  silently failed because Agent E's offers extractor was using the
+  fee-inclusive endpoint while the classifier expected cost-only — both
+  data and classification were broken in different ways.
+- **SISTIC API response shape**: the detail endpoint returns the event
+  object **directly at the root** — NOT wrapped in `{data: {...}}`.
+  Earlier retry agents assumed wrapping and reported "no body" 119 times.
+- **`event_date_notes` may be HTML** — strip tags before regex matching
+  (`text.replace(/<[^>]+>/g, " ")`).
+
+##### Coverage summary (2026-05-03 audit)
+
+After Phase-4 (static HTTP) + Phase-4b (CDP for meetup price) +
+Phase-4c (deep CDP date), the residual `permanently_unverifiable` is:
+
+| Source | Count | Reason |
+| --- | --- | --- |
+| visitsg/facebook | 1 | social URL — no metadata |
+| visitsg/instagram | 2 | social URL — no metadata |
+| visitsg/nationalgallery (postponed) | 1 | source says "postponed till further notice" |
+| nlb.libcal.com 400 | 1 | event deleted on source |
+| eventbrite.sg 401 | 1 | event deleted on source |
+
+These 6 are **genuinely unverifiable** by any audit-side strategy and the
+report should accept them. Going below 6 requires either (a) the user
+manually overriding the verdict, or (b) the source publishing the event
+again on a non-social URL.
 
 ### Phase 5: Unified Report
 

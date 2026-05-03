@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   recordDateCall,
   recordCategoryCall,
+  recordPriceCall,
   getStats,
   resetStats,
   dumpStats,
@@ -21,7 +22,21 @@ describe("deepseek-stats", () => {
     expect(s.date_calls_by_source).toEqual({});
     expect(s.category_batches).toBe(0);
     expect(s.category_events).toBe(0);
+    expect(s.price_calls_by_source).toEqual({});
     expect(s.total_api_calls).toBe(0);
+  });
+
+  it("recordPriceCall accumulates per source independently of date", () => {
+    recordPriceCall("visitsg");
+    recordPriceCall("visitsg");
+    recordPriceCall("mandai");
+    recordDateCall("visitsg");
+
+    const s = getStats();
+    expect(s.price_calls_by_source).toEqual({ visitsg: 2, mandai: 1 });
+    expect(s.date_calls_by_source).toEqual({ visitsg: 1 });
+    // total = 1 (date) + 0 (cat) + 3 (price) = 4
+    expect(s.total_api_calls).toBe(4);
   });
 
   it("recordDateCall accumulates per source", () => {

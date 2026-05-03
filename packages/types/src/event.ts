@@ -21,6 +21,7 @@ export interface Event {
   created_at: string;
   updated_at: string;
   raw_date_text: string | null;
+  raw_price_text: string | null;
   review_status: string | null;
   deepseek_response: Record<string, unknown> | null;
   reviewed_at: string | null;
@@ -102,6 +103,7 @@ export interface EventInsert {
   source_url?: string | null;
   status?: string;
   raw_date_text?: string | null;
+  raw_price_text?: string | null;
   review_status?: string | null;
   deepseek_response?: Record<string, unknown> | null;
   is_recurring?: boolean;

@@ -69,6 +69,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             Rules
           </a>
           <a
+            href="/admin/category-keywords"
+            className={`transition-colors ${pathname.startsWith("/admin/category-keywords") ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
+          >
+            Categories
+          </a>
+          <a
+            href="/admin/price-patterns"
+            className={`transition-colors ${pathname.startsWith("/admin/price-patterns") ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
+          >
+            Prices
+          </a>
+          <a
             href="/admin/scrapers"
             className={`transition-colors ${pathname.startsWith("/admin/scrapers") ? "text-[var(--color-orange)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
           >

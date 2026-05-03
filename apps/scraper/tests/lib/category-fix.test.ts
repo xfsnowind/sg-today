@@ -1,4 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// supabase.ts throws if env vars are missing — mock it for unit tests
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+  clearCategoryKeywordCache: vi.fn(),
+}));
 
 // We test the detection logic by importing and checking the suspicious event filter.
 // The actual DeepSeek call is mocked since it requires an API key.
@@ -64,6 +70,84 @@ describe("category-fix", () => {
     it("does NOT flag events with multiple real categories", () => {
       expect(isSuspicious({ category: ["arts", "workshops"], source: "sistic" })).toBe(false);
       expect(isSuspicious({ category: ["others", "family"], source: "meetup" })).toBe(false);
+    });
+  });
+
+  // Issue #5 — sticky learning helpers
+  describe("extractCategoryKeyword", () => {
+    it("strips '@ Venue' suffix and lowercases", async () => {
+      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      expect(extractCategoryKeyword("Toastmasters Public Speaking Club @ Bishan CC")).toBe(
+        "toastmasters public speaking club",
+      );
+    });
+
+    it("strips ' - venue' suffix when present", async () => {
+      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      expect(extractCategoryKeyword("Tai Chi Class - Tampines CC")).toBe("tai chi class");
+    });
+
+    it("returns lowercased title when no separator present", async () => {
+      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      expect(extractCategoryKeyword("Coldplay World Tour 2026")).toBe("coldplay world tour 2026");
+    });
+
+    it("strips parenthetical date suffix '(May 2026)'", async () => {
+      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      expect(extractCategoryKeyword("Hatha Yoga (May 2026)")).toBe("hatha yoga");
+    });
+
+    it("collapses internal whitespace", async () => {
+      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      expect(extractCategoryKeyword("Yoga    in   the    Park")).toBe("yoga in the park");
+    });
+  });
+
+  describe("buildKeywordRules", () => {
+    it("creates one row per category, source-scoped, skipping 'others' and 'free'", async () => {
+      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const rules = buildKeywordRules(
+        { title: "Toastmasters Public Speaking Club @ Bishan CC", source: "meetup" },
+        ["workshops", "others", "free"],
+      );
+      expect(rules).toHaveLength(1);
+      expect(rules[0]).toEqual({
+        keyword: "toastmasters public speaking club",
+        category: "workshops",
+        source: "meetup",
+        match_scope: "both",
+        priority: 5,
+        is_active: true,
+        auto_generated: true,
+        source_event_count: 1,
+      });
+    });
+
+    it("emits multiple rules for multi-category corrections", async () => {
+      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const rules = buildKeywordRules(
+        { title: "Kids Cooking Class @ Tampines CC", source: "onepa" },
+        ["food", "family", "workshops"],
+      );
+      expect(rules).toHaveLength(3);
+      expect(rules.map((r) => r.category).sort()).toEqual(["family", "food", "workshops"]);
+      expect(rules.every((r) => r.keyword === "kids cooking class")).toBe(true);
+    });
+
+    it("returns empty array when keyword extraction yields empty string", async () => {
+      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      // Pathological — only venue suffix
+      const rules = buildKeywordRules({ title: "@ Bishan CC", source: "meetup" }, ["workshops"]);
+      expect(rules).toEqual([]);
+    });
+
+    it("returns empty array when DeepSeek result is only 'others'/'free'", async () => {
+      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const rules = buildKeywordRules({ title: "Networking Event", source: "meetup" }, [
+        "others",
+        "free",
+      ]);
+      expect(rules).toEqual([]);
     });
   });
 });

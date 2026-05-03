@@ -67,7 +67,43 @@ export function extractTicketBlock(html: string): string | null {
     if (firstNonEmpty === null) firstNonEmpty = text;
     if (parseTicketPrice(text)) return text;
   }
+
+  // Fallback: scan the rendered body for a tier-anchored price table that
+  // doesn't sit under any of the labelled blocks above. NatGallery special
+  // exhibitions (e.g. Scarce City) and workshops (e.g. Art for Young
+  // Explorers) render prices like:
+  //   "$28 Group Discount" / "$30 Concession" / "$35 Standard"
+  //   "$100 per participant" / "$436 per group of 8 people"
+  // The tier keyword anchors the dollar amount to a real ticket fee and
+  // filters out unrelated $ noise (gift cards, $5-off coupons, $50
+  // minimum-spending notes).
+  const tierAnchored = extractTierAnchoredPrices(html);
+  if (tierAnchored && parseTicketPrice(tierAnchored)) return tierAnchored;
+
   return firstNonEmpty;
+}
+
+/**
+ * Tier-anchored fallback: collect every "$X <tier-keyword>" / "$X per <unit>"
+ * occurrence in the page body and return them as one comma-joined prose
+ * snippet (so `parseTicketPrice` can extract min/max). Returns null when no
+ * tier match is found.
+ *
+ * Anchored vocabulary (case-insensitive). Conservative on purpose — we only
+ * accept clear ticket-tier markers, never bare "$X" prose.
+ */
+const TIER_ANCHOR_RE =
+  /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:[a-z]+\s+)?(?:Standard|Concession|Group\s+Discount|Member|Adult|Child|Senior|Student|Family|Foreign(?:er)?|Local|Tourist|Singaporean|Permanent\s+Resident|PR\b|Citizen|per\s+(?:participant|pax|adult|child|person|head|group|ticket))/gi;
+
+function extractTierAnchoredPrices(html: string): string | null {
+  const text = normaliseProse(html);
+  const matches: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = TIER_ANCHOR_RE.exec(text)) !== null && matches.length < 12) {
+    matches.push(m[0]);
+  }
+  if (matches.length === 0) return null;
+  return matches.join(" | ");
 }
 
 export interface TicketPrice {

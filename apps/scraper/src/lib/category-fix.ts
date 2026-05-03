@@ -1,7 +1,67 @@
 import { supabase } from "./supabase.js";
 import { recordCategoryCall } from "./deepseek-stats.js";
+import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
+import { fetchDeepSeekJson } from "./deepseek.js";
 
-const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+/**
+ * Issue #5 — extract a generalizable keyword from an event title for the
+ * `category_keywords` table. The goal: when DeepSeek corrects "Toastmasters
+ * Public Speaking Club @ Bishan CC" to ["workshops"], the keyword
+ * "toastmasters public speaking club" matches the same series at any
+ * other venue without needing per-event corrections.
+ *
+ * Strategy:
+ *   1. Strip "@ Venue" suffix
+ *   2. Strip " - Venue" suffix
+ *   3. Strip parenthetical date / qualifier suffix "(May 2026)" / "(Beginner)"
+ *   4. Collapse internal whitespace + lowercase
+ */
+export function extractCategoryKeyword(title: string): string {
+  return title
+    .replace(/\s*[@—–\-—]\s*[^()]*$/u, "") // "@ Venue" / " - Venue"
+    .replace(/\s*\([^)]*\)\s*$/u, "") // "(May 2026)" / "(Beginner)"
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Issue #5 — build category_keywords rows from a DeepSeek correction.
+ * Skips 'others' / 'free' (former is fallback noise; latter is a flag,
+ * not a category). Returns one row per non-skip category. Empty when
+ * keyword extraction fails (e.g. title was only a venue suffix).
+ */
+export interface BuiltKeywordRule {
+  keyword: string;
+  category: string;
+  source: string | null;
+  match_scope: "title" | "description" | "both";
+  priority: number;
+  is_active: boolean;
+  auto_generated: boolean;
+  source_event_count: number;
+}
+
+const SKIP_CATEGORIES = new Set(["others", "free"]);
+
+export function buildKeywordRules(
+  ev: { title: string; source: string },
+  categories: string[],
+): BuiltKeywordRule[] {
+  const keyword = extractCategoryKeyword(ev.title);
+  if (!keyword) return [];
+  const useful = categories.filter((c) => !SKIP_CATEGORIES.has(c));
+  return useful.map((category) => ({
+    keyword,
+    category,
+    source: ev.source,
+    match_scope: "both",
+    priority: 5,
+    is_active: true,
+    auto_generated: true,
+    source_event_count: 1,
+  }));
+}
 
 const VALID_CATEGORIES = ["music", "arts", "food", "sports", "family", "workshops", "others"];
 
@@ -67,13 +127,8 @@ async function callDeepSeekCategory(
   recordCategoryCall(events.length);
 
   try {
-    const res = await fetch(DEEPSEEK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
+    const parsed = await fetchDeepSeekJson(
+      {
         model: "deepseek-v4-flash",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
@@ -81,21 +136,16 @@ async function callDeepSeekCategory(
         ],
         temperature: 0.1,
         response_format: { type: "json_object" },
-      }),
-    });
+      },
+      apiKey,
+      "category-fix",
+    );
+    if (!parsed) return [];
 
-    if (!res.ok) {
-      console.error(`[category-fix] HTTP ${res.status}`);
-      return [];
-    }
-
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) return [];
-
-    const parsed = JSON.parse(content);
     // DeepSeek may return { results: [...] } or just [...]
-    const results: CategoryFixResult[] = Array.isArray(parsed) ? parsed : (parsed.results ?? []);
+    const results: CategoryFixResult[] = Array.isArray(parsed)
+      ? (parsed as CategoryFixResult[])
+      : ((parsed as { results?: CategoryFixResult[] }).results ?? []);
 
     // Validate: only keep results with valid categories
     const valid = results.filter(
@@ -164,6 +214,7 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
   // Process in batches of 20 to avoid token limits
   const BATCH_SIZE = 20;
   let totalFixed = 0;
+  let keywordsLearned = 0;
 
   for (let i = 0; i < suspicious.length; i += BATCH_SIZE) {
     const batch = suspicious.slice(i, i + BATCH_SIZE);
@@ -199,10 +250,38 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
           `[category-fix] ${original.title.substring(0, 50)} [${original.source}]: ${JSON.stringify(origNonFree)} → ${JSON.stringify(newNonFree)}`,
         );
         totalFixed++;
+
+        // Issue #5 — sticky learning. Persist the correction as
+        // category_keywords rows so the next cron's upsertEvents recompute
+        // produces the corrected category instead of clobbering it.
+        const rules = buildKeywordRules(
+          { title: original.title, source: original.source },
+          newNonFree,
+        );
+        if (rules.length > 0) {
+          const { error: kwError } = await supabase
+            .from("category_keywords")
+            .upsert(rules, { onConflict: "keyword,category,source,match_scope" });
+          if (kwError) {
+            console.error(
+              `[category-fix] failed to persist keyword rules for ${original.id}: ${kwError.message}`,
+            );
+          } else {
+            keywordsLearned += rules.length;
+          }
+        }
       }
     }
   }
 
-  console.log(`[category-fix] Done: ${totalFixed} categories updated`);
+  // Issue #5 — invalidate cache so the next loadCategoryKeywords() in the
+  // same process picks up rules we just wrote.
+  if (keywordsLearned > 0) {
+    clearCategoryKeywordCache();
+  }
+
+  console.log(
+    `[category-fix] Done: ${totalFixed} categories updated, ${keywordsLearned} keyword rules persisted`,
+  );
   return { fixed: totalFixed, total: suspicious.length };
 }

@@ -1,6 +1,8 @@
 // Email digest service using Resend API
 // Install: pnpm --filter @sg-today/scraper add resend
 
+import type { DeepSeekStats } from "./deepseek-stats.js";
+
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "xfsnowind@gmail.com";
 
 const LIST_LIMIT = 10;
@@ -66,6 +68,13 @@ export interface ScrapeDigest {
     rulesSaved: number;
   };
   ruleSaveFailures: RuleSaveFailure[];
+  /**
+   * DeepSeek API call counts for this run, used to monitor RPM utilisation
+   * and spot stuck-loop regressions (e.g. issue #4/#6 going off the rails
+   * and burning hundreds of calls). Section is omitted from the email when
+   * absent or when total_api_calls is 0 (typical SKIP_DEEPSEEK runs).
+   */
+  deepseek?: DeepSeekStats;
 }
 
 function truncate<T>(items: T[], render: (x: T) => string): string {
@@ -161,6 +170,36 @@ function renderPriceSection(price: ScrapeDigest["price"]): string {
   return lines.join("\n");
 }
 
+function renderDeepSeekSection(stats: DeepSeekStats): string {
+  const lines = ["──── DeepSeek API ────", `Total API calls: ${stats.total_api_calls}`];
+
+  const dateEntries = Object.entries(stats.date_calls_by_source).sort((a, b) => b[1] - a[1]);
+  if (dateEntries.length > 0) {
+    const dateTotal = dateEntries.reduce((sum, [, n]) => sum + n, 0);
+    lines.push("", `Date (${dateTotal} calls) by source:`);
+    for (const [source, count] of dateEntries) lines.push(`- ${source}: ${count}`);
+  }
+
+  if (stats.category_batches > 0) {
+    const avg = (stats.category_events / stats.category_batches).toFixed(1);
+    lines.push(
+      "",
+      "Category:",
+      `- Batches: ${stats.category_batches}`,
+      `- Events:  ${stats.category_events} (avg ${avg}/batch)`,
+    );
+  }
+
+  const priceEntries = Object.entries(stats.price_calls_by_source).sort((a, b) => b[1] - a[1]);
+  if (priceEntries.length > 0) {
+    const priceTotal = priceEntries.reduce((sum, [, n]) => sum + n, 0);
+    lines.push("", `Price (${priceTotal} calls) by source:`);
+    for (const [source, count] of priceEntries) lines.push(`- ${source}: ${count}`);
+  }
+
+  return lines.join("\n");
+}
+
 function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): string | null {
   if (failures.length === 0) return null;
   const lines = [`──── ⚠️ Rule Save Failures (${failures.length}) ────`];
@@ -179,19 +218,26 @@ export async function sendScrapeDigest(digest: ScrapeDigest): Promise<void> {
     return;
   }
 
-  const { totalProcessed, date, category, price, ruleSaveFailures } = digest;
+  const { totalProcessed, date, category, price, ruleSaveFailures, deepseek } = digest;
+
+  const deepseekTotal = deepseek?.total_api_calls ?? 0;
 
   // Skip when nothing happened anywhere — avoids sending empty emails on
-  // healthy runs that found no failures and triggered no autofixes.
+  // healthy runs that found no failures and triggered no autofixes. Non-zero
+  // DeepSeek usage also counts as content even when no event was actually
+  // updated, so the operator can spot a runaway loop that spent calls
+  // without producing fixes.
   const hasContent =
     date.autoResolved.length > 0 ||
     date.needsReview.length > 0 ||
     category.fixed.length > 0 ||
     price.fixed.length > 0 ||
-    ruleSaveFailures.length > 0;
+    ruleSaveFailures.length > 0 ||
+    deepseekTotal > 0;
   if (!hasContent) return;
 
-  const subject = `[SG Today] Scrape: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review`;
+  const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";
+  const subject = `[SG Today] Scrape: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
 
   const sections: string[] = [
     "SG Today Scraper Report",
@@ -204,6 +250,10 @@ export async function sendScrapeDigest(digest: ScrapeDigest): Promise<void> {
     "",
     renderPriceSection(price),
   ];
+
+  if (deepseek && deepseekTotal > 0) {
+    sections.push("", renderDeepSeekSection(deepseek));
+  }
 
   const failuresSection = renderFailuresSection(ruleSaveFailures);
   if (failuresSection) {

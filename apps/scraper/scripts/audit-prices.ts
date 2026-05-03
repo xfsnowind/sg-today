@@ -291,40 +291,68 @@ function detectFreeSignal(text: string): boolean {
 export async function extractEventbrite(event: EventRow): Promise<Observed | null> {
   const apiKey = process.env.EVENTBRITE_API_KEY;
   if (apiKey && event.source_id) {
+    // Use /events/{id}?expand=ticket_classes (NOT ticket_availability).
+    // ticket_availability.minimum_ticket_price is fee-inclusive (cost +
+    // EB service fee) regardless of include_fee. ticket_classes[].cost.value
+    // is the user-visible cost in cents — same source the scraper now uses
+    // (see apps/scraper/src/sources/eventbrite.ts:fetchEventbritePrice).
+    // If the audit verifier kept reading ticket_availability, it would
+    // compare scraper-fee-inclusive against itself and incorrectly mark
+    // the fix as no-op.
     const apiUrl = `https://www.eventbriteapi.com/v3/events/${encodeURIComponent(
       event.source_id,
-    )}/?expand=ticket_availability`;
+    )}/?expand=ticket_classes`;
     const data = (await fetchJsonWithTimeout(apiUrl, {
       Authorization: `Bearer ${apiKey}`,
     })) as {
       is_free?: boolean;
-      ticket_availability?: {
-        minimum_ticket_price?: { major_value?: string; currency?: string };
-        maximum_ticket_price?: { major_value?: string; currency?: string };
-        is_free?: boolean;
-      };
+      ticket_classes?: Array<{
+        donation?: boolean;
+        hidden?: boolean;
+        cost?: { value?: number; currency?: string };
+      }>;
     } | null;
     if (data) {
-      const ta = data.ticket_availability ?? {};
-      const min = ta.minimum_ticket_price?.major_value;
-      const max = ta.maximum_ticket_price?.major_value;
-      const cur = ta.minimum_ticket_price?.currency ?? ta.maximum_ticket_price?.currency ?? "SGD";
-      const isFree = data.is_free ?? ta.is_free ?? null;
-      const minN = min != null ? Number.parseFloat(min) : null;
-      const maxN = max != null ? Number.parseFloat(max) : null;
-      if (minN != null || maxN != null || isFree != null) {
+      const apiIsFree = data.is_free === true;
+      const classes = data.ticket_classes ?? [];
+      // Filter: donation tickets (free / pay-what-you-want), hidden tickets
+      // (admin-only), zero-cost RSVP rows. For a genuinely free event the
+      // entire array is donation/zero-cost.
+      const paid = classes.filter((tc) => !tc.donation && !tc.hidden && (tc.cost?.value ?? 0) > 0);
+
+      if (paid.length > 0) {
+        const cents = paid.map((tc) => tc.cost!.value as number);
+        const minN = Math.min(...cents) / 100;
+        const maxN = Math.max(...cents) / 100;
+        const cur = paid[0].cost?.currency ?? "SGD";
         return {
           priceMin: minN,
           priceMax: maxN,
           currency: cur,
-          isFree:
-            isFree === true || (minN === 0 && maxN === 0) ? true : isFree === false ? false : null,
-          notes: `EB API: min=${minN ?? "-"} max=${maxN ?? "-"} cur=${cur} free=${isFree ?? "?"}`,
+          isFree: false,
+          notes: `EB ticket_classes: ${paid.length} paid tier(s), min=${minN} max=${maxN} cur=${cur}`,
+        };
+      }
+
+      // No paid tickets — could be free, donation-only, or all-hidden.
+      // Trust the top-level is_free flag; audit-side classify() will agree
+      // when DB matches.
+      if (apiIsFree || classes.length > 0) {
+        return {
+          priceMin: 0,
+          priceMax: 0,
+          currency: "SGD",
+          isFree: true,
+          notes: `EB ticket_classes: ${classes.length} class(es), all donation/hidden/zero — free`,
         };
       }
     }
   }
-  // HTML fallback via JSON-LD
+  // HTML fallback via JSON-LD (unchanged — only fires when no API key).
+  // Note: the page-level JSON-LD `offers` is also fee-inclusive on EB pages,
+  // so this path is best-effort. Without an API key the audit can't get
+  // the cost-only price; this fallback is preserved for parity with the
+  // pre-API-key historical behaviour.
   if (!event.source_url) return null;
   const html = await fetchTextWithTimeout(event.source_url);
   if (!html) return null;
@@ -335,7 +363,7 @@ export async function extractEventbrite(event: EventRow): Promise<Observed | nul
       priceMax: offers.max,
       currency: offers.currency ?? "SGD",
       isFree: offers.min === 0 && offers.max === 0 ? true : null,
-      notes: `JSON-LD offers ${offers.min ?? "?"}–${offers.max ?? "?"} ${offers.currency ?? ""}`,
+      notes: `JSON-LD offers ${offers.min ?? "?"}–${offers.max ?? "?"} ${offers.currency ?? ""} (fee-inclusive — no API key)`,
     };
   }
   return extractGenericFromHtml(html);

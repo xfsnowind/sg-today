@@ -314,6 +314,120 @@ describe("sendScrapeDigest", () => {
     await expect(sendScrapeDigest(makeDigest())).resolves.toBeUndefined();
   });
 
+  it("renders the DeepSeek section with date/category/price call breakdown", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 12, eventbrite: 8, onepa: 4 },
+          category_batches: 3,
+          category_events: 60,
+          price_calls_by_source: { visitsg: 5, mandai: 2 },
+          total_api_calls: 12 + 8 + 4 + 3 + 5 + 2,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/DeepSeek API/);
+    expect(body.text).toMatch(/Total API calls:\s*34/);
+    // Date by source
+    expect(body.text).toContain("sistic: 12");
+    expect(body.text).toContain("eventbrite: 8");
+    expect(body.text).toContain("onepa: 4");
+    // Category
+    expect(body.text).toMatch(/Batches:\s*3/);
+    expect(body.text).toMatch(/Events:\s*60/);
+    // Price by source
+    expect(body.text).toContain("visitsg: 5");
+    expect(body.text).toContain("mandai: 2");
+  });
+
+  it("includes DeepSeek total in the subject line when calls were made", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 5 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 5,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.subject).toMatch(/5 DeepSeek/);
+  });
+
+  it("omits the DeepSeek section when stats are absent (deepseek=undefined)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toMatch(/DeepSeek API/);
+  });
+
+  it("omits the DeepSeek section when total_api_calls=0 (SKIP_DEEPSEEK or no triggers)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: {},
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 0,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toMatch(/DeepSeek API/);
+  });
+
+  it("sends when only DeepSeek calls were made (no autofixes / failures)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: { fixed: [], rulesSaved: 0 },
+        price: { fixed: [], rulesSaved: 0 },
+        ruleSaveFailures: [],
+        deepseek: {
+          date_calls_by_source: { sistic: 7 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 7,
+        },
+      }),
+    );
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("sends when only ruleSaveFailures is non-empty (failures alone trigger email)", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });

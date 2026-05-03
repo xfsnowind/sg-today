@@ -17,10 +17,13 @@ import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
 import { dedup } from "./dedup.js";
 import { supabase } from "./lib/supabase.js";
-import { upsertOccurrences } from "./lib/upsert.js";
 import { validateExtraction } from "./lib/validator.js";
 import { processAutoFix } from "./lib/auto-fix.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./lib/email.js";
+import {
+  getStats as getDeepSeekStats,
+  resetStats as resetDeepSeekStats,
+} from "./lib/deepseek-stats.js";
 import { clearRuleCache } from "./lib/rule-engine.js";
 import { getActiveRuleCount } from "./lib/active-rules.js";
 import { runCategoryFix } from "./lib/category-fix.js";
@@ -278,7 +281,15 @@ interface CategoryDigest {
   category: ScrapeDigest["category"];
 }
 
+function isDeepSeekSkipped(): boolean {
+  return process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
+}
+
 async function runCategoryFixStep(): Promise<CategoryDigest> {
+  if (isDeepSeekSkipped()) {
+    console.log("\n[scheduler] Skipping category fix (SKIP_DEEPSEEK)");
+    return { category: { fixed: [], rulesSaved: 0 } };
+  }
   if (!process.env.DEEPSEEK_API_KEY) {
     console.log("\n[scheduler] Skipping category fix (no DEEPSEEK_API_KEY)");
     return { category: { fixed: [], rulesSaved: 0 } };
@@ -290,76 +301,50 @@ async function runCategoryFixStep(): Promise<CategoryDigest> {
 }
 
 /**
- * Combined daily digest step: runs validation + category fix and dispatches
- * a single unified email covering date / category / price plus any
- * rule-save failures captured along the way.
+ * Issue #6 — DeepSeek-driven price autofix step. Delegates to runPriceFix
+ * in lib/price-auto-fix.ts so the same logic is reachable from audit.ts
+ * without pulling in this index.ts (whose top-level cron.schedule block
+ * would fire on import).
+ */
+async function runPriceFixStep(): Promise<{ fixed: number }> {
+  const { runPriceFix } = await import("./lib/price-auto-fix.js");
+  return runPriceFix();
+}
+
+/**
+ * Combined daily digest step: runs validation + category fix + price fix
+ * and dispatches a single unified email covering date / category / price
+ * plus any rule-save failures captured along the way.
  */
 async function runValidationAndDigest(): Promise<void> {
   const validation = await runValidationAndAutoFix();
   const cat = await runCategoryFixStep();
+  await runPriceFixStep();
 
+  // Snapshot the DeepSeek call counters BEFORE reset so the email reflects
+  // exactly what this digest cycle (since the previous reset) consumed. The
+  // counters keep accumulating across all DeepSeek call sites — inline
+  // scraper calls (sistic / eventbrite / onepa), date / category / price
+  // post-scrape steps — until we reset them here.
+  const deepseek = getDeepSeekStats();
   const digest: ScrapeDigest = {
     totalProcessed: validation.totalProcessed,
     date: validation.date,
     category: cat.category,
     price: { fixed: [], rulesSaved: 0 },
     ruleSaveFailures: validation.ruleSaveFailures,
+    deepseek,
   };
   await sendScrapeDigest(digest);
+  resetDeepSeekStats();
 }
 
-/** Generate occurrences for recurring events that have none, using DeepSeek fallback */
+/** Generate occurrences for recurring events that have none. Delegates to
+ * lib/occurrence-cron.ts so the same logic is reachable from audit.ts
+ * without importing this index.ts (top-level cron.schedule would fire). */
 async function runOccurrenceGeneration(): Promise<void> {
-  console.log("\n[scheduler] Running occurrence generation for unfilled recurring events...");
-
-  const { data: events } = await supabase
-    .from("events")
-    .select("id, title, raw_date_text, start_time, end_time, recurrence_pattern, source")
-    .eq("is_recurring", true)
-    .eq("status", "active");
-
-  if (!events || events.length === 0) {
-    console.log("[scheduler] No recurring events to process");
-    return;
-  }
-
-  let filled = 0;
-  let skipped = 0;
-  for (const event of events) {
-    const { count } = await supabase
-      .from("event_occurrences")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", event.id);
-
-    if (count && count > 0) {
-      skipped++;
-      continue;
-    }
-
-    // DeepSeek fallback for events with no occurrences
-    if (process.env.DEEPSEEK_API_KEY && event.raw_date_text) {
-      try {
-        const { callDeepSeek } = await import("./lib/deepseek.js");
-        const result = await callDeepSeek(event.source, event.raw_date_text);
-        if (result && result.confidence >= 80 && result.extracted.start_date) {
-          await upsertOccurrences(event.id, [
-            {
-              date: result.extracted.start_date,
-              start_time: result.extracted.start_time ?? null,
-              end_time: result.extracted.end_time ?? null,
-            },
-          ]);
-          filled++;
-        }
-      } catch {
-        // swallow DeepSeek errors
-      }
-    }
-  }
-
-  console.log(
-    `[scheduler] Occurrence generation: ${filled} filled via DeepSeek, ${skipped} already had occurrences`,
-  );
+  const { runOccurrenceGenerationCron } = await import("./lib/occurrence-cron.js");
+  await runOccurrenceGenerationCron();
 }
 
 // ---------------------------------------------------------------------------

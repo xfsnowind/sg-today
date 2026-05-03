@@ -1,6 +1,7 @@
 import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
 import { categorizeEvent } from "./categorize.js";
+import { loadCategoryKeywords } from "./category-keyword-cache.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
 /** Strip transient scraper fields (prefixed with _) before DB upsert */
@@ -42,6 +43,13 @@ export async function upsertEvents(
     ]),
   );
 
+  // Issue #5 — load DB-aware category keywords once per batch. categorize()
+  // uses these as Step 0; if at least one DB rule fires, it skips the
+  // hardcoded keyword block. This is what makes runCategoryFix's DeepSeek
+  // corrections survive the 6-hourly recompute (closes issue #7 — recompute
+  // output now matches DeepSeek's correction instead of clobbering it).
+  const dbKeywords = await loadCategoryKeywords();
+
   // Preserve image_url from DB if the incoming event has null
   // Strip transient scraper fields and ensure is_recurring has a value before sending to Supabase
   // Recalculate category and is_free using latest logic with full price context
@@ -52,7 +60,7 @@ export async function upsertEvents(
       (insert.price_min != null && insert.price_min > 0) ||
       (insert.price_max != null && insert.price_max > 0);
     const isFree = hasPrices ? false : insert.is_free;
-    // Recalculate category with correct is_free and price info
+    // Recalculate category with correct is_free, price info, and DB rules
     const category = categorizeEvent(
       insert.title,
       insert.description,
@@ -60,6 +68,7 @@ export async function upsertEvents(
       source,
       insert.price_min,
       insert.price_max,
+      dbKeywords,
     );
     const row = {
       ...insert,

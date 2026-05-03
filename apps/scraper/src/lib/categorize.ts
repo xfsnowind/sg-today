@@ -279,6 +279,19 @@ for (const [cat, keywords] of Object.entries(TITLE_ONLY_KEYWORDS)) {
   TITLE_ONLY_PATTERNS[cat] = keywords.map((kw) => new RegExp(`\\b${kw}\\b`, "i"));
 }
 
+/**
+ * Issue #5 — DB-aware category rule shape. Mirrors the projection in
+ * `lib/category-keyword-cache.ts:CategoryKeyword`. Re-declared inline to
+ * avoid a runtime dependency on supabase from this pure function.
+ */
+export interface CategoryKeywordRule {
+  keyword: string;
+  category: string;
+  source: string | null;
+  match_scope: "title" | "description" | "both";
+  priority: number;
+}
+
 export function categorizeEvent(
   title: string,
   description?: string | null,
@@ -286,6 +299,7 @@ export function categorizeEvent(
   source?: string,
   priceMin?: number | null,
   priceMax?: number | null,
+  dbKeywords?: CategoryKeywordRule[],
 ): string[] {
   let text = `${title} ${description ?? ""}`;
   // Normalize punctuation inside words so "K!DZ" → "KDZ" for matching
@@ -304,33 +318,60 @@ export function categorizeEvent(
 
   const categories: string[] = [];
 
-  for (const [category, patterns] of Object.entries(CATEGORY_PATTERNS)) {
-    if (patterns.some((re) => re.test(text))) {
-      categories.push(category);
+  // Issue #5 Step 0 — DB-aware rules (sticky learning). When at least one
+  // DB rule fires, we trust the DeepSeek-learned classification and skip
+  // the hardcoded keyword block entirely. This is what makes the
+  // recompute path on every cron's upsertEvents reproduce DeepSeek's
+  // correction instead of clobbering it (closes issue #7).
+  let dbMatched = false;
+  if (dbKeywords?.length) {
+    const titleLower = titleText.toLowerCase();
+    const descLower = (description ?? "").toLowerCase();
+    const bothLower = `${titleLower} ${descLower}`;
+    for (const rule of dbKeywords) {
+      if (rule.source != null && rule.source !== source) continue;
+      const haystack =
+        rule.match_scope === "title"
+          ? titleLower
+          : rule.match_scope === "description"
+            ? descLower
+            : bothLower;
+      if (haystack.includes(rule.keyword.toLowerCase())) {
+        dbMatched = true;
+        if (!categories.includes(rule.category)) categories.push(rule.category);
+      }
     }
   }
 
-  // Check title-only keywords (generic words that cause false positives in descriptions)
-  for (const [category, patterns] of Object.entries(TITLE_ONLY_PATTERNS)) {
-    if (!categories.includes(category) && patterns.some((re) => re.test(titleText))) {
-      categories.push(category);
+  if (!dbMatched) {
+    for (const [category, patterns] of Object.entries(CATEGORY_PATTERNS)) {
+      if (patterns.some((re) => re.test(text))) {
+        categories.push(category);
+      }
     }
-  }
 
-  // Source-aware: gbtb/natgallery events default to arts
-  if (source && ARTS_SOURCES.has(source) && !categories.includes("arts")) {
-    categories.push("arts");
-  }
+    // Check title-only keywords (generic words that cause false positives in descriptions)
+    for (const [category, patterns] of Object.entries(TITLE_ONLY_PATTERNS)) {
+      if (!categories.includes(category) && patterns.some((re) => re.test(titleText))) {
+        categories.push(category);
+      }
+    }
 
-  // Source-aware: sistic/sportshub events with tour/live in title likely need "music"
-  // Applies when not already tagged music, and title suggests a concert/tour
-  if (
-    source &&
-    MUSIC_SOURCES.has(source) &&
-    !categories.includes("music") &&
-    /\b(tour|live)\b/i.test(title)
-  ) {
-    categories.push("music");
+    // Source-aware: gbtb/natgallery events default to arts
+    if (source && ARTS_SOURCES.has(source) && !categories.includes("arts")) {
+      categories.push("arts");
+    }
+
+    // Source-aware: sistic/sportshub events with tour/live in title likely need "music"
+    // Applies when not already tagged music, and title suggests a concert/tour
+    if (
+      source &&
+      MUSIC_SOURCES.has(source) &&
+      !categories.includes("music") &&
+      /\b(tour|live)\b/i.test(title)
+    ) {
+      categories.push("music");
+    }
   }
 
   // Detect prices in description to prevent false "free" tagging
