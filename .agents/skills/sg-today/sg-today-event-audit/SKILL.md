@@ -130,7 +130,7 @@ The wrapper defaults to **DeepSeek-skipped**. `SKIP_DEEPSEEK=1` (set in `.env.au
 
 Pass `--with-deepseek` to the wrapper when the goal is the opposite — verify the **four rule-learning loops close**:
 
-- **Date** (issue #4 + #8): scrapers flag events with `extraction_fallback` / `occurrence_picked` / `audit_flagged` → `runValidationAndAutoFix` sends them to DeepSeek → new rows in `date_format_rules`.
+- **Date** (issue #4 + #8): scrapers flag events with `extraction_fallback` / `occurrence_picked` → `runValidationAndAutoFix` sends them to DeepSeek → new rows in `date_format_rules`. The audit itself never writes back; if a verdict turns up `wrong_date` / `wrong_time`, an operator reads the report and raises a code-fix PR.
 - **Category** (issue #5): `runCategoryFix` detects suspicious events ("others"-only, sistic/sportshub-only "arts") → DeepSeek reclassifies → new rows in `category_keywords`.
 - **Price** (issue #6): visitsg / mandai scrapers save `raw_price_text` on hardcoded-extractor miss → `runPriceFix` sends to DeepSeek → new rows in `price_patterns`.
 - **Occurrence**: `runOccurrenceGenerationCron` finds `is_recurring=true` events with no occurrence rows → DeepSeek single-occurrence backstop.

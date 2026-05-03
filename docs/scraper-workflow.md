@@ -146,7 +146,10 @@ Three issues frame this:
   rules + autofix-loop try/catch + active rule count metric. **Shipped**
   in PR #11.
 - **#4** — input gate: events that need DeepSeek reach DeepSeek. **Shipped
-  in 3 strategies** (PR #13).
+  in 3 strategies** (PR #13). Strategy 3 (audit write-back via
+  `import-audit-flags.ts`) was retired in PR #16: the audit is now a pure
+  observer and never mutates `review_status` — operators read the report
+  and raise code-fix PRs instead.
 
 ### The loop, end-to-end
 
@@ -159,15 +162,13 @@ source page text
     │     ├─ if scraper guessed (#4 Strategy 1) → review_status = "extraction_fallback"
     │     └─ if EB enrichment failed (#4 Strategy 2) → review_status = "occurrence_picked"
     │
-    ▼  ② audit detects wrong events later (optional, #4 Strategy 3)
-    │     pnpm tsx src/scripts/import-audit-flags.ts
-    │     → review_status = "audit_flagged"
-    │
-    ▼  ③ runValidationAndAutoFix (5 AM SGT)
-    │     query: review_status IN (null, extraction_fallback, occurrence_picked, audit_flagged)
+    ▼  ② runValidationAndAutoFix (5 AM SGT)
+    │     query: review_status IN (null, extraction_fallback, occurrence_picked)
+    │     ── plus the dwindling pool of legacy `audit_flagged` rows that
+    │        haven't been drained by `scripts/migrate-residual-flags.ts` yet
     │     for each: validateExtraction → if fail, processAutoFix
     │
-    ▼  ④ processAutoFix (lib/auto-fix.ts)
+    ▼  ③ processAutoFix (lib/auto-fix.ts)
     │     callDeepSeek(source, raw_date_text)
     │     ├─ confidence < 70 → keep needs_review (not resolved)
     │     ├─ confidence ≥ 70 + is_reusable + confidence ≥ 80
@@ -177,14 +178,14 @@ source page text
     │     └─ rule == null (DeepSeek didn't propose one)
     │          → resolve event, no rule write
     │
-    ▼  ⑤ saveRule (lib/rule-engine.ts) — throws on DB error, captured by ④
+    ▼  ④ saveRule (lib/rule-engine.ts) — throws on DB error, captured by ③
     │     INSERT into date_format_rules
     │
-    ▼  ⑥ admin reviews `/admin/rules` page
+    ▼  ⑤ admin reviews `/admin/rules` page
     │     amber "needs review" badge for is_active=false auto-generated rules
     │     toggle to true to promote
     │
-    ▼  ⑦ next scrape (6 hours later)
+    ▼  ⑥ next scrape (6 hours later)
     │     extractDateTime → Layer 1 (DB rules) → loadRules() reads is_active=true
     │     learned format hits Layer 1 instead of falling back
     │
@@ -266,7 +267,7 @@ event with bad category (e.g. ["others"])
 | Validator | `lib/validator.ts` | Structural-only (midnight UTC / inverted / expired) |
 | Email digest | `lib/email.ts` | Four-section daily report (date / category / price / DeepSeek API); surfaces active-rule baseline + per-source DeepSeek call counts |
 | Active rule count | `lib/active-rules.ts` | Observability metric for the loop |
-| Audit-flagged loader | `src/scripts/import-audit-flags.ts` | Issue #4 Strategy 3 |
+| Residual-flag drainer | `scripts/migrate-residual-flags.ts` | One-shot operator script: clears legacy `extraction_fallback` / `occurrence_picked` / `audit_flagged` rows after the inline-autofix migration (PR #16). Replaces the retired `import-audit-flags.ts` write-back path. |
 | Category keyword cache | `lib/category-keyword-cache.ts` | `loadCategoryKeywords` (cached) + `clearCategoryKeywordCache` (issue #5) |
 | Category fix + writer | `lib/category-fix.ts` | `extractCategoryKeyword` + `buildKeywordRules` + DeepSeek batch + persist (issue #5) |
 | Category-aware categorize | `lib/categorize.ts` | Step 0 DB rules → fallback hardcoded (issue #5) |
@@ -284,7 +285,7 @@ event with bad category (e.g. ["others"])
 | `null` | Default — not yet processed by autofix | scraper happy path | `runValidationAndAutoFix` (every cron) |
 | `extraction_fallback` | Scraper took ad-hoc fallback because pipeline returned null | `gbtb` / `nparks` / `sportshub` / `onepa` / `sistic` | Same as null |
 | `occurrence_picked` | Eventbrite enrichment was attempted but didn't resolve | `eventbrite.ts` | Same as null |
-| `audit_flagged` | `/sg-today-event-audit` identified the row as `wrong_date` / `wrong_time` | `import-audit-flags.ts` | Same as null |
+| `audit_flagged` | **Retired in PR #16.** Was set by the now-deleted `import-audit-flags.ts` after a `/sg-today-event-audit` run. The audit no longer writes back; legacy rows still carrying this value are drained by `scripts/migrate-residual-flags.ts` (one-shot). | (no longer set) | Same as null until drained |
 | `auto_resolved` | DeepSeek successfully fixed the event | `auto-fix.ts` / `eventbrite.ts` | Skipped on next cron |
 | `needs_review` | DeepSeek couldn't fix; admin attention needed | `auto-fix.ts` | Surface in `/admin/review` |
 | `confirmed` | Admin manually validated | admin UI | Skipped on next cron |
