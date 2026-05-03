@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { EventInsert, OccurrenceInsert } from "@sg-today/types";
 
 const mockUpsert = vi.fn();
+const mockUpsertSelect = vi.fn();
 const mockIn = vi.fn();
 const mockEq = vi.fn();
 const mockSelect = vi.fn();
@@ -17,7 +18,9 @@ vi.mock("../../src/lib/supabase.js", () => ({
           in: mockIn,
         }),
       }),
-      upsert: mockUpsert,
+      // PR 5: upsert now chains .select() to retrieve IDs back from the DB
+      // so the inline category-fix buffer can enqueue rows for DeepSeek.
+      upsert: mockUpsert.mockImplementation(() => ({ select: mockUpsertSelect })),
       insert: mockInsert,
       delete: mockDelete.mockReturnValue({ eq: mockDeleteEq }),
     })),
@@ -28,6 +31,19 @@ vi.mock("../../src/lib/supabase.js", () => ({
 // no rules so the existing tests remain hardcoded-only behaviour.
 vi.mock("../../src/lib/category-keyword-cache.js", () => ({
   loadCategoryKeywords: vi.fn().mockResolvedValue([]),
+}));
+
+// PR 5: upsert wires the category-fix buffer. Mock enqueueSuspicious so
+// these unit tests can assert call shape without exercising buffer flush.
+// vi.hoisted is required: vi.mock factories run before plain top-level
+// const declarations.
+const { mockEnqueueSuspicious } = vi.hoisted(() => ({
+  mockEnqueueSuspicious: vi.fn(),
+}));
+vi.mock("../../src/lib/category-fix-buffer.js", () => ({
+  enqueueSuspicious: mockEnqueueSuspicious,
+  flushAll: vi.fn().mockResolvedValue(undefined),
+  _resetBuffer: vi.fn(),
 }));
 
 import { upsertEvents, upsertOccurrences } from "../../src/lib/upsert.js";
@@ -48,9 +64,10 @@ function makeEvent(overrides: Partial<EventInsert> = {}): EventInsert {
 describe("upsertEvents", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Default: no existing events, upsert succeeds
+    // Default: no existing events, upsert succeeds (with empty rows)
     mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsert.mockImplementation(() => ({ select: mockUpsertSelect }));
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
   });
 
   it("returns zeros for empty array", async () => {
@@ -69,7 +86,7 @@ describe("upsertEvents", () => {
     ];
 
     mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     const result = await upsertEvents(events);
 
@@ -90,7 +107,7 @@ describe("upsertEvents", () => {
       data: [{ id: "db-1", source_id: "ev-001", image_url: "https://cdn.example.com/image.jpg" }],
       error: null,
     });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -107,7 +124,7 @@ describe("upsertEvents", () => {
       data: [{ id: "db-1", source_id: "ev-001", image_url: "https://old.example.com/pic.jpg" }],
       error: null,
     });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -127,7 +144,7 @@ describe("upsertEvents", () => {
       data: [{ id: "db-1", source_id: "ev-001", image_url: null }],
       error: null,
     });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     const result = await upsertEvents(events);
 
@@ -138,7 +155,10 @@ describe("upsertEvents", () => {
     const events = [makeEvent()];
 
     mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: { message: "unique constraint violated" } });
+    mockUpsertSelect.mockResolvedValue({
+      data: null,
+      error: { message: "unique constraint violated" },
+    });
 
     await expect(upsertEvents(events)).rejects.toThrow(
       "upsertEvents failed: unique constraint violated",
@@ -149,7 +169,7 @@ describe("upsertEvents", () => {
     const events = [makeEvent()];
 
     mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -163,7 +183,7 @@ describe("upsertEvents", () => {
     ];
 
     mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -176,7 +196,7 @@ describe("upsertEvents", () => {
     const events = [makeEvent({ source_id: "ev-001" })];
 
     mockIn.mockResolvedValue({ data: null, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     const result = await upsertEvents(events);
 
@@ -197,7 +217,7 @@ describe("upsertEvents", () => {
     ];
 
     mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -219,7 +239,7 @@ describe("upsertEvents", () => {
     ];
 
     mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -240,7 +260,7 @@ describe("upsertEvents", () => {
       ];
 
       mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsert.mockResolvedValue({ error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -261,7 +281,7 @@ describe("upsertEvents", () => {
       ];
 
       mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsert.mockResolvedValue({ error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -277,13 +297,205 @@ describe("upsertEvents", () => {
       ];
 
       mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsert.mockResolvedValue({ error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
       const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
       expect(upsertedData[0].source_url).toBeNull();
       expect(upsertedData[0].ticket_url).toBeNull();
+    });
+  });
+
+  // ---- PR 5: category-fix-buffer wiring ----
+  describe("category-fix-buffer wiring (PR 5)", () => {
+    it("calls enqueueSuspicious for events whose computed category is ['others']", async () => {
+      const events = [
+        makeEvent({
+          source_id: "ev-others",
+          title: "Random Mystery Gathering",
+          description: null,
+          category: ["others"],
+          source: "meetup",
+        }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({
+        data: [
+          {
+            id: "db-1",
+            source: "meetup",
+            source_id: "ev-others",
+            title: "Random Mystery Gathering",
+            description: null,
+            category: ["others"],
+            is_free: false,
+          },
+        ],
+        error: null,
+      });
+
+      await upsertEvents(events);
+
+      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
+      expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "db-1",
+          source: "meetup",
+          category: ["others"],
+        }),
+      );
+    });
+
+    it("calls enqueueSuspicious for sistic/sportshub events with only ['arts']", async () => {
+      const events = [
+        makeEvent({
+          source: "sistic",
+          source_id: "ev-arts",
+          title: "Mystery Concert",
+          description: null,
+          category: ["arts"],
+        }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({
+        data: [
+          {
+            id: "db-arts-1",
+            source: "sistic",
+            source_id: "ev-arts",
+            title: "Mystery Concert",
+            description: null,
+            category: ["arts"],
+            is_free: false,
+          },
+        ],
+        error: null,
+      });
+
+      await upsertEvents(events);
+
+      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
+      expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "db-arts-1", source: "sistic" }),
+      );
+    });
+
+    it("does NOT call enqueueSuspicious for healthy multi-category events", async () => {
+      const events = [
+        makeEvent({
+          source: "sistic",
+          source_id: "ev-healthy",
+          title: "Jazz Concert at Esplanade",
+          category: ["music", "arts"],
+        }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({
+        data: [
+          {
+            id: "db-healthy-1",
+            source: "sistic",
+            source_id: "ev-healthy",
+            title: "Jazz Concert at Esplanade",
+            description: null,
+            category: ["music", "arts"],
+            is_free: false,
+          },
+        ],
+        error: null,
+      });
+
+      await upsertEvents(events);
+
+      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+    });
+
+    it("does NOT call enqueueSuspicious for non-sistic/sportshub sources with ['arts']", async () => {
+      // 'arts' alone is the legitimate categorization for esplanade /
+      // natgallery / nlb events. Only sistic/sportshub get flagged here.
+      const events = [
+        makeEvent({
+          source: "esplanade",
+          source_id: "ev-arts-esp",
+          title: "Theatre Show",
+          category: ["arts"],
+        }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({
+        data: [
+          {
+            id: "db-esp-1",
+            source: "esplanade",
+            source_id: "ev-arts-esp",
+            title: "Theatre Show",
+            description: null,
+            category: ["arts"],
+            is_free: false,
+          },
+        ],
+        error: null,
+      });
+
+      await upsertEvents(events);
+
+      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+    });
+
+    it("enqueues each suspicious row in a multi-row upsert", async () => {
+      const events = [
+        makeEvent({ source_id: "ev-a", source: "meetup", category: ["others"] }),
+        makeEvent({ source_id: "ev-b", source: "sistic", category: ["music"] }),
+        makeEvent({ source_id: "ev-c", source: "sportshub", category: ["arts"] }),
+      ];
+
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({
+        data: [
+          {
+            id: "db-a",
+            source: "meetup",
+            source_id: "ev-a",
+            title: "Test Event",
+            description: null,
+            category: ["others"],
+            is_free: false,
+          },
+          {
+            id: "db-b",
+            source: "sistic",
+            source_id: "ev-b",
+            title: "Test Event",
+            description: null,
+            category: ["music"],
+            is_free: false,
+          },
+          {
+            id: "db-c",
+            source: "sportshub",
+            source_id: "ev-c",
+            title: "Test Event",
+            description: null,
+            category: ["arts"],
+            is_free: false,
+          },
+        ],
+        error: null,
+      });
+
+      await upsertEvents(events);
+
+      // Only ev-a (others-only) and ev-c (sportshub+arts-only) are
+      // suspicious; ev-b (music) is healthy.
+      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(2);
+      const enqueueCalls = mockEnqueueSuspicious.mock.calls.map((c) => (c[0] as { id: string }).id);
+      expect(enqueueCalls).toEqual(expect.arrayContaining(["db-a", "db-c"]));
+      expect(enqueueCalls).not.toContain("db-b");
     });
   });
 });

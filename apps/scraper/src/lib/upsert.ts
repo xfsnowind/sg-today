@@ -2,6 +2,8 @@ import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
 import { categorizeEvent } from "./categorize.js";
 import { loadCategoryKeywords } from "./category-keyword-cache.js";
+import { enqueueSuspicious } from "./category-fix-buffer.js";
+import { isSuspiciousCategory } from "./category-fix.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
 /** Strip transient scraper fields (prefixed with _) before DB upsert */
@@ -90,11 +92,32 @@ export async function upsertEvents(
     return row;
   });
 
-  const { error } = await supabase
+  // PR 5 of inline-autofix-removal: chain `.select(...)` so we get back
+  // the upserted rows with their DB IDs. The category-fix-buffer needs
+  // those IDs because `processBatch` updates events by id.
+  const { data: upsertedRows, error } = await supabase
     .from("events")
-    .upsert(toUpsert, { onConflict: "source,source_id" });
+    .upsert(toUpsert, { onConflict: "source,source_id" })
+    .select("id, source, source_id, title, description, category, is_free");
 
   if (error) throw new Error(`upsertEvents failed: ${error.message}`);
+
+  // Issue #5 — enqueue events whose computed category looks suspicious
+  // for inline DeepSeek reclassification. The buffer auto-flushes at
+  // batch=20; the orchestrator drains any residual at end of scrape via
+  // flushAll().
+  for (const row of upsertedRows ?? []) {
+    if (isSuspiciousCategory(row.category ?? [], row.source)) {
+      enqueueSuspicious({
+        id: row.id,
+        title: row.title,
+        description: row.description,
+        source: row.source,
+        category: row.category ?? [],
+        is_free: row.is_free ?? false,
+      });
+    }
+  }
 
   const newIds = new Set(dedupedIds.filter((id) => !existingMap.has(id)));
   const created = newIds.size;
