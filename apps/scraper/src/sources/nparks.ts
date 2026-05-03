@@ -3,6 +3,7 @@ import { extractNparksCostPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
+import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -326,22 +327,21 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   }
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
-  // for events that have raw_date_text. Issue #4 Solution A: when the pipeline
-  // returns null (or there was no raw_date_text to begin with) the scraper
-  // already fell back to parseDateRange (or today's ISO) inside parseEventCards
-  // — flag the event so runValidationAndAutoFix sends it to DeepSeek and the
-  // format gets learned into date_format_rules.
+  // for events that have raw_date_text. PR 3 of inline-autofix-removal:
+  // when the pipeline returns null we hand the event over to
+  // `applyDateAutoFix` directly (DeepSeek runs during the scrape, subject
+  // to throttle + scrape-session dedup) instead of writing
+  // review_status="extraction_fallback" and waiting for the 5:00 SGT cron.
+  // Events with no raw_date_text have nothing to feed DeepSeek; leave
+  // review_status null so they don't get re-scanned.
   for (const event of allInserts) {
-    if (!event.raw_date_text) {
-      event.review_status = "extraction_fallback";
-      continue;
-    }
+    if (!event.raw_date_text) continue;
     const extracted = await extractDateTime(event.raw_date_text, "nparks");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
     if (fromPipeline && extracted?.start) {
       [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
     } else {
-      event.review_status = "extraction_fallback";
+      await applyDateAutoFix(event, "nparks");
     }
   }
 

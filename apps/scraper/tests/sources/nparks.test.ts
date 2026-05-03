@@ -8,11 +8,18 @@ vi.mock("../../src/lib/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
+// PR 3: mock applyDateAutoFix at the source-level test boundary so the
+// nparks scraper test verifies the call shape, not the inline-autofix
+// behaviour (that's covered separately in tests/lib/inline-autofix.test.ts).
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
 
 /**
@@ -205,8 +212,12 @@ describe("scrapeNParks", () => {
     expect(result.found).toBe(2);
   });
 
-  // Issue #4 Solution A
-  it("flags review_status='extraction_fallback' when extractDateTime returns null", async () => {
+  // PR 3 — Inline autofix migration. Replaces the old `extraction_fallback`
+  // flag-and-forget pattern (Issue #4 Solution A): instead of marking the
+  // event for the 5:00 SGT cron, the scraper now invokes
+  // `applyDateAutoFix(event, "nparks")` directly so DeepSeek runs (subject
+  // to throttle + scrape-session dedup) during the scrape.
+  it("calls applyDateAutoFix when extractDateTime returns null and raw_date_text is non-empty", async () => {
     const pageHtml = makeNParksPage([sampleCards[0]]);
     let callCount = 0;
     mockFetch.mockImplementation(async () => {
@@ -215,14 +226,48 @@ describe("scrapeNParks", () => {
       return { ok: true, text: async () => "<div>empty</div>" };
     });
 
-    // Default mock: extractDateTime returns null → scraper kept parseDateRange
-    // result, must mark fallback so the event reaches DeepSeek.
     await scrapeNParks();
+
+    // The scraper hands the event over to applyDateAutoFix instead of
+    // writing review_status="extraction_fallback".
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    const [event, source] = (applyDateAutoFix as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(source).toBe("nparks");
+    expect(event.title).toBe("Nature Walk at Botanic Gardens");
+    expect(event.raw_date_text).toBeTruthy();
+
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("extraction_fallback");
+    // Default applyDateAutoFix mock is a no-op — review_status stays as
+    // whatever the parsed card had (null), no fallback flag stamped.
+    expect(inserted[0].review_status ?? null).toBeNull();
   });
 
-  it("leaves review_status null when extractDateTime pipeline succeeds", async () => {
+  it("propagates start_time / end_time / auto_resolved set by applyDateAutoFix", async () => {
+    const pageHtml = makeNParksPage([sampleCards[0]]);
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => pageHtml };
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    // Simulate a confident DeepSeek response: applyDateAutoFix mutates the
+    // in-memory event before upsertEvents sees it.
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-04-18T09:00:00+08:00";
+      ev.end_time = "2026-04-18T11:00:00+08:00";
+      ev.review_status = "auto_resolved";
+    });
+
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toBe("2026-04-18T09:00:00+08:00");
+    expect(inserted[0].end_time).toBe("2026-04-18T11:00:00+08:00");
+    expect(inserted[0].review_status).toBe("auto_resolved");
+  });
+
+  it("skips applyDateAutoFix when extractDateTime pipeline succeeds", async () => {
     const pageHtml = makeNParksPage([sampleCards[0]]);
     let callCount = 0;
     mockFetch.mockImplementation(async () => {
@@ -241,7 +286,37 @@ describe("scrapeNParks", () => {
     vi.mocked(scheduleToISO).mockReturnValueOnce(["2026-04-18T09:00:00+08:00", null]);
 
     await scrapeNParks();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status ?? null).toBeNull();
+  });
+
+  it("skips applyDateAutoFix when raw_date_text is null", async () => {
+    // parseEventCards normally populates raw_date_text from the
+    // event-card-particular div. To simulate a card with NO date text, we
+    // construct one with an empty particular div — `parseDateRange("")`
+    // falls back to today's ISO and `raw_date_text` becomes null.
+    const noDateCard = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="No Date">
+        <a class="event-card-title" href="/visit/events/no-date-event" title="No Date Event">No Date Event</a>
+        <div class="event-card-particular"></div>
+      </div>
+    `;
+    const pageHtml = makeNParksPage([noDateCard]);
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => pageHtml };
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    await scrapeNParks();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].raw_date_text ?? null).toBeNull();
     expect(inserted[0].review_status ?? null).toBeNull();
   });
 });

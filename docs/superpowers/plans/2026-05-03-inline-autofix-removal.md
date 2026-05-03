@@ -58,7 +58,8 @@ Without that loop, no code reads them, no code writes them.
 | sistic | `event_date_notes` is `isScheduleText` AND `parseMultiSessionNotes` + `parseEventDateExplicit` both fail | inline (existing — unchanged) |
 | eventbrite | `daysDiff > 2` AND title/desc has recurring keyword, OR `start_time` is midnight UTC | inline (existing — unchanged) |
 | onepa | After detail enrichment, `end_time - start_time > 7 days` | inline (existing — unchanged) |
-| All other 11 sources (date) | `extractDateTime` returns null OR returns incomplete (start_time stays at midnight or original `raw_date_text` was non-empty) | inline (NEW — calls `processAutoFix(source, raw_date_text)` from within the scraper) |
+| Sources that call `extractDateTime` (gbtb, nparks, sportshub, mandai) | `extractDateTime` returns null OR returns incomplete (start_time stays at midnight or original `raw_date_text` was non-empty) | inline (NEW — calls `processAutoFix(source, raw_date_text)` from within the scraper via `applyDateAutoFix`) |
+| Sources with structured-API dates (visitsg, nlb, sentosa, esplanade, natgallery, activesg, meetup) | n/a — these scrapers parse dates from typed API fields (`startDate` / `eventDate.startDateTime` / JSON-LD) and never fall through to the cron's autofix path | no inline DeepSeek for date. Adding it would be net-new feature, not migration. Tracked separately if audits surface gaps. |
 | Category fix | `categorize()` returns `["others"]` only OR sistic/sportshub-only `["arts"]` | inline buffer in `lib/category-fix-buffer.ts`, flushed at batch=20 OR end-of-scrape |
 | Price fix (visitsg + mandai) | hardcoded extractor + `tryPricePatterns` both miss | inline (NEW — calls `processPriceAutoFix(source, snippet)` directly) |
 | Price fix (other sources) | not yet covered | unchanged |
@@ -172,41 +173,113 @@ skill no longer references write-back paths.
 
 ---
 
-### PR 3 — Migrate 4 simple sources to inline autofix
+### PR 3 — Migrate nparks to inline autofix
 
-Sources: **visitsg, nparks, nlb, sentosa**.
+**Scope correction (2026-05-03):** the original plan grouped
+**visitsg, nparks, nlb, sentosa** as "4 simple sources" assuming all
+four shared the `review_status = "extraction_fallback"` flag-and-forget
+pattern. A direct read of the source files (in the PR 3 prep session)
+showed only nparks does. The other three are documented below as
+"sources NOT migrated in PR 3" — future readers should not reopen this
+without auditing real date-accuracy gaps for those sources.
 
-For each source's scraper, replace the `review_status =
-"extraction_fallback"` flag-and-forget pattern:
+#### Sources NOT migrated in PR 3 (reasoning)
+
+| Source | Why no migration |
+|--------|------------------|
+| visitsg (`stb.ts`) | `raw_date_text: null` always; date comes from STB API `eventStartDate` + JSON-LD enrichment in `enrichFromVenueJsonLd`. Never calls `extractDateTime`. No flag-and-forget pattern to replace. Adding inline DeepSeek would be **net-new feature**, not migration. |
+| nlb (`nlb.ts`) | `raw_date_text` is the API's `startDateTime` ISO string — already structured. Date comes from NLB API directly. Never calls `extractDateTime`. Inline DeepSeek would re-parse a well-formed ISO into the same ISO. |
+| sentosa (`sentosa.ts`) | `raw_date_text` not set (undefined). Date comes from Sentosa API `parseSentosaDate(ev.startDate)`. Never calls `extractDateTime`. No flag-and-forget pattern. |
+
+If a future audit shows date-accuracy gaps for any of these three,
+the right fix is **per-source defensive inline DeepSeek** with a
+trigger that matches the actual failure mode (e.g. visitsg's STB-API
+returns malformed date → fallback to description prose extraction →
+inline DeepSeek). Track that as separate work, not under this plan's
+"PR 3" line item.
+
+#### Migration of nparks
+
+Replace the `review_status = "extraction_fallback"` flag-and-forget
+pattern in `apps/scraper/src/sources/nparks.ts`:
 
 ```ts
 // before
-if (!fromPipeline) {
+const extracted = await extractDateTime(event.raw_date_text, "nparks");
+const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+if (fromPipeline && extracted?.start) {
+  [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
+} else {
   event.review_status = "extraction_fallback";
 }
 
 // after
-if (!fromPipeline) {
+const extracted = await extractDateTime(event.raw_date_text, "nparks");
+const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+if (fromPipeline && extracted?.start) {
+  [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
+} else {
   await applyDateAutoFix(event, "nparks");
   // applyDateAutoFix internally:
   //   - dedup-checks scrape-session map
   //   - calls processAutoFix → DeepSeek (throttled)
   //   - on success: applies start_time / end_time, sets review_status="auto_resolved"
-  //   - on failure (low confidence): sets review_status="needs_review"
+  //   - on failure (low confidence, deepseekResponse !== null): sets review_status="needs_review"
+  //   - on SKIP_DEEPSEEK / no API key (deepseekResponse === null): no-op (review_status stays null)
   //   - records DeepSeek stats counter
 }
 ```
 
-**Tests** (per source):
+The `if (!event.raw_date_text)` early-flag branch becomes a clean
+`continue` — without raw text there's nothing to feed DeepSeek and
+nothing for the cron to ever fix; leave `review_status` null so the
+event is invisible to the deprecated cron query (it's already going to
+be deleted in PR 6c anyway).
 
-- Add 2 tests: "calls applyDateAutoFix when extractDateTime returns null"
-  and "respects scrape-session dedup for repeat raw_date_text".
-- Existing source tests stay green.
+**Tests:**
 
-**Acceptance:** running `audit-local.sh --source visitsg,nparks,nlb,sentosa
---with-deepseek` shows the same accuracy as today's full pipeline (audit
-report comparison). Cron is still enabled but processes 0 events of
-these sources.
+- Update `tests/sources/nparks.test.ts` "flags review_status='extraction_fallback' when extractDateTime returns null" — now it asserts `applyDateAutoFix` is called.
+- Add path tests covering: confident DeepSeek answer, low-confidence answer, DeepSeek short-circuit (`deepseekResponse=null`).
+- Existing "leaves review_status null when extractDateTime pipeline succeeds" stays.
+
+**Acceptance:** running `audit-local.sh --source nparks --with-deepseek`
+shows the same accuracy as today's full pipeline. Cron is still enabled
+but processes 0 nparks events (no nparks event is written with
+`extraction_fallback` anymore).
+
+#### Known issue — dedup-map clear is wired in PR 5 (R7)
+
+PR 3 is the first PR to actually populate
+`apps/scraper/src/lib/scrape-session-dedup.ts`'s module-scoped map
+(via `applyDateAutoFix → dedupedDeepSeekCall`). Per Decisions log
+Q3 (row 9 below), dedup scope is *per scrape-group invocation* — i.e.
+`clearScrapeSessionDedup()` should be called at the top of
+`runFastScrapers` / `runSlowScrapers` in `apps/scraper/src/index.ts`.
+
+That orchestrator wiring was not assigned to any specific PR in the
+original draft of this plan. **It now belongs to PR 5** (see the PR 5
+checklist below — `runFastScrapers` / `runSlowScrapers` already get
+modified there to call `flushCategoryBuffer()`, so adding the
+`clearScrapeSessionDedup()` call alongside is the cheapest landing
+spot).
+
+Until PR 5 ships, PR 3 leaves dedup state accumulating across cron
+ticks (00:00 / 12:00 SGT for fast, 03:00 SGT for slow). Two consequences:
+
+1. Memory growth bounded by the count of distinct
+   `(source, raw_date_text)` tuples — small in practice (NParks's
+   date format vocabulary is finite).
+2. **Failed promise caching:** a transient DeepSeek timeout / 429 in
+   tick 1 caches a `null` result for that `raw_date_text`; subsequent
+   ticks with the same text return the cached null without retrying.
+   Events with that specific raw text stay unfixed until either the
+   process restarts (CI / deploy) or PR 5 ships.
+
+This is acceptable for the 1–2 day window between PR 3 and PR 5
+because: (a) the audit baseline isn't measured against intermediate
+states, (b) `processAutoFix`'s per-call retry-on-429 (2 retries) still
+fires inside the cached promise, (c) the impact is bounded to events
+sharing the failing text.
 
 ---
 
@@ -247,16 +320,29 @@ complete, `flushCategoryBuffer()` is called.
 
 - `apps/scraper/src/lib/upsert.ts` — after `categorize()`, if
   `isSuspiciousCategory(result, source)` → `enqueueSuspicious(...)`.
-- `apps/scraper/src/index.ts` — `runFastScrapers` and `runSlowScrapers`
-  end with `await flushCategoryBuffer()` before returning.
+- `apps/scraper/src/index.ts`:
+  - **`clearScrapeSessionDedup()` at the top of `runFastScrapers`
+    AND `runSlowScrapers`** (closes R7 — see PR 3's "Known issue"
+    section above). PR 3 is the first PR to populate the dedup map
+    via nparks; this wiring is what makes the "per scrape-group"
+    semantic from Q3 actually hold.
+  - `runFastScrapers` and `runSlowScrapers` end with
+    `await flushCategoryBuffer()` before returning.
 
 **Tests:**
 
 - Existing `tests/lib/upsert.test.ts` extended: "calls enqueueSuspicious
   when category is ['others'] only".
+- New: `tests/index.test.ts` (or similar) — assert
+  `clearScrapeSessionDedup` is called at the top of `runFastScrapers`
+  and `runSlowScrapers` so future refactors don't silently regress R7.
 
-**Acceptance:** category fixes now happen inline during scrape; no
-further reliance on the 5:00 cron for category.
+**Acceptance:**
+- Category fixes now happen inline during scrape; no further reliance
+  on the 5:00 cron for category.
+- `grep -rn "clearScrapeSessionDedup" apps/scraper/src/` shows ≥ 2 call
+  sites (the two orchestrators) plus the export at
+  `lib/scrape-session-dedup.ts:30`.
 
 ---
 
@@ -412,6 +498,7 @@ DeepSeek during scrape.
 | R4 | Existing flag rows | Migration script (PR 2) |
 | R5 | Same raw_date_text causing duplicate DeepSeek calls under parallelism | In-memory dedup map (`scrape-session-dedup.ts`) — promise sharing |
 | R6 | DeepSeek stats reset timing changes | Stats now reset at end of each scraper-group run (not daily); audit pipeline still uses dumpStats so comparison reports unaffected |
+| R7 | Dedup map (`scrape-session-dedup.ts`) accumulates across cron ticks between PR 3 and PR 5 — failed DeepSeek promises get cached without retry | PR 5 wires `clearScrapeSessionDedup()` into `runFastScrapers` / `runSlowScrapers` orchestrators (see PR 5 checklist). Bounded impact in the meantime: small memory footprint (~100 entries × ~1KB) and per-promise retries already happen inside `processAutoFix` before the result is cached. Documented in PR 3's "Known issue" section. |
 
 ## Test strategy
 
@@ -429,7 +516,7 @@ DeepSeek during scrape.
 ```
 Day 1   PR 1   Infrastructure                          (5h work, 0 risk)
 Day 2   PR 2   Migration + audit decoupling            (4h work, 1 manual step)
-Day 3   PR 3   4 simple sources                        (6h work)
+Day 3   PR 3   nparks inline migration                 (3h work; visitsg / nlb / sentosa documented as no-op — see PR 3 section)
 Day 4   PR 4   4 HTML+JSON-LD sources                  (6h work)
 Day 5   PR 5   3 remaining + category buffer           (6h work)
 Day 6   PR 6a  Inline price (visitsg + mandai)         (3h work)
@@ -447,6 +534,9 @@ These are tempting but should NOT be conflated with this work:
 - Adding a Slack / PagerDuty alert when DeepSeek RPM spikes
 - Rewriting the audit verifier subagents
 - Migrating price extraction beyond visitsg + mandai (separate work)
+- Adding inline DeepSeek for visitsg / nlb / sentosa (their dates come from
+  structured API fields; no flag-and-forget exists today). Track in a
+  follow-up if audit accuracy gaps emerge for those sources specifically.
 
 ## Resolved questions (answered 2026-05-03)
 
