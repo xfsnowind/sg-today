@@ -16,7 +16,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
 import { callDeepSeek, callDeepSeekPrice, _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
 
 // Concurrent DeepSeek calls (sistic enrichWithDetailTimes fires Promise.all
-// batches of 5; eventbrite / onepa / auto-fix / price-fix / occurrence-cron
+// batches of 5; eventbrite / onepa / auto-fix / price-fix / inline-autofix
 // run sequential for-loops with no inter-call delay). To avoid 429 rate-limit
 // rejections we serialize ALL DeepSeek requests through a single in-process
 // queue with a configurable minimum interval. Tests assert that:

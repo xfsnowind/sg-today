@@ -296,13 +296,11 @@ async function runValidationAndDigest(): Promise<void> {
   resetDeepSeekStats();
 }
 
-/** Generate occurrences for recurring events that have none. Delegates to
- * lib/occurrence-cron.ts so the same logic is reachable from audit.ts
- * without importing this index.ts (top-level cron.schedule would fire). */
-async function runOccurrenceGeneration(): Promise<void> {
-  const { runOccurrenceGenerationCron } = await import("./lib/occurrence-cron.js");
-  await runOccurrenceGenerationCron();
-}
+// PR 6b of inline-autofix-removal: deleted runOccurrenceGeneration. The
+// 05:30 SGT cron and lib/occurrence-cron.ts are gone; recurring events
+// without parseable text now get a single-occurrence backstop inline
+// during scrape via lib/inline-autofix.ts:applyOccurrenceAutoFix
+// (called from lib/upsert.ts:upsertEvents).
 
 // ---------------------------------------------------------------------------
 // Entry point
@@ -356,7 +354,6 @@ if (sourceArg) {
   await runFastScrapers();
   await runDedup();
   await runValidationAndDigest();
-  await runOccurrenceGeneration();
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
 } else {
@@ -381,16 +378,11 @@ if (sourceArg) {
   cron.schedule("0 5 * * *", runValidationAndDigest, { timezone: "Asia/Singapore" });
   console.log("[scheduler] Validation + digest email: daily at 05:00 SGT");
 
-  // Occurrence generation: daily at 05:30 SGT (after validation)
-  cron.schedule("30 5 * * *", runOccurrenceGeneration, { timezone: "Asia/Singapore" });
-  console.log("[scheduler] Occurrence generation: daily at 05:30 SGT");
-
   // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
   runSlowScrapers()
     .then(runFastScrapers)
     .then(runDedup)
     .then(runValidationAndDigest)
-    .then(runOccurrenceGeneration)
     .catch(console.error);
 }

@@ -7,15 +7,23 @@
  * `review_status = "extraction_fallback"` (date) or
  * `event.raw_price_text = snippet` (price) and waited for the cron now
  * call `applyDateAutoFix` / `applyPriceAutoFix` directly, fixing the
- * event in-memory before `upsertEvents`. Both helpers are wired through
- * the scrape-session dedup map so parallel events with identical raw
- * text share one DeepSeek HTTP call.
+ * event in-memory before `upsertEvents`.
+ *
+ * `applyOccurrenceAutoFix` is the third helper, with a different call
+ * site: it runs from INSIDE `upsertEvents` (not by the scraper before),
+ * because the recurring-event post-loop reads `_pendingOccurrences`
+ * *after* `upsertEvents` returns to insert into `event_occurrences`.
+ *
+ * All three helpers are wired through the scrape-session dedup map so
+ * parallel events with identical raw text share one DeepSeek HTTP call.
  */
 
 import type { ScraperEvent } from "@sg-today/types";
 import { processAutoFix } from "./auto-fix.js";
 import { processPriceAutoFix } from "./price-auto-fix.js";
+import { callDeepSeek } from "./deepseek.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
+import { supabase } from "./supabase.js";
 
 /**
  * Apply DeepSeek autofix to an event whose date pipeline returned null /
@@ -103,4 +111,72 @@ export async function applyPriceAutoFix(
   // Low-confidence or short-circuit: leave the event untouched. The PR 6c
   // cron deletion makes raw_price_text writes unnecessary, so we don't
   // fall back to the old "save snippet for the cron to retry" path.
+}
+
+/**
+ * PR 6b — single-occurrence backstop for `is_recurring=true` events
+ * whose scraper's `parseOccurrenceText` failed to materialise any
+ * occurrence rows. Replaces the deleted 05:30 SGT
+ * `runOccurrenceGenerationCron`.
+ *
+ * Mutates the event in place: on confident DeepSeek answer
+ * (`confidence >= 80`, with `extracted.start_date`), sets
+ * `event._pendingOccurrences` to a single-row array. The scraper's
+ * existing post-`upsertEvents` loop (which iterates `_pendingOccurrences`
+ * and calls `upsertOccurrences(event_id, pending)`) then inserts that
+ * single row to `event_occurrences`.
+ *
+ *   - no `raw_date_text`: no-op
+ *   - already has `_pendingOccurrences`: no-op
+ *   - DeepSeek returns null (SKIP_DEEPSEEK / no API key): no-op
+ *   - DeepSeek confidence < 80: no-op (occurrence backstop is stricter
+ *     than date autofix's RESOLVE=70 — a wrong single occurrence is
+ *     more visible to users than a wrong start_time on the parent row)
+ *   - DeepSeek answer has no `start_date`: no-op
+ *
+ * Dedup key namespaced as `occurrence:${source}`. Date and occurrence
+ * helpers can both run for the same `(source, raw_date_text)` pair —
+ * date applies to the parent event, occurrence inserts a single
+ * `event_occurrences` row — and they need separate DeepSeek calls
+ * because `applyDateAutoFix` calls `processAutoFix` (which saves
+ * date_format_rules) while `applyOccurrenceAutoFix` calls
+ * `callDeepSeek` directly (no rule save).
+ */
+export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string): Promise<void> {
+  if (!event.raw_date_text) return;
+  if (event._pendingOccurrences?.length) return;
+
+  // Don't clobber occurrences inserted by a prior scrape's successful
+  // parseOccurrenceText: upsertOccurrences runs DELETE+INSERT on the
+  // scraper's post-loop, so calling DeepSeek here would shrink an 8-row
+  // schedule down to a 1-row backstop. Look up the parent event by
+  // (source, source_id) — at this call site the event hasn't been
+  // upserted yet, so `event.id` isn't available.
+  const { data: parent } = await supabase
+    .from("events")
+    .select("id")
+    .eq("source", source)
+    .eq("source_id", event.source_id)
+    .maybeSingle();
+  if (parent) {
+    const { count } = await supabase
+      .from("event_occurrences")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", parent.id);
+    if (count && count > 0) return;
+  }
+
+  const result = await dedupedDeepSeekCall(`occurrence:${source}`, event.raw_date_text, () =>
+    callDeepSeek(source, event.raw_date_text!),
+  );
+
+  if (!result || result.confidence < 80 || !result.extracted.start_date) return;
+
+  event._pendingOccurrences = [
+    {
+      date: result.extracted.start_date,
+      start_time: result.extracted.start_time ?? null,
+      end_time: result.extracted.end_time ?? null,
+    },
+  ];
 }

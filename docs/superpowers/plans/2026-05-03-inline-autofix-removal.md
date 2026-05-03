@@ -542,7 +542,22 @@ if (!occurrences || occurrences.length === 0) {
 
 **Files modified:**
 
-- `apps/scraper/src/lib/upsert.ts`
+- `apps/scraper/src/lib/inline-autofix.ts` — adds `applyOccurrenceAutoFix(event, source)`.
+  Calls `callDeepSeek` directly via `dedupedDeepSeekCall` with an
+  `occurrence:${source}` namespace prefix (separate from date and
+  price namespaces). Threshold ≥ 80 (stricter than date's RESOLVE=70
+  per Decisions Q3 — a wrong single occurrence is more visible to
+  users than a wrong start_time on the parent row).
+- `apps/scraper/src/lib/upsert.ts` — pre-`supabase.upsert(...)` loop
+  iterates the input events; for any `is_recurring=true` event with
+  empty `_pendingOccurrences` and a non-null `raw_date_text`, calls
+  `applyOccurrenceAutoFix(ev, ev.source)`. The helper mutates
+  `_pendingOccurrences` in place; the scraper's existing post-
+  `upsertEvents` loop (which iterates `_pendingOccurrences` and calls
+  `upsertOccurrences(event_id, pending)`) sees the mutation through
+  the shared array reference.
+- `apps/scraper/src/audit.ts` — drop the `runOccurrenceGenerationCron`
+  call; the inline path makes it redundant.
 
 **Files deleted:**
 
@@ -551,12 +566,16 @@ if (!occurrences || occurrences.length === 0) {
 **Cron deletion:**
 
 - `apps/scraper/src/index.ts` — remove 6:00 SGT
-  `runOccurrenceGeneration` schedule + the function itself.
+  `runOccurrenceGeneration` schedule + the function itself + the
+  `runOnce` mode chain entry.
 
 **Acceptance:** 6:00 cron job removed from `cron mode` output.
 `runOnce` mode no longer calls `runOccurrenceGeneration`. Recurring
 events without parseable text still get a single-occurrence row from
-DeepSeek during scrape.
+DeepSeek during scrape via `applyOccurrenceAutoFix`. The eventbrite
+`occurrence_picked` write stays as-is — it's an input to the 5:00
+`runValidationAndAutoFix` cron (not the deleted 6:00 one), so PR 6c
+will retire it together with the rest of the 5:00 cron.
 
 ---
 

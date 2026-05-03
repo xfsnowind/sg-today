@@ -4,6 +4,7 @@ import { categorizeEvent } from "./categorize.js";
 import { loadCategoryKeywords } from "./category-keyword-cache.js";
 import { enqueueSuspicious } from "./category-fix-buffer.js";
 import { isSuspiciousCategory } from "./category-fix.js";
+import { applyOccurrenceAutoFix } from "./inline-autofix.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
 /** Strip transient scraper fields (prefixed with _) before DB upsert */
@@ -91,6 +92,21 @@ export async function upsertEvents(
     }
     return row;
   });
+
+  // PR 6b of inline-autofix-removal: single-occurrence backstop for
+  // is_recurring events whose scraper's parseOccurrenceText failed to
+  // materialise any occurrences. applyOccurrenceAutoFix mutates
+  // ev._pendingOccurrences in place; the scraper's existing post-loop
+  // (which iterates _pendingOccurrences and calls upsertOccurrences)
+  // then sees the mutation. Replaces the deleted 05:30 SGT
+  // runOccurrenceGenerationCron.
+  for (const ev of dedupedEvents) {
+    if (!ev.is_recurring) continue;
+    if (!ev.raw_date_text) continue;
+    const pending = (ev as ScraperEvent)._pendingOccurrences;
+    if (pending?.length) continue;
+    await applyOccurrenceAutoFix(ev as ScraperEvent, ev.source);
+  }
 
   // PR 5 of inline-autofix-removal: chain `.select(...)` so we get back
   // the upserted rows with their DB IDs. The category-fix-buffer needs
