@@ -116,7 +116,7 @@ export async function applyPriceAutoFix(
 /**
  * PR 6b — single-occurrence backstop for `is_recurring=true` events
  * whose scraper's `parseOccurrenceText` failed to materialise any
- * occurrence rows. Replaces the deleted 6:00 SGT
+ * occurrence rows. Replaces the deleted 05:30 SGT
  * `runOccurrenceGenerationCron`.
  *
  * Mutates the event in place: on confident DeepSeek answer

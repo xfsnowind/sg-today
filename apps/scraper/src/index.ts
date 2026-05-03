@@ -297,7 +297,7 @@ async function runValidationAndDigest(): Promise<void> {
 }
 
 // PR 6b of inline-autofix-removal: deleted runOccurrenceGeneration. The
-// 6:00 SGT cron and lib/occurrence-cron.ts are gone; recurring events
+// 05:30 SGT cron and lib/occurrence-cron.ts are gone; recurring events
 // without parseable text now get a single-occurrence backstop inline
 // during scrape via lib/inline-autofix.ts:applyOccurrenceAutoFix
 // (called from lib/upsert.ts:upsertEvents).

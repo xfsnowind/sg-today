@@ -278,7 +278,7 @@ async function main(): Promise<void> {
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens
   // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
-  // The 6:00 SGT cron and lib/occurrence-cron.ts have been deleted.
+  // The 05:30 SGT cron and lib/occurrence-cron.ts have been deleted.
 
   const { total, sources } = await snapshotToSQLite(filter);
 

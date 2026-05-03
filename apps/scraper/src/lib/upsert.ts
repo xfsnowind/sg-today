@@ -98,7 +98,7 @@ export async function upsertEvents(
   // materialise any occurrences. applyOccurrenceAutoFix mutates
   // ev._pendingOccurrences in place; the scraper's existing post-loop
   // (which iterates _pendingOccurrences and calls upsertOccurrences)
-  // then sees the mutation. Replaces the deleted 6:00 SGT
+  // then sees the mutation. Replaces the deleted 05:30 SGT
   // runOccurrenceGenerationCron.
   for (const ev of dedupedEvents) {
     if (!ev.is_recurring) continue;
