@@ -68,6 +68,20 @@ cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 - **TDD always:** Every change — bugfix, feature, refactor — follows test-driven development. Write a failing test first (unit when behavior is in `lib/`/components/route handlers; e2e when behavior is UI-level), watch it fail for the right reason, then implement until green. Never ship code without a test that would have caught the bug or asserted the new behavior. Update existing tests when the spec legitimately changes; don't update them just to make red turn green.
 - **Language:** TypeScript throughout, strict mode
 
+### Scraper logic changes — ADD-only by default, modify/remove with care
+
+When changing scraper rules, parsers, allow-lists, regex/keyword tables, source-aware defaults, or any handler dispatch logic in `apps/scraper/`, follow this discipline:
+
+- **ADD is safe by default.** New entries to allow-lists (e.g. `VENUE_PATTERNS` in `stb.ts`, `CATEGORY_KEYWORDS` in `categorize.ts`, new source-specific handlers under `lib/handlers/`, new fall-through branches in date/price extractors) typically only widen coverage without disturbing existing rows. Add the new entry, add a test that asserts the new case, run the full suite — green = ship.
+- **MODIFY and REMOVE need a second look.** The current rule almost always exists for a reason — a real-world event tripped over the prior shape and someone wrote the line to handle it. Changing or deleting it can resurrect the original bug or break a sibling case that quietly relied on the same code path. Before touching an existing rule:
+  1. `git blame` the line and read the introducing commit's body. If the commit references an audit event, check `docs/audits/event/*.md` for the symptom.
+  2. Search `apps/scraper/tests/` for tests that would fail under your change. A regression test exists for most rules.
+  3. Ask: "is there a way to ADD a more specific rule that wins ahead of the existing one, instead of editing this one?" Per-source overrides, additional regex alternatives, or earlier-fallback handlers are usually cheaper than rewriting the existing path.
+  4. If you must modify or remove, write a test that captures the OLD behaviour you're deliberately changing — explicit "no longer match X" assertions — so a future reader sees the change was intentional.
+- **Examples of the failure mode.** "Updated the date regex to be more permissive" landed twice and twice broke a NParks/SISTIC corner case the original tight regex was guarding. "Removed the `is_free` short-circuit because it looked redundant" dropped 4 NParks free-admission events. The pattern: the previous author already considered the obvious simplification and chose not to take it.
+
+The bar is: ADD without ceremony; MODIFY/REMOVE only with the four-step audit above documented in the PR description.
+
 ## Key Patterns
 
 - Scrapers follow a common pattern: fetch → pass raw data to handler → `upsertEvents()`
