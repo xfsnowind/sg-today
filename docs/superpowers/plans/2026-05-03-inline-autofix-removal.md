@@ -247,6 +247,40 @@ shows the same accuracy as today's full pipeline. Cron is still enabled
 but processes 0 nparks events (no nparks event is written with
 `extraction_fallback` anymore).
 
+#### Known issue — dedup-map clear is wired in PR 5 (R7)
+
+PR 3 is the first PR to actually populate
+`apps/scraper/src/lib/scrape-session-dedup.ts`'s module-scoped map
+(via `applyDateAutoFix → dedupedDeepSeekCall`). Per Decisions log
+Q3 (row 9 below), dedup scope is *per scrape-group invocation* — i.e.
+`clearScrapeSessionDedup()` should be called at the top of
+`runFastScrapers` / `runSlowScrapers` in `apps/scraper/src/index.ts`.
+
+That orchestrator wiring was not assigned to any specific PR in the
+original draft of this plan. **It now belongs to PR 5** (see the PR 5
+checklist below — `runFastScrapers` / `runSlowScrapers` already get
+modified there to call `flushCategoryBuffer()`, so adding the
+`clearScrapeSessionDedup()` call alongside is the cheapest landing
+spot).
+
+Until PR 5 ships, PR 3 leaves dedup state accumulating across cron
+ticks (00:00 / 12:00 SGT for fast, 03:00 SGT for slow). Two consequences:
+
+1. Memory growth bounded by the count of distinct
+   `(source, raw_date_text)` tuples — small in practice (NParks's
+   date format vocabulary is finite).
+2. **Failed promise caching:** a transient DeepSeek timeout / 429 in
+   tick 1 caches a `null` result for that `raw_date_text`; subsequent
+   ticks with the same text return the cached null without retrying.
+   Events with that specific raw text stay unfixed until either the
+   process restarts (CI / deploy) or PR 5 ships.
+
+This is acceptable for the 1–2 day window between PR 3 and PR 5
+because: (a) the audit baseline isn't measured against intermediate
+states, (b) `processAutoFix`'s per-call retry-on-429 (2 retries) still
+fires inside the cached promise, (c) the impact is bounded to events
+sharing the failing text.
+
 ---
 
 ### PR 4 — Migrate 4 HTML+JSON-LD sources
@@ -286,16 +320,29 @@ complete, `flushCategoryBuffer()` is called.
 
 - `apps/scraper/src/lib/upsert.ts` — after `categorize()`, if
   `isSuspiciousCategory(result, source)` → `enqueueSuspicious(...)`.
-- `apps/scraper/src/index.ts` — `runFastScrapers` and `runSlowScrapers`
-  end with `await flushCategoryBuffer()` before returning.
+- `apps/scraper/src/index.ts`:
+  - **`clearScrapeSessionDedup()` at the top of `runFastScrapers`
+    AND `runSlowScrapers`** (closes R7 — see PR 3's "Known issue"
+    section above). PR 3 is the first PR to populate the dedup map
+    via nparks; this wiring is what makes the "per scrape-group"
+    semantic from Q3 actually hold.
+  - `runFastScrapers` and `runSlowScrapers` end with
+    `await flushCategoryBuffer()` before returning.
 
 **Tests:**
 
 - Existing `tests/lib/upsert.test.ts` extended: "calls enqueueSuspicious
   when category is ['others'] only".
+- New: `tests/index.test.ts` (or similar) — assert
+  `clearScrapeSessionDedup` is called at the top of `runFastScrapers`
+  and `runSlowScrapers` so future refactors don't silently regress R7.
 
-**Acceptance:** category fixes now happen inline during scrape; no
-further reliance on the 5:00 cron for category.
+**Acceptance:**
+- Category fixes now happen inline during scrape; no further reliance
+  on the 5:00 cron for category.
+- `grep -rn "clearScrapeSessionDedup" apps/scraper/src/` shows ≥ 2 call
+  sites (the two orchestrators) plus the export at
+  `lib/scrape-session-dedup.ts:30`.
 
 ---
 
@@ -451,6 +498,7 @@ DeepSeek during scrape.
 | R4 | Existing flag rows | Migration script (PR 2) |
 | R5 | Same raw_date_text causing duplicate DeepSeek calls under parallelism | In-memory dedup map (`scrape-session-dedup.ts`) — promise sharing |
 | R6 | DeepSeek stats reset timing changes | Stats now reset at end of each scraper-group run (not daily); audit pipeline still uses dumpStats so comparison reports unaffected |
+| R7 | Dedup map (`scrape-session-dedup.ts`) accumulates across cron ticks between PR 3 and PR 5 — failed DeepSeek promises get cached without retry | PR 5 wires `clearScrapeSessionDedup()` into `runFastScrapers` / `runSlowScrapers` orchestrators (see PR 5 checklist). Bounded impact in the meantime: small memory footprint (~100 entries × ~1KB) and per-promise retries already happen inside `processAutoFix` before the result is cached. Documented in PR 3's "Known issue" section. |
 
 ## Test strategy
 
