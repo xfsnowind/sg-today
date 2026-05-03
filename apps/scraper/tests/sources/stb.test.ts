@@ -387,6 +387,66 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].currency).toBe("SGD");
   });
 
+  it("enriches Eventbrite ctaUrl events with ISO JSON-LD dates", async () => {
+    // Regression: VisitSG cards whose ctaUrl points to eventbrite.sg/com used
+    // to fall through enrichFromVenueJsonLd because the venueOf allow-list
+    // didn't include Eventbrite. Result: STB list-API gives a date-only
+    // event_start_date, the row stored midnight UTC, audit flagged
+    // wrong_time. Eventbrite event pages expose ISO startDate with explicit
+    // timezone, so parseIsoDate handles them on the default branch.
+    const card = makeVisitSGCard({
+      cardTitle_t: "Kidpreneurs Mother's Day Market",
+      eventStartDate: "05-09-2026",
+      eventEndDate: "05-09-2026",
+      ctaUrl: "https://www.eventbrite.sg/e/kidpreneurs-tickets-1986781332448",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const ebHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Event","name":"Kidpreneurs",
+       "startDate":"2026-05-09T11:00:00+08:00","endDate":"2026-05-09T18:00:00+08:00"}
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(ebHtml) });
+
+    await scrapeVisitSG();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].start_time).toBe("2026-05-09T11:00:00+08:00");
+    expect(insertedEvents[0].end_time).toBe("2026-05-09T18:00:00+08:00");
+  });
+
+  it("enriches SISTIC ctaUrl events with ISO JSON-LD dates", async () => {
+    // Same regression as Eventbrite — SISTIC ticket pages were not in the
+    // venueOf allow-list, so visitsg events with sistic ctaUrl kept their
+    // STB date-only midnight UTC even though the SISTIC page has an explicit
+    // start time in JSON-LD.
+    const card = makeVisitSGCard({
+      cardTitle_t: "Princes of the Night",
+      eventStartDate: "06-20-2026",
+      eventEndDate: "06-20-2026",
+      ctaUrl: "https://www.sistic.com.sg/events/princes0626",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const sisticHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Event","name":"Princes of the Night",
+       "startDate":"2026-06-20T14:00:00+08:00","endDate":"2026-06-20T16:30:00+08:00"}
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(sisticHtml) });
+
+    await scrapeVisitSG();
+
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].start_time).toBe("2026-06-20T14:00:00+08:00");
+    expect(insertedEvents[0].end_time).toBe("2026-06-20T16:30:00+08:00");
+  });
+
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
       cardTitle_t: "Some Esplanade Show",

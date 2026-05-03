@@ -271,7 +271,9 @@ type VenueId =
   | "kempinski"
   | "malayheritage"
   | "mandai"
-  | "stb";
+  | "stb"
+  | "eventbrite"
+  | "sistic";
 
 const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
   { id: "esplanade", re: /^https?:\/\/(www\.)?esplanade\.com\//i },
@@ -282,6 +284,15 @@ const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
   { id: "malayheritage", re: /^https?:\/\/(www\.)?malayheritage\.gov\.sg\//i },
   { id: "mandai", re: /^https?:\/\/(www\.)?mandai\.com\//i },
   { id: "stb", re: /^https?:\/\/(www\.)?stb\.gov\.sg\//i },
+  // Both eventbrite.sg and sistic.com.sg expose schema.org Event JSON-LD with
+  // explicit ISO startDate (parseIsoDate handles them via the default branch
+  // in enrichFromVenueJsonLd — no per-venue parser needed). Adding them here
+  // unblocks visitsg events whose ctaUrl is a ticket page on either platform:
+  // STB's list-API gives a date-only event_start_date, the venue page has the
+  // real time. Without enrichment those rows store midnight UTC and the audit
+  // flags them as wrong_time even though the visitsg scraper "did its job".
+  { id: "eventbrite", re: /^https?:\/\/(www\.)?eventbrite\.(sg|com)\//i },
+  { id: "sistic", re: /^https?:\/\/(www\.)?sistic\.com\.sg\//i },
 ];
 
 export function venueOf(url: string): VenueId | null {
