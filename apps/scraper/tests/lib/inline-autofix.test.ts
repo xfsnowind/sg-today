@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 
-// Hoisted mocks for processAutoFix and processPriceAutoFix so the
-// inline-autofix wrapper tests don't have to mount supabase + DeepSeek
-// + saveRule + savePricePattern.
-const { processAutoFixMock, processPriceAutoFixMock } = vi.hoisted(() => ({
+// Hoisted mocks for processAutoFix, processPriceAutoFix, and
+// callDeepSeek so the inline-autofix wrapper tests don't have to mount
+// supabase + DeepSeek + saveRule + savePricePattern.
+const { processAutoFixMock, processPriceAutoFixMock, callDeepSeekMock } = vi.hoisted(() => ({
   processAutoFixMock: vi.fn(),
   processPriceAutoFixMock: vi.fn(),
+  callDeepSeekMock: vi.fn(),
 }));
 
 vi.mock("../../src/lib/auto-fix.js", () => ({
@@ -15,6 +16,10 @@ vi.mock("../../src/lib/auto-fix.js", () => ({
 
 vi.mock("../../src/lib/price-auto-fix.js", () => ({
   processPriceAutoFix: processPriceAutoFixMock,
+}));
+
+vi.mock("../../src/lib/deepseek.js", () => ({
+  callDeepSeek: callDeepSeekMock,
 }));
 
 vi.mock("../../src/lib/supabase.js", () => ({
@@ -28,7 +33,11 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-import { applyDateAutoFix, applyPriceAutoFix } from "../../src/lib/inline-autofix.js";
+import {
+  applyDateAutoFix,
+  applyPriceAutoFix,
+  applyOccurrenceAutoFix,
+} from "../../src/lib/inline-autofix.js";
 import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
 
 function makeEvent(overrides: Partial<ScraperEvent> = {}): ScraperEvent {
@@ -335,5 +344,167 @@ describe("applyPriceAutoFix", () => {
     // other's promise.
     expect(processAutoFixMock).toHaveBeenCalledTimes(1);
     expect(processPriceAutoFixMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("applyOccurrenceAutoFix", () => {
+  beforeEach(() => {
+    callDeepSeekMock.mockReset();
+    processAutoFixMock.mockReset();
+    processPriceAutoFixMock.mockReset();
+    clearScrapeSessionDedup();
+  });
+
+  afterEach(() => {
+    clearScrapeSessionDedup();
+  });
+
+  it("is a no-op when raw_date_text is null", async () => {
+    const event = makeEvent({ raw_date_text: null });
+
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(callDeepSeekMock).not.toHaveBeenCalled();
+    expect(event._pendingOccurrences ?? null).toBeNull();
+  });
+
+  it("is a no-op when event already has _pendingOccurrences", async () => {
+    const event = makeEvent({
+      raw_date_text: "Every Saturday",
+      _pendingOccurrences: [{ date: "2026-04-13", start_time: "10:00", end_time: "12:00" }],
+    });
+
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(callDeepSeekMock).not.toHaveBeenCalled();
+  });
+
+  it("mutates _pendingOccurrences with single row on confident DeepSeek answer", async () => {
+    callDeepSeekMock.mockResolvedValue({
+      extracted: {
+        start_date: "2026-04-13",
+        start_time: "10:00",
+        end_time: "12:00",
+      },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+
+    const event = makeEvent({ raw_date_text: "Every Saturday until June" });
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(callDeepSeekMock).toHaveBeenCalledWith("esplanade", "Every Saturday until June");
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
+    ]);
+  });
+
+  it("handles missing start_time / end_time in DeepSeek response (date-only single occurrence)", async () => {
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13" },
+      is_reusable: false,
+      confidence: 85,
+      rule: null,
+    });
+
+    const event = makeEvent({ raw_date_text: "Saturdays in April" });
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2026-04-13", start_time: null, end_time: null },
+    ]);
+  });
+
+  it("is a no-op when DeepSeek confidence is below 80 (stricter threshold than date autofix)", async () => {
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: null },
+      is_reusable: false,
+      confidence: 75, // ≥ 70 (date threshold) but < 80 (occurrence threshold)
+      rule: null,
+    });
+
+    const event = makeEvent({ raw_date_text: "Some recurring text" });
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(event._pendingOccurrences ?? null).toBeNull();
+  });
+
+  it("is a no-op when DeepSeek returns null (SKIP_DEEPSEEK / no API key)", async () => {
+    callDeepSeekMock.mockResolvedValue(null);
+
+    const event = makeEvent({ raw_date_text: "Some recurring text" });
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(event._pendingOccurrences ?? null).toBeNull();
+  });
+
+  it("is a no-op when DeepSeek answer has no start_date", async () => {
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_time: "10:00" }, // start_date missing
+      is_reusable: false,
+      confidence: 95,
+      rule: null,
+    });
+
+    const event = makeEvent({ raw_date_text: "Time but no date prose" });
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(event._pendingOccurrences ?? null).toBeNull();
+  });
+
+  it("dedups identical (source, raw_date_text) within one scrape session", async () => {
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: null },
+      is_reusable: false,
+      confidence: 85,
+      rule: null,
+    });
+
+    const e1 = makeEvent({ raw_date_text: "Every Saturday", source_id: "a" });
+    const e2 = makeEvent({ raw_date_text: "Every Saturday", source_id: "b" });
+    const e3 = makeEvent({ raw_date_text: "Every Saturday", source_id: "c" });
+
+    await Promise.all([
+      applyOccurrenceAutoFix(e1, "esplanade"),
+      applyOccurrenceAutoFix(e2, "esplanade"),
+      applyOccurrenceAutoFix(e3, "esplanade"),
+    ]);
+
+    expect(callDeepSeekMock).toHaveBeenCalledTimes(1);
+    expect(e1._pendingOccurrences).toBeDefined();
+    expect(e2._pendingOccurrences).toBeDefined();
+    expect(e3._pendingOccurrences).toBeDefined();
+  });
+
+  it("does NOT collide with applyDateAutoFix's dedup map (separate occurrence: namespace)", async () => {
+    processAutoFixMock.mockResolvedValue({
+      resolved: true,
+      ruleSaved: false,
+      ruleSavedActive: false,
+      ruleSaveError: null,
+      startTime: "2026-04-13T10:00:00+08:00",
+      endTime: null,
+      deepseekResponse: { extracted: {}, is_reusable: false, confidence: 80, rule: null },
+    });
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: null },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+
+    // Same source, byte-identical raw_date_text fed to both helpers.
+    const e1 = makeEvent({ raw_date_text: "Every Saturday" });
+    const e2 = makeEvent({ raw_date_text: "Every Saturday" });
+
+    await applyDateAutoFix(e1, "esplanade");
+    await applyOccurrenceAutoFix(e2, "esplanade");
+
+    // Both DeepSeek call sites fired exactly once — neither cached the
+    // other's promise (date dedup uses bare source; occurrence dedup
+    // uses 'occurrence:${source}' prefix).
+    expect(processAutoFixMock).toHaveBeenCalledTimes(1);
+    expect(callDeepSeekMock).toHaveBeenCalledTimes(1);
   });
 });

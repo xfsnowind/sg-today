@@ -15,6 +15,7 @@
 import type { ScraperEvent } from "@sg-today/types";
 import { processAutoFix } from "./auto-fix.js";
 import { processPriceAutoFix } from "./price-auto-fix.js";
+import { callDeepSeek } from "./deepseek.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
 
 /**
@@ -103,4 +104,52 @@ export async function applyPriceAutoFix(
   // Low-confidence or short-circuit: leave the event untouched. The PR 6c
   // cron deletion makes raw_price_text writes unnecessary, so we don't
   // fall back to the old "save snippet for the cron to retry" path.
+}
+
+/**
+ * PR 6b — single-occurrence backstop for `is_recurring=true` events
+ * whose scraper's `parseOccurrenceText` failed to materialise any
+ * occurrence rows. Replaces the deleted 6:00 SGT
+ * `runOccurrenceGenerationCron`.
+ *
+ * Mutates the event in place: on confident DeepSeek answer
+ * (`confidence >= 80`, with `extracted.start_date`), sets
+ * `event._pendingOccurrences` to a single-row array. The scraper's
+ * existing post-`upsertEvents` loop (which iterates `_pendingOccurrences`
+ * and calls `upsertOccurrences(event_id, pending)`) then inserts that
+ * single row to `event_occurrences`.
+ *
+ *   - no `raw_date_text`: no-op
+ *   - already has `_pendingOccurrences`: no-op
+ *   - DeepSeek returns null (SKIP_DEEPSEEK / no API key): no-op
+ *   - DeepSeek confidence < 80: no-op (occurrence backstop is stricter
+ *     than date autofix's RESOLVE=70 — a wrong single occurrence is
+ *     more visible to users than a wrong start_time on the parent row)
+ *   - DeepSeek answer has no `start_date`: no-op
+ *
+ * Dedup key namespaced as `occurrence:${source}`. Date and occurrence
+ * helpers can both run for the same `(source, raw_date_text)` pair —
+ * date applies to the parent event, occurrence inserts a single
+ * `event_occurrences` row — and they need separate DeepSeek calls
+ * because `applyDateAutoFix` calls `processAutoFix` (which saves
+ * date_format_rules) while `applyOccurrenceAutoFix` calls
+ * `callDeepSeek` directly (no rule save).
+ */
+export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string): Promise<void> {
+  if (!event.raw_date_text) return;
+  if (event._pendingOccurrences?.length) return;
+
+  const result = await dedupedDeepSeekCall(`occurrence:${source}`, event.raw_date_text, () =>
+    callDeepSeek(source, event.raw_date_text!),
+  );
+
+  if (!result || result.confidence < 80 || !result.extracted.start_date) return;
+
+  event._pendingOccurrences = [
+    {
+      date: result.extracted.start_date,
+      start_time: result.extracted.start_time ?? null,
+      end_time: result.extracted.end_time ?? null,
+    },
+  ];
 }
