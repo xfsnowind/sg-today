@@ -801,6 +801,113 @@ and/or price.
 
 Category verdicts do not need a retry pass (no fetching dependency).
 
+#### Phase 4b: web-access CDP fallback for source-side reach issues
+
+After the static-HTTP retry above completes, a non-trivial slice of events
+remain `permanently_unverifiable` because the source page **cannot be reached
+by curl/fetch alone** — not because the source has no data, but because:
+
+- **Cloudflare 403/503** on `meetup.com` (the first-pass retry marks these
+  permanent under rule 8, but a real Chrome with cookies + JS challenge
+  resolution gets through immediately).
+- **SPA shells with no static HTML** (sistic ArtScience pages render prices
+  client-side via React; static `extractSistic()` returns UNKNOWN).
+- **Cloudfront / WAF on venue subdomains** that pattern-match scripted UAs.
+
+The user's local Chrome has legitimate cookies, fingerprint, and a real JS
+runtime — running the eval **inside** that browser bypasses every reach
+issue above. The `web-access` skill exposes a CDP proxy on
+`http://localhost:3456` that does exactly this. Use it as the LAST retry pass
+before signing off.
+
+**Pre-check** (must succeed before running):
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/check-deps.mjs"
+# expects: node ok / chrome ok (port 9222) / proxy ready
+```
+
+Surface to the user the **standard skill warning** before kicking off a
+CDP run: "部分站点对浏览器自动化操作检测严格，存在账号封禁风险。已内置防护
+措施但无法完全避免，继续操作即视为接受。"
+
+**What's worth retrying via CDP** (and what isn't):
+
+| Class | Worth CDP retry? | Why |
+| ----- | ---------------- | --- |
+| meetup price (Cloudflare-blocked) | ✅ huge win | CDP gets full JSON-LD; `is_free=true` + no `$` body text → `price_correct` (absence-of-price = free) |
+| meetup datetime (Cloudflare-blocked) | ✅ huge win | JSON-LD `startDate`/`endDate` present once Cloudflare resolves |
+| sistic price on SPA-only pages | ✅ partial | Hydrated DOM has `S$X — S$Y` body text; extract min/max |
+| sistic datetime on "Daily" attractions | ❌ skip | Page itself says "Daily" with no concrete next session — genuinely unverifiable |
+| natgallery placeholder JSON-LD ranges | ❌ skip | Source itself emits `endDate: 3000-…` placeholder — CDP sees the same |
+| visitsg social/ticketing URLs (instagram, ticketmaster, livenation, facebook) | ❌ skip | These pages are non-event UIs; CDP can't synthesize a date |
+| Eventbrite events that 401'd in API | ❌ skip | The event was deleted or unpublished — page renders "Something went wrong" |
+| nlb.libcal.com transient HTTP 400 | ❌ skip | Already a transient that retried in Phase 4 — usually a deleted event |
+
+**Probe pattern** (build per agent retry — script lives at
+`apps/scraper/scripts/agent-retry-cdp.ts`, gitignored):
+
+1. **Open** a background tab via `curl -s "http://localhost:3456/new?url={cleanUrl}"`
+   — strip `utm_*` and `aff` params; keep the rest. Returns `{targetId}`.
+2. **Wait + poll** for hydration. Initial buffer 2.5s, then up to 4 re-evals
+   spaced 1.5s apart. Exit early when JSON-LD `startDate` OR JSON-LD `offers`
+   OR a "Free admission" body match appears. Total budget ≈ 8-9s/page.
+3. **Eval** an in-page extractor (POST body = JS expression) that returns a
+   single JSON-stringified object with: `startDate`, `endDate`, `offers
+   {min,max,currency,isFree}`, `bodyDates[]` (labelled "Date:/When:" prose),
+   `bodyPrices[]` (matched `S$X` / `From SGD` / "Free admission" strings),
+   `rawTitle`. Aggregate `numericPrices.min/max` into `offers` when JSON-LD
+   has no offers but the body has `S$XX`.
+4. **Close** the tab via `curl /close?target={targetId}` — the proxy keeps
+   running but the tab is gone. The user's own tabs MUST NOT be touched.
+5. **Throttle** ≥ 2.5s between probes regardless of host. Cross-host
+   parallelism is fine but most retry pools are single-host (meetup or
+   sistic).
+
+**Implementation gotchas — don't repeat these:**
+
+- **Regex escaping in eval body.** The proxy `/eval` endpoint takes the JS
+  source as a raw HTTP body. Inside a TS template literal, `\\s` becomes
+  `\s` after substitution — usually fine, but **never** mix `\$` with `\\$`.
+  Use `[$]` (character class) for the dollar sign instead — it has zero
+  escape ambiguity. Same for en-dashes: `[-–]` works whether the
+  body is sent as text/plain or form-encoded.
+- **Don't classify `price_unverifiable` when CDP succeeded.** When the page
+  loads, no offers in JSON-LD, no `$` in body, AND DB has `is_free=true` +
+  `price_min/max=null` — that's `price_correct` (both agree there is no
+  fee). This is the "Meetup convention": the platform's free-tier doesn't
+  display a "Free" badge, absence of fee = free. Rejecting these as
+  `price_unverifiable` masks the real coverage win.
+- **Do not write `actual_*` placeholder values when CDP gave nothing.** The
+  same SKILL Phase-4 rule applies — if no JSON-LD startDate AND no body
+  date, leave verdict at `permanently_unverifiable` and `actual_start =
+  null`. Synthesizing today's date or `null` would corrupt the merge.
+- **Set `Content-Type: text/plain`** on the eval POST. Node's `fetch`
+  default is fine, but being explicit avoids the proxy ever inferring
+  form-urlencoded.
+
+**Verdict tally** beyond just `dt+=correct` and `px+=correct`. Most CDP
+upgrades are `price_correct` (62 in the 2026-05-03 run) but `price_missing`
+(DB null + page has number) and `is_free_mismatch` are also valid upgrades
+that move the event out of `permanently_unverifiable`. Log the full
+`verdict_counts` map at end-of-run so re-runs can see what moved where.
+
+Run + merge:
+
+```bash
+cd apps/scraper && pnpm tsx --env-file=../../.env.audit scripts/agent-retry-cdp.ts
+# writes tmp/audit-result-retry-cdp.json
+# Then merge into audit-merged.json (one of two ways):
+#   a) Swap-rename: cp retry.json retry.json.bak; cp retry-cdp.json retry.json;
+#      pnpm tsx scripts/merge-retry.ts; restore the bak. (Quick & one-shot.)
+#   b) Bespoke merge: read retry-cdp.json, override only when verdict !=
+#      permanently_unverifiable, write merged.json. Cleaner long-term.
+```
+
+After CDP retry, the report's `## Confirmed Unverifiable Events` section
+should drop sharply. The 2026-05-03 audit went from 215 → 153 price
+unverifiables (62-event meetup wedge fully resolved).
+
 ### Phase 5: Unified Report
 
 Generate the unified report via the committed script. It reads
