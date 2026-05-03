@@ -260,15 +260,14 @@ further reliance on the 5:00 cron for category.
 
 ---
 
-### PR 6 — Inline price + occurrence + delete cron
+### PR 6a — Inline price autofix (visitsg + mandai)
 
-**Price fix (visitsg + mandai):**
+Move price autofix from cron into the scraper.
 
 ```ts
 // in source scraper, where it currently saves raw_price_text
 if (!hardcodedExtracted && !rulesHit) {
-  // before:
-  // event.raw_price_text = snippet;
+  // before: event.raw_price_text = snippet;
   // after:
   await applyPriceAutoFix(event, source, snippet);
 }
@@ -276,11 +275,29 @@ if (!hardcodedExtracted && !rulesHit) {
 
 `applyPriceAutoFix` wraps `processPriceAutoFix` (existing) — calls
 `callDeepSeekPrice` (throttled), persists `price_patterns` row, applies
-price+currency+is_free to event.
+price+currency+is_free to event in-memory before upsert.
 
-**Occurrence fallback:**
+**Files modified:**
 
-In `lib/upsert.ts:upsertOccurrences` (where occurrences are generated):
+- `apps/scraper/src/sources/stb.ts` (visitsg)
+- `apps/scraper/src/sources/mandai.ts`
+- `apps/scraper/src/lib/inline-autofix.ts` — adds `applyPriceAutoFix`
+  wrapper
+
+**Cron status after this PR:** 5:00 cron's `runPriceFixStep` is now a
+no-op for visitsg + mandai (the only sources that write
+`raw_price_text`), but stays scheduled. Date + category + occurrence
+crons still run.
+
+**Acceptance:** `audit-local.sh --source visitsg,mandai --with-deepseek`
+shows price corrections happen during scrape (not at 5:00). Existing
+tests stay green.
+
+---
+
+### PR 6b — Inline occurrence fallback
+
+Move single-occurrence DeepSeek into `lib/upsert.ts:upsertOccurrences`:
 
 ```ts
 // before
@@ -299,49 +316,60 @@ if (!occurrences || occurrences.length === 0) {
 }
 ```
 
+**Files modified:**
+
+- `apps/scraper/src/lib/upsert.ts`
+
+**Files deleted:**
+
+- `apps/scraper/src/lib/occurrence-cron.ts`
+
 **Cron deletion:**
 
-- `apps/scraper/src/index.ts` lines that schedule the 5:00 and 6:00 jobs:
-  removed.
+- `apps/scraper/src/index.ts` — remove 6:00 SGT
+  `runOccurrenceGeneration` schedule + the function itself.
+
+**Acceptance:** 6:00 cron job removed from `cron mode` output.
+`runOnce` mode no longer calls `runOccurrenceGeneration`. Recurring
+events without parseable text still get a single-occurrence row from
+DeepSeek during scrape.
+
+---
+
+### PR 6c — Delete date/category cron + reshape email digest
+
+**Cron deletion:**
+
+- `apps/scraper/src/index.ts` — remove 5:00 SGT
+  `runValidationAndDigest` schedule.
 - `runValidationAndDigest`, `runValidationAndAutoFix`,
-  `runCategoryFixStep`, `runPriceFixStep`, `runOccurrenceGeneration`
-  function bodies: removed.
-- `lib/auto-fix.ts:processAutoFix` stays (called by `applyDateAutoFix`).
-- `lib/category-fix.ts:processBatch` stays (called by buffer's `flush`).
+  `runCategoryFixStep`, `runPriceFixStep` function bodies: removed.
+- `lib/auto-fix.ts:processAutoFix` stays (called by `applyDateAutoFix`
+  from PR 1).
+- `lib/category-fix.ts:processBatch` stays (called by category buffer's
+  flush from PR 5).
 - `lib/price-auto-fix.ts:processPriceAutoFix` stays (called by
-  `applyPriceAutoFix`).
-- `lib/occurrence-cron.ts` — deleted entirely (logic moved into
-  `lib/upsert.ts:upsertOccurrences`).
+  `applyPriceAutoFix` from PR 6a).
 
-**Email digest reshape:**
+**Email digest reshape (the trigger reschedule):**
 
-- New: `runFastScrapers` and `runSlowScrapers` each end with their own
-  `sendScrapeDigest(...)` call (per Q3 = a, 3 emails/day total).
-- DeepSeek stats `getStats()` snapshot + `resetStats()` happens at end of
-  each scraper-group run (so `runFastScrapers` reports fast-only stats,
+- `runFastScrapers` and `runSlowScrapers` each end with their own
+  `sendScrapeDigest(...)` call (Q3 = a, Q4 = a, 3 emails/day total).
+- DeepSeek stats `getStats()` snapshot + `resetStats()` happens at end
+  of each scraper-group run (`runFastScrapers` reports fast-only stats,
   `runSlowScrapers` reports slow-only).
-- The "DeepSeek API" section already exists in the digest from the
-  uncommitted email change being committed in Step 2 below.
 
 **Files modified:**
 
-- `apps/scraper/src/index.ts` — major surgery
-- `apps/scraper/src/lib/upsert.ts` — inline occurrence DeepSeek
-- 2 source files (visitsg, mandai) for price inline
-- `apps/scraper/src/lib/email.ts` — adjust subject line to mention
-  fast/slow run instead of "Scrape" generic
-- `apps/scraper/.github/workflows/scraper.yml` — if cron expressions
-  reference 5:00 / 6:00, remove those jobs
+- `apps/scraper/src/index.ts` — major surgery (remove cron, add per-run
+  digest send)
+- `apps/scraper/src/lib/email.ts` — subject line says "Fast scrape" /
+  "Slow scrape" instead of generic "Scrape"
+- `.github/workflows/scraper.yml` — if cron expressions reference 5:00 /
+  6:00, remove those jobs
 - `CLAUDE.md` — rewrite Cron schedule + DeepSeek subsystem sections
 - `docs/scraper-workflow.md` — delete sections describing 5:00 / 6:00
   cron, simplify the pipeline diagram
-
-**Tests:**
-
-- New tests for inline occurrence, inline price.
-- All existing tests still pass.
-- Audit comparison: `audit-local.sh --with-deepseek` accuracy ≥ same as
-  baseline before this PR.
 
 **Acceptance:**
 
@@ -352,6 +380,8 @@ if (!occurrences || occurrences.length === 0) {
   (fast / slow / dedup) — was 5
 - Production DB has zero events with the removed status values
 - DeepSeek call counts in audit reports match baseline within ±10%
+- Email cadence: 3 emails per day (fast 00:00 + fast 12:00 + slow 03:00)
+  in cron mode; 2 emails per `runOnce` invocation in CI mode
 
 ---
 
@@ -364,7 +394,13 @@ if (!occurrences || occurrences.length === 0) {
 | 3 | Email digest cadence | (a) One email per scraper-group run (fast×2 + slow×1 = 3/day) | Each run reports its own activity; no reliance on a separate cron |
 | 4 | Same raw_date_text in parallel scrape (R5) | (c) In-memory dedup map per scrape session | ~50 lines, preserves parallelism, avoids redundant DeepSeek calls |
 | 5 | Audit findings → fixes | Drop the write-back path entirely; audit is pure observer | Cleaner concept; humans review reports and raise PRs |
-| 6 | Migration strategy | Path B incremental (6 PRs) | Safer than big-bang; each PR is TDD-able; cron stays alive until PR 6 |
+| 6 | Migration strategy | Path B incremental (8 PRs after Q6 split) | Safer than big-bang; each PR is TDD-able; cron stays alive until PR 6c |
+| 7 | Helper naming (Q1) | (a) `applyDateAutoFix` / `applyPriceAutoFix` | Verb-first, intent obvious at call site |
+| 8 | Category buffer module (Q2) | (a) `lib/category-fix-buffer.ts` separate file | Single responsibility — buffer concerns ≠ DeepSeek-call concerns |
+| 9 | Dedup map scope (Q3) | (a) Per `runFastScrapers` / `runSlowScrapers` invocation | Sources within the same group can share dedup of repeated raw_date_text |
+| 10 | CI email cadence (Q4) | (a) 1 email per scraper-group, same as cron mode | Symmetric with prod cron behaviour |
+| 11 | Migration script execution (Q5) | (a) Operator runs manually after PR 2 merges | One-shot operation needing prod service-role key |
+| 12 | PR 6 split (Q6) | (b) Split into 6a (price) / 6b (occurrence) / 6c (cron deletion + email) | Each independently revertable; avoids "cron deleted but email not yet rehoused" mid-state |
 
 ## Risks accepted
 
@@ -391,13 +427,15 @@ if (!occurrences || occurrences.length === 0) {
 ## Rollout sequence
 
 ```
-Day 1   PR 1  Infrastructure                (5h work, 0 risk)
-Day 2   PR 2  Migration + audit decoupling  (4h work, 1 manual step)
-Day 3   PR 3  4 simple sources              (6h work)
-Day 4   PR 4  4 HTML+JSON-LD sources        (6h work)
-Day 5   PR 5  3 remaining + category buffer (6h work)
-Day 6   PR 6  Cron deletion + price/occ     (5h work + audit verification)
-Day 7   Buffer day; full audit comparison; merge to main
+Day 1   PR 1   Infrastructure                          (5h work, 0 risk)
+Day 2   PR 2   Migration + audit decoupling            (4h work, 1 manual step)
+Day 3   PR 3   4 simple sources                        (6h work)
+Day 4   PR 4   4 HTML+JSON-LD sources                  (6h work)
+Day 5   PR 5   3 remaining + category buffer           (6h work)
+Day 6   PR 6a  Inline price (visitsg + mandai)         (3h work)
+Day 6   PR 6b  Inline occurrence + delete 6:00 cron    (3h work)
+Day 7   PR 6c  Delete 5:00 cron + email reshape        (4h work + audit verification)
+Day 8   Buffer day; full audit comparison; merge to main
 ```
 
 ## Out of scope (parking lot)
@@ -410,21 +448,19 @@ These are tempting but should NOT be conflated with this work:
 - Rewriting the audit verifier subagents
 - Migrating price extraction beyond visitsg + mandai (separate work)
 
-## Open questions for user before PR 1
+## Resolved questions (answered 2026-05-03)
 
-1. **Naming**: `applyDateAutoFix` vs `inlineDateAutoFix` vs reusing
-   `processAutoFix` directly with a wrapper? (I lean `applyDateAutoFix`
-   — verb-first, makes intent obvious at call site.)
-2. **Where does category buffer live**? `lib/category-fix-buffer.ts` is
-   my suggestion. Alternative: extend `lib/category-fix.ts` to expose
-   `enqueueSuspicious` directly. (I lean separate file for cleaner
-   single-responsibility.)
-3. **In-memory dedup scope**: per-`runFastScrapers` invocation, or
-   per-source? I planned per-scrape-session (so visitsg + nparks running
-   concurrently can share dedup of e.g. "Sun, 5 Apr 2026, 2pm"). Confirm.
-4. **CI behaviour**: should `runOnce` mode (manual / GitHub Actions) also
-   send 1 email per scrape-group, or aggregate into 1 final email? I
-   planned 1 per group for symmetry with cron mode, but happy to pivot.
+All six pre-PR-1 questions resolved by user; details captured in
+"Decisions log" rows 7–12 above. Summary:
+
+| # | Question | Resolved |
+|---|----------|----------|
+| Q1 | Helper naming | `applyDateAutoFix` / `applyPriceAutoFix` |
+| Q2 | Category buffer module location | Separate `lib/category-fix-buffer.ts` |
+| Q3 | Dedup map scope | Per scrape-group invocation |
+| Q4 | CI email cadence | 1 email per scraper-group (same as cron) |
+| Q5 | Migration script execution | Operator runs manually after PR 2 |
+| Q6 | PR 6 split | Yes — 6a / 6b / 6c |
 
 ---
 
