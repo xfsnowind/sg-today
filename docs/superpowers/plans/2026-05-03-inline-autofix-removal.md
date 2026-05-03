@@ -1,0 +1,433 @@
+# Inline DeepSeek Autofix — Remove Post-Scrape Cron
+
+> **Status:** Draft, awaiting user approval before PR 1.
+> **Author:** Claude session 2026-05-03.
+> **Branch base:** `main` after `3761105` (PR #13 merged 2026-05-02).
+> **Estimated scope:** 6 PRs, ~1 week of TDD work.
+
+## Goal
+
+Eliminate the post-scrape DeepSeek autofix cron jobs. Every source decides
+during its own scrape whether to invoke DeepSeek — based on a per-source
+trigger condition (or a generic one when no source-specific reason exists).
+Throttle queue (`acquireThrottleSlot`, default 1 req/sec, already shipped
+in `1b4b97c`) is the single rate-limiting mechanism.
+
+## Non-goals
+
+- Reducing total DeepSeek call volume — same events still need DeepSeek,
+  just at a different time.
+- Changing the rule-learning loop semantics — `date_format_rules` /
+  `category_keywords` / `price_patterns` still get written; next-scrape
+  hits the cache the same way.
+- Switching DeepSeek model or prompt structure.
+- Touching the social-post / admin-UI / audit-skill verifier code (audit's
+  judgment logic is outside scope).
+
+## Final architecture (after PR 6)
+
+### Cron jobs that REMAIN
+
+```
+00:00 / 12:00 SGT   runFastScrapers()  + per-run email digest at end
+03:00 SGT           runSlowScrapers()  + per-run email digest at end
+04:00 SGT           runDedup()
+```
+
+### Cron jobs DELETED
+
+```
+✗ 5:00 SGT           runValidationAndDigest
+✗ 6:00 SGT           runOccurrenceGeneration
+```
+
+### `events.review_status` enum after migration
+
+```
+Kept:    null | auto_resolved | needs_review | confirmed
+Removed: extraction_fallback | occurrence_picked | audit_flagged
+```
+
+The 3 removed values were entry conditions for the post-scrape cron loop.
+Without that loop, no code reads them, no code writes them.
+
+### DeepSeek call sites after migration
+
+| Source / module | DeepSeek trigger | Where it runs |
+|---|---|---|
+| sistic | `event_date_notes` is `isScheduleText` AND `parseMultiSessionNotes` + `parseEventDateExplicit` both fail | inline (existing — unchanged) |
+| eventbrite | `daysDiff > 2` AND title/desc has recurring keyword, OR `start_time` is midnight UTC | inline (existing — unchanged) |
+| onepa | After detail enrichment, `end_time - start_time > 7 days` | inline (existing — unchanged) |
+| All other 11 sources (date) | `extractDateTime` returns null OR returns incomplete (start_time stays at midnight or original `raw_date_text` was non-empty) | inline (NEW — calls `processAutoFix(source, raw_date_text)` from within the scraper) |
+| Category fix | `categorize()` returns `["others"]` only OR sistic/sportshub-only `["arts"]` | inline buffer in `lib/category-fix-buffer.ts`, flushed at batch=20 OR end-of-scrape |
+| Price fix (visitsg + mandai) | hardcoded extractor + `tryPricePatterns` both miss | inline (NEW — calls `processPriceAutoFix(source, snippet)` directly) |
+| Price fix (other sources) | not yet covered | unchanged |
+| Occurrence fallback | `parseOccurrenceText` fails for `is_recurring=true` | inline (NEW — calls DeepSeek single-occurrence inside `generateOccurrences` loop) |
+
+### Audit skill role after migration
+
+```
+/sg-today-event-audit pipeline:
+  ├─ Phase 1: scrape into shadow DB
+  ├─ Phase 2-4: 4-dimension verdict per event
+  ├─ Phase 5: report (Markdown under docs/audits/event/)
+  └─ Phase 6: human reviews → if scraper bug, raise PR with ADD-only fix
+
+Removed: import-audit-flags.ts (no longer writes audit_flagged into prod)
+```
+
+The audit becomes a *pure observer*. No write-back path, no automatic
+remediation. Operators read the report and decide what to do.
+
+## Migration phases
+
+### PR 1 — Infrastructure (blocking, no behaviour change)
+
+**Files added:**
+
+- `apps/scraper/src/lib/inline-autofix.ts` — `applyDateAutoFix(event, source)`
+  helper that wraps `processAutoFix(source, raw_date_text)` and applies
+  the result to the in-memory event row. Used by all 14 scrapers
+  uniformly (replaces the per-source `review_status = "extraction_fallback"`
+  flag-and-forget pattern).
+- `apps/scraper/src/lib/category-fix-buffer.ts` — process-singleton buffer:
+  - `enqueueSuspicious(event, source)` — pushes to buffer; if length ≥ 20,
+    triggers async `flush()` (does not block caller).
+  - `flushAll()` — drains the buffer, called at end of `runFastScrapers` /
+    `runSlowScrapers`.
+  - Internal: `flush()` extracts up to 20 events, calls
+    `callDeepSeekCategory(batch)` (existing batch endpoint), updates
+    `events.category` + writes `category_keywords` rows + clears keyword
+    cache.
+- `apps/scraper/src/lib/scrape-session-dedup.ts` — in-memory `Map<string,
+  Promise<DeepSeekResponse | null>>` keyed by `${source}:${rawText}`.
+  Wraps `callDeepSeek` so 5 parallel events with identical raw_date_text
+  share one in-flight promise. Cleared at start of each scrape session.
+
+**Files modified:**
+
+- `apps/scraper/src/lib/category-fix.ts` — extract the "find suspicious
+  events + send batch + persist + write keywords" core into a pure
+  function `processBatch(events, source)` so both the buffer and any
+  legacy caller can use it.
+- `apps/scraper/src/runner.ts` — `runScraper` wrapper adds a `try / finally`
+  that calls `flushCategoryBuffer()` on completion (handles crashes).
+
+**Tests:**
+
+- `tests/lib/inline-autofix.test.ts` — 5 tests covering: no raw_date_text →
+  no-op, DeepSeek confidence < 70 → keep needs_review, ≥ 70 → apply +
+  rule saved, throttle integrates correctly, dedup hits.
+- `tests/lib/category-fix-buffer.test.ts` — 6 tests: enqueue increments;
+  20 triggers flush; flushAll empties; flush during in-flight; flush on
+  empty buffer is no-op; concurrent enqueues are safe.
+- `tests/lib/scrape-session-dedup.test.ts` — 4 tests: identical rawText
+  shares promise; different rawText fires two calls; reset clears map;
+  promise rejection doesn't poison subsequent calls.
+
+**Acceptance:** all 1752 existing tests still pass. New helper modules
+imported but not yet wired into source scrapers.
+
+---
+
+### PR 2 — Migration script + audit decoupling
+
+**Files added:**
+
+- `apps/scraper/scripts/migrate-residual-flags.ts` — one-shot script:
+  1. SELECT events WHERE `review_status IN ('extraction_fallback',
+     'occurrence_picked', 'audit_flagged')`.
+  2. For each, run `processAutoFix(source, raw_date_text)` (with throttle).
+  3. On confidence ≥ 70: apply fix + clear `review_status` to NULL.
+  4. On confidence < 70: clear `review_status` to NULL anyway (the next
+     scrape will re-encounter the issue and re-trigger inline autofix).
+  5. Print summary: `total / fixed / cleared / failed`.
+
+**Files removed:**
+
+- `apps/scraper/src/scripts/import-audit-flags.ts` — no longer needed.
+
+**Files modified:**
+
+- `.agents/skills/sg-today/sg-today-event-audit/SKILL.md` — remove
+  Strategy 3 / `import-audit-flags.ts` mentions; reframe audit as
+  pure-observer (Phase 6 = human review, no write-back).
+- `apps/web/app/admin/review/page.tsx` (if present) — remove
+  `audit_flagged` from review filter.
+
+**Tests:**
+
+- `tests/scripts/migrate-residual-flags.test.ts` — verifies script
+  correctly clears flags + applies fixes (mock supabase + mock DeepSeek).
+
+**Manual step (one-time, run by operator):**
+
+```bash
+cd apps/scraper && pnpm tsx scripts/migrate-residual-flags.ts
+```
+
+**Acceptance:** prod DB has zero rows with `review_status IN
+('extraction_fallback', 'occurrence_picked', 'audit_flagged')`. Audit
+skill no longer references write-back paths.
+
+---
+
+### PR 3 — Migrate 4 simple sources to inline autofix
+
+Sources: **visitsg, nparks, nlb, sentosa**.
+
+For each source's scraper, replace the `review_status =
+"extraction_fallback"` flag-and-forget pattern:
+
+```ts
+// before
+if (!fromPipeline) {
+  event.review_status = "extraction_fallback";
+}
+
+// after
+if (!fromPipeline) {
+  await applyDateAutoFix(event, "nparks");
+  // applyDateAutoFix internally:
+  //   - dedup-checks scrape-session map
+  //   - calls processAutoFix → DeepSeek (throttled)
+  //   - on success: applies start_time / end_time, sets review_status="auto_resolved"
+  //   - on failure (low confidence): sets review_status="needs_review"
+  //   - records DeepSeek stats counter
+}
+```
+
+**Tests** (per source):
+
+- Add 2 tests: "calls applyDateAutoFix when extractDateTime returns null"
+  and "respects scrape-session dedup for repeat raw_date_text".
+- Existing source tests stay green.
+
+**Acceptance:** running `audit-local.sh --source visitsg,nparks,nlb,sentosa
+--with-deepseek` shows the same accuracy as today's full pipeline (audit
+report comparison). Cron is still enabled but processes 0 events of
+these sources.
+
+---
+
+### PR 4 — Migrate 4 HTML+JSON-LD sources
+
+Sources: **gbtb, natgallery, esplanade, sportshub**.
+
+Same pattern as PR 3.
+
+**Special concern:** sportshub already has detail-page enrichment with 4
+strategies for time. The new inline DeepSeek call slots in as Strategy 5
+(after JSON-LD / daily-hours / "held at" / "Show Time" all miss).
+
+**Acceptance:** as PR 3, scoped to these 4 sources.
+
+---
+
+### PR 5 — Migrate remaining 3 sources
+
+Sources: **mandai, activesg, meetup**.
+
+**Special concerns:**
+- meetup is Cloudflare-blocked from CI — DeepSeek call probably fires
+  often there. Throttle should absorb this.
+- mandai has a dedicated date parser already (`parseMandaiDateLabels`).
+  Inline DeepSeek only triggers when that parser returns null.
+- activesg is browser-only; the inline path matters less because the
+  scraper already returns 0 events in CI.
+
+**Also in this PR:** wire up category buffer.
+
+For every source's `upsertEvents` call, the upsert internally calls
+`enqueueSuspicious(event, source)` for any event whose computed category
+is suspicious. After all scrapers in `runFastScrapers` / `runSlowScrapers`
+complete, `flushCategoryBuffer()` is called.
+
+**Files modified:**
+
+- `apps/scraper/src/lib/upsert.ts` — after `categorize()`, if
+  `isSuspiciousCategory(result, source)` → `enqueueSuspicious(...)`.
+- `apps/scraper/src/index.ts` — `runFastScrapers` and `runSlowScrapers`
+  end with `await flushCategoryBuffer()` before returning.
+
+**Tests:**
+
+- Existing `tests/lib/upsert.test.ts` extended: "calls enqueueSuspicious
+  when category is ['others'] only".
+
+**Acceptance:** category fixes now happen inline during scrape; no
+further reliance on the 5:00 cron for category.
+
+---
+
+### PR 6 — Inline price + occurrence + delete cron
+
+**Price fix (visitsg + mandai):**
+
+```ts
+// in source scraper, where it currently saves raw_price_text
+if (!hardcodedExtracted && !rulesHit) {
+  // before:
+  // event.raw_price_text = snippet;
+  // after:
+  await applyPriceAutoFix(event, source, snippet);
+}
+```
+
+`applyPriceAutoFix` wraps `processPriceAutoFix` (existing) — calls
+`callDeepSeekPrice` (throttled), persists `price_patterns` row, applies
+price+currency+is_free to event.
+
+**Occurrence fallback:**
+
+In `lib/upsert.ts:upsertOccurrences` (where occurrences are generated):
+
+```ts
+// before
+const occurrences = await parseOccurrenceText(text);
+if (!occurrences || occurrences.length === 0) {
+  // event saved with is_recurring=true but no occurrences → cron picks up
+}
+
+// after
+const occurrences = await parseOccurrenceText(text);
+if (!occurrences || occurrences.length === 0) {
+  const ds = await callDeepSeek(source, text);
+  if (ds && ds.confidence >= 70) {
+    // build single-occurrence row + insert
+  }
+}
+```
+
+**Cron deletion:**
+
+- `apps/scraper/src/index.ts` lines that schedule the 5:00 and 6:00 jobs:
+  removed.
+- `runValidationAndDigest`, `runValidationAndAutoFix`,
+  `runCategoryFixStep`, `runPriceFixStep`, `runOccurrenceGeneration`
+  function bodies: removed.
+- `lib/auto-fix.ts:processAutoFix` stays (called by `applyDateAutoFix`).
+- `lib/category-fix.ts:processBatch` stays (called by buffer's `flush`).
+- `lib/price-auto-fix.ts:processPriceAutoFix` stays (called by
+  `applyPriceAutoFix`).
+- `lib/occurrence-cron.ts` — deleted entirely (logic moved into
+  `lib/upsert.ts:upsertOccurrences`).
+
+**Email digest reshape:**
+
+- New: `runFastScrapers` and `runSlowScrapers` each end with their own
+  `sendScrapeDigest(...)` call (per Q3 = a, 3 emails/day total).
+- DeepSeek stats `getStats()` snapshot + `resetStats()` happens at end of
+  each scraper-group run (so `runFastScrapers` reports fast-only stats,
+  `runSlowScrapers` reports slow-only).
+- The "DeepSeek API" section already exists in the digest from the
+  uncommitted email change being committed in Step 2 below.
+
+**Files modified:**
+
+- `apps/scraper/src/index.ts` — major surgery
+- `apps/scraper/src/lib/upsert.ts` — inline occurrence DeepSeek
+- 2 source files (visitsg, mandai) for price inline
+- `apps/scraper/src/lib/email.ts` — adjust subject line to mention
+  fast/slow run instead of "Scrape" generic
+- `apps/scraper/.github/workflows/scraper.yml` — if cron expressions
+  reference 5:00 / 6:00, remove those jobs
+- `CLAUDE.md` — rewrite Cron schedule + DeepSeek subsystem sections
+- `docs/scraper-workflow.md` — delete sections describing 5:00 / 6:00
+  cron, simplify the pipeline diagram
+
+**Tests:**
+
+- New tests for inline occurrence, inline price.
+- All existing tests still pass.
+- Audit comparison: `audit-local.sh --with-deepseek` accuracy ≥ same as
+  baseline before this PR.
+
+**Acceptance:**
+
+- `git grep -i 'review_status.*extraction_fallback'` returns nothing
+- `git grep -i 'review_status.*audit_flagged'` returns nothing
+- `git grep -i 'review_status.*occurrence_picked'` returns nothing
+- `git grep -i 'cron.schedule' apps/scraper/src/` shows only 3 jobs
+  (fast / slow / dedup) — was 5
+- Production DB has zero events with the removed status values
+- DeepSeek call counts in audit reports match baseline within ±10%
+
+---
+
+## Decisions log
+
+| # | Question | Decision | Reasoning |
+|---|----------|----------|-----------|
+| 1 | Existing rows with deprecated `review_status` | (a) Migration script clears them once | Cleaner than gradual decay; reproducible |
+| 2 | Slow scraper latency from inline DeepSeek (R2) | Keep parallel scrape concurrency; let throttle queue serialize DeepSeek requests | Throttle is a single shared gate; parallelism elsewhere is fine |
+| 3 | Email digest cadence | (a) One email per scraper-group run (fast×2 + slow×1 = 3/day) | Each run reports its own activity; no reliance on a separate cron |
+| 4 | Same raw_date_text in parallel scrape (R5) | (c) In-memory dedup map per scrape session | ~50 lines, preserves parallelism, avoids redundant DeepSeek calls |
+| 5 | Audit findings → fixes | Drop the write-back path entirely; audit is pure observer | Cleaner concept; humans review reports and raise PRs |
+| 6 | Migration strategy | Path B incremental (6 PRs) | Safer than big-bang; each PR is TDD-able; cron stays alive until PR 6 |
+
+## Risks accepted
+
+| ID | Risk | Mitigation |
+|----|------|------------|
+| R1 | DeepSeek down → events stay broken until next scrape | Throttle's exp-backoff retry + the "next scrape will re-trigger" pattern |
+| R2 | Slow scraper +110s wall time | Acceptable; slow scrape is daily, currently ~10 min, becomes ~12 min |
+| R3 | Crash mid-scrape loses category buffer | `runScraper` wrapper flushes in `try/finally`; `process.beforeExit` hook for ungraceful exits |
+| R4 | Existing flag rows | Migration script (PR 2) |
+| R5 | Same raw_date_text causing duplicate DeepSeek calls under parallelism | In-memory dedup map (`scrape-session-dedup.ts`) — promise sharing |
+| R6 | DeepSeek stats reset timing changes | Stats now reset at end of each scraper-group run (not daily); audit pipeline still uses dumpStats so comparison reports unaffected |
+
+## Test strategy
+
+- **Unit tests**: every new helper module gets full TDD coverage.
+- **Source-level tests**: each migrated source gets 2 new tests asserting
+  inline DeepSeek call paths.
+- **Integration check**: `audit-local.sh --with-deepseek` after each PR;
+  compare report against baseline. Acceptance bar: composite accuracy
+  within ±0.5% of pre-migration baseline.
+- **Existing test count**: must stay ≥ 1752 (no regressions). Each PR
+  expected to add 5–15 new tests.
+
+## Rollout sequence
+
+```
+Day 1   PR 1  Infrastructure                (5h work, 0 risk)
+Day 2   PR 2  Migration + audit decoupling  (4h work, 1 manual step)
+Day 3   PR 3  4 simple sources              (6h work)
+Day 4   PR 4  4 HTML+JSON-LD sources        (6h work)
+Day 5   PR 5  3 remaining + category buffer (6h work)
+Day 6   PR 6  Cron deletion + price/occ     (5h work + audit verification)
+Day 7   Buffer day; full audit comparison; merge to main
+```
+
+## Out of scope (parking lot)
+
+These are tempting but should NOT be conflated with this work:
+
+- Refactoring `Promise.all(batch=5)` in sistic to be smaller
+- Changing DeepSeek model from v4-flash to something else
+- Adding a Slack / PagerDuty alert when DeepSeek RPM spikes
+- Rewriting the audit verifier subagents
+- Migrating price extraction beyond visitsg + mandai (separate work)
+
+## Open questions for user before PR 1
+
+1. **Naming**: `applyDateAutoFix` vs `inlineDateAutoFix` vs reusing
+   `processAutoFix` directly with a wrapper? (I lean `applyDateAutoFix`
+   — verb-first, makes intent obvious at call site.)
+2. **Where does category buffer live**? `lib/category-fix-buffer.ts` is
+   my suggestion. Alternative: extend `lib/category-fix.ts` to expose
+   `enqueueSuspicious` directly. (I lean separate file for cleaner
+   single-responsibility.)
+3. **In-memory dedup scope**: per-`runFastScrapers` invocation, or
+   per-source? I planned per-scrape-session (so visitsg + nparks running
+   concurrently can share dedup of e.g. "Sun, 5 Apr 2026, 2pm"). Confirm.
+4. **CI behaviour**: should `runOnce` mode (manual / GitHub Actions) also
+   send 1 email per scrape-group, or aggregate into 1 final email? I
+   planned 1 per group for symmetry with cron mode, but happy to pivot.
+
+---
+
+*This plan is the source of truth for the migration. Update this doc
+in-place if any decision changes during implementation; do not let code
+drift from the plan silently.*
