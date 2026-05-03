@@ -233,17 +233,24 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     .filter((s) => s.length > 5);
   if (sessions.length === 0) return null;
 
+  // Month name: 3-9 chars to cover both abbreviated ("Jul") and full ("July",
+  // "September"). MONTH_MAP only stores 3-letter keys, so callers slice(0,3)
+  // before lookup. Without this widening, "Sun, 5 July 2026 2PM-4PM" (from
+  // SISTIC's `event_date_notes` for single-session workshops like Chinese
+  // Calligraphy Workshop) would fall through both patterns and the scraper
+  // would default to the listing-API start_date which may be wrong.
   const rangePatternG =
-    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
+    /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
   const singlePatternG =
-    /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
+    /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
   const parsed: { dateStr: string; dateMs: number; start: string; end: string | null }[] = [];
 
   for (const session of sessions) {
     // Track dates matched by range patterns to avoid duplicates with single pattern
     const rangeMatchDates = new Set<string>();
     for (const rm of session.matchAll(rangePatternG)) {
-      const mi = MONTH_MAP[rm[2].toLowerCase()];
+      // .slice(0,3) makes the lookup tolerant of "July"/"September"/etc.
+      const mi = MONTH_MAP[rm[2].slice(0, 3).toLowerCase()];
       if (mi === undefined) continue;
       const d = new Date(Date.UTC(parseInt(rm[3], 10), mi, parseInt(rm[1], 10)));
       if (isNaN(d.getTime())) continue;
@@ -260,7 +267,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     }
     // Also try single-time pattern for dates not already matched by range
     for (const sm of session.matchAll(singlePatternG)) {
-      const mi = MONTH_MAP[sm[2].toLowerCase()];
+      const mi = MONTH_MAP[sm[2].slice(0, 3).toLowerCase()];
       if (mi === undefined) continue;
       const d = new Date(Date.UTC(parseInt(sm[3], 10), mi, parseInt(sm[1], 10)));
       if (isNaN(d.getTime())) continue;
@@ -289,6 +296,109 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     date: chosen.dateStr,
     endDate: parsed[parsed.length - 1].dateStr,
   };
+}
+
+/**
+ * Parse the FIRST and LAST explicit session dates from a SISTIC `event_date`
+ * string when it disagrees with `start_date` / `end_date`.
+ *
+ * SISTIC's listing API often has `start_date` set to the ticket-release day
+ * (or rehearsal/preview), not the actual first show. The detail API's
+ * `event_date` carries the canonical performance dates as visible on the
+ * event page. Examples that need this parser:
+ *
+ *   "From Wed, 29 Jul 2026"                  → first = 29 Jul, last = null
+ *   "Fri, 15 May & Sat, 16 May 2026"         → first = 15 May, last = 16 May
+ *   "Thu, 26 Nov - Sun, 29 Nov 2026"         → first = 26 Nov, last = 29 Nov
+ *   "Sat, 24 Oct & Sun, 25 Oct 2026"         → first = 24 Oct, last = 25 Oct
+ *   "8 May 2026 - 24 May 2026"               → first = 8 May, last = 24 May
+ *   "Tue & Wed, 23 - 24 Jun 2026"            → first = 23 Jun, last = 24 Jun
+ *   "Sat, 30 May 2026 - Sun, 31 May 2026, 7.30pm" → first = 30 May, last = 31 May, time = 19:30
+ *
+ * Returns { firstDate: ISO YYYY-MM-DD, lastDate: ISO YYYY-MM-DD | null,
+ *          time: HH:MM | null } when at least one explicit date is present;
+ * null otherwise. Time is captured opportunistically if the string ends with
+ * "X.YYpm" / "Xpm".
+ */
+export function parseEventDateExplicit(
+  eventDate: string | null | undefined,
+): { firstDate: string; lastDate: string | null; time: string | null } | null {
+  if (!eventDate) return null;
+  const text = eventDate
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return null;
+
+  // Collect every "DD Mon" occurrence (DD with optional weekday prefix and
+  // 3-9 char month). Year is OPTIONAL — many strings put the year only at
+  // the end ("Fri, 15 May & Sat, 16 May 2026"). Year-less dates inherit
+  // the latest year that appears in the string.
+  const inferredYear = (() => {
+    const yMatches = [...text.matchAll(/\b(20\d{2})\b/g)].map((m) => parseInt(m[1], 10));
+    return yMatches.length > 0 ? yMatches[yMatches.length - 1] : null;
+  })();
+  const dateRe = /\b(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?/gi;
+  const fullDates: { dateStr: string; offset: number }[] = [];
+  for (const m of text.matchAll(dateRe)) {
+    const day = parseInt(m[1], 10);
+    const monStr = m[2].slice(0, 3).toLowerCase();
+    const mi = MONTH_MAP[monStr];
+    if (mi == null || day < 1 || day > 31) continue;
+    const year = m[3] ? parseInt(m[3], 10) : inferredYear;
+    if (year == null || year < 2024 || year > 2030) continue;
+    const dateStr = `${year}-${String(mi + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    fullDates.push({ dateStr, offset: m.index ?? 0 });
+  }
+  // Dedup dates (a single literal "DD Mon YYYY" matches the regex twice if
+  // the year sits at the end of a longer phrase).
+  const uniqueDates = [...new Map(fullDates.map((d) => [d.dateStr, d])).values()];
+
+  // Trigger: fire whenever event_date contains explicit dates the listing
+  // API might disagree with. Two accepted shapes:
+  //   (a) "From <date>"           — explicit preview-vs-show split
+  //   (b) Multiple explicit dates — discrete list ("X & Y") or range ("X - Y")
+  // The CALLER is responsible for skipping this function when
+  // event_date_notes contains a complex schedule (recurring / multi-show /
+  // matinee etc.) — in those cases DeepSeek picks a safer date than the
+  // start of the prose range, which is often a preview week.
+  const hasFromPrefix = /\bFrom\s+(?:[A-Za-z]+,\s*)?\d{1,2}\s+[A-Za-z]+(?:\s+\d{4})?/i.test(text);
+
+  if ((uniqueDates.length === 1 && hasFromPrefix) || uniqueDates.length >= 2) {
+    const sorted = [...uniqueDates].sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+    const firstDate = sorted[0].dateStr;
+    const lastDate = sorted.length > 1 ? sorted[sorted.length - 1].dateStr : null;
+    const timeMatch = /(\d{1,2})(?:[.:](\d{2}))?\s*(am|pm)/i.exec(text);
+    let time: string | null = null;
+    if (timeMatch) {
+      let h = parseInt(timeMatch[1], 10) % 12;
+      if (timeMatch[3].toLowerCase() === "pm") h += 12;
+      const mm = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+      time = `${String(h).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    }
+    return { firstDate, lastDate, time };
+  }
+
+  // "Compact range" with shared month — only one year+month combo, two days.
+  // e.g. "Tue & Wed, 23 - 24 Jun 2026"  /  "Sat, 23 - Sun, 24 May 2026"
+  const compactRe =
+    /(\d{1,2})\s*[-–—&]+\s*(?:[A-Za-z]+,\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i;
+  const cm = compactRe.exec(text);
+  if (cm) {
+    const d1 = parseInt(cm[1], 10);
+    const d2 = parseInt(cm[2], 10);
+    const mi = MONTH_MAP[cm[3].slice(0, 3).toLowerCase()];
+    const y = parseInt(cm[4], 10);
+    if (mi != null && d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31 && y >= 2024 && y <= 2030) {
+      const first = `${y}-${String(mi + 1).padStart(2, "0")}-${String(d1).padStart(2, "0")}`;
+      const last = `${y}-${String(mi + 1).padStart(2, "0")}-${String(d2).padStart(2, "0")}`;
+      return { firstDate: first, lastDate: last, time: null };
+    }
+  }
+
+  return null;
 }
 
 export function parseGroupedDates(

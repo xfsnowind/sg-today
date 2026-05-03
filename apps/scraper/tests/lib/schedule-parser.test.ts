@@ -4,6 +4,7 @@ import {
   parseRecurringSchedule,
   parseMultiSessionNotes,
   parseGroupedDates,
+  parseEventDateExplicit,
   DAY_MAP,
 } from "../../src/lib/schedule-parser.js";
 
@@ -539,5 +540,112 @@ describe("parseGroupedDates", () => {
     expect(result).toHaveLength(1);
     expect(result[0].dateStr).toBe("2025-06-15");
     expect(result[0].start).toBe("10:00");
+  });
+});
+
+describe("parseEventDateExplicit", () => {
+  // Regression for the 6 SISTIC `wrong_date` events in 2026-05-03 audit:
+  // listing API set start_date to ticket-release / preview day, but the
+  // detail API's `event_date` field carries the canonical performance dates
+  // visible on the page. Without this parser the scraper stored the wrong
+  // (preview-day) date and the audit flagged wrong_date.
+
+  it("returns null for null/empty input", () => {
+    expect(parseEventDateExplicit(null)).toBeNull();
+    expect(parseEventDateExplicit("")).toBeNull();
+    expect(parseEventDateExplicit("   ")).toBeNull();
+  });
+
+  it("returns null for a single date alone (preserves listing-API date)", () => {
+    // Single "Sun, 5 Apr 2026, 2pm" — let the existing time-only fallback
+    // handle this; don't override the listing-API date.
+    expect(parseEventDateExplicit("Sun, 5 Apr 2026, 2pm")).toBeNull();
+  });
+
+  it("parses 'From Wed, 29 Jul 2026' (preview-day pattern)", () => {
+    // Legally Blonde — listing API has start_date Tue 28 Jul (preview),
+    // event_date is "From Wed, 29 Jul 2026". DB should store 29 Jul.
+    const r = parseEventDateExplicit("From Wed, 29 Jul 2026");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-07-29");
+    expect(r!.lastDate).toBeNull();
+  });
+
+  it("parses 'Fri, 15 May & Sat, 16 May 2026' (multi-day discrete)", () => {
+    // Beatles — listing API has Thu 14 May (release day), actual shows
+    // 15-16 May.
+    const r = parseEventDateExplicit("Fri, 15 May & Sat, 16 May 2026");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-05-15");
+    expect(r!.lastDate).toBe("2026-05-16");
+  });
+
+  it("parses 'Thu, 26 Nov - Sun, 29 Nov 2026' (range)", () => {
+    // Nutcracker — listing API has Wed 25 Nov; show runs 26-29 Nov.
+    const r = parseEventDateExplicit("Thu, 26 Nov - Sun, 29 Nov 2026");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-11-26");
+    expect(r!.lastDate).toBe("2026-11-29");
+  });
+
+  it("parses '8 May 2026 - 24 May 2026' (no weekday prefix)", () => {
+    // Odissi Festival — listing API has Mon 4 May; festival runs 8-24 May.
+    const r = parseEventDateExplicit("8 May 2026 - 24 May 2026");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-05-08");
+    expect(r!.lastDate).toBe("2026-05-24");
+  });
+
+  it("parses 'Sat, 30 May 2026 - Sun, 31 May 2026, 7.30pm' (range with time)", () => {
+    const r = parseEventDateExplicit("Sat, 30 May 2026 - Sun, 31 May 2026, 7.30pm");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-05-30");
+    expect(r!.lastDate).toBe("2026-05-31");
+    expect(r!.time).toBe("19:30");
+  });
+
+  it("parses 'Tue & Wed, 23 - 24 Jun 2026' (compact range, single year)", () => {
+    // Persona 5 — single-month compact range. Existing fullDate regex
+    // wouldn't match the first "23" because no year follows it.
+    const r = parseEventDateExplicit("Tue & Wed, 23 - 24 Jun 2026");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-06-23");
+    expect(r!.lastDate).toBe("2026-06-24");
+  });
+
+  it("handles '19 May – 14 Jun 2026' (en-dash, missing first year)", () => {
+    // Charlie and the Chocolate Factory — first endpoint omits year.
+    const r = parseEventDateExplicit("19 May 2026 – 14 Jun 2026");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-05-19");
+    expect(r!.lastDate).toBe("2026-06-14");
+  });
+
+  it("strips HTML tags and entities", () => {
+    const r = parseEventDateExplicit("<p>Fri, 15 May &amp; Sat, 16 May 2026</p>");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-05-15");
+    expect(r!.lastDate).toBe("2026-05-16");
+  });
+});
+
+describe("parseMultiSessionNotes — full month name regression (Chinese Calligraphy)", () => {
+  // Chinese Calligraphy Workshop's event_date_notes was "Sun, 5 July 2026
+  // 2PM - 4PM" (full month "July", not "Jul"). The pre-fix regex required
+  // exactly 3 letters and skipped this string entirely; the scraper fell
+  // through to listing-API date (Jan 11 — start of long range) which was
+  // wrong by 6 months.
+  it("parses 'Sun, 5 July 2026 2PM - 4PM' (full month)", () => {
+    const r = parseMultiSessionNotes("<p>Sun, 5 July 2026 2PM - 4PM</p>");
+    expect(r).not.toBeNull();
+    expect(r!.date).toBe("2026-07-05");
+    expect(r!.start).toBe("14:00");
+    expect(r!.end).toBe("16:00");
+  });
+
+  it("still parses 3-letter month 'Sun, 5 Jul 2026, 2pm-4pm'", () => {
+    const r = parseMultiSessionNotes("<p>Sun, 5 Jul 2026, 2pm-4pm</p>");
+    expect(r).not.toBeNull();
+    expect(r!.date).toBe("2026-07-05");
   });
 });
