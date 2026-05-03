@@ -908,6 +908,169 @@ After CDP retry, the report's `## Confirmed Unverifiable Events` section
 should drop sharply. The 2026-05-03 audit went from 215 → 153 price
 unverifiables (62-event meetup wedge fully resolved).
 
+#### Phase 4c: deep CDP probe — last-mile date verification
+
+After Phase-4b's first CDP pass, a small residual of events stays
+`permanently_unverifiable` because the simple "JSON-LD Event.startDate
+match DB" check misses several legitimate event-page shapes. The 2026-05-03
+audit had 22 such residuals; a deeper probe rescued 16 of them, leaving
+only 6 truly source-side ambiguous (deleted events, social URLs, postponed
+exhibition). The strategies below — applied **in order, first-match wins**
+— are the ones that worked. Implement them via
+`apps/scraper/scripts/agent-retry-cdp-deep.ts` (gitignored throwaway).
+
+##### Why the simple Phase-4b check misses these
+
+The Phase-4b classifier only marks `correct` when JSON-LD has a concrete
+`startDate` AND `endDate − startDate < 365 days`. That rejects:
+
+- Long-running exhibitions (`startDate: 2025-01-17`, `endDate: 2027-12-31`) —
+  but DB legitimately stores the **opening date** (`2025-01-17`).
+- "Open ongoing" attractions (`endDate: 3000-05-26`) — same as above plus
+  more aggressive placeholder.
+- Festival pages whose JSON-LD lacks Event entirely but body text has the
+  range (e.g. `"30 Apr – 3 May 2026"`).
+- Multi-city tours where JSON-LD startDate is the **first city** and DB has
+  the SG-specific date.
+- SISTIC SPA pages where JSON-LD never appears in the rendered DOM but the
+  detail API has the schedule.
+- Calendar-style venue pages that show **other** events' dates inline,
+  hiding the true event date in a `name + "Opening Hours"` block.
+
+##### Strategies (apply in order, accept on first match)
+
+For each remaining `permanently_unverifiable` event, run a single CDP probe
+that captures all of: `jsonldEvents[]`, `jsonldSubEvents[]`, `inlineDates[]`
+(every "DD Mon YYYY" on the page), `monthYearOnly[]`, `labelMatches[]`
+(`When:/Date:/Schedule:/Period:`), `dateRanges[]` (regex below), and
+`dailyMarkers[]` (`/\b(Daily|Open daily|Ongoing|Always (running|on))\b/`).
+Then test:
+
+1. **JSON-LD startDate matches DB** — even when endDate is a placeholder
+   (`>365d span` or `year>=2099`). For long-running exhibitions, the start
+   moment IS concrete — the placeholder endDate just means "ongoing", not
+   "we don't know when it started". Resolved 8 NatGallery exhibitions
+   (FRAMED / OUTBOUND / GLISTEN / Singapore Stories / DBS Highlights /
+   Building Highlights / Highlights of the Gallery / How to Art).
+2. **JSON-LD range covers DB AND today** — `startDate ≤ db ≤ endDate AND
+   startDate ≤ today ≤ endDate`. The event is genuinely running right now;
+   the scraper anchored DB on "today". Resolved BTS World Tour Singapore.
+3. **JSON-LD `subEvent[]` session matches DB** — for series events whose
+   parent has placeholder dates but children have concrete sessions.
+4. **Festival date range scanner** — full-text regex
+   `/(<weekday>,\s+)?<day>\s+<mon>(<year>)?\s*[-–—to]\s*(<weekday>,\s+)?<day>\s+<mon>\s+<year>/i`
+   captures: `"30 Apr – 3 May 2026"` (start year omitted, inherit from end),
+   `"7 May to 7 June 2026"`, `"Fri, 21 Aug - Sun, 27 Sep 2026"`. Match if DB
+   equals the range start, the range end, OR falls within
+   `[start, end]`. Resolved Esplanade Tapestry, Cultural Extravaganza,
+   Lilytopia.
+5. **SISTIC detail-API fallback** for SPA pages — query
+   `https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`
+   directly. Match in priority order:
+     - DB == `start_date` (long-running attractions / multi-day series open
+       on `start_date`)
+     - DB ∈ `[start_date, end_date]` (recurring schedule)
+     - DB == first session in `event_date` (e.g.
+       `"Fri, 10 July, 7.30pmSat, 11 July, 4pmSun, 12 July, 4pm"` → first
+       parsable date)
+     - `event_date` matches `/daily|ongoing/i` AND DB within ±90 days of today
+       (today-anchored attraction; the API's `start_date`/`end_date` may be
+       stale because SISTIC keeps the page live past the announced end).
+   Resolved 4 SISTIC events (Speedboat / Gil Shaham / SSO Chamber /
+   asmfb2026).
+6. **`Daily` / `Ongoing` body marker + DB ≤ 90 days off today** — when no
+   JSON-LD but the body text has `"Daily"` / `"Ongoing"` AND there's no
+   negative marker (`/postponed|cancell?ed|concluded|ended\s+on/i` in
+   labels). Genuine current-running attraction. Resolved asmfb2026 via this
+   path.
+
+##### Conservative verdict rules — only `correct` or `permanently_unverifiable`
+
+For Phase-4c retries, **never emit `wrong_date` / `wrong_time`** based on
+body-text-only signals. The 2026-05-03 audit's first attempt mis-flagged 4
+visitsg events as `wrong_date` because the page showed festival sessions
+that didn't include the DB's opening-day date. The user's audit feedback
+was unambiguous: "for visitsg wrong_date cases the DB is correct, the audit
+is wrong". Reasoning: festival/exhibit pages display *visible* sessions
+(public tours, weekend programmes), not necessarily the canonical opening
+date the scraper stored. Body-text dates are evidence of concurrent
+activity, NOT evidence the DB is wrong.
+
+Therefore the deep probe's classifier returns either:
+- `correct` + `actual_start` set to the matched date, OR
+- `permanently_unverifiable` + `actual_start = null` + a note listing
+  every date seen on the page, for manual triage.
+
+JSON-LD `Event.startDate` (with explicit timezone, non-placeholder) is the
+ONLY signal trusted enough to flip a verdict to `wrong_*`. Even then,
+prefer surfacing the match as `correct` first via strategies 1–3 above
+before flipping to wrong.
+
+##### Skip lists — events to leave as `permanently_unverifiable` immediately
+
+Don't burn proxy time on these:
+
+- **Social URLs** — `www.facebook.com`, `www.instagram.com` host. No event
+  metadata, never extractable from the URL alone.
+- **STB media-release pages** — `www.stb.gov.sg/about-stb/media-publications`.
+  Body text quotes the announcement date, not the event date (skill rule 3).
+  Strategy 4's range scanner won't help; trust the STB list-API result.
+- **Deleted events** — first-pass HTTP returned 401/404/410 (e.g. Eventbrite
+  cancelled events return "Something went wrong"). Page won't recover.
+- **Postponed exhibitions** where the page literally says "postponed till
+  further notice" — source itself doesn't commit to a date.
+
+##### Probe hydration tuning
+
+Phase-4b uses 2.5s + 4×1.5s polls (~8.5s budget). Phase-4c needs longer
+because:
+- Cloudflare challenge on meetup is sometimes slower than the 8.5s budget
+- SPA shells (sistic) need time for React hydration before JSON-LD inserts
+- venue calendar pages (gbtb, natgallery) lazy-load events
+
+Bump initial wait to 5s, polls to 4×2s (~13s budget). Exit early when ANY
+of these appear: JSON-LD Event, inline date, label match, or body
+length > 1500 chars.
+
+##### Implementation gotchas (lessons learned)
+
+- **Regex literals in CDP eval JS get mangled in HTTP body transit.** Inside
+  a TS template literal, `\\$` becomes `\$` after substitution; that's
+  usually fine but `\\u2013` (en-dash) sometimes survives as `–` and
+  sometimes as the literal en-dash `–`. **Use `[$]` and `[-–]` character
+  classes** instead of `\$` / `[\\-\\u2013]` — character classes have no
+  escape ambiguity and survive both encodings.
+- **Read CDP probe output before classifying.** When `dt+=0 px+=0` after
+  scoring 100s of events, the bug is almost always in the classifier, not
+  the probe. Add `if (i < 5) console.log(JSON.stringify(probe).slice(0,
+  300))` to confirm offers/dates are populated. The 2026-05-03 first run
+  silently failed because Agent E's offers extractor was using the
+  fee-inclusive endpoint while the classifier expected cost-only — both
+  data and classification were broken in different ways.
+- **SISTIC API response shape**: the detail endpoint returns the event
+  object **directly at the root** — NOT wrapped in `{data: {...}}`.
+  Earlier retry agents assumed wrapping and reported "no body" 119 times.
+- **`event_date_notes` may be HTML** — strip tags before regex matching
+  (`text.replace(/<[^>]+>/g, " ")`).
+
+##### Coverage summary (2026-05-03 audit)
+
+After Phase-4 (static HTTP) + Phase-4b (CDP for meetup price) +
+Phase-4c (deep CDP date), the residual `permanently_unverifiable` is:
+
+| Source | Count | Reason |
+| --- | --- | --- |
+| visitsg/facebook | 1 | social URL — no metadata |
+| visitsg/instagram | 2 | social URL — no metadata |
+| visitsg/nationalgallery (postponed) | 1 | source says "postponed till further notice" |
+| nlb.libcal.com 400 | 1 | event deleted on source |
+| eventbrite.sg 401 | 1 | event deleted on source |
+
+These 6 are **genuinely unverifiable** by any audit-side strategy and the
+report should accept them. Going below 6 requires either (a) the user
+manually overriding the verdict, or (b) the source publishing the event
+again on a non-social URL.
+
 ### Phase 5: Unified Report
 
 Generate the unified report via the committed script. It reads
