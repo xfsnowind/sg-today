@@ -273,7 +273,8 @@ type VenueId =
   | "mandai"
   | "stb"
   | "eventbrite"
-  | "sistic";
+  | "sistic"
+  | "nhb";
 
 const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
   { id: "esplanade", re: /^https?:\/\/(www\.)?esplanade\.com\//i },
@@ -293,6 +294,13 @@ const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
   // flags them as wrong_time even though the visitsg scraper "did its job".
   { id: "eventbrite", re: /^https?:\/\/(www\.)?eventbrite\.(sg|com)\//i },
   { id: "sistic", re: /^https?:\/\/(www\.)?sistic\.com\.sg\//i },
+  // NHB venues (Asian Civilisations Museum, Peranakan Museum, etc.) — pages
+  // often expose ISO Event JSON-LD AND tier-anchored body prices like
+  // "$12 for Singaporeans / $25 for Foreign Residents". Without this entry,
+  // visitsg events with NHB ctaUrl skipped enrichment entirely; the audit's
+  // 2026-05-03 run found visitsg `price_missing` for Let's Play (acm),
+  // Peacock Power (peranakanmuseum), and Garden of Senses (acm).
+  { id: "nhb", re: /^https?:\/\/(www\.)?nhb\.gov\.sg\//i },
 ];
 
 export function venueOf(url: string): VenueId | null {
@@ -425,6 +433,21 @@ export async function enrichFromVenueJsonLd(
           ev.currency = offers.currency;
           if (offers.price_min > 0) ev.is_free = false;
           touched = true;
+        } else {
+          // Body-text fallback when the venue page omits offers from JSON-LD.
+          // Most NHB / Esplanade / Sentosa pages put the price in prose like
+          // "$12 for Singaporeans and Permanent Residents; $25 for Foreign
+          // Residents", "Tickets from $48", or "$12.00". The audit's
+          // `extractGenericFromHtml` already detects these — mirror that
+          // signal here so the scraper stores what the audit already sees.
+          const bodyPrice = extractBodyPrice(html);
+          if (bodyPrice) {
+            ev.price_min = bodyPrice.price_min;
+            ev.price_max = bodyPrice.price_max;
+            ev.currency = bodyPrice.currency;
+            if (bodyPrice.price_min > 0) ev.is_free = false;
+            touched = true;
+          }
         }
       }
 
@@ -437,4 +460,114 @@ export async function enrichFromVenueJsonLd(
     console.log(`[visitsg] Enriched ${count} venue events from JSON-LD`);
   }
   return count;
+}
+
+/**
+ * Body-text price fallback for venue pages whose JSON-LD omits offers.
+ *
+ * Mirrors the audit's `audit-prices.ts:extractGenericFromHtml` patterns so a
+ * scraper enrichment matches what the verifier reads:
+ *   1. `<meta property|name="product:price:amount" content="X">`
+ *   2. Tier-anchored prose: `$12 for Singaporeans` / `$25 for Foreign` /
+ *      `$X per participant` / `Tickets from $X`
+ *   3. Single anchor: `S$12.00` / `From SGD 50` / "Free admission"
+ *
+ * Skips fee-noise phrases (`minimum spending of $50`, `$5 off`) the same way
+ * `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does. ADD-only — appended after
+ * the existing JSON-LD `offers` extraction; never overrides a JSON-LD price.
+ */
+interface ExtractedPrice {
+  price_min: number;
+  price_max: number;
+  currency: string;
+}
+
+const NOISE_PHRASES_RE =
+  /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|\bUS\$|usd\s*\$|s\$\d{4,}/i;
+
+const META_PRICE_RE =
+  /<meta\s+(?:property|name)=["']product:price:amount["']\s+content=["'](\d+(?:\.\d+)?)["']/i;
+
+const META_CURRENCY_RE =
+  /<meta\s+(?:property|name)=["']product:price:currency["']\s+content=["']([A-Z]{3})["']/i;
+
+const TIER_PRICE_RE =
+  /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:for|per|\/\s*)\s*(?:Singaporean|Permanent\s+Resident|PR\b|Foreign|Tourist|Local|Citizen|adult|child|participant|pax|person|head|ticket|group)/gi;
+
+const FROM_PRICE_RE = /(?:Tickets\s+from|From)\s+(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/gi;
+
+const SOLO_PRICE_RE = /(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/g;
+
+const FREE_ADMISSION_RE =
+  /\b(?:free\s+(?:admission|entry|event)|complimentary|no\s+admission\s+fee)\b/i;
+
+function extractBodyPrice(html: string): ExtractedPrice | null {
+  if (!html) return null;
+  // Strip noise lines first so they can't poison `SOLO_PRICE_RE`.
+  const text = html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
+
+  // 1. og:price meta tags
+  const meta = META_PRICE_RE.exec(html);
+  if (meta) {
+    const n = Number.parseFloat(meta[1]);
+    if (Number.isFinite(n) && n > 0) {
+      const cur = META_CURRENCY_RE.exec(html)?.[1] ?? "SGD";
+      return { price_min: n, price_max: n, currency: cur };
+    }
+  }
+
+  // 2. Tier-anchored: "$12 for Singaporeans", "$25 for Foreign Residents",
+  //    "$30 per participant"
+  const tierAmounts: number[] = [];
+  for (const m of text.matchAll(TIER_PRICE_RE)) {
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
+  }
+  if (tierAmounts.length > 0) {
+    return {
+      price_min: Math.min(...tierAmounts),
+      price_max: Math.max(...tierAmounts),
+      currency: "SGD",
+    };
+  }
+
+  // 3. "Tickets from $48"
+  const from = FROM_PRICE_RE.exec(text);
+  if (from) {
+    const n = Number.parseFloat(from[1]);
+    if (Number.isFinite(n) && n > 0) {
+      return { price_min: n, price_max: n, currency: "SGD" };
+    }
+  }
+
+  // 4. Free admission marker
+  if (FREE_ADMISSION_RE.test(text)) {
+    return { price_min: 0, price_max: 0, currency: "SGD" };
+  }
+
+  // 5. Solo `$X` anywhere in text — only when the surrounding ±60 chars don't
+  //    contain a noise phrase. Conservative on purpose: prefer
+  //    `permanently_unverifiable` over a wrong number.
+  const soloAmounts: number[] = [];
+  for (const m of text.matchAll(SOLO_PRICE_RE)) {
+    const start = Math.max(0, (m.index ?? 0) - 60);
+    const end = Math.min(text.length, (m.index ?? 0) + 60);
+    const window = text.slice(start, end);
+    if (NOISE_PHRASES_RE.test(window)) continue;
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n) && n > 0 && n < 10000) soloAmounts.push(n);
+  }
+  if (soloAmounts.length > 0) {
+    return {
+      price_min: Math.min(...soloAmounts),
+      price_max: Math.max(...soloAmounts),
+      currency: "SGD",
+    };
+  }
+
+  return null;
 }

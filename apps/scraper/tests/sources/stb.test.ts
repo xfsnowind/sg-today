@@ -447,6 +447,88 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].end_time).toBe("2026-06-20T16:30:00+08:00");
   });
 
+  it("extracts NHB tier-anchored body price when JSON-LD has no offers", async () => {
+    // Regression for 2026-05-03 audit visitsg price_missing events. NHB
+    // venue pages (acm.nhb.gov.sg, peranakanmuseum) typically don't put
+    // price in JSON-LD; they render it in body prose like "$12 for
+    // Singaporeans and Permanent Residents; $25 for Foreign Residents".
+    const card = makeVisitSGCard({
+      cardTitle_t: "Let's Play Asian Games",
+      ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/exhibitions/lets-play-2025",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const acmHtml = `<html><body>
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Event","name":"Lets Play",
+         "startDate":"2025-09-05T10:00:00+08:00","endDate":"2026-09-05T18:00:00+08:00"}
+      </script>
+      <p>Asian Civilisations Museum $12 for Singaporeans and Permanent Residents;
+      $25 for Foreign Residents / Tourists. Includes admission to all special
+      exhibitions.</p>
+    </body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(acmHtml) });
+
+    await scrapeVisitSG();
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].price_min).toBe(12);
+    expect(insertedEvents[0].price_max).toBe(25);
+    expect(insertedEvents[0].currency).toBe("SGD");
+    expect(insertedEvents[0].is_free).toBe(false);
+  });
+
+  it("does NOT extract body price when JSON-LD already has offers", async () => {
+    // Regression: body-text fallback must NEVER overwrite a valid JSON-LD
+    // offers price. The fallback is gated on `priceMissing`.
+    const card = makeVisitSGCard({
+      ctaUrl: "https://www.kempinski.com/some-event",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const venueHtml = `<html><body>
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Event","name":"Show",
+         "startDate":"2026-05-03T19:30:00+08:00","endDate":"2026-05-03T21:30:00+08:00",
+         "offers":{"@type":"Offer","price":"50","priceCurrency":"SGD"}}
+      </script>
+      <p>Tickets from $999. Special VIP packages available.</p>
+    </body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(venueHtml) });
+
+    await scrapeVisitSG();
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].price_min).toBe(50); // JSON-LD wins, NOT $999
+    expect(insertedEvents[0].price_max).toBe(50);
+  });
+
+  it("extracts 'Free admission' as price 0/0 when no JSON-LD offers", async () => {
+    const card = makeVisitSGCard({
+      ctaUrl: "https://www.nhb.gov.sg/peranakanmuseum/whatson/exhibitions/something",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const venueHtml = `<html><body>
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Event","name":"Show",
+         "startDate":"2026-05-03T10:00:00+08:00","endDate":"2026-05-03T18:00:00+08:00"}
+      </script>
+      <p>Free admission to most programmes during the festival.</p>
+    </body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(venueHtml) });
+
+    await scrapeVisitSG();
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents[0].price_min).toBe(0);
+    expect(insertedEvents[0].price_max).toBe(0);
+  });
+
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
       cardTitle_t: "Some Esplanade Show",
