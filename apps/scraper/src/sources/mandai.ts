@@ -6,12 +6,41 @@ import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
 import { extractPriceProse } from "../lib/price-prose.js";
 import { tryPricePatterns } from "../lib/price-runner.js";
+import { applyPriceAutoFix } from "../lib/inline-autofix.js";
 import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const EVENTS_URL = "https://www.mandai.com/en/discover-mandai/events.html";
 const BASE_URL = "https://www.mandai.com";
+
+/**
+ * Issue #6 / PR 6a — for events still missing price after the hardcoded
+ * `extractMandaiPrice` path, try learned patterns from `price_patterns`,
+ * then hand the snippet to `applyPriceAutoFix` (DeepSeek runs during
+ * the scrape, subject to throttle + scrape-session dedup) instead of
+ * writing `raw_price_text` and waiting for the 5:00 SGT cron.
+ *
+ * Exported so the focused unit test in
+ * `tests/sources/mandai-price-fallback.test.ts` can drive it directly,
+ * mirroring `enrichPriceFromPatterns` in `stb.ts`.
+ */
+export async function enrichMandaiPriceFromPatterns(inserts: ScraperEvent[]): Promise<void> {
+  for (const ev of inserts) {
+    if (ev.price_min != null || ev.is_free || !ev.description) continue;
+    const prose = extractPriceProse(ev.description);
+    if (!prose) continue;
+    const learned = await tryPricePatterns("mandai", prose);
+    if (learned) {
+      ev.price_min = learned.min;
+      ev.price_max = learned.max;
+      ev.currency = learned.currency;
+      if (learned.isFree) ev.is_free = true;
+    } else {
+      await applyPriceAutoFix(ev, "mandai", prose);
+    }
+  }
+}
 
 const BROWSER_HEADERS = {
   "User-Agent": SGTODAY_UA,
@@ -184,23 +213,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     return { found: 0, created: 0, updated: 0 };
   }
 
-  // Issue #6 — for events still missing price after the hardcoded
-  // extractMandaiPrice path, try learned patterns then save raw_price_text
-  // for the cron's runPriceFix to learn from.
-  for (const ev of inserts) {
-    if (ev.price_min != null || ev.is_free || !ev.description) continue;
-    const prose = extractPriceProse(ev.description);
-    if (!prose) continue;
-    const learned = await tryPricePatterns("mandai", prose);
-    if (learned) {
-      ev.price_min = learned.min;
-      ev.price_max = learned.max;
-      ev.currency = learned.currency;
-      if (learned.isFree) ev.is_free = true;
-    } else {
-      ev.raw_price_text = prose;
-    }
-  }
+  await enrichMandaiPriceFromPatterns(inserts);
 
   const { created, updated } = await upsertEvents(inserts);
 
