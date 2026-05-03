@@ -110,6 +110,20 @@ interface CategoryFixResult {
   category: string[];
 }
 
+/**
+ * Shape accepted by `processBatch` — one suspicious event with the fields
+ * needed to (a) prompt DeepSeek, (b) compare DeepSeek's reply to the current
+ * value, (c) build keyword rows.
+ */
+export interface SuspiciousCategoryEvent {
+  id: string;
+  title: string;
+  description: string | null;
+  source: string;
+  category: string[];
+  is_free?: boolean;
+}
+
 async function callDeepSeekCategory(
   events: Array<{ id: string; title: string; description: string | null; source: string }>,
 ): Promise<CategoryFixResult[]> {
@@ -214,74 +228,93 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
   // Process in batches of 20 to avoid token limits
   const BATCH_SIZE = 20;
   let totalFixed = 0;
-  let keywordsLearned = 0;
+  let totalKeywords = 0;
 
   for (let i = 0; i < suspicious.length; i += BATCH_SIZE) {
-    const batch = suspicious.slice(i, i + BATCH_SIZE);
-    const results = await callDeepSeekCategory(batch);
-
-    // Update DB for events where DeepSeek returned a different category
-    for (const result of results) {
-      const original = batch.find((e) => e.id === result.id);
-      if (!original) continue;
-
-      const origNonFree = (original.category as string[]).filter((c: string) => c !== "free");
-      const newNonFree = result.category;
-
-      // Skip if DeepSeek returned the same categories
-      if (
-        origNonFree.length === newNonFree.length &&
-        origNonFree.every((c: string) => newNonFree.includes(c))
-      ) {
-        continue;
-      }
-
-      // Preserve "free" status from original
-      const hasFree = (original.category as string[]).includes("free");
-      const finalCategory = hasFree ? [...newNonFree, "free"] : newNonFree;
-
-      const { error: updateError } = await supabase
-        .from("events")
-        .update({ category: finalCategory })
-        .eq("id", result.id);
-
-      if (!updateError) {
-        console.log(
-          `[category-fix] ${original.title.substring(0, 50)} [${original.source}]: ${JSON.stringify(origNonFree)} → ${JSON.stringify(newNonFree)}`,
-        );
-        totalFixed++;
-
-        // Issue #5 — sticky learning. Persist the correction as
-        // category_keywords rows so the next cron's upsertEvents recompute
-        // produces the corrected category instead of clobbering it.
-        const rules = buildKeywordRules(
-          { title: original.title, source: original.source },
-          newNonFree,
-        );
-        if (rules.length > 0) {
-          const { error: kwError } = await supabase
-            .from("category_keywords")
-            .upsert(rules, { onConflict: "keyword,category,source,match_scope" });
-          if (kwError) {
-            console.error(
-              `[category-fix] failed to persist keyword rules for ${original.id}: ${kwError.message}`,
-            );
-          } else {
-            keywordsLearned += rules.length;
-          }
-        }
-      }
-    }
+    const batch = suspicious.slice(i, i + BATCH_SIZE) as SuspiciousCategoryEvent[];
+    const { fixed, keywordsLearned } = await processBatch(batch);
+    totalFixed += fixed;
+    totalKeywords += keywordsLearned;
   }
 
-  // Issue #5 — invalidate cache so the next loadCategoryKeywords() in the
-  // same process picks up rules we just wrote.
+  console.log(
+    `[category-fix] Done: ${totalFixed} categories updated, ${totalKeywords} keyword rules persisted`,
+  );
+  return { fixed: totalFixed, total: suspicious.length };
+}
+
+/**
+ * Send one batch (≤ 20 events) to DeepSeek and persist the corrections.
+ *
+ * Extracted from `runCategoryFix` so it can be reused by the inline
+ * `lib/category-fix-buffer.ts` flush path. Pure function — no batch
+ * orchestration, no DB query for "find suspicious"; caller decides which
+ * events go in.
+ *
+ * Returns `{ fixed, keywordsLearned }`. Cache invalidation
+ * (`clearCategoryKeywordCache`) happens here when at least one keyword
+ * row was written, so callers don't need to remember to do it.
+ */
+export async function processBatch(
+  batch: SuspiciousCategoryEvent[],
+): Promise<{ fixed: number; keywordsLearned: number }> {
+  if (batch.length === 0) return { fixed: 0, keywordsLearned: 0 };
+
+  const results = await callDeepSeekCategory(batch);
+  let fixed = 0;
+  let keywordsLearned = 0;
+
+  for (const result of results) {
+    const original = batch.find((e) => e.id === result.id);
+    if (!original) continue;
+
+    const origNonFree = original.category.filter((c) => c !== "free");
+    const newNonFree = result.category;
+
+    // Skip if DeepSeek returned the same categories
+    if (
+      origNonFree.length === newNonFree.length &&
+      origNonFree.every((c) => newNonFree.includes(c))
+    ) {
+      continue;
+    }
+
+    // Preserve "free" status from original
+    const hasFree = original.category.includes("free");
+    const finalCategory = hasFree ? [...newNonFree, "free"] : newNonFree;
+
+    const { error: updateError } = await supabase
+      .from("events")
+      .update({ category: finalCategory })
+      .eq("id", result.id);
+
+    if (updateError) continue;
+
+    console.log(
+      `[category-fix] ${original.title.substring(0, 50)} [${original.source}]: ${JSON.stringify(origNonFree)} → ${JSON.stringify(newNonFree)}`,
+    );
+    fixed++;
+
+    // Issue #5 — sticky learning. Persist the correction as
+    // category_keywords rows so the next cron's upsertEvents recompute
+    // produces the corrected category instead of clobbering it.
+    const rules = buildKeywordRules({ title: original.title, source: original.source }, newNonFree);
+    if (rules.length === 0) continue;
+    const { error: kwError } = await supabase
+      .from("category_keywords")
+      .upsert(rules, { onConflict: "keyword,category,source,match_scope" });
+    if (kwError) {
+      console.error(
+        `[category-fix] failed to persist keyword rules for ${original.id}: ${kwError.message}`,
+      );
+      continue;
+    }
+    keywordsLearned += rules.length;
+  }
+
   if (keywordsLearned > 0) {
     clearCategoryKeywordCache();
   }
 
-  console.log(
-    `[category-fix] Done: ${totalFixed} categories updated, ${keywordsLearned} keyword rules persisted`,
-  );
-  return { fixed: totalFixed, total: suspicious.length };
+  return { fixed, keywordsLearned };
 }
