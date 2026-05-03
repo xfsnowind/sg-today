@@ -283,17 +283,107 @@ sharing the failing text.
 
 ---
 
-### PR 4 — Migrate 4 HTML+JSON-LD sources
+### PR 4 — Migrate gbtb + sportshub to inline autofix
 
-Sources: **gbtb, natgallery, esplanade, sportshub**.
+**Scope correction (2026-05-03):** the original plan grouped
+**gbtb, natgallery, esplanade, sportshub** as "4 HTML+JSON-LD sources"
+assuming all four shared the `extraction_fallback` flag-and-forget
+pattern. A direct read of the source files (in the PR 4 prep session)
+showed only gbtb and sportshub do. The other two are documented below
+as "sources NOT migrated in PR 4" — same reasoning as PR 3's
+visitsg/nlb/sentosa block.
 
-Same pattern as PR 3.
+#### Sources NOT migrated in PR 4 (reasoning)
 
-**Special concern:** sportshub already has detail-page enrichment with 4
-strategies for time. The new inline DeepSeek call slots in as Strategy 5
-(after JSON-LD / daily-hours / "held at" / "Show Time" all miss).
+| Source | Why no migration |
+|--------|------------------|
+| natgallery (`national-gallery.ts`) | Date comes from JSON-LD `ev.startDate` / `ev.endDate`. `raw_date_text` is set to `ev.startDate` (an ISO string). Never calls `extractDateTime`. `applyWhenProse` may overwrite raw_date_text + start_time when JSON-LD looks like a placeholder, but uses `parseOccurrenceText`, not the autofix pipeline. No flag-and-forget pattern to replace. |
+| esplanade (`esplanade.ts`) | Date comes from JSON-LD `ev.startDate` / `ev.endDate`. `raw_date_text: ev.startDate ?? null`. Never calls `extractDateTime`. No flag-and-forget pattern. |
 
-**Acceptance:** as PR 3, scoped to these 4 sources.
+If a future audit shows date-accuracy gaps for either of these,
+follow the same per-source defensive playbook as the PR 3 note for
+visitsg/nlb/sentosa — track separately, not under this plan's "PR 4"
+line item.
+
+#### Migration of gbtb
+
+`apps/scraper/src/sources/gardens-by-the-bay.ts` builds events inside
+a per-card loop. The `else` branch at lines ~131-142 sets
+`extractionFallback = true` when `extractDateTime` returns null, then
+the constructed event includes
+`review_status: extractionFallback ? "extraction_fallback" : null` at
+line 179. Migration:
+
+```ts
+// before — inside per-card loop
+} else {
+  resolvedStartTime = detailed.start;
+  resolvedEndTime = detailed.end;
+  extractionFallback = true;
+}
+// later, when constructing event
+review_status: extractionFallback ? "extraction_fallback" : null,
+
+// after — drop the boolean and the construct field
+} else {
+  resolvedStartTime = detailed.start;
+  resolvedEndTime = detailed.end;
+}
+// build event WITHOUT review_status
+const event: EventInsert = { ... };
+// inside the same loop iteration, AFTER constructing event:
+if (fellBackToParseDateRange) await applyDateAutoFix(event, "gbtb");
+inserts.push(event);
+```
+
+The "until X" branch (lines 113-130) never goes through extractDateTime
+and never set `extractionFallback`, so it stays unchanged.
+
+#### Migration of sportshub
+
+`apps/scraper/src/sources/sports-hub.ts` lines 184-196 — same shape as
+nparks's PR 3 migration (post-loop review of every event):
+
+```ts
+// after
+for (const event of inserts) {
+  if (!event.raw_date_text) continue;
+  const extracted = await extractDateTime(event.raw_date_text, "sportshub");
+  const fromPipeline = extracted ? scheduleToISO(extracted) : null;
+  if (fromPipeline && extracted?.start) {
+    [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
+  } else {
+    await applyDateAutoFix(event, "sportshub");
+  }
+}
+```
+
+The detail-page enrichment loop at sportshub.ts:222 (price + 4-strategy
+time enrichment) runs AFTER this and remains unchanged. The plan
+originally hinted at a "Strategy 5 = inline DeepSeek inside the
+detail-page loop" — that's a separate scope expansion (would address
+events whose JSON-LD start_time stays at midnight UTC even after the
+4 strategies). Not in PR 4; track as a follow-up if the audit shows
+sportshub time-accuracy regressions.
+
+**Tests** (per source):
+
+- Update existing `extraction_fallback` assertion tests to assert
+  `applyDateAutoFix` is called with the right args.
+- Add path tests: confident DeepSeek answer mutates start_time +
+  end_time + sets `auto_resolved`; pipeline-success skips the call;
+  no-raw-text skips the call.
+
+**Acceptance:** running `audit-local.sh --source gbtb,sportshub
+--with-deepseek` lands within ±0.5% of today's accuracy. Cron is still
+enabled but processes 0 gbtb / sportshub events (no source writes
+`extraction_fallback` anymore).
+
+**R7 reminder:** PR 4 keeps adding callers of the dedup map (gbtb's
+event-card loop runs sequentially; sportshub's post-loop runs
+sequentially). The dedup-clear wiring is still PR 5's responsibility
+— see PR 3's "Known issue" subsection for the rationale and PR 5's
+Files modified list for the actual wiring.
 
 ---
 
@@ -517,7 +607,7 @@ DeepSeek during scrape.
 Day 1   PR 1   Infrastructure                          (5h work, 0 risk)
 Day 2   PR 2   Migration + audit decoupling            (4h work, 1 manual step)
 Day 3   PR 3   nparks inline migration                 (3h work; visitsg / nlb / sentosa documented as no-op — see PR 3 section)
-Day 4   PR 4   4 HTML+JSON-LD sources                  (6h work)
+Day 4   PR 4   gbtb + sportshub inline migration       (4h work; natgallery / esplanade documented as no-op — see PR 4 section)
 Day 5   PR 5   3 remaining + category buffer           (6h work)
 Day 6   PR 6a  Inline price (visitsg + mandai)         (3h work)
 Day 6   PR 6b  Inline occurrence + delete 6:00 cron    (3h work)
@@ -534,9 +624,15 @@ These are tempting but should NOT be conflated with this work:
 - Adding a Slack / PagerDuty alert when DeepSeek RPM spikes
 - Rewriting the audit verifier subagents
 - Migrating price extraction beyond visitsg + mandai (separate work)
-- Adding inline DeepSeek for visitsg / nlb / sentosa (their dates come from
-  structured API fields; no flag-and-forget exists today). Track in a
-  follow-up if audit accuracy gaps emerge for those sources specifically.
+- Adding inline DeepSeek for visitsg / nlb / sentosa / natgallery /
+  esplanade (their dates come from structured API fields / JSON-LD; no
+  flag-and-forget exists today). Track in a follow-up if audit
+  accuracy gaps emerge for those sources specifically.
+- Sportshub "Strategy 5" inline DeepSeek inside the detail-page time
+  enrichment loop. The PR 4 migration only covers the existing
+  `extraction_fallback` write at the post-scrape loop; the detail-page
+  loop's 4 time-enrichment strategies stay as-is. Add a 5th strategy
+  only if the audit shows sportshub time-accuracy regressions.
 
 ## Resolved questions (answered 2026-05-03)
 
