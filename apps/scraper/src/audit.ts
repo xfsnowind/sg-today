@@ -276,8 +276,9 @@ async function main(): Promise<void> {
   const { runPriceFix } = await import("./lib/price-auto-fix.js");
   await runPriceFix();
 
-  const { runOccurrenceGenerationCron } = await import("./lib/occurrence-cron.js");
-  await runOccurrenceGenerationCron();
+  // PR 6b of inline-autofix-removal: occurrence generation now happens
+  // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
+  // The 6:00 SGT cron and lib/occurrence-cron.ts have been deleted.
 
   const { total, sources } = await snapshotToSQLite(filter);
 
