@@ -152,9 +152,7 @@ function renderPriceSection(price: ScrapeDigest["price"]): string {
     `Rules saved:      ${price.rulesSaved}`,
   ];
 
-  if (price.fixed.length === 0) {
-    lines.push("", "(no price autofix yet — see issue #6)");
-  } else {
+  if (price.fixed.length > 0) {
     lines.push("");
     lines.push(
       truncate(price.fixed, (e) => {

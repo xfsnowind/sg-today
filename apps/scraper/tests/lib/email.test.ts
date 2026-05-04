@@ -124,7 +124,7 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toMatch(/reclassified: 0/i);
   });
 
-  it("renders empty Price section with '#6' placeholder", async () => {
+  it("renders empty Price section as 'Events corrected: 0' without stale issue-#6 placeholder", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
@@ -133,7 +133,9 @@ describe("sendScrapeDigest", () => {
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
-    expect(body.text).toMatch(/no price autofix yet.*#6/i);
+    expect(body.text).toMatch(/Events corrected: 0/);
+    expect(body.text).not.toMatch(/no price autofix yet/i);
+    expect(body.text).not.toMatch(/issue #6/i);
   });
 
   it("omits the Rule Save Failures section when no failures", async () => {
