@@ -39,11 +39,10 @@
 04:00 SGT          runDedup()                   跨源 title/venue/day 折叠
 ```
 
-PR 6c 删除了原先 5:00 SGT 的 `runValidationAndDigest` cron；PR 6b 之前已删除
-05:30 SGT 的 `runOccurrenceGeneration` cron。所有 DeepSeek 日期 / 价格 /
-occurrence 兜底现在都通过 `lib/inline-autofix.ts`
+DeepSeek 日期 / 价格 / occurrence 兜底全部通过 `lib/inline-autofix.ts`
 （`applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix`）
-在抓取期间内联运行——修复在 row commit 之前就落地。
+在抓取期间内联运行——修复在 row commit 之前就落地。**没有**任何
+post-scrape cron 负责验证、autofix 或 occurrence 生成。
 
 `--once`（CI / 手动）模式按串行跑同样的步骤：
 `runSlowScrapers → runFastScrapers → runDedup`。摘要邮件在
@@ -127,31 +126,30 @@ occurrence 兜底现在都通过 `lib/inline-autofix.ts`
 
 ## 自愈规则学习循环
 
-涉及三个 issue：
+整个循环在抓取期间内联闭合——无 post-scrape cron。系统建立在三个
+保证之上：
 
-- **#10** —— `saveRule` 在 supabase 错误时抛异常，避免静默丢失。**已 ship**
-  在 PR #11。
-- **#8** —— `saveRule(rule, { is_active: false })` 旁路低置信度规则 +
-  autofix 循环 try/catch + 活跃规则数指标。**已 ship** 在 PR #11。
-- **#4** —— 输入门控：需要 DeepSeek 的事件能到达 DeepSeek。**3 个策略已 ship**
-  （PR #13）。Strategy 3（通过 `import-audit-flags.ts` 写回 audit 结果）在
-  PR #16 退役：audit 现在是纯观察者，永不修改 `review_status` ——
-  operator 读报告并提 code-fix PR。
+- `saveRule` 在 supabase 错误时抛异常，让持久化失败显式暴露而非静默
+  丢失。
+- 低置信度规则以 `is_active=false` 持久化，在 admin UI 浮现等待手动
+  promote。活跃规则数作为可观测指标导出。
+- Audit pipeline 是纯观察者——永不修改 `review_status`。Operator 读
+  audit 报告，再提 code-fix PR。
 
 ### 完整循环
 
-PR 6c 后，循环在抓取期间内联闭合——无 post-scrape cron。五个日期 pipeline
-可能让 row 无解的源（`gbtb` / `nparks` / `sportshub` / `onepa` / `sistic`）
-从 `lib/inline-autofix.ts` import `applyDateAutoFix`，**在交给 `upsertEvents` 之前**
-自己对受影响的 row 调用它。`applyDateAutoFix` 在 `event.raw_date_text` 为空时
-短路；否则调用 `processAutoFix`，后者调用 DeepSeek、把规则持久化到
-`date_format_rules`、就地修改内存事件，使修正后的 start_time / end_time
-在首次 commit 时落地。
+五个日期 pipeline 可能让 row 无解的源（`gbtb` / `nparks` / `sportshub` /
+`onepa` / `sistic`）从 `lib/inline-autofix.ts` import `applyDateAutoFix`，
+**在交给 `upsertEvents` 之前**自己对受影响的 row 调用它。
+`applyDateAutoFix` 在 `event.raw_date_text` 为空时短路；否则调用
+`processAutoFix`，后者调用 DeepSeek、把规则持久化到 `date_format_rules`、
+就地修改内存事件，使修正后的 start_time / end_time 在首次 commit 时
+落地。
 
 `applyOccurrenceAutoFix` 是 `lib/inline-autofix.ts` 中**唯一**通用 wire 进
 `upsertEvents` 的 helper。它对 `is_recurring=true` 但 `_pendingOccurrences`
-为空的 row 触发，写一个单 occurrence 占位（不存规则——见 plan 文档
-Decisions log Q3）。
+为空的 row 触发，写一个单 occurrence 占位。该路径**不**存规则——单个
+occurrence 信号不足以学习 regex。
 
 ```
 源页面文本
@@ -194,10 +192,10 @@ Eventbrite 是唯一一个**端到端在自己源文件中**拥有 inline DeepSe
 源（`sources/eventbrite.ts`），不走 `applyDateAutoFix`——见下方 Eventbrite
 quirks 段落了解触发条件和 `auto_resolved` 写回路径。
 
-### 价格 sticky-learning 循环（issue #6，MVP——仅 visitsg + mandai）
+### 价格 sticky-learning 循环（visitsg + mandai）
 
-跟日期、分类同样的 C 型模式，MVP 只覆盖审计中价格缺失最严重的两个源。
-其他源仍用硬编码提取器，将逐步迁移。
+跟日期、分类同样的 C 型模式。范围限定在需要它的两个源；其他源依赖
+自身的硬编码价格提取器。
 
 ```
 没有可提取价格的事件（如 visitsg 描述 "Tickets from S$25"）
@@ -224,13 +222,14 @@ quirks 段落了解触发条件和 `auto_resolved` 写回路径。
     ▼  ⑤ 下次抓取：同一 scraper 在步骤 ① 命中新 pattern——该格式的事件
     │     不再需要 DeepSeek 调用。
     │
-    └─ visitsg/mandai 循环闭合。MVP 收敛后再单独 PR 迁移其他源。
+    └─ visitsg/mandai 循环闭合。无需代码改动，格式现在已成为价格 runner
+       的原生支持。
 ```
 
-### 分类 sticky-learning 循环（issue #5 + #7，已 ship）
+### 分类 sticky-learning 循环
 
-跟日期同样的 C 型模式，替代了 issue #7 那个定制的「override the upsert」
-方案。概念更少，无新 override 表。
+跟日期同样的 C 型模式，无 override 表 —— 仅靠 `category_keywords` 行
+引导 `categorize()`。
 
 ```
 分类不对的事件（如 ["others"]）
@@ -268,25 +267,23 @@ quirks 段落了解触发条件和 `auto_resolved` 写回路径。
 | DeepSeek 客户端 | `lib/deepseek.ts` | `callDeepSeek` / `callDeepSeekPrice` + 共用 `fetchDeepSeekJson`（超时 / 重试 / 进程级 throttle）；`SKIP_DEEPSEEK=1` 短路 |
 | DeepSeek 统计 | `lib/deepseek-stats.ts` | 日期 / 分类 / 价格调用的内存计数器；`getStats` / `resetStats` / `dumpStats` |
 | Autofix 循环 | `lib/auto-fix.ts` | 阶梯置信度（RESOLVE=70 / ACTIVATE=80）+ `is_active` 旁路 |
-| Inline autofix wrapper | `lib/inline-autofix.ts` | `applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix` —— 由 scraper 在 `upsertEvents` 之前调用（applyOccurrenceAutoFix 在 upsertEvents 内调用），修正在 commit 之前落地 |
-| Validator | `lib/validator.ts` | 仅结构性（midnight UTC / 反向 / 已过期） |
-| 邮件摘要 | `lib/email.ts` | 四段日报（日期 / 分类 / 价格 / DeepSeek API）；展示活跃规则基线 + 按源 DeepSeek 调用次数 |
+| Inline autofix wrapper | `lib/inline-autofix.ts` | `applyDateAutoFix` / `applyPriceAutoFix`（由 scraper 在 `upsertEvents` 之前调用）+ `applyOccurrenceAutoFix`（在 `upsertEvents` 内部调用）—— 修正在 commit 之前落地 |
+| Validator | `lib/validator.ts` | 仅结构性（midnight UTC / 反向 / 已过期）；audit pipeline 作为纯观察者使用 |
+| 邮件摘要 | `lib/email.ts` | 每组报告（日期 / 分类 / 价格 / DeepSeek API）；展示活跃规则基线 + 按源 DeepSeek 调用次数 |
 | 活跃规则计数 | `lib/active-rules.ts` | 循环的可观测指标 |
-| 残留 flag 清理 | `scripts/migrate-residual-flags.ts` | 一次性 operator 脚本：清掉 inline-autofix 迁移（PR #16）后遗留的 `extraction_fallback` / `occurrence_picked` / `audit_flagged` 行。替代退役的 `import-audit-flags.ts` 写回路径。 |
-| 分类关键词缓存 | `lib/category-keyword-cache.ts` | `loadCategoryKeywords`（带缓存）+ `clearCategoryKeywordCache`（issue #5） |
-| 分类修复 + 写入 | `lib/category-fix.ts` | `extractCategoryKeyword` + `buildKeywordRules` + DeepSeek 批量 + 持久化（issue #5） |
-| 带 DB 规则的 categorize | `lib/categorize.ts` | Step 0 DB 规则 → fallback 硬编码（issue #5） |
-| 价格 runner | `lib/price-runner.ts` | `loadPricePatterns` + `tryPricePatterns` + `savePricePattern`（issue #6） |
-| 价格 prose 片段 | `lib/price-prose.ts` | `extractPriceProse` —— 拉出 $/SGD/free 片段（issue #6） |
-| 价格 autofix | `lib/price-auto-fix.ts` | `processPriceAutoFix` —— DeepSeek + #8 阶梯阈值（issue #6） |
-| DeepSeek 价格 prompt | `lib/deepseek.ts:callDeepSeekPrice` | 返回 `{extracted, confidence, rule}`（issue #6） |
+| 分类关键词缓存 | `lib/category-keyword-cache.ts` | `loadCategoryKeywords`（带缓存）+ `clearCategoryKeywordCache` |
+| 分类修复 + 写入 | `lib/category-fix.ts` | `extractCategoryKeyword` + `buildKeywordRules` + DeepSeek 批量 + 持久化 |
+| 带 DB 规则的 categorize | `lib/categorize.ts` | Step 0 DB 规则 → fallback 硬编码 |
+| 价格 runner | `lib/price-runner.ts` | `loadPricePatterns` + `tryPricePatterns` + `savePricePattern` |
+| 价格 prose 片段 | `lib/price-prose.ts` | `extractPriceProse` —— 拉出 $/SGD/free 片段 |
+| 价格 autofix | `lib/price-auto-fix.ts` | `processPriceAutoFix` —— DeepSeek + 阶梯置信度阈值（RESOLVE=70 / ACTIVATE=80） |
+| DeepSeek 价格 prompt | `lib/deepseek.ts:callDeepSeekPrice` | 返回 `{extracted, confidence, rule}` |
 
 ### Risk-tag 取值
 
-`events` 表的 `review_status` 字段。PR 6c 之后该列只接受下面四个值；废弃的
-`extraction_fallback`、`occurrence_picked`、`audit_flagged` 已被移除（inline
-`applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix` 兜底
-在 `upsertEvents` 期间处理这些情况，不再留 flag 给后续 cron 消费）。
+`events` 表的 `review_status` 字段。该列只接受下面四个值——inline
+`applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix` 在
+抓取期间处理其余失败情况，无需留带外 flag。
 
 | 取值 | 含义 | 设置方 | 处理方 |
 |-------|---------|--------|------------|
@@ -298,8 +295,8 @@ quirks 段落了解触发条件和 `auto_resolved` 写回路径。
 ## DeepSeek 子系统
 
 DeepSeek 是闭合每个自愈循环的 LLM 兜底。同一个模型服务四个不同目的
-（日期 / 分类 / 价格 / occurrence），PR 6c 之后**全部在抓取期间内联调用**，
-无 post-scrape cron。本节描述这些调用如何路由、限流、计数和上报。
+（日期 / 分类 / 价格 / occurrence），全部在抓取期间内联调用——无
+post-scrape cron。本节描述这些调用如何路由、限流、计数和上报。
 
 ### 调用站点地图
 
@@ -490,10 +487,9 @@ recordCategoryCall(batchSize) → category_batches++,
   short-circuited, no API calls made"；`--with-deepseek` 时显示与邮件
   相同的按源细分。
 
-进程重启之间**不**保留计数——只在内存。因为 `applyOccurrenceAutoFix`
-现在在 `upsertEvents` 期间内联运行，它的调用与抓取的其他部分一并算入
-同一个 per-group 摘要（不再是已删除的 05:30 SGT occurrence cron 时代的
-"次日邮件"）。
+进程重启之间**不**保留计数——只在内存。`applyOccurrenceAutoFix` 在
+`upsertEvents` 内部运行，它的调用与抓取的其他部分一并算入同一个
+per-group 摘要。
 
 ## 按源 playbook
 
@@ -576,8 +572,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser 测试
   4. 从 `event_date` 取仅时间 fallback
 - **`is_recurring` 保守** —— 仅在 `parseOccurrenceText` 成功时设置，避免
   孤儿 `is_recurring=true` 但无 occurrences。
-- **`per-event upsertOccurrences` 在 try/catch 中**（commit `cef4934`），
-  单事件 occurrence 写入失败不会杀掉整批。
+- **`per-event upsertOccurrences` 在 try/catch 中**——单事件 occurrence
+  写入失败不会杀掉整批。
 
 #### onepa
 
@@ -670,7 +666,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser 测试
   时按顺序 4 个策略：JSON-LD → 日运营时间 → "held/scheduled at Xpm" →
   "Show Time: 7.30PM"。
 - **`extractKallangPrice`** 锚定字面 "Price" 标签 —— 忽略正文 $10 数额
-  （那是 Stadium 标准的不退款手续费，不是票价；2026-04-29 audit 已确认）。
+  （那是 Stadium 标准的不退款手续费，不是票价）。
 
 #### mandai
 
@@ -735,16 +731,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser 测试
 ### Admin UI
 
 - **`/admin/scrapers`** —— 查看每个源的 last-run 时间戳 + 手动触发。
-- **`/admin/rules`** —— `date_format_rules` 浏览器。issue #8 修复后：
+- **`/admin/rules`** —— `date_format_rules` 浏览器：
   - Header 显示拆分计数（active / inactive / pending review）
   - 状态过滤（All / Active only / Inactive only）
   - 自动生成 inactive 规则带琥珀色 "needs review" 徽章
-- **`/admin/category-keywords`** —— `category_keywords` 浏览器（issue #5）。
-  形态同 `/admin/rules` —— 拆分计数、状态过滤、"needs review" 徽章。
-  每行还显示 `source_event_count`（多少 DeepSeek 修正支撑该规则）和
+- **`/admin/category-keywords`** —— `category_keywords` 浏览器。形态同
+  `/admin/rules` —— 拆分计数、状态过滤、"needs review" 徽章。每行还
+  显示 `source_event_count`（多少 DeepSeek 修正支撑该规则）和
   `last_used_at` telemetry。
-- **`/admin/price-patterns`** —— `price_patterns` 浏览器（issue #6）。形态
-  相同 —— 拆分计数、状态过滤、"needs review" 徽章、`match_count` 和
+- **`/admin/price-patterns`** —— `price_patterns` 浏览器。形态相同 ——
+  拆分计数、状态过滤、"needs review" 徽章、`match_count` 和
   `last_matched_at` 按行 telemetry。
 - **`/admin/review`** —— 标 `needs_review` 的事件。Admin 升级到
   `confirmed` 或手动修复。

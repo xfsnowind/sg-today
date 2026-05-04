@@ -44,12 +44,11 @@
 04:00 SGT          runDedup()                   cross-source title/venue/day collapse
 ```
 
-PR 6c removed the previous 5:00 SGT `runValidationAndDigest` cron;
-PR 6b had already removed the 05:30 SGT `runOccurrenceGeneration`
-cron. All DeepSeek date / price / occurrence backstops now run inline
-during `upsertEvents` via `lib/inline-autofix.ts`
-(`applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix`)
-so corrections land before the row is committed.
+DeepSeek date / price / occurrence backstops all run inline during the
+scrape via `lib/inline-autofix.ts` (`applyDateAutoFix` /
+`applyPriceAutoFix` / `applyOccurrenceAutoFix`) so corrections land
+before the row is committed. There is no post-scrape cron for
+validation, autofix, or occurrence generation.
 
 The `--once` (CI / manual) mode runs the same steps in series:
 `runSlowScrapers → runFastScrapers → runDedup`. The digest fires
@@ -136,26 +135,24 @@ references below cite `apps/scraper/src/index.ts` unless noted.
 
 ## Self-healing rule learning loop
 
-Three issues frame this:
+The loop closes inline during the scrape — no post-scrape cron
+involved. Three guarantees frame the system:
 
-- **#10** — `saveRule` throws on supabase error so failures aren't silently
-  lost. **Shipped** in PR #11.
-- **#8** — `saveRule(rule, { is_active: false })` bypass for low-confidence
-  rules + autofix-loop try/catch + active rule count metric. **Shipped**
-  in PR #11.
-- **#4** — input gate: events that need DeepSeek reach DeepSeek. **Shipped
-  in 3 strategies** (PR #13). Strategy 3 (audit write-back via
-  `import-audit-flags.ts`) was retired in PR #16: the audit is now a pure
-  observer and never mutates `review_status` — operators read the report
-  and raise code-fix PRs instead.
+- `saveRule` throws on supabase error, so persistence failures surface
+  loudly instead of being silently lost.
+- Low-confidence rules persist with `is_active=false` and surface in
+  the admin UI for manual promotion. Active-rule counts are exported
+  as an observability metric.
+- The audit pipeline is a pure observer — it never mutates
+  `review_status`. Operators read the audit report and raise code-fix
+  PRs.
 
 ### The loop, end-to-end
 
-After PR 6c, the loop closes inline during the scrape — no post-scrape
-cron involved. The five sources whose date pipeline can leave a row
-unresolved (`gbtb` / `nparks` / `sportshub` / `onepa` / `sistic`)
-import `applyDateAutoFix` from `lib/inline-autofix.ts` and call it
-themselves on the affected rows BEFORE handing them to `upsertEvents`.
+The five sources whose date pipeline can leave a row unresolved
+(`gbtb` / `nparks` / `sportshub` / `onepa` / `sistic`) import
+`applyDateAutoFix` from `lib/inline-autofix.ts` and call it themselves
+on the affected rows BEFORE handing them to `upsertEvents`.
 `applyDateAutoFix` short-circuits when `event.raw_date_text` is empty,
 otherwise calls `processAutoFix` which calls DeepSeek, persists rules
 to `date_format_rules`, and mutates the in-memory event so the corrected
@@ -164,8 +161,8 @@ start_time / end_time land on first commit.
 `applyOccurrenceAutoFix` is the only `lib/inline-autofix.ts` helper
 that is wired generically inside `upsertEvents`. It fires for
 `is_recurring=true` rows with empty `_pendingOccurrences` and writes a
-single-occurrence stand-in (no rule save — see Decisions log Q3 in the
-plan doc).
+single-occurrence stand-in. No rule is persisted from this path — a
+single occurrence isn't enough signal to justify learning a regex.
 
 ```
 source page text
@@ -211,11 +208,10 @@ end-to-end (`sources/eventbrite.ts`) instead of going through
 `applyDateAutoFix` — see the Eventbrite quirks section below for the
 trigger and `auto_resolved` write-back path.
 
-### Price sticky-learning loop (issue #6, MVP — visitsg + mandai only)
+### Price sticky-learning loop (visitsg + mandai)
 
-Same C-style pattern as date and category, MVP-scoped to the two sources
-with the largest price-missing audit gaps. Other sources still use their
-hardcoded extractors and will be migrated incrementally.
+Same C-style pattern as date and category. Scoped to the two sources
+that need it; other sources rely on their hardcoded price extractors.
 
 ```
 event with no extractable price (e.g. visitsg description "Tickets from S$25")
@@ -242,15 +238,14 @@ event with no extractable price (e.g. visitsg description "Tickets from S$25")
     ▼  ⑤ next scrape: same scraper hits the new pattern at step ① — no
     │     DeepSeek call needed for events with that format anymore.
     │
-    └─ Loop closes for visitsg/mandai. Other sources to be migrated in
-       separate PRs once this MVP shows the loop converges.
+    └─ Loop closes for visitsg/mandai. Format is now native to the
+       price runner without a code change.
 ```
 
-### Category sticky-learning loop (issue #5 + #7, shipped)
+### Category sticky-learning loop
 
-The same C-style pattern repeated for category, replacing the bespoke
-issue-#7 "override the upsert" approach. Fewer concepts, no new override
-table.
+The same C-style pattern repeated for category, with no override
+table — `category_keywords` rows alone steer `categorize()`.
 
 ```
 event with bad category (e.g. ["others"])
@@ -289,27 +284,24 @@ event with bad category (e.g. ["others"])
 | DeepSeek client | `lib/deepseek.ts` | `callDeepSeek` / `callDeepSeekPrice` + shared `fetchDeepSeekJson` (timeout / retry / process-wide throttle); `SKIP_DEEPSEEK=1` short-circuits |
 | DeepSeek stats | `lib/deepseek-stats.ts` | In-memory counters for date / category / price calls; `getStats` / `resetStats` / `dumpStats` |
 | Autofix loop | `lib/auto-fix.ts` | Tiered confidence (RESOLVE=70 / ACTIVATE=80) + `is_active` bypass |
-| Inline autofix wrappers | `lib/inline-autofix.ts` | `applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix` — invoked from `upsertEvents` so corrections land before commit |
-| Validator | `lib/validator.ts` | Structural-only (midnight UTC / inverted / expired) |
-| Email digest | `lib/email.ts` | Four-section daily report (date / category / price / DeepSeek API); surfaces active-rule baseline + per-source DeepSeek call counts |
+| Inline autofix wrappers | `lib/inline-autofix.ts` | `applyDateAutoFix` / `applyPriceAutoFix` (called by sources before `upsertEvents`) + `applyOccurrenceAutoFix` (called inside `upsertEvents`) — corrections land before commit |
+| Validator | `lib/validator.ts` | Structural-only (midnight UTC / inverted / expired); used by the audit pipeline as a pure observer |
+| Email digest | `lib/email.ts` | Per-group report (date / category / price / DeepSeek API); surfaces active-rule baseline + per-source DeepSeek call counts |
 | Active rule count | `lib/active-rules.ts` | Observability metric for the loop |
-| Residual-flag drainer | `scripts/migrate-residual-flags.ts` | One-shot operator script: clears legacy `extraction_fallback` / `occurrence_picked` / `audit_flagged` rows after the inline-autofix migration (PR #16). Replaces the retired `import-audit-flags.ts` write-back path. |
-| Category keyword cache | `lib/category-keyword-cache.ts` | `loadCategoryKeywords` (cached) + `clearCategoryKeywordCache` (issue #5) |
-| Category fix + writer | `lib/category-fix.ts` | `extractCategoryKeyword` + `buildKeywordRules` + DeepSeek batch + persist (issue #5) |
-| Category-aware categorize | `lib/categorize.ts` | Step 0 DB rules → fallback hardcoded (issue #5) |
-| Price runner | `lib/price-runner.ts` | `loadPricePatterns` + `tryPricePatterns` + `savePricePattern` (issue #6) |
-| Price prose snippet | `lib/price-prose.ts` | `extractPriceProse` — pulls $/SGD/free snippet (issue #6) |
-| Price autofix | `lib/price-auto-fix.ts` | `processPriceAutoFix` — DeepSeek + tiered #8 thresholds (issue #6) |
-| DeepSeek price prompt | `lib/deepseek.ts:callDeepSeekPrice` | Returns `{extracted, confidence, rule}` (issue #6) |
+| Category keyword cache | `lib/category-keyword-cache.ts` | `loadCategoryKeywords` (cached) + `clearCategoryKeywordCache` |
+| Category fix + writer | `lib/category-fix.ts` | `extractCategoryKeyword` + `buildKeywordRules` + DeepSeek batch + persist |
+| Category-aware categorize | `lib/categorize.ts` | Step 0 DB rules → fallback hardcoded |
+| Price runner | `lib/price-runner.ts` | `loadPricePatterns` + `tryPricePatterns` + `savePricePattern` |
+| Price prose snippet | `lib/price-prose.ts` | `extractPriceProse` — pulls $/SGD/free snippet |
+| Price autofix | `lib/price-auto-fix.ts` | `processPriceAutoFix` — DeepSeek + tiered confidence thresholds (RESOLVE=70 / ACTIVATE=80) |
+| DeepSeek price prompt | `lib/deepseek.ts:callDeepSeekPrice` | Returns `{extracted, confidence, rule}` |
 
 ### Risk-tag values
 
-`review_status` field on `events` table. After PR 6c the column accepts
-only the four values below; the deprecated `extraction_fallback`,
-`occurrence_picked`, and `audit_flagged` values have been removed (the
-inline `applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix`
-backstops handle these cases during `upsertEvents` instead of leaving a
-flag for a later cron to drain).
+`review_status` field on `events` table. The column accepts only the
+four values below — inline `applyDateAutoFix` / `applyPriceAutoFix` /
+`applyOccurrenceAutoFix` handle the rest of the failure modes during
+the scrape, leaving no need for an out-of-band flag.
 
 | Value | Meaning | Set by | Handled by |
 |-------|---------|--------|------------|
@@ -322,9 +314,9 @@ flag for a later cron to drain).
 
 DeepSeek is the LLM-backed fallback that closes every self-healing loop
 above. The same model serves four distinct purposes (date / category /
-price / occurrence) and — after PR 6c — is invoked entirely inline
-during scraping, with no post-scrape cron. This section describes how
-those calls are routed, throttled, counted, and reported.
+price / occurrence) and is invoked entirely inline during scraping —
+no post-scrape cron. This section describes how those calls are
+routed, throttled, counted, and reported.
 
 ### Call-site map
 
@@ -538,11 +530,9 @@ Two consumers read these counters:
   per-source breakdown the email does.
 
 The counters are NOT persisted between process restarts — they're
-in-memory only. Because `applyOccurrenceAutoFix` now runs inline
-during `upsertEvents`, its calls are accounted for in the same
-per-group digest as the rest of the scrape (no longer the next
-day's email, which was the case under the deleted 05:30 SGT
-occurrence cron).
+in-memory only. `applyOccurrenceAutoFix` runs inside `upsertEvents`,
+so its calls are accounted for in the same per-group digest as the
+rest of the scrape.
 
 ## Per-source playbook
 
@@ -632,9 +622,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`is_recurring` is conservative** — only set when `parseOccurrenceText`
   succeeds, to avoid orphan `is_recurring=true` events with no
   occurrences.
-- **`per-event upsertOccurrences` is wrapped in try/catch** (commit
-  `cef4934`) so one event's occurrence-write failure doesn't kill the
-  batch.
+- **`per-event upsertOccurrences` is wrapped in try/catch** so one
+  event's occurrence-write failure doesn't kill the batch.
 
 #### onepa
 
@@ -739,8 +728,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   midnight UTC (i.e. no time), 4 strategies in order: JSON-LD →
   daily-operating-hours → "held/scheduled at Xpm" → "Show Time: 7.30PM".
 - **`extractKallangPrice`** anchored on the literal "Price" label —
-  ignores body $10 amounts which are the Stadium's standard
-  non-refundable fee, not ticket prices (audit 2026-04-29 confirmed).
+  ignores body $10 amounts, which are the Stadium's standard
+  non-refundable fee, not ticket prices.
 
 #### mandai
 
@@ -813,17 +802,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 - **`/admin/scrapers`** — view per-source last-run timestamps + manual
   trigger.
-- **`/admin/rules`** — `date_format_rules` browser. After issue #8 fixes:
+- **`/admin/rules`** — `date_format_rules` browser:
   - Header shows split counts (active / inactive / pending review)
   - Status filter (All / Active only / Inactive only)
   - Amber "needs review" badge on auto-generated inactive rules
-- **`/admin/category-keywords`** — `category_keywords` browser (issue #5).
-  Same shape as `/admin/rules` — split counts, status filter, "needs
+- **`/admin/category-keywords`** — `category_keywords` browser. Same
+  shape as `/admin/rules` — split counts, status filter, "needs
   review" badge. Each row also shows `source_event_count` (how many
   DeepSeek corrections back the rule) and `last_used_at` telemetry.
-- **`/admin/price-patterns`** — `price_patterns` browser (issue #6).
-  Same shape — split counts, status filter, "needs review" badge,
-  `match_count` and `last_matched_at` telemetry per row.
+- **`/admin/price-patterns`** — `price_patterns` browser. Same shape —
+  split counts, status filter, "needs review" badge, `match_count` and
+  `last_matched_at` telemetry per row.
 - **`/admin/review`** — events flagged `needs_review`. Admin promotes to
   `confirmed` or fixes manually.
 
