@@ -117,7 +117,11 @@ function renderDateSection(date: ScrapeDigest["date"]): string {
           `- "${e.title}" (${e.source}) confidence ${e.confidence}, raw="${e.rawText.slice(0, 60)}"`,
       ),
     );
-    const reviewUrl = `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/admin/review`;
+    // Fallback to the production URL — the scraper runs in GitHub Actions
+    // where NEXT_PUBLIC_SITE_URL is typically not set, and localhost links
+    // in admin emails are useless. NEXT_PUBLIC_SITE_URL still wins when set
+    // (e.g. local dev preview / staging).
+    const reviewUrl = `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://sgtoday.sg"}/admin/review`;
     lines.push("", `Review at: ${reviewUrl}`);
   }
 
