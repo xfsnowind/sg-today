@@ -23,9 +23,7 @@ export function parseDateField(
   eventDate: string | null | undefined,
   startDate: string | null | undefined,
   endDate: string | null | undefined,
-): [string, string | null] {
-  const fallback = new Date().toISOString();
-
+): [string | null, string | null] {
   if (eventDate) {
     // Normalize en/em dashes to ASCII hyphen so range splitting works consistently
     const normalized = eventDate.replace(/[–—]/g, "-");
@@ -54,10 +52,16 @@ export function parseDateField(
     if (single) return [single, null];
   }
 
+  // Fix B — return [null, null] when all three inputs failed instead of a
+  // synthetic `new Date().toISOString()` fallback. The previous fallback was
+  // indistinguishable from a real "today" date and caused sistic.ts to
+  // queue legitimately-resolved events into the autofix Set whenever the
+  // pipeline declined. Now the caller can detect bottom-out by checking
+  // `start === null` and decide what to substitute.
   const start = startDate ? parseSisticDate(startDate) : null;
   const end = endDate ? parseSisticDate(endDate) : null;
   if (start && end && end < start) return [start, null];
-  return [start ?? fallback, end ?? null];
+  return [start, end ?? null];
 }
 
 /**
@@ -69,9 +73,6 @@ export function handle(rawText: string, _context?: Record<string, unknown>): Sch
   const [startISO, endISO] = parseDateField(rawText, null, null);
   if (!startISO) return null;
   const date = new Date(startISO).toISOString().slice(0, 10);
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  if (date === today.toISOString().slice(0, 10)) return null;
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
   return { date, start: null, endDate, end: null };
 }

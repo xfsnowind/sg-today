@@ -77,11 +77,14 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
   const inserts: ScraperEvent[] = [];
   // PR 6c follow-up — events whose list API row had no startDate so the
   // scraper bottomed out to today's UTC midnight. Detail-page enrichment
-  // may overwrite start_time/end_time from the inline sessions blob, but
-  // when that also fails we hand the event to applyDateAutoFix before
-  // upsertEvents (mirrors GBTB / NParks / SportsHub). The retired
-  // "extraction_fallback" review_status used to route these to the deleted
-  // 5:00 SGT cron.
+  // (sessions blob / explicit date list / weekday range / "Date & Time:"
+  // prose) may overwrite start_time/end_time from the page; each recovery
+  // branch deletes the event from this Set so the post-loop applyDateAutoFix
+  // pass only sees events that are STILL bottomed out. Same intent as
+  // GBTB / NParks / SportsHub but uses a Set because the bottom-out
+  // decision happens at insertion time while applyDateAutoFix has to run
+  // after detail-page enrichment. The retired "extraction_fallback"
+  // review_status used to route these to the deleted 5:00 SGT cron.
   const needsAutoFix = new Set<ScraperEvent>();
 
   for (const keyword of KEYWORDS) {
@@ -292,6 +295,10 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                 }
                 event.raw_date_text =
                   `${session.dateText}${session.timeText ? ` ${session.timeText}` : ""}`.trim();
+                // Recovered a real start_time from the inline sessions blob —
+                // drop from the autofix Set so applyDateAutoFix doesn't burn
+                // a DeepSeek call (and risk overwriting the recovered time).
+                needsAutoFix.delete(event);
               }
             }
 
@@ -318,6 +325,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                   const lastDate = explicit.dates[explicit.dates.length - 1];
                   const endTime = explicit.end ?? explicit.start;
                   event.end_time = `${lastDate}T${endTime}:00+08:00`;
+                  needsAutoFix.delete(event);
                 }
                 break;
               }
@@ -333,6 +341,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                     event.start_time = `${occs[0].date}T${weekday.start}:00+08:00`;
                     const endTime = weekday.end ?? weekday.start;
                     event.end_time = `${occs[occs.length - 1].date}T${endTime}:00+08:00`;
+                    needsAutoFix.delete(event);
                   }
                   // Surface a human-readable schedule excerpt for diagnostics
                   // and to keep `shouldGenerateOccurrences` recurring signals
@@ -379,6 +388,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                     event.end_time = `${recurring.endDate}T${recurring.end}:00+08:00`;
                   }
                   event.raw_date_text = dateTimeText;
+                  needsAutoFix.delete(event);
                   console.log(
                     `[onepa] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time} (${dateTimeText.slice(0, 60)})`,
                   );
@@ -425,12 +435,11 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
     }
   }
 
-  // PR 6c follow-up — events whose list API row had no startDate land in
-  // DB with today's UTC midnight unless detail-page sessions extraction
-  // recovered a real date. Hand the still-bottomed-out events to
-  // applyDateAutoFix so DeepSeek gets a shot during the scrape (before
-  // upsertEvents). applyDateAutoFix is a no-op when raw_date_text is
-  // empty, so events with no signal at all stay as-is.
+  // PR 6c follow-up — events still in needsAutoFix here are the rows that
+  // (a) had no list-API startDate, AND (b) detail-page enrichment didn't
+  // recover a real start_time. Hand them to applyDateAutoFix for an inline
+  // DeepSeek shot before upsertEvents. applyDateAutoFix is a no-op when
+  // raw_date_text is empty, so events with no signal at all stay as-is.
   for (const event of needsAutoFix) {
     await applyDateAutoFix(event, "onepa");
   }

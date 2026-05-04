@@ -257,6 +257,57 @@ describe("scrapeOnePA", () => {
     expect(applyDateAutoFix).not.toHaveBeenCalled();
   });
 
+  // Fix D + A — when the list API has no startDate but the detail page's
+  // inline `sessions` JSON yields a real start_time, the event must be
+  // removed from the autofix Set so DeepSeek doesn't overwrite the
+  // recovered time with a (potentially less accurate) guess. This also
+  // prevents double-DeepSeek invocation when a partial recovery sets
+  // end_time to a far-future date that would otherwise satisfy the
+  // existing `stillMultiDay > 7 days` block AND the autofix loop.
+  it("does not call applyDateAutoFix when detail-page sessions extraction recovers start_time", async () => {
+    const noDateItem = [
+      {
+        eventId: "EVT-RECOVERED",
+        title: "Recovered Workshop",
+        outlet: "Tampines CC",
+        startDate: null,
+        sessionTime: null,
+        price: { minPrice: 0, maxPrice: 0 },
+        productUrl: "/events/recovered",
+        share: { description: "Recovered via sessions blob" },
+        totalVacancies: 10,
+        availableVacancies: 10,
+        isRegistrationOpen: true,
+      },
+    ];
+
+    // Detail page HTML embeds inline JSON sessions blob that
+    // extractOnepaSessions + parseSessionDate + parseSessionTime can
+    // recover a real date+time from.
+    const detailHtml = `<html><body><script>
+      window.__data = {"sessions":[{"date":"17 Apr 2026","time":"9:00 AM - 10:00 AM"}]};
+    </script></body></html>`;
+
+    let firstListServed = false;
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      // Detail page = anything ending in /events/recovered (no query
+      // params from pacesapi/eventsearch).
+      if (urlStr.includes("pacesapi/eventsearch")) {
+        if (!firstListServed) {
+          firstListServed = true;
+          return { ok: true, json: async () => makeOnePAResponse(noDateItem) };
+        }
+        return { ok: true, json: async () => makeOnePAResponse([]) };
+      }
+      return { ok: true, text: async () => detailHtml };
+    });
+
+    await scrapeOnePA();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
   it("returns zeros when no events found", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
