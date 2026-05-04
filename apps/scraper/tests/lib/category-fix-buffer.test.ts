@@ -149,3 +149,157 @@ describe("category-fix-buffer", () => {
     expect(processBatchMock.mock.calls[1][0]).toHaveLength(3);
   });
 });
+
+describe("processBatch — autofix-buffer integration", () => {
+  // Use a sub-describe with its own mocks so we don't disturb the
+  // category-fix-buffer queue tests above. We need the REAL processBatch
+  // here, not the mocked one. Reset modules + remock cleanly.
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.doUnmock("../../src/lib/category-fix.js");
+    vi.doUnmock("../../src/lib/supabase.js");
+
+    const { resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    delete process.env.SKIP_DEEPSEEK;
+  });
+
+  afterEach(() => {
+    vi.resetModules();
+  });
+
+  it("records CategoryFixItem with old/new categories when DeepSeek fixes a category", async () => {
+    const fetchDeepSeekJsonMock = vi.fn().mockResolvedValue({
+      results: [{ id: "evt-1", category: ["arts"] }],
+    });
+    const supabaseFromMock = vi.fn((table: string) => {
+      if (table === "events") {
+        return {
+          update: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        };
+      }
+      if (table === "category_keywords") {
+        return {
+          upsert: vi.fn().mockResolvedValue({ error: null }),
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({ fetchDeepSeekJson: fetchDeepSeekJsonMock }));
+    vi.doMock("../../src/lib/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
+    vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
+      clearCategoryKeywordCache: vi.fn(),
+    }));
+
+    const { processBatch } = await import("../../src/lib/category-fix.js");
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+
+    const result = await processBatch([
+      {
+        id: "evt-1",
+        title: "Live Music Concert",
+        description: "Singer-songwriter performance",
+        source: "eventbrite",
+        category: ["others"],
+      },
+    ]);
+
+    expect(result.fixed).toBe(1);
+    expect(result.keywordsLearned).toBeGreaterThan(0);
+
+    const s = getAutoFixSnapshot();
+    expect(s.category.fixed).toHaveLength(1);
+    expect(s.category.fixed[0]).toMatchObject({
+      title: "Live Music Concert",
+      source: "eventbrite",
+      oldCategory: ["others"],
+      newCategory: ["arts"],
+      ruleSaved: true,
+    });
+    expect(s.category.rulesSaved).toBe(1);
+  });
+
+  it("does NOT record when DeepSeek's category equals the original (no change)", async () => {
+    const fetchDeepSeekJsonMock = vi.fn().mockResolvedValue({
+      results: [{ id: "evt-1", category: ["arts"] }],
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({ fetchDeepSeekJson: fetchDeepSeekJsonMock }));
+    vi.doMock("../../src/lib/supabase.js", () => ({
+      supabase: {
+        from: vi.fn(() => ({
+          update: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockResolvedValue({ error: null }),
+          upsert: vi.fn().mockResolvedValue({ error: null }),
+        })),
+      },
+    }));
+    vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
+      clearCategoryKeywordCache: vi.fn(),
+    }));
+
+    const { processBatch } = await import("../../src/lib/category-fix.js");
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+
+    await processBatch([
+      {
+        id: "evt-1",
+        title: "Curator Tour",
+        description: null,
+        source: "sistic",
+        category: ["arts"],
+      },
+    ]);
+
+    expect(getAutoFixSnapshot().category.fixed).toEqual([]);
+  });
+
+  it("records ruleSaved=false when keyword upsert errors", async () => {
+    const fetchDeepSeekJsonMock = vi.fn().mockResolvedValue({
+      results: [{ id: "evt-1", category: ["sports"] }],
+    });
+    const supabaseFromMock = vi.fn((table: string) => {
+      if (table === "events") {
+        return {
+          update: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        };
+      }
+      if (table === "category_keywords") {
+        return {
+          upsert: vi.fn().mockResolvedValue({ error: { message: "unique constraint" } }),
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({ fetchDeepSeekJson: fetchDeepSeekJsonMock }));
+    vi.doMock("../../src/lib/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
+    vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
+      clearCategoryKeywordCache: vi.fn(),
+    }));
+
+    const { processBatch } = await import("../../src/lib/category-fix.js");
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+
+    await processBatch([
+      {
+        id: "evt-1",
+        title: "Volleyball Clinic",
+        description: null,
+        source: "meetup",
+        category: ["others"],
+      },
+    ]);
+
+    const s = getAutoFixSnapshot();
+    expect(s.category.fixed).toHaveLength(1);
+    expect(s.category.fixed[0].ruleSaved).toBe(false);
+    expect(s.category.fixed[0].ruleSaveError).toBeDefined();
+    expect(s.category.rulesSaved).toBe(0);
+  });
+});
