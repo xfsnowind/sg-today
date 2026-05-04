@@ -489,11 +489,13 @@ async function runEval(targetId: string): Promise<ProbeResult> {
         bodyText: "",
       };
     }
-    const wrapped = (await res.json()) as { result?: string; error?: string };
-    if (!wrapped.result) {
+    // Proxy returns `{value: "<JSON-stringified payload>", error?: ...}`.
+    // The earlier `{result: ...}` shape was a misread of the protocol.
+    const wrapped = (await res.json()) as { value?: string; error?: string };
+    if (!wrapped.value) {
       return {
         ok: false,
-        reason: wrapped.error ?? "eval returned no result",
+        reason: wrapped.error ?? "eval returned no value",
         jsonldEvents: [],
         jsonldOffers: [],
         inlineDates: [],
@@ -505,7 +507,7 @@ async function runEval(targetId: string): Promise<ProbeResult> {
         bodyText: "",
       };
     }
-    return { ok: true, ...JSON.parse(wrapped.result) } as ProbeResult;
+    return { ok: true, ...JSON.parse(wrapped.value) } as ProbeResult;
   } catch (err) {
     return {
       ok: false,
@@ -711,20 +713,47 @@ async function probeViaCdp(candidate: RetryCandidate, db: MergedRow): Promise<So
     result.reason = "Daily/Ongoing marker + DB within ±90d of today";
   }
 
-  // Strategy 6: ANY inline DD-Mon-YYYY in body matches DB SGT date.
-  // This is the "fetch-the-HTML-and-grep" fallback for pages that don't
-  // emit machine-readable JSON-LD Event metadata (gbtb detail pages,
-  // singaporen.sg festival landings, eventbrite shells, etc.). Conservative:
-  // we only flip to `correct` when the DB date appears verbatim on the
-  // rendered page; we never flip to `wrong_*` based on body text alone
-  // (per the SAFETY rule).
+  // Strategy 6: ANY inline DD-Mon-YYYY (or year-implicit DD-Mon) in body
+  // matches DB SGT date. The "fetch-the-HTML-and-grep" fallback for pages
+  // that don't emit machine-readable JSON-LD Event metadata (gbtb detail
+  // pages, singaporen.sg festival landings, eventbrite shells, etc.).
+  // Conservative: only flips to `correct` when DB date appears on the
+  // rendered page; never flips to `wrong_*` per the SAFETY rule.
+  //
+  // For year-implicit "27 May" matches we use DB's year as fallback —
+  // the calendar context of the page makes the year unambiguous in
+  // practice (most events page renders are scoped to one calendar year).
   if (!result.matchedDate && dbDate) {
+    const dbYear = parseInt(dbDate.split("-")[0], 10);
     for (const dateStr of probe.inlineDates) {
-      const parsed = parseDayMonYear(dateStr);
+      const parsed = parseDayMonYear(dateStr, dbYear);
       if (parsed && parsed === dbDate) {
         result.matchedDate = dbDate;
         result.reason = `body inline date "${dateStr}" matches DB SGT`;
         break;
+      }
+    }
+  }
+
+  // Strategy 6d: "Month DD, YYYY" American-style and "Month DD YYYY" forms,
+  // which the DD-Mon-YYYY regex above doesn't capture in source order.
+  if (!result.matchedDate && dbDate) {
+    const [yr, mo, dd] = dbDate.split("-").map((s) => parseInt(s, 10));
+    const monthName = Object.entries(MONTHS).find(([_, v]) => v === mo - 1)?.[0];
+    if (monthName) {
+      // Capitalise first letter for matching renderable forms
+      const cap = monthName[0].toUpperCase() + monthName.slice(1);
+      const variants = [
+        `${cap} ${dd}, ${yr}`,
+        `${cap} ${dd} ${yr}`,
+        `${cap} ${dd}`, // year-implicit
+      ];
+      for (const v of variants) {
+        if (probe.bodyText.includes(v)) {
+          result.matchedDate = dbDate;
+          result.reason = `body text contains "${v}" matching DB SGT`;
+          break;
+        }
       }
     }
   }
