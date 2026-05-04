@@ -4,6 +4,13 @@
 > wrong-date events, evaluating price extraction, designing new self-healing
 > loops. Everything here is implementation truth, not aspiration; cite the
 > file path next to the claim and we'll keep this doc in sync.
+>
+> **Bilingual sync rule:** this doc and `docs/scraper-workflow.zh-CN.md`
+> are mirror files. When either is edited, the other **must** be updated
+> in the same commit — partial updates are not allowed. Structure,
+> sections, and table row counts stay strictly aligned; only the natural
+> language is translated. Code snippets, file paths, identifiers, and
+> shell commands stay in English in both versions.
 
 ## At a glance
 
@@ -75,13 +82,18 @@ references below cite `apps/scraper/src/index.ts` unless noted.
           (B) detail-page enrichment (price / time / occurrences)
               ← may invoke INLINE DeepSeek for sistic/eventbrite/onepa
                 (see "DeepSeek subsystem" below)
-          (C) upsertEvents() — UNIQUE(source, source_id) dedup,
+          (C) per-source inline autofix — sources whose date / price
+              extractors miss call applyDateAutoFix / applyPriceAutoFix
+              directly before upsertEvents:
+                · gbtb / nparks / sportshub / onepa / sistic →
+                  applyDateAutoFix      (date_format_rules write)
+                · stb (visitsg) / mandai →
+                  applyPriceAutoFix     (price_patterns write)
+          (D) upsertEvents() — UNIQUE(source, source_id) dedup,
               strips `_`-prefixed transient fields, recategorizes
-              with full price context, and runs the generic inline
-              DeepSeek backstops:
-                · applyDateAutoFix       (date_format_rules write)
-                · applyPriceAutoFix      (price_patterns write)
-                · applyOccurrenceAutoFix (single-occ. backstop only)
+              with full price context, runs the generic
+              applyOccurrenceAutoFix (single-occurrence backstop for
+              is_recurring events with empty _pendingOccurrences),
               then queues suspicious events into the category-fix
               buffer for end-of-group flush.
 
@@ -103,7 +115,8 @@ references below cite `apps/scraper/src/index.ts` unless noted.
 |------|-------|--------|
 | A — fetch + parse | source HTTP API / HTML | none yet (in-memory `EventInsert[]`) |
 | B — enrichment | source detail pages | mutates the same in-memory inserts; may call DeepSeek inline (sistic / eventbrite / onepa) |
-| C — upsertEvents | DB (existing rows for image preservation) | `events` table (UNIQUE on `(source, source_id)`) + `event_occurrences` for `_pendingOccurrences`; inline `applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix` correct `start_time`/`end_time`/price/occurrences before commit and persist learned rules to `date_format_rules` / `price_patterns`; suspicious-category events queued in the category-fix buffer |
+| C — per-source inline autofix | scrape-session dedup map | gbtb / nparks / sportshub / onepa / sistic call `applyDateAutoFix` when their date pipeline can't resolve; stb (visitsg) / mandai call `applyPriceAutoFix` when their price extractor + `tryPricePatterns` both miss. Both helpers mutate the in-memory event and persist learned rules to `date_format_rules` / `price_patterns`. |
+| D — upsertEvents | DB (existing rows for image preservation) | `events` table (UNIQUE on `(source, source_id)`) + `event_occurrences` for `_pendingOccurrences`. Inline `applyOccurrenceAutoFix` runs as a single-occurrence backstop for `is_recurring=true` events with empty `_pendingOccurrences` (no rule write — single-shot only). Recategorizes with full price context; suspicious-category events queued in the category-fix buffer. |
 | end-of-group flush + digest | category-fix buffer + DeepSeek stats snapshot | `runCategoryFix()` corrects `category[]`, writes `category_keywords` rows; Resend HTTPS POST; resets DeepSeek stats counter |
 | dedup | `events` | merges duplicate `(title, venue, day)` across sources by suffix-aware string matching |
 
@@ -138,35 +151,45 @@ Three issues frame this:
 
 ### The loop, end-to-end
 
-After PR 6c, the loop closes inline during `upsertEvents` — no
-post-scrape cron involved. `applyDateAutoFix` (in
-`lib/inline-autofix.ts`) is called on every insert/update; if
-`validateExtraction` fails it invokes `processAutoFix`, which calls
-DeepSeek, persists rules to `date_format_rules`, and rewrites the
-in-memory event before the row commits.
+After PR 6c, the loop closes inline during the scrape — no post-scrape
+cron involved. The five sources whose date pipeline can leave a row
+unresolved (`gbtb` / `nparks` / `sportshub` / `onepa` / `sistic`)
+import `applyDateAutoFix` from `lib/inline-autofix.ts` and call it
+themselves on the affected rows BEFORE handing them to `upsertEvents`.
+`applyDateAutoFix` short-circuits when `event.raw_date_text` is empty,
+otherwise calls `processAutoFix` which calls DeepSeek, persists rules
+to `date_format_rules`, and mutates the in-memory event so the corrected
+start_time / end_time land on first commit.
+
+`applyOccurrenceAutoFix` is the only `lib/inline-autofix.ts` helper
+that is wired generically inside `upsertEvents`. It fires for
+`is_recurring=true` rows with empty `_pendingOccurrences` and writes a
+single-occurrence stand-in (no rule save — see Decisions log Q3 in the
+plan doc).
 
 ```
 source page text
     │
     ▼  ① per-source scraper runs (fetch + parse + ad-hoc fallback)
     │     │
-    │     ├─ if pipeline succeeds → review_status = null
-    │     └─ if scraper / DeepSeek can't resolve → review_status = "needs_review"
+    │     ├─ pipeline succeeds → review_status = null, skip step ②
+    │     └─ pipeline misses → step ② (per-source applyDateAutoFix call)
     │
-    ▼  ② upsertEvents → applyDateAutoFix (lib/inline-autofix.ts)
-    │     for each row: validateExtraction → if fail, processAutoFix
-    │     (runs inline BEFORE the DB write so the corrected start_time
-    │      lands on first insert; no post-scrape cron exists)
+    ▼  ② applyDateAutoFix (lib/inline-autofix.ts) — called BY THE
+    │     SCRAPER, before upsertEvents. Short-circuits when
+    │     raw_date_text is empty; otherwise:
     │
     ▼  ③ processAutoFix (lib/auto-fix.ts)
     │     callDeepSeek(source, raw_date_text)
-    │     ├─ confidence < 70 → keep needs_review (not resolved)
+    │     ├─ confidence < 70, deepseekResponse !== null → review_status = "needs_review"
     │     ├─ confidence ≥ 70 + is_reusable + confidence ≥ 80
     │     │    → resolve event AND saveRule({ is_active: true })
     │     ├─ confidence ≥ 70 (one-off OR confidence < 80)
     │     │    → resolve event AND saveRule({ is_active: false })
-    │     └─ rule == null (DeepSeek didn't propose one)
-    │          → resolve event, no rule write
+    │     ├─ rule == null (DeepSeek didn't propose one)
+    │     │    → resolve event, no rule write
+    │     └─ deepseekResponse === null (SKIP_DEEPSEEK or no API key)
+    │          → no-op, review_status stays null
     │
     ▼  ④ saveRule (lib/rule-engine.ts) — throws on DB error, captured by ③
     │     INSERT into date_format_rules
@@ -175,13 +198,18 @@ source page text
     │     amber "needs review" badge for is_active=false auto-generated rules
     │     toggle to true to promote
     │
-    ▼  ⑥ next scrape (6 hours later)
+    ▼  ⑥ next scrape
     │     extractDateTime → Layer 1 (DB rules) → loadRules() reads is_active=true
     │     learned format hits Layer 1 instead of falling back
     │
     └─ Loop closes. Format is now native to the scraper's parser without
        a code change.
 ```
+
+Eventbrite is the one source that owns its inline DeepSeek call site
+end-to-end (`sources/eventbrite.ts`) instead of going through
+`applyDateAutoFix` — see the Eventbrite quirks section below for the
+trigger and `auto_resolved` write-back path.
 
 ### Price sticky-learning loop (issue #6, MVP — visitsg + mandai only)
 
@@ -326,26 +354,34 @@ those calls are routed, throttled, counted, and reported.
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ INLINE — generic (lib/inline-autofix.ts, called from         │
-│ upsertEvents) — generic fallback by validateExtraction,      │
-│ null-price-with-prose detection, or recurring-with-no-       │
-│ occurrences detection. Runs BEFORE the DB write, so          │
-│ corrections land on first insert.                            │
+│ INLINE — wrappers in lib/inline-autofix.ts.                  │
+│ applyDateAutoFix and applyPriceAutoFix are called BY EACH    │
+│ SCRAPER before upsertEvents. applyOccurrenceAutoFix is the   │
+│ only one wired generically inside upsertEvents.              │
 │                                                              │
-│  applyDateAutoFix(event)                                     │
-│   └─ when validateExtraction(start_time, end_time) fails     │
-│   └─ → processAutoFix(source, raw_date_text)                 │
+│  applyDateAutoFix(event, source)                             │
+│   ├─ called by: gbtb, nparks, sportshub, onepa, sistic       │
+│   │  (each source decides when its own pipeline missed —     │
+│   │   gbtb/nparks/sportshub gate on extractDateTime null;    │
+│   │   onepa/sistic gate on a per-run needsAutoFix Set        │
+│   │   populated at insertion time and pruned after detail-   │
+│   │   page enrichment)                                       │
+│   └─ short-circuits if !event.raw_date_text; otherwise       │
+│      → processAutoFix(source, raw_date_text)                 │
 │      → callDeepSeek; persists to date_format_rules           │
 │                                                              │
-│  applyPriceAutoFix(event)                                    │
-│   └─ when price_min IS NULL AND raw_price_text IS NOT NULL   │
-│      AND is_free = false                                     │
-│   └─ → processPriceAutoFix(source, raw_price_text)           │
+│  applyPriceAutoFix(event, source, snippet)                   │
+│   ├─ called by: stb (visitsg), mandai                        │
+│   │  (after the hardcoded extractor + tryPricePatterns       │
+│   │   both miss)                                             │
+│   └─ short-circuits if snippet is empty; otherwise           │
+│      → processPriceAutoFix(source, snippet)                  │
 │      → callDeepSeekPrice; persists to price_patterns         │
 │                                                              │
-│  applyOccurrenceAutoFix(event)                               │
-│   └─ when is_recurring=true AND no occurrences were          │
-│      produced by parseOccurrenceText                         │
+│  applyOccurrenceAutoFix(event, source)                       │
+│   ├─ called from upsertEvents (lib/upsert.ts)                │
+│   │  for is_recurring=true rows whose                        │
+│   │  _pendingOccurrences array is empty                      │
 │   └─ → callDeepSeek(source, raw_date_text)                   │
 │      single-shot single-occurrence backstop, NO rule save    │
 └──────────────────────────────────────────────────────────────┘
@@ -362,32 +398,32 @@ those calls are routed, throttled, counted, and reported.
 └──────────────────────────────────────────────────────────────┘
 ```
 
-### Why per-source inline calls aren't merged into `applyDateAutoFix`
+### Why some sources call DeepSeek directly instead of via `applyDateAutoFix`
 
-The three per-source inline call sites and the generic
-`applyDateAutoFix` (which delegates to `processAutoFix`) look similar
-but solve different problems:
+Three sources (sistic / eventbrite / onepa) own their own inline
+DeepSeek call sites in `sources/<source>.ts` rather than routing
+through `applyDateAutoFix`. Both styles are inline; the difference is
+context shape:
 
-1. **Different context shape.** `processAutoFix(source, rawText)` takes
-   one string. The per-source inline calls need to pass *correlated*
-   context that `raw_date_text` alone can't carry — sistic glues
-   `event_date` ("Mon, 22 Dec - Thu, 30 Apr 2026") with
-   `event_date_notes` ("every second Saturday at 8pm"); eventbrite
-   passes a per-event description fetch plus current
-   `start_time`/`end_time`; onepa combines title + raw_date_text +
-   description.
-2. **Different trigger.** `applyDateAutoFix`'s gate is
-   `validateExtraction(start_time, end_time, source)` — a structural
-   check (midnight-UTC, inverted, expired). The per-source calls fire
-   on business signals (`isScheduleText(event_date_notes)`, `daysDiff
-   > 2 + RECURRING_PATTERN`, `end - start > 7d`) that aren't visible
-   to a structural validator. They run *before* the row reaches
-   `upsertEvents`, so by the time `applyDateAutoFix` gets the row the
-   per-source path has either already corrected the time or left a
-   shape `validateExtraction` can detect.
+1. **Different context.** `applyDateAutoFix` only carries the source
+   name + `event.raw_date_text` (a single string keyed for dedup). The
+   per-source call sites need *correlated* context the helper can't
+   carry — sistic glues `event_date` ("Mon, 22 Dec - Thu, 30 Apr 2026")
+   with `event_date_notes` ("every second Saturday at 8pm"); eventbrite
+   passes a per-event description fetch; onepa combines title +
+   raw_date_text + description. Wrapping these in `applyDateAutoFix`
+   would either dilute the dedup key or require per-source overrides
+   the helper can't model cleanly.
+2. **Different trigger.** Per-source call sites fire on business
+   signals (`isScheduleText(event_date_notes)`, `daysDiff > 2 +
+   RECURRING_PATTERN`, `end - start > 7d`). `applyDateAutoFix`'s only
+   gate is `!!event.raw_date_text` — it's a generic "we have raw text,
+   try DeepSeek" fallback, with the per-source decision of WHEN to
+   invoke it left to the scraper.
 
-Both layers run inline now; the difference is per-source
-specificity vs. structural-fallback genericity.
+Note `sistic` and `onepa` use BOTH styles: a per-source call site for
+their primary failure mode, plus `applyDateAutoFix` (via a
+`needsAutoFix` Set) for rows the primary path didn't recover.
 
 ### Through-line: `fetchDeepSeekJson`
 
@@ -526,9 +562,9 @@ The 14 active sources fall into 4 ergonomic groups:
 
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
-| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/?expand=ticket_availability` | `GET /v3/events/{id}/?expand=ticket_availability` (capped 250/run) for missing prices; description fetch for multi-day recurring | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | `applyDateAutoFix` inline catches enrichment failures via `validateExtraction` |
-| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/sistic/docroot/api/event-detail?code={alias}` for `event_date_notes` schedule + `tickets[].price` | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | API `tickets[].price` | `applyDateAutoFix` inline if pipeline still can't parse |
-| **onepa** | API-first multi-session | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail page inline JSON for `"minPrice":N,"maxPrice":N` + sessions array (overrides `start_time`) | `item.startDate` + `item.sessionTime` | Detail-page inline JSON (list API always returns 0) | `applyDateAutoFix` inline when list API has no `startDate` and detail enrichment can't recover it |
+| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/?expand=ticket_availability` | `GET /v3/events/{id}/?expand=ticket_availability` (capped 250/run) for missing prices; description fetch for multi-day recurring (capped 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` on confident answers. Does NOT route through `applyDateAutoFix`. |
+| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/sistic/docroot/api/event-detail?code={alias}` for `event_date_notes` schedule + `tickets[].price` | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | API `tickets[].price` | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out |
+| **onepa** | API-first multi-session | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail page inline JSON for `"minPrice":N,"maxPrice":N` + sessions array (overrides `start_time`) | `item.startDate` + `item.sessionTime` | Detail-page inline JSON (list API always returns 0) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set; entry deleted by each detail-page recovery branch — sessions / explicit-date / weekday-range / "Date & Time:" prose) when list API has no `startDate` AND no detail-page branch recovers it |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); ENRICH_FETCH_LIMIT=50 | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort, body text untrusted) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | none(but body text is always a risk) |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
@@ -563,10 +599,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   correctly. Mistakes here surface as wrong_time off by 60-150 min.
 - **Multi-day recurring detection.** `daysDiff > 2` AND
   `(RECURRING_PATTERN | MONTH_IN_TITLE)` triggers description fetch +
-  parser/DeepSeek fallback. When that fails the row falls through to
-  `applyDateAutoFix` inline (via `validateExtraction`'s midnight-UTC
-  / inverted-range checks) before commit; persistent failures end up
-  with `review_status="needs_review"`.
+  parser/DeepSeek fallback. The DeepSeek call is in
+  `sources/eventbrite.ts` directly (not via `applyDateAutoFix`); on a
+  confident answer the row is rewritten in-memory with
+  `review_status="auto_resolved"` and committed by `upsertEvents`.
+  Persistent failures (low confidence, or DeepSeek short-circuited)
+  leave the row with the original midnight-UTC `start_time` and no
+  `review_status` flag — there is no structural-validation backstop
+  for these.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`) — enough
   for current volume; logged when truncated.
 
@@ -808,10 +848,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    - Pagination / dedup
    - Date parsing edge cases
    - Empty / error responses
-   - Inline-autofix coverage: assert that rows with unparseable dates
-     reach `applyDateAutoFix` (the inline-autofix wrappers run inside
-     `upsertEvents`, so failure modes are exercised by the upsert
-     test rather than a flag-based test)
+   - Inline-autofix coverage: if your scraper imports `applyDateAutoFix`
+     / `applyPriceAutoFix`, mock `lib/inline-autofix.js` and assert the
+     helper IS called when the date / price pipeline misses, and is
+     NOT called on the happy path (see `tests/sources/onepa.test.ts`
+     and `tests/sources/sistic.test.ts` for reference patterns).
 8. Update CLAUDE.md → "Code Conventions" section if there are new
    conventions.
 
@@ -819,11 +860,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 1. Identify the row in the audit report (or in DB by source + title).
 2. Check `raw_date_text` — what format did the scraper see?
-3. Check `review_status`. `null` or `auto_resolved` means inline
-   autofix already ran (and either passed `validateExtraction` cleanly
-   or DeepSeek resolved it). `needs_review` means inline DeepSeek tried
-   and confidence was below threshold — admin needs to look. `confirmed`
-   is admin-validated.
+3. Check `review_status`. `null` means the source's primary date
+   pipeline succeeded (no DeepSeek needed) or that `applyDateAutoFix`
+   short-circuited because there was no `raw_date_text` to send.
+   `auto_resolved` means inline DeepSeek (`applyDateAutoFix` for
+   gbtb/nparks/sportshub/onepa/sistic, or the per-source path for
+   eventbrite) resolved the date. `needs_review` means DeepSeek
+   answered but with confidence below threshold — admin needs to look.
+   `confirmed` is admin-validated.
 4. Run autofix manually:
    ```bash
    cd apps/scraper
