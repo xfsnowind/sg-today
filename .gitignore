@@ -19,6 +19,7 @@ dist/
 # explicitly NOT throwaway: they encode reusable verification strategies
 # (SKILL.md Phase 4b/4c/4d/4e) and stay tracked.
 apps/scraper/scripts/agent-*.ts
+!apps/scraper/scripts/agent-retry-comprehensive.ts
 !apps/scraper/scripts/agent-retry.ts
 !apps/scraper/scripts/agent-retry-cdp.ts
 !apps/scraper/scripts/agent-retry-cdp-deep.ts
