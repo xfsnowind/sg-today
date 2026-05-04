@@ -711,6 +711,47 @@ async function probeViaCdp(candidate: RetryCandidate, db: MergedRow): Promise<So
     result.reason = "Daily/Ongoing marker + DB within ±90d of today";
   }
 
+  // Strategy 6: ANY inline DD-Mon-YYYY in body matches DB SGT date.
+  // This is the "fetch-the-HTML-and-grep" fallback for pages that don't
+  // emit machine-readable JSON-LD Event metadata (gbtb detail pages,
+  // singaporen.sg festival landings, eventbrite shells, etc.). Conservative:
+  // we only flip to `correct` when the DB date appears verbatim on the
+  // rendered page; we never flip to `wrong_*` based on body text alone
+  // (per the SAFETY rule).
+  if (!result.matchedDate && dbDate) {
+    for (const dateStr of probe.inlineDates) {
+      const parsed = parseDayMonYear(dateStr);
+      if (parsed && parsed === dbDate) {
+        result.matchedDate = dbDate;
+        result.reason = `body inline date "${dateStr}" matches DB SGT`;
+        break;
+      }
+    }
+  }
+
+  // Strategy 6b: DB SGT YYYY-MM-DD also appears as a literal "YYYY-MM-DD"
+  // string anywhere in body text (some CMSes render <time datetime=…>
+  // attributes that the inline-date regex doesn't capture).
+  if (!result.matchedDate && dbDate && probe.bodyText.includes(dbDate)) {
+    result.matchedDate = dbDate;
+    result.reason = `DB SGT date ${dbDate} appears verbatim in body text`;
+  }
+
+  // Strategy 6c: numeric "DD/MM/YYYY" or "DD-MM-YYYY" forms in body match DB.
+  if (!result.matchedDate && dbDate) {
+    const [yr, mo, dd] = dbDate.split("-");
+    const dmyVariants = [
+      `${dd}/${mo}/${yr}`,
+      `${dd}-${mo}-${yr}`,
+      `${parseInt(dd)}/${parseInt(mo)}/${yr}`,
+      `${parseInt(dd)}-${parseInt(mo)}-${yr}`,
+    ];
+    if (dmyVariants.some((v) => probe.bodyText.includes(v))) {
+      result.matchedDate = dbDate;
+      result.reason = "DB SGT date appears as numeric DD/MM/YYYY in body";
+    }
+  }
+
   // Price extraction
   const offerPrices = probe.jsonldOffers
     .map((o) => (typeof o.price === "string" ? parseFloat(o.price) : (o.price as number | null)))
