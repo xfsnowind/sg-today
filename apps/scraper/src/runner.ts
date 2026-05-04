@@ -1,5 +1,6 @@
 import { supabase } from "./lib/supabase.js";
 import { buildExtractionReport } from "./lib/extraction-report.js";
+import { recordTotalProcessed } from "./lib/autofix-buffer.js";
 
 export type ScraperFn = () => Promise<{ found: number; created: number; updated: number }>;
 
@@ -15,6 +16,9 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<void> {
 
   try {
     const result = await fn();
+    // Per-group digest counter — accumulates across every successful
+    // scraper invocation in the group, drained by `buildPerGroupDigest`.
+    recordTotalProcessed(result.found);
     console.log(
       `[${source}] Done: ${result.found} found, ${result.created} created, ${result.updated} updated`,
     );
