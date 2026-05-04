@@ -194,12 +194,6 @@ function daysBetween(a: string, b: string): number {
   return Math.abs((Date.parse(a) - Date.parse(b)) / (1000 * 60 * 60 * 24));
 }
 
-function isPlaceholderEnd(end: string | null | undefined): boolean {
-  if (!end) return true;
-  const y = new Date(end).getUTCFullYear();
-  return y >= 2099;
-}
-
 // ---------------------------------------------------------------------------
 // Skip lists — these never reach the probe.
 // ---------------------------------------------------------------------------

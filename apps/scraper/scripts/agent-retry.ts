@@ -20,7 +20,6 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { PATHS } from "./audit-paths.js";
 import { extractTicketBlock, parseTicketPrice } from "../src/lib/handlers/natgallery-ticket.js";
 import { extractGbtbPrice } from "../src/lib/handlers/gbtb-price.js";
-import { extractMandaiPrice } from "../src/lib/handlers/mandai-price.js";
 import { SGTODAY_UA } from "../src/lib/fetch.js";
 
 // ---------- types ----------

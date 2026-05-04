@@ -310,9 +310,7 @@ async function fetchApi(alias: string): Promise<ApiResp | null> {
   }
 }
 
-async function cdpProbe(
-  sourceUrl: string,
-): Promise<{
+async function cdpProbe(sourceUrl: string): Promise<{
   jsonldStart?: string;
   bodyFirstShow?: string;
   eventDate?: string;
@@ -420,9 +418,6 @@ function classify(
   const endDateRaw = api?.end_date ?? null;
 
   // Parse all candidate dates from event_date and event_date_notes
-  const evDateRangeYearMatch = evDateRaw?.match(/\d{4}/);
-  const yearGuess = evDateRangeYearMatch ? parseInt(evDateRangeYearMatch[0], 10) : undefined;
-
   const evDateDates = evDateRaw ? extractAllDates(evDateRaw) : [];
   const evNotesDates = evDateNotesRaw ? extractAllDates(evDateNotesRaw) : [];
   const startParsed = startDateRaw ? parseDayMonYear(startDateRaw) : null;
@@ -471,7 +466,6 @@ function classify(
 
   // Check for daily/ongoing in notes or alt_event_start_date
   const notesLower = evDateNotesRaw.toLowerCase();
-  const evDateLower = (evDateRaw ?? "").toLowerCase();
   const isDaily = /\b(daily|ongoing|every\s*day)\b/.test(notesLower);
   const isWeeklyRecurring =
     /\b(every|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?)\b/.test(
@@ -505,7 +499,6 @@ function classify(
   if (endParsed) candidateDates.add(endParsed);
 
   const dbDate = stored.date;
-  const dbInCandidates = candidateDates.has(dbDate);
 
   // ---------- decision tree ----------
 

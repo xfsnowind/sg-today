@@ -97,20 +97,6 @@ const SKIP_HOSTS: RegExp = /(facebook\.com|instagram\.com|tiktok\.com|youtube\.c
 // STB media-release pages cite announcement dates, not event dates.
 const STB_MEDIA_RELEASE_PATH = /\/about-stb\/media-publications\//i;
 
-// Venue allow-list for visitsg's ctaUrl deferral — these hosts have
-// authoritative JSON-LD that we trust over visitsg's body text.
-const VENUE_ALLOWLIST: RegExp =
-  /(esplanade\.com|gardensbythebay\.com\.sg|nationalgallery\.sg|sentosa\.com\.sg|kempinski\.com|mandai\.com|malayheritage\.org\.sg|nhb\.gov\.sg|eventbrite\.(?:sg|com)|sistic\.com\.sg)/i;
-
-// Tier vocabulary anchors for body $X price extraction. These prevent
-// "minimum spending of $50" / "$5 off" / "credit card fee" false positives.
-const TIER_VOCAB: RegExp =
-  /\b(standard|concession|member|adult|child|student|senior|family|local|foreign|early\s*bird|peak|off\s*peak|per[\s-](?:participant|pax|adult|child|person|head|group|ticket)|from)\b/i;
-
-// Phrases to strip / reject in body price scans.
-const PRICE_NOISE: RegExp =
-  /(minimum\s+spending|off\s+(?:promo|coupon|discount)|\$\s*\d+\s+off|credit\s*card\s+fee|non[-\s]?refundable\s+fee)/i;
-
 const MONTHS: Record<string, number> = {
   jan: 0,
   january: 0,
@@ -275,14 +261,6 @@ function parseDayMonYear(s: string, fallbackYear?: number): string | null {
     }
   }
   return null;
-}
-
-/** Detect placeholder JSON-LD ranges (≥365d span or year ≥ 2099). */
-function isPlaceholderRange(startISO: string, endISO: string): boolean {
-  const span = Math.abs(daysBetween(startISO, endISO));
-  if (span >= 365) return true;
-  const endYear = new Date(endISO).getUTCFullYear();
-  return endYear >= 2099;
 }
 
 /** Within ±N days of today (SGT). */
