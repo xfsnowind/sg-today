@@ -74,7 +74,7 @@ const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
 const mode = process.argv.includes("--cron") ? "cron" : "once";
 
 if (sourceArg) {
-  // Single-source mode: skip cross-source post-steps (dedup, validation, etc.)
+  // Single-source mode: skip cross-source post-steps (dedup etc.).
   // Useful for verification after touching a specific source's logic.
   console.log(`=== SG Today Scraper (--source ${sourceArg}) ===`);
   const names = sourceArg

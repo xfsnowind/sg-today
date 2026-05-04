@@ -17,6 +17,11 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
 
 const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
@@ -40,6 +45,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import { scrapeOnePA } from "../../src/sources/onepa.js";
 
 function makeOnePAResponse(results: Record<string, unknown>[]): {
@@ -150,8 +156,9 @@ describe("scrapeOnePA", () => {
   });
 
   // PR 6c — extraction_fallback flag retired. The list-API-bottoming-out
-  // path no longer stamps a cron-retry marker; applyDateAutoFix in
-  // lib/upsert.ts retries inline on next upsert.
+  // path no longer stamps a cron-retry marker; the scraper instead calls
+  // applyDateAutoFix inline before upsertEvents (mirrors GBTB / NParks /
+  // SportsHub).
   it("leaves review_status null when list API has no startDate", async () => {
     const noDateItem = [
       {
@@ -196,6 +203,58 @@ describe("scrapeOnePA", () => {
     await scrapeOnePA();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].review_status ?? null).toBeNull();
+  });
+
+  // PR 6c follow-up — verify the scraper actually wires applyDateAutoFix.
+  // The retired "extraction_fallback" review_status used to route bottomed-out
+  // events to the 5:00 SGT cron; now the scraper itself must call
+  // applyDateAutoFix inline so DeepSeek gets a shot during the scrape.
+  it("calls applyDateAutoFix exactly once when list API has no startDate", async () => {
+    const noDateItem = [
+      {
+        eventId: "EVT-NODATE-AUTOFIX",
+        title: "Mystery Workshop",
+        outlet: "Tampines CC",
+        startDate: null,
+        sessionTime: null,
+        price: { minPrice: 0, maxPrice: 0 },
+        productUrl: "/events/mystery-autofix",
+        share: { description: "TBD" },
+        totalVacancies: 10,
+        availableVacancies: 10,
+        isRegistrationOpen: true,
+      },
+    ];
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, json: async () => makeOnePAResponse(noDateItem) };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    await scrapeOnePA();
+
+    const autoFixMock = applyDateAutoFix as ReturnType<typeof vi.fn>;
+    expect(autoFixMock).toHaveBeenCalledTimes(1);
+    expect(autoFixMock.mock.calls[0][0].source_id).toBe("EVT-NODATE-AUTOFIX");
+    expect(autoFixMock.mock.calls[0][1]).toBe("onepa");
+  });
+
+  it("does not call applyDateAutoFix when list API supplies a usable startDate", async () => {
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1)
+        return { ok: true, json: async () => makeOnePAResponse([sampleResults[0]]) };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    await scrapeOnePA();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
   });
 
   it("returns zeros when no events found", async () => {

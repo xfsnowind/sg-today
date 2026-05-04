@@ -333,8 +333,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   // upsertEvents (in lib/inline-autofix.ts) — DeepSeek runs during the
   // scrape, subject to throttle + scrape-session dedup, so the row lands
   // in DB with its corrected start_time/end_time on the same scrape tick.
-  // Events with no raw_date_text have nothing to feed DeepSeek; leave
-  // review_status null so they don't get re-scanned.
+  // Events with no raw_date_text have nothing to feed DeepSeek; skip them.
   for (const event of allInserts) {
     if (!event.raw_date_text) continue;
     const extracted = await extractDateTime(event.raw_date_text, "nparks");

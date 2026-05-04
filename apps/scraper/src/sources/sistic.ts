@@ -13,7 +13,8 @@ import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-gener
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
 /**
@@ -422,6 +423,13 @@ export async function generateSisticOccurrences(
 
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
   const inserts: ScraperEvent[] = [];
+  // PR 6c follow-up — events whose extractDateTime pipeline returned null
+  // and fell through to parseDateField. enrichWithDetailTimes can still
+  // recover real times from the detail API; if it can't either, we hand
+  // the event to applyDateAutoFix before upsertEvents (mirrors GBTB /
+  // NParks / SportsHub). The retired "extraction_fallback" review_status
+  // used to route these to the deleted 5:00 SGT cron.
+  const needsAutoFix = new Set<ScraperEvent>();
   const seen = new Set<string>();
   // Maps alias → index in inserts array, for use by enrichWithDetailTimes
   const aliasMap = new Map<string, number>();
@@ -475,8 +483,11 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         fromPipeline ?? parseDateField(ev.event_date, ev.start_date, ev.end_date);
       // PR 6c — when the pipeline returns no usable date the scraper still
       // bottoms out to parseDateField. The previous "extraction_fallback"
-      // review_status marker is retired; applyDateAutoFix in lib/upsert.ts
-      // retries inline post-upsert.
+      // review_status marker is retired; the event is tracked in
+      // `needsAutoFix` and handed to applyDateAutoFix before upsertEvents
+      // (after enrichWithDetailTimes) so DeepSeek gets a shot during the
+      // scrape.
+      const pipelineMissed = fromPipeline === null;
 
       const priceMin =
         ev.min_price != null && ev.min_price !== "" ? parseFloat(ev.min_price) || null : null;
@@ -490,7 +501,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
       const genre = ev.primary_genre ?? "";
       aliasMap.set(sourceId, inserts.length);
-      inserts.push({
+      const event: ScraperEvent = {
         title,
         description,
         start_time: startTime,
@@ -511,7 +522,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         source_url: `https://www.sistic.com.sg/events/${sourceId}`,
         raw_date_text: ev.event_date ?? null,
         review_status: null,
-      } satisfies EventInsert);
+      };
+      inserts.push(event);
+      if (pipelineMissed) needsAutoFix.add(event);
     }
 
     console.log(
@@ -526,6 +539,15 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Enrich events that have midnight-UTC times by fetching the detail API
   await enrichWithDetailTimes(inserts, aliasMap);
+
+  // PR 6c follow-up — events whose extractDateTime pipeline returned null
+  // and which enrichWithDetailTimes also couldn't enrich are handed to
+  // applyDateAutoFix so DeepSeek gets a shot during the scrape (before
+  // upsertEvents). applyDateAutoFix is a no-op when raw_date_text is
+  // empty.
+  for (const event of needsAutoFix) {
+    await applyDateAutoFix(event, "sistic");
+  }
 
   // Generate occurrences for recurring events
   await generateSisticOccurrences(inserts, aliasMap);
