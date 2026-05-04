@@ -133,6 +133,47 @@ references below cite `apps/scraper/src/index.ts` unless noted.
   function body executed via `new Function("text", logic)`. Server-side
   only.
 
+### `extractDateTime` priority chain
+
+`lib/date-handler.ts:extractDateTime` is the single entry point every
+scraper calls with `raw_date_text`. It walks layers in priority order
+and returns the first successful `ScheduleResult` (or `null` if every
+layer misses). DeepSeek is **not** called by `extractDateTime` itself —
+the caller decides whether to invoke `applyDateAutoFix` (or the
+per-source DeepSeek path) on a `null` return.
+
+| Layer | What it tries | When it fires |
+|-------|---------------|---------------|
+| 0 | `parseISODateTime` — fast path for `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | Always first |
+| 1 | `loadRules(source)` + `tryRules` against `date_format_rules` (DB rules) | Always (skipped silently if DB unavailable, e.g. tests) |
+| 2 | `parseMultiSessionNotes` — recurring / multi-session / grouped dates | Skipped when `rawText` already contains an explicit calendar date (`16 May 2026` or `2026-05-16`) — let the source handler own those |
+| 3 | Source-specific handler at `lib/handlers/{source}.ts` (`sistic` / `sportshub` / `gbtb` / `nparks` / `onepa` / `mandai` / `sentosa` / `esplanade` / `national-gallery` / `stb`) | When the source has a registered handler |
+| 3.5 | `parseMultiSessionNotes` retry — only for explicit-date text the source handler couldn't parse | When Layer 2 was skipped due to explicit date AND Layer 3 returned null |
+| — | Returns `null` | Every layer missed — caller decides whether to escalate to DeepSeek |
+
+A `null` return from `extractDateTime` is the gate that unlocks
+DeepSeek. The two unlock paths:
+
+- **Generic fallback (5 sources).** `gbtb` / `nparks` / `sportshub` /
+  `onepa` / `sistic` check the result themselves and call
+  `applyDateAutoFix` from `lib/inline-autofix.ts` before
+  `upsertEvents`. The helper runs DeepSeek via `processAutoFix` and
+  persists confident rules to `date_format_rules`, so the next scrape's
+  Layer 1 catches the same format without another DeepSeek call.
+- **Per-source call site (3 sources).** `sistic` / `eventbrite` /
+  `onepa` (sistic and onepa use BOTH styles) own a direct
+  `callDeepSeek` invocation inside `sources/<source>.ts`, gated on
+  business signals (`isScheduleText`, `daysDiff > 2 + RECURRING_PATTERN`,
+  `end - start > 7d`) and passing correlated context that
+  `applyDateAutoFix` can't model — see "Why some sources call DeepSeek
+  directly instead of via `applyDateAutoFix`" below.
+
+Eventbrite is the one source whose primary date path skips
+`extractDateTime` entirely — the API returns `start.utc` /
+`start.local` / `timezone` directly, and DeepSeek only fires for the
+multi-day midnight-UTC anomaly described in the Eventbrite quirks
+section.
+
 ## Self-healing rule learning loop
 
 The loop closes inline during the scrape — no post-scrape cron

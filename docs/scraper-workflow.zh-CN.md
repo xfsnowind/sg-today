@@ -124,6 +124,42 @@ post-scrape cron 负责验证、autofix 或 occurrence 生成。
   extract_logic, priority, is_active}`。`extract_logic` 是 JS 函数体，
   通过 `new Function("text", logic)` 执行。仅服务端使用。
 
+### `extractDateTime` 优先级链
+
+`lib/date-handler.ts:extractDateTime` 是所有 scraper 调用的统一入口
+（带上 `raw_date_text`）。它按优先级顺序逐层尝试，返回第一个成功的
+`ScheduleResult`（所有层都失败时返回 `null`）。DeepSeek **不是**由
+`extractDateTime` 自己调用——调用方在拿到 `null` 后决定是否调
+`applyDateAutoFix`（或按源 DeepSeek 路径）。
+
+| 层 | 尝试什么 | 何时触发 |
+|-------|---------------|---------------|
+| 0 | `parseISODateTime` —— `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` 的快速路径 | 永远第一 |
+| 1 | `loadRules(source)` + `tryRules` 查 `date_format_rules`（DB 规则） | 永远尝试（DB 不可用时静默跳过，如测试环境） |
+| 2 | `parseMultiSessionNotes` —— recurring / multi-session / grouped 日期 | `rawText` 已含显式日期（`16 May 2026` 或 `2026-05-16`）时跳过——交给源 handler |
+| 3 | `lib/handlers/{source}.ts` 的源专属 handler（`sistic` / `sportshub` / `gbtb` / `nparks` / `onepa` / `mandai` / `sentosa` / `esplanade` / `national-gallery` / `stb`） | 源注册了 handler 时 |
+| 3.5 | `parseMultiSessionNotes` 重试 —— 仅针对源 handler 解析失败的显式日期文本 | Layer 2 因显式日期被跳过 AND Layer 3 返回 null 时 |
+| — | 返回 `null` | 所有层都失败——由调用方决定是否升级到 DeepSeek |
+
+`extractDateTime` 返回 `null` 是解锁 DeepSeek 的门。两条解锁路径：
+
+- **通用兜底（5 个源）。** `gbtb` / `nparks` / `sportshub` / `onepa` /
+  `sistic` 自行检查结果，在 `upsertEvents` 之前调用
+  `lib/inline-autofix.ts` 的 `applyDateAutoFix`。该 helper 通过
+  `processAutoFix` 跑 DeepSeek，把高置信规则持久化到
+  `date_format_rules`，下次抓取的 Layer 1 即可命中同样格式，不必再次
+  调用 DeepSeek。
+- **按源调用站点（3 个源）。** `sistic` / `eventbrite` / `onepa`（sistic
+  和 onepa **两种风格都用**）在 `sources/<source>.ts` 内部直接调用
+  `callDeepSeek`，按业务信号触发（`isScheduleText`、
+  `daysDiff > 2 + RECURRING_PATTERN`、`end - start > 7d`），传递
+  `applyDateAutoFix` 无法承载的相关上下文——见下方"为什么部分源直接调
+  DeepSeek 而不走 `applyDateAutoFix`"。
+
+Eventbrite 是唯一一个主要日期路径**完全绕开** `extractDateTime` 的源
+—— API 直接返回 `start.utc` / `start.local` / `timezone`，DeepSeek 仅
+对 Eventbrite quirks 段落描述的多日 midnight-UTC 异常触发。
+
 ## 自愈规则学习循环
 
 整个循环在抓取期间内联闭合——无 post-scrape cron。系统建立在三个
