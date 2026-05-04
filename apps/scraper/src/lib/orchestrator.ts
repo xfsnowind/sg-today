@@ -32,9 +32,59 @@ import { scrapeActiveSG } from "../sources/activesg.js";
 import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
 import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
-import { sendScrapeDigest, type ScrapeDigest } from "./email.js";
+import { sendScrapeDigest, type RuleSaveFailure, type ScrapeDigest } from "./email.js";
 import { getStats, resetStats } from "./deepseek-stats.js";
-import { drainAutoFix } from "./autofix-buffer.js";
+import { drainAutoFix, type AutoFixSnapshot } from "./autofix-buffer.js";
+import { getActiveRuleCount } from "./active-rules.js";
+
+/**
+ * Walk the drained autofix-buffer and surface every `ruleSaveError`
+ * captured per-item into the digest's flat `RuleSaveFailures[]` so the
+ * email's `⚠️ Rule Save Failures` section fires when any DB upsert
+ * (date_format_rules / category_keywords / price_patterns) silently
+ * fails. Without this, the operator gets no signal and the next scrape
+ * pays a fresh DeepSeek call to learn the same rule again.
+ *
+ * `patternName` falls back to the event title because the buffer doesn't
+ * carry the rule's canonical name through (the `auto-fix.ts` /
+ * `category-fix.ts` / `price-auto-fix.ts` call sites only thread the
+ * error string, not the rule object). Title is the operator-friendly hint
+ * — it tells them which event tripped the failure.
+ */
+function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
+  const failures: RuleSaveFailure[] = [];
+  for (const item of snap.date.autoResolved) {
+    if (item.ruleSaveError) {
+      failures.push({
+        source: item.source,
+        patternName: item.title,
+        field: "date",
+        errorMessage: item.ruleSaveError,
+      });
+    }
+  }
+  for (const item of snap.category.fixed) {
+    if (item.ruleSaveError) {
+      failures.push({
+        source: item.source,
+        patternName: item.title,
+        field: "category",
+        errorMessage: item.ruleSaveError,
+      });
+    }
+  }
+  for (const item of snap.price.fixed) {
+    if (item.ruleSaveError) {
+      failures.push({
+        source: item.source,
+        patternName: item.title,
+        field: "price",
+        errorMessage: item.ruleSaveError,
+      });
+    }
+  }
+  return failures;
+}
 
 /**
  * Build a per-group digest envelope by draining the in-process
@@ -45,15 +95,23 @@ import { drainAutoFix } from "./autofix-buffer.js";
  * digest starts from zero, mirroring what `resetStats()` does for the
  * DeepSeek counter below. `sendScrapeDigest`'s `hasContent` gate still
  * skips silent runs so empty inboxes don't spam.
+ *
+ * Also queries `getActiveRuleCount()` (issue #8 P2.3+P2.4) so the email
+ * surfaces "Active rules in DB: N across M sources" — a monotonically
+ * non-decreasing baseline that lets the operator spot rule-save
+ * regressions over time even when individual items don't error.
  */
-function buildPerGroupDigest(): ScrapeDigest {
+async function buildPerGroupDigest(): Promise<ScrapeDigest> {
   const drained = drainAutoFix();
+  const ruleCount = await getActiveRuleCount();
   return {
     totalProcessed: drained.totalProcessed,
     date: {
       autoResolved: drained.date.autoResolved,
       needsReview: drained.date.needsReview,
       rulesSaved: drained.date.rulesSaved,
+      activeRuleCount: ruleCount.total,
+      activeSourceCount: ruleCount.sources,
     },
     category: {
       fixed: drained.category.fixed,
@@ -63,7 +121,7 @@ function buildPerGroupDigest(): ScrapeDigest {
       fixed: drained.price.fixed,
       rulesSaved: drained.price.rulesSaved,
     },
-    ruleSaveFailures: [],
+    ruleSaveFailures: collectRuleSaveFailures(drained),
     deepseek: getStats(),
   };
 }
@@ -94,7 +152,7 @@ export async function runFastScrapers(): Promise<void> {
   // stats counter so the next group's email starts from zero. Cadence is
   // 3 emails/day (fast 00:00 + fast 12:00 + slow 03:00) instead of the
   // legacy daily 5:00 SGT roll-up.
-  await sendScrapeDigest(buildPerGroupDigest(), "Fast scrape");
+  await sendScrapeDigest(await buildPerGroupDigest(), "Fast scrape");
   resetStats();
   console.log("[scheduler] Fast scrapers complete.");
 }
@@ -127,7 +185,7 @@ export async function runSlowScrapers(): Promise<void> {
   await flushCategoryBuffer();
   // PR 6c step 1: per-group email digest + DeepSeek stats reset; see
   // runFastScrapers for rationale.
-  await sendScrapeDigest(buildPerGroupDigest(), "Slow scrape");
+  await sendScrapeDigest(await buildPerGroupDigest(), "Slow scrape");
   resetStats();
   console.log("[scheduler] Slow scrapers complete.");
 }

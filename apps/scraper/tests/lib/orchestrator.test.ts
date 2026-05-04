@@ -14,6 +14,7 @@ const {
   sendDigestMock,
   getStatsMock,
   resetStatsMock,
+  getActiveRuleCountMock,
 } = vi.hoisted(() => {
   const callOrder: string[] = [];
   return {
@@ -51,6 +52,10 @@ const {
     resetStatsMock: vi.fn(() => {
       callOrder.push("resetStats");
     }),
+    getActiveRuleCountMock: vi.fn(async () => {
+      callOrder.push("getActiveRuleCount");
+      return { total: 42, sources: 7 };
+    }),
   };
 });
 
@@ -86,6 +91,10 @@ vi.mock("../../src/lib/email.js", () => ({
 vi.mock("../../src/lib/deepseek-stats.js", () => ({
   getStats: getStatsMock,
   resetStats: resetStatsMock,
+}));
+
+vi.mock("../../src/lib/active-rules.js", () => ({
+  getActiveRuleCount: getActiveRuleCountMock,
 }));
 
 // Source modules — the orchestrator imports each `scrapeXxx` function for
@@ -131,6 +140,7 @@ beforeEach(() => {
   sendDigestMock.mockClear();
   getStatsMock.mockClear();
   resetStatsMock.mockClear();
+  getActiveRuleCountMock.mockClear();
 });
 
 describe("runFastScrapers", () => {
@@ -330,5 +340,96 @@ describe("buildPerGroupDigest — autofix-buffer drain", () => {
     expect(after.date.autoResolved).toEqual([]);
     expect(after.category.fixed).toEqual([]);
     expect(after.price.fixed).toEqual([]);
+  });
+
+  it("collects per-item ruleSaveError from buffered date / category / price items into digest.ruleSaveFailures", async () => {
+    const { recordDateAutoResolved, recordCategoryFix, recordPriceFix } =
+      await import("../../src/lib/autofix-buffer.js");
+
+    recordDateAutoResolved({
+      title: "Quirky Date Show",
+      source: "sistic",
+      time: "2026-05-04T20:00:00+08:00",
+      ruleSaved: false,
+      ruleSaveError: "duplicate key value violates unique constraint",
+    });
+    recordCategoryFix({
+      title: "Mystery Genre Event",
+      source: "eventbrite",
+      oldCategory: ["others"],
+      newCategory: ["arts"],
+      ruleSaved: false,
+      ruleSaveError: "category_keywords table missing",
+    });
+    recordPriceFix({
+      title: "Strange Price Tag",
+      source: "visitsg",
+      oldPrice: { min: null, max: null, isFree: false },
+      newPrice: { min: 25, max: 25, currency: "SGD" },
+      ruleSaved: false,
+      ruleSaveError: "price_patterns insert failed",
+    });
+
+    await runFastScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      { ruleSaveFailures: Array<{ source: string; field: string; errorMessage: string }> },
+    ];
+    expect(digest.ruleSaveFailures).toHaveLength(3);
+
+    const dateFailure = digest.ruleSaveFailures.find((f) => f.field === "date");
+    expect(dateFailure).toMatchObject({
+      source: "sistic",
+      field: "date",
+      errorMessage: "duplicate key value violates unique constraint",
+    });
+
+    const categoryFailure = digest.ruleSaveFailures.find((f) => f.field === "category");
+    expect(categoryFailure).toMatchObject({
+      source: "eventbrite",
+      field: "category",
+      errorMessage: "category_keywords table missing",
+    });
+
+    const priceFailure = digest.ruleSaveFailures.find((f) => f.field === "price");
+    expect(priceFailure).toMatchObject({
+      source: "visitsg",
+      field: "price",
+      errorMessage: "price_patterns insert failed",
+    });
+  });
+
+  it("digest.ruleSaveFailures is empty when buffered items only carry successful ruleSaved=true", async () => {
+    const { recordDateAutoResolved } = await import("../../src/lib/autofix-buffer.js");
+    recordDateAutoResolved({
+      title: "Healthy Run",
+      source: "sistic",
+      time: "2026-05-04T20:00:00+08:00",
+      ruleSaved: true,
+    });
+
+    await runFastScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [{ ruleSaveFailures: unknown[] }];
+    expect(digest.ruleSaveFailures).toEqual([]);
+  });
+
+  it("populates digest.date.activeRuleCount + activeSourceCount from getActiveRuleCount() (issue #8 P2.3+P2.4 regression metric)", async () => {
+    const { recordDateAutoResolved } = await import("../../src/lib/autofix-buffer.js");
+    recordDateAutoResolved({
+      title: "Anything",
+      source: "sistic",
+      time: "2026-05-04T20:00:00+08:00",
+      ruleSaved: true,
+    });
+
+    await runFastScrapers();
+
+    expect(getActiveRuleCountMock).toHaveBeenCalledTimes(1);
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      { date: { activeRuleCount?: number; activeSourceCount?: number } },
+    ];
+    expect(digest.date.activeRuleCount).toBe(42);
+    expect(digest.date.activeSourceCount).toBe(7);
   });
 });
