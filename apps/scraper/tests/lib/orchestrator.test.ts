@@ -263,3 +263,72 @@ describe("runSlowScrapers", () => {
     expect(resetIdx).toBeGreaterThan(digestIdx);
   });
 });
+
+describe("buildPerGroupDigest — autofix-buffer drain", () => {
+  beforeEach(async () => {
+    callOrder.length = 0;
+    sendDigestMock.mockClear();
+    const { resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+  });
+
+  it("digest carries the buffer's autoResolved / category / price items + totalProcessed", async () => {
+    const {
+      recordDateAutoResolved,
+      recordCategoryFix,
+      recordPriceFix,
+      recordTotalProcessed,
+      getAutoFixSnapshot,
+    } = await import("../../src/lib/autofix-buffer.js");
+
+    // Simulate inline-autofix work happening during the scrape — runScraper
+    // is mocked so it doesn't push totalProcessed itself; push directly.
+    recordTotalProcessed(155);
+    recordDateAutoResolved({
+      title: "Series A",
+      source: "sistic",
+      time: "2026-05-04T20:00:00+08:00",
+      ruleSaved: true,
+    });
+    recordCategoryFix({
+      title: "Comedy Show",
+      source: "eventbrite",
+      oldCategory: ["others"],
+      newCategory: ["arts"],
+      ruleSaved: true,
+    });
+    recordPriceFix({
+      title: "Tickets from S$25",
+      source: "visitsg",
+      oldPrice: { min: null, max: null, isFree: false },
+      newPrice: { min: 25, max: 25, currency: "SGD" },
+      ruleSaved: true,
+    });
+
+    await runFastScrapers();
+
+    expect(sendDigestMock).toHaveBeenCalledTimes(1);
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      {
+        totalProcessed: number;
+        date: { autoResolved: unknown[]; rulesSaved: number };
+        category: { fixed: unknown[]; rulesSaved: number };
+        price: { fixed: unknown[]; rulesSaved: number };
+      },
+    ];
+    expect(digest.totalProcessed).toBe(155);
+    expect(digest.date.autoResolved).toHaveLength(1);
+    expect(digest.date.rulesSaved).toBe(1);
+    expect(digest.category.fixed).toHaveLength(1);
+    expect(digest.category.rulesSaved).toBe(1);
+    expect(digest.price.fixed).toHaveLength(1);
+    expect(digest.price.rulesSaved).toBe(1);
+
+    // Buffer must be drained for the next group.
+    const after = getAutoFixSnapshot();
+    expect(after.totalProcessed).toBe(0);
+    expect(after.date.autoResolved).toEqual([]);
+    expect(after.category.fixed).toEqual([]);
+    expect(after.price.fixed).toEqual([]);
+  });
+});

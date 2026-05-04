@@ -34,20 +34,35 @@ import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
 import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
 import { sendScrapeDigest, type ScrapeDigest } from "./email.js";
 import { getStats, resetStats } from "./deepseek-stats.js";
+import { drainAutoFix } from "./autofix-buffer.js";
 
 /**
- * Build a per-group digest envelope. The autofix arrays are intentionally
- * empty for now: the inline date/category/price helpers don't yet push into
- * a shared per-group buffer, so we ship just the DeepSeek-stats snapshot.
- * `sendScrapeDigest`'s `hasContent` gate skips empty runs, so silent days
- * still won't spam the inbox.
+ * Build a per-group digest envelope by draining the in-process
+ * `autofix-buffer` (totalProcessed counter + per-event auto-resolved /
+ * category-fixed / price-fixed items) and snapshotting DeepSeek stats.
+ *
+ * Drain semantics: this clears the buffer atomically so the next group's
+ * digest starts from zero, mirroring what `resetStats()` does for the
+ * DeepSeek counter below. `sendScrapeDigest`'s `hasContent` gate still
+ * skips silent runs so empty inboxes don't spam.
  */
 function buildPerGroupDigest(): ScrapeDigest {
+  const drained = drainAutoFix();
   return {
-    totalProcessed: 0,
-    date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
-    category: { fixed: [], rulesSaved: 0 },
-    price: { fixed: [], rulesSaved: 0 },
+    totalProcessed: drained.totalProcessed,
+    date: {
+      autoResolved: drained.date.autoResolved,
+      needsReview: drained.date.needsReview,
+      rulesSaved: drained.date.rulesSaved,
+    },
+    category: {
+      fixed: drained.category.fixed,
+      rulesSaved: drained.category.rulesSaved,
+    },
+    price: {
+      fixed: drained.price.fixed,
+      rulesSaved: drained.price.rulesSaved,
+    },
     ruleSaveFailures: [],
     deepseek: getStats(),
   };
