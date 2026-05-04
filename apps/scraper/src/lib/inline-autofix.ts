@@ -24,6 +24,7 @@ import { processPriceAutoFix } from "./price-auto-fix.js";
 import { callDeepSeek } from "./deepseek.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
 import { supabase } from "./supabase.js";
+import { recordDateAutoResolved, recordDateNeedsReview, recordPriceFix } from "./autofix-buffer.js";
 
 /**
  * Apply DeepSeek autofix to an event whose date pipeline returned null /
@@ -47,9 +48,16 @@ import { supabase } from "./supabase.js";
 export async function applyDateAutoFix(event: ScraperEvent, source: string): Promise<void> {
   if (!event.raw_date_text) return;
 
-  const result = await dedupedDeepSeekCall(source, event.raw_date_text, () =>
-    processAutoFix(source, event.raw_date_text!),
-  );
+  // The originator flag distinguishes the first caller (which actually
+  // ran processAutoFix and may have saved a rule) from dedup siblings
+  // that received the cached promise. The buffer's `ruleSaved` per-item
+  // flag should be true only on the originator so `rulesSaved` reflects
+  // unique DB writes, not events.
+  let isOriginator = false;
+  const result = await dedupedDeepSeekCall(source, event.raw_date_text, () => {
+    isOriginator = true;
+    return processAutoFix(source, event.raw_date_text!);
+  });
 
   if (result.resolved && result.startTime) {
     event.start_time = result.startTime;
@@ -57,6 +65,13 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
       event.end_time = result.endTime;
     }
     event.review_status = "auto_resolved";
+    recordDateAutoResolved({
+      title: event.title,
+      source,
+      time: result.startTime,
+      ruleSaved: isOriginator && result.ruleSaved,
+      ruleSaveError: isOriginator ? (result.ruleSaveError ?? undefined) : undefined,
+    });
     return;
   }
 
@@ -64,9 +79,15 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
   // start_date in extracted. Flag for admin review.
   if (result.deepseekResponse !== null) {
     event.review_status = "needs_review";
+    recordDateNeedsReview({
+      title: event.title,
+      source,
+      rawText: event.raw_date_text,
+      confidence: result.deepseekResponse.confidence,
+    });
   }
   // result.deepseekResponse === null means SKIP_DEEPSEEK or DEEPSEEK_API_KEY
-  // missing. Leave the event untouched.
+  // missing. Leave the event untouched and do not record (no work happened).
 }
 
 /**
@@ -98,15 +119,37 @@ export async function applyPriceAutoFix(
 ): Promise<void> {
   if (!snippet) return;
 
-  const result = await dedupedDeepSeekCall(`price:${source}`, snippet, () =>
-    processPriceAutoFix(source, snippet),
-  );
+  // Snapshot the pre-patch values so the buffer can render an
+  // "old -> new" delta in the email digest.
+  const oldPrice = {
+    min: event.price_min ?? null,
+    max: event.price_max ?? null,
+    isFree: event.is_free ?? false,
+  };
+
+  let isOriginator = false;
+  const result = await dedupedDeepSeekCall(`price:${source}`, snippet, () => {
+    isOriginator = true;
+    return processPriceAutoFix(source, snippet);
+  });
 
   if (result.resolved && result.price) {
     event.price_min = result.price.min;
     event.price_max = result.price.max;
     event.currency = result.price.currency;
     event.is_free = result.price.isFree;
+    recordPriceFix({
+      title: event.title,
+      source,
+      oldPrice,
+      newPrice: {
+        min: result.price.min,
+        max: result.price.max,
+        currency: result.price.currency,
+      },
+      ruleSaved: isOriginator && result.ruleSaved,
+      ruleSaveError: isOriginator ? (result.ruleSaveError ?? undefined) : undefined,
+    });
   }
   // Low-confidence or short-circuit: leave the event untouched. The PR 6c
   // cron deletion makes raw_price_text writes unnecessary, so we don't
