@@ -14,8 +14,16 @@ dist/
 
 # Audit — all scratch artifacts produced by /sg-today-event-audit live under tmp/
 /tmp/
-# Throwaway subagent scripts (regenerated each run, see SKILL.md Phase 2)
+# Throwaway subagent scripts — Phase 2 verifiers (slice-dependent, regenerated
+# each audit) and one-off variant retries. The CDP-retry agents below are
+# explicitly NOT throwaway: they encode reusable verification strategies
+# (SKILL.md Phase 4b/4c/4d/4e) and stay tracked.
 apps/scraper/scripts/agent-*.ts
+!apps/scraper/scripts/agent-retry.ts
+!apps/scraper/scripts/agent-retry-cdp.ts
+!apps/scraper/scripts/agent-retry-cdp-deep.ts
+!apps/scraper/scripts/agent-retry-cdp-natgallery-visitsg.ts
+!apps/scraper/scripts/agent-sistic-recheck.ts
 # Belt-and-suspenders for any legacy code still writing to apps/scraper/ —
 # the current pipeline writes everything to /tmp/ instead.
 audit.db
