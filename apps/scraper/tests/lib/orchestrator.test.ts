@@ -11,6 +11,9 @@ const {
   purgePastMock,
   pruneCancelMock,
   stubScrape,
+  sendDigestMock,
+  getStatsMock,
+  resetStatsMock,
 } = vi.hoisted(() => {
   const callOrder: string[] = [];
   return {
@@ -32,6 +35,22 @@ const {
       return { cancelled: 0, checked: 0 };
     }),
     stubScrape: vi.fn(),
+    sendDigestMock: vi.fn(async (_digest: unknown, label?: string) => {
+      callOrder.push(`sendScrapeDigest:${label ?? ""}`);
+    }),
+    getStatsMock: vi.fn(() => {
+      callOrder.push("getStats");
+      return {
+        date_calls_by_source: {},
+        category_batches: 0,
+        category_events: 0,
+        price_calls_by_source: {},
+        total_api_calls: 0,
+      };
+    }),
+    resetStatsMock: vi.fn(() => {
+      callOrder.push("resetStats");
+    }),
   };
 });
 
@@ -58,6 +77,15 @@ vi.mock("../../src/runner.js", () => ({
 vi.mock("../../src/lib/cleanup-eventbrite.js", () => ({
   purgePastEventbriteEvents: purgePastMock,
   pruneCancelledEventbriteEvents: pruneCancelMock,
+}));
+
+vi.mock("../../src/lib/email.js", () => ({
+  sendScrapeDigest: sendDigestMock,
+}));
+
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  getStats: getStatsMock,
+  resetStats: resetStatsMock,
 }));
 
 // Source modules — the orchestrator imports each `scrapeXxx` function for
@@ -100,6 +128,9 @@ beforeEach(() => {
   runScraperMock.mockClear();
   purgePastMock.mockClear();
   pruneCancelMock.mockClear();
+  sendDigestMock.mockClear();
+  getStatsMock.mockClear();
+  resetStatsMock.mockClear();
 });
 
 describe("runFastScrapers", () => {
@@ -151,6 +182,22 @@ describe("runFastScrapers", () => {
     expect(callOrder).toContain("flushAll");
     expect(flushAllMock).toHaveBeenCalledTimes(1);
   });
+
+  it("sends scrape digest with 'Fast scrape' label and resets DeepSeek stats AFTER flushAll", async () => {
+    await runFastScrapers();
+
+    expect(sendDigestMock).toHaveBeenCalledTimes(1);
+    const [, label] = sendDigestMock.mock.calls[0];
+    expect(label).toBe("Fast scrape");
+
+    const flushIdx = callOrder.indexOf("flushAll");
+    const digestIdx = callOrder.indexOf("sendScrapeDigest:Fast scrape");
+    const resetIdx = callOrder.indexOf("resetStats");
+
+    expect(flushIdx).toBeGreaterThanOrEqual(0);
+    expect(digestIdx).toBeGreaterThan(flushIdx);
+    expect(resetIdx).toBeGreaterThan(digestIdx);
+  });
 });
 
 describe("runSlowScrapers", () => {
@@ -198,5 +245,21 @@ describe("runSlowScrapers", () => {
         "meetup",
       ]),
     );
+  });
+
+  it("sends scrape digest with 'Slow scrape' label and resets DeepSeek stats AFTER flushAll", async () => {
+    await runSlowScrapers();
+
+    expect(sendDigestMock).toHaveBeenCalledTimes(1);
+    const [, label] = sendDigestMock.mock.calls[0];
+    expect(label).toBe("Slow scrape");
+
+    const flushIdx = callOrder.indexOf("flushAll");
+    const digestIdx = callOrder.indexOf("sendScrapeDigest:Slow scrape");
+    const resetIdx = callOrder.indexOf("resetStats");
+
+    expect(flushIdx).toBeGreaterThanOrEqual(0);
+    expect(digestIdx).toBeGreaterThan(flushIdx);
+    expect(resetIdx).toBeGreaterThan(digestIdx);
   });
 });

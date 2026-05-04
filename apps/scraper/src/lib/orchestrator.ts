@@ -32,6 +32,26 @@ import { scrapeActiveSG } from "../sources/activesg.js";
 import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
 import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
+import { sendScrapeDigest, type ScrapeDigest } from "./email.js";
+import { getStats, resetStats } from "./deepseek-stats.js";
+
+/**
+ * Build a per-group digest envelope. The autofix arrays are intentionally
+ * empty for now: the inline date/category/price helpers don't yet push into
+ * a shared per-group buffer, so we ship just the DeepSeek-stats snapshot.
+ * `sendScrapeDigest`'s `hasContent` gate skips empty runs, so silent days
+ * still won't spam the inbox.
+ */
+function buildPerGroupDigest(): ScrapeDigest {
+  return {
+    totalProcessed: 0,
+    date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+    category: { fixed: [], rulesSaved: 0 },
+    price: { fixed: [], rulesSaved: 0 },
+    ruleSaveFailures: [],
+    deepseek: getStats(),
+  };
+}
 
 /** Fast scrapers: lightweight paginated APIs — run twice a day */
 export async function runFastScrapers(): Promise<void> {
@@ -55,6 +75,12 @@ export async function runFastScrapers(): Promise<void> {
   }
   // Drain any residual category-fix buffer entries (sub-batch < 20).
   await flushCategoryBuffer();
+  // PR 6c step 1: send a per-group email digest and reset the DeepSeek
+  // stats counter so the next group's email starts from zero. Cadence is
+  // 3 emails/day (fast 00:00 + fast 12:00 + slow 03:00) instead of the
+  // legacy daily 5:00 SGT roll-up.
+  await sendScrapeDigest(buildPerGroupDigest(), "Fast scrape");
+  resetStats();
   console.log("[scheduler] Fast scrapers complete.");
 }
 
@@ -84,5 +110,9 @@ export async function runSlowScrapers(): Promise<void> {
   ]);
   // Drain any residual category-fix buffer entries (sub-batch < 20).
   await flushCategoryBuffer();
+  // PR 6c step 1: per-group email digest + DeepSeek stats reset; see
+  // runFastScrapers for rationale.
+  await sendScrapeDigest(buildPerGroupDigest(), "Slow scrape");
+  resetStats();
   console.log("[scheduler] Slow scrapers complete.");
 }

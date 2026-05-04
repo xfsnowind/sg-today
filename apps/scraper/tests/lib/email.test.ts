@@ -428,6 +428,31 @@ describe("sendScrapeDigest", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("includes runLabel in subject when provided as second argument", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest(), "Fast scrape");
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.subject).toContain("Fast scrape");
+    expect(body.subject).not.toMatch(/\bScrape:/);
+  });
+
+  it("falls back to generic 'Scrape' subject when runLabel is omitted", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.subject).toMatch(/\bScrape:/);
+  });
+
   it("sends when only ruleSaveFailures is non-empty (failures alone trigger email)", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });

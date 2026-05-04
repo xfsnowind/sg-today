@@ -211,7 +211,7 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
   return lines.join("\n");
 }
 
-export async function sendScrapeDigest(digest: ScrapeDigest): Promise<void> {
+export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.warn("[email] RESEND_API_KEY not set, skipping email");
@@ -237,7 +237,12 @@ export async function sendScrapeDigest(digest: ScrapeDigest): Promise<void> {
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";
-  const subject = `[SG Today] Scrape: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
+  // PR 6c step 1: when an orchestrator passes a runLabel ("Fast scrape" /
+  // "Slow scrape") the subject uses it directly so the inbox shows which
+  // group fired. The unlabelled fallback preserves backward compatibility
+  // for index.ts's runOnce path until PR 6c step 3 deletes it.
+  const subjectLabel = runLabel ?? "Scrape";
+  const subject = `[SG Today] ${subjectLabel}: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
 
   const sections: string[] = [
     "SG Today Scraper Report",
