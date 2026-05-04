@@ -180,9 +180,11 @@ export async function scrapeSportsHub(): Promise<{
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
   // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
-  // the event over to applyDateAutoFix directly (DeepSeek runs during the
-  // scrape, subject to throttle + scrape-session dedup) instead of writing
-  // review_status="extraction_fallback" and waiting for the 5:00 SGT cron.
+  // the event over to applyDateAutoFix directly. applyDateAutoFix runs
+  // inline before upsertEvents (in lib/inline-autofix.ts) — DeepSeek runs
+  // during the scrape, subject to throttle + scrape-session dedup, so the
+  // row lands in DB with its corrected start_time/end_time on the same
+  // scrape tick.
   // Events with no raw_date_text have nothing to feed DeepSeek; leave
   // review_status null.
   for (const event of inserts) {
