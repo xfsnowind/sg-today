@@ -149,8 +149,10 @@ describe("scrapeOnePA", () => {
     expect(ev2.source_url).toBe("https://www.onepa.gov.sg/events/kids-art-workshop");
   });
 
-  // Issue #4 Solution A — extraction_fallback marker
-  it("flags review_status='extraction_fallback' when list API has no startDate", async () => {
+  // PR 6c — extraction_fallback flag retired. The list-API-bottoming-out
+  // path no longer stamps a cron-retry marker; applyDateAutoFix in
+  // lib/upsert.ts retries inline on next upsert.
+  it("leaves review_status null when list API has no startDate", async () => {
     const noDateItem = [
       {
         eventId: "EVT-NODATE",
@@ -178,7 +180,7 @@ describe("scrapeOnePA", () => {
 
     await scrapeOnePA();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("extraction_fallback");
+    expect(inserted[0].review_status ?? null).toBeNull();
   });
 
   it("leaves review_status null when list API has a usable startDate", async () => {

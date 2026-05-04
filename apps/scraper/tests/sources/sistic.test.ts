@@ -443,8 +443,9 @@ describe("scrapeSistic", () => {
     expect(ev.start_time).toContain("2026-04-25");
   });
 
-  // Issue #4 Solution A — extraction_fallback marker
-  it("flags review_status='extraction_fallback' when pipeline returns null", async () => {
+  // PR 6c — extraction_fallback flag retired. The cron that consumed it
+  // is gone; applyDateAutoFix in lib/upsert.ts retries inline.
+  it("leaves review_status null when pipeline returns null", async () => {
     // Default mock: extractDateTime returns null → parseDateField fallback
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -460,7 +461,7 @@ describe("scrapeSistic", () => {
 
     await scrapeSistic();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("extraction_fallback");
+    expect(inserted[0].review_status ?? null).toBeNull();
   });
 
   it("leaves review_status null when pipeline succeeds", async () => {

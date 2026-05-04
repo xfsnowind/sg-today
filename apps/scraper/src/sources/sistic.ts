@@ -473,11 +473,10 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       const fromPipeline = extracted?.start || extracted?.date ? scheduleToISO(extracted) : null;
       const [startTime, endTime] =
         fromPipeline ?? parseDateField(ev.event_date, ev.start_date, ev.end_date);
-      // Issue #4 Solution A — when the pipeline returned no usable date, the
-      // scraper bottomed out to parseDateField (which itself often falls back
-      // to today's ISO for unparseable strings). Flag the row so the format
-      // reaches DeepSeek via runValidationAndAutoFix.
-      const extractionFallback = !fromPipeline;
+      // PR 6c — when the pipeline returns no usable date the scraper still
+      // bottoms out to parseDateField. The previous "extraction_fallback"
+      // review_status marker is retired; applyDateAutoFix in lib/upsert.ts
+      // retries inline post-upsert.
 
       const priceMin =
         ev.min_price != null && ev.min_price !== "" ? parseFloat(ev.min_price) || null : null;
@@ -511,7 +510,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         source_id: sourceId,
         source_url: `https://www.sistic.com.sg/events/${sourceId}`,
         raw_date_text: ev.event_date ?? null,
-        review_status: extractionFallback ? "extraction_fallback" : null,
+        review_status: null,
       } satisfies EventInsert);
     }
 
