@@ -728,6 +728,63 @@ strategies. The committed pipeline reuses the same Phase-4 logic on every audit
 run — the retry agent's script template is in this skill (Phase 4 prompt below)
 and the merge step is `merge-retry.ts`.
 
+#### Single-round comprehensive retry (canonical path, prefer this)
+
+Run **`apps/scraper/scripts/agent-retry-comprehensive.ts`** as the default
+Phase-4 step. It subsumes the five specialized agents (`agent-retry`,
+`agent-retry-cdp`, `agent-retry-cdp-deep`, `agent-retry-cdp-natgallery-visitsg`,
+`agent-sistic-recheck`) into one script that resolves every
+`permanently_unverifiable` / `occurrence_empty` candidate in a single pass:
+
+```bash
+cd apps/scraper && pnpm tsx --env-file=../../.env.audit scripts/agent-retry-comprehensive.ts
+# then:
+cd apps/scraper && pnpm tsx scripts/merge-retry.ts
+```
+
+Pipeline inside the script:
+
+1. **Skip-list** — facebook / instagram / tiktok / youtube + STB media-release
+   → `permanently_unverifiable` immediately, no probe.
+2. **Per-source dispatch:**
+   - `sistic` → `cms.sistic.com.sg/sistic/docroot/api/event-detail` (no CDP)
+   - `eventbrite` → per-event API with `EVENTBRITE_API_KEY` (no CDP)
+   - `meetup` → Cloudflare-blocked, immediately `permanently_unverifiable`
+   - all others → CDP probe via `http://localhost:3456` proxy (5s + 4×2s
+     hydration) → JSON-LD scan + body-text festival range scanner +
+     daily/ongoing marker + tier-anchored body $X price extraction.
+3. **Universal classifier ladder** (apply in order, first match wins):
+   - dt: JSON-LD startDate match → range covers DB+today → subEvent[] match
+     → festival range scan → daily/ongoing+within-90d → API field match
+     → otherwise `permanently_unverifiable`.
+   - px: JSON-LD offers match → `price=0` ⇒ free signal → body $X anchored
+     match → DB free=true + no signals (Meetup convention) → otherwise
+     `permanently_unverifiable`.
+   - occurrence: keep `occurrence_empty` for recurring (critical, never
+     upgrade).
+4. **Output** to `tmp/audit-result-retry.json` (consumed by `merge-retry.ts`).
+
+Override the run-date (for replay against historical
+`tmp/audit-merged.json`) via `AUDIT_TODAY=YYYY-MM-DD`.
+
+**Why single-round is the default now:** prior audits iterated 4–5 retry
+rounds (Phase 4, 4b, 4c, 4d, 4e, 4f) because each round discovered a new
+failure pattern that the previous rounds didn't handle. The comprehensive
+agent bakes ALL the discovered strategies (placeholder JSON-LD, festival
+ranges, daily markers, venue allow-list, SISTIC API, Eventbrite API,
+skip-list, etc.) into one script — the next audit doesn't have to
+rediscover them.
+
+**Specialized agents kept as fallbacks:** the five tracked agents
+(`agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`,
+`agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts`) remain
+in `apps/scraper/scripts/` as reference implementations. Use them when
+the comprehensive agent doesn't cover a new failure pattern — copy the
+relevant logic into `agent-retry-comprehensive.ts` so the next audit
+benefits.
+
+#### Legacy multi-round flow (for reference)
+
 **Cool-down before retry batch starts:** wait 60s after Phase 2 ends before
 issuing any retry fetches. Most "rate-limit"-class `unverifiable` (429/503/
 connection-reset) clear within that window. This is more effective than

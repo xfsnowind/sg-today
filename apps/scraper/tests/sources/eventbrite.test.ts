@@ -388,8 +388,9 @@ describe("scrapeEventbrite", () => {
     expect(result.found).toBe(1);
   });
 
-  // Issue #4 Strategy 2 — eventbrite occurrence_picked
-  it("flags review_status='occurrence_picked' when DeepSeek not configured for a multi-day recurring event", async () => {
+  // PR 6c — review_status no longer flagged on the EB enrichment fallback.
+  // applyOccurrenceAutoFix in lib/upsert.ts handles retry inline.
+  it("leaves review_status null when DeepSeek not configured for a multi-day recurring event", async () => {
     delete process.env.DEEPSEEK_API_KEY;
 
     const recurringEvent = [
@@ -424,10 +425,10 @@ describe("scrapeEventbrite", () => {
 
     await scrapeEventbrite();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("occurrence_picked");
+    expect(inserted[0].review_status ?? null).toBeNull();
   });
 
-  it("flags review_status='occurrence_picked' when DeepSeek returns low confidence for a multi-day event", async () => {
+  it("leaves review_status null when DeepSeek returns low confidence for a multi-day event", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
     vi.doMock("../../src/lib/deepseek.js", () => ({
       callDeepSeek: vi.fn().mockResolvedValue({
@@ -477,7 +478,7 @@ describe("scrapeEventbrite", () => {
     const { scrapeEventbrite: scrape2 } = await import("../../src/sources/eventbrite.js");
     await scrape2();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("occurrence_picked");
+    expect(inserted[0].review_status ?? null).toBeNull();
 
     vi.doUnmock("../../src/lib/deepseek.js");
     vi.resetModules();
@@ -803,9 +804,9 @@ describe("scrapeEventbrite", () => {
     // Should succeed despite DeepSeek error
     expect(result.found).toBe(1);
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Issue #4 Strategy 2 — DeepSeek threw, so the event is flagged for retry
-    // by runValidationAndAutoFix instead of being silently swallowed.
-    expect(inserted[0].review_status).toBe("occurrence_picked");
+    // PR 6c — DeepSeek threw; the per-cron review_status flag is gone.
+    // applyOccurrenceAutoFix (in upsertEvents) handles retry inline.
+    expect(inserted[0].review_status ?? null).toBeNull();
 
     vi.doUnmock("../../src/lib/deepseek.js");
   });
@@ -851,8 +852,9 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Issue #4 Strategy 2 — needs enrichment but no API key → flag for retry.
-    expect(inserted[0].review_status).toBe("occurrence_picked");
+    // PR 6c — needs enrichment but no API key. The cron-driven retry flag
+    // is gone; applyOccurrenceAutoFix in upsertEvents handles the retry.
+    expect(inserted[0].review_status ?? null).toBeNull();
   });
 
   it("does not update event when DeepSeek returns low confidence", async () => {
@@ -910,9 +912,9 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Issue #4 Strategy 2 — DeepSeek confidence < 80, scraper kept the
-    // midnight start_time and flagged for retry.
-    expect(inserted[0].review_status).toBe("occurrence_picked");
+    // PR 6c — DeepSeek confidence < 80; scraper keeps the midnight
+    // start_time but no longer stamps the cron-driven retry flag.
+    expect(inserted[0].review_status ?? null).toBeNull();
     // Start time should remain midnight UTC
     expect(inserted[0].start_time).toBe("2026-05-15T00:00:00.000Z");
 

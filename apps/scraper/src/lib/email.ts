@@ -117,7 +117,11 @@ function renderDateSection(date: ScrapeDigest["date"]): string {
           `- "${e.title}" (${e.source}) confidence ${e.confidence}, raw="${e.rawText.slice(0, 60)}"`,
       ),
     );
-    const reviewUrl = `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/admin/review`;
+    // Fallback to the production URL — the scraper runs in GitHub Actions
+    // where NEXT_PUBLIC_SITE_URL is typically not set, and localhost links
+    // in admin emails are useless. NEXT_PUBLIC_SITE_URL still wins when set
+    // (e.g. local dev preview / staging).
+    const reviewUrl = `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://sgtoday.sg"}/admin/review`;
     lines.push("", `Review at: ${reviewUrl}`);
   }
 
@@ -152,9 +156,7 @@ function renderPriceSection(price: ScrapeDigest["price"]): string {
     `Rules saved:      ${price.rulesSaved}`,
   ];
 
-  if (price.fixed.length === 0) {
-    lines.push("", "(no price autofix yet — see issue #6)");
-  } else {
+  if (price.fixed.length > 0) {
     lines.push("");
     lines.push(
       truncate(price.fixed, (e) => {
@@ -211,7 +213,7 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
   return lines.join("\n");
 }
 
-export async function sendScrapeDigest(digest: ScrapeDigest): Promise<void> {
+export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.warn("[email] RESEND_API_KEY not set, skipping email");
@@ -237,7 +239,12 @@ export async function sendScrapeDigest(digest: ScrapeDigest): Promise<void> {
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";
-  const subject = `[SG Today] Scrape: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
+  // PR 6c — when an orchestrator passes a runLabel ("Fast scrape" / "Slow
+  // scrape") the subject uses it directly so the inbox shows which group
+  // fired. The unlabelled fallback ("Scrape") is kept for tests and for
+  // any future caller that doesn't have group context.
+  const subjectLabel = runLabel ?? "Scrape";
+  const subject = `[SG Today] ${subjectLabel}: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
 
   const sections: string[] = [
     "SG Today Scraper Report",

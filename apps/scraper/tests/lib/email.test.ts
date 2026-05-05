@@ -124,7 +124,38 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toMatch(/reclassified: 0/i);
   });
 
-  it("renders empty Price section with '#6' placeholder", async () => {
+  it("renders 'Review at:' link with production URL fallback (not localhost) when NEXT_PUBLIC_SITE_URL is unset", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/Review at: https:\/\/sgtoday\.sg\/admin\/review/);
+    expect(body.text).not.toMatch(/localhost:3000/);
+  });
+
+  it("uses NEXT_PUBLIC_SITE_URL when set (overriding the production-URL fallback)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://staging.sgtoday.sg";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    try {
+      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      await sendScrapeDigest(makeDigest());
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(body.text).toMatch(/Review at: https:\/\/staging\.sgtoday\.sg\/admin\/review/);
+    } finally {
+      delete process.env.NEXT_PUBLIC_SITE_URL;
+    }
+  });
+
+  it("renders empty Price section as 'Events corrected: 0' without stale issue-#6 placeholder", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
@@ -133,7 +164,9 @@ describe("sendScrapeDigest", () => {
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
-    expect(body.text).toMatch(/no price autofix yet.*#6/i);
+    expect(body.text).toMatch(/Events corrected: 0/);
+    expect(body.text).not.toMatch(/no price autofix yet/i);
+    expect(body.text).not.toMatch(/issue #6/i);
   });
 
   it("omits the Rule Save Failures section when no failures", async () => {
@@ -426,6 +459,31 @@ describe("sendScrapeDigest", () => {
     );
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("includes runLabel in subject when provided as second argument", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest(), "Fast scrape");
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.subject).toContain("Fast scrape");
+    expect(body.subject).not.toMatch(/\bScrape:/);
+  });
+
+  it("falls back to generic 'Scrape' subject when runLabel is omitted", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.subject).toMatch(/\bScrape:/);
   });
 
   it("sends when only ruleSaveFailures is non-empty (failures alone trigger email)", async () => {

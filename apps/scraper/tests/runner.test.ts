@@ -166,4 +166,26 @@ describe("runScraper", () => {
     // from() called once for the insert, no update
     expect(supabase.from).toHaveBeenCalledTimes(1);
   });
+
+  it("accumulates result.found into the autofix-buffer's totalProcessed counter", async () => {
+    const { resetAutoFixBuffer, getAutoFixSnapshot } = await import("../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+
+    await runScraper(
+      "eventbrite",
+      vi.fn().mockResolvedValue({ found: 132, created: 12, updated: 4 }),
+    );
+    await runScraper("sistic", vi.fn().mockResolvedValue({ found: 323, created: 8, updated: 50 }));
+
+    expect(getAutoFixSnapshot().totalProcessed).toBe(455);
+  });
+
+  it("does NOT increment totalProcessed when the scraper throws", async () => {
+    const { resetAutoFixBuffer, getAutoFixSnapshot } = await import("../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+
+    await runScraper("gbtb", vi.fn().mockRejectedValue(new Error("scraper crash")));
+
+    expect(getAutoFixSnapshot().totalProcessed).toBe(0);
+  });
 });

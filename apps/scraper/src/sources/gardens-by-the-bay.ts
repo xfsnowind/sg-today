@@ -107,11 +107,11 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       let resolvedStartTime: string;
       let resolvedEndTime: string | null;
       // PR 4 of inline-autofix-removal: flip when the scraper takes the
-      // ad-hoc parseDateRange fallback so we know to call
-      // applyDateAutoFix below (DeepSeek runs during the scrape, subject
-      // to throttle + scrape-session dedup) instead of writing
-      // review_status="extraction_fallback" and waiting for the 5:00 SGT
-      // cron.
+      // ad-hoc parseDateRange fallback so we know to call applyDateAutoFix
+      // below. applyDateAutoFix runs inline before upsertEvents (in
+      // lib/inline-autofix.ts) — DeepSeek runs during the scrape, subject
+      // to throttle + scrape-session dedup, so the row lands in DB with
+      // its corrected start_time/end_time on the same scrape tick.
       let needsAutoFix = false;
 
       if (detailed.kind === "until" && detailed.end) {

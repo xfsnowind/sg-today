@@ -9,6 +9,11 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../../src/lib/date-handler.js", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, extractDateTime: mockExtractDateTime };
@@ -18,6 +23,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import {
   scrapeSistic,
   normalizeOverflowTime,
@@ -443,8 +449,10 @@ describe("scrapeSistic", () => {
     expect(ev.start_time).toContain("2026-04-25");
   });
 
-  // Issue #4 Solution A — extraction_fallback marker
-  it("flags review_status='extraction_fallback' when pipeline returns null", async () => {
+  // PR 6c — extraction_fallback flag retired. The cron that consumed it is
+  // gone; the scraper now calls applyDateAutoFix inline before upsertEvents
+  // (mirrors GBTB / NParks / SportsHub).
+  it("leaves review_status null when pipeline returns null", async () => {
     // Default mock: extractDateTime returns null → parseDateField fallback
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -460,7 +468,7 @@ describe("scrapeSistic", () => {
 
     await scrapeSistic();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status).toBe("extraction_fallback");
+    expect(inserted[0].review_status ?? null).toBeNull();
   });
 
   it("leaves review_status null when pipeline succeeds", async () => {
@@ -485,6 +493,174 @@ describe("scrapeSistic", () => {
     await scrapeSistic();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].review_status ?? null).toBeNull();
+  });
+
+  // PR 6c follow-up — the scraper itself must wire applyDateAutoFix; the
+  // retired "extraction_fallback" review_status had previously routed
+  // bottomed-out events to the 5:00 SGT cron. After Fix B, autofix only
+  // fires when BOTH the pipeline AND parseDateField bottom out, so this
+  // test uses an event with all date fields unparseable.
+  it("calls applyDateAutoFix when pipeline AND parseDateField both bottom out", async () => {
+    const fullyBottomedEv = {
+      ...sampleEvents[1],
+      event_date: "",
+      start_date: null,
+      end_date: null,
+    };
+    mockExtractDateTime.mockResolvedValue(null);
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([fullyBottomedEv], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      // Detail API returns no event_date_notes so enrichWithDetailTimes
+      // can't recover a real time — event stays in needsAutoFix.
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+
+    const autoFixMock = applyDateAutoFix as ReturnType<typeof vi.fn>;
+    expect(autoFixMock).toHaveBeenCalled();
+    const sourceArgs = autoFixMock.mock.calls.map((c) => c[1]);
+    expect(sourceArgs.every((s) => s === "sistic")).toBe(true);
+    const sourceIds = autoFixMock.mock.calls.map((c) => c[0].source_id);
+    expect(sourceIds).toContain("free-community-concert");
+  });
+
+  it("does not call applyDateAutoFix when pipeline returns a usable date", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2026-04-25",
+      start: "20:00",
+      endDate: null,
+      end: null,
+    });
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([sampleEvents[1]], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
+  // Fix B — pipelineMissed must distinguish "extractDateTime declined AND
+  // parseDateField also bottomed out to today's ISO" from "extractDateTime
+  // declined but parseDateField recovered via structured start_date/end_date".
+  // Sending the latter through DeepSeek wastes tokens and risks overwriting
+  // a real structured date with a less-accurate guess.
+  it("does not call applyDateAutoFix when pipeline declines but parseDateField recovers via structured start/end", async () => {
+    // Construct an event with empty/unparseable event_date but valid
+    // start_date — parseDateField will return a real ISO from start_date,
+    // so applyDateAutoFix should be skipped.
+    const evWithStructured = {
+      ...sampleEvents[1],
+      event_date: "", // unparseable
+      start_date: "Sat, 25 Apr 2026", // parseable
+      end_date: "Sat, 25 Apr 2026",
+    };
+    mockExtractDateTime.mockResolvedValue(null);
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([evWithStructured], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
+  // Fix A — when enrichWithDetailTimes recovers a real start_time from the
+  // detail API, the event must be removed from needsAutoFix so applyDateAutoFix
+  // doesn't overwrite the recovered time with a DeepSeek guess.
+  it("does not call applyDateAutoFix on events recovered by enrichWithDetailTimes", async () => {
+    // Event with no event_date/start_date/end_date so parseDateField falls
+    // back fully — pipelineMissed = true. enrichWithDetailTimes then
+    // recovers a real time via the detail API.
+    const evNoDate = {
+      ...sampleEvents[1],
+      event_date: "",
+      start_date: null,
+      end_date: null,
+    };
+    mockExtractDateTime.mockResolvedValue(null);
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([evNoDate], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail")) {
+        // Detail API returns event_date_notes with a parseable time that
+        // enrichWithDetailTimes will lift via fetchDetailTime.
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: "Sat, 25 Apr 2026",
+              eventDateNotes: "Doors open 7:30PM, Show 8:00PM",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
+  // Fix C — applyDateAutoFix must run AFTER the expired filter so DeepSeek
+  // is not invoked on events that get filtered out as expired.
+  it("does not call applyDateAutoFix on expired events that are filtered out", async () => {
+    // Event with end_time strictly before fake-now (2026-04-01) — will be
+    // filtered out by validInserts. Pipeline declines + structured fields
+    // null so it would otherwise be queued for autofix.
+    const expiredEv = {
+      ...sampleEvents[1],
+      id: "EXPIRED-NOFIX",
+      alias: "expired-nofix",
+      event_date: "Sat, 1 Jan 2026", // in the past relative to mocked now
+      start_date: "Sat, 1 Jan 2026",
+      end_date: "Sat, 1 Jan 2026",
+    };
+    mockExtractDateTime.mockResolvedValue(null);
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([expiredEv], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+
+    // Expired event filtered out — no autofix call burnt on it.
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
   });
 
   it("uses pipeline date even when start time is null", async () => {

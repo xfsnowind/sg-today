@@ -359,10 +359,9 @@ export async function scrapeEventbrite(): Promise<{
       const event = allEvents[idx];
       const fullDesc = await fetchEventbriteDescription(id);
       if (!fullDesc || fullDesc.trim().length < 20) {
-        // Issue #4 Strategy 2 — flag the event so DeepSeek-via-cron retries it
-        // later. The description was unfetchable now but may be available at
-        // 5 AM SGT.
-        event.review_status = "occurrence_picked";
+        // PR 6c — description unfetchable now. The 5 AM cron that previously
+        // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
+        // (in lib/upsert.ts) re-runs DeepSeek inline post-upsert.
         continue;
       }
 
@@ -392,10 +391,9 @@ export async function scrapeEventbrite(): Promise<{
 
       // 2. Fall back to DeepSeek with full description
       if (!callDeepSeek) {
-        // Issue #4 Strategy 2 — DeepSeek not configured but we identified this
-        // event as needing enrichment (multi-day recurring or midnight). Flag
-        // so the next cron with DEEPSEEK_API_KEY set picks it up.
-        event.review_status = "occurrence_picked";
+        // PR 6c — DeepSeek not configured. The cron-driven retry path is
+        // gone; applyOccurrenceAutoFix in upsertEvents will pick it up
+        // post-upsert if/when the key is set.
         continue;
       }
       try {
@@ -419,13 +417,12 @@ export async function scrapeEventbrite(): Promise<{
             `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
         } else {
-          // DeepSeek returned but confidence too low or missing fields — flag
-          // so runValidationAndAutoFix retries with a fresh attempt.
-          event.review_status = "occurrence_picked";
+          // PR 6c — DeepSeek returned but confidence too low / missing
+          // fields. The cron retry path is gone; applyOccurrenceAutoFix
+          // in upsertEvents handles a fresh attempt post-upsert.
         }
       } catch {
-        // network / timeout — flag for retry.
-        event.review_status = "occurrence_picked";
+        // PR 6c — network / timeout. applyOccurrenceAutoFix retries inline.
       }
     }
   }

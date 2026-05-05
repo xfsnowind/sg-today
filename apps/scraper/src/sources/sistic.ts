@@ -13,7 +13,8 @@ import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-gener
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
 /**
@@ -422,6 +423,18 @@ export async function generateSisticOccurrences(
 
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
   const inserts: ScraperEvent[] = [];
+  // PR 6c follow-up — events whose extractDateTime pipeline AND
+  // parseDateField BOTH bottomed out (all three of event_date / start_date
+  // / end_date unparseable). enrichWithDetailTimes can still recover real
+  // times from the detail API; the post-enrichment pass below removes
+  // recovered events from this Set (Fix A). After the expired filter,
+  // we hand the still-stuck events to applyDateAutoFix (Fix C).
+  // Same intent as GBTB / NParks / SportsHub but uses a Set because the
+  // bottom-out decision happens at insertion time while enrichment +
+  // applyDateAutoFix have to run later in the pipeline. The retired
+  // "extraction_fallback" review_status used to route these to the
+  // deleted 5:00 SGT cron.
+  const needsAutoFix = new Set<ScraperEvent>();
   const seen = new Set<string>();
   // Maps alias → index in inserts array, for use by enrichWithDetailTimes
   const aliasMap = new Map<string, number>();
@@ -471,13 +484,32 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       // Use pipeline when it returns date info (even without time — scheduleToISO defaults to midnight)
       const extracted = ev.event_date ? await extractDateTime(ev.event_date, "sistic") : null;
       const fromPipeline = extracted?.start || extracted?.date ? scheduleToISO(extracted) : null;
-      const [startTime, endTime] =
-        fromPipeline ?? parseDateField(ev.event_date, ev.start_date, ev.end_date);
-      // Issue #4 Solution A — when the pipeline returned no usable date, the
-      // scraper bottomed out to parseDateField (which itself often falls back
-      // to today's ISO for unparseable strings). Flag the row so the format
-      // reaches DeepSeek via runValidationAndAutoFix.
-      const extractionFallback = !fromPipeline;
+      const fromParse = fromPipeline
+        ? null
+        : parseDateField(ev.event_date, ev.start_date, ev.end_date);
+      // Fix B — pipelineMissed fires only when BOTH the pipeline AND
+      // parseDateField bottomed out (all inputs unparseable). When
+      // parseDateField recovered a real ISO from structured start_date /
+      // end_date columns, we pass it through and skip applyDateAutoFix —
+      // sending it through DeepSeek would waste tokens and risk
+      // overwriting a correct structured date with a less-accurate guess.
+      // Bottom-out events get today's UTC midnight as a placeholder
+      // start_time and the autofix loop runs DeepSeek on them after
+      // enrichWithDetailTimes.
+      const pipelineMissed = fromPipeline === null && (fromParse?.[0] ?? null) === null;
+      let startTime: string;
+      let endTime: string | null;
+      if (fromPipeline) {
+        [startTime, endTime] = fromPipeline;
+      } else if (fromParse && fromParse[0] !== null) {
+        startTime = fromParse[0];
+        endTime = fromParse[1];
+      } else {
+        const fallbackDay = new Date();
+        fallbackDay.setUTCHours(0, 0, 0, 0);
+        startTime = fallbackDay.toISOString();
+        endTime = null;
+      }
 
       const priceMin =
         ev.min_price != null && ev.min_price !== "" ? parseFloat(ev.min_price) || null : null;
@@ -491,7 +523,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
       const genre = ev.primary_genre ?? "";
       aliasMap.set(sourceId, inserts.length);
-      inserts.push({
+      const event: ScraperEvent = {
         title,
         description,
         start_time: startTime,
@@ -511,8 +543,10 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         source_id: sourceId,
         source_url: `https://www.sistic.com.sg/events/${sourceId}`,
         raw_date_text: ev.event_date ?? null,
-        review_status: extractionFallback ? "extraction_fallback" : null,
-      } satisfies EventInsert);
+        review_status: null,
+      };
+      inserts.push(event);
+      if (pipelineMissed) needsAutoFix.add(event);
     }
 
     console.log(
@@ -528,6 +562,18 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // Enrich events that have midnight-UTC times by fetching the detail API
   await enrichWithDetailTimes(inserts, aliasMap);
 
+  // Fix A — drop events that enrichWithDetailTimes recovered a real
+  // start_time for. `needsTimeEnrichment` returns true only for midnight
+  // UTC placeholders / suspicious early-morning SGT, so an event still
+  // returning true here means enrichment didn't lift a real time.
+  // Running applyDateAutoFix on already-enriched rows would risk
+  // DeepSeek overwriting the recovered time with a less-accurate guess.
+  for (const event of [...needsAutoFix]) {
+    if (!needsTimeEnrichment(event.start_time)) {
+      needsAutoFix.delete(event);
+    }
+  }
+
   // Generate occurrences for recurring events
   await generateSisticOccurrences(inserts, aliasMap);
 
@@ -539,6 +585,19 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   });
   const expired = inserts.length - validInserts.length;
   if (expired > 0) console.log(`[sistic] Filtered out ${expired} expired events`);
+
+  // Fix C — applyDateAutoFix runs AFTER the expired filter so DeepSeek
+  // is not invoked on events that get dropped as expired. PR 6c follow-up:
+  // events still in needsAutoFix here are the ones where (a) the pipeline
+  // declined, (b) parseDateField also bottomed out, (c) enrichWithDetailTimes
+  // didn't lift a real time, AND (d) they're not expired. applyDateAutoFix
+  // is a no-op when raw_date_text is empty so events with no signal at all
+  // stay as-is.
+  const validInsertsSet = new Set(validInserts);
+  for (const event of needsAutoFix) {
+    if (!validInsertsSet.has(event)) continue;
+    await applyDateAutoFix(event, "sistic");
+  }
 
   const { created, updated } = await upsertEvents(validInserts);
 

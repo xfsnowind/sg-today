@@ -112,9 +112,9 @@ describe("SISTIC parsers", () => {
       expect(end).toBe("2026-06-30T00:00:00.000Z");
     });
 
-    it("falls back to today when all fields null", () => {
+    it("returns [null, null] when all fields null (Fix B — caller decides bottom-out fallback)", () => {
       const [start, end] = parseDateField(null, null, null);
-      expect(start).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+      expect(start).toBeNull();
       expect(end).toBeNull();
     });
 

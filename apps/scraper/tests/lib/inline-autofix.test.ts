@@ -621,3 +621,205 @@ describe("applyOccurrenceAutoFix", () => {
     ]);
   });
 });
+
+describe("autofix-buffer integration — applyDateAutoFix", () => {
+  beforeEach(async () => {
+    processAutoFixMock.mockReset();
+    resetSupabaseMockToDefault();
+    clearScrapeSessionDedup();
+    const { resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+  });
+
+  it("records auto-resolved item with ruleSaved=true into the buffer", async () => {
+    processAutoFixMock.mockResolvedValue({
+      resolved: true,
+      ruleSaved: true,
+      ruleSavedActive: true,
+      ruleSaveError: null,
+      startTime: "2026-04-05T14:00:00+08:00",
+      endTime: null,
+      deepseekResponse: { extracted: {}, is_reusable: true, confidence: 90, rule: null },
+    });
+
+    const event = makeEvent({ title: "Spring Workshop" });
+    await applyDateAutoFix(event, "nparks");
+
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const s = getAutoFixSnapshot();
+    expect(s.date.autoResolved).toHaveLength(1);
+    expect(s.date.autoResolved[0]).toMatchObject({
+      title: "Spring Workshop",
+      source: "nparks",
+      time: "2026-04-05T14:00:00+08:00",
+      ruleSaved: true,
+    });
+    expect(s.date.rulesSaved).toBe(1);
+  });
+
+  it("records auto-resolved item with ruleSaved=false (low-confidence rule)", async () => {
+    processAutoFixMock.mockResolvedValue({
+      resolved: true,
+      ruleSaved: false,
+      ruleSavedActive: false,
+      ruleSaveError: null,
+      startTime: "2026-04-05T14:00:00+08:00",
+      endTime: null,
+      deepseekResponse: { extracted: {}, is_reusable: false, confidence: 75, rule: null },
+    });
+
+    const event = makeEvent({ title: "Edge-case Show" });
+    await applyDateAutoFix(event, "sistic");
+
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const s = getAutoFixSnapshot();
+    expect(s.date.autoResolved).toHaveLength(1);
+    expect(s.date.autoResolved[0].ruleSaved).toBe(false);
+    expect(s.date.rulesSaved).toBe(0);
+  });
+
+  it("records needs-review item when DeepSeek returned low confidence (resolved=false)", async () => {
+    processAutoFixMock.mockResolvedValue({
+      resolved: false,
+      ruleSaved: false,
+      ruleSavedActive: false,
+      ruleSaveError: null,
+      startTime: null,
+      endTime: null,
+      deepseekResponse: { extracted: {}, is_reusable: false, confidence: 40, rule: null },
+    });
+
+    const event = makeEvent({ title: "Ambiguous Date Event", raw_date_text: "Sat, 2 May" });
+    await applyDateAutoFix(event, "gbtb");
+
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const s = getAutoFixSnapshot();
+    expect(s.date.needsReview).toHaveLength(1);
+    expect(s.date.needsReview[0]).toMatchObject({
+      title: "Ambiguous Date Event",
+      source: "gbtb",
+      rawText: "Sat, 2 May",
+      confidence: 40,
+    });
+    expect(s.date.autoResolved).toEqual([]);
+  });
+
+  it("does NOT record when DeepSeek is short-circuited (deepseekResponse=null)", async () => {
+    processAutoFixMock.mockResolvedValue({
+      resolved: false,
+      ruleSaved: false,
+      ruleSavedActive: false,
+      ruleSaveError: null,
+      startTime: null,
+      endTime: null,
+      deepseekResponse: null,
+    });
+
+    const event = makeEvent();
+    await applyDateAutoFix(event, "nparks");
+
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const s = getAutoFixSnapshot();
+    expect(s.date.autoResolved).toEqual([]);
+    expect(s.date.needsReview).toEqual([]);
+  });
+
+  it("does NOT record when raw_date_text is null", async () => {
+    const event = makeEvent({ raw_date_text: null });
+    await applyDateAutoFix(event, "nparks");
+
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const s = getAutoFixSnapshot();
+    expect(s.date.autoResolved).toEqual([]);
+    expect(s.date.needsReview).toEqual([]);
+  });
+
+  it("applyPriceAutoFix records PriceFixItem with old/new prices on resolved=true", async () => {
+    const { resetAutoFixBuffer, getAutoFixSnapshot } =
+      await import("../../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+
+    processPriceAutoFixMock.mockResolvedValue({
+      resolved: true,
+      price: { min: 25, max: 50, currency: "SGD", isFree: false },
+      ruleSaved: true,
+      ruleSavedActive: true,
+      ruleSaveError: null,
+      deepseekResponse: { extracted: {}, is_reusable: true, confidence: 90, rule: null },
+    });
+
+    const event = makeEvent({
+      title: "Adults: $25, Premium: $50 Show",
+      price_min: null,
+      price_max: null,
+      is_free: false,
+    });
+    await applyPriceAutoFix(event, "visitsg", "Adults: $25, Premium: $50");
+
+    const s = getAutoFixSnapshot();
+    expect(s.price.fixed).toHaveLength(1);
+    expect(s.price.fixed[0]).toMatchObject({
+      title: "Adults: $25, Premium: $50 Show",
+      source: "visitsg",
+      oldPrice: { min: null, max: null, isFree: false },
+      newPrice: { min: 25, max: 50, currency: "SGD" },
+      ruleSaved: true,
+    });
+    expect(s.price.rulesSaved).toBe(1);
+  });
+
+  it("applyPriceAutoFix does NOT record when DeepSeek short-circuits or returns low confidence", async () => {
+    const { resetAutoFixBuffer, getAutoFixSnapshot } =
+      await import("../../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+
+    processPriceAutoFixMock.mockResolvedValue({
+      resolved: false,
+      price: null,
+      ruleSaved: false,
+      ruleSavedActive: false,
+      ruleSaveError: null,
+      deepseekResponse: null, // short-circuited
+    });
+
+    const event = makeEvent({ price_min: null, price_max: null });
+    await applyPriceAutoFix(event, "mandai", "Adults: $20");
+
+    const s = getAutoFixSnapshot();
+    expect(s.price.fixed).toEqual([]);
+    expect(s.price.rulesSaved).toBe(0);
+  });
+
+  it("dedup-shared inline-autofix records every patched event but counts rule save once", async () => {
+    // Two events share `raw_date_text` so the dedup wrapper invokes
+    // processAutoFix only once. Both events get patched. The buffer
+    // should still see BOTH per-event entries (so the email lists every
+    // event whose date was fixed), but the `rulesSaved` counter must
+    // reflect only the actual DB write — one rule for the whole format,
+    // not five "rules saved" for five events sharing it.
+    processAutoFixMock.mockResolvedValue({
+      resolved: true,
+      ruleSaved: true,
+      ruleSavedActive: true,
+      ruleSaveError: null,
+      startTime: "2026-04-05T14:00:00+08:00",
+      endTime: null,
+      deepseekResponse: { extracted: {}, is_reusable: true, confidence: 90, rule: null },
+    });
+
+    const e1 = makeEvent({ title: "Series A", source_id: "a" });
+    const e2 = makeEvent({ title: "Series B", source_id: "b" });
+    await Promise.all([applyDateAutoFix(e1, "nparks"), applyDateAutoFix(e2, "nparks")]);
+
+    expect(processAutoFixMock).toHaveBeenCalledTimes(1);
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const s = getAutoFixSnapshot();
+    expect(s.date.autoResolved).toHaveLength(2);
+    expect(s.date.rulesSaved).toBe(1);
+    // Originator carries ruleSaved=true, sibling carries ruleSaved=false
+    // (the rule was saved by the first call; the sibling shared the
+    // result but did not trigger a separate DB write).
+    const ruleSavedFlags = s.date.autoResolved.map((r) => r.ruleSaved).sort();
+    expect(ruleSavedFlags).toEqual([false, true]);
+  });
+});

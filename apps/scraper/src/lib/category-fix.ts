@@ -2,6 +2,7 @@ import { supabase } from "./supabase.js";
 import { recordCategoryCall } from "./deepseek-stats.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJson } from "./deepseek.js";
+import { recordCategoryFix } from "./autofix-buffer.js";
 
 /**
  * Issue #5 — extract a generalizable keyword from an event title for the
@@ -318,17 +319,31 @@ export async function processBatch(
     // category_keywords rows so the next cron's upsertEvents recompute
     // produces the corrected category instead of clobbering it.
     const rules = buildKeywordRules({ title: original.title, source: original.source }, newNonFree);
-    if (rules.length === 0) continue;
-    const { error: kwError } = await supabase
-      .from("category_keywords")
-      .upsert(rules, { onConflict: "keyword,category,source,match_scope" });
-    if (kwError) {
-      console.error(
-        `[category-fix] failed to persist keyword rules for ${original.id}: ${kwError.message}`,
-      );
-      continue;
+    let ruleSaved = false;
+    let ruleSaveError: string | undefined;
+    if (rules.length > 0) {
+      const { error: kwError } = await supabase
+        .from("category_keywords")
+        .upsert(rules, { onConflict: "keyword,category,source,match_scope" });
+      if (kwError) {
+        console.error(
+          `[category-fix] failed to persist keyword rules for ${original.id}: ${kwError.message}`,
+        );
+        ruleSaveError = kwError.message;
+      } else {
+        ruleSaved = true;
+        keywordsLearned += rules.length;
+      }
     }
-    keywordsLearned += rules.length;
+
+    recordCategoryFix({
+      title: original.title,
+      source: original.source,
+      oldCategory: origNonFree,
+      newCategory: newNonFree,
+      ruleSaved,
+      ruleSaveError,
+    });
   }
 
   if (keywordsLearned > 0) {

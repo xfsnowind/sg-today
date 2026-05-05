@@ -22,7 +22,8 @@ import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-gener
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import type { ScraperEvent } from "@sg-today/types";
 
 const DETAIL_BATCH_SIZE = 5;
 // Cap how many detail pages we fetch per scraper run. Covers OnePA's typical
@@ -74,6 +75,17 @@ interface OnePAResponse {
 export async function scrapeOnePA(): Promise<{ found: number; created: number; updated: number }> {
   const seen = new Set<string>();
   const inserts: ScraperEvent[] = [];
+  // PR 6c follow-up — events whose list API row had no startDate so the
+  // scraper bottomed out to today's UTC midnight. Detail-page enrichment
+  // (sessions blob / explicit date list / weekday range / "Date & Time:"
+  // prose) may overwrite start_time/end_time from the page; each recovery
+  // branch deletes the event from this Set so the post-loop applyDateAutoFix
+  // pass only sees events that are STILL bottomed out. Same intent as
+  // GBTB / NParks / SportsHub but uses a Set because the bottom-out
+  // decision happens at insertion time while applyDateAutoFix has to run
+  // after detail-page enrichment. The retired "extraction_fallback"
+  // review_status used to route these to the deleted 5:00 SGT cron.
+  const needsAutoFix = new Set<ScraperEvent>();
 
   for (const keyword of KEYWORDS) {
     for (let page = 1; page <= MAX_PAGES_PER_KEYWORD; page++) {
@@ -133,11 +145,13 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
         // Parse start date and combine with session time
         const startDateObj = item.startDate ? parseOnePADate(item.startDate) : null;
         let startTime: string;
-        // Issue #4 Solution A — when the list API has no startDate the
-        // scraper bottoms out to today's ISO. Flag the row so DeepSeek sees
-        // the raw text via runValidationAndAutoFix; cleared below if detail
-        // enrichment recovers the canonical date from the inline session JSON.
-        let extractionFallback = false;
+        let dateBottomedOut = false;
+        // PR 6c — when the list API has no startDate the scraper bottoms
+        // out to today's UTC midnight. Detail-page sessions extraction can
+        // still recover a real date below; if it can't either, the event is
+        // tracked in `needsAutoFix` and handed to applyDateAutoFix before
+        // upsertEvents (the retired "extraction_fallback" marker used to
+        // route these to the deleted 5:00 SGT cron).
         if (startDateObj) {
           startTime = item.sessionTime
             ? combineDateAndTime(startDateObj, item.sessionTime)
@@ -146,7 +160,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           const fallbackDay = new Date();
           fallbackDay.setUTCHours(0, 0, 0, 0);
           startTime = fallbackDay.toISOString();
-          extractionFallback = true;
+          dateBottomedOut = true;
         }
 
         // end_time: use series end date + session end time
@@ -185,7 +199,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           textForFree.includes("free admission") ||
           textForFree.includes("free event");
 
-        inserts.push({
+        const event: ScraperEvent = {
           title,
           description,
           start_time: startTime,
@@ -201,8 +215,10 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
           raw_date_text: `${item.startDate ?? ""} ${item.sessionTime ?? ""}`.trim() || null,
           source_id: eventId,
           source_url: sourceUrl,
-          review_status: extractionFallback ? "extraction_fallback" : null,
-        } satisfies EventInsert);
+          review_status: null,
+        };
+        inserts.push(event);
+        if (dateBottomedOut) needsAutoFix.add(event);
       }
 
       // No more pages to fetch for this keyword
@@ -279,12 +295,10 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                 }
                 event.raw_date_text =
                   `${session.dateText}${session.timeText ? ` ${session.timeText}` : ""}`.trim();
-                // Issue #4 Solution A — sessions JSON gave us the canonical
-                // date, so the earlier list-API fallback is no longer in
-                // effect. Clear the flag so the event isn't sent to DeepSeek.
-                if (event.review_status === "extraction_fallback") {
-                  event.review_status = null;
-                }
+                // Recovered a real start_time from the inline sessions blob —
+                // drop from the autofix Set so applyDateAutoFix doesn't burn
+                // a DeepSeek call (and risk overwriting the recovered time).
+                needsAutoFix.delete(event);
               }
             }
 
@@ -311,6 +325,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                   const lastDate = explicit.dates[explicit.dates.length - 1];
                   const endTime = explicit.end ?? explicit.start;
                   event.end_time = `${lastDate}T${endTime}:00+08:00`;
+                  needsAutoFix.delete(event);
                 }
                 break;
               }
@@ -326,6 +341,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                     event.start_time = `${occs[0].date}T${weekday.start}:00+08:00`;
                     const endTime = weekday.end ?? weekday.start;
                     event.end_time = `${occs[occs.length - 1].date}T${endTime}:00+08:00`;
+                    needsAutoFix.delete(event);
                   }
                   // Surface a human-readable schedule excerpt for diagnostics
                   // and to keep `shouldGenerateOccurrences` recurring signals
@@ -372,6 +388,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
                     event.end_time = `${recurring.endDate}T${recurring.end}:00+08:00`;
                   }
                   event.raw_date_text = dateTimeText;
+                  needsAutoFix.delete(event);
                   console.log(
                     `[onepa] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time} (${dateTimeText.slice(0, 60)})`,
                   );
@@ -416,6 +433,15 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
         }
       }
     }
+  }
+
+  // PR 6c follow-up — events still in needsAutoFix here are the rows that
+  // (a) had no list-API startDate, AND (b) detail-page enrichment didn't
+  // recover a real start_time. Hand them to applyDateAutoFix for an inline
+  // DeepSeek shot before upsertEvents. applyDateAutoFix is a no-op when
+  // raw_date_text is empty, so events with no signal at all stay as-is.
+  for (const event of needsAutoFix) {
+    await applyDateAutoFix(event, "onepa");
   }
 
   // Generate occurrences for recurring events
