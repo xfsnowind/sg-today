@@ -71,7 +71,22 @@ const SCRAPERS: Record<string, ScraperFn> = {
 
 const sourceArgIdx = process.argv.indexOf("--source");
 const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
-const mode = process.argv.includes("--cron") ? "cron" : "once";
+
+// `--mode <fast|slow|dedup>` runs a single orchestrator step and exits — used
+// by the GitHub Actions workflow to honour the CLAUDE.md cron split (fast at
+// 00:00+12:00 SGT, slow at 03:00 SGT, dedup at 04:00 SGT). Falls back to:
+//   --cron  → long-running scheduler (start:local --cron)
+//   default → "once": slow → fast → dedup (manual / legacy CI invocation)
+const modeArgIdx = process.argv.indexOf("--mode");
+const modeArg = modeArgIdx >= 0 ? process.argv[modeArgIdx + 1] : null;
+const VALID_MODES = ["fast", "slow", "dedup"] as const;
+type StepMode = (typeof VALID_MODES)[number];
+if (modeArg !== null && !VALID_MODES.includes(modeArg as StepMode)) {
+  console.error(`Unknown --mode "${modeArg}". Valid: ${VALID_MODES.join(", ")}`);
+  process.exit(1);
+}
+const stepMode = modeArg as StepMode | null;
+const mode = stepMode ? "step" : process.argv.includes("--cron") ? "cron" : "once";
 
 if (sourceArg) {
   // Single-source mode: skip cross-source post-steps (dedup etc.).
@@ -89,6 +104,22 @@ if (sourceArg) {
     }
     await runScraper(name, fn);
   }
+  console.log(`\nDone at ${new Date().toISOString()}`);
+} else if (mode === "step") {
+  // Single-step CI run: one orchestrator function per `--mode` value. Each
+  // step owns its own digest email + DeepSeek stat reset (see orchestrator.ts);
+  // no cross-step coordination needed.
+  console.log(`=== SG Today Scraper (--mode ${stepMode}) ===`);
+  console.log(`Started at ${new Date().toISOString()}\n`);
+
+  if (stepMode === "fast") {
+    await runFastScrapers();
+  } else if (stepMode === "slow") {
+    await runSlowScrapers();
+  } else {
+    await runDedup();
+  }
+
   console.log(`\nDone at ${new Date().toISOString()}`);
 } else if (mode === "once") {
   // Manual / CI run: execute slow + fast scrapers (each sends its own

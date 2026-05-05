@@ -1,9 +1,30 @@
 name: Scraper
 
+# Three cron windows in Asia/Singapore (CLAUDE.md cron schedule):
+#   00:00 SGT (16:00 UTC) — fast scrapers (eventbrite / sistic / onepa)
+#   12:00 SGT (04:00 UTC) — fast scrapers (second daily run)
+#   03:00 SGT (19:00 UTC, prev day) — slow scrapers (visitsg / gbtb / natgallery / sentosa /
+#                                     nparks / sportshub / esplanade / nlb / mandai /
+#                                     activesg / meetup)
+#   04:00 SGT (20:00 UTC, prev day) — cross-source dedup
+# GitHub Actions cron runs in UTC; comments show the SGT equivalent.
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 4,16 * * *"   # fast — 12:00 + 00:00 SGT
+    - cron: "0 19 * * *"     # slow — 03:00 SGT
+    - cron: "0 20 * * *"     # dedup — 04:00 SGT
   workflow_dispatch:
+    inputs:
+      step:
+        description: "Which step to run (`all` = slow → fast → dedup, sequential, single job)"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - fast
+          - slow
+          - dedup
 
 env:
   NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -17,7 +38,7 @@ env:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v4
@@ -31,20 +52,52 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Run scrapers
-        run: pnpm --filter @sg-today/scraper start
+      # Map the trigger to a --mode value:
+      #   manual dispatch → user-supplied input
+      #   cron 0 4,16     → fast
+      #   cron 0 19       → slow
+      #   cron 0 20       → dedup
+      - name: Resolve scrape step
+        id: step
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "mode=${{ inputs.step }}" >> "$GITHUB_OUTPUT"
+          else
+            case "${{ github.event.schedule }}" in
+              "0 4,16 * * *") echo "mode=fast"  >> "$GITHUB_OUTPUT" ;;
+              "0 19 * * *")   echo "mode=slow"  >> "$GITHUB_OUTPUT" ;;
+              "0 20 * * *")   echo "mode=dedup" >> "$GITHUB_OUTPUT" ;;
+              *)
+                echo "Unknown schedule '${{ github.event.schedule }}'" >&2
+                exit 1
+                ;;
+            esac
+          fi
+
+      # `all` runs slow → fast → dedup sequentially in a single job (the
+      # default `start` script with no `--mode` already does this); the other
+      # values pass through to `--mode` for a single step.
+      - name: Run scraper (${{ steps.step.outputs.mode }})
+        run: |
+          if [ "${{ steps.step.outputs.mode }}" = "all" ]; then
+            pnpm --filter @sg-today/scraper start
+          else
+            pnpm --filter @sg-today/scraper start -- --mode ${{ steps.step.outputs.mode }}
+          fi
 
       # Cloudflare Pages doesn't support Next.js ISR via @cloudflare/next-on-pages,
       # so SSG snapshots (homepage, /events/[date]/*, sitemap, llms.txt, JSON-LD)
       # would otherwise stay stale until the next push to main. Trigger a Pages
       # redeploy after each successful scrape so fresh data lands in SSG within
-      # a few minutes (Pages builds typically take 2–5 min).
+      # a few minutes (Pages builds typically take 2–5 min). Skipped for the
+      # dedup step since dedup rarely materially changes the SSG payload and
+      # would otherwise burn a Pages build for no user-visible delta.
       #
       # Set CLOUDFLARE_DEPLOY_HOOK to a Cloudflare Pages "Deploy Hook" URL
       # (Settings → Builds & deployments → Deploy Hooks). The step is a no-op
       # when the secret is unset.
       - name: Trigger Cloudflare Pages redeploy for SSG freshness
-        if: ${{ success() && env.CF_HOOK != '' }}
+        if: ${{ success() && steps.step.outputs.mode != 'dedup' && env.CF_HOOK != '' }}
         env:
           CF_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
         run: |
