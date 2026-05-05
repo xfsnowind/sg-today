@@ -194,6 +194,20 @@ function renderDeepSeekSection(stats: DeepSeekStats): string {
     for (const [source, count] of dateEntries) lines.push(`- ${source}: ${count}`);
   }
 
+  // Cross-cron answer cache (deepseek_category_cache). Hits are
+  // suspicious events whose categories were previously LLM-corrected
+  // and applied directly from the cache, so they didn't enter the
+  // batch this scrape. Surfaces parallel to the date cache line so
+  // the operator can confirm the cache is paying off.
+  const categoryCacheEntries = Object.entries(stats.category_cache_hits_by_source ?? {}).sort(
+    (a, b) => b[1] - a[1],
+  );
+  if (categoryCacheEntries.length > 0) {
+    const cacheTotal = categoryCacheEntries.reduce((sum, [, n]) => sum + n, 0);
+    const breakdown = categoryCacheEntries.map(([s, n]) => `${s}: ${n}`).join(" · ");
+    lines.push("", `Category cache hits (saved): ${cacheTotal} — ${breakdown}`);
+  }
+
   if (stats.category_batches > 0) {
     const avg = (stats.category_events / stats.category_batches).toFixed(1);
     lines.push(
@@ -235,8 +249,11 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   const { totalProcessed, date, category, price, ruleSaveFailures, deepseek } = digest;
 
   const deepseekTotal = deepseek?.total_api_calls ?? 0;
-  const cacheHitsTotal = deepseek
+  const dateCacheTotal = deepseek
     ? Object.values(deepseek.date_cache_hits_by_source ?? {}).reduce((a, b) => a + b, 0)
+    : 0;
+  const categoryCacheTotal = deepseek
+    ? Object.values(deepseek.category_cache_hits_by_source ?? {}).reduce((a, b) => a + b, 0)
     : 0;
 
   // Skip when nothing happened anywhere — avoids sending empty emails on
@@ -251,7 +268,8 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     price.fixed.length > 0 ||
     ruleSaveFailures.length > 0 ||
     deepseekTotal > 0 ||
-    cacheHitsTotal > 0;
+    dateCacheTotal > 0 ||
+    categoryCacheTotal > 0;
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";

@@ -487,7 +487,7 @@ that uses `fetchDeepSeekJson` directly must add its own guard.
   on every termination path; Phase 5 of the audit skill renders the
   "DeepSeek Calls" section from that file.
 
-#### Cross-cron answer cache
+#### Cross-cron answer cache (date)
 
 `lib/deepseek-cache.ts` + `deepseek_date_cache` table — a
 memoization layer that survives across cron invocations. Without it,
@@ -536,6 +536,64 @@ Key properties:
   a fresh DeepSeek call; the digest's "⚠️ Rule Save Failures"
   section still surfaces issues separately when `saveRule` itself
   fails.
+
+#### Cross-cron answer cache (category)
+
+`lib/deepseek-category-cache.ts` + `deepseek_category_cache` table —
+a per-event memoization layer that complements the keyword
+sticky-learning loop described in §2.5 Category Tagging and §2.8
+Rule Learning. Keyword learning catches events whose **title**
+shares a token with a prior fix; the cache catches the long tail
+where (a) the title has no overlap with any learned keyword, or
+(b) the DeepSeek answer was multi-category but only one category
+yielded a usable keyword. Production digests showed 91/91 and
+10/10 events fixed/keywords saved per scrape with the same handful
+of stubborn rows re-entering the batch every cron — the same "no
+decay" pattern as date.
+
+Cache shape and wiring:
+
+```
+key   : (source, source_id)         ← event identity
+value : categories[] + telemetry
+
+upsertEvents recompute → suspicious row?
+    │
+    ├─ review_status='confirmed' → skip cache, skip enqueue
+    │  (admin manually validated; never overwrite)
+    │
+    ▼ getCachedDeepSeekCategory(source, source_id)
+    │     ├─ row + age ≤ 30d → UPDATE events.category, recordCategoryCacheHit, skip enqueue
+    │     └─ miss / stale / error → enqueueSuspicious as before
+    │
+    ▼ end-of-group flushAll → processBatch
+    │     ├─ events.category UPDATE
+    │     ├─ category_keywords UPSERT (existing sticky learning)
+    │     └─ deepseek_category_cache UPSERT (NEW)
+```
+
+Key properties:
+
+- **Per-event key, not per-batch.** The DeepSeek prompt for category
+  fixes mixes a batch of up to 20 events; batch composition changes
+  every scrape so a batch-prompt hash would never hit. The natural
+  cache key is the event identity `(source, source_id)`, which is
+  stable.
+- **`review_status='confirmed'` is the runtime guard.** Cache entries
+  for admin-curated events still exist (we don't auto-delete on
+  confirm) but the application layer skips them so manual edits win.
+- **TTL = 30 days, enforced at read.** Stale rows are treated as
+  miss so the next scrape refreshes; physical purge is a separate
+  cleanup concern.
+- **Cache ≠ keyword rule.** The two layers are complementary —
+  `category_keywords` generalizes per-title-token, the cache is
+  per-event identity. Both are written by the same `processBatch`
+  call; on next scrape, `categorize()` Step 0 (keywords) runs FIRST
+  and may already produce a healthy category, in which case the row
+  isn't suspicious and the cache is never consulted.
+- **Errors are non-fatal.** Cache read/write errors fall through to
+  the buffer; the digest's existing rule-save-failure surfacing
+  still reports keyword save errors separately.
 
 ### 2.8 Rule Learning — self-healing loop
 

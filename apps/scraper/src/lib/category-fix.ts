@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { recordCategoryCall } from "./deepseek-stats.js";
+import { putCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJson } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
@@ -154,6 +155,10 @@ interface CategoryFixResult {
  */
 export interface SuspiciousCategoryEvent {
   id: string;
+  /** Stable source-defined identifier — the cache key for
+   * deepseek_category_cache. Optional only because some legacy
+   * test fixtures don't supply it; production rows always do. */
+  source_id?: string;
   title: string;
   description: string | null;
   source: string;
@@ -314,6 +319,22 @@ export async function processBatch(
       `[category-fix] ${original.title.substring(0, 50)} [${original.source}]: ${JSON.stringify(origNonFree)} → ${JSON.stringify(newNonFree)}`,
     );
     fixed++;
+
+    // Cross-cron answer cache. Write the corrected categories so a
+    // future scrape with this same (source, source_id) skips the
+    // DeepSeek batch entirely (see lib/deepseek-category-cache.ts).
+    // Errors are non-fatal — log and continue, same pattern as date
+    // cache. Skip when source_id missing (legacy fixture only).
+    if (original.source_id) {
+      try {
+        await putCachedDeepSeekCategory(original.source, original.source_id, finalCategory);
+      } catch (err) {
+        console.warn(
+          `[category-fix] deepseek_category_cache write failed for ${original.source}/${original.source_id}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
 
     // Issue #5 — sticky learning. Persist the correction as
     // category_keywords rows so the next cron's upsertEvents recompute

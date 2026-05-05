@@ -458,7 +458,7 @@ throttle 的指数退避已经处理过瞬时错误）。
   `dumpStats(tmp/deepseek-stats.json)`；audit skill 的 Phase 5 从
   这个 JSON 渲染"DeepSeek Calls"区段。
 
-#### 跨 cron 答案缓存
+#### 跨 cron 答案缓存（日期）
 
 `lib/deepseek-cache.ts` + `deepseek_date_cache` 表 —— 跨 cron
 存活的 memoization 层。没有它的话，三个 bypass 调用点
@@ -502,6 +502,56 @@ caller (3 个 bypass 点 + processAutoFix)
 - **错误不致命。** Cache 读/写失败时回退到一次新 DeepSeek 调用；
   摘要邮件的"⚠️ Rule Save Failures"区段在 `saveRule` 失败时
   仍独立报告。
+
+#### 跨 cron 答案缓存（分类）
+
+`lib/deepseek-category-cache.ts` + `deepseek_category_cache` 表 ——
+按事件粒度的 memoization 层，与 §2.5 分类标注 / §2.8 规则学习中
+描述的 keyword sticky learning 互补。Keyword 学习能命中**标题**
+与历史修正有 token 重叠的事件；缓存覆盖长尾：(a) 标题与已学
+关键词没重叠的事件，(b) DeepSeek 给出 multi-category 但只有部分
+类别能产生可用关键词的事件。生产摘要显示连续 scrape 中"91/91"和
+"10/10" events fixed/keywords saved，但同一批顽固事件每个 cron
+都重新进 batch —— 这就是和日期一样的"零衰减"模式。
+
+缓存形态与接线：
+
+```
+键   : (source, source_id)         ← 事件身份
+值   : categories[] + 遥测字段
+
+upsertEvents recompute → suspicious 行？
+    │
+    ├─ review_status='confirmed' → 跳过 cache，跳过 enqueue
+    │  （admin 已人工验证；永不覆盖）
+    │
+    ▼ getCachedDeepSeekCategory(source, source_id)
+    │     ├─ 行存在 + age ≤ 30 天 → UPDATE events.category，recordCategoryCacheHit，跳过 enqueue
+    │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
+    │
+    ▼ end-of-group flushAll → processBatch
+    │     ├─ events.category UPDATE
+    │     ├─ category_keywords UPSERT（现有 sticky 学习）
+    │     └─ deepseek_category_cache UPSERT（新增）
+```
+
+关键属性：
+
+- **键是 per-event 不是 per-batch。** 分类 DeepSeek prompt 把 ≤ 20
+  个事件混在一起；batch 组成每次 scrape 都不同，所以"batch prompt
+  hash"几乎永不命中。自然的缓存键是事件身份 `(source, source_id)`，
+  它稳定。
+- **`review_status='confirmed'` 是运行期闸门。** Admin 已修过的
+  事件缓存仍存在（不自动删除），但应用层跳过它，让人工修改始终
+  胜出。
+- **TTL = 30 天，读时强制。** 过期行视为 miss 让下次 scrape 刷新；
+  物理清理交给独立任务。
+- **缓存 ≠ keyword 规则。** 两层互补 —— `category_keywords` 按
+  title token 泛化，缓存按事件身份。两者由同一次 `processBatch`
+  写入；下次 scrape 时 `categorize()` Step 0（关键词）先跑，可能
+  已经能产生健康分类，那这行不算可疑，缓存也不会被查。
+- **错误不致命。** 缓存读/写错误回退到 buffer 路径；摘要邮件中
+  既有的 keyword 保存失败警示与之独立。
 
 ### 2.8 规则学习 —— 自愈闭环
 
