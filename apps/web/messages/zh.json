@@ -62,7 +62,15 @@
   "common": {
     "backToTop": "Scroll to top",
     "loadMore": "Show more events ↓",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "errorTitle": "Something went wrong",
+    "errorBody": "An unexpected error occurred",
+    "tryAgain": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "This page doesn't exist or has moved.",
+    "notFoundHeading": "404",
+    "backHome": "Back to SG Today",
+    "loadingEvents": "Loading events..."
   },
   "browseAll": {
     "ariaLabel": "Browse all",

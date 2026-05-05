@@ -132,7 +132,7 @@ export default async function LocaleLayout({
       <body className="font-[family-name:var(--font-body)] bg-white text-[var(--color-text-primary)]">
         <NextIntlClientProvider locale={locale} messages={messages}>
           <OrganizationJsonLd />
-          <WebsiteJsonLd />
+          <WebsiteJsonLd locale={locale as Locale} />
           {children}
           {ga4Id && <GA4Script measurementId={ga4Id} />}
           {ga4Id && <AnalyticsInit />}
