@@ -17,6 +17,16 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => mockSearchParams,
 }));
 
+// Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+  NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+
 // Mock next/image — render a plain <img>
 vi.mock("next/image", () => ({
   default: ({ src, alt, className }: Record<string, unknown>) => (

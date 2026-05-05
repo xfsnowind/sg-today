@@ -7,6 +7,7 @@ import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { trackEvent } from "@sg-today/analytics";
 import { getSaved, subscribeSaved } from "@/lib/saved-events";
 import { SearchBar } from "./search-bar";
+import { LocaleSwitcher } from "./locale-switcher";
 
 interface NavProps {
   onSearch?: (query: string) => void;
@@ -100,6 +101,7 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
         <SearchBar onSearch={onSearch} initialValue={initialSearch} />
         <div className="flex items-center gap-3 shrink-0">
           <SavedBadge />
+          <LocaleSwitcher variant="nav" />
           {SOCIAL_LINKS.map((s) => {
             const Icon = SOCIAL_ICON[s.label];
             const network = s.label === "小红书" ? "xiaohongshu" : s.label.toLowerCase();

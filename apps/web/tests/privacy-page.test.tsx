@@ -1,5 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
+
+// Mock next-intl and i18n navigation (required by LocaleSwitcher in Footer)
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/privacy",
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+
 import PrivacyPage from "@/app/[locale]/privacy/page";
 
 describe("/privacy page", () => {

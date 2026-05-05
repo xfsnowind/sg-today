@@ -5,6 +5,7 @@ import { trackEvent } from "@sg-today/analytics";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { CookieNotice } from "./cookie-notice";
+import { LocaleSwitcher } from "./locale-switcher";
 
 const LINKS = [
   { label: "About", href: "/about" },
@@ -67,6 +68,7 @@ export function Footer() {
               </a>
             );
           })}
+          <LocaleSwitcher variant="footer" />
         </nav>
       </div>
       <CookieNotice />

@@ -5,6 +5,15 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/exhibitions",
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ExhibitionsClient } from "@/app/[locale]/exhibitions/exhibitions-client";
 import type { Event } from "@sg-today/types";
