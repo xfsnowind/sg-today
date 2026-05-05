@@ -1,7 +1,11 @@
 import type { DeepSeekResponse } from "@sg-today/types";
+import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
 import { recordDateCall, recordPriceCall } from "./deepseek-stats.js";
 
-export const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+// URL + model are imported from @sg-today/types/llm-config so a future
+// provider swap (step 3) only changes that one file. Active default is
+// DeepSeek v4-flash; GLM_API_URL / GLM_MODEL are also exported there as
+// the alternate config from the 2026-05-05 swap experiment.
 
 /** Per-attempt timeout, retry count, backoff base, and minimum inter-request
  * interval. Read at CALL time so tests can override via env vars after the
@@ -95,7 +99,7 @@ export async function fetchDeepSeekJson(
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(DEEPSEEK_API_URL, {
+      const res = await fetch(LLM_API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -200,7 +204,7 @@ export async function callDeepSeek(
 
   return (await fetchDeepSeekJson(
     {
-      model: "deepseek-v4-flash",
+      model: LLM_MODEL,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: buildUserPrompt(source, rawText) },
@@ -288,7 +292,7 @@ export async function callDeepSeekPrice(
 
   return (await fetchDeepSeekJson(
     {
-      model: "deepseek-v4-flash",
+      model: LLM_MODEL,
       messages: [
         { role: "system", content: PRICE_SYSTEM_PROMPT },
         { role: "user", content: buildPricePrompt(source, rawText) },

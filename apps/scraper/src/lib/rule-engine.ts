@@ -44,8 +44,10 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
       // SECURITY: extract_logic is admin-authored, stored in DB, server-side only
       const fn = new Function("text", rule.extract_logic) as (text: string) => RuleResult | null;
       const result = fn(rawText);
-      // Require at least a date — time-only results fall through to source handlers.
-      if (result && result.start && result.date) return result;
+      // Require at least a date. start/end being null is fine — all-day
+      // events legitimately omit time (sistic exhibitions, NParks dailies);
+      // scheduleToISO promotes a date-only result to T00:00:00+08:00.
+      if (result && result.date) return result;
     } catch {
       // Skip broken rules
     }
