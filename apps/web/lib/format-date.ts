@@ -27,7 +27,11 @@ export function formatDateRange(from: Date, to: Date, locale: Locale): string {
  * Render a relative-day string. Positive `days` = past ("opened 3d ago" / "3 天前开放").
  * Negative `days` = future ("opens in 5d" / "5 天后开放").
  */
-export function formatRelativeDays(days: number, locale: Locale, verb: "opened" | "opens"): string {
+export function formatRelativeDays(
+  days: number,
+  locale: Locale,
+  _verb: "opened" | "opens",
+): string {
   const isPast = days >= 0;
   const abs = Math.abs(days);
   if (locale === "zh") {

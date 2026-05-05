@@ -87,5 +87,63 @@
     "otherCategories": "Other categories for {dateLabel}",
     "otherDates": "{categoryLabel} on other dates",
     "otherDatesNoCategory": "Other dates"
+  },
+  "eventCard": {
+    "soldOut": "Sold out",
+    "newBadge": "New",
+    "shareEvent": "Share event",
+    "addToGoogleCalendar": "Add to Google Calendar",
+    "downloadIcs": "Download .ics file",
+    "reportIssue": "Report event issue",
+    "eventActionsAriaLabel": "Event actions",
+    "cancel": "Cancel",
+    "saveAria": "Save event",
+    "savedAria": "Remove from saved",
+    "moreActionsAria": "More actions",
+    "openingSoon": "Opens {date}",
+    "lastChanceDays": "Last {days, plural, one {# day} other {# days}} · ends {weekday}",
+    "newOpened": "New · {since}",
+    "openedToday": "opened today",
+    "openedYesterday": "opened yesterday",
+    "openedDaysAgo": "opened {days}d ago",
+    "daily": "Daily",
+    "until": "Until {date} · {days}d left"
+  },
+  "exhibitionRail": {
+    "ariaLabel": "Exhibitions and Attractions",
+    "title": "Exhibitions & Attractions",
+    "ongoing": "{count} ongoing",
+    "seeAll": "See all {count} →",
+    "featuredAriaLabel": "Featured exhibitions",
+    "browseAll": "Browse all exhibitions",
+    "openFullGuide": "Open the full guide",
+    "more": "more",
+    "endCardAriaLabel": "Browse all exhibitions, {remaining} more"
+  },
+  "exhibitionCard": {
+    "free": "Free",
+    "openNow": "Open now",
+    "closingSoon": "Closing soon",
+    "openingSoon": "Opening soon",
+    "closed": "Closed"
+  },
+  "timeSection": {
+    "ended": "Ended",
+    "showLess": "Show less",
+    "viewAll": "View all {count} →",
+    "showMore": "Show {count, plural, one {# more event} other {# more events}} ↓",
+    "collapseAria": "Collapse {label}",
+    "today": "Today",
+    "tomorrow": "Tomorrow"
+  },
+  "hero": {
+    "whatsOnHome": "What's on in Singapore <span>{dateLabel}</span>",
+    "singaporeEvents": "Singapore Events <span>{dateLabel}</span>",
+    "categoryEvents": "<span>{categoryLabel}</span> Events in Singapore {dateLabel}",
+    "eventCount": "{count, plural, one {# event} other {# events}}",
+    "updatedAgo": "Updated {ago}",
+    "noEvents": "No events {dateLabel} — try a different date.",
+    "citationDefault": "{count} things to do in Singapore {dateLabel}, refreshed every 6 hours from 20+ official sources.",
+    "citationCategory": "{count} {categoryLabel} events in Singapore {dateLabel}, refreshed every 6 hours from 20+ official sources."
   }
 }

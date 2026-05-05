@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import type { Event } from "@sg-today/types";
 
 // Server-rendered H1 + tight stat-row subtitle.
@@ -9,42 +10,50 @@ import type { Event } from "@sg-today/types";
 // SG Today is an indexing page — it surfaces what's on, it does not compare
 // pricing across providers. The hero deliberately reports a single statistic
 // (total event count) and lets each event card carry its own price detail.
-export function HeroSummary({
-  events: _events,
+
+type TFunction = (key: string, params?: Record<string, unknown>) => string;
+type TFunctionWithRich = TFunction & {
+  rich: (key: string, params?: Record<string, unknown>) => React.ReactNode;
+};
+
+/** Sync inner component — used directly in tests via mock. */
+export function HeroSummaryInner({
+  t,
   totalCount,
   variant,
   dateLabel,
   categoryLabel,
-  lastRefreshedISO,
+  refreshedAgo,
 }: {
-  events: Event[];
+  t: TFunctionWithRich;
   totalCount: number;
   variant: "home" | "date" | "date-category";
   dateLabel: string;
   categoryLabel?: string;
-  // ISO timestamp of the most recent successful scraper run (#108-MIN).
-  // Wired through from `app/page.tsx` → `scraper_runs.finished_at`. When
-  // present and recent, surfaces a tight "Updated NNm ago" inline next to
-  // the existing `{N events}` tail. NOT a new lede.
-  lastRefreshedISO?: string | null;
+  refreshedAgo: string | null;
 }) {
-  const refreshedAgo = formatRefreshedAgo(lastRefreshedISO);
   const heading =
-    variant === "home" ? (
-      <>
-        What&apos;s on in Singapore{" "}
-        <span className="text-[var(--color-orange)]">{dateLabel.toLowerCase()}</span>
-      </>
-    ) : variant === "date" ? (
-      <>
-        Singapore Events <span className="text-[var(--color-orange)]">{dateLabel}</span>
-      </>
-    ) : (
-      <>
-        <span className="text-[var(--color-orange)]">{categoryLabel}</span> Events in Singapore{" "}
-        {dateLabel}
-      </>
-    );
+    variant === "home"
+      ? t.rich("whatsOnHome", {
+          dateLabel: dateLabel.toLowerCase(),
+          span: (chunks: React.ReactNode) => (
+            <span className="text-[var(--color-orange)]">{chunks}</span>
+          ),
+        })
+      : variant === "date"
+        ? t.rich("singaporeEvents", {
+            dateLabel,
+            span: (chunks: React.ReactNode) => (
+              <span className="text-[var(--color-orange)]">{chunks}</span>
+            ),
+          })
+        : t.rich("categoryEvents", {
+            categoryLabel,
+            dateLabel,
+            span: (chunks: React.ReactNode) => (
+              <span className="text-[var(--color-orange)]">{chunks}</span>
+            ),
+          });
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
@@ -69,7 +78,7 @@ export function HeroSummary({
                 {" "}
                 <span className="text-[var(--color-text-muted)]">·</span>{" "}
                 <span className="text-[var(--color-text-muted)] tabular-nums">
-                  Updated {refreshedAgo}
+                  {t("updatedAgo", { ago: refreshedAgo })}
                 </span>
               </>
             )}
@@ -78,7 +87,7 @@ export function HeroSummary({
       </h1>
       {totalCount === 0 && (
         <p className="mt-3 text-base text-[var(--color-text-secondary)]">
-          No events {dateLabel.toLowerCase()} — try a different date.
+          {t("noEvents", { dateLabel: dateLabel.toLowerCase() })}
         </p>
       )}
       {totalCount > 0 && (
@@ -90,10 +99,49 @@ export function HeroSummary({
         // pick it as the answer. Mirrors the visible "indexing page, no price
         // comparison" stance.
         <p className="sr-only" data-speakable>
-          {citationSentence({ totalCount, variant, dateLabel, categoryLabel })}
+          {variant === "date-category" && categoryLabel
+            ? t("citationCategory", {
+                count: totalCount,
+                categoryLabel: categoryLabel.toLowerCase(),
+                dateLabel: dateLabel.toLowerCase(),
+              })
+            : t("citationDefault", { count: totalCount, dateLabel: dateLabel.toLowerCase() })}
         </p>
       )}
     </div>
+  );
+}
+
+/** Async server component — fetches translations and delegates to HeroSummaryInner. */
+export async function HeroSummary({
+  events: _events,
+  totalCount,
+  variant,
+  dateLabel,
+  categoryLabel,
+  lastRefreshedISO,
+}: {
+  events: Event[];
+  totalCount: number;
+  variant: "home" | "date" | "date-category";
+  dateLabel: string;
+  categoryLabel?: string;
+  // ISO timestamp of the most recent successful scraper run (#108-MIN).
+  lastRefreshedISO?: string | null;
+}) {
+  const rawT = await getTranslations("hero");
+  const t = rawT as unknown as TFunctionWithRich;
+  const refreshedAgo = formatRefreshedAgo(lastRefreshedISO);
+
+  return (
+    <HeroSummaryInner
+      t={t}
+      totalCount={totalCount}
+      variant={variant}
+      dateLabel={dateLabel}
+      categoryLabel={categoryLabel}
+      refreshedAgo={refreshedAgo}
+    />
   );
 }
 
@@ -115,22 +163,4 @@ export function formatRefreshedAgo(iso: string | null | undefined): string | nul
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
-}
-
-function citationSentence({
-  totalCount,
-  variant,
-  dateLabel,
-  categoryLabel,
-}: {
-  totalCount: number;
-  variant: "home" | "date" | "date-category";
-  dateLabel: string;
-  categoryLabel?: string;
-}): string {
-  const subject =
-    variant === "date-category" && categoryLabel
-      ? `${totalCount} ${categoryLabel.toLowerCase()} events`
-      : `${totalCount} things to do`;
-  return `${subject} in Singapore ${dateLabel.toLowerCase()}, refreshed every 6 hours from 20+ official sources.`;
 }

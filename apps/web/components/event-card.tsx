@@ -2,6 +2,7 @@
 
 import { memo, useState, useCallback, useRef, useEffect, useSyncExternalStore } from "react";
 import Image from "next/image";
+import { useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
@@ -58,6 +59,7 @@ const CATEGORY_LOOKUP: Record<string, { icon: string; label: string }> = Object.
 // keeps it pinned to the viewport regardless.
 const OverflowSheet = ({
   ref,
+  t,
   onClose,
   onCalendarGoogle,
   onCalendarICS,
@@ -65,6 +67,7 @@ const OverflowSheet = ({
   onShare,
 }: {
   ref: React.RefObject<HTMLDivElement | null>;
+  t: ReturnType<typeof useTranslations<"eventCard">>;
   onClose: () => void;
   onCalendarGoogle: (e: React.MouseEvent) => void;
   onCalendarICS: (e: React.MouseEvent) => void;
@@ -75,7 +78,7 @@ const OverflowSheet = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Event actions"
+      aria-label={t("eventActionsAriaLabel")}
       className="fixed inset-0 z-50 sm:hidden"
       onClick={(e) => {
         e.preventDefault();
@@ -97,25 +100,25 @@ const OverflowSheet = ({
             onClick={onShare}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
-            Share event
+            {t("shareEvent")}
           </button>
           <button
             onClick={onCalendarGoogle}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
-            Add to Google Calendar
+            {t("addToGoogleCalendar")}
           </button>
           <button
             onClick={onCalendarICS}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
-            Download .ics file
+            {t("downloadIcs")}
           </button>
           <button
             onClick={onReport}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
-            Report event issue
+            {t("reportIssue")}
           </button>
         </div>
         <button
@@ -126,7 +129,7 @@ const OverflowSheet = ({
           }}
           className="w-full px-4 py-3 text-sm font-medium text-[var(--color-text-muted)] border-t border-[var(--color-border)]"
         >
-          Cancel
+          {t("cancel")}
         </button>
       </div>
     </div>
@@ -162,6 +165,7 @@ export const EventCard = memo(function EventCard({
   dateFilter?: string;
   priority?: boolean;
 }) {
+  const t = useTranslations("eventCard");
   const [reportOpen, setReportOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
@@ -298,7 +302,7 @@ export const EventCard = memo(function EventCard({
   );
 
   let priceText = "";
-  if (sold) priceText = "Sold out";
+  if (sold) priceText = t("soldOut");
   else if (event.price_min != null && event.price_min > 0) {
     priceText =
       event.price_max && event.price_max !== event.price_min
@@ -358,12 +362,12 @@ export const EventCard = memo(function EventCard({
         {/* Badge on image — priority: Sold out > New */}
         {sold && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
-            Sold out
+            {t("soldOut")}
           </span>
         )}
         {!sold && isNew(event.created_at) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
-            New
+            {t("newBadge")}
           </span>
         )}
       </div>
@@ -455,7 +459,7 @@ export const EventCard = memo(function EventCard({
           <div className="flex items-center gap-1 shrink-0 sm:hidden">
             <button
               onClick={handleSaveToggle}
-              aria-label={saved ? "Remove from saved" : "Save event"}
+              aria-label={saved ? t("savedAria") : t("saveAria")}
               aria-pressed={saved}
               className={`opacity-80 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] ${
                 saved ? "text-[var(--color-orange)]" : "text-[var(--color-text-muted)]"
@@ -465,7 +469,7 @@ export const EventCard = memo(function EventCard({
             </button>
             <button
               onClick={openOverflow}
-              aria-label="More actions"
+              aria-label={t("moreActionsAria")}
               aria-haspopup="menu"
               aria-expanded={overflowOpen}
               className="opacity-80 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
@@ -488,7 +492,7 @@ export const EventCard = memo(function EventCard({
           <div className="hidden sm:flex items-center gap-1 shrink-0">
             <button
               onClick={handleSaveToggle}
-              aria-label={saved ? "Remove from saved" : "Save event"}
+              aria-label={saved ? t("savedAria") : t("saveAria")}
               aria-pressed={saved}
               className={`opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] ${
                 saved ? "text-[var(--color-orange)] !opacity-100" : "text-[var(--color-text-muted)]"
@@ -498,7 +502,7 @@ export const EventCard = memo(function EventCard({
             </button>
             <button
               onClick={openReport}
-              aria-label="Report event issue"
+              aria-label={t("reportIssue")}
               className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
@@ -547,20 +551,20 @@ export const EventCard = memo(function EventCard({
                     onClick={handleGoogleCalendar}
                     className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
                   >
-                    Add to Google Calendar
+                    {t("addToGoogleCalendar")}
                   </button>
                   <button
                     onClick={handleDownloadICS}
                     className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
                   >
-                    Download .ics file
+                    {t("downloadIcs")}
                   </button>
                 </div>
               )}
             </div>
             <button
               onClick={(e) => handleShare(e, event)}
-              aria-label="Share event"
+              aria-label={t("shareEvent")}
               className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
               <svg
@@ -588,6 +592,7 @@ export const EventCard = memo(function EventCard({
       {overflowOpen && (
         <OverflowSheet
           ref={overflowRef}
+          t={t}
           onClose={closeOverflow}
           onCalendarGoogle={(e) => {
             handleGoogleCalendar(e);

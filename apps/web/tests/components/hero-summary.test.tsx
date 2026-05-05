@@ -1,3 +1,4 @@
+import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { HeroSummary, formatRefreshedAgo } from "@/components/hero-summary";
@@ -6,6 +7,87 @@ import { HeroSummary, formatRefreshedAgo } from "@/components/hero-summary";
 // attribute on the citation paragraph. Kept in a dedicated file so the
 // existing home-page.test.tsx HeroSummary block (which intentionally passes
 // no `lastRefreshedISO`) can stay untouched.
+
+// Mock next-intl/server (HeroSummary is an async server component)
+vi.mock("next-intl/server", () => ({
+  getTranslations: () => Promise.resolve({}),
+  getLocale: () => Promise.resolve("en"),
+}));
+
+// Mock @/components/hero-summary — replace the async HeroSummary with a
+// synchronous wrapper that uses HeroSummaryInner directly so vitest/jsdom can
+// render it without React 19 async-component restrictions.
+vi.mock("@/components/hero-summary", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/hero-summary")>();
+
+  function makeSyncT() {
+    function t(key: string, params?: Record<string, unknown>): string {
+      if (key === "whatsOnHome") return `What's on in Singapore ${params?.dateLabel ?? ""}`;
+      if (key === "singaporeEvents") return `Singapore Events ${params?.dateLabel ?? ""}`;
+      if (key === "categoryEvents")
+        return `${params?.categoryLabel ?? ""} Events in Singapore ${params?.dateLabel ?? ""}`;
+      if (key === "updatedAgo") return `Updated ${params?.ago ?? ""}`;
+      if (key === "noEvents") return `No events ${params?.dateLabel ?? ""} — try a different date.`;
+      if (key === "citationDefault")
+        return `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed every 6 hours from 20+ official sources.`;
+      if (key === "citationCategory")
+        return `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed every 6 hours from 20+ official sources.`;
+      return key;
+    }
+    const tWithRich = t as typeof t & {
+      rich: (key: string, params?: Record<string, unknown>) => React.ReactNode;
+    };
+    tWithRich.rich = (key: string, params?: Record<string, unknown>) => {
+      const spanFn = params?.span as ((chunks: React.ReactNode) => React.ReactNode) | undefined;
+      if (key === "whatsOnHome")
+        return React.createElement(
+          React.Fragment,
+          null,
+          "What's on in Singapore ",
+          spanFn ? spanFn(String(params?.dateLabel ?? "")) : String(params?.dateLabel ?? ""),
+        );
+      if (key === "singaporeEvents")
+        return React.createElement(
+          React.Fragment,
+          null,
+          "Singapore Events ",
+          spanFn ? spanFn(String(params?.dateLabel ?? "")) : String(params?.dateLabel ?? ""),
+        );
+      if (key === "categoryEvents")
+        return React.createElement(
+          React.Fragment,
+          null,
+          spanFn
+            ? spanFn(String(params?.categoryLabel ?? ""))
+            : String(params?.categoryLabel ?? ""),
+          " Events in Singapore ",
+          String(params?.dateLabel ?? ""),
+        );
+      return t(key, params as Record<string, unknown>);
+    };
+    return tWithRich;
+  }
+
+  return {
+    ...actual,
+    HeroSummary: ({
+      events: _events,
+      totalCount,
+      variant,
+      dateLabel,
+      categoryLabel,
+      lastRefreshedISO,
+    }: Parameters<typeof actual.HeroSummary>[0]) =>
+      React.createElement(actual.HeroSummaryInner, {
+        t: makeSyncT(),
+        totalCount,
+        variant,
+        dateLabel,
+        categoryLabel,
+        refreshedAgo: actual.formatRefreshedAgo(lastRefreshedISO),
+      }),
+  };
+});
 
 const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
 
@@ -57,14 +139,14 @@ describe("formatRefreshedAgo", () => {
 
 describe("<HeroSummary> freshness tail (#108-MIN)", () => {
   it("renders an inline 'Updated NNm ago' next to the events count when lastRefreshedISO is recent", () => {
-    const t = new Date(FAKE_NOW.getTime() - 12 * 60_000).toISOString();
+    const ts = new Date(FAKE_NOW.getTime() - 12 * 60_000).toISOString();
     render(
       <HeroSummary
         events={[]}
         totalCount={42}
         variant="home"
         dateLabel="today"
-        lastRefreshedISO={t}
+        lastRefreshedISO={ts}
       />,
     );
     expect(screen.getByText(/Updated 12m ago/)).toBeInTheDocument();
@@ -99,14 +181,14 @@ describe("<HeroSummary> freshness tail (#108-MIN)", () => {
   });
 
   it("hides the freshness tail when totalCount is 0 (no stat row to attach to)", () => {
-    const t = new Date(FAKE_NOW.getTime() - 12 * 60_000).toISOString();
+    const ts = new Date(FAKE_NOW.getTime() - 12 * 60_000).toISOString();
     render(
       <HeroSummary
         events={[]}
         totalCount={0}
         variant="home"
         dateLabel="today"
-        lastRefreshedISO={t}
+        lastRefreshedISO={ts}
       />,
     );
     expect(screen.queryByText(/Updated/)).not.toBeInTheDocument();

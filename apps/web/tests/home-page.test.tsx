@@ -17,11 +17,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => mockSearchParams,
 }));
 
-// Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-  NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => children,
-  useTranslations: (ns: string) => (key: string, params?: Record<string, unknown>) => {
+// Shared translation tables used by both the client-side useTranslations mock
+// and the server-side getTranslations mock.
+function makeTFunction(ns: string) {
+  return function t(key: string, params?: Record<string, unknown>): string {
     const flat: Record<string, Record<string, string>> = {
       nav: {
         mainNavAriaLabel: "Main navigation",
@@ -79,13 +78,148 @@ vi.mock("next-intl", () => ({
         tapOutsideToClose: "Tap outside to close",
       },
       common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
+      eventCard: {
+        soldOut: "Sold out",
+        newBadge: "New",
+        shareEvent: "Share event",
+        addToGoogleCalendar: "Add to Google Calendar",
+        downloadIcs: "Download .ics file",
+        reportIssue: "Report event issue",
+        eventActionsAriaLabel: "Event actions",
+        cancel: "Cancel",
+        saveAria: "Save event",
+        savedAria: "Remove from saved",
+        moreActionsAria: "More actions",
+        openingSoon: `Opens ${params?.date ?? ""}`,
+        lastChanceDays: `Last ${params?.days ?? 0} ${Number(params?.days) === 1 ? "day" : "days"} · ends ${params?.weekday ?? ""}`,
+        newOpened: `New · ${params?.since ?? ""}`,
+        openedToday: "opened today",
+        openedYesterday: "opened yesterday",
+        openedDaysAgo: `opened ${params?.days ?? 0}d ago`,
+        daily: "Daily",
+        until: `Until ${params?.date ?? ""} · ${params?.days ?? 0}d left`,
+      },
+      exhibitionRail: {
+        ariaLabel: "Exhibitions and Attractions",
+        title: "Exhibitions & Attractions",
+        ongoing: `${params?.count ?? 0} ongoing`,
+        seeAll: `See all ${params?.count ?? 0} →`,
+        featuredAriaLabel: "Featured exhibitions",
+        browseAll: "Browse all exhibitions",
+        openFullGuide: "Open the full guide",
+        more: "more",
+        endCardAriaLabel: `Browse all exhibitions, ${params?.remaining ?? 0} more`,
+      },
+      exhibitionCard: {
+        free: "Free",
+        openNow: "Open now",
+        closingSoon: "Closing soon",
+        openingSoon: "Opening soon",
+        closed: "Closed",
+      },
+      timeSection: {
+        ended: "Ended",
+        showLess: "Show less",
+        viewAll: `View all ${params?.count ?? 0} →`,
+        showMore: `Show ${params?.count ?? 0} more ${Number(params?.count) === 1 ? "event" : "events"} ↓`,
+        collapseAria: `Collapse ${params?.label ?? ""}`,
+        today: "Today",
+        tomorrow: "Tomorrow",
+      },
+      hero: {
+        whatsOnHome: `What's on in Singapore ${params?.dateLabel ?? ""}`,
+        singaporeEvents: `Singapore Events ${params?.dateLabel ?? ""}`,
+        categoryEvents: `${params?.categoryLabel ?? ""} Events in Singapore ${params?.dateLabel ?? ""}`,
+        eventCount: `${params?.count ?? 0} events`,
+        updatedAgo: `Updated ${params?.ago ?? ""}`,
+        noEvents: `No events ${params?.dateLabel ?? ""} — try a different date.`,
+        citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed every 6 hours from 20+ official sources.`,
+        citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed every 6 hours from 20+ official sources.`,
+      },
     };
-    if (key === "savedAria" && params)
+    if (key === "savedAria" && ns === "nav" && params)
       return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
     if (key === "copyright" && params) return `© ${params.year} SG Today`;
-    return flat[ns]?.[key] ?? key;
-  },
+    // For parameterized keys, use the inline computed value above
+    const nsMap = flat[ns];
+    if (nsMap && key in nsMap) return nsMap[key];
+    return key;
+  };
+}
+
+// Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+  NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => children,
+  useTranslations: (ns: string) => makeTFunction(ns),
 }));
+
+// Mock next-intl/server for any server components that use getTranslations
+vi.mock("next-intl/server", () => ({
+  getTranslations: (ns: string) => Promise.resolve(makeTFunction(ns)),
+  getLocale: () => Promise.resolve("en"),
+}));
+
+// Mock @/components/hero-summary as a synchronous wrapper around HeroSummaryInner
+// so tests don't have to deal with async server component rendering.
+vi.mock("@/components/hero-summary", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/hero-summary")>();
+  function makeSyncT(ns: string) {
+    const t = makeTFunction(ns) as unknown as ReturnType<typeof makeTFunction> & {
+      rich: (key: string, params?: Record<string, unknown>) => React.ReactNode;
+    };
+    t.rich = (key: string, params?: Record<string, unknown>) => {
+      const spanFn = params?.span as ((chunks: React.ReactNode) => React.ReactNode) | undefined;
+      if (ns === "hero") {
+        if (key === "whatsOnHome")
+          return React.createElement(
+            React.Fragment,
+            null,
+            "What's on in Singapore ",
+            spanFn ? spanFn(String(params?.dateLabel ?? "")) : String(params?.dateLabel ?? ""),
+          );
+        if (key === "singaporeEvents")
+          return React.createElement(
+            React.Fragment,
+            null,
+            "Singapore Events ",
+            spanFn ? spanFn(String(params?.dateLabel ?? "")) : String(params?.dateLabel ?? ""),
+          );
+        if (key === "categoryEvents")
+          return React.createElement(
+            React.Fragment,
+            null,
+            spanFn
+              ? spanFn(String(params?.categoryLabel ?? ""))
+              : String(params?.categoryLabel ?? ""),
+            " Events in Singapore ",
+            String(params?.dateLabel ?? ""),
+          );
+      }
+      return t(key, params as Record<string, unknown>);
+    };
+    return t;
+  }
+  return {
+    ...actual,
+    HeroSummary: ({
+      events: _events,
+      totalCount,
+      variant,
+      dateLabel,
+      categoryLabel,
+      lastRefreshedISO,
+    }: Parameters<typeof actual.HeroSummary>[0]) =>
+      React.createElement(actual.HeroSummaryInner, {
+        t: makeSyncT("hero"),
+        totalCount,
+        variant,
+        dateLabel,
+        categoryLabel,
+        refreshedAgo: actual.formatRefreshedAgo(lastRefreshedISO),
+      }),
+  };
+});
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ replace: vi.fn() }),
@@ -559,6 +693,7 @@ describe("HomeClient", () => {
 
 // ==========================================================================
 // HeroSummary — server-rendered H1 + answer-shaped lead + last-refreshed
+// HeroSummary is mocked as a synchronous wrapper around HeroSummaryInner above.
 // ==========================================================================
 describe("HeroSummary", () => {
   it("renders SSR h1 with 'Singapore' for the home variant", () => {
