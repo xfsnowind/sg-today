@@ -197,6 +197,27 @@
     "typeFamily": "Family & Theme Parks",
     "typeOther": "Other Experiences"
   },
+  "report": {
+    "modalTitle": "Report an issue",
+    "modalSubtitle": "Help us keep event info accurate",
+    "close": "Close",
+    "whatsWrong": "What's wrong?",
+    "wrongDate": "Wrong date",
+    "wrongTime": "Wrong time",
+    "wrongVenue": "Wrong venue",
+    "wrongPrice": "Wrong price",
+    "cancelled": "Event cancelled",
+    "soldOutOption": "Already sold out",
+    "other": "Other issue",
+    "messagePlaceholder": "Correct info or extra details (optional)",
+    "successTitle": "Thanks — we got it.",
+    "successBody": "Reports reviewed daily. Most corrections ship within 24 hours.",
+    "done": "Done",
+    "errorBody": "Something went wrong. Please try again.",
+    "helperText": "Pick at least one issue type to send the report.",
+    "submitting": "Sending…",
+    "submit": "Send report"
+  },
   "hero": {
     "whatsOnHome": "What’s on in Singapore <span>{dateLabel}</span>",
     "singaporeEvents": "Singapore Events <span>{dateLabel}</span>",
