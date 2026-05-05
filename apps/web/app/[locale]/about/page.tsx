@@ -1,7 +1,7 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import type { Locale } from "@/i18n/routing";
+import { type Locale, buildAlternates } from "@/i18n/routing";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { Footer } from "@/components/footer";
 import { PersonJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
@@ -16,14 +16,7 @@ export async function generateMetadata({
   return {
     title: t("metaTitle"),
     description: t("metaDescription"),
-    alternates: {
-      canonical: locale === "en" ? "/about" : `/${locale}/about`,
-      languages: {
-        en: "/about",
-        "zh-Hans": "/zh/about",
-        "x-default": "/about",
-      },
-    },
+    alternates: buildAlternates("/about"),
   };
 }
 

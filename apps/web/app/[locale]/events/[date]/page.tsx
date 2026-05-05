@@ -9,6 +9,7 @@ import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
 import { DATES, DATE_LABELS, type DateParam } from "@/lib/ssg-constants";
+import { buildAlternates } from "@/i18n/routing";
 
 export const revalidate = 1800;
 
@@ -46,7 +47,7 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: { canonical: `/events/${date}` },
+    alternates: buildAlternates(`/events/${date}`),
     openGraph: { title, description },
   };
 }

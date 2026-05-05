@@ -1,7 +1,7 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import type { Locale } from "@/i18n/routing";
+import { type Locale, buildAlternates } from "@/i18n/routing";
 import { Footer } from "@/components/footer";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
@@ -17,14 +17,7 @@ export async function generateMetadata({
   return {
     title: t("metaTitle"),
     description: t("metaDescription"),
-    alternates: {
-      canonical: locale === "en" ? "/privacy" : `/${locale}/privacy`,
-      languages: {
-        en: "/privacy",
-        "zh-Hans": "/zh/privacy",
-        "x-default": "/privacy",
-      },
-    },
+    alternates: buildAlternates("/privacy"),
   };
 }
 

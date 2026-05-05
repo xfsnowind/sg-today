@@ -6,7 +6,7 @@ import { getMessages, getTranslations } from "next-intl/server";
 import { GA4Script } from "@/components/ga4-script";
 import { AnalyticsInit } from "@/components/analytics-init";
 import { OrganizationJsonLd, WebsiteJsonLd } from "@/components/json-ld";
-import { routing, type Locale } from "@/i18n/routing";
+import { routing, buildAlternates, type Locale } from "@/i18n/routing";
 import "../globals.css";
 
 const outfit = Outfit({
@@ -66,14 +66,7 @@ export async function generateMetadata({
     ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION && {
       verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },
     }),
-    alternates: {
-      canonical: locale === "en" ? "/" : `/${locale}`,
-      languages: {
-        en: "/",
-        "zh-Hans": "/zh",
-        "x-default": "/",
-      },
-    },
+    alternates: buildAlternates("/"),
     openGraph: {
       type: "website",
       locale: locale === "zh" ? "zh_CN" : "en_SG",

@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
-import type { Locale } from "@/i18n/routing";
+import { type Locale, buildAlternates } from "@/i18n/routing";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { CollectionPageJsonLd, EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
@@ -23,14 +23,7 @@ export async function generateMetadata({
   return {
     title: t("pageTitle"),
     description: t("metaDescription"),
-    alternates: {
-      canonical: locale === "en" ? "/exhibitions" : `/${locale}/exhibitions`,
-      languages: {
-        en: "/exhibitions",
-        "zh-Hans": "/zh/exhibitions",
-        "x-default": "/exhibitions",
-      },
-    },
+    alternates: buildAlternates("/exhibitions"),
     openGraph: {
       title: t("pageTitle"),
       description: t("metaDescription"),

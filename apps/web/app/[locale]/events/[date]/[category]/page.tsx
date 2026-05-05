@@ -16,6 +16,7 @@ import {
   type DateParam,
   type CategoryParam,
 } from "@/lib/ssg-constants";
+import { buildAlternates } from "@/i18n/routing";
 
 export const revalidate = 1800;
 
@@ -65,7 +66,7 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: { canonical: `/events/${date}/${category}` },
+    alternates: buildAlternates(`/events/${date}/${category}`),
     openGraph: { title, description },
   };
 }

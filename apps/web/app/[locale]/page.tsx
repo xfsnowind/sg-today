@@ -6,12 +6,13 @@ import HomeClient from "./home-client";
 import { DatasetJsonLd, EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
 import { BrowseAllNav } from "@/components/browse-all-nav";
+import { buildAlternates } from "@/i18n/routing";
 
 export const metadata: Metadata = {
   title: "Things to Do in Singapore Today — 20+ Sources",
   description:
     "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed every 6 hours from 20+ official sources.",
-  alternates: { canonical: "/" },
+  alternates: buildAlternates("/"),
   openGraph: {
     title: "Things to Do in Singapore Today",
     description:

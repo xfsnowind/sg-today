@@ -10,3 +10,19 @@ export const routing = defineRouting({
 });
 
 export type Locale = (typeof routing.locales)[number];
+
+/**
+ * Build the alternates.languages block for a route's metadata.
+ * Pass the path as it appears for the default English locale (e.g., "/", "/about", "/events/today/music").
+ */
+export function buildAlternates(canonicalPath: string): {
+  canonical: string;
+  languages: { en: string; "zh-Hans": string; "x-default": string };
+} {
+  const en = canonicalPath;
+  const zh = canonicalPath === "/" ? "/zh" : `/zh${canonicalPath}`;
+  return {
+    canonical: en,
+    languages: { en, "zh-Hans": zh, "x-default": en },
+  };
+}
