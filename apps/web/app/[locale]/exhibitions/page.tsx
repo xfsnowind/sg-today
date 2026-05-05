@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
+import type { Locale } from "@/i18n/routing";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { CollectionPageJsonLd, EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
@@ -11,18 +13,35 @@ import { ExhibitionsClient } from "./exhibitions-client";
 export const dynamic = "force-static";
 export const revalidate = 3600;
 
-export const metadata: Metadata = {
-  title: "Exhibitions & Attractions in Singapore | SG Today",
-  description:
-    "Browse every exhibition, museum, garden, and attraction running in Singapore right now. Filter by free, family-friendly, indoor, or your visit dates. Updated daily.",
-  alternates: { canonical: "https://sgtoday.sg/exhibitions" },
-  openGraph: {
-    title: "Exhibitions & Attractions in Singapore",
-    description: "Every exhibition and attraction running right now in Singapore.",
-    url: "https://sgtoday.sg/exhibitions",
-    type: "website",
-  },
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: Locale }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "exhibitions" });
+  return {
+    title: t("pageTitle"),
+    description: t("metaDescription"),
+    alternates: {
+      canonical: locale === "en" ? "/exhibitions" : `/${locale}/exhibitions`,
+      languages: {
+        en: "/exhibitions",
+        "zh-Hans": "/zh/exhibitions",
+        "x-default": "/exhibitions",
+      },
+    },
+    openGraph: {
+      title: t("pageTitle"),
+      description: t("metaDescription"),
+      url:
+        locale === "en"
+          ? "https://sgtoday.sg/exhibitions"
+          : `https://sgtoday.sg/${locale}/exhibitions`,
+      type: "website",
+    },
+  };
+}
 
 export default async function ExhibitionsPage() {
   let initialEvents: Event[] = [];

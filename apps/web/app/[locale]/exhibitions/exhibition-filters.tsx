@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 export type FilterKey = "open" | "free" | "family" | "indoor" | "outdoor";
 
 export interface FilterCounts {
@@ -9,14 +11,6 @@ export interface FilterCounts {
   indoor: number;
   outdoor: number;
 }
-
-const LABEL: Record<FilterKey, string> = {
-  open: "Open now",
-  free: "Free",
-  family: "Family",
-  indoor: "Indoor",
-  outdoor: "Outdoor",
-};
 
 const KEYS: FilterKey[] = ["open", "free", "family", "indoor", "outdoor"];
 
@@ -31,11 +25,20 @@ export function ExhibitionFilters({
   counts: FilterCounts;
   onChange: (k: FilterKey | null) => void;
 }) {
+  const t = useTranslations("exhibitions.filters");
   const visibleKeys = KEYS.filter((k) => counts[k] > 0 || active === k);
   const baseClass = "px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors";
   const inactiveClass =
     "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)]";
   const activeClass = "bg-[var(--color-orange)] text-white border-[var(--color-orange)]";
+
+  const filterLabel: Record<FilterKey, string> = {
+    open: t("openNow"),
+    free: t("free"),
+    family: t("family"),
+    indoor: t("indoor"),
+    outdoor: t("outdoor"),
+  };
 
   return (
     <>
@@ -45,7 +48,7 @@ export function ExhibitionFilters({
         aria-pressed={active === null}
         className={`${baseClass} ${active === null ? activeClass : inactiveClass}`}
       >
-        All · {totalCount}
+        {t("all", { count: totalCount })}
       </button>
       {visibleKeys.map((k) => {
         const isOn = active === k;
@@ -57,7 +60,7 @@ export function ExhibitionFilters({
             aria-pressed={isOn}
             className={`${baseClass} ${isOn ? activeClass : inactiveClass}`}
           >
-            {LABEL[k]} · {counts[k]}
+            {filterLabel[k]} · {counts[k]}
           </button>
         );
       })}
@@ -83,10 +86,22 @@ export function ExhibitionFiltersMobile({
   counts: FilterCounts;
   onChange: (k: FilterKey | null) => void;
 }) {
+  const t = useTranslations("exhibitions.filters");
   const visibleKeys = SELECT_KEYS.filter((k) => counts[k] > 0 || active === k);
   const value = active ?? "";
+
+  const filterLabel: Record<FilterKey, string> = {
+    open: t("openNow"),
+    free: t("free"),
+    family: t("family"),
+    indoor: t("indoor"),
+    outdoor: t("outdoor"),
+  };
+
   const currentLabel =
-    active === null ? `All · ${totalCount}` : `${LABEL[active]} · ${counts[active]}`;
+    active === null
+      ? t("all", { count: totalCount })
+      : `${filterLabel[active]} · ${counts[active]}`;
   const isActive = active !== null;
   const bg = isActive
     ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
@@ -114,13 +129,13 @@ export function ExhibitionFiltersMobile({
           const next = e.target.value;
           onChange(next === "" ? null : (next as FilterKey));
         }}
-        aria-label="Filter exhibitions"
+        aria-label={t("ariaLabel")}
         className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
       >
-        <option value="">All · {totalCount}</option>
+        <option value="">{t("all", { count: totalCount })}</option>
         {visibleKeys.map((k) => (
           <option key={k} value={k}>
-            {LABEL[k]} · {counts[k]}
+            {filterLabel[k]} · {counts[k]}
           </option>
         ))}
       </select>

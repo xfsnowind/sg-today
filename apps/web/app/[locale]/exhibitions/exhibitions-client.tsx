@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
 import { Footer } from "@/components/footer";
@@ -72,12 +73,14 @@ export function ExhibitionsClient({
   // that owns <Footer>.
   browseAllSlot?: React.ReactNode;
 }) {
+  const t = useTranslations("exhibitions");
+
   const [tick, setTick] = useState(0);
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
     setNow(new Date());
-    const i = setInterval(() => setTick((t) => t + 1), 600_000);
+    const i = setInterval(() => setTick((tick) => tick + 1), 600_000);
     return () => clearInterval(i);
   }, []);
   useEffect(() => {
@@ -156,8 +159,8 @@ export function ExhibitionsClient({
   }, [counts.open, active]);
   useEffect(() => {
     if (!closedToast) return;
-    const t = setTimeout(() => setClosedToast(null), 6000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setClosedToast(null), 6000);
+    return () => clearTimeout(timer);
   }, [closedToast]);
 
   const filtered = useMemo(() => {
@@ -219,7 +222,7 @@ export function ExhibitionsClient({
       className="inline-flex items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-orange)] transition-colors"
     >
       <span aria-hidden>←</span>
-      <span>Back to all events</span>
+      <span>{t("backToAll")}</span>
     </Link>
   );
 
@@ -231,9 +234,9 @@ export function ExhibitionsClient({
           {backLink}
           <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
             Exhibitions &amp; Attractions in{" "}
-            <span className="text-[var(--color-orange)]">Singapore</span>
+            <span className="text-[var(--color-orange)]">{t("city")}</span>
           </h1>
-          <p className="mt-4 text-[var(--color-text-muted)]">No exhibitions running right now.</p>
+          <p className="mt-4 text-[var(--color-text-muted)]">{t("noExhibitions")}</p>
         </main>
         {browseAllSlot}
         <Footer />
@@ -248,13 +251,13 @@ export function ExhibitionsClient({
         {backLink}
         <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
           Exhibitions &amp; Attractions in{" "}
-          <span className="text-[var(--color-orange)]">Singapore</span>
+          <span className="text-[var(--color-orange)]">{t("city")}</span>
           <span
             aria-hidden
             className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
           >
             <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
-            <span>ongoing</span>
+            <span>{t("ongoingWord")}</span>
           </span>
         </h1>
         <p className="sr-only">
@@ -294,7 +297,7 @@ export function ExhibitionsClient({
           >
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
               <span aria-hidden>⏳</span>
-              {closedToast.delta} venue{closedToast.delta === 1 ? "" : "s"} just closed
+              {t("closedToast", { count: closedToast.delta })}
             </span>
           </div>
         )}
@@ -304,13 +307,13 @@ export function ExhibitionsClient({
         {showLastChance && <LastChanceRail events={filtered} now={now} />}
 
         {(active !== null || visit.from || visit.to) && (
-          <p className="text-sm text-[var(--color-text-muted)] mb-4">{filtered.length} matching</p>
+          <p className="text-sm text-[var(--color-text-muted)] mb-4">
+            {t("matchingCount", { count: filtered.length })}
+          </p>
         )}
 
         {filtered.length === 0 ? (
-          <p className="text-base text-[var(--color-text-muted)] py-8">
-            No exhibitions match this filter.
-          </p>
+          <p className="text-base text-[var(--color-text-muted)] py-8">{t("noResults")}</p>
         ) : (
           TYPE_ORDER.map((type) => (
             <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />

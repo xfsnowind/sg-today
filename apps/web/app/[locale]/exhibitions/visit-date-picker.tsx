@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
+import { formatMonthDay } from "@/lib/format-date";
+import type { Locale } from "@/i18n/routing";
 
 export interface VisitRange {
   from: string | null; // YYYY-MM-DD
@@ -31,13 +34,9 @@ function addDays(d: Date, n: number): Date {
   return out;
 }
 
-function fmtDisplay(iso: string): string {
+function isoToDate(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
+  return new Date(Date.UTC(y, m - 1, d));
 }
 
 function nightCount(from: string, to: string): number {
@@ -48,7 +47,7 @@ function nightCount(from: string, to: string): number {
 
 interface Preset {
   key: string;
-  label: string;
+  labelKey: string;
   build: () => VisitRange;
 }
 
@@ -62,22 +61,22 @@ function buildPresets(): Preset[] {
   return [
     {
       key: "today",
-      label: "Today",
+      labelKey: "today",
       build: () => ({ from: todayIso, to: todayIso }),
     },
     {
       key: "weekend",
-      label: "This weekend",
+      labelKey: "thisWeekend",
       build: () => ({ from: fmtIso(sat), to: fmtIso(sun) }),
     },
     {
       key: "next7",
-      label: "Next 7 days",
+      labelKey: "next7days",
       build: () => ({ from: todayIso, to: fmtIso(addDays(today, 7)) }),
     },
     {
       key: "next30",
-      label: "Next 30 days",
+      labelKey: "next30days",
       build: () => ({ from: todayIso, to: fmtIso(addDays(today, 30)) }),
     },
   ];
@@ -90,6 +89,9 @@ export function VisitDatePicker({
   value: VisitRange;
   onChange: (r: VisitRange) => void;
 }) {
+  const t = useTranslations("exhibitions.visitDate");
+  const locale = useLocale() as Locale;
+
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<VisitRange>(value);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -104,10 +106,10 @@ export function VisitDatePicker({
     // don't blow up while still working in real browsers.
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(min-width: 640px)");
-    const onChange = () => setIsDesktop(mq.matches);
-    onChange();
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    const handler = () => setIsDesktop(mq.matches);
+    handler();
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
   }, []);
 
   useEffect(() => {
@@ -154,17 +156,19 @@ export function VisitDatePicker({
   const presets = useMemo(buildPresets, []);
   const minDateIso = useMemo(() => fmtIso(addDays(sgtToday(), -30)), []);
 
+  const fmtDisplay = (iso: string) => formatMonthDay(isoToDate(iso), locale);
+
   const isActive = !!value.from || !!value.to;
   const triggerLabel =
     value.from && value.to
       ? value.from === value.to
-        ? fmtDisplay(value.from)
-        : `${fmtDisplay(value.from)} → ${fmtDisplay(value.to)}`
+        ? t("triggerSingleDay", { date: fmtDisplay(value.from) })
+        : t("triggerRange", { from: fmtDisplay(value.from), to: fmtDisplay(value.to) })
       : value.from
-        ? `From ${fmtDisplay(value.from)}`
+        ? t("triggerFrom", { date: fmtDisplay(value.from) })
         : value.to
-          ? `Until ${fmtDisplay(value.to)}`
-          : "Visiting on…";
+          ? t("triggerUntil", { date: fmtDisplay(value.to) })
+          : t("trigger");
 
   const isDirty = draft.from !== value.from || draft.to !== value.to;
   const draftValid = !draft.from || !draft.to || draft.from <= draft.to;
@@ -211,7 +215,7 @@ export function VisitDatePicker({
         type="button"
         onClick={openPicker}
         aria-expanded={open}
-        aria-label="Filter by visit dates"
+        aria-label={t("ariaLabel")}
         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
           isActive
             ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
@@ -244,7 +248,7 @@ export function VisitDatePicker({
                 if (el) el.setAttribute("data-visit-popover", "");
               }}
               role="dialog"
-              aria-label="Choose visit dates"
+              aria-label={t("ariaDialog")}
               style={
                 isDesktop && anchor
                   ? { top: `${anchor.top}px`, left: `${anchor.left}px` }
@@ -262,30 +266,28 @@ export function VisitDatePicker({
               </div>
               <div className="px-4 pt-3 pb-3 border-b border-[var(--color-border)] bg-gradient-to-br from-[var(--color-surface-warm)] to-white sm:pt-4">
                 <h3 className="font-[family-name:var(--font-display)] font-bold text-base text-[var(--color-text-primary)]">
-                  When are you visiting?
+                  {t("heading")}
                 </h3>
-                <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                  We&apos;ll show only exhibitions running during your dates.
-                </p>
+                <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("subtitle")}</p>
               </div>
 
               {/* Quick presets */}
               <div className="px-4 pt-3">
                 <div className="flex flex-wrap gap-1.5">
                   {presets.map((p) => {
-                    const active = matchingPreset === p.key;
+                    const isPresetActive = matchingPreset === p.key;
                     return (
                       <button
                         key={p.key}
                         type="button"
                         onClick={() => setDraft(p.build())}
                         className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors ${
-                          active
+                          isPresetActive
                             ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
                             : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
                         }`}
                       >
-                        {p.label}
+                        {t(p.labelKey as Parameters<typeof t>[0])}
                       </button>
                     );
                   })}
@@ -297,7 +299,7 @@ export function VisitDatePicker({
                   Enter on either input commits the draft when valid+dirty (#131). */}
               <div className="px-4 pt-3 grid grid-cols-2 gap-2">
                 <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
-                  From
+                  {t("from")}
                   <input
                     type="date"
                     value={draft.from ?? ""}
@@ -314,7 +316,7 @@ export function VisitDatePicker({
                   />
                 </label>
                 <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
-                  To
+                  {t("to")}
                   <input
                     type="date"
                     value={draft.to ?? ""}
@@ -336,39 +338,38 @@ export function VisitDatePicker({
               {/* Range preview / validation */}
               <div className="px-4 pt-2.5 pb-3 min-h-[2rem]">
                 {!draftValid ? (
-                  <p className="text-xs font-semibold text-red-600">
-                    &ldquo;From&rdquo; must be on or before &ldquo;To&rdquo;.
-                  </p>
+                  <p className="text-xs font-semibold text-red-600">{t("errInvalidRange")}</p>
                 ) : draft.from && draft.to ? (
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    <span className="font-semibold text-[var(--color-text-primary)]">
-                      {fmtDisplay(draft.from)} → {fmtDisplay(draft.to)}
-                    </span>{" "}
-                    <span className="text-[var(--color-text-muted)]">
-                      ·{" "}
-                      {draftNights === 0
-                        ? "same day"
-                        : `${draftNights} night${draftNights > 1 ? "s" : ""}`}
-                    </span>
+                    {draftNights === 0 ? (
+                      <>
+                        <span className="font-semibold text-[var(--color-text-primary)]">
+                          {fmtDisplay(draft.from)} → {fmtDisplay(draft.to)}
+                        </span>{" "}
+                        <span className="text-[var(--color-text-muted)]">
+                          · {t("previewSameDay")}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="font-semibold text-[var(--color-text-primary)]">
+                        {t("preview", {
+                          from: fmtDisplay(draft.from),
+                          to: fmtDisplay(draft.to),
+                          nights: draftNights,
+                        })}
+                      </span>
+                    )}
                   </p>
                 ) : draft.from ? (
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    Open-ended from{" "}
-                    <span className="font-semibold text-[var(--color-text-primary)]">
-                      {fmtDisplay(draft.from)}
-                    </span>
+                    {t("previewOpenFrom", { date: fmtDisplay(draft.from) })}
                   </p>
                 ) : draft.to ? (
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    Anything ending by{" "}
-                    <span className="font-semibold text-[var(--color-text-primary)]">
-                      {fmtDisplay(draft.to)}
-                    </span>
+                    {t("previewEndBy", { date: fmtDisplay(draft.to) })}
                   </p>
                 ) : (
-                  <p className="text-xs text-[var(--color-text-muted)]">
-                    Pick a single date or a range.
-                  </p>
+                  <p className="text-xs text-[var(--color-text-muted)]">{t("previewPickRange")}</p>
                 )}
               </div>
 
@@ -383,14 +384,14 @@ export function VisitDatePicker({
                     onClick={clear}
                     disabled={!isActive && !draft.from && !draft.to}
                   >
-                    Clear
+                    {t("clear")}
                   </button>
                   <button
                     type="button"
                     className="text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] px-2 py-1 transition-colors"
                     onClick={cancel}
                   >
-                    Cancel
+                    {t("cancel")}
                   </button>
                 </div>
                 <div className="px-4 pb-3">
@@ -400,7 +401,7 @@ export function VisitDatePicker({
                     onClick={apply}
                     disabled={!isDirty || !draftValid}
                   >
-                    Apply
+                    {t("apply")}
                   </button>
                 </div>
               </div>

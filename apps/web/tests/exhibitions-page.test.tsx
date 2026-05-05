@@ -67,10 +67,47 @@ vi.mock("next-intl", () => ({
         tapOutsideToClose: "Tap outside to close",
       },
       common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
+      exhibitions: {
+        backToAll: "Back to all events",
+        city: "Singapore",
+        noExhibitions: "No exhibitions running right now.",
+        noResults: "No exhibitions match this filter.",
+        ongoingWord: "ongoing",
+        lastChance: "Last chance",
+        recentlyEnded: `Recently ended (${params?.count ?? 0})`,
+        typeArt: "Art & Galleries",
+        typePerformance: "Theatre & Performances",
+        typeGardens: "Gardens, Trails & Outdoors",
+        typeWildlife: "Wildlife & Nature",
+        typeHeritage: "Heritage & Culture",
+        typeImmersive: "Light, Sound & Immersive",
+        typeFamily: "Family & Theme Parks",
+        typeOther: "Other Experiences",
+      },
+      "exhibitions.filters": {
+        openNow: "Open now",
+        free: "Free",
+        family: "Family",
+        indoor: "Indoor",
+        outdoor: "Outdoor",
+        ariaLabel: "Filter exhibitions",
+      },
     };
     if (key === "savedAria" && params)
       return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
     if (key === "copyright" && params) return `© ${params.year} SG Today`;
+    if (ns === "exhibitions" && key === "all" && params) return `All · ${params.count}`;
+    if (ns === "exhibitions" && key === "matchingCount" && params)
+      return `${params.count} matching`;
+    if (ns === "exhibitions" && key === "closedToast" && params)
+      return `${params.count} venue${Number(params.count) === 1 ? "" : "s"} just closed`;
+    if (ns === "exhibitions" && key === "ongoing" && params) return `${params.count} ongoing`;
+    if (ns === "exhibitions" && key === "typeVenues" && params) return `${params.count} venues`;
+    if (ns === "exhibitions" && key === "lastChanceSubtitle" && params)
+      return `closing within 7 days · ${params.count}`;
+    if (ns === "exhibitions" && key === "recentlyEnded" && params)
+      return `Recently ended (${params.count})`;
+    if (ns === "exhibitions.filters" && key === "all" && params) return `All · ${params.count}`;
     return flat[ns]?.[key] ?? key;
   },
 }));
