@@ -175,11 +175,37 @@ function renderPriceSection(price: ScrapeDigest["price"]): string {
 function renderDeepSeekSection(stats: DeepSeekStats): string {
   const lines = ["──── DeepSeek API ────", `Total API calls: ${stats.total_api_calls}`];
 
+  // Cross-cron answer cache (deepseek_date_cache). Hits are calls
+  // we DIDN'T have to make — surfacing them lets the operator see
+  // whether the cache is paying off vs the prior "no-decay" behaviour.
+  const cacheEntries = Object.entries(stats.date_cache_hits_by_source ?? {}).sort(
+    (a, b) => b[1] - a[1],
+  );
+  if (cacheEntries.length > 0) {
+    const cacheTotal = cacheEntries.reduce((sum, [, n]) => sum + n, 0);
+    const breakdown = cacheEntries.map(([s, n]) => `${s}: ${n}`).join(" · ");
+    lines.push("", `Date cache hits (saved): ${cacheTotal} — ${breakdown}`);
+  }
+
   const dateEntries = Object.entries(stats.date_calls_by_source).sort((a, b) => b[1] - a[1]);
   if (dateEntries.length > 0) {
     const dateTotal = dateEntries.reduce((sum, [, n]) => sum + n, 0);
     lines.push("", `Date (${dateTotal} calls) by source:`);
     for (const [source, count] of dateEntries) lines.push(`- ${source}: ${count}`);
+  }
+
+  // Cross-cron answer cache (deepseek_category_cache). Hits are
+  // suspicious events whose categories were previously LLM-corrected
+  // and applied directly from the cache, so they didn't enter the
+  // batch this scrape. Surfaces parallel to the date cache line so
+  // the operator can confirm the cache is paying off.
+  const categoryCacheEntries = Object.entries(stats.category_cache_hits_by_source ?? {}).sort(
+    (a, b) => b[1] - a[1],
+  );
+  if (categoryCacheEntries.length > 0) {
+    const cacheTotal = categoryCacheEntries.reduce((sum, [, n]) => sum + n, 0);
+    const breakdown = categoryCacheEntries.map(([s, n]) => `${s}: ${n}`).join(" · ");
+    lines.push("", `Category cache hits (saved): ${cacheTotal} — ${breakdown}`);
   }
 
   if (stats.category_batches > 0) {
@@ -223,19 +249,27 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   const { totalProcessed, date, category, price, ruleSaveFailures, deepseek } = digest;
 
   const deepseekTotal = deepseek?.total_api_calls ?? 0;
+  const dateCacheTotal = deepseek
+    ? Object.values(deepseek.date_cache_hits_by_source ?? {}).reduce((a, b) => a + b, 0)
+    : 0;
+  const categoryCacheTotal = deepseek
+    ? Object.values(deepseek.category_cache_hits_by_source ?? {}).reduce((a, b) => a + b, 0)
+    : 0;
 
   // Skip when nothing happened anywhere — avoids sending empty emails on
   // healthy runs that found no failures and triggered no autofixes. Non-zero
-  // DeepSeek usage also counts as content even when no event was actually
-  // updated, so the operator can spot a runaway loop that spent calls
-  // without producing fixes.
+  // DeepSeek usage (real calls OR cache hits that saved real calls) also
+  // counts as content so the operator can verify the cache is paying off
+  // and spot a runaway loop that spent calls without producing fixes.
   const hasContent =
     date.autoResolved.length > 0 ||
     date.needsReview.length > 0 ||
     category.fixed.length > 0 ||
     price.fixed.length > 0 ||
     ruleSaveFailures.length > 0 ||
-    deepseekTotal > 0;
+    deepseekTotal > 0 ||
+    dateCacheTotal > 0 ||
+    categoryCacheTotal > 0;
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";
@@ -258,7 +292,13 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     renderPriceSection(price),
   ];
 
-  if (deepseek && deepseekTotal > 0) {
+  // Render the DeepSeek section whenever the run did anything DeepSeek-
+  // related — real HTTP calls OR cache hits that saved a real call. Mirror
+  // the hasContent gate above so a cache-only run (which is the steady
+  // state once the caches warm up) still surfaces the per-source
+  // "Date cache hits (saved): N" / "Category cache hits (saved): N" lines
+  // operators rely on to verify the cache is paying off.
+  if (deepseek && (deepseekTotal > 0 || dateCacheTotal > 0 || categoryCacheTotal > 0)) {
     sections.push("", renderDeepSeekSection(deepseek));
   }
 

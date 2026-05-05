@@ -39,6 +39,19 @@ export function normalizeOverflowTime(
   };
 }
 
+/**
+ * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
+ * date/time pair fetchDetailTime returns. Used when restoring a
+ * cached DeepSeek answer — the cache stores ISO so it can be reused
+ * across all call sites, and this caller layout-shifts back to its
+ * own shape. Returns null if the input doesn't parse.
+ */
+function splitIso(iso: string): { date: string; time: string } | null {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
+  if (!match) return null;
+  return { date: match[1]!, time: match[2]! };
+}
+
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
 const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
 const PAGE_SIZE = 30;
@@ -180,15 +193,66 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
         .trim();
       if (isScheduleText(rawNotes)) {
         const { callDeepSeek } = await import("../lib/deepseek.js");
+        const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
+          await import("../lib/deepseek-cache.js");
+        const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
+
         // Include the event date range for context so DeepSeek knows the series bounds
         const contextText = detail.event_date
           ? `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
           : rawNotes;
+
+        // Cross-cron answer cache. Cache stores ISO timestamps so we
+        // can invert to the {start, end, date, endDate} shape this
+        // function returns — same parts, different layout.
+        let cached = null;
+        try {
+          cached = await getCachedDeepSeekDate("sistic", contextText);
+        } catch (err) {
+          console.warn(
+            `[sistic] deepseek_date_cache read failed:`,
+            err instanceof Error ? err.message : String(err),
+          );
+        }
+        if (cached && cached.startTime) {
+          recordDateCacheHit("sistic");
+          const startParts = splitIso(cached.startTime);
+          const endParts = cached.endTime ? splitIso(cached.endTime) : null;
+          if (startParts) {
+            console.log(`[sistic] cache hit: "${alias}" → ${startParts.date} ${startParts.time}`);
+            return {
+              start: startParts.time,
+              end: endParts?.time ?? null,
+              date: startParts.date,
+              endDate: endParts?.date ?? null,
+            };
+          }
+        }
+
         const dsResult = await callDeepSeek("sistic", contextText);
         if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
           console.log(
             `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
           );
+
+          const startIso = `${dsResult.extracted.start_date}T${dsResult.extracted.start_time ?? "00:00"}:00+08:00`;
+          const endIso =
+            dsResult.extracted.end_date && dsResult.extracted.end_time
+              ? `${dsResult.extracted.end_date}T${dsResult.extracted.end_time}:00+08:00`
+              : null;
+          try {
+            await putCachedDeepSeekDate("sistic", contextText, {
+              startTime: startIso,
+              endTime: endIso,
+              confidence: dsResult.confidence,
+            });
+          } catch (err) {
+            console.warn(
+              `[sistic] deepseek_date_cache write failed:`,
+              err instanceof Error ? err.message : String(err),
+            );
+          }
+
           return {
             start: dsResult.extracted.start_time ?? "00:00",
             end: dsResult.extracted.end_time ?? null,

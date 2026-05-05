@@ -4,6 +4,8 @@ import { categorizeEvent } from "./categorize.js";
 import { loadCategoryKeywords } from "./category-keyword-cache.js";
 import { enqueueSuspicious } from "./category-fix-buffer.js";
 import { isSuspiciousCategory } from "./category-fix.js";
+import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
+import { recordCategoryCacheHit } from "./deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "./inline-autofix.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
@@ -111,10 +113,13 @@ export async function upsertEvents(
   // PR 5 of inline-autofix-removal: chain `.select(...)` so we get back
   // the upserted rows with their DB IDs. The category-fix-buffer needs
   // those IDs because `processBatch` updates events by id.
+  // `review_status` is selected so we can skip cache application on
+  // admin-confirmed rows — manual edits always win over a cached LLM
+  // answer.
   const { data: upsertedRows, error } = await supabase
     .from("events")
     .upsert(toUpsert, { onConflict: "source,source_id" })
-    .select("id, source, source_id, title, description, category, is_free");
+    .select("id, source, source_id, title, description, category, is_free, review_status");
 
   if (error) throw new Error(`upsertEvents failed: ${error.message}`);
 
@@ -122,17 +127,52 @@ export async function upsertEvents(
   // for inline DeepSeek reclassification. The buffer auto-flushes at
   // batch=20; the orchestrator drains any residual at end of scrape via
   // flushAll().
+  //
+  // Before enqueueing, consult the cross-cron deepseek_category_cache
+  // (see lib/deepseek-category-cache.ts). On cache hit we apply the
+  // cached categories directly via UPDATE, skip the buffer, and skip
+  // the eventual DeepSeek batch. Cache application is suppressed for
+  // rows the admin has manually validated (review_status='confirmed').
   for (const row of upsertedRows ?? []) {
-    if (isSuspiciousCategory(row.category ?? [], row.source)) {
-      enqueueSuspicious({
-        id: row.id,
-        title: row.title,
-        description: row.description,
-        source: row.source,
-        category: row.category ?? [],
-        is_free: row.is_free ?? false,
-      });
+    if (!isSuspiciousCategory(row.category ?? [], row.source)) continue;
+    if (row.review_status === "confirmed") continue;
+
+    let cached = null;
+    try {
+      cached = await getCachedDeepSeekCategory(row.source, row.source_id);
+    } catch (err) {
+      console.warn(
+        `[upsert] deepseek_category_cache read failed:`,
+        err instanceof Error ? err.message : String(err),
+      );
     }
+
+    if (cached && cached.categories.length > 0) {
+      const { error: updateErr } = await supabase
+        .from("events")
+        .update({ category: cached.categories })
+        .eq("id", row.id);
+      if (updateErr) {
+        console.warn(
+          `[upsert] deepseek_category_cache hit applied UPDATE failed for ${row.source}/${row.source_id}: ${updateErr.message}`,
+        );
+        // Fall through to enqueueSuspicious so the event still gets
+        // a chance to be fixed this scrape.
+      } else {
+        recordCategoryCacheHit(row.source);
+        continue;
+      }
+    }
+
+    enqueueSuspicious({
+      id: row.id,
+      source_id: row.source_id,
+      title: row.title,
+      description: row.description,
+      source: row.source,
+      category: row.category ?? [],
+      is_free: row.is_free ?? false,
+    });
   }
 
   const newIds = new Set(dedupedIds.filter((id) => !existingMap.has(id)));

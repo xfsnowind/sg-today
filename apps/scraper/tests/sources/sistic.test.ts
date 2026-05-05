@@ -14,6 +14,20 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("../../src/lib/deepseek-cache.js", () => ({
+  getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
+  putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
+  hashRawText: (s: string, t: string) => `${s}:${t}`,
+  CACHE_TTL_DAYS: 30,
+}));
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  recordDateCall: vi.fn(),
+  recordDateCacheHit: vi.fn(),
+  recordPriceCall: vi.fn(),
+  recordCategoryCall: vi.fn(),
+  getStats: vi.fn(),
+  resetStats: vi.fn(),
+}));
 vi.mock("../../src/lib/date-handler.js", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, extractDateTime: mockExtractDateTime };

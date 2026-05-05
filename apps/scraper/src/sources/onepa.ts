@@ -416,10 +416,32 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
         `[onepa] Checking ${stillMultiDay.length} remaining multi-day events with DeepSeek...`,
       );
       const { callDeepSeek } = await import("../lib/deepseek.js");
+      const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
+        await import("../lib/deepseek-cache.js");
+      const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
 
       for (const event of stillMultiDay.slice(0, 10)) {
         try {
           const rawText = `${event.title}. Schedule: ${event.raw_date_text ?? ""}. ${(event.description ?? "").slice(0, 200)}`;
+
+          // Cross-cron answer cache. Skip the HTTP call when we already
+          // resolved this exact (source, raw_text) on a prior scrape.
+          let cached = null;
+          try {
+            cached = await getCachedDeepSeekDate("onepa", rawText);
+          } catch (err) {
+            console.warn(
+              `[onepa] deepseek_date_cache read failed:`,
+              err instanceof Error ? err.message : String(err),
+            );
+          }
+          if (cached && cached.startTime) {
+            recordDateCacheHit("onepa");
+            event.start_time = cached.startTime;
+            console.log(`[onepa] cache hit: "${event.title.slice(0, 40)}" → ${cached.startTime}`);
+            continue;
+          }
+
           const ds = await callDeepSeek("onepa", rawText);
           if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
             const newStart = ds.extracted.start_time
@@ -427,6 +449,19 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
               : event.start_time;
             event.start_time = newStart;
             console.log(`[onepa] DeepSeek: "${event.title.slice(0, 40)}" → ${newStart}`);
+
+            try {
+              await putCachedDeepSeekDate("onepa", rawText, {
+                startTime: newStart,
+                endTime: event.end_time ?? null,
+                confidence: ds.confidence,
+              });
+            } catch (err) {
+              console.warn(
+                `[onepa] deepseek_date_cache write failed:`,
+                err instanceof Error ? err.message : String(err),
+              );
+            }
           }
         } catch {
           /* skip */

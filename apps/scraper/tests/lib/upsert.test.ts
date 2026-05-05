@@ -9,6 +9,8 @@ const mockSelect = vi.fn();
 const mockInsert = vi.fn();
 const mockDeleteEq = vi.fn();
 const mockDelete = vi.fn();
+const mockUpdateEq = vi.fn();
+const mockUpdate = vi.fn();
 
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
@@ -21,6 +23,10 @@ vi.mock("../../src/lib/supabase.js", () => ({
       // PR 5: upsert now chains .select() to retrieve IDs back from the DB
       // so the inline category-fix buffer can enqueue rows for DeepSeek.
       upsert: mockUpsert.mockImplementation(() => ({ select: mockUpsertSelect })),
+      // Cache-hit application path: update().eq() — caller awaits the
+      // chain and checks `.error`. mockUpdateEq's resolved value drives
+      // both success and failure branches.
+      update: mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq })),
       insert: mockInsert,
       delete: mockDelete.mockReturnValue({ eq: mockDeleteEq }),
     })),
@@ -45,6 +51,31 @@ vi.mock("../../src/lib/category-fix-buffer.js", () => ({
   enqueueSuspicious: mockEnqueueSuspicious,
   flushAll: vi.fn().mockResolvedValue(undefined),
   _resetBuffer: vi.fn(),
+}));
+
+// Cross-cron answer cache for category corrections. Default mock = miss
+// + put resolves; cache-hit tests override per-case via mockResolvedValueOnce.
+const { mockGetCachedCategory, mockPutCachedCategory } = vi.hoisted(() => ({
+  mockGetCachedCategory: vi.fn().mockResolvedValue(null),
+  mockPutCachedCategory: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+  getCachedDeepSeekCategory: mockGetCachedCategory,
+  putCachedDeepSeekCategory: mockPutCachedCategory,
+  invalidateCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
+  CATEGORY_CACHE_TTL_DAYS: 30,
+}));
+
+const { mockRecordCategoryCacheHit } = vi.hoisted(() => ({
+  mockRecordCategoryCacheHit: vi.fn(),
+}));
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  recordCategoryCacheHit: mockRecordCategoryCacheHit,
+  recordDateCall: vi.fn(),
+  recordCategoryCall: vi.fn(),
+  recordPriceCall: vi.fn(),
+  getStats: vi.fn(),
+  resetStats: vi.fn(),
 }));
 
 // PR 6b: upsert wires applyOccurrenceAutoFix as the inline single-
@@ -79,6 +110,12 @@ describe("upsertEvents", () => {
     mockIn.mockResolvedValue({ data: [], error: null });
     mockUpsert.mockImplementation(() => ({ select: mockUpsertSelect }));
     mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+    mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq }));
+    mockUpdateEq.mockResolvedValue({ error: null });
+    // Default: cache miss + put resolves. Per-case overrides for hit
+    // scenarios use mockResolvedValueOnce.
+    mockGetCachedCategory.mockResolvedValue(null);
+    mockPutCachedCategory.mockResolvedValue(undefined);
   });
 
   it("returns zeros for empty array", async () => {
@@ -507,6 +544,99 @@ describe("upsertEvents", () => {
       const enqueueCalls = mockEnqueueSuspicious.mock.calls.map((c) => (c[0] as { id: string }).id);
       expect(enqueueCalls).toEqual(expect.arrayContaining(["db-a", "db-c"]));
       expect(enqueueCalls).not.toContain("db-b");
+    });
+  });
+
+  // ---- deepseek_category_cache wiring ----
+  describe("deepseek_category_cache integration", () => {
+    function setupSuspiciousUpsert(reviewStatus: string | null = null): void {
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({
+        data: [
+          {
+            id: "db-1",
+            source: "meetup",
+            source_id: "ev-others",
+            title: "Random Mystery Gathering",
+            description: null,
+            category: ["others"],
+            is_free: false,
+            review_status: reviewStatus,
+          },
+        ],
+        error: null,
+      });
+    }
+
+    it("on cache hit: applies cached categories via UPDATE and skips enqueueSuspicious", async () => {
+      mockGetCachedCategory.mockResolvedValueOnce({ categories: ["music", "free"] });
+      mockUpdateEq.mockResolvedValueOnce({ error: null });
+
+      setupSuspiciousUpsert(null);
+
+      await upsertEvents([
+        makeEvent({
+          source_id: "ev-others",
+          source: "meetup",
+          title: "Random Mystery Gathering",
+          category: ["others"],
+        }),
+      ]);
+
+      expect(mockGetCachedCategory).toHaveBeenCalledWith("meetup", "ev-others");
+      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+      expect(mockRecordCategoryCacheHit).toHaveBeenCalledWith("meetup");
+    });
+
+    it("on cache miss: falls through to enqueueSuspicious (no stat hit)", async () => {
+      mockGetCachedCategory.mockResolvedValueOnce(null);
+      setupSuspiciousUpsert(null);
+
+      await upsertEvents([
+        makeEvent({
+          source_id: "ev-others",
+          source: "meetup",
+          title: "Random Mystery Gathering",
+          category: ["others"],
+        }),
+      ]);
+
+      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
+      expect(mockRecordCategoryCacheHit).not.toHaveBeenCalled();
+    });
+
+    it("skips cache lookup when review_status='confirmed' — admin edits win", async () => {
+      setupSuspiciousUpsert("confirmed");
+
+      await upsertEvents([
+        makeEvent({
+          source_id: "ev-others",
+          source: "meetup",
+          title: "Random Mystery Gathering",
+          category: ["others"],
+        }),
+      ]);
+
+      expect(mockGetCachedCategory).not.toHaveBeenCalled();
+      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+      expect(mockRecordCategoryCacheHit).not.toHaveBeenCalled();
+    });
+
+    it("falls through to enqueue when cache read throws", async () => {
+      mockGetCachedCategory.mockRejectedValueOnce(new Error("supabase down"));
+      setupSuspiciousUpsert(null);
+
+      await upsertEvents([
+        makeEvent({
+          source_id: "ev-others",
+          source: "meetup",
+          title: "Random Mystery Gathering",
+          category: ["others"],
+        }),
+      ]);
+
+      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
+      expect(mockRecordCategoryCacheHit).not.toHaveBeenCalled();
     });
   });
 

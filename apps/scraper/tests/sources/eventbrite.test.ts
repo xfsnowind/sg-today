@@ -23,6 +23,20 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
+vi.mock("../../src/lib/deepseek-cache.js", () => ({
+  getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
+  putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
+  hashRawText: (s: string, t: string) => `${s}:${t}`,
+  CACHE_TTL_DAYS: 30,
+}));
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  recordDateCall: vi.fn(),
+  recordDateCacheHit: vi.fn(),
+  recordPriceCall: vi.fn(),
+  recordCategoryCall: vi.fn(),
+  getStats: vi.fn(),
+  resetStats: vi.fn(),
+}));
 
 const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
