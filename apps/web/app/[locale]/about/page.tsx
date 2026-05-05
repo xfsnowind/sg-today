@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { Footer } from "@/components/footer";

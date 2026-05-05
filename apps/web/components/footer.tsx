@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { trackEvent } from "@sg-today/analytics";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";

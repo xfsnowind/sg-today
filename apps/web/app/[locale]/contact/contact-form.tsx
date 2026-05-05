@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { trackEvent } from "@sg-today/analytics";
 import { ISSUE_CATEGORIES, isValidIssueCategory } from "./issue-categories";
 

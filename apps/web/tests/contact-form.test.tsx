@@ -1,5 +1,21 @@
+import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/contact",
+  useRouter: () => ({ replace: vi.fn() }),
+  Link: ({
+    children,
+    href,
+    ...rest
+  }: { children: React.ReactNode; href: string } & Record<string, unknown>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
 import { ContactForm } from "@/app/[locale]/contact/contact-form";
 
 const originalFetch = global.fetch;

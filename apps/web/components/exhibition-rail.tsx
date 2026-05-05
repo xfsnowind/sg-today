@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import type { Event, DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";

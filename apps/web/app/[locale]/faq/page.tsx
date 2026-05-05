@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { FAQ_SECTIONS } from "./faq-data";
 import { Footer } from "@/components/footer";

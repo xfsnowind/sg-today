@@ -6,7 +6,7 @@
  * as URL anchors (e.g. /faq#takedown) so external sites can deep-link.
  */
 
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import type { ReactNode } from "react";
 
 export interface FaqItem {

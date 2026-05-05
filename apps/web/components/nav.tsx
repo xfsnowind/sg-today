@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { useSyncExternalStore } from "react";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";

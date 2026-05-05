@@ -1,3 +1,4 @@
+import React from "react";
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -12,6 +13,15 @@ vi.mock("next-intl", () => ({
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/exhibitions",
   useRouter: () => ({ replace: vi.fn() }),
+  Link: ({
+    children,
+    href,
+    ...rest
+  }: { children: React.ReactNode; href: string } & Record<string, unknown>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 import { fireEvent, render, screen } from "@testing-library/react";

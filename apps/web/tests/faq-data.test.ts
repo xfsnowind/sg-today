@@ -1,4 +1,16 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/faq",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/faq",
+  useRouter: () => ({ replace: vi.fn() }),
+  Link: "a",
+}));
+
 import { FAQ_SECTIONS, findFaqItem } from "@/app/[locale]/faq/faq-data";
 
 describe("FAQ_SECTIONS", () => {

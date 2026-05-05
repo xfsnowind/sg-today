@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { trackEvent } from "@sg-today/analytics";
 
 const STORAGE_KEY = "sg-today-cookie-notice";
