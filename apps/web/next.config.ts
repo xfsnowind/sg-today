@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
+
+const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const config: NextConfig = {
   transpilePackages: ["@sg-today/types", "@sg-today/supabase-client", "@sg-today/analytics"],
@@ -26,4 +29,4 @@ const config: NextConfig = {
   },
 };
 
-export default config;
+export default withNextIntl(config);
