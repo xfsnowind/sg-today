@@ -5,6 +5,7 @@ export const runtime = "edge";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { normalizeExtractLogic } from "@/lib/extract-logic";
 
 export default function EventReviewDetail() {
   const { id } = useParams() as { id: string };
@@ -49,18 +50,24 @@ export default function EventReviewDetail() {
       });
   }, [id]);
 
-  async function handleTestRule() {
+  function handleTestRule() {
     if (!event?.raw_date_text || !ruleFunc) return;
+    // Run extract_logic in the admin's browser — Cloudflare's Edge Runtime
+    // disables V8 dynamic-code-evaluation (eval / new Function), so this
+    // can't go through a server route.
     try {
-      const res = await fetch("/admin/api/test-rule", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawText: event.raw_date_text, extractLogic: ruleFunc }),
-      });
-      const data = await res.json();
-      setTestOutput(JSON.stringify(data, null, 2));
+      const body = normalizeExtractLogic(ruleFunc);
+      const fn = new Function("text", body) as (text: string) => unknown;
+      const result = fn(String(event.raw_date_text));
+      setTestOutput(JSON.stringify({ success: true, result }, null, 2));
     } catch (err) {
-      setTestOutput(`Error: ${err}`);
+      setTestOutput(
+        JSON.stringify(
+          { success: false, error: err instanceof Error ? err.message : String(err) },
+          null,
+          2,
+        ),
+      );
     }
   }
 
@@ -94,7 +101,7 @@ export default function EventReviewDetail() {
               source: event.source,
               pattern_name: ruleName,
               regex_pattern: ruleRegex,
-              extract_function: ruleFunc,
+              extract_function: normalizeExtractLogic(ruleFunc),
               example_input: event.raw_date_text,
             }
           : null,
