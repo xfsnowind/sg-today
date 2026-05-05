@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { generateRelatedLinks } from "@/lib/ssg-utils";
 import {
   DATE_LABELS,
@@ -6,7 +7,8 @@ import {
   type CategoryParam,
 } from "@/lib/ssg-constants";
 
-export function RelatedLinks({ date, category }: { date: string; category?: string }) {
+export async function RelatedLinks({ date, category }: { date: string; category?: string }) {
+  const t = await getTranslations("relatedLinks");
   const { sameDateLinks, sameCategoryLinks } = generateRelatedLinks(date, category);
 
   if (sameDateLinks.length === 0 && sameCategoryLinks.length === 0) return null;
@@ -17,15 +19,15 @@ export function RelatedLinks({ date, category }: { date: string; category?: stri
     : undefined;
 
   return (
-    <nav aria-label="Related events" className="mx-auto max-w-5xl px-4 pb-12 pt-8">
+    <nav aria-label={t("ariaLabel")} className="mx-auto max-w-5xl px-4 pb-12 pt-8">
       <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-gray-500">
-        Explore more events
+        {t("heading")}
       </h2>
 
       {sameDateLinks.length > 0 && (
         <div className="mb-3">
           <h3 className="mb-2 text-xs font-medium text-gray-400">
-            Other categories for {dateLabel}
+            {t("otherCategories", { dateLabel })}
           </h3>
           <div className="flex flex-wrap gap-2">
             {sameDateLinks.map((link) => (
@@ -44,7 +46,7 @@ export function RelatedLinks({ date, category }: { date: string; category?: stri
       {sameCategoryLinks.length > 0 && (
         <div>
           <h3 className="mb-2 text-xs font-medium text-gray-400">
-            {categoryLabel ? `${categoryLabel} on other dates` : "Other dates"}
+            {categoryLabel ? t("otherDates", { categoryLabel }) : t("otherDatesNoCategory")}
           </h3>
           <div className="flex flex-wrap gap-2">
             {sameCategoryLinks.map((link) => (

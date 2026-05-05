@@ -2,6 +2,11 @@ import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
+// Mock async Server Components to allow synchronous render in tests
+vi.mock("@/components/browse-all-nav", () => ({
+  BrowseAllNav: () => <nav aria-label="Browse all" />,
+}));
+
 // Mock next-intl and i18n navigation (required by LocaleSwitcher in Footer)
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
