@@ -2,6 +2,21 @@ import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 
+vi.mock("next-intl", () => ({
+  useTranslations: (ns: string) => (key: string) => {
+    const flat: Record<string, Record<string, string>> = {
+      cookie: {
+        ariaLabel: "Cookie notice",
+        messagePre: "We use cookies for analytics — no ads, no third-party tracking. Details in",
+        privacyLink: "Privacy",
+        messagePost: ".",
+        accept: "Got it",
+      },
+    };
+    return flat[ns]?.[key] ?? key;
+  },
+}));
+
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ replace: vi.fn() }),

@@ -5,6 +5,43 @@ import { render, screen } from "@testing-library/react";
 // Mock next-intl and i18n navigation (required by LocaleSwitcher in Footer)
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
+  useTranslations: (ns: string) => (key: string, params?: Record<string, unknown>) => {
+    const flat: Record<string, Record<string, string>> = {
+      nav: {
+        mainNavAriaLabel: "Main navigation",
+        exhibitions: "Exhibitions",
+        feedback: "Feedback",
+        savedAria: "{count} saved events",
+        switchToZh: "中",
+        switchToEn: "EN",
+      },
+      footer: {
+        ariaLabel: "Footer",
+        about: "About",
+        privacy: "Privacy",
+        faq: "FAQ",
+        contact: "Contact",
+        feedback: "Feedback",
+        rss: "RSS",
+        thisWeekend: "This Weekend",
+        family: "Family",
+        concerts: "Concerts",
+        copyright: `© ${params?.year ?? new Date().getFullYear()} SG Today`,
+      },
+      cookie: {
+        ariaLabel: "Cookie notice",
+        messagePre: "We use cookies for analytics — no ads, no third-party tracking. Details in",
+        privacyLink: "Privacy",
+        messagePost: ".",
+        accept: "Got it",
+      },
+      common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
+    };
+    if (key === "savedAria" && params)
+      return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
+    if (key === "copyright" && params) return `© ${params.year} SG Today`;
+    return flat[ns]?.[key] ?? key;
+  },
 }));
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/faq",

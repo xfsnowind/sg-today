@@ -1,28 +1,32 @@
 "use client";
 
 import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { CookieNotice } from "./cookie-notice";
 import { LocaleSwitcher } from "./locale-switcher";
 
-const LINKS = [
-  { label: "About", href: "/about" },
-  { label: "Privacy", href: "/privacy" },
-  { label: "FAQ", href: "/faq" },
-  { label: "Contact", href: "/contact" },
-  { label: "Feedback", href: "/feedback" },
-  // Audit #119: surface the RSS feed in the visible footer (the
-  // <link rel="alternate"> in <head> is auto-discoverable but humans need
-  // a clickable entry too).
-  { label: "RSS", href: "/feed.xml" },
-  { label: "This Weekend", href: "/events/weekend" },
-  { label: "Family", href: "/events/today/family" },
-  { label: "Concerts", href: "/events/today/music" },
-];
-
 export function Footer() {
+  const t = useTranslations("footer");
+  const year = new Date().getFullYear();
+
+  const LINKS = [
+    { labelKey: "about" as const, href: "/about" },
+    { labelKey: "privacy" as const, href: "/privacy" },
+    { labelKey: "faq" as const, href: "/faq" },
+    { labelKey: "contact" as const, href: "/contact" },
+    { labelKey: "feedback" as const, href: "/feedback" },
+    // Audit #119: surface the RSS feed in the visible footer (the
+    // <link rel="alternate"> in <head> is auto-discoverable but humans need
+    // a clickable entry too).
+    { labelKey: "rss" as const, href: "/feed.xml" },
+    { labelKey: "thisWeekend" as const, href: "/events/weekend" },
+    { labelKey: "family" as const, href: "/events/today/family" },
+    { labelKey: "concerts" as const, href: "/events/today/music" },
+  ];
+
   return (
     <footer className="max-w-[1280px] mx-auto px-6 py-6 border-t border-[var(--color-border)]">
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -35,19 +39,19 @@ export function Footer() {
           Mobile: nav stays on top (order-1) for thumb reachability.
         */}
         <span className="text-sm text-[var(--color-text-muted)] order-2 sm:order-2">
-          &copy; 2026 SG Today
+          {t("copyright", { year })}
         </span>
         <nav
-          aria-label="Footer"
+          aria-label={t("ariaLabel")}
           className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 order-1 sm:order-1"
         >
           {LINKS.map((link) => (
             <Link
-              key={link.label}
+              key={link.labelKey}
               href={link.href}
               className="text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors whitespace-nowrap"
             >
-              {link.label}
+              {t(link.labelKey)}
             </Link>
           ))}
           <span aria-hidden className="text-[var(--color-border)] hidden sm:inline">

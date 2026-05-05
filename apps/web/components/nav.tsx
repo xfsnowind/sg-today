@@ -2,6 +2,7 @@
 
 import { Link } from "@/i18n/navigation";
 import { useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { trackEvent } from "@sg-today/analytics";
@@ -56,16 +57,18 @@ function SavedBadge() {
   // least one event. We don't link to a /saved page yet (v1 is just the
   // per-card toggle); the badge is the recall affordance + a discoverability
   // signal that the bookmark icon does something. Audit item #9.
+  const t = useTranslations("nav");
   const count = useSyncExternalStore(
     subscribeSaved,
     () => getSaved().length,
     () => 0,
   );
   if (count === 0) return null;
+  const savedLabel = t("savedAria", { count });
   return (
     <span
-      aria-label={`${count} saved event${count === 1 ? "" : "s"}`}
-      title={`${count} saved event${count === 1 ? "" : "s"}`}
+      aria-label={savedLabel}
+      title={savedLabel}
       className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--color-orange)]/10 text-[var(--color-orange)] tabular-nums"
     >
       <svg
@@ -84,9 +87,10 @@ function SavedBadge() {
 }
 
 export function Nav({ onSearch, initialSearch }: NavProps) {
+  const t = useTranslations("nav");
   return (
     <nav
-      aria-label="Main navigation"
+      aria-label={t("mainNavAriaLabel")}
       className="sticky top-0 z-50 bg-white/85 backdrop-blur-lg border-b border-[var(--color-border)]"
     >
       <div className="max-w-[1200px] mx-auto px-4 sm:px-10 h-14 flex items-center justify-between gap-4">
@@ -124,14 +128,14 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
             onClick={() => trackEvent("nav_exhibitions_click", { placement: "header" })}
             className="text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
           >
-            Exhibitions
+            {t("exhibitions")}
           </Link>
           <Link
             href="/feedback"
             onClick={() => trackEvent("nav_feedback_click", { placement: "header" })}
             className="text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
           >
-            Feedback
+            {t("feedback")}
           </Link>
         </div>
       </div>

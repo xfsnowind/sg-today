@@ -21,6 +21,70 @@ vi.mock("next/navigation", () => ({
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
   NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => children,
+  useTranslations: (ns: string) => (key: string, params?: Record<string, unknown>) => {
+    const flat: Record<string, Record<string, string>> = {
+      nav: {
+        mainNavAriaLabel: "Main navigation",
+        exhibitions: "Exhibitions",
+        feedback: "Feedback",
+        savedAria: "{count} saved events",
+        switchToZh: "中",
+        switchToEn: "EN",
+      },
+      footer: {
+        ariaLabel: "Footer",
+        about: "About",
+        privacy: "Privacy",
+        faq: "FAQ",
+        contact: "Contact",
+        feedback: "Feedback",
+        rss: "RSS",
+        thisWeekend: "This Weekend",
+        family: "Family",
+        concerts: "Concerts",
+        copyright: `© ${params?.year ?? new Date().getFullYear()} SG Today`,
+      },
+      cookie: {
+        ariaLabel: "Cookie notice",
+        messagePre: "We use cookies for analytics — no ads, no third-party tracking. Details in",
+        privacyLink: "Privacy",
+        messagePost: ".",
+        accept: "Got it",
+      },
+      filters: {
+        today: "Today",
+        tomorrow: "Tomorrow",
+        weekend: "This Weekend",
+        week: "This Week",
+        nextWeek: "Next Week",
+        past: "Past Events",
+        more: "More ▾",
+        dateFilterAriaLabel: "Date filter",
+        categoryFilterAriaLabel: "Category filter",
+        eventCategoriesAriaLabel: "Event categories",
+        all: "All",
+        music: "Music",
+        arts: "Arts",
+        food: "Food",
+        sports: "Sports",
+        family: "Family",
+        workshops: "Workshops",
+        others: "Others",
+      },
+      search: {
+        placeholder: "Search events...",
+        ariaLabel: "Search events",
+        clearAriaLabel: "Clear search",
+        openAriaLabel: "Open search",
+        tapOutsideToClose: "Tap outside to close",
+      },
+      common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
+    };
+    if (key === "savedAria" && params)
+      return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
+    if (key === "copyright" && params) return `© ${params.year} SG Today`;
+    return flat[ns]?.[key] ?? key;
+  },
 }));
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/",

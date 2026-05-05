@@ -3,5 +3,89 @@
     "siteTitle": "SG Today — Singapore Events & Things to Do",
     "siteShortName": "SG Today",
     "siteDescription": "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed every 6 hours from 20+ sources, always free."
+  },
+  "nav": {
+    "mainNavAriaLabel": "Main navigation",
+    "exhibitions": "Exhibitions",
+    "feedback": "Feedback",
+    "savedAria": "{count, plural, one {# saved event} other {# saved events}}",
+    "switchToZh": "中",
+    "switchToEn": "EN"
+  },
+  "footer": {
+    "ariaLabel": "Footer",
+    "about": "About",
+    "privacy": "Privacy",
+    "faq": "FAQ",
+    "contact": "Contact",
+    "feedback": "Feedback",
+    "rss": "RSS",
+    "thisWeekend": "This Weekend",
+    "family": "Family",
+    "concerts": "Concerts",
+    "copyright": "© {year} SG Today"
+  },
+  "cookie": {
+    "ariaLabel": "Cookie notice",
+    "messagePre": "We use cookies for analytics — no ads, no third-party tracking. Details in",
+    "privacyLink": "Privacy",
+    "messagePost": ".",
+    "accept": "Got it"
+  },
+  "filters": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "weekend": "This Weekend",
+    "week": "This Week",
+    "nextWeek": "Next Week",
+    "past": "Past Events",
+    "more": "More ▾",
+    "dateFilterAriaLabel": "Date filter",
+    "categoryFilterAriaLabel": "Category filter",
+    "eventCategoriesAriaLabel": "Event categories",
+    "all": "All",
+    "music": "Music",
+    "arts": "Arts",
+    "food": "Food",
+    "sports": "Sports",
+    "family": "Family",
+    "workshops": "Workshops",
+    "others": "Others"
+  },
+  "search": {
+    "placeholder": "Search events...",
+    "ariaLabel": "Search events",
+    "clearAriaLabel": "Clear search",
+    "openAriaLabel": "Open search",
+    "tapOutsideToClose": "Tap outside to close"
+  },
+  "common": {
+    "backToTop": "Scroll to top",
+    "loadMore": "Show more events ↓",
+    "loading": "Loading…"
+  },
+  "browseAll": {
+    "ariaLabel": "Browse all",
+    "heading": "Browse all events",
+    "byDate": "By date",
+    "byCategory": "By category (today)",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "thisWeekend": "This Weekend",
+    "thisWeek": "This Week",
+    "nextWeek": "Next Week",
+    "music": "Music & Nightlife",
+    "arts": "Arts & Culture",
+    "food": "Food & Drink",
+    "sports": "Sports & Fitness",
+    "family": "Family & Kids",
+    "workshops": "Workshops & Classes"
+  },
+  "relatedLinks": {
+    "ariaLabel": "Related events",
+    "heading": "Explore more events",
+    "otherCategories": "Other categories for {dateLabel}",
+    "otherDates": "{categoryLabel} on other dates",
+    "otherDatesNoCategory": "Other dates"
   }
 }
