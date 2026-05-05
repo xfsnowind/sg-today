@@ -16,8 +16,11 @@ import {
   type DateParam,
   type CategoryParam,
 } from "@/lib/ssg-constants";
-import { buildAlternates } from "@/i18n/routing";
+import { buildAlternates, routing } from "@/i18n/routing";
 
+// Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
+// (no serverless ISR function) that next-on-pages can serve as static assets.
+export const dynamic = "force-static";
 export const revalidate = 1800;
 
 const CATEGORY_KEYWORDS: Record<CategoryParam, string> = {
@@ -39,10 +42,14 @@ function isValidCategory(c: string): c is CategoryParam {
 }
 
 export function generateStaticParams() {
-  const params: { date: string; category: string }[] = [];
-  for (const date of DATES) {
-    for (const category of CATEGORIES) {
-      params.push({ date, category });
+  // Include locale so next-on-pages recognises all [locale]/events/[date]/[category] paths
+  // as truly pre-rendered static HTML (required for Cloudflare Pages / next-on-pages).
+  const params: { locale: string; date: string; category: string }[] = [];
+  for (const locale of routing.locales) {
+    for (const date of DATES) {
+      for (const category of CATEGORIES) {
+        params.push({ locale, date, category });
+      }
     }
   }
   return params;

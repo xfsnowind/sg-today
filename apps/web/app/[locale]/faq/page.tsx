@@ -2,6 +2,9 @@ import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { getTranslations, getLocale } from "next-intl/server";
 import { type Locale, buildAlternates } from "@/i18n/routing";
+
+// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
+export const runtime = "edge";
 import { FAQ_SECTIONS as FAQ_EN } from "./faq-data.en";
 import { FAQ_SECTIONS as FAQ_ZH } from "./faq-data.zh";
 import { Footer } from "@/components/footer";

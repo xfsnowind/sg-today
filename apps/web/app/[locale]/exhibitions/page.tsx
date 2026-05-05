@@ -10,7 +10,10 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { ExhibitionsClient } from "./exhibitions-client";
 
-export const dynamic = "force-static";
+// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
+// next-intl v4 + supabase-js are both edge-compatible. Revalidation is handled via the
+// Cloudflare Pages deploy hook after each scrape (no ISR needed).
+export const runtime = "edge";
 export const revalidate = 3600;
 
 export async function generateMetadata({

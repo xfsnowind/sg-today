@@ -20,6 +20,10 @@ export const metadata: Metadata = {
   },
 };
 
+// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
+// next-intl v4 + supabase-js are both edge-compatible.
+export const runtime = "edge";
+
 // Defense-in-depth (#94): if the Cloudflare Pages deploy hook silently fails
 // after a scrape, the SSG `[date]/[category]` cells stay fresh on their own
 // `revalidate=1800` while the homepage would otherwise go stale forever.

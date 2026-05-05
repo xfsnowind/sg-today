@@ -9,8 +9,11 @@ import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
 import { DATES, DATE_LABELS, type DateParam } from "@/lib/ssg-constants";
-import { buildAlternates } from "@/i18n/routing";
+import { buildAlternates, routing } from "@/i18n/routing";
 
+// Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
+// (no serverless ISR function) that next-on-pages can serve as static assets.
+export const dynamic = "force-static";
 export const revalidate = 1800;
 
 const DATE_DESCRIPTIONS: Record<DateParam, string> = {
@@ -30,7 +33,9 @@ function isValidDate(d: string): d is DateParam {
 }
 
 export function generateStaticParams() {
-  return DATES.map((date) => ({ date }));
+  // Include locale so next-on-pages recognises all [locale]/events/[date] paths as
+  // truly pre-rendered static HTML (required for Cloudflare Pages / next-on-pages).
+  return routing.locales.flatMap((locale) => DATES.map((date) => ({ locale, date })));
 }
 
 export async function generateMetadata({
