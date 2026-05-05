@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
-import PrivacyPage from "@/app/privacy/page";
+import PrivacyPage from "@/app/[locale]/privacy/page";
 
 describe("/privacy page", () => {
   beforeEach(() => {

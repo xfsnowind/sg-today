@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { isValidIssueCategory, labelForCategory } from "@/app/contact/issue-categories";
+import { isValidIssueCategory, labelForCategory } from "@/app/[locale]/contact/issue-categories";
 
 export const runtime = "edge";
 

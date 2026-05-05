@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import FaqPage from "@/app/faq/page";
+import FaqPage from "@/app/[locale]/faq/page";
 
 describe("/faq page", () => {
   it("renders the page heading", () => {

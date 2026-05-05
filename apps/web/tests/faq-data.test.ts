@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FAQ_SECTIONS, findFaqItem } from "@/app/faq/faq-data";
+import { FAQ_SECTIONS, findFaqItem } from "@/app/[locale]/faq/faq-data";
 
 describe("FAQ_SECTIONS", () => {
   it("has three top-level sections: visitors, publishers, partners", () => {

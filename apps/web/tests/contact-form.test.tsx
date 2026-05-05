@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { ContactForm } from "@/app/contact/contact-form";
+import { ContactForm } from "@/app/[locale]/contact/contact-form";
 
 const originalFetch = global.fetch;
 

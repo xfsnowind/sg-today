@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ExhibitionsClient } from "@/app/exhibitions/exhibitions-client";
+import { ExhibitionsClient } from "@/app/[locale]/exhibitions/exhibitions-client";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(id: string, source: string, title = `Ev ${id}`): Event {

@@ -72,7 +72,7 @@ vi.mock("@/lib/museum-hours", () => ({
 // ---------------------------------------------------------------------------
 // Import components AFTER mocks
 // ---------------------------------------------------------------------------
-import HomeClient from "@/app/home-client";
+import HomeClient from "@/app/[locale]/home-client";
 import { TimeSections } from "@/components/time-section";
 import { ExhibitionRail } from "@/components/exhibition-rail";
 import { EventCard } from "@/components/event-card";
