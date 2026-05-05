@@ -184,13 +184,14 @@ test.describe("hreflang alternate link tags", () => {
 // - From /zh/exhibitions, clicking "About" in footer → /zh/about.
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("internal link locale prefix from /zh page", () => {
-  test("/zh/exhibitions footer About → /zh/about", async ({ page }) => {
+  test("/zh/exhibitions footer 关于 → /zh/about", async ({ page }) => {
     await page.goto("/zh/exhibitions");
     await page.waitForLoadState("networkidle");
 
-    // Footer "About" link. The footer uses Link from @/i18n/navigation which
-    // should prefix with /zh when on a /zh page.
-    const aboutLink = page.getByRole("contentinfo").getByRole("link", { name: "About" });
+    // Footer "About" link. On the /zh locale the footer renders "关于" (from
+    // messages/zh.json footer.about). The footer uses Link from @/i18n/navigation
+    // which auto-prefixes /zh when on a /zh page.
+    const aboutLink = page.getByRole("contentinfo").getByRole("link", { name: "关于" });
     await expect(aboutLink).toBeVisible();
 
     const href = await aboutLink.getAttribute("href");

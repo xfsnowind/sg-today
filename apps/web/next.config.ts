@@ -27,6 +27,10 @@ const config: NextConfig = {
     // <link rel="stylesheet"> round-trip drops from the LCP critical path.
     inlineCss: true,
   },
+  // Hide the Next.js dev build-activity indicator in E2E tests — it renders
+  // as a fixed bottom-left element that intercepts pointer events on the
+  // mobile visit-date bottom sheet's Apply button in a 375 × 812 viewport.
+  devIndicators: false,
 };
 
 export default withNextIntl(config);

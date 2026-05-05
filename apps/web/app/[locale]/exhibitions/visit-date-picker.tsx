@@ -254,129 +254,143 @@ export function VisitDatePicker({
                   ? { top: `${anchor.top}px`, left: `${anchor.left}px` }
                   : undefined
               }
-              className={`bg-white border border-[var(--color-border)] shadow-2xl fixed z-[70] overflow-x-hidden ${
+              className={`bg-white border border-[var(--color-border)] shadow-2xl fixed z-[70] flex flex-col ${
                 isDesktop
                   ? "w-[320px] max-h-none rounded-2xl overflow-hidden"
-                  : "inset-x-0 bottom-0 rounded-t-2xl border-x-0 border-b-0 max-h-[85vh] overflow-y-auto"
+                  : "inset-x-0 bottom-0 rounded-t-2xl border-x-0 border-b-0 max-h-[85vh] overflow-hidden"
               }`}
             >
-              {/* Mobile drag-handle indicator */}
-              <div aria-hidden className="sm:hidden flex justify-center pt-2.5 pb-1">
-                <span className="block h-1 w-10 rounded-full bg-[var(--color-border)]" />
-              </div>
-              <div className="px-4 pt-3 pb-3 border-b border-[var(--color-border)] bg-gradient-to-br from-[var(--color-surface-warm)] to-white sm:pt-4">
-                <h3 className="font-[family-name:var(--font-display)] font-bold text-base text-[var(--color-text-primary)]">
-                  {t("heading")}
-                </h3>
-                <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("subtitle")}</p>
-              </div>
-
-              {/* Quick presets */}
-              <div className="px-4 pt-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {presets.map((p) => {
-                    const isPresetActive = matchingPreset === p.key;
-                    return (
-                      <button
-                        key={p.key}
-                        type="button"
-                        onClick={() => setDraft(p.build())}
-                        className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors ${
-                          isPresetActive
-                            ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
-                            : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
-                        }`}
-                      >
-                        {t(p.labelKey as Parameters<typeof t>[0])}
-                      </button>
-                    );
-                  })}
+              {/* Scrollable content area — flex-1 + overflow-y-auto so the footer
+                  actions (Apply / Clear / Cancel) always pin to the sheet bottom
+                  regardless of content height. Without this, on narrow viewports
+                  where content exceeds 85vh the Apply button scrolls off-screen. */}
+              <div className="flex-1 overflow-y-auto overflow-x-hidden">
+                {/* Mobile drag-handle indicator */}
+                <div aria-hidden className="sm:hidden flex justify-center pt-2.5 pb-1">
+                  <span className="block h-1 w-10 rounded-full bg-[var(--color-border)]" />
                 </div>
-              </div>
+                <div className="px-4 pt-3 pb-3 border-b border-[var(--color-border)] bg-gradient-to-br from-[var(--color-surface-warm)] to-white sm:pt-4">
+                  <h3 className="font-[family-name:var(--font-display)] font-bold text-base text-[var(--color-text-primary)]">
+                    {t("heading")}
+                  </h3>
+                  <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("subtitle")}</p>
+                </div>
 
-              {/* Date inputs — `min-w-0` on grid items lets <input type=date> shrink
+                {/* Quick presets */}
+                <div className="px-4 pt-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {presets.map((p) => {
+                      const isPresetActive = matchingPreset === p.key;
+                      return (
+                        <button
+                          key={p.key}
+                          type="button"
+                          onClick={() => setDraft(p.build())}
+                          className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors ${
+                            isPresetActive
+                              ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
+                              : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
+                          }`}
+                        >
+                          {t(p.labelKey as Parameters<typeof t>[0])}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Date inputs — `min-w-0` on grid items lets <input type=date> shrink
                   below its native chrome's intrinsic min-width on narrow phones.
                   Enter on either input commits the draft when valid+dirty (#131). */}
-              <div className="px-4 pt-3 grid grid-cols-2 gap-2">
-                <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
-                  {t("from")}
-                  <input
-                    type="date"
-                    value={draft.from ?? ""}
-                    min={minDateIso}
-                    max={draft.to ?? undefined}
-                    onChange={(e) => setDraft((d) => ({ from: e.target.value || null, to: d.to }))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && draftValid && isDirty) {
-                        e.preventDefault();
-                        apply();
+                <div className="px-4 pt-3 grid grid-cols-2 gap-2">
+                  <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+                    {t("from")}
+                    <input
+                      type="date"
+                      value={draft.from ?? ""}
+                      min={minDateIso}
+                      max={draft.to ?? undefined}
+                      onChange={(e) =>
+                        setDraft((d) => ({ from: e.target.value || null, to: d.to }))
                       }
-                    }}
-                    className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
-                  />
-                </label>
-                <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
-                  {t("to")}
-                  <input
-                    type="date"
-                    value={draft.to ?? ""}
-                    min={draft.from ?? minDateIso}
-                    onChange={(e) =>
-                      setDraft((d) => ({ from: d.from, to: e.target.value || null }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && draftValid && isDirty) {
-                        e.preventDefault();
-                        apply();
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && draftValid && isDirty) {
+                          e.preventDefault();
+                          apply();
+                        }
+                      }}
+                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
+                    />
+                  </label>
+                  <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+                    {t("to")}
+                    <input
+                      type="date"
+                      value={draft.to ?? ""}
+                      min={draft.from ?? minDateIso}
+                      onChange={(e) =>
+                        setDraft((d) => ({ from: d.from, to: e.target.value || null }))
                       }
-                    }}
-                    className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
-                  />
-                </label>
-              </div>
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && draftValid && isDirty) {
+                          e.preventDefault();
+                          apply();
+                        }
+                      }}
+                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
+                    />
+                  </label>
+                </div>
 
-              {/* Range preview / validation */}
-              <div className="px-4 pt-2.5 pb-3 min-h-[2rem]">
-                {!draftValid ? (
-                  <p className="text-xs font-semibold text-red-600">{t("errInvalidRange")}</p>
-                ) : draft.from && draft.to ? (
-                  <p className="text-xs text-[var(--color-text-secondary)]">
-                    {draftNights === 0 ? (
-                      <>
+                {/* Range preview / validation */}
+                <div className="px-4 pt-2.5 pb-3 min-h-[2rem]">
+                  {!draftValid ? (
+                    <p className="text-xs font-semibold text-red-600">{t("errInvalidRange")}</p>
+                  ) : draft.from && draft.to ? (
+                    <p className="text-xs text-[var(--color-text-secondary)]">
+                      {draftNights === 0 ? (
+                        <>
+                          <span className="font-semibold text-[var(--color-text-primary)]">
+                            {fmtDisplay(draft.from)} → {fmtDisplay(draft.to)}
+                          </span>{" "}
+                          <span className="text-[var(--color-text-muted)]">
+                            · {t("previewSameDay")}
+                          </span>
+                        </>
+                      ) : (
                         <span className="font-semibold text-[var(--color-text-primary)]">
-                          {fmtDisplay(draft.from)} → {fmtDisplay(draft.to)}
-                        </span>{" "}
-                        <span className="text-[var(--color-text-muted)]">
-                          · {t("previewSameDay")}
+                          {t("preview", {
+                            from: fmtDisplay(draft.from),
+                            to: fmtDisplay(draft.to),
+                            nights: draftNights,
+                          })}
                         </span>
-                      </>
-                    ) : (
-                      <span className="font-semibold text-[var(--color-text-primary)]">
-                        {t("preview", {
-                          from: fmtDisplay(draft.from),
-                          to: fmtDisplay(draft.to),
-                          nights: draftNights,
-                        })}
-                      </span>
-                    )}
-                  </p>
-                ) : draft.from ? (
-                  <p className="text-xs text-[var(--color-text-muted)]">
-                    {t("previewOpenFrom", { date: fmtDisplay(draft.from) })}
-                  </p>
-                ) : draft.to ? (
-                  <p className="text-xs text-[var(--color-text-muted)]">
-                    {t("previewEndBy", { date: fmtDisplay(draft.to) })}
-                  </p>
-                ) : (
-                  <p className="text-xs text-[var(--color-text-muted)]">{t("previewPickRange")}</p>
-                )}
+                      )}
+                    </p>
+                  ) : draft.from ? (
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      {t("previewOpenFrom", { date: fmtDisplay(draft.from) })}
+                    </p>
+                  ) : draft.to ? (
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      {t("previewEndBy", { date: fmtDisplay(draft.to) })}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      {t("previewPickRange")}
+                    </p>
+                  )}
+                </div>
               </div>
+              {/* end scrollable content */}
 
               {/* Footer actions — Apply is the full-width primary CTA along the
                   bottom (#129); Clear / Cancel sit as text-secondary buttons on
-                  the row above. Affects desktop popover and mobile sheet. */}
-              <div className="border-t border-[var(--color-border)] bg-[var(--color-surface)]">
+                  the row above. Affects desktop popover and mobile sheet.
+                  flex-shrink-0: pinned outside the scrollable content area so
+                  Apply is always reachable even when presets + inputs overflow
+                  the 85vh max-height on small viewports. */}
+              <div className="flex-shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
                 <div className="flex items-center justify-between gap-2 px-4 pt-2.5 pb-2">
                   <button
                     type="button"
