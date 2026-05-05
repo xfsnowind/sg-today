@@ -104,3 +104,15 @@ Update this whenever a new domain term appears in `messages/zh.json`.
 | Press | 媒体 |  |
 | General feedback | 一般反馈 |  |
 | Other | 其他 |  |
+| Takedown / cease-and-desist | 下架/停止侵权 | legal removal request |
+| Data source | 数据来源 | source of scraped event data |
+| Aggregator | 聚合平台 | NOT 聚合器 — 平台 sounds more natural in Chinese |
+| Traffic | 流量 | web traffic |
+| Compliance | 合规 |  |
+| Personal Data Protection Act | 《个人数据保护法》 | Singapore PDPA |
+| Computer Misuse Act | 《计算机滥用法》 | Singapore CMA |
+| Copyright Act | 《版权法》 | Singapore CA |
+| Data licensing | 数据授权 |  |
+| Press inquiry | 媒体咨询 |  |
+| Open source | 开源 |  |
+| Consent Mode v2 | Consent Mode v2 | keep as-is (Google product name) |
