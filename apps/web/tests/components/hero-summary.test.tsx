@@ -8,15 +8,18 @@ import { HeroSummary, formatRefreshedAgo } from "@/components/hero-summary";
 // existing home-page.test.tsx HeroSummary block (which intentionally passes
 // no `lastRefreshedISO`) can stay untouched.
 
-// Mock next-intl/server (HeroSummary is an async server component)
-vi.mock("next-intl/server", () => ({
-  getTranslations: () => Promise.resolve({}),
-  getLocale: () => Promise.resolve("en"),
+// Mock next-intl so useTranslations works in jsdom without a real provider.
+vi.mock("next-intl", () => ({
+  useTranslations: () => {
+    function t(key: string): string {
+      return key;
+    }
+    return t;
+  },
 }));
 
-// Mock @/components/hero-summary — replace the async HeroSummary with a
-// synchronous wrapper that uses HeroSummaryInner directly so vitest/jsdom can
-// render it without React 19 async-component restrictions.
+// Mock @/components/hero-summary — replace HeroSummary with a synchronous
+// wrapper that uses HeroSummaryInner directly so vitest/jsdom can render it.
 vi.mock("@/components/hero-summary", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/hero-summary")>();
 

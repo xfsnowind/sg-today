@@ -1,4 +1,6 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 
 // Server-rendered H1 + tight stat-row subtitle.
@@ -112,8 +114,8 @@ export function HeroSummaryInner({
   );
 }
 
-/** Async server component — fetches translations and delegates to HeroSummaryInner. */
-export async function HeroSummary({
+/** Client component — uses useTranslations hook and delegates to HeroSummaryInner. */
+export function HeroSummary({
   events: _events,
   totalCount,
   variant,
@@ -129,7 +131,7 @@ export async function HeroSummary({
   // ISO timestamp of the most recent successful scraper run (#108-MIN).
   lastRefreshedISO?: string | null;
 }) {
-  const rawT = await getTranslations("hero");
+  const rawT = useTranslations("hero");
   const t = rawT as unknown as TFunctionWithRich;
   const refreshedAgo = formatRefreshedAgo(lastRefreshedISO);
 

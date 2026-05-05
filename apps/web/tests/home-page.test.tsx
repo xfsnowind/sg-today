@@ -154,14 +154,15 @@ vi.mock("next-intl", () => ({
   useTranslations: (ns: string) => makeTFunction(ns),
 }));
 
-// Mock next-intl/server for any server components that use getTranslations
+// Mock next-intl/server for any remaining server components that may use getTranslations
 vi.mock("next-intl/server", () => ({
   getTranslations: (ns: string) => Promise.resolve(makeTFunction(ns)),
   getLocale: () => Promise.resolve("en"),
 }));
 
-// Mock @/components/hero-summary as a synchronous wrapper around HeroSummaryInner
-// so tests don't have to deal with async server component rendering.
+// Mock @/components/hero-summary — HeroSummary is now a client component using
+// useTranslations, but we still mock it here to inject a controlled t function
+// with rich() support so assertions on translated strings remain stable.
 vi.mock("@/components/hero-summary", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/hero-summary")>();
   function makeSyncT(ns: string) {
