@@ -173,6 +173,21 @@ Frontend features:
 - **Dependencies:** sharp (image composition), @napi-rs/canvas (text rendering), @anthropic-ai/sdk (Claude API)
 - **Env vars:** `ANTHROPIC_API_KEY` (optional, falls back to basic text)
 
+## Internationalization (i18n)
+
+- **Library**: `next-intl` v4 with `localePrefix: 'as-needed'` (English at `/`, Chinese at `/zh/...`)
+- **Config**: `apps/web/i18n/{routing,navigation,request}.ts` — `localeDetection: false` so `/` always serves English regardless of `Accept-Language` (Decision 2 of the design spec)
+- **Messages**: `apps/web/messages/{en,zh}.json` — single-level namespaces, ICU MessageFormat. Both files MUST have identical key sets (parity test in `apps/web/tests/i18n/messages-parity.test.ts`)
+- **Switcher**: `<LocaleSwitcher variant="nav" | "footer" />` writes a 1-year `sg-locale` cookie + uses `next-intl/navigation` `useRouter().replace`. Cookie is informational only (consulted by `<Link>` from `@/i18n/navigation`); URL prefix wins for direct visits — no auto-redirect
+- **Internal `<Link>`**: import from `@/i18n/navigation`, NOT `next/link`. The `Link` wrapper auto-prefixes the active locale. Verified by `apps/web/scripts/check-link-imports.sh`
+- **Admin**: `/zh/admin*` → 308 redirect to `/admin*` (admin not localized; middleware enforces this in `apps/web/middleware.ts`)
+- **Events**: scraped event content (title, description, venue) STAYS English regardless of page locale; only chrome (filters, badges, time-line) is translated. `<StaticEventsForCrawlers>` always emits English so LLM crawlers (GPTBot, ClaudeBot, PerplexityBot) cite original content
+- **Date/number formatting**: `apps/web/lib/format-date.ts` wraps `Intl.DateTimeFormat`/`NumberFormat` with locale parameter. `lib/exhibition-time.ts` returns a structured `TimeDisplay` discriminated union; rendering happens in `<ExhibitionTimeLine>` via `t()` + `formatMonthDay(date, locale)`
+- **SEO**: every `generateMetadata` uses `buildAlternates(path)` from `i18n/routing.ts` to emit `alternates.languages.{en,'zh-Hans','x-default'}`. `app/sitemap.ts` emits one row per (route × locale) with `<xhtml:link>` alternates. `llms.txt` stays English-only — single source for LLM citation
+- **Glossary**: `docs/i18n-glossary.md` — term consistency reference; update when introducing new domain terms
+- **JSON-LD**: `<WebsiteJsonLd>` and `<EventListJsonLd>` accept optional `locale` prop; `<EventListJsonLd>` page-wrapper uses page locale but individual `Event.inLanguage` stays `"en"` because event data is English
+- **Cloudflare next-on-pages**: locale routes `[locale]/about`, `[locale]/faq`, etc. use `export const runtime = "edge"`. Static event pages (`[locale]/events/[date]/...`) use `export const dynamic = "force-static"` + `generateStaticParams` enumerating all locales, so they prerender as pure static HTML rather than Node-runtime ISR functions
+
 ## Database
 
 - **Supabase PostgreSQL** with PostGIS extension

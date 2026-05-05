@@ -254,3 +254,14 @@ pnpm test:e2e --project=mobile -g "bottom sheet"
   (e.g. `"hero, structure, last-chance style, paths back to home"`).
 - `test.step` names: short and concrete (`"Apply commits draft → URL"`,
   not `"verify URL after Apply"`).
+
+---
+
+## i18n locale conventions
+
+- Default locale `en` serves bare paths (`/`, `/about`). Existing tests assert against English at bare paths and don't need locale parametrization.
+- Chinese tests live in `test10-i18n.spec.ts` (desktop) and `test10-mobile-i18n.spec.ts` (mobile, auto-routed to mobile project via `testMatch: /test\d+-mobile/`) and visit `/zh/...` paths.
+- When asserting Chinese text, prefer regex over literal strings to tolerate punctuation/whitespace variations: `expect(h1).toContainText(/新加坡|展览/)` rather than `toHaveText("新加坡 — 展览")`.
+- `getByRole('link', { name: '展览' })` works because `useTranslations('nav').exhibitions` resolves to "展览" from `messages/zh.json`.
+- `<LocaleSwitcher>` renders a `<button>` with `aria-label="Switch to Chinese"` (English) or `"Switch to English"` (Chinese). The switcher exists in BOTH nav and footer, so use `.first()` or `getByRole("contentinfo").getByRole("button", ...)` to disambiguate.
+- The locale cookie (`sg-locale`) is informational; it does NOT trigger automatic redirects (Decision 2 of the i18n design spec). Tests confirm this in `test10-i18n.spec.ts` ("no auto-redirect even with locale cookie").
