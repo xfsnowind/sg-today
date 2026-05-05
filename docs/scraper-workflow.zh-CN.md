@@ -54,8 +54,8 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 | **价格解析** | 设置 `price_min` / `price_max` / `currency` / `is_free` | §2.4 |
 | **分类标注** | 用 DB 规则 + 关键词回退分配分类标签 | §2.5 |
 | **会话展开** | 给 `is_recurring=true` 事件每个 session 物化一行 | §2.6 |
-| **LLM 兜底** | 任何解析器漏掉时内联调 DeepSeek；带限流、dedup、计数 | §2.7 |
-| **规则学习** | 把 LLM 的高置信回答持久化到 DB 规则表，下次 scrape 跳过 DeepSeek | §2.8 |
+| **LLM 兜底** | 任何解析器漏掉时内联调 DeepSeek；带限流、dedup、计数；日期 + 分类的跨 cron 答案缓存把历史回答 memoize 起来，下次 scrape 跳过 HTTP 调用 | §2.7 |
+| **规则学习** | 把 LLM 的高置信回答持久化到 DB 规则表（`date_format_rules` / `price_patterns` / `category_keywords`），下次 scrape 主路径直接命中，无需 DeepSeek | §2.8 |
 | **跨源去重** | 跨源折叠 `(title, venue, day)` 重复 | §2.9 |
 | **运行报告** | 每组摘要邮件 —— 修正 + DeepSeek 调用 + 规则保存失败 | §2.10 |
 | **运营后台** | Admin 页面 —— 待审队列 + 规则浏览器 + 单源手动触发 | §2.11 |
@@ -72,6 +72,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 | 单个源 | `cd apps/scraper && pnpm tsx src/sources/<source>.ts` |
 | DB 输出 | `events` + `event_occurrences`（recurring 会话） |
 | 学习规则输出 | `date_format_rules`, `price_patterns`, `category_keywords` |
+| LLM 答案缓存 | `deepseek_date_cache`, `deepseek_category_cache` |
 | 配置 | `.env`（生产）, `.env.audit`（本地审计） |
 
 ### 1.4 Cron 调度
@@ -101,6 +102,10 @@ cron。每个调用 scraper 时带 `--mode` 标记；
   细节见 §2.10 运行报告。
 - **没有 post-scrape cron。** 日期 / 价格 / 分类 / occurrence 兜底
   全部在抓取期间内联运行（§2.7 LLM 兜底）。
+- **DeepSeek 调用随时间衰减。** 跨 cron 答案缓存（日期 + 分类，
+  §2.7）把高置信 LLM 回答 memoize 起来；首次 scrape 触发 DeepSeek
+  的事件，下次扫到相同输入会从缓存命中。摘要邮件按源展示
+  cache-hit 计数，运维实时看到衰减情况。
 
 ---
 
@@ -726,10 +731,10 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
-| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/?expand=ticket_availability` | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。 |
-| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `tickets[].price`（cap `MAX_DETAIL_FETCHES=350`、`MAX_PAGES=11`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | API `tickets[].price` | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix` |
-| **onepa** | API-first 多会话 | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail 页内联 JSON 拿 `"minPrice":N,"maxPrice":N` + sessions 数组（覆盖 `start_time`）（cap `MAX_DETAIL_FETCHES=500`） | `item.startDate` + `item.sessionTime` | Detail 页内联 JSON（list API 永远返回 0） | 通过 per-run `needsAutoFix` Set 内联跑 `applyDateAutoFix`；条目在每个 detail 页恢复分支（sessions / 显式日期 / 工作日范围 / "Date & Time:" 散文）里被删除。多日 DeepSeek fallback cap 10/run |
-| **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix` |
+| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/?expand=ticket_availability` | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
+| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `tickets[].price`（cap `MAX_DETAIL_FETCHES=350`、`MAX_PAGES=11`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | API `tickets[].price` | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
+| **onepa** | API-first 多会话 | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail 页内联 JSON 拿 `"minPrice":N,"maxPrice":N` + sessions 数组（覆盖 `start_time`）（cap `MAX_DETAIL_FETCHES=500`） | `item.startDate` + `item.sessionTime` | Detail 页内联 JSON（list API 永远返回 0） | 通过 per-run `needsAutoFix` Set 内联跑 `applyDateAutoFix`；条目在每个 detail 页恢复分支（sessions / 显式日期 / 工作日范围 / "Date & Time:" 散文）里被删除。多日 DeepSeek fallback cap 10/run，答案 memoize 到 `deepseek_date_cache`。 |
+| **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
 | **sentosa** | HTML + 结构化 | `sentosa.com.sg` sitemap | 单 detail 页 enrichment | 单页 schema | 单页 schema | 无 |
@@ -737,7 +742,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail 页拿 "Price S$NN - S$MM" 面板 + Event JSON-LD 拿演出时间 | 卡片文本 → `parseDateString` → midnight 时回 JSON-LD | `extractKallangPrice`（锚定"Price"标签） | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + JSON-LD | `esplanade.com` sitemap | 单 detail 页 enrichment | JSON-LD `Event.startDate` | 单页 | 无 |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST） | 无 —— API 给出权威字段 | API `eventStartDate` | `eventCharges` 数字 | 无 |
-| **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix` |
+| **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
 | **meetup** | GraphQL | `meetup.com/gql2`（POST）—— `recommendedEvents` | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
 
