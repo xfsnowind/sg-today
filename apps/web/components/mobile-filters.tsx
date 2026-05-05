@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 import { CATEGORIES } from "@sg-today/types";
 import type { DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
@@ -116,10 +117,11 @@ export function MobileFilters({
   mockNow,
   count,
 }: MobileFiltersProps) {
-  const dateOptions = useMemo(() => getDateLabels(mockNow ?? new Date()), [mockNow]);
+  const t = useTranslations("filters");
+  const dateOptions = useMemo(() => getDateLabels(mockNow ?? new Date(), t), [mockNow, t]);
   const categoryOptions = useMemo(
-    () => CATEGORIES.map((c) => ({ value: c.id, label: `${c.icon} ${c.label}` })),
-    [],
+    () => CATEGORIES.map((c) => ({ value: c.id, label: `${c.icon} ${t(c.id)}` })),
+    [t],
   );
 
   return (
@@ -128,7 +130,7 @@ export function MobileFilters({
         value={date}
         options={dateOptions}
         onChange={onDateChange}
-        label="Date filter"
+        label={t("dateFilterAriaLabel")}
         variant="orange"
         // Default date is "today" — anything else is a deliberate selection.
         isActive={date !== "today"}
@@ -139,7 +141,7 @@ export function MobileFilters({
         value={category}
         options={categoryOptions}
         onChange={onCategoryChange}
-        label="Category filter"
+        label={t("categoryFilterAriaLabel")}
         variant="dark"
         isActive={category !== "all"}
         filterType="category"

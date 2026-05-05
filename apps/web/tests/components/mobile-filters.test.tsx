@@ -7,6 +7,34 @@ vi.mock("@sg-today/analytics", () => ({
   trackEvent: (name: string, params: Record<string, unknown>) => trackEventMock(name, params),
 }));
 
+vi.mock("next-intl", () => ({
+  useTranslations: (ns: string) => (key: string) => {
+    const flat: Record<string, Record<string, string>> = {
+      filters: {
+        today: "Today",
+        tomorrow: "Tomorrow",
+        weekend: "This Weekend",
+        week: "This Week",
+        nextWeek: "Next Week",
+        past: "Past Events",
+        more: "More ▾",
+        dateFilterAriaLabel: "Date filter",
+        categoryFilterAriaLabel: "Category filter",
+        eventCategoriesAriaLabel: "Event categories",
+        all: "All",
+        music: "Music & Nightlife",
+        arts: "Arts & Culture",
+        food: "Food & Drink",
+        sports: "Sports & Fitness",
+        family: "Family & Kids",
+        workshops: "Workshops & Classes",
+        others: "Others",
+      },
+    };
+    return flat[ns]?.[key] ?? key;
+  },
+}));
+
 const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
 
 beforeEach(() => {

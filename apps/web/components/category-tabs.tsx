@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { CATEGORIES } from "@sg-today/types";
 
 interface CategoryTabsProps {
@@ -9,6 +10,7 @@ interface CategoryTabsProps {
 }
 
 export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
+  const t = useTranslations("filters");
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState<number>(CATEGORIES.length);
@@ -76,7 +78,7 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
     }`;
 
   return (
-    <div className="relative" role="tablist" aria-label="Event categories">
+    <div className="relative" role="tablist" aria-label={t("eventCategoriesAriaLabel")}>
       {/* 0×0 overflow-hidden wrapper so the measurement ghost's natural width
           doesn't leak into the document's horizontal scrollable overflow. The
           ghost's children still report correct offsetWidth for the layout
@@ -86,10 +88,10 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
           {CATEGORIES.map((cat) => (
             <span key={`m-${cat.id}`} className={pillClass(false)}>
               <span className="text-base">{cat.icon}</span>
-              <span>{cat.label}</span>
+              <span>{t(cat.id)}</span>
             </span>
           ))}
-          <span className={pillClass(false)}>More ▾</span>
+          <span className={pillClass(false)}>{t("more")}</span>
         </div>
       </div>
 
@@ -108,7 +110,7 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
               className={pillClass(isActive)}
             >
               <span className="text-base">{cat.icon}</span>
-              <span>{cat.label}</span>
+              <span>{t(cat.id)}</span>
             </button>
           );
         })}
@@ -121,7 +123,7 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
               aria-expanded={overflowOpen}
               className={pillClass(false)}
             >
-              More ▾
+              {t("more")}
             </button>
             {overflowOpen && (
               <>
@@ -143,7 +145,7 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
                         }`}
                       >
                         <span className="text-base">{cat.icon}</span>
-                        <span>{cat.label}</span>
+                        <span>{t(cat.id)}</span>
                       </button>
                     );
                   })}
