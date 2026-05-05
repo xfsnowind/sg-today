@@ -216,30 +216,51 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("invalid input syntax for type regex");
   });
 
-  it("truncates auto-resolved list at 10 entries with 'and N more'", async () => {
+  it("renders every auto-resolved / needs-review / category / price entry without truncation", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
     const autoResolved = Array.from({ length: 15 }, (_, i) => ({
-      title: `Event ${i + 1}`,
+      title: `AutoEvent ${i + 1}`,
       source: "sistic",
       time: "2026-05-01T20:00:00+08:00",
       ruleSaved: false,
+    }));
+    const needsReview = Array.from({ length: 12 }, (_, i) => ({
+      title: `ReviewEvent ${i + 1}`,
+      source: "onepa",
+      rawText: "TBD sometime",
+      confidence: 30,
+    }));
+    const categoryFixed = Array.from({ length: 13 }, (_, i) => ({
+      title: `CatEvent ${i + 1}`,
+      source: "sistic",
+      oldCategory: ["others"],
+      newCategory: ["music"],
+    }));
+    const priceFixed = Array.from({ length: 14 }, (_, i) => ({
+      title: `PriceEvent ${i + 1}`,
+      source: "visitsg",
+      oldPrice: { min: null, max: null, isFree: true },
+      newPrice: { min: 10, max: 20, currency: "SGD" },
     }));
 
     const { sendScrapeDigest } = await import("../../src/lib/email.js");
     await sendScrapeDigest(
       makeDigest({
-        date: { autoResolved, needsReview: [], rulesSaved: 0 },
+        date: { autoResolved, needsReview, rulesSaved: 0 },
+        category: { fixed: categoryFixed, rulesSaved: 0 },
+        price: { fixed: priceFixed, rulesSaved: 0 },
       }),
     );
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
-    expect(body.text).toContain("Event 1");
-    expect(body.text).toContain("Event 10");
-    expect(body.text).not.toContain("Event 11");
-    expect(body.text).toMatch(/and 5 more/);
+    for (let i = 1; i <= 15; i++) expect(body.text).toContain(`AutoEvent ${i}`);
+    for (let i = 1; i <= 12; i++) expect(body.text).toContain(`ReviewEvent ${i}`);
+    for (let i = 1; i <= 13; i++) expect(body.text).toContain(`CatEvent ${i}`);
+    for (let i = 1; i <= 14; i++) expect(body.text).toContain(`PriceEvent ${i}`);
+    expect(body.text).not.toMatch(/and \d+ more/);
   });
 
   it("includes [rule saved] / [one-off] markers per auto-resolved entry", async () => {

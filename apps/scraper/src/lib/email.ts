@@ -5,8 +5,6 @@ import type { DeepSeekStats } from "./deepseek-stats.js";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "xfsnowind@gmail.com";
 
-const LIST_LIMIT = 10;
-
 export interface AutoResolvedItem {
   title: string;
   source: string;
@@ -77,10 +75,8 @@ export interface ScrapeDigest {
   deepseek?: DeepSeekStats;
 }
 
-function truncate<T>(items: T[], render: (x: T) => string): string {
-  const head = items.slice(0, LIST_LIMIT).map(render).join("\n");
-  const remainder = items.length - LIST_LIMIT;
-  return remainder > 0 ? `${head}\n- ... and ${remainder} more` : head;
+function renderAll<T>(items: T[], render: (x: T) => string): string {
+  return items.map(render).join("\n");
 }
 
 function renderDateSection(date: ScrapeDigest["date"]): string {
@@ -100,7 +96,7 @@ function renderDateSection(date: ScrapeDigest["date"]): string {
   if (date.autoResolved.length > 0) {
     lines.push("", "Auto-Resolved:");
     lines.push(
-      truncate(
+      renderAll(
         date.autoResolved,
         (e) =>
           `- "${e.title}" (${e.source}) -> ${e.time} ${e.ruleSaved ? "[rule saved]" : "[one-off]"}`,
@@ -111,7 +107,7 @@ function renderDateSection(date: ScrapeDigest["date"]): string {
   if (date.needsReview.length > 0) {
     lines.push("", "Needs Manual Review:");
     lines.push(
-      truncate(
+      renderAll(
         date.needsReview,
         (e) =>
           `- "${e.title}" (${e.source}) confidence ${e.confidence}, raw="${e.rawText.slice(0, 60)}"`,
@@ -138,7 +134,7 @@ function renderCategorySection(category: ScrapeDigest["category"]): string {
   if (category.fixed.length > 0) {
     lines.push("");
     lines.push(
-      truncate(
+      renderAll(
         category.fixed,
         (e) =>
           `- "${e.title}" (${e.source}) [${e.oldCategory.join(", ")}] -> [${e.newCategory.join(", ")}]`,
@@ -159,7 +155,7 @@ function renderPriceSection(price: ScrapeDigest["price"]): string {
   if (price.fixed.length > 0) {
     lines.push("");
     lines.push(
-      truncate(price.fixed, (e) => {
+      renderAll(price.fixed, (e) => {
         const oldStr = e.oldPrice.isFree
           ? "free"
           : `$${e.oldPrice.min ?? "?"}-$${e.oldPrice.max ?? "?"}`;
