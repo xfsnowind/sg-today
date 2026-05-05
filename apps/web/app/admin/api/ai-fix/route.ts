@@ -6,11 +6,11 @@
  */
 
 import { NextResponse } from "next/server";
+import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 
 export const runtime = "edge";
 
-const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 const CONFIDENCE_THRESHOLD = 80;
 const BATCH_LIMIT = 20;
 
@@ -38,11 +38,11 @@ Extract the next upcoming event session. Return JSON only:
 {"extracted":{"start_date":"YYYY-MM-DD or null","start_time":"HH:MM or null","end_date":"YYYY-MM-DD or null","end_time":"HH:MM or null"},"confidence":0-100}`;
 
   try {
-    const res = await fetch(DEEPSEEK_API_URL, {
+    const res = await fetch(LLM_API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: "deepseek-v4-flash",
+        model: LLM_MODEL,
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" },
         temperature: 0.1,

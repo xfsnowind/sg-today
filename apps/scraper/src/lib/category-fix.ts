@@ -1,3 +1,4 @@
+import { LLM_MODEL } from "@sg-today/types";
 import { supabase } from "./supabase.js";
 import { recordCategoryCall } from "./deepseek-stats.js";
 import { putCachedDeepSeekCategory } from "./deepseek-category-cache.js";
@@ -185,7 +186,7 @@ async function callDeepSeekCategory(
   try {
     const parsed = await fetchDeepSeekJson(
       {
-        model: "deepseek-v4-flash",
+        model: LLM_MODEL,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: buildCategoryPrompt(events) },
