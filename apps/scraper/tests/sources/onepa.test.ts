@@ -22,6 +22,20 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("../../src/lib/deepseek-cache.js", () => ({
+  getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
+  putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
+  hashRawText: (s: string, t: string) => `${s}:${t}`,
+  CACHE_TTL_DAYS: 30,
+}));
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  recordDateCall: vi.fn(),
+  recordDateCacheHit: vi.fn(),
+  recordPriceCall: vi.fn(),
+  recordCategoryCall: vi.fn(),
+  getStats: vi.fn(),
+  resetStats: vi.fn(),
+}));
 
 const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
@@ -769,6 +783,103 @@ describe("scrapeOnePA", () => {
     // DeepSeek should have been called and updated start_time
     expect(mockCallDeepSeek).toHaveBeenCalledTimes(1);
     expect(inserted[0].start_time).toContain("2026-04-04");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("uses cached DeepSeek answer when deepseek_date_cache hits — no HTTP call", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const multiDayResults = [
+      {
+        eventId: "CACHE-HIT-1",
+        title: "Cached Tai Chi",
+        startDate: "1 Apr 2026 - 30 Jun 2026",
+        sessionTime: "8:00 AM - 9:00 AM",
+        outlet: "Tampines CC",
+        share: { description: "Every Saturday morning tai chi" },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn();
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    const cacheModule = await import("../../src/lib/deepseek-cache.js");
+    vi.mocked(cacheModule.getCachedDeepSeekDate).mockResolvedValueOnce({
+      startTime: "2026-05-01T08:00:00+08:00",
+      endTime: null,
+      confidence: 90,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    await scrapeOnePA();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(mockCallDeepSeek).not.toHaveBeenCalled();
+    expect(inserted[0].start_time).toBe("2026-05-01T08:00:00+08:00");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("writes a confident DeepSeek answer to deepseek_date_cache", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    const multiDayResults = [
+      {
+        eventId: "CACHE-WRITE-1",
+        title: "Weekly Yoga",
+        startDate: "1 Apr 2026 - 30 Jun 2026",
+        sessionTime: "8:00 AM - 9:00 AM",
+        outlet: "Tampines CC",
+        share: { description: "Every Saturday morning yoga" },
+      },
+    ];
+
+    const mockCallDeepSeek = vi.fn().mockResolvedValue({
+      confidence: 90,
+      extracted: {
+        start_date: "2026-04-04",
+        start_time: "08:00",
+        end_date: null,
+        end_time: null,
+      },
+    });
+
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: mockCallDeepSeek,
+    }));
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => makeOnePAResponse(multiDayResults) };
+      }
+      return { ok: true, json: async () => makeOnePAResponse([]) };
+    });
+
+    await scrapeOnePA();
+    const cacheModule = await import("../../src/lib/deepseek-cache.js");
+    expect(cacheModule.putCachedDeepSeekDate).toHaveBeenCalledWith(
+      "onepa",
+      expect.stringContaining("Weekly Yoga"),
+      expect.objectContaining({
+        startTime: "2026-04-04T08:00:00+08:00",
+        confidence: 90,
+      }),
+    );
 
     vi.doUnmock("../../src/lib/deepseek.js");
   });

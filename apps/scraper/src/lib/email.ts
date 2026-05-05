@@ -175,6 +175,18 @@ function renderPriceSection(price: ScrapeDigest["price"]): string {
 function renderDeepSeekSection(stats: DeepSeekStats): string {
   const lines = ["──── DeepSeek API ────", `Total API calls: ${stats.total_api_calls}`];
 
+  // Cross-cron answer cache (deepseek_date_cache). Hits are calls
+  // we DIDN'T have to make — surfacing them lets the operator see
+  // whether the cache is paying off vs the prior "no-decay" behaviour.
+  const cacheEntries = Object.entries(stats.date_cache_hits_by_source ?? {}).sort(
+    (a, b) => b[1] - a[1],
+  );
+  if (cacheEntries.length > 0) {
+    const cacheTotal = cacheEntries.reduce((sum, [, n]) => sum + n, 0);
+    const breakdown = cacheEntries.map(([s, n]) => `${s}: ${n}`).join(" · ");
+    lines.push("", `Date cache hits (saved): ${cacheTotal} — ${breakdown}`);
+  }
+
   const dateEntries = Object.entries(stats.date_calls_by_source).sort((a, b) => b[1] - a[1]);
   if (dateEntries.length > 0) {
     const dateTotal = dateEntries.reduce((sum, [, n]) => sum + n, 0);
@@ -223,19 +235,23 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   const { totalProcessed, date, category, price, ruleSaveFailures, deepseek } = digest;
 
   const deepseekTotal = deepseek?.total_api_calls ?? 0;
+  const cacheHitsTotal = deepseek
+    ? Object.values(deepseek.date_cache_hits_by_source ?? {}).reduce((a, b) => a + b, 0)
+    : 0;
 
   // Skip when nothing happened anywhere — avoids sending empty emails on
   // healthy runs that found no failures and triggered no autofixes. Non-zero
-  // DeepSeek usage also counts as content even when no event was actually
-  // updated, so the operator can spot a runaway loop that spent calls
-  // without producing fixes.
+  // DeepSeek usage (real calls OR cache hits that saved real calls) also
+  // counts as content so the operator can verify the cache is paying off
+  // and spot a runaway loop that spent calls without producing fixes.
   const hasContent =
     date.autoResolved.length > 0 ||
     date.needsReview.length > 0 ||
     category.fixed.length > 0 ||
     price.fixed.length > 0 ||
     ruleSaveFailures.length > 0 ||
-    deepseekTotal > 0;
+    deepseekTotal > 0 ||
+    cacheHitsTotal > 0;
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";

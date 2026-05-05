@@ -3,13 +3,22 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
 vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule: vi.fn() }));
+vi.mock("../../src/lib/deepseek-cache.js", () => ({
+  getCachedDeepSeekDate: vi.fn(),
+  putCachedDeepSeekDate: vi.fn(),
+}));
 
 import { processAutoFix } from "../../src/lib/auto-fix.js";
 import { callDeepSeek } from "../../src/lib/deepseek.js";
 import { saveRule } from "../../src/lib/rule-engine.js";
+import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "../../src/lib/deepseek-cache.js";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Default: cache miss + put resolves. Tests that exercise cache hits
+  // override these per-case via vi.mocked(...).mockResolvedValueOnce.
+  vi.mocked(getCachedDeepSeekDate).mockResolvedValue(null);
+  vi.mocked(putCachedDeepSeekDate).mockResolvedValue(undefined);
 });
 
 describe("processAutoFix", () => {
@@ -284,5 +293,90 @@ describe("processAutoFix", () => {
     expect(result.resolved).toBe(true);
     expect(result.ruleSaved).toBe(false);
     expect(saveRule).not.toHaveBeenCalled();
+  });
+
+  describe("deepseek_date_cache integration", () => {
+    it("returns cached answer without calling DeepSeek when cache hits", async () => {
+      vi.mocked(getCachedDeepSeekDate).mockResolvedValue({
+        startTime: "2026-04-07T10:30:00+08:00",
+        endTime: "2026-04-07T12:00:00+08:00",
+        confidence: 95,
+        isRecurring: false,
+        occurrenceDates: null,
+      });
+
+      const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
+
+      expect(callDeepSeek).not.toHaveBeenCalled();
+      expect(result.resolved).toBe(true);
+      expect(result.startTime).toBe("2026-04-07T10:30:00+08:00");
+      expect(result.endTime).toBe("2026-04-07T12:00:00+08:00");
+      expect(saveRule).not.toHaveBeenCalled();
+    });
+
+    it("writes a confident answer to the cache after a fresh DeepSeek call", async () => {
+      vi.mocked(callDeepSeek).mockResolvedValue({
+        extracted: {
+          start_date: "2026-04-07",
+          start_time: "10:30",
+          end_date: null,
+          end_time: null,
+        },
+        is_reusable: true,
+        confidence: 95,
+        rule: null,
+      });
+
+      await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
+
+      expect(putCachedDeepSeekDate).toHaveBeenCalledWith(
+        "sistic",
+        "Sat, 07 Apr 2026 10.30AM",
+        expect.objectContaining({
+          startTime: "2026-04-07T10:30:00+08:00",
+          endTime: null,
+          confidence: 95,
+        }),
+      );
+    });
+
+    it("does NOT write to cache when confidence is below ACTIVATE threshold", async () => {
+      vi.mocked(callDeepSeek).mockResolvedValue({
+        extracted: {
+          start_date: "2026-04-07",
+          start_time: "10:30",
+          end_date: null,
+          end_time: null,
+        },
+        is_reusable: false,
+        confidence: 75,
+        rule: null,
+      });
+
+      const result = await processAutoFix("sistic", "borderline format");
+
+      expect(result.resolved).toBe(true);
+      expect(putCachedDeepSeekDate).not.toHaveBeenCalled();
+    });
+
+    it("falls through to DeepSeek when cache read throws", async () => {
+      vi.mocked(getCachedDeepSeekDate).mockRejectedValue(new Error("supabase down"));
+      vi.mocked(callDeepSeek).mockResolvedValue({
+        extracted: {
+          start_date: "2026-04-07",
+          start_time: "10:30",
+          end_date: null,
+          end_time: null,
+        },
+        is_reusable: true,
+        confidence: 95,
+        rule: null,
+      });
+
+      const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
+
+      expect(callDeepSeek).toHaveBeenCalledOnce();
+      expect(result.resolved).toBe(true);
+    });
   });
 });

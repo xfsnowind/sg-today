@@ -176,8 +176,9 @@ Frontend features:
 ## Database
 
 - **Supabase PostgreSQL** with PostGIS extension
-- Main tables: `events`, `venues`, `categories`, `scraper_runs`, `date_format_rules`, `event_occurrences`
+- Main tables: `events`, `venues`, `categories`, `scraper_runs`, `date_format_rules`, `event_occurrences`, `deepseek_date_cache`
 - `date_format_rules` — dynamic extraction rules per source (regex + JS logic)
+- `deepseek_date_cache` — cross-cron memoization layer for DeepSeek date answers, keyed by `(source, sha256(source ‖ raw_text))`. Bypass call sites (eventbrite/sistic/onepa) and `processAutoFix` write here on confidence ≥ 80; subsequent scrapes with identical raw_text skip the HTTP call. TTL 30 days enforced at read time. See `lib/deepseek-cache.ts`.
 - `events.raw_date_text` — stores original date text for re-processing
 - `events.review_status` — null | needs_review | auto_resolved | confirmed
 - `events.is_recurring` — boolean flag for periodic events (workshops, tours, recurring shows)

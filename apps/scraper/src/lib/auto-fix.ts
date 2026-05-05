@@ -1,4 +1,10 @@
 import { callDeepSeek } from "./deepseek.js";
+import {
+  getCachedDeepSeekDate,
+  putCachedDeepSeekDate,
+  type CachedDeepSeekDate,
+} from "./deepseek-cache.js";
+import { recordDateCacheHit } from "./deepseek-stats.js";
 import { saveRule } from "./rule-engine.js";
 import type { DeepSeekResponse } from "@sg-today/types";
 
@@ -22,6 +28,34 @@ export interface AutoFixResult {
 }
 
 export async function processAutoFix(source: string, rawText: string): Promise<AutoFixResult> {
+  // Cross-cron answer cache (deepseek_date_cache). When a previous scrape
+  // already asked DeepSeek about this exact (source, raw_text) and got a
+  // confident answer, return it without burning another HTTP call. Errors
+  // here are non-fatal — fall through to a fresh DeepSeek request so a
+  // transient Supabase blip doesn't break the autofix path.
+  let cached: CachedDeepSeekDate | null = null;
+  try {
+    cached = await getCachedDeepSeekDate(source, rawText);
+  } catch (err) {
+    console.warn(
+      `[autofix] deepseek_date_cache read failed for ${source}, falling through:`,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  if (cached) {
+    recordDateCacheHit(source);
+    return {
+      resolved: cached.startTime != null,
+      ruleSaved: false,
+      ruleSavedActive: false,
+      ruleSaveError: null,
+      startTime: cached.startTime,
+      endTime: cached.endTime,
+      deepseekResponse: null,
+    };
+  }
+
   const response = await callDeepSeek(source, rawText);
 
   if (!response) {
@@ -65,6 +99,25 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
       } catch (err) {
         ruleSaveError = err instanceof Error ? err.message : String(err);
         console.error(`[autofix] saveRule failed for ${source}:`, ruleSaveError);
+      }
+    }
+
+    // Cache the answer so the next cron tick with identical raw_text
+    // can skip DeepSeek entirely. Gate on ACTIVATE threshold (≥80) so
+    // 70-79 borderline answers don't poison the cache. Cache write
+    // errors are non-fatal — log and continue.
+    if (confidence >= CONFIDENCE_THRESHOLD_ACTIVATE) {
+      try {
+        await putCachedDeepSeekDate(source, rawText, {
+          startTime,
+          endTime,
+          confidence,
+        });
+      } catch (err) {
+        console.warn(
+          `[autofix] deepseek_date_cache write failed for ${source}:`,
+          err instanceof Error ? err.message : String(err),
+        );
       }
     }
 

@@ -13,6 +13,11 @@ import { writeFileSync } from "node:fs";
 
 export interface DeepSeekStats {
   date_calls_by_source: Record<string, number>;
+  /** Cache hits saved an HTTP call (deepseek_date_cache). Same shape as
+   * date_calls_by_source — one row per source with the count of inline
+   * lookups that returned a cached answer. NOT included in
+   * total_api_calls (no HTTP traffic). */
+  date_cache_hits_by_source: Record<string, number>;
   category_batches: number;
   category_events: number;
   /** Issue #6 — price calls per source (one call per event) */
@@ -21,12 +26,17 @@ export interface DeepSeekStats {
 }
 
 let dateCallsBySource: Record<string, number> = {};
+let dateCacheHitsBySource: Record<string, number> = {};
 let categoryBatches = 0;
 let categoryEvents = 0;
 let priceCallsBySource: Record<string, number> = {};
 
 export function recordDateCall(source: string): void {
   dateCallsBySource[source] = (dateCallsBySource[source] ?? 0) + 1;
+}
+
+export function recordDateCacheHit(source: string): void {
+  dateCacheHitsBySource[source] = (dateCacheHitsBySource[source] ?? 0) + 1;
 }
 
 export function recordCategoryCall(batchSize: number): void {
@@ -43,6 +53,7 @@ export function getStats(): DeepSeekStats {
   const priceTotal = Object.values(priceCallsBySource).reduce((a, b) => a + b, 0);
   return {
     date_calls_by_source: { ...dateCallsBySource },
+    date_cache_hits_by_source: { ...dateCacheHitsBySource },
     category_batches: categoryBatches,
     category_events: categoryEvents,
     price_calls_by_source: { ...priceCallsBySource },
@@ -52,6 +63,7 @@ export function getStats(): DeepSeekStats {
 
 export function resetStats(): void {
   dateCallsBySource = {};
+  dateCacheHitsBySource = {};
   categoryBatches = 0;
   categoryEvents = 0;
   priceCallsBySource = {};

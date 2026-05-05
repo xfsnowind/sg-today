@@ -354,6 +354,9 @@ export async function scrapeEventbrite(): Promise<{
     const { callDeepSeek } = process.env.DEEPSEEK_API_KEY
       ? await import("../lib/deepseek.js")
       : { callDeepSeek: null };
+    const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
+      await import("../lib/deepseek-cache.js");
+    const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
 
     for (const { idx, id, reason } of candidates.slice(0, MAX_DESC_FETCHES)) {
       const event = allEvents[idx];
@@ -398,16 +401,43 @@ export async function scrapeEventbrite(): Promise<{
       }
       try {
         const rawText = `${event.title}. Start: ${event.start_time}, End: ${event.end_time ?? "unknown"}. ${fullDesc.slice(0, 800)}`;
+
+        // Cross-cron answer cache. Skip the HTTP call when we already
+        // resolved this exact (source, raw_text) on a prior scrape.
+        let cached = null;
+        try {
+          cached = await getCachedDeepSeekDate("eventbrite", rawText);
+        } catch (err) {
+          console.warn(
+            `[eventbrite] deepseek_date_cache read failed:`,
+            err instanceof Error ? err.message : String(err),
+          );
+        }
+        if (cached && cached.startTime) {
+          recordDateCacheHit("eventbrite");
+          event.start_time = new Date(cached.startTime).toISOString();
+          if (cached.endTime) {
+            event.end_time = new Date(cached.endTime).toISOString();
+          }
+          event.review_status = "auto_resolved";
+          const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
+          event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+          console.log(
+            `[eventbrite] cache hit: "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
+          );
+          continue;
+        }
+
         const ds = await callDeepSeek("eventbrite", rawText);
         if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
           const newStart = ds.extracted.start_time
             ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
             : event.start_time;
           event.start_time = new Date(newStart).toISOString();
+          let endIso: string | null = null;
           if (ds.extracted.end_time && ds.extracted.end_date) {
-            event.end_time = new Date(
-              `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`,
-            ).toISOString();
+            endIso = `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`;
+            event.end_time = new Date(endIso).toISOString();
           }
           event.review_status = "auto_resolved";
           event.deepseek_response = ds as unknown as Record<string, unknown>;
@@ -416,6 +446,19 @@ export async function scrapeEventbrite(): Promise<{
           console.log(
             `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
+
+          try {
+            await putCachedDeepSeekDate("eventbrite", rawText, {
+              startTime: event.start_time,
+              endTime: event.end_time ?? null,
+              confidence: ds.confidence,
+            });
+          } catch (err) {
+            console.warn(
+              `[eventbrite] deepseek_date_cache write failed:`,
+              err instanceof Error ? err.message : String(err),
+            );
+          }
         } else {
           // PR 6c — DeepSeek returned but confidence too low / missing
           // fields. The cron retry path is gone; applyOccurrenceAutoFix
