@@ -1,19 +1,41 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
-import { FAQ_SECTIONS } from "./faq-data";
+import { getTranslations, getLocale } from "next-intl/server";
+import type { Locale } from "@/i18n/routing";
+import { FAQ_SECTIONS as FAQ_EN } from "./faq-data.en";
+import { FAQ_SECTIONS as FAQ_ZH } from "./faq-data.zh";
 import { Footer } from "@/components/footer";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { FaqDetails } from "@/components/faq-details";
 import { FAQPageJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
-export const metadata: Metadata = {
-  title: "FAQ — How SG Today Works",
-  description:
-    "How we collect events, our 6-hour refresh cadence, 48-hour takedown SLA, and how venues, partners and press can reach us.",
-  alternates: { canonical: "/faq" },
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: Locale }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "faq" });
+  return {
+    title: t("metaTitle"),
+    description: t("metaDescription"),
+    alternates: {
+      canonical: locale === "en" ? "/faq" : `/${locale}/faq`,
+      languages: {
+        en: "/faq",
+        "zh-Hans": "/zh/faq",
+        "x-default": "/faq",
+      },
+    },
+  };
+}
 
-export default function FaqPage() {
+export default async function FaqPage() {
+  const locale = await getLocale();
+  const t = await getTranslations("faq");
+
+  const FAQ_SECTIONS = locale === "zh" ? FAQ_ZH : FAQ_EN;
+
   const faqItems = FAQ_SECTIONS.flatMap((section) =>
     section.items.map((item) => ({
       id: item.id,
@@ -37,27 +59,27 @@ export default function FaqPage() {
             href="/"
             className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
           >
-            ← SG Today
+            {t("backLink")}
           </Link>
 
-          <h1 className="text-3xl font-bold mt-4 mb-3">Frequently asked questions</h1>
+          <h1 className="text-3xl font-bold mt-4 mb-3">{t("h1")}</h1>
           <p className="text-[var(--color-text-secondary)] mb-2">
-            The questions we hear most often. Anchor links work — share{" "}
+            {t("subtitlePre")}
             <code className="text-xs bg-[var(--color-surface-warm)] px-1 py-0.5 rounded">
-              sgtoday.sg/faq#takedown
-            </code>{" "}
-            to point a colleague straight to a specific answer.
+              {t("subtitleCode")}
+            </code>
+            {t("subtitlePost")}
           </p>
           <p className="text-sm text-[var(--color-text-muted)]">
-            For background on who we are, see{" "}
+            {t("subtitleAboutPre")}
             <Link href="/about" className="underline hover:text-[var(--color-orange)]">
-              About
+              {t("subtitleAboutLinkText")}
             </Link>
-            . Still need help?{" "}
+            {t("subtitleAboutMid")}
             <Link href="/contact" className="underline hover:text-[var(--color-orange)]">
-              Contact us
+              {t("subtitleContactLinkText")}
             </Link>
-            .
+            {t("subtitleAboutPost")}
           </p>
 
           {FAQ_SECTIONS.map((section) => (
@@ -79,14 +101,14 @@ export default function FaqPage() {
           ))}
 
           <div className="mt-16 p-5 bg-[var(--color-surface-warm)] border border-[var(--color-border)] rounded-xl text-sm text-[var(--color-text-secondary)]">
-            <strong>Couldn&apos;t find your answer?</strong>{" "}
+            <strong>{t("notFoundPre")}</strong>
             <Link
               href="/contact"
               className="text-[var(--color-orange)] hover:underline font-medium"
             >
-              Send us a message
-            </Link>{" "}
-            and we'll reply within 48 hours on weekdays.
+              {t("notFoundLinkText")}
+            </Link>
+            {t("notFoundPost")}
           </div>
         </div>
       </div>

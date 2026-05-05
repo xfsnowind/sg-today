@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-import { ISSUE_CATEGORIES, isValidIssueCategory } from "./issue-categories";
+import { ISSUE_CATEGORIES, ISSUE_CATEGORY_VALUES, isValidIssueCategory } from "./issue-categories";
 
 export interface ContactFormProps {
   initialCategory?: string;
 }
 
 export function ContactForm({ initialCategory }: ContactFormProps = {}) {
+  const t = useTranslations("contact.form");
+  const tCat = useTranslations("contact.categories");
+
   const defaultCategory = isValidIssueCategory(initialCategory ?? "")
     ? (initialCategory as string)
     : ISSUE_CATEGORIES[0].value;
@@ -47,7 +51,9 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
       trackEvent("contact_submit", { issue_category: category, has_name: !!name.trim() });
     } catch (err) {
       console.error("Failed to send contact message:", err);
-      setErrorMsg("Something didn’t go through. Try again or email ops@sgtoday.sg.");
+      setErrorMsg(
+        t("errorBody") ?? "Something didn't go through. Try again or email ops@sgtoday.sg.",
+      );
       setStatus("error");
     }
   }
@@ -55,17 +61,14 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
   if (status === "done") {
     return (
       <div className="bg-white rounded-2xl border border-[var(--color-border)] p-10 text-center">
-        <div className="text-4xl mb-4">✉️</div>
-        <h2 className="text-xl font-semibold mb-2">Thanks — we got it.</h2>
-        <p className="text-[var(--color-text-secondary)] text-sm mb-6">
-          Every message is read. Takedown and data-source requests get a reply within 48 hours;
-          general notes within a week.
-        </p>
+        <div className="text-4xl mb-4">{t("successEmoji")}</div>
+        <h2 className="text-xl font-semibold mb-2">{t("successTitle")}</h2>
+        <p className="text-[var(--color-text-secondary)] text-sm mb-6">{t("successBody")}</p>
         <Link
           href="/"
           className="inline-block text-sm font-medium text-[var(--color-orange)] hover:underline"
         >
-          ← Back to SG Today
+          {t("successBackLink")}
         </Link>
       </div>
     );
@@ -81,20 +84,20 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label htmlFor="contact-name" className="block text-sm font-medium mb-1.5">
-            Name
+            {t("nameLabel")}
           </label>
           <input
             id="contact-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Optional"
+            placeholder={t("namePlaceholder")}
             className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
           />
         </div>
         <div>
           <label htmlFor="contact-email" className="block text-sm font-medium mb-1.5">
-            Email <span className="text-red-500">*</span>
+            {t("emailLabel")} <span className="text-red-500">*</span>
           </label>
           <input
             id="contact-email"
@@ -102,7 +105,7 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            placeholder="you@example.com"
+            placeholder={t("emailPlaceholder")}
             className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
           />
         </div>
@@ -110,7 +113,7 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
 
       <div>
         <label htmlFor="contact-category" className="block text-sm font-medium mb-1.5">
-          Issue type
+          {t("categoryLabel")}
         </label>
         <select
           id="contact-category"
@@ -118,9 +121,9 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
           onChange={(e) => setCategory(e.target.value)}
           className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
         >
-          {ISSUE_CATEGORIES.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
+          {ISSUE_CATEGORY_VALUES.map((val) => (
+            <option key={val} value={val}>
+              {tCat(val as Parameters<typeof tCat>[0])}
             </option>
           ))}
         </select>
@@ -128,7 +131,7 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
 
       <div>
         <label htmlFor="contact-message" className="block text-sm font-medium mb-1.5">
-          Message <span className="text-red-500">*</span>
+          {t("messageLabel")} <span className="text-red-500">*</span>
         </label>
         <textarea
           id="contact-message"
@@ -136,7 +139,7 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
           onChange={(e) => setMessage(e.target.value)}
           required
           rows={6}
-          placeholder="Describe your issue or request. For takedown requests, please include the URL or event title in question."
+          placeholder={t("messagePlaceholder")}
           className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent resize-none"
         />
       </div>
@@ -148,7 +151,7 @@ export function ContactForm({ initialCategory }: ContactFormProps = {}) {
         disabled={!isValid || status === "sending"}
         className="w-full bg-[var(--color-orange)] text-white font-semibold rounded-lg py-2.5 text-sm hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
       >
-        {status === "sending" ? "Sending…" : "Send message"}
+        {status === "sending" ? t("submitting") : t("submit")}
       </button>
     </form>
   );

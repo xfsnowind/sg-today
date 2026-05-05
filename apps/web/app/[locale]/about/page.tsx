@@ -1,17 +1,34 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/routing";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { Footer } from "@/components/footer";
 import { PersonJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
-export const metadata: Metadata = {
-  title: "About SG Today",
-  description:
-    "A non-commercial Singapore events aggregator covering Eventbrite, SISTIC, NParks, OnePA, NLB and 15+ more — refreshed every 6 hours, free to use, no tickets sold.",
-  alternates: { canonical: "/about" },
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: Locale }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "about" });
+  return {
+    title: t("metaTitle"),
+    description: t("metaDescription"),
+    alternates: {
+      canonical: locale === "en" ? "/about" : `/${locale}/about`,
+      languages: {
+        en: "/about",
+        "zh-Hans": "/zh/about",
+        "x-default": "/about",
+      },
+    },
+  };
+}
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const t = await getTranslations("about");
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
       <StaticBreadcrumbJsonLd
@@ -32,81 +49,78 @@ export default function AboutPage() {
             href="/"
             className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
           >
-            ← SG Today
+            {t("backLink")}
           </Link>
 
-          <h1 className="text-3xl font-bold mt-4 mb-3">About SG Today</h1>
+          <h1 className="text-3xl font-bold mt-4 mb-3">{t("h1")}</h1>
           <p className="text-[var(--color-text-secondary)]">
-            SG Today is a <strong>non-commercial events aggregator</strong> for Singapore. We pull
-            public listings from official venues, ticketing platforms, and statutory boards
-            (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA, NParks and more — the{" "}
+            {t("introPre")}
+            <strong>{t("introStrong")}</strong>
+            {t("introPost")}
             <Link href="/faq" className="underline hover:text-[var(--color-orange)]">
-              FAQ
-            </Link>{" "}
-            has the full list) and surface them on a single mobile-friendly page so locals and
-            visitors can see what's on today. Built and maintained by an independent Singapore-based
-            team.
-          </p>
-
-          <h2 className="text-xl font-semibold mt-10 mb-2">What we do</h2>
-          <ul className="list-disc pl-6 text-[var(--color-text-secondary)] space-y-1">
-            <li>Aggregate factual event metadata (title, date, venue, short description)</li>
-            <li>Always link back to the original source for tickets and full details</li>
-            <li>Display events with attribution to the originating site</li>
-            <li>Refresh event data every six hours</li>
-          </ul>
-
-          <h2 className="text-xl font-semibold mt-10 mb-2">What we don't do</h2>
-          <ul className="list-disc pl-6 text-[var(--color-text-secondary)] space-y-1">
-            <li>We don't sell tickets or take payments</li>
-            <li>We don't republish full descriptions verbatim</li>
-            <li>We don't host or rehost source images</li>
-            <li>We don't bypass authentication, rate limits, or anti-bot measures</li>
-            <li>We don't collect personal data beyond standard analytics</li>
-          </ul>
-
-          <h2 className="text-xl font-semibold mt-10 mb-2">Common questions</h2>
-          <p className="text-[var(--color-text-secondary)]">
-            How we collect data, takedown / cease-and-desist procedure, partnership inquiries, and
-            the full list of data sources are covered in the{" "}
-            <Link href="/faq" className="text-[var(--color-orange)] hover:underline font-medium">
-              FAQ
+              {t("introFaqLinkText")}
             </Link>
-            .
+            {t("introPost2")}
           </p>
 
-          <h2 className="text-xl font-semibold mt-10 mb-2">Get in touch</h2>
+          <h2 className="text-xl font-semibold mt-10 mb-2">{t("whatWeDoH2")}</h2>
+          <ul className="list-disc pl-6 text-[var(--color-text-secondary)] space-y-1">
+            <li>{t("doItem1")}</li>
+            <li>{t("doItem2")}</li>
+            <li>{t("doItem3")}</li>
+            <li>{t("doItem4")}</li>
+          </ul>
+
+          <h2 className="text-xl font-semibold mt-10 mb-2">{t("whatWeDontDoH2")}</h2>
+          <ul className="list-disc pl-6 text-[var(--color-text-secondary)] space-y-1">
+            <li>{t("dontItem1")}</li>
+            <li>{t("dontItem2")}</li>
+            <li>{t("dontItem3")}</li>
+            <li>{t("dontItem4")}</li>
+            <li>{t("dontItem5")}</li>
+          </ul>
+
+          <h2 className="text-xl font-semibold mt-10 mb-2">{t("questionsH2")}</h2>
           <p className="text-[var(--color-text-secondary)]">
-            For data source / takedown requests, partnerships, or press, use the{" "}
+            {t("questionsPre")}
+            <Link href="/faq" className="text-[var(--color-orange)] hover:underline font-medium">
+              {t("questionsFaqLinkText")}
+            </Link>
+            {t("questionsPost")}
+          </p>
+
+          <h2 className="text-xl font-semibold mt-10 mb-2">{t("touchH2")}</h2>
+          <p className="text-[var(--color-text-secondary)]">
+            {t("touchPre")}
             <Link
               href="/contact"
               className="text-[var(--color-orange)] hover:underline font-medium"
             >
-              contact page
+              {t("touchContactLinkText")}
             </Link>
-            . We reply within 48 hours on weekdays.
+            {t("touchPost")}
           </p>
 
           <p className="text-[var(--color-text-secondary)] mt-3">
-            Follow us on{" "}
+            {t("socialPre")}
             <a
               href="https://www.instagram.com/sgtoday.sg"
               target="_blank"
               rel="me noopener noreferrer"
               className="text-[var(--color-orange)] hover:underline font-medium"
             >
-              Instagram
-            </a>{" "}
-            and{" "}
+              {t("socialInstagramLinkText")}
+            </a>
+            {t("socialMid")}
             <a
               href="https://www.xiaohongshu.com/user/profile/6990235d000000002101375b"
               target="_blank"
               rel="me noopener noreferrer"
               className="text-[var(--color-orange)] hover:underline font-medium"
             >
-              小红书
-            </a>{" "}
-            for weekly highlights and weekend picks.
+              {t("socialXhsLinkText")}
+            </a>
+            {t("socialPost")}
           </p>
         </div>
       </div>

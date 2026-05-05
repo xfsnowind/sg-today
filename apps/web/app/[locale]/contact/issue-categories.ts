@@ -1,6 +1,10 @@
 /**
  * Contact form issue categories. Used by both the form UI and the API
  * validator to keep the dropdown <-> backend in sync.
+ *
+ * `ISSUE_CATEGORY_VALUES` — machine values only (used by the form + API).
+ * `ISSUE_CATEGORIES` — kept for backward compatibility (API route uses
+ *   `labelForCategory` to build email subjects in English).
  */
 
 export interface IssueCategory {
@@ -16,6 +20,9 @@ export const ISSUE_CATEGORIES: readonly IssueCategory[] = [
   { value: "press", label: "Press inquiry" },
   { value: "other", label: "Other" },
 ] as const;
+
+/** Ordered list of machine values — use with t("contact.categories.<value>") in the UI. */
+export const ISSUE_CATEGORY_VALUES = ISSUE_CATEGORIES.map((c) => c.value) as string[];
 
 const VALID_VALUES = new Set(ISSUE_CATEGORIES.map((c) => c.value));
 

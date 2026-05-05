@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 
 const ACCEPTED_TYPES = "image/*,.pdf,.doc,.docx,.txt,.csv";
@@ -13,6 +14,9 @@ interface AttachedFile {
 }
 
 export function FeedbackForm() {
+  const t = useTranslations("feedback");
+  const tForm = useTranslations("feedback.form");
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
@@ -27,7 +31,7 @@ export function FeedbackForm() {
     const toAdd: AttachedFile[] = [];
     for (const file of Array.from(incoming)) {
       if (file.size > MAX_FILE_MB * 1024 * 1024) {
-        setErrorMsg(`"${file.name}" exceeds ${MAX_FILE_MB} MB — skipped`);
+        setErrorMsg(tForm("fileTooLarge", { name: file.name, maxMb: MAX_FILE_MB }));
         continue;
       }
       const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
@@ -73,7 +77,7 @@ export function FeedbackForm() {
       });
     } catch (err) {
       console.error("Failed to send feedback:", err);
-      setErrorMsg("Something didn’t go through. Try again or email ops@sgtoday.sg.");
+      setErrorMsg(tForm("errorBody"));
       setStatus("error");
     }
   }
@@ -82,16 +86,14 @@ export function FeedbackForm() {
     return (
       <div className="min-h-screen bg-[var(--color-surface)] flex items-center justify-center px-4">
         <div className="bg-white rounded-2xl border border-[var(--color-border)] p-10 max-w-md w-full text-center">
-          <div className="text-4xl mb-4">✉️</div>
-          <h2 className="text-xl font-semibold mb-2">Got it — thanks.</h2>
-          <p className="text-[var(--color-text-secondary)] text-sm mb-6">
-            We reply within 48 hours on weekdays if a response is needed.
-          </p>
+          <div className="text-4xl mb-4">{tForm("successEmoji")}</div>
+          <h2 className="text-xl font-semibold mb-2">{tForm("successTitle")}</h2>
+          <p className="text-[var(--color-text-secondary)] text-sm mb-6">{tForm("successBody")}</p>
           <Link
             href="/"
             className="inline-block text-sm font-medium text-[var(--color-orange)] hover:underline"
           >
-            ← Back to SG Today
+            {tForm("successBackLink")}
           </Link>
         </div>
       </div>
@@ -106,12 +108,10 @@ export function FeedbackForm() {
             href="/"
             className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
           >
-            ← SG Today
+            {t("backLink")}
           </Link>
-          <h1 className="text-2xl font-bold mt-3 mb-1">Send Feedback</h1>
-          <p className="text-[var(--color-text-secondary)] text-sm">
-            Found a bug, missing event, or have a suggestion? Let us know.
-          </p>
+          <h1 className="text-2xl font-bold mt-3 mb-1">{t("h1")}</h1>
+          <p className="text-[var(--color-text-secondary)] text-sm">{t("intro")}</p>
         </div>
 
         <form
@@ -122,20 +122,20 @@ export function FeedbackForm() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label htmlFor="feedback-name" className="block text-sm font-medium mb-1.5">
-                Name
+                {tForm("nameLabel")}
               </label>
               <input
                 id="feedback-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Optional"
+                placeholder={tForm("namePlaceholder")}
                 className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
               />
             </div>
             <div>
               <label htmlFor="feedback-email" className="block text-sm font-medium mb-1.5">
-                Email <span className="text-red-500">*</span>
+                {tForm("emailLabel")} <span className="text-red-500">*</span>
               </label>
               <input
                 id="feedback-email"
@@ -143,7 +143,7 @@ export function FeedbackForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="you@example.com"
+                placeholder={tForm("emailPlaceholder")}
                 className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
               />
             </div>
@@ -152,14 +152,14 @@ export function FeedbackForm() {
           {/* Subject */}
           <div>
             <label htmlFor="feedback-subject" className="block text-sm font-medium mb-1.5">
-              Subject
+              {tForm("subjectLabel")}
             </label>
             <input
               id="feedback-subject"
               type="text"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="e.g. Wrong event date, Missing event…"
+              placeholder={tForm("subjectPlaceholder")}
               className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
             />
           </div>
@@ -167,7 +167,7 @@ export function FeedbackForm() {
           {/* Message */}
           <div>
             <label htmlFor="feedback-message" className="block text-sm font-medium mb-1.5">
-              Message <span className="text-red-500">*</span>
+              {tForm("messageLabel")} <span className="text-red-500">*</span>
             </label>
             <textarea
               id="feedback-message"
@@ -175,7 +175,7 @@ export function FeedbackForm() {
               onChange={(e) => setMessage(e.target.value)}
               required
               rows={5}
-              placeholder="Describe your feedback…"
+              placeholder={tForm("messagePlaceholder")}
               className="w-full border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent resize-none"
             />
           </div>
@@ -183,9 +183,9 @@ export function FeedbackForm() {
           {/* File attachment */}
           <div>
             <label className="block text-sm font-medium mb-1.5">
-              Attachments{" "}
+              {tForm("attachmentsLabel")}{" "}
               <span className="text-[var(--color-text-muted)] font-normal">
-                (optional, max {MAX_FILE_MB} MB each)
+                {tForm("attachmentsHint", { maxMb: MAX_FILE_MB })}
               </span>
             </label>
 
@@ -207,8 +207,10 @@ export function FeedbackForm() {
                 addFiles(e.dataTransfer.files);
               }}
             >
-              <p className="text-sm text-[var(--color-text-muted)]">Click or drag files here</p>
-              <p className="text-xs text-[var(--color-text-muted)] mt-0.5">Images, PDF, DOC, TXT</p>
+              <p className="text-sm text-[var(--color-text-muted)]">{tForm("dropZoneLabel")}</p>
+              <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
+                {tForm("dropZoneHint")}
+              </p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -247,7 +249,7 @@ export function FeedbackForm() {
                       onClick={() => removeFile(i)}
                       className="text-[var(--color-text-muted)] hover:text-red-500 transition-colors cursor-pointer text-lg leading-none"
                     >
-                      ×
+                      {tForm("removeFile")}
                     </button>
                   </li>
                 ))}
@@ -264,7 +266,7 @@ export function FeedbackForm() {
             disabled={status === "sending" || !email.trim() || !message.trim()}
             className="w-full bg-[var(--color-orange)] text-white font-semibold rounded-lg py-2.5 text-sm hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
           >
-            {status === "sending" ? "Sending…" : "Send Feedback"}
+            {status === "sending" ? tForm("submitting") : tForm("submit")}
           </button>
         </form>
       </div>
