@@ -80,6 +80,38 @@ describe("getCachedDeepSeekCategory", () => {
 
     await expect(getCachedDeepSeekCategory("sistic", "x")).rejects.toThrow(/rls denied/);
   });
+
+  it("fires the telemetry UPDATE chain on cache hit (regression: void on a thenable never invokes .then)", async () => {
+    // See deepseek-cache.test.ts for rationale — same regression guard.
+    const recent = new Date(Date.now() - 1_000_000).toISOString();
+    const terminalEq = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({ eq: terminalEq }),
+    });
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                categories: ["music", "free"],
+                created_at: recent,
+                hit_count: 7,
+              },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+      update,
+    });
+
+    await getCachedDeepSeekCategory("sistic", "telemetry-probe");
+    await Promise.resolve();
+
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ hit_count: 8 }));
+    expect(terminalEq).toHaveBeenCalledOnce();
+  });
 });
 
 describe("putCachedDeepSeekCategory", () => {

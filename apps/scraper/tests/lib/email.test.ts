@@ -461,6 +461,42 @@ describe("sendScrapeDigest", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("renders the DeepSeek section on a cache-only run (no real calls, only cache hits)", async () => {
+    // Regression: hasContent fires on cache hits, but the section render gate
+    // was previously narrower (deepseekTotal > 0 only). On a fully warm cache
+    // the email would be sent without the cache-hit lines that operators rely
+    // on to verify the cache is paying off.
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: { fixed: [], rulesSaved: 0 },
+        price: { fixed: [], rulesSaved: 0 },
+        ruleSaveFailures: [],
+        deepseek: {
+          date_calls_by_source: {},
+          date_cache_hits_by_source: { sistic: 5, eventbrite: 4, onepa: 10 },
+          category_batches: 0,
+          category_events: 0,
+          category_cache_hits_by_source: { sistic: 3 },
+          price_calls_by_source: {},
+          total_api_calls: 0,
+        },
+      }),
+    );
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    // Section rendered → operator sees per-source cache breakdowns.
+    expect(body.text).toContain("──── DeepSeek API ────");
+    expect(body.text).toContain("Date cache hits (saved): 19");
+    expect(body.text).toContain("Category cache hits (saved): 3");
+  });
+
   it("includes runLabel in subject when provided as second argument", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });

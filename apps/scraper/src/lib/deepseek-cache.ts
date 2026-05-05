@@ -80,14 +80,22 @@ export async function getCachedDeepSeekDate(
 
   // Telemetry — fire-and-forget. Use a separate UPDATE so a hot row
   // with concurrent readers doesn't deadlock on UPSERT contention.
-  void supabase
+  // `.then(noop, noop)` is required to actually trigger the HTTP
+  // request: supabase-js's PostgrestBuilder is a lazy thenable, so
+  // `void <builder>` would discard it without ever calling `.then`,
+  // and the network call would never fire.
+  supabase
     .from("deepseek_date_cache")
     .update({
       last_hit_at: new Date().toISOString(),
       hit_count: ((data as unknown as { hit_count?: number }).hit_count ?? 0) + 1,
     })
     .eq("source", source)
-    .eq("raw_text_hash", hash);
+    .eq("raw_text_hash", hash)
+    .then(
+      () => {},
+      () => {},
+    );
 
   return {
     startTime: (data.start_time as string | null) ?? null,

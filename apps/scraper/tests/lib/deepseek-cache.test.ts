@@ -116,6 +116,46 @@ describe("getCachedDeepSeekDate", () => {
 
     await expect(getCachedDeepSeekDate("sistic", "x")).rejects.toThrow(/rls denied/);
   });
+
+  it("fires the telemetry UPDATE chain on cache hit (regression: void on a thenable never invokes .then)", async () => {
+    // PostgrestBuilder is a lazy thenable — only `.then()` triggers fetch.
+    // If a future refactor reverts to `void <builder>`, .then is never called
+    // and hit_count / last_hit_at silently never update. Spy on the terminal
+    // eq() to confirm the chain settled (i.e., .then resolved its callback).
+    const recent = new Date(Date.now() - 1_000_000).toISOString();
+    const terminalEq = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({ eq: terminalEq }),
+    });
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                start_time: "2026-04-07T10:30:00+08:00",
+                end_time: null,
+                confidence: 95,
+                is_recurring: false,
+                occurrence_dates: null,
+                created_at: recent,
+                hit_count: 3,
+              },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+      update,
+    });
+
+    await getCachedDeepSeekDate("sistic", "telemetry probe");
+    // Yield a microtask so the fire-and-forget .then(noop, noop) settles.
+    await Promise.resolve();
+
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ hit_count: 4 }));
+    expect(terminalEq).toHaveBeenCalledOnce();
+  });
 });
 
 describe("putCachedDeepSeekDate", () => {

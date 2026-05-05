@@ -292,7 +292,13 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     renderPriceSection(price),
   ];
 
-  if (deepseek && deepseekTotal > 0) {
+  // Render the DeepSeek section whenever the run did anything DeepSeek-
+  // related — real HTTP calls OR cache hits that saved a real call. Mirror
+  // the hasContent gate above so a cache-only run (which is the steady
+  // state once the caches warm up) still surfaces the per-source
+  // "Date cache hits (saved): N" / "Category cache hits (saved): N" lines
+  // operators rely on to verify the cache is paying off.
+  if (deepseek && (deepseekTotal > 0 || dateCacheTotal > 0 || categoryCacheTotal > 0)) {
     sections.push("", renderDeepSeekSection(deepseek));
   }
 
