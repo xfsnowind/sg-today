@@ -1,8 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@/i18n/navigation";
-import { useRouter, useSearchParams } from "next/navigation";
+// useRouter is the locale-aware wrapper from next-intl: a relative
+// `router.replace("/exhibitions?...")` keeps the active /zh prefix instead
+// of dropping it. useSearchParams stays on next/navigation since search
+// params are locale-independent.
+import { Link, useRouter } from "@/i18n/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
