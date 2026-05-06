@@ -24,6 +24,23 @@ const config: NextConfig = {
     // <link rel="stylesheet"> round-trip drops from the LCP critical path.
     inlineCss: true,
   },
+  // Surface sitemap + llms.txt via RFC 8288 Link response headers so
+  // header-only AI agents (Cloudflare Agent Readiness, RFC 9727 catalog
+  // readers) discover them without parsing HTML <head>.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          {
+            key: "Link",
+            value:
+              '</sitemap.xml>; rel="sitemap", </llms.txt>; rel="describedby"; type="text/markdown"',
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default config;
