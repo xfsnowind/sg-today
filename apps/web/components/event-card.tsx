@@ -2,7 +2,8 @@
 
 import { memo, useState, useCallback, useRef, useEffect, useSyncExternalStore } from "react";
 import Image from "next/image";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import type { Locale } from "@/i18n/routing";
 import type { Event } from "@sg-today/types";
 import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
@@ -166,6 +167,7 @@ export const EventCard = memo(function EventCard({
   priority?: boolean;
 }) {
   const t = useTranslations("eventCard");
+  const locale = useLocale() as Locale;
   const [reportOpen, setReportOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
@@ -299,6 +301,7 @@ export const EventCard = memo(function EventCard({
     event.source,
     dateFilter,
     event.is_recurring,
+    locale,
   );
 
   let priceText = "";

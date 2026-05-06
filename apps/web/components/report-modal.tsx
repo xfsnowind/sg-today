@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime } from "@/lib/event-utils";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import type { Locale } from "@/i18n/routing";
 
 const ISSUE_TYPES = [
   { id: "wrong_date", labelKey: "wrongDate", icon: "📅" },
@@ -28,6 +29,7 @@ export function ReportModal({
   onClose: () => void;
 }) {
   const t = useTranslations("report");
+  const locale = useLocale() as Locale;
   const [selected, setSelected] = useState<Set<IssueType>>(new Set());
   const [details, setDetails] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -119,7 +121,14 @@ export function ReportModal({
 
   if (!open) return null;
 
-  const timeStr = formatTime(event.start_time, event.end_time, event.source);
+  const timeStr = formatTime(
+    event.start_time,
+    event.end_time,
+    event.source,
+    undefined,
+    event.is_recurring,
+    locale,
+  );
 
   return (
     <div
