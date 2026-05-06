@@ -7,110 +7,131 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-  useTranslations: (ns: string) => (key: string, params?: Record<string, unknown>) => {
-    const flat: Record<string, Record<string, string>> = {
-      nav: {
-        mainNavAriaLabel: "Main navigation",
-        exhibitions: "Exhibitions",
-        feedback: "Feedback",
-        savedAria: "{count} saved events",
-        switchToZh: "中",
-        switchToEn: "EN",
-      },
-      footer: {
-        ariaLabel: "Footer",
-        about: "About",
-        privacy: "Privacy",
-        faq: "FAQ",
-        contact: "Contact",
-        feedback: "Feedback",
-        rss: "RSS",
-        thisWeekend: "This Weekend",
-        family: "Family",
-        concerts: "Concerts",
-        copyright: `© ${params?.year ?? new Date().getFullYear()} SG Today`,
-      },
-      cookie: {
-        ariaLabel: "Cookie notice",
-        messagePre: "We use cookies for analytics — no ads, no third-party tracking. Details in",
-        privacyLink: "Privacy",
-        messagePost: ".",
-        accept: "Got it",
-      },
-      filters: {
-        today: "Today",
-        tomorrow: "Tomorrow",
-        weekend: "This Weekend",
-        week: "This Week",
-        nextWeek: "Next Week",
-        past: "Past Events",
-        more: "More ▾",
-        dateFilterAriaLabel: "Date filter",
-        categoryFilterAriaLabel: "Category filter",
-        eventCategoriesAriaLabel: "Event categories",
-        all: "All",
-        music: "Music",
-        arts: "Arts",
-        food: "Food",
-        sports: "Sports",
-        family: "Family",
-        workshops: "Workshops",
-        others: "Others",
-      },
-      search: {
-        placeholder: "Search events...",
-        ariaLabel: "Search events",
-        clearAriaLabel: "Clear search",
-        openAriaLabel: "Open search",
-        tapOutsideToClose: "Tap outside to close",
-      },
-      common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
-      exhibitions: {
-        backToAll: "Back to all events",
-        city: "Singapore",
-        noExhibitions: "No exhibitions running right now.",
-        noResults: "No exhibitions match this filter.",
-        ongoingWord: "ongoing",
-        lastChance: "Last chance",
-        recentlyEnded: `Recently ended (${params?.count ?? 0})`,
-        typeArt: "Art & Galleries",
-        typePerformance: "Theatre & Performances",
-        typeGardens: "Gardens, Trails & Outdoors",
-        typeWildlife: "Wildlife & Nature",
-        typeHeritage: "Heritage & Culture",
-        typeImmersive: "Light, Sound & Immersive",
-        typeFamily: "Family & Theme Parks",
-        typeOther: "Other Experiences",
-      },
-      "exhibitions.filters": {
-        openNow: "Open now",
-        free: "Free",
-        family: "Family",
-        indoor: "Indoor",
-        outdoor: "Outdoor",
-        ariaLabel: "Filter exhibitions",
-      },
+vi.mock("next-intl", () => {
+  type RichValue = (chunks: React.ReactNode) => React.ReactNode;
+  const makeT = (ns: string) => {
+    const t = (key: string, params?: Record<string, unknown>) => {
+      const flat: Record<string, Record<string, string>> = {
+        nav: {
+          mainNavAriaLabel: "Main navigation",
+          exhibitions: "Exhibitions",
+          feedback: "Feedback",
+          savedAria: "{count} saved events",
+          switchToZh: "中",
+          switchToEn: "EN",
+        },
+        footer: {
+          ariaLabel: "Footer",
+          about: "About",
+          privacy: "Privacy",
+          faq: "FAQ",
+          contact: "Contact",
+          feedback: "Feedback",
+          rss: "RSS",
+          thisWeekend: "This Weekend",
+          family: "Family",
+          concerts: "Concerts",
+          copyright: `© ${params?.year ?? new Date().getFullYear()} SG Today`,
+        },
+        cookie: {
+          ariaLabel: "Cookie notice",
+          messagePre: "We use cookies for analytics — no ads, no third-party tracking. Details in",
+          privacyLink: "Privacy",
+          messagePost: ".",
+          accept: "Got it",
+        },
+        filters: {
+          today: "Today",
+          tomorrow: "Tomorrow",
+          weekend: "This Weekend",
+          week: "This Week",
+          nextWeek: "Next Week",
+          past: "Past Events",
+          more: "More ▾",
+          dateFilterAriaLabel: "Date filter",
+          categoryFilterAriaLabel: "Category filter",
+          eventCategoriesAriaLabel: "Event categories",
+          all: "All",
+          music: "Music",
+          arts: "Arts",
+          food: "Food",
+          sports: "Sports",
+          family: "Family",
+          workshops: "Workshops",
+          others: "Others",
+        },
+        search: {
+          placeholder: "Search events...",
+          ariaLabel: "Search events",
+          clearAriaLabel: "Clear search",
+          openAriaLabel: "Open search",
+          tapOutsideToClose: "Tap outside to close",
+        },
+        common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
+        exhibitions: {
+          backToAll: "Back to all events",
+          city: "Singapore",
+          noExhibitions: "No exhibitions running right now.",
+          noResults: "No exhibitions match this filter.",
+          ongoingWord: "ongoing",
+          lastChance: "Last chance",
+          recentlyEnded: `Recently ended (${params?.count ?? 0})`,
+          typeArt: "Art & Galleries",
+          typePerformance: "Theatre & Performances",
+          typeGardens: "Gardens, Trails & Outdoors",
+          typeWildlife: "Wildlife & Nature",
+          typeHeritage: "Heritage & Culture",
+          typeImmersive: "Light, Sound & Immersive",
+          typeFamily: "Family & Theme Parks",
+          typeOther: "Other Experiences",
+        },
+        "exhibitions.filters": {
+          openNow: "Open now",
+          free: "Free",
+          family: "Family",
+          indoor: "Indoor",
+          outdoor: "Outdoor",
+          ariaLabel: "Filter exhibitions",
+        },
+      };
+      if (key === "savedAria" && params)
+        return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
+      if (key === "copyright" && params) return `© ${params.year} SG Today`;
+      if (ns === "exhibitions" && key === "all" && params) return `All · ${params.count}`;
+      if (ns === "exhibitions" && key === "matchingCount" && params)
+        return `${params.count} matching`;
+      if (ns === "exhibitions" && key === "closedToast" && params)
+        return `${params.count} venue${Number(params.count) === 1 ? "" : "s"} just closed`;
+      if (ns === "exhibitions" && key === "ongoing" && params) return `${params.count} ongoing`;
+      if (ns === "exhibitions" && key === "typeVenues" && params) return `${params.count} venues`;
+      if (ns === "exhibitions" && key === "lastChanceSubtitle" && params)
+        return `closing within 7 days · ${params.count}`;
+      if (ns === "exhibitions" && key === "recentlyEnded" && params)
+        return `Recently ended (${params.count})`;
+      if (ns === "exhibitions.filters" && key === "all" && params) return `All · ${params.count}`;
+      return flat[ns]?.[key] ?? key;
     };
-    if (key === "savedAria" && params)
-      return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
-    if (key === "copyright" && params) return `© ${params.year} SG Today`;
-    if (ns === "exhibitions" && key === "all" && params) return `All · ${params.count}`;
-    if (ns === "exhibitions" && key === "matchingCount" && params)
-      return `${params.count} matching`;
-    if (ns === "exhibitions" && key === "closedToast" && params)
-      return `${params.count} venue${Number(params.count) === 1 ? "" : "s"} just closed`;
-    if (ns === "exhibitions" && key === "ongoing" && params) return `${params.count} ongoing`;
-    if (ns === "exhibitions" && key === "typeVenues" && params) return `${params.count} venues`;
-    if (ns === "exhibitions" && key === "lastChanceSubtitle" && params)
-      return `closing within 7 days · ${params.count}`;
-    if (ns === "exhibitions" && key === "recentlyEnded" && params)
-      return `Recently ended (${params.count})`;
-    if (ns === "exhibitions.filters" && key === "all" && params) return `All · ${params.count}`;
-    return flat[ns]?.[key] ?? key;
-  },
-}));
+    t.rich = (key: string, values: Record<string, RichValue> = {}): React.ReactNode => {
+      // Minimal rich() shim: render hard-coded "Exhibitions & Attractions in <city>"
+      // for the only rich key the components currently use. Sufficient for tests.
+      if (ns === "exhibitions" && key === "pageHeading") {
+        const renderCity = values.city ?? ((c: React.ReactNode) => c);
+        return React.createElement(
+          React.Fragment,
+          null,
+          "Exhibitions & Attractions in ",
+          renderCity("Singapore"),
+        );
+      }
+      return key;
+    };
+    return t;
+  };
+  return {
+    useLocale: () => "en",
+    useTranslations: (ns: string) => makeT(ns),
+  };
+});
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/exhibitions",
   useRouter: () => ({ replace: vi.fn() }),

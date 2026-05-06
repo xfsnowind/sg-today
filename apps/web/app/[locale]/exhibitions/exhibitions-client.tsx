@@ -237,8 +237,9 @@ export function ExhibitionsClient({
         <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
           {backLink}
           <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-            Exhibitions &amp; Attractions in{" "}
-            <span className="text-[var(--color-orange)]">{t("city")}</span>
+            {t.rich("pageHeading", {
+              city: (chunks) => <span className="text-[var(--color-orange)]">{chunks}</span>,
+            })}
           </h1>
           <p className="mt-4 text-[var(--color-text-muted)]">{t("noExhibitions")}</p>
         </main>
@@ -254,8 +255,9 @@ export function ExhibitionsClient({
       <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-6 w-full">
         {backLink}
         <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
-          Exhibitions &amp; Attractions in{" "}
-          <span className="text-[var(--color-orange)]">{t("city")}</span>
+          {t.rich("pageHeading", {
+            city: (chunks) => <span className="text-[var(--color-orange)]">{chunks}</span>,
+          })}
           <span
             aria-hidden
             className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"

@@ -149,7 +149,7 @@
   },
   "exhibitions": {
     "pageTitle": "Exhibitions & Attractions in Singapore",
-    "pageHeading": "Exhibitions & Attractions in {city}",
+    "pageHeading": "Exhibitions & Attractions in <city>Singapore</city>",
     "city": "Singapore",
     "metaDescription": "Browse all exhibitions, gardens, museums, and long-running attractions in Singapore. Updated daily.",
     "backToAll": "Back to all events",

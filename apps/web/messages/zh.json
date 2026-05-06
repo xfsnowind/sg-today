@@ -149,7 +149,7 @@
   },
   "exhibitions": {
     "pageTitle": "新加坡展览与景点",
-    "pageHeading": "{city} 展览与景点",
+    "pageHeading": "<city>新加坡</city> 展览与景点",
     "city": "新加坡",
     "metaDescription": "浏览新加坡全部展览、花园、博物馆及长期景点。每日更新。",
     "backToAll": "返回全部活动",
