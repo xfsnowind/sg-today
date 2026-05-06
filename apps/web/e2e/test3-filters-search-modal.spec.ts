@@ -50,7 +50,11 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await expect(page).toHaveURL(/date=weekend/);
       const bodyText = await page.textContent("body");
       const hasWeekendDays = bodyText?.includes("Saturday") || bodyText?.includes("Sunday");
-      const hasNoEvents = bodyText?.includes("No events found");
+      // Empty-state copy actually rendered by home-client (was "No events found"
+      // historically — that string never existed in the page; CI weekends with
+      // zero fixture data would silently pass on the day-header branch and
+      // surface as a flake the rare weekend that turned up empty).
+      const hasNoEvents = bodyText?.includes("Nothing here yet");
       expect(hasWeekendDays || hasNoEvents).toBeTruthy();
       // Weekend view must NOT carry weekday section headers.
       const weekendHeaders = await page.locator("section[aria-label] h2").allTextContents();
@@ -66,7 +70,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await page.waitForLoadState("networkidle");
       await expect(page).toHaveURL(/date=week/);
       const weekBody = await page.textContent("body");
-      const weekHasContent = weekBody?.includes("Today") || weekBody?.includes("No events found");
+      const weekHasContent = weekBody?.includes("Today") || weekBody?.includes("Nothing here yet");
       expect(weekHasContent).toBeTruthy();
       const weekHeaders = await page.locator("section[aria-label] h2").allTextContents();
       // On Friday, Mon/Tue/Wed/Thu must NOT appear (already past).
