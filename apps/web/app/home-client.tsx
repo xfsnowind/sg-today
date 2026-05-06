@@ -6,7 +6,6 @@ import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event, DateFilter } from "@sg-today/types";
 import { HeroSummary } from "@/components/hero-summary";
-import { Nav } from "@/components/nav";
 import { DatePills } from "@/components/date-pills";
 import { CategoryTabs } from "@/components/category-tabs";
 import { TimeSections } from "@/components/time-section";
@@ -86,6 +85,14 @@ function HomeClientInner({
   const [search, setSearchState] = useState(() => searchParams.get("search") ?? "");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
+
+  // Nav now lives in the root layout (issue #30) and routes search via
+  // `?search=…` instead of a callback prop. Mirror the URL into local state
+  // so the existing fetch / overlay copy still reads `search` directly.
+  useEffect(() => {
+    const next = searchParams.get("search") ?? "";
+    setSearchState((prev) => (prev === next ? prev : next));
+  }, [searchParams]);
 
   // Dev-only: mock current datetime via ?mockDate=YYYY-MM-DDTHH:mm:ss (treated as SGT)
   const mockDateParam =
@@ -259,8 +266,6 @@ function HomeClientInner({
           lastRefreshedISO={lastRefreshedISO}
         />
       )}
-      <Nav onSearch={setSearch} initialSearch={search} />
-
       {/* Audit #141 sentinel — sits above the sticky strip in document flow.
           When this scrolls out of the viewport, the strip below is in its
           pinned state. */}

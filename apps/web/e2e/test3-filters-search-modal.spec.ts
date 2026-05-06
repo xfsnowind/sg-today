@@ -142,6 +142,19 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       const bodyAfterSearch = (await page.locator("body").textContent()) ?? "";
       expect(bodyAfterSearch).toMatch(/\d+\s+events|No events today/);
 
+      // Mid-typing race: when SearchBar lives in the root layout, each
+      // emitted query rewrites `?search=`, which round-trips through
+      // useSearchParams and could reset the input value mid-keystroke.
+      // Press characters with deliberate gaps that straddle the 300ms
+      // debounce so a router.replace happens while the next character
+      // is still in flight, then verify the final value is intact.
+      await searchInput.fill("");
+      await page.waitForTimeout(400);
+      await searchInput.click();
+      await searchInput.pressSequentially("yoga", { delay: 220 });
+      await page.waitForTimeout(500);
+      await expect(searchInput).toHaveValue("yoga");
+
       // Search overrides category: pick category=music, then change query.
       await searchInput.fill("");
       await page.waitForTimeout(500);

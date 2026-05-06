@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";
@@ -9,6 +10,10 @@ import { getSaved, subscribeSaved } from "@/lib/saved-events";
 import { SearchBar } from "./search-bar";
 
 interface NavProps {
+  // Optional. When passed (typically by `home-client`), search input feeds
+  // the page's local state so its loading overlay reads the new term
+  // immediately. When omitted (default — Nav lives in the root layout),
+  // SearchBar self-routes to `/?search=…`.
   onSearch?: (query: string) => void;
   initialSearch?: string;
 }
@@ -83,6 +88,11 @@ function SavedBadge() {
 }
 
 export function Nav({ onSearch, initialSearch }: NavProps) {
+  // Skip rendering on /admin* — those routes have their own dedicated
+  // chrome (apps/web/app/admin/layout.tsx) and double-stacking would clash.
+  const pathname = usePathname();
+  if (pathname?.startsWith("/admin")) return null;
+
   return (
     <nav
       aria-label="Main navigation"

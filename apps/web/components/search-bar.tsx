@@ -1,42 +1,113 @@
 "use client";
 
 import { useRef, useCallback, useState, useEffect } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
 
 interface SearchBarProps {
+  // When provided, the parent owns search state (e.g. `home-client` reads
+  // it from props and bypasses URL routing). When omitted, the SearchBar
+  // self-routes to `/?search=…` via Next.js, which lets it live in the
+  // root layout above any specific page.
   onSearch?: (query: string) => void;
   initialValue?: string;
 }
 
-export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
-  const [value, setValue] = useState(initialValue);
+export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get("search") ?? "";
+  const [value, setValue] = useState(initialValue ?? urlSearch);
+  // Tracks whether the next URL change was caused by SearchBar itself
+  // (vs back/forward / external link). Without this, the URL → value
+  // sync below clobbers each keystroke mid-debounce, since `emit`
+  // bumps the router which re-renders SearchBar with the lagging
+  // `urlSearch` while the user is still typing.
+  const lastEmittedRef = useRef<string | null>(initialValue ?? urlSearch);
+
+  // Keep local input value in sync with URL when no parent owns search —
+  // covers back/forward navigation from /?search=foo to / and similar.
+  // Skip the sync when the URL change matches our own last emit (i.e.
+  // the user is the source of truth right now).
+  useEffect(() => {
+    if (onSearch) return;
+    if (lastEmittedRef.current === urlSearch) return;
+    lastEmittedRef.current = urlSearch;
+    setValue(urlSearch);
+  }, [onSearch, urlSearch]);
+
+  // Default router-based search applier — used when no `onSearch` callback
+  // is supplied. Routes search-bearing queries to `/` (only the home page
+  // surfaces results) while preserving the rest of the search params.
+  const applyRouteSearch = useCallback(
+    (next: string) => {
+      lastEmittedRef.current = next;
+      const params = new URLSearchParams(searchParams.toString());
+      if (next) params.set("search", next);
+      else params.delete("search");
+      const qs = params.toString();
+      const target = pathname === "/" ? `/${qs ? `?${qs}` : ""}` : `/${qs ? `?${qs}` : ""}`;
+      router.replace(target, { scroll: false });
+    },
+    [router, pathname, searchParams],
+  );
+
+  const emit = onSearch ?? applyRouteSearch;
   const [isFocused, setIsFocused] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mobileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const next = e.target.value;
+  // IME composition guard — Chinese / Japanese / Korean input methods
+  // fire onChange for every intermediate keystroke (pinyin syllable, etc).
+  // We mark the input as composing between onCompositionStart and
+  // onCompositionEnd; debounced emit only fires when not composing so
+  // we don't ship "搜" when the user is on the way to "搜索".
+  const composingRef = useRef(false);
+  const handleCompositionStart = useCallback(() => {
+    composingRef.current = true;
+  }, []);
+  const handleCompositionEnd = useCallback(
+    (e: React.CompositionEvent<HTMLInputElement>) => {
+      composingRef.current = false;
+      // Treat the final composed value as the canonical input — re-arm the
+      // debounce so it's emitted just like a regular keystroke.
+      const next = (e.target as HTMLInputElement).value;
       setValue(next);
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         const trimmed = next.trim();
         if (trimmed) trackEvent("search", { search_term: trimmed });
-        onSearch?.(trimmed);
+        emit(trimmed);
       }, 300);
     },
-    [onSearch],
+    [emit],
+  );
+
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const next = e.target.value;
+      setValue(next);
+      if (composingRef.current) return;
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        const trimmed = next.trim();
+        if (trimmed) trackEvent("search", { search_term: trimmed });
+        emit(trimmed);
+      }, 300);
+    },
+    [emit],
   );
 
   const clearSearch = useCallback(() => {
     trackEvent("search_clear", { had_value: value.length > 0 });
     setValue("");
-    onSearch?.("");
+    emit("");
     inputRef.current?.focus();
     mobileInputRef.current?.focus();
-  }, [onSearch, value]);
+  }, [emit, value]);
 
   // "/" keyboard shortcut to focus search
   useEffect(() => {
@@ -59,13 +130,13 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
       if (e.key === "Escape" && isExpanded) {
         setIsExpanded(false);
         if (!value) {
-          onSearch?.("");
+          emit("");
         }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isExpanded, value, onSearch]);
+  }, [isExpanded, value, emit]);
 
   // Focus mobile input when expanded
   useEffect(() => {
@@ -116,6 +187,8 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
           aria-label="Search events"
           value={value}
           onChange={handleChange}
+          onCompositionStart={handleCompositionStart}
+          onCompositionEnd={handleCompositionEnd}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           placeholder="Search events..."
@@ -180,7 +253,7 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
             className="absolute inset-0 bg-black/20 backdrop-blur-sm"
             onClick={() => {
               setIsExpanded(false);
-              if (!value) onSearch?.("");
+              if (!value) emit("");
             }}
           />
 
@@ -205,6 +278,8 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
                 aria-label="Search events"
                 value={value}
                 onChange={handleChange}
+                onCompositionStart={handleCompositionStart}
+                onCompositionEnd={handleCompositionEnd}
                 placeholder="Search events..."
                 className="bg-transparent outline-none text-[15px] font-[family-name:var(--font-body)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] w-full [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden focus-visible:outline-none"
               />
@@ -235,7 +310,7 @@ export function SearchBar({ onSearch, initialValue = "" }: SearchBarProps) {
               type="button"
               onClick={() => {
                 setIsExpanded(false);
-                if (!value) onSearch?.("");
+                if (!value) emit("");
               }}
               className="mt-2.5 w-full text-center text-xs text-[var(--color-text-muted)] font-[family-name:var(--font-body)] py-1"
             >
