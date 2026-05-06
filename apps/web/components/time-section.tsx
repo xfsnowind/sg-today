@@ -265,12 +265,17 @@ export function TimeSections({
     const timedEvents = events.filter((e) => !isAllDayEvent(e));
 
     const showEnded = dateFilter === "today";
+    const labelByTimeSection = {
+      morning: t("morning"),
+      afternoon: t("afternoon"),
+      evening: t("evening"),
+    } as const;
     const result = TIME_SECTIONS.map((section) => {
       const sectionEvents = timedEvents.filter((e) => {
         const hour = getSingaporeHour(e.start_time);
         return hour >= section.startHour && hour < section.endHour;
       });
-      return { ...section, events: sectionEvents };
+      return { ...section, label: labelByTimeSection[section.id], events: sectionEvents };
     }).filter((s) => s.events.length > 0);
 
     if (showEnded) {
@@ -283,7 +288,7 @@ export function TimeSections({
     }
 
     return result;
-  }, [events, currentHour, dateFilter, isMultiDay]);
+  }, [events, currentHour, dateFilter, isMultiDay, t]);
 
   const dateSections = useMemo(() => {
     if (!isMultiDay) return [];

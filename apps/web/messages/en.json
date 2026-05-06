@@ -142,7 +142,10 @@
     "showMore": "Show {count, plural, one {# more event} other {# more events}} ↓",
     "collapseAria": "Collapse {label}",
     "today": "Today",
-    "tomorrow": "Tomorrow"
+    "tomorrow": "Tomorrow",
+    "morning": "Early Birds",
+    "afternoon": "Afternoon Plans",
+    "evening": "After Dark"
   },
   "exhibitions": {
     "pageTitle": "Exhibitions & Attractions in Singapore",

@@ -125,6 +125,9 @@ function makeTFunction(ns: string) {
         collapseAria: `Collapse ${params?.label ?? ""}`,
         today: "Today",
         tomorrow: "Tomorrow",
+        morning: "Early Birds",
+        afternoon: "Afternoon Plans",
+        evening: "After Dark",
       },
       hero: {
         whatsOnHome: `What's on in Singapore ${params?.dateLabel ?? ""}`,

@@ -142,7 +142,10 @@
     "showMore": "显示更多 {count} 场活动 ↓",
     "collapseAria": "收起 {label}",
     "today": "今天",
-    "tomorrow": "明天"
+    "tomorrow": "明天",
+    "morning": "晨间活动",
+    "afternoon": "午后时光",
+    "evening": "夜色精选"
   },
   "exhibitions": {
     "pageTitle": "新加坡展览与景点",
