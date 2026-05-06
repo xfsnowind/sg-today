@@ -1,5 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getEvents } from "../src/events";
+
+// Issue #31: getEvents now reads the local clock instead of calling
+// `client.rpc("now")`. Tests freeze the clock per-scenario via
+// `createClient({ serverNow })` and we restore it after each test so
+// scenarios stay isolated.
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // ---------------------------------------------------------------------------
 // Helpers to build a mock Supabase query-builder chain
@@ -37,11 +48,15 @@ function createClient({
   occurrencesData?: unknown[];
   serverNow?: Date;
 } = {}) {
+  // Issue #31: getEvents now reads `new Date()` directly instead of an
+  // RPC call, so we freeze the system clock here to control "now" in
+  // each scenario. Tests reset the clock in afterEach.
+  vi.setSystemTime(serverNow);
+
   const eventsQuery = createQueryMock(eventsData);
   const occurrencesQuery = createQueryMock(occurrencesData);
 
   const client = {
-    rpc: vi.fn().mockResolvedValue({ data: serverNow.toISOString() }),
     from: vi.fn().mockImplementation((table: string) => {
       if (table === "event_occurrences") return occurrencesQuery;
       return eventsQuery; // "events"
