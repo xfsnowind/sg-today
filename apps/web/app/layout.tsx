@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Outfit, DM_Sans } from "next/font/google";
 import { GA4Script } from "@/components/ga4-script";
 import { AnalyticsInit } from "@/components/analytics-init";
 import { OrganizationJsonLd, WebsiteJsonLd } from "@/components/json-ld";
+import { Nav } from "@/components/nav";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -112,6 +114,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-[family-name:var(--font-body)] bg-white text-[var(--color-text-primary)]">
         <OrganizationJsonLd />
         <WebsiteJsonLd />
+        {/* Nav lives at the root so Next.js Suspense fallback (loading.tsx)
+            only replaces page content, not the chrome — issue #30. Nav
+            self-skips on /admin* via usePathname. The Suspense wrapper is
+            required because <SearchBar> reads useSearchParams(); without
+            it Next.js fails to prerender static pages like /_not-found. */}
+        <Suspense fallback={null}>
+          <Nav />
+        </Suspense>
         {children}
         {ga4Id && <GA4Script measurementId={ga4Id} />}
         {ga4Id && <AnalyticsInit />}

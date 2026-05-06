@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
 import { Footer } from "@/components/footer";
-import { Nav } from "@/components/nav";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
 import { getOpenStatus } from "@/lib/museum-hours";
@@ -203,15 +202,6 @@ export function ExhibitionsClient({
   const showLastChance = visitToMs >= todayMs && visitFromMs <= todayMs + 7 * 86_400_000;
   const showRecentlyEnded = visitFromMs <= todayMs;
 
-  const handleSearch = useCallback(
-    (q: string) => {
-      const trimmed = q.trim();
-      if (!trimmed) return;
-      router.push(`/?search=${encodeURIComponent(trimmed)}`);
-    },
-    [router],
-  );
-
   const backLink = (
     <Link
       href="/"
@@ -226,7 +216,6 @@ export function ExhibitionsClient({
   if (totalCount === 0) {
     return (
       <div className="min-h-screen bg-white flex flex-col">
-        <Nav onSearch={handleSearch} />
         <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
           {backLink}
           <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
@@ -243,7 +232,6 @@ export function ExhibitionsClient({
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      <Nav onSearch={handleSearch} />
       <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-6 w-full">
         {backLink}
         <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">

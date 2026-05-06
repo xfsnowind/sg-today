@@ -2,16 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
 import { isSGTMidnight } from "@sg-today/types";
 
-/** Fetch the current server time from Supabase so we don't rely on client clock */
-async function getServerNow(client: SupabaseClient): Promise<Date> {
-  try {
-    const { data } = await client.rpc("now" as never);
-    if (data) return new Date(data as string);
-  } catch {
-    /* fallback */
-  }
-  return new Date();
-}
+// Issue #31: previously we called `client.rpc("now")` to read the database
+// clock, but PostgREST doesn't expose Postgres built-ins like `now()` —
+// only user-defined functions in the `public` schema are reachable. The
+// call always 404'd, the try/catch silently fell back to `new Date()`,
+// and the noisy failed request fired on every getEvents call. Just use
+// the client clock; SGT date bucketing is robust to a few minutes of
+// drift and `mockDate` keeps the dev override path.
 
 /**
  * Extract the SGT time portion (HH:MM:SS) from an ISO timestamp.
@@ -141,7 +138,7 @@ export async function getEvents(
   const mockNow = process.env.NODE_ENV !== "production" ? parseMockDate(mockDate) : null;
 
   // Use mock time or server time for all time-based logic
-  const serverNow = mockNow ?? (await getServerNow(client));
+  const serverNow = mockNow ?? new Date();
   const nowMs = serverNow.getTime();
   const { start, end } = getDateRange(date, serverNow);
   const isPast = date === "past";

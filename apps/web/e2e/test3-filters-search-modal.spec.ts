@@ -50,7 +50,11 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await expect(page).toHaveURL(/date=weekend/);
       const bodyText = await page.textContent("body");
       const hasWeekendDays = bodyText?.includes("Saturday") || bodyText?.includes("Sunday");
-      const hasNoEvents = bodyText?.includes("No events found");
+      // Empty-state copy actually rendered by home-client (was "No events found"
+      // historically — that string never existed in the page; CI weekends with
+      // zero fixture data would silently pass on the day-header branch and
+      // surface as a flake the rare weekend that turned up empty).
+      const hasNoEvents = bodyText?.includes("Nothing here yet");
       expect(hasWeekendDays || hasNoEvents).toBeTruthy();
       // Weekend view must NOT carry weekday section headers.
       const weekendHeaders = await page.locator("section[aria-label] h2").allTextContents();
@@ -66,7 +70,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await page.waitForLoadState("networkidle");
       await expect(page).toHaveURL(/date=week/);
       const weekBody = await page.textContent("body");
-      const weekHasContent = weekBody?.includes("Today") || weekBody?.includes("No events found");
+      const weekHasContent = weekBody?.includes("Today") || weekBody?.includes("Nothing here yet");
       expect(weekHasContent).toBeTruthy();
       const weekHeaders = await page.locator("section[aria-label] h2").allTextContents();
       // On Friday, Mon/Tue/Wed/Thu must NOT appear (already past).
@@ -141,6 +145,19 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await page.waitForTimeout(500);
       const bodyAfterSearch = (await page.locator("body").textContent()) ?? "";
       expect(bodyAfterSearch).toMatch(/\d+\s+events|No events today/);
+
+      // Mid-typing race: when SearchBar lives in the root layout, each
+      // emitted query rewrites `?search=`, which round-trips through
+      // useSearchParams and could reset the input value mid-keystroke.
+      // Press characters with deliberate gaps that straddle the 300ms
+      // debounce so a router.replace happens while the next character
+      // is still in flight, then verify the final value is intact.
+      await searchInput.fill("");
+      await page.waitForTimeout(400);
+      await searchInput.click();
+      await searchInput.pressSequentially("yoga", { delay: 220 });
+      await page.waitForTimeout(500);
+      await expect(searchInput).toHaveValue("yoga");
 
       // Search overrides category: pick category=music, then change query.
       await searchInput.fill("");
