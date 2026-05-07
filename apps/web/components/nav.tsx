@@ -98,6 +98,12 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
   const pathname = usePathname();
   if (pathname?.startsWith("/admin")) return null;
 
+  // Hide the "Exhibitions" nav link when the user is already on the
+  // exhibitions page — the link would point to the current page. usePathname
+  // here is the next/navigation one (locale prefix preserved), so we match
+  // both /exhibitions and /zh/exhibitions.
+  const onExhibitionsPage = pathname === "/exhibitions" || pathname === "/zh/exhibitions";
+
   return (
     <nav
       aria-label={t("mainNavAriaLabel")}
@@ -133,13 +139,15 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
               </a>
             );
           })}
-          <Link
-            href="/exhibitions"
-            onClick={() => trackEvent("nav_exhibitions_click", { placement: "header" })}
-            className="hidden sm:inline text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
-          >
-            {t("exhibitions")}
-          </Link>
+          {!onExhibitionsPage && (
+            <Link
+              href="/exhibitions"
+              onClick={() => trackEvent("nav_exhibitions_click", { placement: "header" })}
+              className="hidden sm:inline text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
+            >
+              {t("exhibitions")}
+            </Link>
+          )}
           <Link
             href="/feedback"
             onClick={() => trackEvent("nav_feedback_click", { placement: "header" })}

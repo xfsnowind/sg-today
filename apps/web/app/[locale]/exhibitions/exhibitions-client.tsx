@@ -223,7 +223,7 @@ export function ExhibitionsClient({
   if (totalCount === 0) {
     return (
       <div className="min-h-screen bg-white flex flex-col">
-        <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-2">
+        <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 pb-2">
           {backLink}
           <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
             {t.rich("pageHeading", {
@@ -240,7 +240,7 @@ export function ExhibitionsClient({
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-10 pb-6 w-full">
+      <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 pb-6 w-full">
         {backLink}
         <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
           {t.rich("pageHeading", {
