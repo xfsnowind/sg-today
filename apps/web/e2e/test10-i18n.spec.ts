@@ -44,13 +44,14 @@ test.describe("locale URL shape and English chrome", () => {
     await expect(navSwitcher).toBeVisible();
     await expect(navSwitcher).toContainText("中");
 
-    // English nav link for exhibitions is "Exhibitions".
-    await test.step("English nav link visible", async () => {
+    // The "Exhibitions" nav link is hidden on /exhibitions itself
+    // (a self-link is dead weight — PR #29 review feedback).
+    await test.step("Exhibitions self-link hidden", async () => {
       await expect(
         page
           .getByRole("navigation", { name: /main navigation/i })
           .getByRole("link", { name: "Exhibitions" }),
-      ).toBeVisible();
+      ).toHaveCount(0);
     });
 
     // Clicking nav switcher routes to /zh/exhibitions.
