@@ -72,6 +72,16 @@ export function middleware(req: NextRequest): NextResponse {
     sameSite: "lax",
     maxAge: ONE_WEEK_SECONDS,
   });
+
+  // 3) RFC 8288 Link header for header-only AI agents (Cloudflare Agent
+  // Readiness, RFC 9727 catalog readers). next.config.ts → headers() is
+  // discarded once next-intl middleware writes its own Link header for
+  // hreflang alternates, so append the sitemap + llms.txt links here
+  // instead. Use append (not set) so the hreflang entries already on
+  // the response stay intact.
+  intlRes.headers.append("Link", '</sitemap.xml>; rel="sitemap"');
+  intlRes.headers.append("Link", '</llms.txt>; rel="describedby"; type="text/markdown"');
+
   return intlRes;
 }
 

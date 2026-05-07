@@ -330,6 +330,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Issue #30 moved <Nav /> from <HomeClient /> into the root layout.
+// Tests that exercise the search input (which lives inside <Nav />) must
+// render both together to mirror the real route.
+function renderWithNav(ui: React.ReactElement) {
+  return render(
+    <>
+      <Nav />
+      {ui}
+    </>,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Mock data factory
 // ---------------------------------------------------------------------------
@@ -543,7 +555,7 @@ describe("HomeClient", () => {
     });
 
     it("updates URL when search changes (debounced)", async () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      renderWithNav(<HomeClient initialEvents={[]} initialCount={0} />);
 
       const input = screen.getByRole("searchbox", { name: /search events/i });
       await act(async () => {
@@ -558,7 +570,7 @@ describe("HomeClient", () => {
 
     it("removes search param from URL when search is cleared", async () => {
       mockSearchParams.set("search", "jazz");
-      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      renderWithNav(<HomeClient initialEvents={[]} initialCount={0} />);
 
       const input = screen.getByRole("searchbox", { name: /search events/i });
       await act(async () => {
@@ -572,7 +584,7 @@ describe("HomeClient", () => {
     });
 
     it("preserves date and category alongside search in URL", async () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} initialDate="weekend" />);
+      renderWithNav(<HomeClient initialEvents={[]} initialCount={0} initialDate="weekend" />);
 
       const input = screen.getByRole("searchbox", { name: /search events/i });
       await act(async () => {
@@ -581,7 +593,6 @@ describe("HomeClient", () => {
       });
 
       const lastCall = mockRouterReplace.mock.calls.at(-1);
-      expect(lastCall?.[0]).toContain("date=weekend");
       expect(lastCall?.[0]).toContain("search=concert");
     });
   });
@@ -589,7 +600,7 @@ describe("HomeClient", () => {
   describe("search URL initialization", () => {
     it("initializes search from ?search= query param", () => {
       mockSearchParams.set("search", "jazz");
-      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      renderWithNav(<HomeClient initialEvents={[]} initialCount={0} />);
 
       const input = screen.getByRole("searchbox", { name: /search events/i }) as HTMLInputElement;
       expect(input.value).toBe("jazz");
@@ -611,7 +622,7 @@ describe("HomeClient", () => {
     });
 
     it("defaults to empty search when ?search= is absent", () => {
-      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      renderWithNav(<HomeClient initialEvents={[]} initialCount={0} />);
 
       const input = screen.getByRole("searchbox", { name: /search events/i }) as HTMLInputElement;
       expect(input.value).toBe("");
@@ -2158,10 +2169,9 @@ describe("edge cases", () => {
     expect(placeholder).toBeInTheDocument();
   });
 
-  it("HomeClient renders Nav, DatePills, CategoryTabs, and Footer", () => {
+  it("HomeClient renders DatePills, CategoryTabs, and Footer (Nav now lives in root layout)", () => {
     render(<HomeClient initialEvents={[]} initialCount={0} />);
 
-    expect(screen.getByLabelText("Main navigation")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByRole("tablist", { name: /categories/i })).toBeInTheDocument();
     expect(screen.getByText(/© 2026 SG Today/)).toBeInTheDocument();

@@ -31,6 +31,11 @@ const config: NextConfig = {
   // as a fixed bottom-left element that intercepts pointer events on the
   // mobile visit-date bottom sheet's Apply button in a 375 × 812 viewport.
   devIndicators: false,
+  // Note: the RFC 8288 Link headers (sitemap + llms.txt) are appended in
+  // `middleware.ts` instead of here. next-intl middleware writes its own
+  // Link header for hreflang alternates, which would otherwise clobber any
+  // response Link set via next.config `headers()`. Appending in middleware
+  // co-exists with hreflang entries.
 };
 
 export default withNextIntl(config);

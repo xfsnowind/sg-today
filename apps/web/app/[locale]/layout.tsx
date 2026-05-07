@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Outfit, DM_Sans } from "next/font/google";
 import { notFound } from "next/navigation";
@@ -6,6 +7,7 @@ import { getMessages, getTranslations } from "next-intl/server";
 import { GA4Script } from "@/components/ga4-script";
 import { AnalyticsInit } from "@/components/analytics-init";
 import { OrganizationJsonLd, WebsiteJsonLd } from "@/components/json-ld";
+import { Nav } from "@/components/nav";
 import { routing, buildAlternates, type Locale } from "@/i18n/routing";
 import "../globals.css";
 
@@ -126,6 +128,15 @@ export default async function LocaleLayout({
         <NextIntlClientProvider locale={locale} messages={messages}>
           <OrganizationJsonLd />
           <WebsiteJsonLd locale={locale as Locale} />
+          {/* Nav lives in the layout so Next.js Suspense fallback
+              (loading.tsx) only replaces page content, not the chrome —
+              issue #30. Nav self-skips on /admin* via usePathname.
+              The Suspense wrapper is required because <SearchBar> reads
+              useSearchParams(); without it Next.js fails to prerender
+              static pages like /_not-found. */}
+          <Suspense fallback={null}>
+            <Nav />
+          </Suspense>
           {children}
           {ga4Id && <GA4Script measurementId={ga4Id} />}
           {ga4Id && <AnalyticsInit />}
