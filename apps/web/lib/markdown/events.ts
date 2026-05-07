@@ -1,0 +1,102 @@
+import type { Event } from "@sg-today/types";
+import { formatEventCard } from "./format";
+
+const BASE_URL = "https://sgtoday.sg";
+const SGT = "Asia/Singapore";
+
+const dayHeadingFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: SGT,
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+});
+
+interface RenderOptions {
+  heading: string;
+  lead?: string;
+  events: ReadonlyArray<Event & { occurrence_date?: string }>;
+  /** Optional total count when {@link events} has been pre-truncated. */
+  totalCount?: number;
+  /** Cap event cards in the markdown output. */
+  limit?: number;
+  /** Group events under day headings (## Mon, 24 Apr). Default false. */
+  groupByDay?: boolean;
+  /** Path to the HTML version, e.g. "/events/today". */
+  canonicalPath?: string;
+}
+
+function eventDateKey(event: Event & { occurrence_date?: string }): string {
+  if (event.occurrence_date) return event.occurrence_date;
+  return new Date(event.start_time).toLocaleDateString("en-CA", { timeZone: SGT });
+}
+
+function dayHeading(dateKey: string): string {
+  // dateKey is YYYY-MM-DD in SGT — anchor it back to a real timestamp.
+  return dayHeadingFormatter.format(new Date(`${dateKey}T12:00:00+08:00`));
+}
+
+function pluralEvents(n: number): string {
+  return n === 1 ? "1 event" : `${n} events`;
+}
+
+export function renderEventsMarkdown(opts: RenderOptions): string {
+  const { heading, lead, events, totalCount, limit, groupByDay, canonicalPath } = opts;
+
+  const lines: string[] = [`# ${heading}`, ""];
+  if (lead) {
+    lines.push(lead);
+    lines.push("");
+  }
+
+  if (events.length === 0) {
+    lines.push("_No events match this view right now._");
+    if (canonicalPath) {
+      lines.push("");
+      lines.push(`View on the web: ${BASE_URL}${canonicalPath}`);
+    }
+    return lines.join("\n").trimEnd() + "\n";
+  }
+
+  const cap = limit ?? events.length;
+  const shown = events.slice(0, cap);
+  const total = totalCount ?? events.length;
+
+  if (cap < events.length || (totalCount !== undefined && totalCount > shown.length)) {
+    lines.push(`_Showing ${shown.length} of ${total} ${total === 1 ? "event" : "events"}._`);
+  } else {
+    lines.push(`_${pluralEvents(shown.length)}._`);
+  }
+  lines.push("");
+
+  if (groupByDay) {
+    const buckets = new Map<string, Array<Event & { occurrence_date?: string }>>();
+    for (const e of shown) {
+      const key = eventDateKey(e);
+      const bucket = buckets.get(key) ?? [];
+      bucket.push(e);
+      buckets.set(key, bucket);
+    }
+    const sortedKeys = [...buckets.keys()].sort();
+    for (const key of sortedKeys) {
+      lines.push(`## ${dayHeading(key)}`);
+      lines.push("");
+      for (const e of buckets.get(key)!) {
+        lines.push(formatEventCard(e));
+        lines.push("");
+      }
+    }
+  } else {
+    for (const e of shown) {
+      lines.push(formatEventCard(e));
+      lines.push("");
+    }
+  }
+
+  if (canonicalPath) {
+    lines.push(`---`);
+    lines.push("");
+    lines.push(`View on the web: ${BASE_URL}${canonicalPath}`);
+  }
+
+  return lines.join("\n").trimEnd() + "\n";
+}

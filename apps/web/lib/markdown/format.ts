@@ -1,0 +1,153 @@
+import type { Event, Venue } from "@sg-today/types";
+import { isSGTMidnight } from "@sg-today/types";
+import { prettySourceName } from "@/lib/source-utils";
+
+const SGT = "Asia/Singapore";
+const MAX_DESCRIPTION_CHARS = 400;
+
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: SGT,
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+const dateNoWeekdayFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: SGT,
+  day: "numeric",
+  month: "short",
+});
+
+const timeFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: SGT,
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
+function formatTime(iso: string): string {
+  // "7:00 PM" → "7:00pm" (compact, agent-friendly)
+  return timeFormatter.format(new Date(iso)).replace(/\s+(AM|PM)$/i, (m) => m.trim().toLowerCase());
+}
+
+function sgtDateString(iso: string): string {
+  // YYYY-MM-DD in SGT — used to detect single-day vs multi-day events
+  return new Date(iso).toLocaleDateString("en-CA", { timeZone: SGT });
+}
+
+function stripHtml(text: string): string {
+  return text
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function trimDescription(text: string): string {
+  if (text.length <= MAX_DESCRIPTION_CHARS) return text;
+  // Cut at the last sentence boundary that fits in budget; otherwise hard-cut.
+  const cut = text.slice(0, MAX_DESCRIPTION_CHARS);
+  const lastPeriod = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  if (lastPeriod > MAX_DESCRIPTION_CHARS * 0.6) {
+    return cut.slice(0, lastPeriod + 1) + " …";
+  }
+  return cut.trimEnd() + " …";
+}
+
+export function formatPriceLine(event: Event): string {
+  if (event.is_free) return "Free";
+  const { price_min: lo, price_max: hi } = event;
+  if (lo == null && hi == null) return "";
+  if (lo != null && hi != null) {
+    if (lo === hi) return `S$${lo}`;
+    return `S$${lo}–S$${hi}`;
+  }
+  if (lo != null) return `From S$${lo}`;
+  // Only price_max present → describe as upper bound
+  return `Up to S$${hi}`;
+}
+
+export function formatVenueLine(venue: Venue | null | undefined): string {
+  if (!venue) return "";
+  if (venue.area) return `${venue.name}, ${venue.area}`;
+  return venue.name;
+}
+
+export function formatWhenLine(event: Event & { occurrence_date?: string }): string {
+  // Recurring events expose the matched session date via occurrence_date.
+  // Use it as the source of truth for "when" — the event's start_time is the
+  // template, not the actual session.
+  if (event.occurrence_date) {
+    const iso = `${event.occurrence_date}T00:00:00+08:00`;
+    return dateFormatter.format(new Date(iso));
+  }
+
+  const startMidnight = isSGTMidnight(event.start_time);
+  const endMidnight = event.end_time ? isSGTMidnight(event.end_time) : false;
+  const startDay = sgtDateString(event.start_time);
+  const endDay = event.end_time ? sgtDateString(event.end_time) : startDay;
+
+  if (startMidnight && endMidnight && startDay !== endDay) {
+    // Multi-day all-day exhibition. Postgres-style end is exclusive (next-day
+    // 00:00 SGT means "runs through previous day"), so step back one day for
+    // display.
+    const endDate = new Date(`${endDay}T00:00:00+08:00`);
+    endDate.setDate(endDate.getDate() - 1);
+    return `${dateNoWeekdayFormatter.format(new Date(`${startDay}T00:00:00+08:00`))} → ${dateNoWeekdayFormatter.format(endDate)}`;
+  }
+
+  const dayStr = dateFormatter.format(new Date(event.start_time));
+
+  if (startMidnight && (!event.end_time || endMidnight)) {
+    return `${dayStr} · all day`;
+  }
+
+  const startTime = formatTime(event.start_time);
+  if (event.end_time && startDay === endDay) {
+    return `${dayStr} · ${startTime}–${formatTime(event.end_time)}`;
+  }
+  return `${dayStr} · ${startTime}`;
+}
+
+export function formatEventCard(event: Event & { occurrence_date?: string }): string {
+  const lines: string[] = [`### ${event.title}`, ""];
+
+  const when = formatWhenLine(event);
+  if (when) lines.push(`- **When:** ${when}`);
+
+  const where = formatVenueLine(event.venue ?? null);
+  if (where) lines.push(`- **Where:** ${where}`);
+
+  const price = formatPriceLine(event);
+  if (price) lines.push(`- **Price:** ${price}`);
+
+  // Source link prefers source_url (canonical detail page). Falls back to
+  // ticket_url for sources where we never captured the listing URL.
+  const sourceLink = event.source_url || event.ticket_url;
+  if (sourceLink) {
+    lines.push(`- **Source:** [${prettySourceName(event.source)}](${sourceLink})`);
+  }
+
+  const status: string[] = [];
+  if (event.is_sold_out) status.push("Sold out");
+  if (event.status === "cancelled") status.push("Cancelled");
+  if (event.status === "postponed") status.push("Postponed");
+  if (status.length > 0) {
+    lines.push(`- **Status:** ${status.join(", ")}`);
+  }
+
+  if (event.description) {
+    const cleaned = stripHtml(event.description);
+    if (cleaned) {
+      lines.push("");
+      lines.push(trimDescription(cleaned));
+    }
+  }
+
+  return lines.join("\n").trimEnd();
+}
