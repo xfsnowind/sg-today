@@ -49,7 +49,9 @@ tsconfig.tsbuildinfo
 test-results/
 playwright-report/
 
-# Social media output
+
+# Generated social / promo artifacts — produced by pnpm generate:social and
+# the promo-* scripts. Output is throwaway, regenerated per run.
 apps/scraper/output/
 
 # Local design experiments — not needed in production
