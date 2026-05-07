@@ -87,9 +87,13 @@ function and exits.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
-| `00:00` + `12:00` | `0 4,16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa |
+| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa |
 | `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup |
 | `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
+
+> Fast scrapers used to fire twice daily (00:00 + 12:00 SGT) but the
+> 12:00 slot was retired — once-daily proved enough for the listing
+> cadence and roughly halved DeepSeek + Supabase write traffic.
 
 Manual trigger: GitHub UI → Actions → Scraper → Run workflow. The
 `step` input has four values: `all` (default — slow → fast → dedup
@@ -103,9 +107,9 @@ sequentially in one job), `fast`, `slow`, `dedup`.
 
 ### 1.5 Run cadence summary
 
-- **3 emails/day in production** — fast 00:00 + fast 12:00 + slow
-  03:00 SGT. The `dedup` cron is silent. Manual `all` run = 2 emails
-  (slow + fast). Details in §2.10 Run Report.
+- **2 emails/day in production** — fast 00:00 + slow 03:00 SGT. The
+  `dedup` cron is silent. Manual `all` run = 2 emails (slow + fast).
+  Details in §2.10 Run Report.
 - **No post-scrape cron.** Date / price / category / occurrence
   backstops all run inline during the scrape (§2.7 LLM Backstop).
 - **DeepSeek calls decay over time.** Cross-cron answer caches

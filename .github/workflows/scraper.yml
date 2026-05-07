@@ -2,15 +2,17 @@ name: Scraper
 
 # Three cron windows in Asia/Singapore (CLAUDE.md cron schedule):
 #   00:00 SGT (16:00 UTC) — fast scrapers (eventbrite / sistic / onepa)
-#   12:00 SGT (04:00 UTC) — fast scrapers (second daily run)
 #   03:00 SGT (19:00 UTC, prev day) — slow scrapers (visitsg / gbtb / natgallery / sentosa /
 #                                     nparks / sportshub / esplanade / nlb / mandai /
 #                                     activesg / meetup)
 #   04:00 SGT (20:00 UTC, prev day) — cross-source dedup
-# GitHub Actions cron runs in UTC; comments show the SGT equivalent.
+# Fast scrapers used to run twice daily (00:00 + 12:00 SGT). Dropped the
+# 12:00 SGT slot — once-daily is enough cadence for event data and halves
+# DeepSeek + Supabase load. GitHub Actions cron runs in UTC; comments
+# show the SGT equivalent.
 on:
   schedule:
-    - cron: "0 4,16 * * *"   # fast — 12:00 + 00:00 SGT
+    - cron: "0 16 * * *"     # fast — 00:00 SGT
     - cron: "0 19 * * *"     # slow — 03:00 SGT
     - cron: "0 20 * * *"     # dedup — 04:00 SGT
   workflow_dispatch:
@@ -54,7 +56,7 @@ jobs:
 
       # Map the trigger to a --mode value:
       #   manual dispatch → user-supplied input
-      #   cron 0 4,16     → fast
+      #   cron 0 16       → fast
       #   cron 0 19       → slow
       #   cron 0 20       → dedup
       - name: Resolve scrape step
@@ -64,7 +66,7 @@ jobs:
             echo "mode=${{ inputs.step }}" >> "$GITHUB_OUTPUT"
           else
             case "${{ github.event.schedule }}" in
-              "0 4,16 * * *") echo "mode=fast"  >> "$GITHUB_OUTPUT" ;;
+              "0 16 * * *")   echo "mode=fast"  >> "$GITHUB_OUTPUT" ;;
               "0 19 * * *")   echo "mode=slow"  >> "$GITHUB_OUTPUT" ;;
               "0 20 * * *")   echo "mode=dedup" >> "$GITHUB_OUTPUT" ;;
               *)

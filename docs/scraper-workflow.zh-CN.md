@@ -83,9 +83,13 @@ cron。每个调用 scraper 时带 `--mode` 标记；
 
 | SGT (Asia/Singapore) | UTC | `--mode` | 跑什么 | 源 |
 |----------------------|-----|----------|--------|-----|
-| `00:00` + `12:00` | `0 4,16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa |
+| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa |
 | `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup |
 | `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | 跨源 `(title, venue, day)` 折叠 |
+
+> Fast scrapers 历史上一天跑两次（00:00 + 12:00 SGT），后来废掉了
+> 12:00 那次 —— 一天一次足够覆盖列表更新节奏，且大致把 DeepSeek
+> 与 Supabase 的写入流量减半。
 
 手动触发：GitHub UI → Actions → Scraper → Run workflow。`step` 输入有
 四个选项：`all`（默认 —— slow → fast → dedup 单 job 顺序跑）、`fast`、
@@ -97,7 +101,7 @@ cron。每个调用 scraper 时带 `--mode` 标记；
 
 ### 1.5 运行节奏总结
 
-- **生产 3 封邮件/天** —— fast 00:00 + fast 12:00 + slow 03:00 SGT。
+- **生产 2 封邮件/天** —— fast 00:00 + slow 03:00 SGT。
   `dedup` cron 不发邮件。手动 `all` 跑 = 2 封（slow + fast）。
   细节见 §2.10 运行报告。
 - **没有 post-scrape cron。** 日期 / 价格 / 分类 / occurrence 兜底

@@ -243,11 +243,11 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
   - Env: `apps/web/.env.production` for `NEXT_PUBLIC_*` (baked at build time)
 - **Scraper**: GitHub Actions — three cron jobs in `Asia/Singapore`
   - Workflow: `.github/workflows/scraper.yml`
-  - `00:00 + 12:00 SGT` — `runFastScrapers` (eventbrite / sistic / onepa) — also flushes the category-fix buffer and sends a per-group email digest
+  - `00:00 SGT` — `runFastScrapers` (eventbrite / sistic / onepa) — also flushes the category-fix buffer and sends a per-group email digest. Was twice-daily (00:00 + 12:00 SGT); collapsed to once after the 12:00 slot was judged redundant — event listings rarely move enough mid-day to justify a second scrape, and the second run roughly doubled DeepSeek + Supabase write load for marginal freshness gain.
   - `03:00 SGT` — `runSlowScrapers` (visitsg / gbtb / natgallery / sentosa / nparks / sportshub / esplanade / nlb / mandai / activesg / meetup) — also flushes the category-fix buffer and sends a per-group email digest
   - `04:00 SGT` — `runDedup` (cross-source title/venue/day collapse)
   - **DeepSeek runs inline during scrape** via `lib/inline-autofix.ts` (`applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix`) plus the per-source inline calls in sistic / eventbrite / onepa — no post-scrape DeepSeek cron exists. The previous 5:00 SGT `runValidationAndDigest` and 05:30 SGT `runOccurrenceGeneration` jobs were deleted in PR 6c
-  - Email digest fires per scraper-group: 3/day in cron mode (one each from runFastScrapers x2 + runSlowScrapers x1); 2 per `runOnce` invocation in CI (one fast + one slow)
+  - Email digest fires per scraper-group: 2/day in cron mode (one each from runFastScrapers + runSlowScrapers); 2 per `runOnce` invocation in CI (one fast + one slow)
   - Manual trigger: Actions tab → "Scraper" → "Run workflow"
   - Secrets: set in GitHub repo Settings → Secrets → Actions
   - **SSG freshness**: after each successful scrape, the workflow POSTs to `CLOUDFLARE_DEPLOY_HOOK` (Cloudflare Pages → Settings → Builds & deployments → Deploy Hooks) to trigger a Pages redeploy. SSG snapshots (homepage, `/events/[date]/*`, sitemap, llms.txt, JSON-LD) stay fresh within ~5 min of scrape completion. Cloudflare next-on-pages doesn't support Next.js ISR natively; this is the workaround. Step is a no-op when the secret is unset.

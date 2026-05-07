@@ -150,8 +150,9 @@ export async function runFastScrapers(): Promise<void> {
   await flushCategoryBuffer();
   // PR 6c step 1: send a per-group email digest and reset the DeepSeek
   // stats counter so the next group's email starts from zero. Cadence is
-  // 3 emails/day (fast 00:00 + fast 12:00 + slow 03:00) instead of the
-  // legacy daily 5:00 SGT roll-up.
+  // 2 emails/day (fast 00:00 + slow 03:00) instead of the legacy daily
+  // 5:00 SGT roll-up. (Fast was originally twice-daily at 00:00 + 12:00
+  // SGT before the 12:00 slot was dropped.)
   await sendScrapeDigest(await buildPerGroupDigest(), "Fast scrape");
   resetStats();
   console.log("[scheduler] Fast scrapers complete.");
