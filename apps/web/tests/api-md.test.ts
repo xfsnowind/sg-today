@@ -1,0 +1,176 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { Event } from "@sg-today/types";
+
+const mockedGetEvents = vi.fn();
+
+vi.mock("@sg-today/supabase-client", () => ({
+  getEvents: (...args: unknown[]) => mockedGetEvents(...args),
+}));
+
+vi.mock("@/lib/supabase-server", () => ({
+  getServerSupabase: () => ({}) as unknown,
+}));
+
+import { GET } from "@/app/api/md/[[...path]]/route";
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "e1",
+    title: "Test Concert",
+    description: "An evening of jazz.",
+    language: "en",
+    start_time: "2026-04-25T11:00:00.000Z",
+    end_time: "2026-04-25T14:00:00.000Z",
+    venue_id: "v1",
+    category: ["music"],
+    price_min: 25,
+    price_max: 50,
+    currency: "SGD",
+    is_free: false,
+    is_sold_out: false,
+    ticket_url: "https://example.com/tickets",
+    image_url: null,
+    source: "sistic",
+    source_id: "abc",
+    source_url: "https://sistic.example/abc",
+    status: "active",
+    created_at: "2026-04-01T00:00:00.000Z",
+    updated_at: "2026-04-01T00:00:00.000Z",
+    raw_date_text: null,
+    raw_price_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    venue: {
+      id: "v1",
+      name: "Esplanade",
+      address: null,
+      area: "Marina Bay",
+      location: null,
+      website: null,
+    },
+    ...overrides,
+  };
+}
+
+function makeRequest(path: string): Request {
+  return new Request(`https://sgtoday.sg${path}`);
+}
+
+async function callGet(path: string, pathParam: string[] | undefined): Promise<Response> {
+  return GET(makeRequest(path), { params: Promise.resolve({ path: pathParam }) });
+}
+
+beforeEach(() => {
+  mockedGetEvents.mockReset();
+  mockedGetEvents.mockResolvedValue({ data: [makeEvent()], count: 1 });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("GET /api/md", () => {
+  it("returns markdown for the homepage when path is empty", async () => {
+    const res = await callGet("/api/md", undefined);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    const body = await res.text();
+    expect(body).toMatch(/^# /);
+    expect(body).toContain("Test Concert");
+  });
+
+  it("sets x-markdown-tokens, vary: accept, and cache-control headers", async () => {
+    const res = await callGet("/api/md", undefined);
+    expect(res.headers.get("vary")?.toLowerCase()).toContain("accept");
+    expect(res.headers.get("cache-control")).toMatch(/max-age/);
+    const tokens = Number(res.headers.get("x-markdown-tokens"));
+    expect(tokens).toBeGreaterThan(0);
+  });
+
+  it("returns 404 markdown for unknown paths", async () => {
+    const res = await callGet("/api/md/totally-bogus", ["totally-bogus"]);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    const body = await res.text();
+    expect(body).toMatch(/# Not found/i);
+  });
+
+  it("dispatches /about to the about generator", async () => {
+    const res = await callGet("/api/md/about", ["about"]);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("# About SG Today");
+  });
+
+  it("dispatches /faq to the faq generator", async () => {
+    const res = await callGet("/api/md/faq", ["faq"]);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toMatch(/^# Frequently asked questions/m);
+  });
+
+  it("dispatches /contact to the contact generator", async () => {
+    const res = await callGet("/api/md/contact", ["contact"]);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("# Contact");
+    expect(body).toContain("ops@sgtoday.sg");
+  });
+
+  it("dispatches /privacy to the privacy generator", async () => {
+    const res = await callGet("/api/md/privacy", ["privacy"]);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("# Privacy");
+  });
+
+  it("dispatches /exhibitions to the exhibitions generator", async () => {
+    mockedGetEvents.mockResolvedValueOnce({
+      data: [
+        makeEvent({
+          id: "ex",
+          source: "natgallery",
+          start_time: "2026-04-24T16:00:00.000Z",
+          end_time: "2026-05-31T16:00:00.000Z",
+          is_free: true,
+        }),
+      ],
+      count: 1,
+    });
+    const res = await callGet("/api/md/exhibitions", ["exhibitions"]);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("# Exhibitions");
+  });
+
+  it("dispatches /events/today to the events generator with the date filter", async () => {
+    const res = await callGet("/api/md/events/today", ["events", "today"]);
+    expect(res.status).toBe(200);
+    expect(mockedGetEvents).toHaveBeenCalled();
+    const calledWith = mockedGetEvents.mock.calls[0]?.[1];
+    expect(calledWith?.date).toBe("today");
+    const body = await res.text();
+    expect(body).toMatch(/^# Singapore Events Today/m);
+  });
+
+  it("returns 404 for unknown date param under /events", async () => {
+    const res = await callGet("/api/md/events/yesterweek", ["events", "yesterweek"]);
+    expect(res.status).toBe(404);
+  });
+
+  it("dispatches /events/today/music with both date and category", async () => {
+    const res = await callGet("/api/md/events/today/music", ["events", "today", "music"]);
+    expect(res.status).toBe(200);
+    const calledWith = mockedGetEvents.mock.calls[0]?.[1];
+    expect(calledWith?.date).toBe("today");
+    expect(calledWith?.category).toBe("music");
+  });
+
+  it("returns 404 for unknown category", async () => {
+    const res = await callGet("/api/md/events/today/bogus", ["events", "today", "bogus"]);
+    expect(res.status).toBe(404);
+  });
+});
