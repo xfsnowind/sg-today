@@ -71,7 +71,7 @@ export function HeroSummaryInner({
             className="ml-2 sm:ml-3 align-baseline whitespace-nowrap font-normal tracking-normal text-base sm:text-lg text-[var(--color-text-secondary)]"
           >
             <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
-            <span>events</span>
+            <span>{t("eventsWord", { count: totalCount })}</span>
             {refreshedAgo && (
               // Inline freshness signal — sits in the same stat row, muted.
               // Not a new lede; just enough for crawlers and humans to see

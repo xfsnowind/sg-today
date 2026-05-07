@@ -73,12 +73,13 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "活动数据多久更新一次？",
         answer: (
           <p>
-            更新频繁的来源（Eventbrite、SISTIC、OnePA）每六小时刷新一次。更新较慢的场馆和博物馆来源每天刷新一次，约在新加坡时间凌晨
-            03:00。每张活动卡片都链接回原始来源，以获取最新详情。
+            所有来源每天更新一次。Eventbrite、SISTIC、OnePA 在新加坡时间 00:00
+            抓取；更新较慢的场馆和博物馆来源在新加坡时间凌晨 03:00
+            抓取。每张活动卡片都链接回原始来源，以获取最新详情。
           </p>
         ),
         plainAnswer:
-          "更新频繁的来源（如 Eventbrite、SISTIC、OnePA）每六小时刷新一次。更新较慢的场馆和博物馆来源每天刷新一次，约在新加坡时间凌晨 03:00。每张活动卡片都链接回原始来源，以获取最新详情。",
+          "所有来源每天更新一次。Eventbrite、SISTIC、OnePA 在新加坡时间 00:00 抓取；更新较慢的场馆和博物馆来源在新加坡时间凌晨 03:00 抓取。每张活动卡片都链接回原始来源，以获取最新详情。",
       },
       {
         id: "events-verified",

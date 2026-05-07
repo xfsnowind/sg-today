@@ -18,10 +18,6 @@ export function Footer() {
     { labelKey: "faq" as const, href: "/faq" },
     { labelKey: "contact" as const, href: "/contact" },
     { labelKey: "feedback" as const, href: "/feedback" },
-    // Audit #119: surface the RSS feed in the visible footer (the
-    // <link rel="alternate"> in <head> is auto-discoverable but humans need
-    // a clickable entry too).
-    { labelKey: "rss" as const, href: "/feed.xml" },
     { labelKey: "thisWeekend" as const, href: "/events/weekend" },
     { labelKey: "family" as const, href: "/events/today/family" },
     { labelKey: "concerts" as const, href: "/events/today/music" },

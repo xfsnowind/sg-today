@@ -2,7 +2,7 @@
   "metadata": {
     "siteTitle": "SG Today — Singapore Events & Things to Do",
     "siteShortName": "SG Today",
-    "siteDescription": "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed every 6 hours from 20+ sources, always free."
+    "siteDescription": "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed daily from 20+ sources, always free."
   },
   "nav": {
     "mainNavAriaLabel": "Main navigation",
@@ -19,7 +19,6 @@
     "faq": "FAQ",
     "contact": "Contact",
     "feedback": "Feedback",
-    "rss": "RSS",
     "thisWeekend": "This Weekend",
     "family": "Family",
     "concerts": "Concerts",
@@ -234,14 +233,15 @@
     "singaporeEvents": "Singapore Events <span>{dateLabel}</span>",
     "categoryEvents": "<span>{categoryLabel}</span> Events in Singapore {dateLabel}",
     "eventCount": "{count, plural, one {# event} other {# events}}",
+    "eventsWord": "{count, plural, one {event} other {events}}",
     "updatedAgo": "Updated {ago}",
     "noEvents": "No events {dateLabel} — try a different date.",
-    "citationDefault": "{count} things to do in Singapore {dateLabel}, refreshed every 6 hours from 20+ official sources.",
-    "citationCategory": "{count} {categoryLabel} events in Singapore {dateLabel}, refreshed every 6 hours from 20+ official sources."
+    "citationDefault": "{count} things to do in Singapore {dateLabel}, refreshed daily from 20+ official sources.",
+    "citationCategory": "{count} {categoryLabel} events in Singapore {dateLabel}, refreshed daily from 20+ official sources."
   },
   "about": {
     "metaTitle": "About SG Today",
-    "metaDescription": "A non-commercial Singapore events aggregator covering Eventbrite, SISTIC, NParks, OnePA, NLB and 15+ more — refreshed every 6 hours, free to use, no tickets sold.",
+    "metaDescription": "A non-commercial Singapore events aggregator covering Eventbrite, SISTIC, NParks, OnePA, NLB and 15+ more — refreshed daily, free to use, no tickets sold.",
     "backLink": "← SG Today",
     "h1": "About SG Today",
     "introPre": "SG Today is a ",
@@ -253,7 +253,7 @@
     "doItem1": "Aggregate factual event metadata (title, date, venue, short description)",
     "doItem2": "Always link back to the original source for tickets and full details",
     "doItem3": "Display events with attribution to the originating site",
-    "doItem4": "Refresh event data every six hours",
+    "doItem4": "Refresh event data once a day",
     "whatWeDontDoH2": "What we don't do",
     "dontItem1": "We don't sell tickets or take payments",
     "dontItem2": "We don't republish full descriptions verbatim",

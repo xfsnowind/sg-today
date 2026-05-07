@@ -37,7 +37,6 @@ function makeTFunction(ns: string) {
         faq: "FAQ",
         contact: "Contact",
         feedback: "Feedback",
-        rss: "RSS",
         thisWeekend: "This Weekend",
         family: "Family",
         concerts: "Concerts",
@@ -134,10 +133,11 @@ function makeTFunction(ns: string) {
         singaporeEvents: `Singapore Events ${params?.dateLabel ?? ""}`,
         categoryEvents: `${params?.categoryLabel ?? ""} Events in Singapore ${params?.dateLabel ?? ""}`,
         eventCount: `${params?.count ?? 0} events`,
+        eventsWord: Number(params?.count) === 1 ? "event" : "events",
         updatedAgo: `Updated ${params?.ago ?? ""}`,
         noEvents: `No events ${params?.dateLabel ?? ""} — try a different date.`,
-        citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed every 6 hours from 20+ official sources.`,
-        citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed every 6 hours from 20+ official sources.`,
+        citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
+        citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
       },
     };
     if (key === "savedAria" && ns === "nav" && params)
@@ -759,7 +759,7 @@ describe("HeroSummary", () => {
     expect(srOnly).not.toBeNull();
     const text = srOnly?.textContent ?? "";
     expect(text).toMatch(/42 things to do in Singapore today/);
-    expect(text).toMatch(/refreshed every 6 hours from 20\+ official sources/);
+    expect(text).toMatch(/refreshed daily from 20\+ official sources/);
     // sr-only must mirror the visible "indexing page, no price comparison" stance.
     expect(text).not.toMatch(/free/i);
   });

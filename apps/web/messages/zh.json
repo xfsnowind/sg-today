@@ -2,7 +2,7 @@
   "metadata": {
     "siteTitle": "SG Today — 新加坡活动指南",
     "siteShortName": "SG Today",
-    "siteDescription": "查找新加坡今日活动 — 演唱会、展览、市集、工作坊。每 6 小时从 20+ 来源刷新，永久免费。"
+    "siteDescription": "查找新加坡今日活动 — 演唱会、展览、市集、工作坊。每天从 20+ 来源刷新，永久免费。"
   },
   "nav": {
     "mainNavAriaLabel": "主导航",
@@ -19,7 +19,6 @@
     "faq": "常见问题",
     "contact": "联系我们",
     "feedback": "反馈",
-    "rss": "RSS",
     "thisWeekend": "本周末",
     "family": "亲子",
     "concerts": "演唱会",
@@ -234,14 +233,15 @@
     "singaporeEvents": "新加坡活动 <span>{dateLabel}</span>",
     "categoryEvents": "<span>{categoryLabel}</span> 新加坡活动 {dateLabel}",
     "eventCount": "{count} 场活动",
+    "eventsWord": "场活动",
     "updatedAgo": "{ago} 前更新",
     "noEvents": "{dateLabel} 暂无活动 — 请尝试其他日期。",
-    "citationDefault": "新加坡 {dateLabel} 共 {count} 场活动，每 6 小时从 20+ 官方来源刷新。",
-    "citationCategory": "新加坡 {dateLabel} 共 {count} 场 {categoryLabel} 活动，每 6 小时从 20+ 官方来源刷新。"
+    "citationDefault": "新加坡 {dateLabel} 共 {count} 场活动，每天从 20+ 官方来源刷新。",
+    "citationCategory": "新加坡 {dateLabel} 共 {count} 场 {categoryLabel} 活动，每天从 20+ 官方来源刷新。"
   },
   "about": {
     "metaTitle": "关于 SG Today",
-    "metaDescription": "非商业性新加坡活动聚合平台，收录 Eventbrite、SISTIC、NParks、OnePA、NLB 及 15+ 来源 — 每 6 小时刷新，免费使用，不售票。",
+    "metaDescription": "非商业性新加坡活动聚合平台，收录 Eventbrite、SISTIC、NParks、OnePA、NLB 及 15+ 来源 — 每天刷新，免费使用，不售票。",
     "backLink": "← SG Today",
     "h1": "关于 SG Today",
     "introPre": "SG Today 是一个",
@@ -253,7 +253,7 @@
     "doItem1": "聚合真实的活动元数据（标题、日期、地点、简介）",
     "doItem2": "始终链接回原始来源以获取门票和完整详情",
     "doItem3": "展示活动时注明来源网站",
-    "doItem4": "每六小时刷新一次活动数据",
+    "doItem4": "每天刷新一次活动数据",
     "whatWeDontDoH2": "我们不做什么",
     "dontItem1": "我们不出售门票或收取任何费用",
     "dontItem2": "我们不逐字转载完整描述",
@@ -276,7 +276,7 @@
   },
   "faq": {
     "metaTitle": "常见问题 — SG Today 运作方式",
-    "metaDescription": "我们如何收集活动、6 小时刷新机制、48 小时下架 SLA，以及场馆、合作伙伴和媒体的联系方式。",
+    "metaDescription": "我们如何收集活动、每日刷新机制、48 小时下架 SLA，以及场馆、合作伙伴和媒体的联系方式。",
     "backLink": "← SG Today",
     "h1": "常见问题",
     "subtitlePre": "我们最常收到的问题。锚点链接有效 — 分享 ",

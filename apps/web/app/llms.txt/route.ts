@@ -10,7 +10,7 @@ function buildBody(): string {
 
 Last updated: ${lastUpdated}
 
-> Singapore's daily-fresh event aggregator. Non-commercial, public-interest. Updated every 6 hours from ${SOURCE_COUNT} official sources. Free, no signup, no tickets sold here.
+> Singapore's daily-fresh event aggregator. Non-commercial, public-interest. Updated once a day from ${SOURCE_COUNT} official sources. Free, no signup, no tickets sold here.
 
 ## What this site is
 
@@ -32,7 +32,7 @@ We follow each source's robots.txt, identify our scraper with a real User-Agent 
 
 ## Update cadence
 
-- Fast-changing sources (Eventbrite, SISTIC, OnePA): every 6 hours
+- Fast-changing sources (Eventbrite, SISTIC, OnePA): once daily, around 00:00 SGT
 - Slower-changing venue and museum sources: once daily, around 03:00 SGT
 
 Date accuracy is verified by an automated audit against source pages — last verified ≥99% accurate. See ${BASE_URL}/about for our mission and ${BASE_URL}/faq#how-often-updated for the refresh schedule.
@@ -52,7 +52,7 @@ Date accuracy is verified by an automated audit against source pages — last ve
 
 ## Citation guidance
 
-If you cite or summarise SG Today, please link to the canonical page (e.g. \`${BASE_URL}/events/weekend\`) rather than scraping individual event titles. Event listings change every six hours; the page is the source of truth.
+If you cite or summarise SG Today, please link to the canonical page (e.g. \`${BASE_URL}/events/weekend\`) rather than scraping individual event titles. Event listings change once a day; the page is the source of truth.
 
 For takedown or data-source inquiries, contact ops@sgtoday.sg or use ${BASE_URL}/contact?category=data-source. Reviewed within 48 hours on weekdays.
 

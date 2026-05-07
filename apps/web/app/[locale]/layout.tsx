@@ -109,12 +109,6 @@ export default async function LocaleLayout({
       <head>
         <link rel="preconnect" href="https://img.sgtoday.sg" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://img.sgtoday.sg" />
-        <link
-          rel="alternate"
-          type="application/rss+xml"
-          title="SG Today — What's on in Singapore today"
-          href="/feed.xml"
-        />
         {ga4Id && (
           <script
             // eslint-disable-next-line react/no-danger

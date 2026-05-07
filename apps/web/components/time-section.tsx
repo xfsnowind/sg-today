@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
+import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
 import { getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
 
@@ -162,6 +163,7 @@ function formatDateLabel(
   dateKey: string,
   todayLabel: string,
   tomorrowLabel: string,
+  locale: Locale,
   mockNow?: Date,
 ): string {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -176,9 +178,11 @@ function formatDateLabel(
   if (dateKey === todayStr) return todayLabel;
   if (dateKey === tomorrowStr) return tomorrowLabel;
 
-  const weekday = d.toLocaleDateString("en-SG", { weekday: "long" });
-  const dayMonth = d.toLocaleDateString("en-SG", { day: "numeric", month: "short" });
-  return `${weekday}, ${dayMonth}`;
+  // zh: "周六，6月14日"; en: "Saturday, 14 Jun".
+  const tag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const weekday = d.toLocaleDateString(tag, { weekday: "long" });
+  const dayMonth = d.toLocaleDateString(tag, { day: "numeric", month: "short" });
+  return locale === "zh" ? `${weekday}，${dayMonth}` : `${weekday}, ${dayMonth}`;
 }
 
 const DAY_ICONS: Record<string, string> = {
@@ -250,6 +254,7 @@ export function TimeSections({
   mockNow?: Date;
 }) {
   const t = useTranslations("timeSection");
+  const locale = useLocale() as Locale;
   const todayLabel = t("today");
   const tomorrowLabel = t("tomorrow");
   const currentHour = mockNow ? getSingaporeHour(mockNow.toISOString()) : getCurrentSGTHour();
@@ -312,7 +317,7 @@ export function TimeSections({
     return [...grouped.entries()]
       .sort(([a], [b]) => (ascending ? a.localeCompare(b) : b.localeCompare(a)))
       .map(([dateKey, dateEvents]) => {
-        const label = formatDateLabel(dateKey, todayLabel, tomorrowLabel, mockNow);
+        const label = formatDateLabel(dateKey, todayLabel, tomorrowLabel, locale, mockNow);
         const isToday = label === todayLabel;
         const isTomorrow = label === tomorrowLabel;
         return {
@@ -322,7 +327,7 @@ export function TimeSections({
           events: dateEvents,
         };
       });
-  }, [events, isMultiDay, dateFilter, mockNow, todayLabel, tomorrowLabel]);
+  }, [events, isMultiDay, dateFilter, mockNow, todayLabel, tomorrowLabel, locale]);
 
   if (isMultiDay) {
     if (dateSections.length === 0) return null;

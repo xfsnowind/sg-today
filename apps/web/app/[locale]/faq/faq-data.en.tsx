@@ -71,13 +71,13 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "How often is event data updated?",
         answer: (
           <p>
-            Most fast-changing sources (Eventbrite, SISTIC, OnePA) refresh every six hours.
-            Slower-changing venue and museum sources refresh once daily, around 03:00 SGT. Each
-            event card links back to the original source for the most current details.
+            All sources refresh once a day. Eventbrite, SISTIC, and OnePA refresh at 00:00 SGT;
+            slower-changing venue and museum sources refresh at 03:00 SGT. Each event card links
+            back to the original source for the most current details.
           </p>
         ),
         plainAnswer:
-          "Most fast-changing sources like Eventbrite, SISTIC, and OnePA refresh every six hours. Slower-changing venue and museum sources refresh once daily, around 03:00 SGT. Each event card links back to the original source for the most current details.",
+          "All sources refresh once a day. Eventbrite, SISTIC, and OnePA refresh at 00:00 SGT; slower-changing venue and museum sources refresh at 03:00 SGT. Each event card links back to the original source for the most current details.",
       },
       {
         id: "events-verified",

@@ -78,7 +78,6 @@ vi.mock("next-intl", () => ({
         faq: "FAQ",
         contact: "Contact",
         feedback: "Feedback",
-        rss: "RSS",
         thisWeekend: "This Weekend",
         family: "Family",
         concerts: "Concerts",
