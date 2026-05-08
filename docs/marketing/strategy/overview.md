@@ -125,6 +125,8 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 | Xiaohongshu (小红书) | Chinese tourists, local Chinese, young professionals | Fastest-growing platform in SG; visual event discovery; high engagement for lifestyle content | **P1** |
 | Reddit | Tech-savvy locals, expats | r/singapore is highly active; "building in public" resonates | **P1** |
 | Instagram | Young locals, tourists | Visual-first; event discovery is highly visual | P2 |
+| Facebook | 30-55yo locals, parent groups, expat community groups | Strongest channel for parent-targeted family events; Singapore Facebook groups (e.g. "Singapore Mums", "Expats in Singapore") still drive measurable referral traffic; share previews work well off the existing Open Graph stack | P2 |
+| Threads | Young locals, expats already on Instagram | Lower-cost text companion to Instagram (same Meta login, cross-post supported); works as conversational "what's on tonight" feed; useful for Reddit-style comment surfaces without leaving the Meta ecosystem | P3 |
 
 ### Xiaohongshu (小红书) Plan
 
@@ -224,6 +226,39 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 - **Hashtags:** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree
 - **UGC:** encourage #SGToday tagging, repost user content
 - **Cross-post:** Repurpose 小红书 content for Instagram (translate to English, adjust format to 1080×1080 or 9:16 reels)
+
+### Facebook Plan
+
+- **Account:** Facebook Page `SG Today` (separate from any personal account); category **Event Planner / Local Service**
+- **Why now:** Facebook is the only mainstream channel where SG **parent groups** and **expat community groups** still cluster — overlaps strongly with the Family persona who is hard to reach via Reddit/小红书. Open Graph metadata (already shipped) gives WhatsApp-grade previews when links are shared into groups.
+- **Pillars:**
+  - **Weekend Family Roundup** (Wed/Thu) — link post into expat/parent groups with our `/events/weekend/family` page
+  - **Free Events This Week** (Mon) — text post + 1 hero image, encourages Facebook's "save post" signal
+  - **Concert / Big-name Drop** — same-day reactive post when a marquee event hits SISTIC (high CTR for engaged-mom audience that buys family tickets)
+- **Distribution tactic:** Don't expect organic Page reach (FB throttles brand pages). Cadence is "Page → cross-post into groups". Target groups (request to join, post per group rules):
+  - **Parent groups:** Singapore Mums, Singapore Dads, Singapore Expat Mums
+  - **Expat groups:** Expats in Singapore, American Association of Singapore, Australians in Singapore
+  - **Neighbourhood groups:** Telok Blangah Mums, Tampines Families, etc. (long-tail, high engagement)
+- **Format:** Native FB link post — first paragraph is the hook (60-80 chars visible above the fold), then the OG preview card carries the visuals. Avoid plain `bit.ly` shortlinks — they downrank.
+- **UTM:** `?utm_source=facebook&utm_medium={page|group}&utm_campaign={post_theme}`
+- **Content reuse:** Instagram carousel images (1080×1080) crop perfectly for Facebook link-share thumbnails. **No new asset pipeline needed** — Facebook reuses Instagram's image set.
+- **Metrics:** Group post reach (visible per post), referral sessions in GA4 (`source=facebook`), saves/comments on Page posts. Don't chase Page follower count — it's a vanity metric on FB.
+- **Risk:** FB groups have strict "no self-promo" rules. Lead with value (the curated weekend list **is** the value), not "check out my site". One useful list per group per week, max.
+
+### Threads Plan
+
+- **Account:** `@sgtoday.sg` (auto-linked from the Instagram account — same Meta login)
+- **Why P3, not P2:** Threads is conversation-driven, not discovery-driven. It's a cheap **companion** to Instagram (same handle, one-click cross-post on publish), not a primary acquisition channel. Treat it as: "the post you'd write into r/singapore as a comment, but published".
+- **Content style:**
+  - Real-time "What's on tonight in SG" one-liners (Threads rewards spontaneous, conversational text)
+  - Reply to other accounts' "things to do" threads with a single specific event recommendation + link
+  - Polls: "Free outdoor jazz at Esplanade or night safari at Mandai — which would you pick this Friday?"
+- **Cadence:** 3-5 posts/week, opportunistic. Most should originate as Instagram replies/captions, then cross-post — **avoid running it as a separate content calendar**.
+- **Cross-post toggle:** Use the Instagram → Threads "share" toggle on Reels/posts when the caption stands alone as text. Skip toggling for image-heavy carousel posts (they read flat on Threads).
+- **Replies-as-distribution:** Threads' algorithm surfaces replies on big accounts to your followers. Reply to TimeOut SG, Visit Singapore, expat creator accounts when they post about events — adds value, gets seen.
+- **UTM:** `?utm_source=threads&utm_medium=post`
+- **Metrics:** Profile visits from Threads, referral sessions in GA4. Don't track follower count as a target — engagement-per-post is the relevant signal.
+- **Risk:** Threads has no native scheduler (as of writing) — it's manual. Don't build automation here until Meta opens the API; the cost of low-quality auto-posts is higher than the upside.
 
 ### Automated Content Generation (Weekly Hotspot Analysis)
 
@@ -487,7 +522,9 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P1** | Reddit "Show r/singapore" post | Marketing | 🔲 Next | One-time burst + ongoing engagement |
 | **P1** | Google Search Console setup + monitoring | Technical | 🔲 Next | Track indexing + rankings |
 | **P2** | Instagram account + content rhythm | Marketing | 🔲 Planned | Brand building |
+| **P2** | Facebook Page + parent / expat group distribution | Marketing | 🔲 Planned | Reaches family persona; reuses Instagram assets |
 | **P2** | Newsletter setup (Buttondown) | Marketing | 🔲 Planned | User retention channel |
+| **P3** | Threads companion account (cross-post from IG) | Marketing | 🔲 Future | Low-cost text companion to Instagram; conversational reach |
 | **P2** | Affiliate link integration (Eventbrite) | Technical | 🔲 Planned | Early revenue |
 | **P2** | Cloudflare analytics / GA4 setup | Technical | 🔲 Planned | Track traffic + conversions |
 | **P3** | Xiaohongshu content | Marketing | 🔲 Future | Chinese tourist/local segment |
@@ -509,6 +546,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | Avg. session duration | > 2 min | > 3 min | GA4 |
 | Bounce rate | < 50% | < 40% | GA4 |
 | Xiaohongshu followers | 500 | 2K | 小红书 creator analytics |
+| Facebook referral sessions | 100/month | 500/month | GA4 (`source=facebook`) |
 | Newsletter subscribers | 200 | 1K | Buttondown |
 | Core Web Vitals | All green | All green | PageSpeed Insights |
 

@@ -115,6 +115,8 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 | 小红书 | 中国游客、本地华人、年轻白领 | 新加坡增长最快的生活内容平台；活动发现天然适合图文种草；互动率高 | **P1** |
 | Reddit | 技术群体、外籍人士 | r/singapore 非常活跃；"边做边分享" 的风格很受欢迎 | **P1** |
 | Instagram | 年轻本地人、游客 | 视觉优先；活动发现天然适合图片展示 | P2 |
+| Facebook | 30-55 岁本地用户、家长群、外籍社区群 | 触达家长画像最强的渠道；新加坡 Facebook 群组（如 "Singapore Mums"、"Expats in Singapore"）至今仍能产生可量化的引流；现有 Open Graph 体系已可直接复用 | P2 |
+| Threads | 已在 Instagram 上的年轻本地人、外籍人士 | Instagram 的低成本文字陪伴渠道（同 Meta 账号、原生支持转发）；用作 "今晚有什么活动" 的对话式信息流；可在 Meta 生态内做类 Reddit 风格的评论触达 | P3 |
 
 ### 小红书计划
 
@@ -214,6 +216,39 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 - **标签：** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree
 - **UGC：** 鼓励用户使用 #SGToday 标签，转发用户内容
 - **跨平台：** 复用小红书内容（翻译为英文，调整为 1080×1080 或 9:16 Reels 格式）
+
+### Facebook 计划
+
+- **账号：** Facebook 主页 `SG Today`（与个人账号分开）；分类选 **Event Planner / Local Service**
+- **现在做的理由：** Facebook 是新加坡 **家长群** 与 **外籍社区群** 仍然聚集的唯一主流渠道 — 与 Reddit/小红书 都难触达的「家庭」人群高度重叠。已上线的 Open Graph 元数据让分享到群里时拥有 WhatsApp 级别的预览质量。
+- **内容支柱：**
+  - **周末家庭精选**（周三/周四）— 链接帖发到外籍 / 家长群，落地页指向 `/events/weekend/family`
+  - **本周免费活动**（周一）— 文字帖 + 一张主图，引导 Facebook "保存帖子" 信号
+  - **演唱会 / 大牌空降** — 重大活动上架 SISTIC 当日反应贴（已转化倾向高的妈妈群体购票率高）
+- **分发战术：** 不依赖主页自然触达（FB 对品牌主页限流）。节奏是 "主页发布 → 跨发到群组"。目标群组（按各群规则申请加入并按规则发帖）：
+  - **家长群：** Singapore Mums、Singapore Dads、Singapore Expat Mums
+  - **外籍群：** Expats in Singapore、American Association of Singapore、Australians in Singapore
+  - **社区群：** Telok Blangah Mums、Tampines Families 等（长尾、互动高）
+- **格式：** 原生 FB 链接帖 — 第一段是 hook（折叠线之上仅可见 60-80 字符），由 OG 预览卡承担视觉。避免用 `bit.ly` 等短链 — 会被降权。
+- **UTM：** `?utm_source=facebook&utm_medium={page|group}&utm_campaign={post_theme}`
+- **内容复用：** Instagram 轮播图（1080×1080）正好可裁剪为 Facebook 链接分享缩略图。**无需新增素材管线** — Facebook 直接复用 Instagram 的图片集。
+- **指标：** 群组帖子触达（每条可见）、GA4 引流会话（`source=facebook`）、主页帖子保存/评论数。不要追主页粉丝数 — 在 FB 上属于虚荣指标。
+- **风险：** FB 群组对自我推广有严格规则。先提供价值（精选周末活动列表本身**就是**价值），不要写 "来看我的网站"。每群每周最多发一条有用的清单。
+
+### Threads 计划
+
+- **账号：** `@sgtoday.sg`（自动与 Instagram 账号绑定 — 同一 Meta 登录）
+- **为什么 P3 而非 P2：** Threads 以对话驱动，而非发现驱动。它是 Instagram 的便宜**陪伴账号**（同名一键转发即可发布），不是主要获客渠道。定位是 "你本来要发到 r/singapore 评论区的那条内容，但发布在 Threads"。
+- **内容风格：**
+  - 实时 "今晚新加坡有什么活动" 一句话（Threads 算法青睐自发性、对话式文字）
+  - 在别人的 "things to do" 帖子下回复，附一条具体活动建议 + 链接
+  - 投票：本周五 "去 Esplanade 看免费户外爵士乐 vs 去夜间野生动物园 — 你选哪个？"
+- **节奏：** 每周 3-5 条，机会主义式发布。多数应来自 Instagram 评论/标题文案后转发 — **不要单独维护一份内容日历**。
+- **跨发开关：** 在 Instagram 发 Reels/帖子时，若标题文案能独立成立则勾选 "分享到 Threads"。图片重的轮播帖跳过转发（在 Threads 上读起来很平）。
+- **回复式分发：** Threads 算法会把你对大账号的回复推给你的关注者。当 TimeOut SG、Visit Singapore、外籍创作者发活动相关内容时去回复 — 既提供价值又获得曝光。
+- **UTM：** `?utm_source=threads&utm_medium=post`
+- **指标：** Threads 带来的主页访问、GA4 引流会话。不把粉丝数作为目标 — 单帖互动率才是真信号。
+- **风险：** 写本文时 Threads 还没有原生定时器 — 需要手动发。在 Meta 开放 API 之前不要做自动化；低质自动帖的代价大于收益。
 
 ### 自动化内容生成（每周热点分析）
 
@@ -474,7 +509,9 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P1** | Reddit "Show r/singapore" 首发帖 | 营销 | 🔲 下一步 | 一次性爆发 + 长期社区互动 |
 | **P1** | Google Search Console 配置 + 监控 | 技术 | 🔲 下一步 | 追踪索引 + 排名 |
 | **P2** | Instagram 账号 + 内容节奏 | 营销 | 🔲 计划中 | 品牌建设 |
+| **P2** | Facebook 主页 + 家长 / 外籍社区群分发 | 营销 | 🔲 计划中 | 触达家庭画像；复用 Instagram 素材 |
 | **P2** | 邮件 Newsletter 搭建 | 营销 | 🔲 计划中 | 用户留存渠道 |
+| **P3** | Threads 陪伴账号（从 IG 转发） | 营销 | 🔲 未来 | Instagram 的低成本文字陪伴；对话式触达 |
 | **P2** | 联盟链接集成（Eventbrite） | 技术 | 🔲 计划中 | 早期收入 |
 | **P2** | Cloudflare analytics / GA4 配置 | 技术 | 🔲 计划中 | 流量 + 转化追踪 |
 | **P3** | 小红书内容运营 | 营销 | 🔲 未来 | 覆盖华人游客/本地华人 |
@@ -496,6 +533,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | 平均会话时长 | > 2 分钟 | > 3 分钟 | GA4 |
 | 跳出率 | < 50% | < 40% | GA4 |
 | 小红书粉丝 | 500 | 2K | 小红书创作者后台 |
+| Facebook 引流会话 | 100/月 | 500/月 | GA4（`source=facebook`） |
 | Newsletter 订阅 | 200 | 1K | Buttondown |
 | Core Web Vitals | 全绿 | 全绿 | PageSpeed Insights |
 
