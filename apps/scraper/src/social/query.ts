@@ -156,10 +156,59 @@ export function formatEventPrice(
   return "Free";
 }
 
+// Source-aware venue extraction from event.description.
+// Many scrapers don't populate venues table (events.venue_id is NULL) but
+// some encode the venue inside `description` in a recognisable shape. This
+// is social-only — we don't propagate back to the DB.
+//
+// Rules (all conservative — return null on doubt, falls back to "Singapore"):
+//   - sistic: description is a short address-like line (≤ 100 chars), used as-is
+//   - sportshub: description ends with " (Venue Name)" — capture the parens
+//   - onepa: description ends with " (Venue CC)" — same shape as sportshub
+//   - nlb: description starts with "📍 Venue Name —"
+//   - eventbrite / esplanade / natgallery / gbtb: description is prose; skip
+export function extractVenueFromDescription(
+  source: string | null | undefined,
+  description: string | null | undefined,
+): string | null {
+  if (!description) return null;
+  const desc = description.trim();
+  if (!desc) return null;
+
+  if (source === "sistic") {
+    // Heuristic: a single short line (no period-ending sentence) → it's a place.
+    const firstLine = desc.split(/\r?\n/)[0]!.trim();
+    if (firstLine.length > 0 && firstLine.length <= 120 && !/[.!?]\s/.test(firstLine)) {
+      return firstLine;
+    }
+    return null;
+  }
+
+  if (source === "sportshub" || source === "onepa") {
+    // Last "(...)" near the end of the description.
+    const m = desc.match(/\(([^()]{3,80})\)\s*$/);
+    if (m) return m[1]!.trim();
+    return null;
+  }
+
+  if (source === "nlb") {
+    // "📍 Venue Name — rest of description"
+    const m = desc.match(/^📍\s*([^—\-\n]{3,120})\s*[—\-]/u);
+    if (m) return m[1]!.trim();
+    return null;
+  }
+
+  return null;
+}
+
 export function toSelectedEvent(event: Event): SelectedEvent {
+  const venueFromTable = event.venue?.name ?? null;
+  const venueFromDescription = venueFromTable
+    ? null
+    : extractVenueFromDescription(event.source, event.description);
   return {
     title: event.title,
-    venue: event.venue?.name ?? "Singapore",
+    venue: venueFromTable ?? venueFromDescription ?? "Singapore",
     time: formatEventTime(event.start_time),
     price: formatEventPrice(event.is_free, event.price_min, event.price_max),
     category: event.category,
@@ -173,7 +222,9 @@ export async function queryEvents(
   theme: ThemeConfig,
   maxEvents: number,
   audience: Audience = "general",
+  options: { enrichImages?: boolean } = {},
 ): Promise<{ events: Event[]; dateRange: string }> {
+  const { enrichImages = true } = options;
   // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
   const { supabase } = await import("../lib/supabase.js");
 
@@ -271,6 +322,21 @@ export async function queryEvents(
     const unique = [...new Set(dates)];
     dateRange =
       unique.length <= 2 ? unique.join(" — ") : `${unique[0]} — ${unique[unique.length - 1]}`;
+  }
+
+  // Enrich each selected event's image_url by fetching the source detail page
+  // and pulling the higher-resolution hero (sistic / eventbrite). On any
+  // failure we keep the original image_url. Skipped via { enrichImages: false }
+  // for unit tests that must not hit the network.
+  if (enrichImages && selected.length > 0) {
+    const { resolveBestImage } = await import("./image-enricher.js");
+    const enriched = await Promise.all(
+      selected.map((e) => resolveBestImage(e.source, e.source_url, e.image_url)),
+    );
+    selected.forEach((e, i) => {
+      const url = enriched[i];
+      if (url) e.image_url = url;
+    });
   }
 
   return { events: selected, dateRange };
