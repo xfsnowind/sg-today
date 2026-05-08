@@ -99,7 +99,6 @@ export const layoutCollage: LayoutFn = async (base, ctx: LayoutContext) => {
     .toBuffer();
 
   const titleParts = splitTitleForCollage(ctx.titleZh);
-  const indexStr = `${String(ctx.index).padStart(2, "0")} / ${String(ctx.total).padStart(2, "0")}`;
 
   // Per-platform vertical anchors. instagram is 1350 (90px shorter than rednote
   // 1440), so titles + meta sit ~90px higher.
@@ -116,12 +115,6 @@ export const layoutCollage: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.font = `500 16px ${FONT_ZH}`;
     c2d.fillStyle = "rgba(244,237,224,0.85)";
     c2d.fillText("WEEKEND", 30, 70);
-
-    // Index top-right (dark on cream)
-    c2d.font = `500 22px ${FONT_ZH}`;
-    c2d.fillStyle = palette.text;
-    c2d.textAlign = "right";
-    c2d.fillText(indexStr, W - 40, 50);
 
     // Magazine title.
     c2d.fillStyle = palette.text;

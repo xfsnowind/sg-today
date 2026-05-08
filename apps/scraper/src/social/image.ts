@@ -464,13 +464,6 @@ export async function createEventSlide(
     // Letter-spacing fake: draw chars one at a time with extra px between them
     drawSpacedText(ctx, kicker, padL + barW + 14, eyebrowTop + 16, 2);
 
-    // Index "01 / 08" on the right of eyebrow
-    const idxText = `${String(index).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
-    ctx.font = `600 16px ${fontFamily}`;
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.textAlign = "right";
-    ctx.fillText(idxText, w - padR, eyebrowTop + 16);
-
     // --- Title — big, bold, max 2 lines
     ctx.textAlign = "left";
     ctx.textBaseline = "top";

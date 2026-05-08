@@ -80,7 +80,7 @@ Capture stdout — that is the canonical event list for this run. Each `Selected
 
 ### Step 2 — Pick a layout per slide and compose
 
-Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Five styles ship:
+Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Fourteen styles ship:
 
 | Key | Visual | Best for |
 |-----|--------|----------|
@@ -89,6 +89,17 @@ Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src
 | `block` | Full-bleed image + frosted rounded card | When the photo is busy; the card isolates type. |
 | `whitespace` | Full-bleed image + text in the photo's natural negative space | Photographic bases with a clean top region (sky / wall / glass roof). **Avoid for promotional poster bases** — posters have no natural negative space. |
 | `card` | Legacy framed-card layout (image card on top, meta row below) | Safe fallback if other layouts misbehave on a particular base. |
+| `polaroid` | Centred polaroid card with white frame on textured paper, slight `-3°` rotation, soft drop shadow, handwriting-style date stamp | Single strong photographic event (food, candid scenes). Avoid busy posters — they clip oddly inside the polaroid frame. |
+| `editorial` | Magazine cover — huge ⅓-of-canvas headline left, small image window bottom-right, lots of negative space | "Quiet" cultural events (talks, exhibitions, literature, theatre) where a big photo would oversell. |
+| `frame` | Non-rotated polaroid: thick white frame around the full photo, title + meta in the surrounding paper margin | Cleaner / more usable polaroid alternative. Works for both photographic bases and posters. |
+| `tape` | Photo "taped" to paper bg with two semi-transparent washi-style strips at the upper corners, italic title above | Workshops, family events, casual outdoor activities — handmade journal feel. |
+| `duotone` | Photo posterised to two colours (palette.surface for shadows + palette.brand for highlights) | Strong unified colour identity. Photographic concerts / sports / abstract events. **Avoid for posters with on-poster type** — duotone destroys text legibility. |
+| `quote` | Darkened photo + giant brand-coloured open-quote glyph + italic pull-quote title | Cultural / talks / literature / theatre — events with a "voice". Avoid for K-pop / rave-type events. |
+| `magazine` | Brand-coloured top masthead bar (SG TODAY · ISSUE) + large editorial headline + photo as bottom 60% hero + dark info bar | Generalist formal magazine cover. Works across event types. |
+| `stamp` | Photo + circular passport-style stamp (rotated, distressed edges) carrying date + venue, headline upper-left | Travel / outdoor / "destination" events (Sentosa, Gardens by the Bay, parks, sailing). |
+| `grid` | 2×2 contact-sheet of varying crops of the same image + dark info band at bottom | Fallback when the source image lacks a single clear hero. Avoid for posters with text. |
+
+**Layouts deliberately not shipped:** `split` (top photo / bottom colour block) was tried and removed — the 50:50 split compresses the photo area too much. `ticket` (concert-ticket stub) was tried and removed — too literal a metaphor; only matches concerts and doesn't generalise to workshops, exhibitions, or family events. Don't reintroduce either without a strong new reason.
 
 **Mixing layouts within one post is encouraged.** A reasonable default for an 8-slide weekend-guide:
 
@@ -98,10 +109,10 @@ Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src
 | Marquee event 2 | `overlay` |
 | Workshop with poster art | `block` |
 | Workshop with poster art | `block` |
-| Photographic event (nature, food) | `whitespace` |
+| Photographic event (nature, food) | `polaroid` |
 | Mid-tier event | `overlay` |
-| Mid-tier event | `collage` |
-| Closer event | `card` |
+| Cultural / talk / exhibition | `editorial` |
+| Closer event | `whitespace` or `card` |
 
 You decide the mapping per run — there is no auto-picker.
 
@@ -139,6 +150,49 @@ for (let i = 0; i < events.length; i++) {
 Use existing helpers from `apps/scraper/src/social/translate.ts` (`resolveTitleZh`, `localizeTimeZh`) for the `titleZh` and `timeZh` fields.
 
 **Palette overrides** (optional): each layout has its own `DEFAULT_PALETTE`. Pass `ctx.palette` (Partial) to override per-slide colours — useful for visual rhythm across an 8-slide carousel, or for branding a specific theme. See `apps/scraper/src/social/layouts/types.ts` for the palette shape.
+
+**Palette presets** — `apps/scraper/src/social/layouts/palettes.ts` ships 8 named presets so you don't have to hand-pick hex values. Pick by mood / setting:
+
+| Name | Vibe | Good for |
+|------|------|----------|
+| `sunset` | Warm orange/red (default brand) | Marquee events, signature venues |
+| `oceanic` | Deep blues | Concerts, nightlife, photography |
+| `forest` | Forest green | Nature, wildlife, parks, gardens |
+| `mono` | Black + white | Photography exhibitions, modern art |
+| `neon` | Magenta + cyan glow | K-pop, EDM, gaming, street culture |
+| `pastel` | Soft pink/peach | Family, weddings, brunch, wellness |
+| `ink` | Indigo + bone | Literature, film, theatre, classical |
+| `coral` | Coral + cream | Food, summer, beach, festivals |
+
+Usage:
+
+```ts
+import { LAYOUTS, PALETTES } from "../../src/social/layouts/index.js";
+
+const buf = await LAYOUTS.split(base, {
+  // …other ctx fields…
+  palette: PALETTES.oceanic, // pass a full preset
+});
+```
+
+You can mix presets across slides for visual variety (e.g. alternate `sunset` and `ink` across the 8-slide carousel) or override individual keys on top of a preset (`palette: { ...PALETTES.oceanic, brand: "#ff0066" }`).
+
+**Image-driven palette (recommended default)** — `apps/scraper/src/social/layouts/auto-color.ts` exposes `derivePaletteFromImage(base)` which extracts the saturation-weighted dominant hue from the base image and returns a complete palette: `brand` set to the extracted colour, the rest of the keys copied from the closest semantic preset (so `paper` / `surface` / text colours stay internally coherent rather than fighting the new brand colour).
+
+```ts
+import { LAYOUTS, derivePaletteFromImage } from "../../src/social/layouts/index.js";
+
+const base = readFileSync(`./output/social/{date}/rednote/{theme}/raw/event-${i + 1}.jpg`);
+const { palette, preset, brand } = await derivePaletteFromImage(base);
+// preset / brand are returned for logging — useful in post.json for retrospective analysis.
+
+const buf = await LAYOUTS.split(base, {
+  // …other ctx fields…
+  palette,
+});
+```
+
+Use this as the default unless a slide is deliberately off-theme (e.g. you want the whole post in `mono` regardless of imagery). The algorithm is saturation-weighted so a small but vivid focal element (a red lantern, a green bonsai, a hot-pink stage light) wins over big greyish backgrounds — which is what you want for accent colour. Persist the chosen `preset` + `brand` per slide on `events[i]` in `post.json` so future runs can reproduce the look or audit colour drift.
 
 ### Step 3 — Generate the Chinese caption
 

@@ -27,13 +27,15 @@ export const layoutOverlay: LayoutFn = async (base, ctx: LayoutContext) => {
 
   const filled = await sharp(base).resize(W, H, { fit: "cover" }).toBuffer();
 
-  // Bottom gradient (dark band fading to transparent) → text legibility
+  // Bottom gradient (dark band fading to transparent) → text legibility.
+  // Stronger than a typical magazine fade because the layout has to work on
+  // mid-tone bases too (e.g. event-7 dog/boat — bottom isn't naturally dark).
   const gradient = await new Promise<Buffer>((resolve) => {
     const c = createCanvas(W, H);
     const ctxC = c.getContext("2d");
-    const g = ctxC.createLinearGradient(0, H, 0, H * 0.4);
-    g.addColorStop(0, "rgba(0,0,0,0.85)");
-    g.addColorStop(0.5, "rgba(0,0,0,0.45)");
+    const g = ctxC.createLinearGradient(0, H, 0, H * 0.35);
+    g.addColorStop(0, "rgba(0,0,0,0.92)");
+    g.addColorStop(0.4, "rgba(0,0,0,0.72)");
     g.addColorStop(1, "rgba(0,0,0,0)");
     ctxC.fillStyle = g;
     ctxC.fillRect(0, 0, W, H);
@@ -41,29 +43,28 @@ export const layoutOverlay: LayoutFn = async (base, ctx: LayoutContext) => {
   });
 
   const textOverlay = renderText(W, H, (c2d) => {
-    const indexStr = `${String(ctx.index).padStart(2, "0")} / ${String(ctx.total).padStart(
-      2,
-      "0",
-    )}`;
-
-    // Top row — brand left, index right
+    // Top row — brand only (carousel page indicator is rendered by the platform)
     c2d.font = `500 22px ${FONT_ZH}`;
     c2d.fillStyle = "rgba(255,255,255,0.7)";
     c2d.textAlign = "left";
     c2d.fillText(ctx.brandUrl, 60, 64);
 
-    c2d.fillStyle = "rgba(255,255,255,0.85)";
-    c2d.textAlign = "right";
-    c2d.fillText(indexStr, W - 60, 64);
+    // Title — drop shadow so type stays legible even when the gradient lands
+    // on a mid-tone region of the photo.
+    c2d.shadowColor = "rgba(0,0,0,0.85)";
+    c2d.shadowBlur = 18;
+    c2d.shadowOffsetY = 2;
 
-    // Title
+    // Always white: this layout is designed for type on a dark gradient,
+    // and presets that override palette.text to a dark colour (e.g. sunset
+    // for warm photos) defeat the gradient's contrast guarantee.
     c2d.font = `800 76px ${FONT_ZH}`;
-    c2d.fillStyle = palette.text;
+    c2d.fillStyle = "#ffffff";
     c2d.textAlign = "left";
     c2d.fillText(ctx.titleZh, 60, H - 240);
 
     c2d.font = `400 28px ${FONT_ZH}`;
-    c2d.fillStyle = palette.textMuted;
+    c2d.fillStyle = "rgba(255,255,255,0.78)";
     c2d.fillText(ctx.titleEn, 60, H - 200);
 
     // Meta
@@ -77,6 +78,8 @@ export const layoutOverlay: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.fillStyle = palette.brand;
     c2d.textAlign = "right";
     c2d.fillText(ctx.price, W - 60, H - 80);
+
+    c2d.shadowBlur = 0;
   });
 
   return compositeOnBase(filled, [

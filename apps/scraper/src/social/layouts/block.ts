@@ -64,18 +64,11 @@ export const layoutBlock: LayoutFn = async (base, ctx: LayoutContext) => {
     .toBuffer();
 
   const textOverlay = renderText(W, H, (c2d) => {
-    const indexStr = `${String(ctx.index).padStart(2, "0")} / ${String(ctx.total).padStart(
-      2,
-      "0",
-    )}`;
-
-    // Top: brand + index
+    // Top: brand only (carousel page indicator is rendered by the platform)
     c2d.font = `500 22px ${FONT_ZH}`;
     c2d.fillStyle = "rgba(255,255,255,0.85)";
     c2d.textAlign = "left";
     c2d.fillText(ctx.brandUrl, 60, 64);
-    c2d.textAlign = "right";
-    c2d.fillText(indexStr, W - 60, 64);
 
     // Inside the block
     const innerLeft = BLOCK_MARGIN + 36;

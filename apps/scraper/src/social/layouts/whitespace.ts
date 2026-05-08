@@ -44,11 +44,6 @@ export const layoutWhitespace: LayoutFn = async (base, ctx: LayoutContext) => {
   });
 
   const textOverlay = renderText(W, H, (c2d) => {
-    const indexStr = `${String(ctx.index).padStart(2, "0")} / ${String(ctx.total).padStart(
-      2,
-      "0",
-    )}`;
-
     // Title — dark with soft drop shadow on bright top
     c2d.shadowColor = "rgba(0,0,0,0.35)";
     c2d.shadowBlur = 18;
@@ -63,12 +58,7 @@ export const layoutWhitespace: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.fillStyle = palette.textMuted;
     c2d.fillText(ctx.titleEn, 60, 180);
 
-    // Index
     c2d.shadowBlur = 0;
-    c2d.font = `500 22px ${FONT_ZH}`;
-    c2d.fillStyle = "rgba(0,0,0,0.55)";
-    c2d.textAlign = "right";
-    c2d.fillText(indexStr, W - 60, 64);
 
     // Bottom row — drop shadow over busy region
     c2d.shadowColor = "rgba(0,0,0,0.6)";
