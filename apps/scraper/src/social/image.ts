@@ -200,8 +200,8 @@ export async function createCoverImage(
 
   const fontFamily =
     platform === "rednote"
-      ? "Noto Sans CJK SC, sans-serif"
-      : 'Outfit, "Noto Sans CJK SC", sans-serif';
+      ? '"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif'
+      : 'Outfit, "Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif';
   const textLayer = renderText(width, height, (ctx, w, h) => {
     ctx.fillStyle = "white";
     ctx.textAlign = "center";
@@ -350,8 +350,8 @@ export async function createEventSlide(
   const cardTop = height - cardHeight;
   const fontFamily =
     platform === "rednote"
-      ? "Noto Sans CJK SC, sans-serif"
-      : 'Outfit, "Noto Sans CJK SC", sans-serif';
+      ? '"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif'
+      : 'Outfit, "Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif';
 
   // --- Layer 0: blurred bg ---
   // Always composite a dark tint on top so light-coloured source images don't
@@ -550,8 +550,8 @@ export async function createCtaImage(platform: Platform): Promise<Buffer> {
 
   const isRednote = platform === "rednote";
   const fontFamily = isRednote
-    ? "Noto Sans CJK SC, sans-serif"
-    : 'Outfit, "Noto Sans CJK SC", sans-serif';
+    ? '"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif'
+    : 'Outfit, "Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif';
   const ctaLine1 = isRednote ? "收藏这篇笔记！" : "Save this post!";
   const ctaLine2 = isRednote ? "关注 @SGToday" : "Follow @sgtoday.sg";
   const urlLine = "更多活动 → sgtoday.sg";
