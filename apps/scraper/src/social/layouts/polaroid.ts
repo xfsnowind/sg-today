@@ -10,6 +10,7 @@
 import sharp from "sharp";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -71,9 +72,10 @@ export const layoutPolaroid: LayoutFn = async (base, ctx: LayoutContext) => {
   polCtx.roundRect(40, 40, polW, polH, 6);
   polCtx.fill();
 
-  // Photo inside the frame
+  // Photo inside the frame — content-aware fit so posters don't get cropped.
+  // Letterbox in white because the surrounding polaroid frame is also white.
   const img = await loadImage(
-    await sharp(base).resize(innerPhotoW, innerPhotoH, { fit: "cover" }).toBuffer(),
+    await fitImage(base, innerPhotoW, innerPhotoH, palette, { letterboxColour: "#ffffff" }),
   );
   polCtx.drawImage(img, 40 + photoFrame, 40 + photoFrame, innerPhotoW, innerPhotoH);
 

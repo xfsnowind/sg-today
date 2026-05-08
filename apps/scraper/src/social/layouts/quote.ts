@@ -10,6 +10,7 @@
 import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -32,10 +33,8 @@ export const layoutQuote: LayoutFn = async (base, ctx: LayoutContext) => {
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
   // Image dimmed
-  const photo = await sharp(base)
-    .resize(W, H, { fit: "cover" })
-    .modulate({ brightness: 0.62, saturation: 0.85 })
-    .toBuffer();
+  const fitted = await fitImage(base, W, H, palette);
+  const photo = await sharp(fitted).modulate({ brightness: 0.62, saturation: 0.85 }).toBuffer();
 
   // Top → mid wash for type legibility; lower half stays photographic.
   const wash = await (async () => {

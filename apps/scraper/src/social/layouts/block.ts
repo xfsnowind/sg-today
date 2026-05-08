@@ -12,6 +12,7 @@ import {
   type LayoutPalette,
   mergePalette,
 } from "./types.js";
+import { fitImage } from "./fit-image.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#FF6B35",
@@ -31,10 +32,8 @@ export const layoutBlock: LayoutFn = async (base, ctx: LayoutContext) => {
   const BLOCK_W = W - BLOCK_MARGIN * 2;
   const BLOCK_TOP = H - BLOCK_H - 60;
 
-  const filled = await sharp(base)
-    .resize(W, H, { fit: "cover" })
-    .modulate({ brightness: 0.92 })
-    .toBuffer();
+  const fitted = await fitImage(base, W, H, palette);
+  const filled = await sharp(fitted).modulate({ brightness: 0.92 }).toBuffer();
 
   // Frosted block: blurred slice of the image at that region, then darken
   const blockBg = await sharp(filled)

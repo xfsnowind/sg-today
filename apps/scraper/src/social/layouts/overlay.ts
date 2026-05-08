@@ -1,7 +1,6 @@
 // Layout: overlay
 // Full-bleed event image + bottom dark gradient + reversed-out text.
 // Magazine-cover feel. Most "safe" / classic of the four.
-import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
@@ -12,6 +11,7 @@ import {
   type LayoutPalette,
   mergePalette,
 } from "./types.js";
+import { fitImage } from "./fit-image.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#FF6B35",
@@ -25,7 +25,7 @@ export const layoutOverlay: LayoutFn = async (base, ctx: LayoutContext) => {
   const { width: W, height: H } = PLATFORM_DIMENSIONS[ctx.platform];
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
-  const filled = await sharp(base).resize(W, H, { fit: "cover" }).toBuffer();
+  const filled = await fitImage(base, W, H, palette);
 
   // Bottom gradient (dark band fading to transparent) → text legibility.
   // Stronger than a typical magazine fade because the layout has to work on

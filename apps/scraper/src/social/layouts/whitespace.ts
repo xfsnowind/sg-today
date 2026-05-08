@@ -5,7 +5,6 @@
 // Caveat: relies on the photo having a relatively clean top third. Reliable
 // for greenhouse / sky / wall settings; risky for crowded or dark-top photos.
 // Use when the source image cooperates.
-import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
@@ -16,6 +15,7 @@ import {
   type LayoutPalette,
   mergePalette,
 } from "./types.js";
+import { fitImage } from "./fit-image.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#FF6B35",
@@ -29,7 +29,7 @@ export const layoutWhitespace: LayoutFn = async (base, ctx: LayoutContext) => {
   const { width: W, height: H } = PLATFORM_DIMENSIONS[ctx.platform];
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
-  const filled = await sharp(base).resize(W, H, { fit: "cover" }).toBuffer();
+  const filled = await fitImage(base, W, H, palette);
 
   // Soft top vignette → biases the eye to the title region without an opaque block
   const vignette = await new Promise<Buffer>((resolve) => {

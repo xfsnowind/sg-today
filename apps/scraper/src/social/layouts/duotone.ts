@@ -10,6 +10,7 @@
 // readability of poster text.
 import sharp from "sharp";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -36,12 +37,10 @@ export const layoutDuotone: LayoutFn = async (base, ctx: LayoutContext) => {
   const { width: W, height: H } = PLATFORM_DIMENSIONS[ctx.platform];
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
-  // Pull base into greyscale luminance, then map L → linear blend of two colours
-  const grey = await sharp(base)
-    .resize(W, H, { fit: "cover" })
-    .greyscale()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
+  // Pull base into greyscale luminance, then map L → linear blend of two colours.
+  // Content-aware fit so posters keep their type intact under the duotone wash.
+  const fitted = await fitImage(base, W, H, palette);
+  const grey = await sharp(fitted).greyscale().raw().toBuffer({ resolveWithObject: true });
 
   const dark = hexToRgb(palette.surface);
   const light = hexToRgb(palette.brand);

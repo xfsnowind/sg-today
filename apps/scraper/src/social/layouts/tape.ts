@@ -5,9 +5,9 @@
 //
 // Best for workshops, family-friendly events, casual outdoor activities —
 // anywhere a slightly handmade vibe reads as warm rather than off-brand.
-import sharp from "sharp";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -46,7 +46,7 @@ export const layoutTape: LayoutFn = async (base, ctx: LayoutContext) => {
   const photoW = W - photoMargin * 2;
   const photoH = Math.round(H * 0.55);
 
-  const photo = await sharp(base).resize(photoW, photoH, { fit: "cover" }).toBuffer();
+  const photo = await fitImage(base, photoW, photoH, palette);
   const photoImg = await loadImage(photo);
   const cardCanvas = createCanvas(photoW + 40, photoH + 40);
   const cardCtx = cardCanvas.getContext("2d");

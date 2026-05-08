@@ -9,6 +9,7 @@
 import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -30,10 +31,8 @@ export const layoutStamp: LayoutFn = async (base, ctx: LayoutContext) => {
   const { width: W, height: H } = PLATFORM_DIMENSIONS[ctx.platform];
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
-  const photo = await sharp(base)
-    .resize(W, H, { fit: "cover" })
-    .modulate({ brightness: 0.78, saturation: 0.95 })
-    .toBuffer();
+  const fitted = await fitImage(base, W, H, palette);
+  const photo = await sharp(fitted).modulate({ brightness: 0.78, saturation: 0.95 }).toBuffer();
 
   // Stamp graphic on its own canvas (so we can rotate it)
   const stampSize = 480;

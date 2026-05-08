@@ -12,6 +12,7 @@
 // photo dominate; type sits on its own card below.
 import sharp from "sharp";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -50,7 +51,7 @@ export const layoutMagazine: LayoutFn = async (base, ctx: LayoutContext) => {
     .png()
     .toBuffer();
 
-  const photo = await sharp(base).resize(W, photoH, { fit: "cover" }).toBuffer();
+  const photo = await fitImage(base, W, photoH, palette);
 
   // White info card with rounded top corners
   const cardMargin = 50;

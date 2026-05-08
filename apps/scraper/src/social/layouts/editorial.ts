@@ -9,6 +9,7 @@
 // on the photo to communicate vibe (food, big concerts).
 import sharp from "sharp";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -58,7 +59,7 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
   const winLeft = W - winW - 60;
   const winTop = H - winH - 80;
 
-  const winSrc = await sharp(base).resize(winW, winH, { fit: "cover" }).toBuffer();
+  const winSrc = await fitImage(base, winW, winH, palette);
   const winMask = Buffer.from(
     `<svg width="${winW}" height="${winH}"><rect x="0" y="0" width="${winW}" height="${winH}" rx="8" ry="8" fill="white"/></svg>`,
   );

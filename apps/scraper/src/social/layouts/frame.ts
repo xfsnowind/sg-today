@@ -6,9 +6,9 @@
 // Reads as "magazine framed plate". Less playful than polaroid, more usable
 // across event types — works for both photographic bases and posters since
 // the white frame plus paper bg always feels intentional.
-import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
+import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH,
@@ -52,7 +52,9 @@ export const layoutFrame: LayoutFn = async (base, ctx: LayoutContext) => {
   const innerW = frameW - photoFrame * 2;
   const innerH = frameH - photoFrame * 2;
 
-  const photo = await sharp(base).resize(innerW, innerH, { fit: "cover" }).toBuffer();
+  const photo = await fitImage(base, innerW, innerH, palette, {
+    letterboxColour: "#ffffff",
+  });
 
   // Build framed card on its own canvas (drop shadow + white plate + photo)
   const cardCanvas = createCanvas(frameW + 40, frameH + 40);
