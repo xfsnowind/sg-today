@@ -75,6 +75,7 @@ export async function generateInstagramPost(
       imageBuffers[i],
       gradient,
       emoji,
+      cat,
     );
     writeFileSync(join(outputDir, fileName), slideBuf);
     imageFiles.push(fileName);
