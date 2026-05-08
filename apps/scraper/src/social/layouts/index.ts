@@ -22,3 +22,10 @@ export const LAYOUTS: Record<LayoutKey, LayoutFn> = {
 
 export type { LayoutContext, LayoutFn, LayoutPalette } from "./types.js";
 export { FALLBACK_PALETTE, mergePalette } from "./types.js";
+export { PALETTES, PALETTE_NAMES, type PaletteName } from "./palettes.js";
+export {
+  deriveBrandFromImage,
+  derivePaletteFromImage,
+  closestPreset,
+  type BrandFromImageOptions,
+} from "./auto-color.js";
