@@ -53,11 +53,15 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
     .png()
     .toBuffer();
 
-  // ---- Image window: small, bottom-right thumbnail ----
-  const winW = Math.round(W * 0.42);
-  const winH = Math.round(H * 0.36);
+  // ---- Image window: bottom-right feature panel. Larger than a thumbnail so
+  // a horizontal banner (the dominant case for editorial layout — exhibition
+  // promo strips, talk posters) reads as a real image, not a postage stamp.
+  // Still leaves the left third clear for headline/meta and the bottom-left
+  // corner clear for the price slug.
+  const winW = Math.round(W * 0.56);
+  const winH = Math.round(H * 0.46);
   const winLeft = W - winW - 60;
-  const winTop = H - winH - 80;
+  const winTop = H - winH - 110;
 
   const winSrc = await fitImage(base, winW, winH, palette);
   const winMask = Buffer.from(
@@ -128,11 +132,19 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.textAlign = "left";
     c2d.fillText(ctx.price, 60, H - 80);
 
-    // Brand bottom-right
-    c2d.font = `500 18px ${FONT_ZH}`;
-    c2d.fillStyle = palette.textMuted;
+    // Brand bottom-right — a small CTA-style chip rather than a mute byline.
+    // Brand-orange wordmark + arrow gives it presence without competing with
+    // the price slug on the left or the image panel above.
+    c2d.font = `700 22px ${FONT_ZH}`;
+    c2d.fillStyle = palette.brand;
     c2d.textAlign = "right";
-    c2d.fillText(ctx.brandUrl, W - 60, H - 40);
+    const brandLabel = `${ctx.brandUrl} →`;
+    const brandY = H - 40;
+    c2d.fillText(brandLabel, W - 60, brandY);
+    // Short underline rule — a tactile "click-it" cue that mirrors the
+    // brand-orange hairline above the headline (top-left of the slide).
+    const brandWidth = c2d.measureText(brandLabel).width;
+    c2d.fillRect(W - 60 - brandWidth, brandY + 8, brandWidth, 2);
   });
 
   return compositeOnBase(bg, [
