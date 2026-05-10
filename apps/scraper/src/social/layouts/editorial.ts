@@ -175,6 +175,7 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
     // Brand-orange wordmark + arrow gives it presence without competing with
     // the price slug on the left or the image panel above.
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: H - 60,
       align: "right",

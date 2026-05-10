@@ -105,6 +105,7 @@ export const layoutOverlay: LayoutFn = async (base, ctx: LayoutContext) => {
     // CTA pill at top — primary brand action. No more "ISSUE 01" / "SG
     // TODAY" decorative copy.
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: 60,
       align: "right",

@@ -195,6 +195,7 @@ export const layoutRibbon: LayoutFn = async (base, ctx: LayoutContext) => {
   const textOverlay = renderText(W, H, (c2d) => {
     // CTA pill top-right, white-on-photo background.
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: 70,
       align: "right",

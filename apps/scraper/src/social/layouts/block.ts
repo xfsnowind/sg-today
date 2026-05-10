@@ -72,6 +72,7 @@ export const layoutBlock: LayoutFn = async (base, ctx: LayoutContext) => {
     // CTA pill — top-right corner, brand-coloured. Tells the user where
     // to go without any auxiliary "ISSUE 01" / "SG TODAY" copy.
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: 60,
       align: "right",

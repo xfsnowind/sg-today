@@ -17,6 +17,7 @@
 //             without competing with the photo.
 import type { SKRSContext2D } from "@napi-rs/canvas";
 import type { LayoutPalette } from "./types.js";
+import type { Platform } from "../types.js";
 
 export interface CtaOptions {
   x: number;
@@ -25,7 +26,13 @@ export interface CtaOptions {
   palette: LayoutPalette;
   font: string;
   style?: "pill" | "ghost";
+  /** Override label text. When omitted the helper picks a localised
+   * default ("visit sgtoday.sg for more info" on instagram, "更多详情访问
+   * sgtoday.sg" on rednote) — set this only if a layout deliberately
+   * wants its own copy. */
   text?: string;
+  /** Active platform. Drives the localised default text + arrow choice. */
+  platform?: Platform;
   fontSize?: number;
   /** Override the chip fill / border colour. Defaults to palette.brand. */
   accent?: string;
@@ -34,9 +41,15 @@ export interface CtaOptions {
   textColour?: string;
 }
 
+/** Localised default text. Exposed so layouts that render their own
+ * stand-alone CTA mark (no chip) can stay in sync. */
+export function defaultCtaText(platform: Platform | undefined): string {
+  return platform === "rednote" ? "更多详情访问 sgtoday.sg" : "visit sgtoday.sg for more info";
+}
+
 export function drawBrandCta(c2d: SKRSContext2D, opts: CtaOptions): void {
-  const text = opts.text ?? "sgtoday.sg";
-  const fontSize = opts.fontSize ?? 28;
+  const text = opts.text ?? defaultCtaText(opts.platform);
+  const fontSize = opts.fontSize ?? 24;
   const style = opts.style ?? "pill";
   const accent = opts.accent ?? opts.palette.brand;
   const arrow = " →";

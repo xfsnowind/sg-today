@@ -172,6 +172,7 @@ export const layoutCollage: LayoutFn = async (base, ctx: LayoutContext) => {
 
     // CTA pill bottom-left.
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: 40,
       y: H - 50,
       align: "left",

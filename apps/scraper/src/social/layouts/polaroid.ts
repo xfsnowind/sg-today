@@ -227,6 +227,7 @@ export const layoutPolaroid: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.fillText(ctx.price, W - 60, captionTop + 92);
 
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: 60,
       y: H - 60,
       align: "left",

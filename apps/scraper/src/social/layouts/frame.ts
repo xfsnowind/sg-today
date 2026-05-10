@@ -192,6 +192,7 @@ export const layoutFrame: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.fillText(ctx.price, W - frameMargin, metaTop + 30);
 
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - frameMargin,
       y: H - 60,
       align: "right",

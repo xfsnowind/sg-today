@@ -156,6 +156,7 @@ export const layoutWhitespace: LayoutFn = async (base, ctx: LayoutContext) => {
 
     // CTA pill bottom-left.
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: 60,
       y: H - 60,
       align: "left",
