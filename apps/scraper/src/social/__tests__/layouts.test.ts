@@ -34,8 +34,29 @@ function makeCtx(platform: LayoutContext["platform"]): LayoutContext {
 }
 
 describe("LAYOUTS map", () => {
-  it("exports all 5 expected keys", () => {
-    expect(LAYOUT_KEYS).toEqual(["overlay", "block", "whitespace", "collage", "card"]);
+  it("exports all 20 expected keys", () => {
+    expect(LAYOUT_KEYS).toEqual([
+      "overlay",
+      "block",
+      "whitespace",
+      "collage",
+      "card",
+      "polaroid",
+      "editorial",
+      "frame",
+      "tape",
+      "duotone",
+      "quote",
+      "magazine",
+      "stamp",
+      "notebook",
+      "ribbon",
+      "clipping",
+      "split",
+      "festival",
+      "bubble",
+      "pinned",
+    ]);
     for (const key of LAYOUT_KEYS) {
       expect(typeof LAYOUTS[key]).toBe("function");
     }

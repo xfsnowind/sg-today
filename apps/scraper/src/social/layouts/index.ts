@@ -1,6 +1,14 @@
 // Public entry to the layouts module. Callers pick a layout by key (e.g.
 // "collage") and call it with (base, ctx). To vary layouts within one post,
 // pick a different key per slide.
+//
+// Side effect: importing this module triggers fancy-font registration so
+// FONT_ZH_BRUSH / FONT_ZH_DISPLAY / FONT_ZH_ROUND stacks can find their
+// macOS-native faces (Hannotate / Xingkai / Kaiti / Baoli / Yuanti).
+// See ./register-fonts.ts for why this is needed.
+import { ensureFancyFontsRegistered } from "./register-fonts.js";
+ensureFancyFontsRegistered();
+
 import { layoutOverlay } from "./overlay.js";
 import { layoutBlock } from "./block.js";
 import { layoutWhitespace } from "./whitespace.js";
@@ -14,7 +22,13 @@ import { layoutDuotone } from "./duotone.js";
 import { layoutQuote } from "./quote.js";
 import { layoutMagazine } from "./magazine.js";
 import { layoutStamp } from "./stamp.js";
-import { layoutGrid } from "./grid.js";
+import { layoutNotebook } from "./notebook.js";
+import { layoutRibbon } from "./ribbon.js";
+import { layoutClipping } from "./clipping.js";
+import { layoutSplit } from "./split.js";
+import { layoutFestival } from "./festival.js";
+import { layoutBubble } from "./bubble.js";
+import { layoutPinned } from "./pinned.js";
 import type { LayoutFn } from "./types.js";
 
 export const LAYOUT_KEYS = [
@@ -31,7 +45,13 @@ export const LAYOUT_KEYS = [
   "quote",
   "magazine",
   "stamp",
-  "grid",
+  "notebook",
+  "ribbon",
+  "clipping",
+  "split",
+  "festival",
+  "bubble",
+  "pinned",
 ] as const;
 
 export type LayoutKey = (typeof LAYOUT_KEYS)[number];
@@ -50,7 +70,13 @@ export const LAYOUTS: Record<LayoutKey, LayoutFn> = {
   quote: layoutQuote,
   magazine: layoutMagazine,
   stamp: layoutStamp,
-  grid: layoutGrid,
+  notebook: layoutNotebook,
+  ribbon: layoutRibbon,
+  clipping: layoutClipping,
+  split: layoutSplit,
+  festival: layoutFestival,
+  bubble: layoutBubble,
+  pinned: layoutPinned,
 };
 
 export type { LayoutContext, LayoutFn, LayoutPalette } from "./types.js";
