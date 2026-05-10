@@ -71,9 +71,13 @@ async function generateSinglePost(
   const themeConfig = THEMES[theme];
   console.log(`\n--- Generating ${platform} / ${theme} ---`);
 
-  // 1. Query events
-  console.log(`Querying events (${themeConfig.dateFilter} / ${themeConfig.categoryFilter})...`);
-  const { events, dateRange } = await queryEvents(themeConfig, maxEvents);
+  // 1. Query events — Xiaohongshu picks events skewed toward Chinese visitors
+  // (CJK titles, K-pop / world tours, Chinese-cultural keywords).
+  const audience = platform === "rednote" ? "cn" : "general";
+  console.log(
+    `Querying events (${themeConfig.dateFilter} / ${themeConfig.categoryFilter}, audience: ${audience})...`,
+  );
+  const { events, dateRange } = await queryEvents(themeConfig, maxEvents, audience);
 
   if (events.length === 0) {
     console.warn(`No events found for theme "${theme}". Skipping.`);

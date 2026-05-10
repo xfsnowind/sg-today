@@ -1,5 +1,7 @@
 "use client";
 
+export const runtime = "edge";
+
 import { getScraperSchedules, type ScraperSchedule } from "@/lib/scraper-schedule";
 
 export default function AdminScrapersPage() {

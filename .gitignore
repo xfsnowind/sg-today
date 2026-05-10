@@ -49,8 +49,6 @@ tsconfig.tsbuildinfo
 test-results/
 playwright-report/
 
-
-
 # Local design experiments — not needed in production
 apps/web/public/brand/samples/
 

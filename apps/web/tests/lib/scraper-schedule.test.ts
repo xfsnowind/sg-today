@@ -9,13 +9,13 @@ describe("getScraperSchedules", () => {
     expect(active).toHaveLength(14);
   });
 
-  it("includes the 3 fast scrapers running twice a day", () => {
+  it("includes the 3 fast scrapers running daily at 00:00 SGT", () => {
     const fast = schedules.filter((s) => s.group === "fast" && s.enabled);
     expect(fast.map((s) => s.source).sort()).toEqual(["eventbrite", "onepa", "sistic"]);
     for (const s of fast) {
-      expect(s.cron).toBe("0 0,12 * * *");
+      expect(s.cron).toBe("0 0 * * *");
       expect(s.timezone).toBe("Asia/Singapore");
-      expect(s.frequency).toMatch(/twice daily/i);
+      expect(s.frequency).toMatch(/daily at 00:00/i);
     }
   });
 

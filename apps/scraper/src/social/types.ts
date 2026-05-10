@@ -2,11 +2,14 @@ export type Platform = "rednote" | "instagram";
 
 export type ThemeKey = "week-preview" | "family" | "weekend-free" | "weekend-guide" | "next-week";
 
+export type ValueBias = "free" | "value" | "balanced";
+
 export interface ThemeConfig {
   dateFilter: string;
   categoryFilter: string;
   rednoteTitleHint: string;
   instagramTitleHint: string;
+  valueBias?: ValueBias;
 }
 
 export const THEMES: Record<ThemeKey, ThemeConfig> = {
@@ -15,30 +18,35 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     categoryFilter: "all",
     rednoteTitleHint: "本周活动预览",
     instagramTitleHint: "This Week in SG",
+    valueBias: "balanced",
   },
   family: {
     dateFilter: "week",
     categoryFilter: "family",
     rednoteTitleHint: "亲子活动推荐",
     instagramTitleHint: "Family Events This Week",
+    valueBias: "balanced",
   },
   "weekend-free": {
     dateFilter: "weekend",
     categoryFilter: "free",
     rednoteTitleHint: "周末免费活动",
     instagramTitleHint: "Free This Weekend",
+    valueBias: "free",
   },
   "weekend-guide": {
     dateFilter: "weekend",
     categoryFilter: "all",
     rednoteTitleHint: "周末活动攻略",
     instagramTitleHint: "Weekend Top Picks",
+    valueBias: "value",
   },
   "next-week": {
     dateFilter: "next-week",
     categoryFilter: "all",
     rednoteTitleHint: "下周值得期待",
     instagramTitleHint: "Next Week Preview",
+    valueBias: "balanced",
   },
 };
 

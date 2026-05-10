@@ -52,7 +52,7 @@ describe("scoreEvent", () => {
     expect(scoreEvent(withImg)).toBeGreaterThan(scoreEvent(noImg));
   });
 
-  it("scores higher for free events", () => {
+  it("scores higher for free events under default (free) bias", () => {
     const free = makeEvent({ is_free: true });
     const paid = makeEvent({ is_free: false, price_min: 50 });
     expect(scoreEvent(free)).toBeGreaterThan(scoreEvent(paid));
@@ -80,6 +80,85 @@ describe("scoreEvent", () => {
       },
     });
     expect(scoreEvent(known)).toBeGreaterThan(scoreEvent(unknown));
+  });
+
+  describe("with valueBias: 'value'", () => {
+    it("scores paid signature-venue events above free unknown-venue events", () => {
+      const paidConcert = makeEvent({
+        is_free: false,
+        price_min: 80,
+        venue: {
+          id: "v1",
+          name: "Esplanade",
+          address: null,
+          area: null,
+          location: null,
+          website: null,
+        },
+      });
+      const freeMeetup = makeEvent({
+        is_free: true,
+        venue: {
+          id: "v2",
+          name: "Bukit Timah Hill",
+          address: null,
+          area: null,
+          location: null,
+          website: null,
+        },
+      });
+      expect(scoreEvent(paidConcert, "value")).toBeGreaterThan(scoreEvent(freeMeetup, "value"));
+    });
+
+    it("scores higher-priced events above lower-priced equivalents", () => {
+      const headliner = makeEvent({ is_free: false, price_min: 150 });
+      const cheap = makeEvent({ is_free: false, price_min: 15 });
+      expect(scoreEvent(headliner, "value")).toBeGreaterThan(scoreEvent(cheap, "value"));
+    });
+  });
+
+  describe("with valueBias: 'balanced'", () => {
+    it("does not give free events a flat score advantage", () => {
+      const free = makeEvent({ is_free: true });
+      const paid = makeEvent({ is_free: false, price_min: 30 });
+      expect(scoreEvent(free, "balanced")).toBe(scoreEvent(paid, "balanced"));
+    });
+  });
+
+  describe("audience: 'cn' bonus", () => {
+    it("boosts CJK-titled events for cn audience", () => {
+      const cjk = makeEvent({ title: "余天《歌王之王》2026 演唱会" });
+      const plain = makeEvent({ title: "Random Local Meetup" });
+      expect(scoreEvent(cjk, "value", "cn")).toBeGreaterThan(scoreEvent(plain, "value", "cn"));
+    });
+
+    it("boosts K-pop / world-tour titles for cn audience", () => {
+      const kpop = makeEvent({
+        title: "IVE WORLD TOUR <SHOW WHAT I AM> IN SINGAPORE",
+        is_free: false,
+        price_min: 188,
+      });
+      const random = makeEvent({
+        title: "Indie Acoustic Night",
+        is_free: false,
+        price_min: 188,
+      });
+      expect(scoreEvent(kpop, "value", "cn")).toBeGreaterThan(scoreEvent(random, "value", "cn"));
+    });
+
+    it("does not change scores for general audience", () => {
+      const cjk = makeEvent({ title: "新加坡盆景体验" });
+      const plain = makeEvent({ title: "Garden Walk" });
+      expect(scoreEvent(cjk, "value", "general")).toBe(scoreEvent(plain, "value", "general"));
+    });
+
+    it("stacks on top of free bias for cn audience", () => {
+      const cjkFree = makeEvent({ title: "中文活动", is_free: true });
+      const plainFree = makeEvent({ title: "English Event", is_free: true });
+      expect(scoreEvent(cjkFree, "free", "cn")).toBeGreaterThan(
+        scoreEvent(plainFree, "free", "cn"),
+      );
+    });
   });
 });
 

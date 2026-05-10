@@ -115,8 +115,8 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 | 小红书 | 中国游客、本地华人、年轻白领 | 新加坡增长最快的生活内容平台；活动发现天然适合图文种草；互动率高 | **P1** |
 | Reddit | 技术群体、外籍人士 | r/singapore 非常活跃；"边做边分享" 的风格很受欢迎 | **P1** |
 | Instagram | 年轻本地人、游客 | 视觉优先；活动发现天然适合图片展示 | P2 |
-| Facebook | 30-50+ 本地居民、家长、外籍社群 | Facebook Events 通过 RSVP 驱动信息流自然曝光；本地社群活跃；中老年群体仍以 FB 为主 | P2 |
-| Threads | 年轻本地人、Instagram 交叉受众 | 文字优先，IG 内容低成本复用；新平台内容竞争少 | P3 |
+| Facebook | 30-55 岁本地用户、家长群、外籍社区群 | 触达家长画像最强的渠道；新加坡 Facebook 群组（如 "Singapore Mums"、"Expats in Singapore"）至今仍能产生可量化的引流；现有 Open Graph 体系已可直接复用 | P2 |
+| Threads | 已在 Instagram 上的年轻本地人、外籍人士 | Instagram 的低成本文字陪伴渠道（同 Meta 账号、原生支持转发）；用作 "今晚有什么活动" 的对话式信息流；可在 Meta 生态内做类 Reddit 风格的评论触达 | P3 |
 
 ### 小红书计划
 
@@ -219,28 +219,36 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 ### Facebook 计划
 
-- **账号：** Facebook Page @sgtoday.sg，通过 Meta Business Suite 与 Instagram 联动统一发布
+- **账号：** Facebook 主页 `SG Today`（与个人账号分开）；分类选 **Event Planner / Local Service**
+- **现在做的理由：** Facebook 是新加坡 **家长群** 与 **外籍社区群** 仍然聚集的唯一主流渠道 — 与 Reddit/小红书 都难触达的「家庭」人群高度重叠。已上线的 Open Graph 元数据让分享到群里时拥有 WhatsApp 级别的预览质量。
 - **内容支柱：**
-  - **Facebook Events：** 为 sgtoday.sg 上每个重点活动创建 Facebook Event（描述链接回活动卡片）。当朋友 RSVP 时活动会出现在用户信息流中 — Meta 平台最强的自然传播渠道
-  - **每日精选：** 每日早 8 点（SGT）一帖 — "今日新加坡" 封面图 + 2-3 个活动简介 + sgtoday.sg 链接
-  - **每周五"周末指南"：** 轮播图格式，5-8 个活动配图 + 场馆详情
-  - **群组运营：** 加入活跃的本地 Facebook 群组（Singapore Events、Singapore Free Stuff、Singapore Expats、Singapore Mums），以会员身份分享周报 — 严格遵守群规，绝不刷屏
-- **跨平台：** 通过 Meta Business Suite 复用 Instagram 帖子（1080×1080 信息流帖、9:16 限时动态）
-- **标签：** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend
-- **目标受众：** 30-50+ 本地居民、家长、外籍社群 — Facebook 在新加坡这些群体中仍占主导
-- **追踪指标：** 主页粉丝增长、Facebook Event RSVP 数、sgtoday.sg 链接点击、群组帖互动
+  - **周末家庭精选**（周三/周四）— 链接帖发到外籍 / 家长群，落地页指向 `/events/weekend/family`
+  - **本周免费活动**（周一）— 文字帖 + 一张主图，引导 Facebook "保存帖子" 信号
+  - **演唱会 / 大牌空降** — 重大活动上架 SISTIC 当日反应贴（已转化倾向高的妈妈群体购票率高）
+- **分发战术：** 不依赖主页自然触达（FB 对品牌主页限流）。节奏是 "主页发布 → 跨发到群组"。目标群组（按各群规则申请加入并按规则发帖）：
+  - **家长群：** Singapore Mums、Singapore Dads、Singapore Expat Mums
+  - **外籍群：** Expats in Singapore、American Association of Singapore、Australians in Singapore
+  - **社区群：** Telok Blangah Mums、Tampines Families 等（长尾、互动高）
+- **格式：** 原生 FB 链接帖 — 第一段是 hook（折叠线之上仅可见 60-80 字符），由 OG 预览卡承担视觉。避免用 `bit.ly` 等短链 — 会被降权。
+- **UTM：** `?utm_source=facebook&utm_medium={page|group}&utm_campaign={post_theme}`
+- **内容复用：** Instagram 轮播图（1080×1080）正好可裁剪为 Facebook 链接分享缩略图。**无需新增素材管线** — Facebook 直接复用 Instagram 的图片集。
+- **指标：** 群组帖子触达（每条可见）、GA4 引流会话（`source=facebook`）、主页帖子保存/评论数。不要追主页粉丝数 — 在 FB 上属于虚荣指标。
+- **风险：** FB 群组对自我推广有严格规则。先提供价值（精选周末活动列表本身**就是**价值），不要写 "来看我的网站"。每群每周最多发一条有用的清单。
 
 ### Threads 计划
 
-- **账号：** @sgtoday.sg — 自动关联 Instagram 账号，无需单独注册
-- **内容支柱：**
-  - **每日文字帖：** 每日 1-2 条短文（早晚各一），活动亮点 + bio 链接（Threads 对正文链接降权，需引导到 bio）
-  - **快速回复：** 在新加坡相关 Threads 讨论下回复（如"周末有什么活动？"），给出 1-2 个具体建议 + bio CTA
-  - **观点帖：** 每周一条新加坡活动文化主题观点帖（如"被你忽略的本月最佳免费活动"）
-- **跨平台：** 通过 Threads 原生跨发开关将 Instagram 重点帖子自动同步
-- **格式：** 文字优先，单条 ≤500 字符；多活动列表用 Thread 串联效果好
-- **目标受众：** 18-30 岁年轻本地人、Instagram 交叉用户 — 与 IG 受众重合但内容竞争更低
-- **追踪指标：** 粉丝增长（目标：+100/月）、回复互动率、个人主页访问 → bio 链接点击
+- **账号：** `@sgtoday.sg`（自动与 Instagram 账号绑定 — 同一 Meta 登录）
+- **为什么 P3 而非 P2：** Threads 以对话驱动，而非发现驱动。它是 Instagram 的便宜**陪伴账号**（同名一键转发即可发布），不是主要获客渠道。定位是 "你本来要发到 r/singapore 评论区的那条内容，但发布在 Threads"。
+- **内容风格：**
+  - 实时 "今晚新加坡有什么活动" 一句话（Threads 算法青睐自发性、对话式文字）
+  - 在别人的 "things to do" 帖子下回复，附一条具体活动建议 + 链接
+  - 投票：本周五 "去 Esplanade 看免费户外爵士乐 vs 去夜间野生动物园 — 你选哪个？"
+- **节奏：** 每周 3-5 条，机会主义式发布。多数应来自 Instagram 评论/标题文案后转发 — **不要单独维护一份内容日历**。
+- **跨发开关：** 在 Instagram 发 Reels/帖子时，若标题文案能独立成立则勾选 "分享到 Threads"。图片重的轮播帖跳过转发（在 Threads 上读起来很平）。
+- **回复式分发：** Threads 算法会把你对大账号的回复推给你的关注者。当 TimeOut SG、Visit Singapore、外籍创作者发活动相关内容时去回复 — 既提供价值又获得曝光。
+- **UTM：** `?utm_source=threads&utm_medium=post`
+- **指标：** Threads 带来的主页访问、GA4 引流会话。不把粉丝数作为目标 — 单帖互动率才是真信号。
+- **风险：** 写本文时 Threads 还没有原生定时器 — 需要手动发。在 Meta 开放 API 之前不要做自动化；低质自动帖的代价大于收益。
 
 ### 自动化内容生成（每周热点分析）
 
@@ -501,12 +509,12 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P1** | Reddit "Show r/singapore" 首发帖 | 营销 | 🔲 下一步 | 一次性爆发 + 长期社区互动 |
 | **P1** | Google Search Console 配置 + 监控 | 技术 | 🔲 下一步 | 追踪索引 + 排名 |
 | **P2** | Instagram 账号 + 内容节奏 | 营销 | 🔲 计划中 | 品牌建设 |
-| **P2** | Facebook 主页 + Facebook Events 分发 | 营销 | 🔲 计划中 | RSVP 驱动的活动自然传播 |
+| **P2** | Facebook 主页 + 家长 / 外籍社区群分发 | 营销 | 🔲 计划中 | 触达家庭画像；复用 Instagram 素材 |
 | **P2** | 邮件 Newsletter 搭建 | 营销 | 🔲 计划中 | 用户留存渠道 |
+| **P3** | Threads 陪伴账号（从 IG 转发） | 营销 | 🔲 未来 | Instagram 的低成本文字陪伴；对话式触达 |
 | **P2** | 联盟链接集成（Eventbrite） | 技术 | 🔲 计划中 | 早期收入 |
 | **P2** | Cloudflare analytics / GA4 配置 | 技术 | 🔲 计划中 | 流量 + 转化追踪 |
 | **P3** | 小红书内容运营 | 营销 | 🔲 未来 | 覆盖华人游客/本地华人 |
-| **P3** | Threads 账号（与 IG 联动） | 营销 | 🔲 未来 | 低成本跨平台扩展受众 |
 | **P3** | 酒店二维码合作 | 营销 | 🔲 未来 | 旅游场景获客 |
 | **P4** | STB 合作申请 | 营销 | 🔲 未来 | 不确定性高，但回报大 |
 | **P4** | 日历导出（Google/ICS） | 技术 | 🔲 未来 | 共享日历病毒传播 |
@@ -525,6 +533,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | 平均会话时长 | > 2 分钟 | > 3 分钟 | GA4 |
 | 跳出率 | < 50% | < 40% | GA4 |
 | 小红书粉丝 | 500 | 2K | 小红书创作者后台 |
+| Facebook 引流会话 | 100/月 | 500/月 | GA4（`source=facebook`） |
 | Newsletter 订阅 | 200 | 1K | Buttondown |
 | Core Web Vitals | 全绿 | 全绿 | PageSpeed Insights |
 

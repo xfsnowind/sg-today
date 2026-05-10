@@ -1,4 +1,5 @@
 import type { SelectedEvent, GeneratedText, PostOutput } from "../types.js";
+import type { TitleOverrides } from "../translate.js";
 
 const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   music: ["#f0e8ff", "#e8f0ff"],
@@ -17,6 +18,8 @@ import {
   downloadImage,
   ensureOutputDir,
 } from "../image.js";
+import { resolveTitleZh, localizeTimeZh } from "../translate.js";
+import { resolveOverridesForOutput } from "../translation-loader.js";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -37,8 +40,14 @@ export async function generateRednotePost(
   text: GeneratedText,
   dateRange: string,
   theme: string,
+  overrides: TitleOverrides = {},
 ): Promise<PostOutput> {
   ensureOutputDir(outputDir);
+
+  // Auto-pick translation overrides from the output dir (translations.json)
+  // unless caller provided explicit ones.
+  const effectiveOverrides =
+    Object.keys(overrides).length > 0 ? overrides : resolveOverridesForOutput(outputDir);
 
   // Download all event images in parallel, then filter out events with failed downloads
   const rawBuffers = await Promise.all(
@@ -49,6 +58,11 @@ export async function generateRednotePost(
     .filter((p) => p.buffer !== null);
   events = validPairs.map((p) => p.event);
   const imageBuffers = validPairs.map((p) => p.buffer);
+
+  // Resolve Chinese titles via overrides + cheap heuristics
+  const zhTitles = events.map((e) =>
+    resolveTitleZh({ title: e.title, sourceUrl: e.source_url }, effectiveOverrides),
+  );
 
   // Cover image — use first available event image
   const firstImage = imageBuffers[0] ?? null;
@@ -70,13 +84,14 @@ export async function generateRednotePost(
       "rednote",
       i + 1,
       events.length,
-      e.title,
+      zhTitles[i],
       e.venue,
-      e.time,
+      localizeTimeZh(e.time),
       e.price,
       imageBuffers[i],
       gradient,
       emoji,
+      cat,
     );
     writeFileSync(join(outputDir, fileName), slideBuf);
     imageFiles.push(fileName);
