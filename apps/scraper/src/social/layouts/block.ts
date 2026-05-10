@@ -13,6 +13,7 @@ import {
   mergePalette,
 } from "./types.js";
 import { fitImage } from "./fit-image.js";
+import { drawBrandCta } from "./cta.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#FF6B35",
@@ -32,7 +33,12 @@ export const layoutBlock: LayoutFn = async (base, ctx: LayoutContext) => {
   const BLOCK_W = W - BLOCK_MARGIN * 2;
   const BLOCK_TOP = H - BLOCK_H - 60;
 
-  const fitted = await fitImage(base, W, H, palette);
+  // Auto fit + blur letterbox: don't crop wide landscape sources (per the
+  // user's principle "preserve the full image, fill the gaps with design").
+  // The masthead strip + decorative dots in the top band give the contain'd
+  // case a real editorial register; if the source is portrait, fitImage
+  // picks cover and the strip sits over the image instead.
+  const fitted = await fitImage(base, W, H, palette, { letterboxStyle: "blur" });
   const filled = await sharp(fitted).modulate({ brightness: 0.92 }).toBuffer();
 
   // Frosted block: blurred slice of the image at that region, then darken
@@ -63,11 +69,16 @@ export const layoutBlock: LayoutFn = async (base, ctx: LayoutContext) => {
     .toBuffer();
 
   const textOverlay = renderText(W, H, (c2d) => {
-    // Top: brand only (carousel page indicator is rendered by the platform)
-    c2d.font = `500 22px ${FONT_ZH}`;
-    c2d.fillStyle = "rgba(255,255,255,0.85)";
-    c2d.textAlign = "left";
-    c2d.fillText(ctx.brandUrl, 60, 64);
+    // CTA pill — top-right corner, brand-coloured. Tells the user where
+    // to go without any auxiliary "ISSUE 01" / "SG TODAY" copy.
+    drawBrandCta(c2d, {
+      x: W - 60,
+      y: 60,
+      align: "right",
+      palette,
+      font: FONT_ZH,
+      style: "pill",
+    });
 
     // Inside the block
     const innerLeft = BLOCK_MARGIN + 36;
@@ -77,22 +88,25 @@ export const layoutBlock: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.fillStyle = palette.brand;
     c2d.fillRect(innerLeft, innerTop + 28, 56, 4);
 
-    // Title
+    // Title — always white: the frosted card is dark by design, and presets
+    // that override palette.text to a dark colour (coral, ink, …) would be
+    // unreadable against it.
     c2d.font = `800 56px ${FONT_ZH}`;
-    c2d.fillStyle = palette.text;
+    c2d.fillStyle = "#ffffff";
     c2d.textAlign = "left";
     c2d.fillText(ctx.titleZh, innerLeft, innerTop + 100);
 
     // EN subtitle
     c2d.font = `400 22px ${FONT_ZH}`;
-    c2d.fillStyle = palette.textMuted;
+    c2d.fillStyle = "rgba(255,255,255,0.72)";
     c2d.fillText(ctx.titleEn, innerLeft, innerTop + 134);
 
-    // Meta row (left side: venue + time stacked)
-    c2d.font = `500 24px ${FONT_ZH}`;
-    c2d.fillStyle = "rgba(255,255,255,0.92)";
+    // Meta row (left side: venue + time stacked) — bumped from 24→32px
+    // for legibility on phone-feed sizing.
+    c2d.font = `600 32px ${FONT_ZH}`;
+    c2d.fillStyle = "rgba(255,255,255,0.95)";
     c2d.fillText(ctx.venue, innerLeft, innerTop + 196);
-    c2d.fillText(ctx.timeZh, innerLeft, innerTop + 234);
+    c2d.fillText(ctx.timeZh, innerLeft, innerTop + 240);
 
     // Price (right side, big)
     c2d.font = `800 52px ${FONT_ZH}`;

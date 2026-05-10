@@ -7,12 +7,13 @@ import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
-  FONT_ZH,
+  FONT_ZH_TRENDY,
   type LayoutContext,
   type LayoutFn,
   type LayoutPalette,
   mergePalette,
 } from "./types.js";
+import { drawBrandCta } from "./cta.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#FF6B35",
@@ -67,9 +68,6 @@ export const layoutCollage: LayoutFn = async (base, ctx: LayoutContext) => {
   bgCtx.beginPath();
   bgCtx.arc(W - 120, H - 120, 240, 0, Math.PI * 2);
   bgCtx.fill();
-  // Surface-coloured corner block top-left (issue marker)
-  bgCtx.fillStyle = palette.surface;
-  bgCtx.fillRect(0, 0, 240, 180);
   const bg = Buffer.from(bgCanvas.toBuffer("image/png"));
 
   // ---- Image cutouts ----
@@ -86,14 +84,45 @@ export const layoutCollage: LayoutFn = async (base, ctx: LayoutContext) => {
     .png()
     .toBuffer();
 
-  // Smaller rounded-rect cutout bottom-left
+  // Smaller rounded-rect cutout bottom-left.
+  // Crop a different region of the source (left strip) AND apply a greyscale
+  // + brand-tint duotone wash so it reads as an editorial accent rather than
+  // a duplicate of the circle (which was the bug on Yu Tian's portrait
+  // poster — both shapes ended up showing the same face).
   const rectW = ctx.platform === "rednote" ? 320 : 300;
   const rectH = ctx.platform === "rednote" ? 420 : 380;
-  const rectSrc = await sharp(base).resize(rectW, rectH, { fit: "cover" }).toBuffer();
+  const baseMeta = await sharp(base).metadata();
+  const baseImgW = baseMeta.width ?? rectW;
+  const baseImgH = baseMeta.height ?? rectH;
+  // Take the left third of the source and resize — different focal area
+  // than the centred cover-fit used for the circle.
+  const cropW = Math.max(1, Math.round(baseImgW * 0.4));
+  const cropH = Math.max(1, baseImgH);
+  const rectSrc = await sharp(base)
+    .extract({ left: 0, top: 0, width: cropW, height: cropH })
+    .resize(rectW, rectH, { fit: "cover" })
+    .toBuffer();
+  // Brand-tinted duotone wash: greyscale → tint with palette.brand. Sharp's
+  // .tint() multiplies by the supplied colour after greyscale, producing a
+  // monochrome ramp in the brand hue.
+  const brandRgb = ((): { r: number; g: number; b: number } => {
+    const h = palette.brand.replace("#", "");
+    const n = parseInt(
+      h.length === 3
+        ? h
+            .split("")
+            .map((c) => c + c)
+            .join("")
+        : h,
+      16,
+    );
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  })();
+  const rectTinted = await sharp(rectSrc).greyscale().tint(brandRgb).toBuffer();
   const rectMask = Buffer.from(
     `<svg width="${rectW}" height="${rectH}"><rect x="0" y="0" width="${rectW}" height="${rectH}" rx="14" ry="14" fill="white"/></svg>`,
   );
-  const rectImg = await sharp(rectSrc)
+  const rectImg = await sharp(rectTinted)
     .composite([{ input: rectMask, blend: "dest-in" }])
     .png()
     .toBuffer();
@@ -107,54 +136,49 @@ export const layoutCollage: LayoutFn = async (base, ctx: LayoutContext) => {
   const enSubtitleY = titleBaselineTop + lineSpacing + 42;
 
   const textOverlay = renderText(W, H, (c2d) => {
-    // Issue label inside the dark corner block (top-left)
-    c2d.font = `700 18px ${FONT_ZH}`;
-    c2d.fillStyle = palette.paper;
-    c2d.textAlign = "left";
-    c2d.fillText("ISSUE / 01", 30, 40);
-    c2d.font = `500 16px ${FONT_ZH}`;
-    c2d.fillStyle = "rgba(244,237,224,0.85)";
-    c2d.fillText("WEEKEND", 30, 70);
-
     // Magazine title.
     c2d.fillStyle = palette.text;
     c2d.textAlign = "left";
     if (titleParts.line2) {
-      c2d.font = `900 88px ${FONT_ZH}`;
+      c2d.font = `900 88px ${FONT_ZH_TRENDY}`;
       c2d.fillText(titleParts.line1, 380, titleBaselineTop);
       c2d.fillText(titleParts.line2, 380, titleBaselineTop + lineSpacing);
     } else if (titleParts.oversized) {
       // Long title — fall back to a smaller single line so it fits in the
       // ~660px right column without wrapping unexpectedly.
-      c2d.font = `800 44px ${FONT_ZH}`;
+      c2d.font = `800 44px ${FONT_ZH_TRENDY}`;
       c2d.fillText(titleParts.line1, 380, titleBaselineTop + lineSpacing / 2);
     } else {
-      c2d.font = `900 80px ${FONT_ZH}`;
+      c2d.font = `900 80px ${FONT_ZH_TRENDY}`;
       c2d.fillText(titleParts.line1, 380, titleBaselineTop + lineSpacing / 2);
     }
 
     // EN subtitle below stack
-    c2d.font = `400 22px ${FONT_ZH}`;
+    c2d.font = `400 22px ${FONT_ZH_TRENDY}`;
     c2d.fillStyle = palette.textMuted;
     c2d.fillText(ctx.titleEn, 380, enSubtitleY);
 
-    // Meta — venue + time
-    c2d.font = `500 22px ${FONT_ZH}`;
+    // Meta — venue + time — bumped from 22→30px.
+    c2d.font = `600 30px ${FONT_ZH_TRENDY}`;
     c2d.fillStyle = palette.text;
-    c2d.fillText(ctx.venue, 380, enSubtitleY + 56);
-    c2d.fillText(ctx.timeZh, 380, enSubtitleY + 90);
+    c2d.fillText(ctx.venue, 380, enSubtitleY + 64);
+    c2d.fillText(ctx.timeZh, 380, enSubtitleY + 104);
 
     // Price on the orange disc — white, big, right-aligned
-    c2d.font = `900 64px ${FONT_ZH}`;
+    c2d.font = `900 64px ${FONT_ZH_TRENDY}`;
     c2d.fillStyle = "#ffffff";
     c2d.textAlign = "right";
     c2d.fillText(ctx.price, W - 80, H - 100);
 
-    // Brand bottom-left tiny
-    c2d.font = `500 18px ${FONT_ZH}`;
-    c2d.fillStyle = palette.textMuted;
-    c2d.textAlign = "left";
-    c2d.fillText(ctx.brandUrl, 30, H - 30);
+    // CTA pill bottom-left.
+    drawBrandCta(c2d, {
+      x: 40,
+      y: H - 50,
+      align: "left",
+      palette,
+      font: FONT_ZH_TRENDY,
+      style: "pill",
+    });
   });
 
   return compositeOnBase(bg, [

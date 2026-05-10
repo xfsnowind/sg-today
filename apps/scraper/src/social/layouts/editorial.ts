@@ -12,12 +12,13 @@ import { compositeOnBase, renderText } from "../image.js";
 import { fitImage } from "./fit-image.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
-  FONT_ZH,
+  FONT_ZH_SERIF,
   type LayoutContext,
   type LayoutFn,
   type LayoutPalette,
   mergePalette,
 } from "./types.js";
+import { drawBrandCta } from "./cta.js";
 
 // Split title into 1–3 stacked lines for poster-sized typography. The right
 // edge of each line of headline is the right edge of the type column, so we
@@ -46,12 +47,60 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
   const { width: W, height: H } = PLATFORM_DIMENSIONS[ctx.platform];
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
-  // ---- Background: paper, no noise (clean editorial feel) ----
-  const bg = await sharp({
-    create: { width: W, height: H, channels: 4, background: palette.paper },
-  })
-    .png()
-    .toBuffer();
+  // ---- Background: paper with a faint editorial column-rule grid in the
+  // upper-right negative space. The right two-thirds of the upper canvas
+  // is otherwise empty — the grid evokes a magazine page's column gutters
+  // without competing with the headline at left. ----
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const bgCanvas = createCanvas(W, H);
+  const bgCx = bgCanvas.getContext("2d");
+  bgCx.fillStyle = palette.paper;
+  bgCx.fillRect(0, 0, W, H);
+  // Vertical hairlines top-right (column gutters)
+  bgCx.globalAlpha = 0.25;
+  bgCx.strokeStyle = palette.textMuted;
+  bgCx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    bgCx.beginPath();
+    bgCx.moveTo(W - 240 + i * 60, 130);
+    bgCx.lineTo(W - 240 + i * 60, 380);
+    bgCx.stroke();
+  }
+  // Horizontal hairline tying the columns together
+  bgCx.beginPath();
+  bgCx.moveTo(W - 260, 130);
+  bgCx.lineTo(W - 60, 130);
+  bgCx.stroke();
+  // Tiny dotted divider in middle-right negative space
+  bgCx.globalAlpha = 0.45;
+  bgCx.fillStyle = palette.brand;
+  for (let i = 0; i < 12; i++) {
+    bgCx.beginPath();
+    bgCx.arc(W - 90, 220 + i * 14, 2, 0, Math.PI * 2);
+    bgCx.fill();
+  }
+  bgCx.globalAlpha = 1;
+
+  // Outlined giant "NO 04" magazine slug in the upper-right negative space
+  bgCx.globalAlpha = 0.18;
+  bgCx.font = `900 220px ${FONT_ZH_SERIF}`;
+  bgCx.fillStyle = palette.text;
+  bgCx.textAlign = "right";
+  bgCx.textBaseline = "alphabetic";
+  bgCx.fillText("04", W - 60, 380);
+  bgCx.globalAlpha = 1;
+  bgCx.font = `700 18px ${FONT_ZH_SERIF}`;
+  bgCx.fillStyle = palette.textMuted;
+  bgCx.fillText("ISSUE / NO 04 · MAY 2026", W - 60, 410);
+
+  // Decorative serif quote-mark glyph in the upper-right corner
+  bgCx.font = `900 200px Georgia, "Hiragino Sans GB", serif`;
+  bgCx.fillStyle = palette.brand;
+  bgCx.globalAlpha = 0.22;
+  bgCx.textAlign = "left";
+  bgCx.fillText('"', W - 200, 280);
+  bgCx.globalAlpha = 1;
+  const bg = Buffer.from(bgCanvas.toBuffer("image/png"));
 
   // ---- Image window: bottom-right feature panel. Larger than a thumbnail so
   // a horizontal banner (the dominant case for editorial layout — exhibition
@@ -75,19 +124,9 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
   const headline = splitHeadline(ctx.titleZh);
 
   const textOverlay = renderText(W, H, (c2d) => {
-    // Top hairline + masthead
+    // Top hairline (no masthead text — clean editorial frame)
     c2d.fillStyle = palette.text;
     c2d.fillRect(60, 100, W - 120, 2);
-
-    c2d.font = `700 18px ${FONT_ZH}`;
-    c2d.fillStyle = palette.text;
-    c2d.textAlign = "left";
-    let cursor = 60;
-    const masthead = "SG TODAY · ISSUE 01";
-    for (const ch of masthead) {
-      c2d.fillText(ch, cursor, 80);
-      cursor += c2d.measureText(ch).width + 2;
-    }
 
     // Brand-orange short rule above headline (visual anchor)
     c2d.fillStyle = palette.brand;
@@ -96,7 +135,7 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
     // Big headline — 1 to 3 stacked lines, left-aligned, 132px
     const headlineSize = headline.length === 3 ? 110 : headline.length === 2 ? 132 : 148;
     const lineH = headlineSize * 0.94;
-    c2d.font = `900 ${headlineSize}px ${FONT_ZH}`;
+    c2d.font = `900 ${headlineSize}px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.text;
     c2d.textAlign = "left";
     const headlineTop = 240;
@@ -106,28 +145,28 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
     const headlineBottom = headlineTop + headline.length * lineH;
 
     // EN subtitle — italic kicker beneath headline
-    c2d.font = `italic 400 24px ${FONT_ZH}`;
+    c2d.font = `italic 400 24px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.textMuted;
     c2d.fillText(ctx.titleEn, 60, headlineBottom + 30);
 
     // Meta column — left side, beneath subtitle. Stacked rows.
     const metaTop = headlineBottom + 90;
-    c2d.font = `700 14px ${FONT_ZH}`;
+    c2d.font = `700 16px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.textMuted;
     c2d.fillText("VENUE", 60, metaTop);
-    c2d.font = `500 24px ${FONT_ZH}`;
+    c2d.font = `600 30px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.text;
-    c2d.fillText(ctx.venue, 60, metaTop + 32);
+    c2d.fillText(ctx.venue, 60, metaTop + 36);
 
-    c2d.font = `700 14px ${FONT_ZH}`;
+    c2d.font = `700 16px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.textMuted;
-    c2d.fillText("WHEN", 60, metaTop + 84);
-    c2d.font = `500 24px ${FONT_ZH}`;
+    c2d.fillText("WHEN", 60, metaTop + 92);
+    c2d.font = `600 30px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.text;
-    c2d.fillText(ctx.timeZh, 60, metaTop + 116);
+    c2d.fillText(ctx.timeZh, 60, metaTop + 128);
 
     // Price — big, bottom-left, brand colour
-    c2d.font = `900 80px ${FONT_ZH}`;
+    c2d.font = `900 80px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.brand;
     c2d.textAlign = "left";
     c2d.fillText(ctx.price, 60, H - 80);
@@ -135,16 +174,14 @@ export const layoutEditorial: LayoutFn = async (base, ctx: LayoutContext) => {
     // Brand bottom-right — a small CTA-style chip rather than a mute byline.
     // Brand-orange wordmark + arrow gives it presence without competing with
     // the price slug on the left or the image panel above.
-    c2d.font = `700 22px ${FONT_ZH}`;
-    c2d.fillStyle = palette.brand;
-    c2d.textAlign = "right";
-    const brandLabel = `${ctx.brandUrl} →`;
-    const brandY = H - 40;
-    c2d.fillText(brandLabel, W - 60, brandY);
-    // Short underline rule — a tactile "click-it" cue that mirrors the
-    // brand-orange hairline above the headline (top-left of the slide).
-    const brandWidth = c2d.measureText(brandLabel).width;
-    c2d.fillRect(W - 60 - brandWidth, brandY + 8, brandWidth, 2);
+    drawBrandCta(c2d, {
+      x: W - 60,
+      y: H - 60,
+      align: "right",
+      palette,
+      font: FONT_ZH_SERIF,
+      style: "pill",
+    });
   });
 
   return compositeOnBase(bg, [

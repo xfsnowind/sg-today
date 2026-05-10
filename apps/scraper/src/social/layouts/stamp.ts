@@ -10,9 +10,10 @@ import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
 import { fitImage } from "./fit-image.js";
+import { drawBrandCta } from "./cta.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
-  FONT_ZH,
+  FONT_ZH_DISPLAY,
   type LayoutContext,
   type LayoutFn,
   type LayoutPalette,
@@ -31,7 +32,10 @@ export const layoutStamp: LayoutFn = async (base, ctx: LayoutContext) => {
   const { width: W, height: H } = PLATFORM_DIMENSIONS[ctx.platform];
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
-  const fitted = await fitImage(base, W, H, palette);
+  // Auto fit + blur letterbox: don't crop wide landscape sources. The top
+  // masthead + the rotated stamp + headline frame the image so the upper
+  // blur band reads as a "passport page" rather than empty letterbox.
+  const fitted = await fitImage(base, W, H, palette, { letterboxStyle: "blur" });
   const photo = await sharp(fitted).modulate({ brightness: 0.78, saturation: 0.95 }).toBuffer();
 
   // Stamp graphic on its own canvas (so we can rotate it)
@@ -68,81 +72,184 @@ export const layoutStamp: LayoutFn = async (base, ctx: LayoutContext) => {
   }
   sx.globalAlpha = 1;
 
-  // Curved top text — venue, around the upper inner ring
-  const venueText = ctx.venue.toUpperCase();
+  // Top arc — purely decorative star pattern (no wordmark text per the
+  // "no SG TODAY copy" rule). The inner two rings + the distress flecks
+  // + the centre VISITED block already read as a passport stamp without
+  // any external label.
   sx.fillStyle = palette.brand;
-  sx.font = `900 28px ${FONT_ZH}`;
+  sx.font = `900 28px ${FONT_ZH_DISPLAY}`;
   sx.textAlign = "center";
   sx.textBaseline = "middle";
-  // Distribute chars along an arc spanning the top half (-150° to -30°)
-  const arcRadius = r - 60;
-  const startA = (-150 * Math.PI) / 180;
-  const endA = (-30 * Math.PI) / 180;
-  const chars = [...venueText];
-  for (let i = 0; i < chars.length; i++) {
-    const t = chars.length === 1 ? 0.5 : i / (chars.length - 1);
-    const a = startA + (endA - startA) * t;
-    const cx = Math.cos(a) * arcRadius;
-    const cy = Math.sin(a) * arcRadius;
+  const topArcRadius = r - 38;
+  const topAngles = [-150, -120, -90, -60, -30].map((d) => (d * Math.PI) / 180);
+  for (const a of topAngles) {
+    const cx = Math.cos(a) * topArcRadius;
+    const cy = Math.sin(a) * topArcRadius;
     sx.save();
     sx.translate(cx, cy);
     sx.rotate(a + Math.PI / 2);
-    sx.fillText(chars[i], 0, 0);
+    sx.fillText("★", 0, 0);
     sx.restore();
   }
 
   // Centre block — VISITED + date
-  sx.font = `900 36px ${FONT_ZH}`;
+  sx.font = `900 44px ${FONT_ZH_DISPLAY}`;
   sx.textAlign = "center";
   sx.textBaseline = "middle";
   sx.fillText("VISITED", 0, -28);
-  sx.font = `700 30px ${FONT_ZH}`;
-  sx.fillText(ctx.timeZh, 0, 24);
+  sx.font = `700 28px ${FONT_ZH_DISPLAY}`;
+  sx.fillText(ctx.timeZh, 0, 30);
 
   // A short rule between
   sx.strokeStyle = palette.brand;
   sx.lineWidth = 2;
   sx.beginPath();
-  sx.moveTo(-90, -2);
-  sx.lineTo(90, -2);
+  sx.moveTo(-100, 0);
+  sx.lineTo(100, 0);
   sx.stroke();
+
+  // Bottom arc — small star markers
+  sx.font = `900 22px ${FONT_ZH_DISPLAY}`;
+  sx.fillStyle = palette.brand;
+  for (const a of [(110 * Math.PI) / 180, (90 * Math.PI) / 180, (70 * Math.PI) / 180]) {
+    const sxx = Math.cos(a) * (r - 38);
+    const syy = Math.sin(a) * (r - 38);
+    sx.save();
+    sx.translate(sxx, syy);
+    sx.fillText("★", 0, 0);
+    sx.restore();
+  }
 
   const stamp = Buffer.from(stampCanvas.toBuffer("image/png"));
 
+  // ---- Second small "DESTINATION" stamp on the mid-left, a dotted route
+  // line connecting it to the big VISITED stamp bottom-right, and an
+  // airplane glyph along the route. Borrowed from travel-poster references —
+  // the route + paired stamps fill the otherwise-dead mid-band.
+  const miniStampSize = 180;
+  const miniCanvas = createCanvas(miniStampSize + 40, miniStampSize + 40);
+  const mx = miniCanvas.getContext("2d");
+  mx.translate((miniStampSize + 40) / 2, (miniStampSize + 40) / 2);
+  mx.rotate((8 * Math.PI) / 180);
+  const mr = miniStampSize / 2;
+  mx.strokeStyle = palette.brand;
+  mx.lineWidth = 6;
+  mx.beginPath();
+  mx.arc(0, 0, mr, 0, Math.PI * 2);
+  mx.stroke();
+  mx.lineWidth = 2;
+  mx.beginPath();
+  mx.arc(0, 0, mr - 14, 0, Math.PI * 2);
+  mx.stroke();
+  mx.globalAlpha = 0.5;
+  for (let i = 0; i < 40; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const radius = mr - 4 - Math.random() * 16;
+    mx.fillStyle = palette.brand;
+    mx.beginPath();
+    mx.arc(
+      Math.cos(ang) * radius,
+      Math.sin(ang) * radius,
+      1.2 + Math.random() * 1.6,
+      0,
+      Math.PI * 2,
+    );
+    mx.fill();
+  }
+  mx.globalAlpha = 1;
+  mx.fillStyle = palette.brand;
+  mx.font = `900 22px ${FONT_ZH_DISPLAY}`;
+  mx.textAlign = "center";
+  mx.textBaseline = "middle";
+  mx.fillText("✈", 0, -32);
+  mx.font = `900 30px ${FONT_ZH_DISPLAY}`;
+  mx.fillText("SG", 0, 6);
+  mx.font = `700 14px ${FONT_ZH_DISPLAY}`;
+  mx.fillText("DESTINATION", 0, 38);
+  const miniStamp = Buffer.from(miniCanvas.toBuffer("image/png"));
+
+  // Dotted route line + airplane on its own canvas (no rotation, drawn in
+  // canvas pixel space).
+  const routeCanvas = createCanvas(W, H);
+  const rcx = routeCanvas.getContext("2d");
+  rcx.strokeStyle = "rgba(255,255,255,0.65)";
+  rcx.lineWidth = 4;
+  rcx.setLineDash([10, 12]);
+  rcx.beginPath();
+  rcx.moveTo(180, H * 0.42);
+  rcx.bezierCurveTo(W * 0.4, H * 0.3, W * 0.55, H * 0.55, W - stampSize - 60, H - stampSize - 60);
+  rcx.stroke();
+  rcx.setLineDash([]);
+  // Tiny circle waypoint markers
+  rcx.fillStyle = "#ffffff";
+  for (const [tx, ty] of [
+    [W * 0.34, H * 0.36],
+    [W * 0.5, H * 0.5],
+    [W * 0.62, H * 0.65],
+  ]) {
+    rcx.beginPath();
+    rcx.arc(tx, ty, 5, 0, Math.PI * 2);
+    rcx.fill();
+  }
+  // Airplane mid-route
+  rcx.save();
+  rcx.translate(W * 0.42, H * 0.4);
+  rcx.rotate(0.4);
+  rcx.fillStyle = "#ffffff";
+  rcx.font = `900 36px ${FONT_ZH_DISPLAY}`;
+  rcx.textAlign = "center";
+  rcx.textBaseline = "middle";
+  rcx.fillText("✈", 0, 0);
+  rcx.restore();
+  const route = Buffer.from(routeCanvas.toBuffer("image/png"));
+
   // Headline / price in the negative space (top-left)
   const textOverlay = renderText(W, H, (c2d) => {
-    // Brand top-left
-    c2d.font = `500 22px ${FONT_ZH}`;
-    c2d.fillStyle = "rgba(255,255,255,0.7)";
-    c2d.textAlign = "left";
-    c2d.fillText(ctx.brandUrl, 60, 64);
+    // CTA chip at top-right (no masthead text — passport-stamp design
+    // works without the "SG TODAY · STAMPED" header).
+    drawBrandCta(c2d, {
+      x: W - 60,
+      y: 64,
+      align: "right",
+      palette,
+      font: FONT_ZH_DISPLAY,
+      style: "pill",
+    });
 
     // Big headline upper-left, white with strong drop shadow over photo.
     // Always white: photographic bases vary too much to safely use palette.text
     // (e.g. dark text on a leafy / sunset photo disappears).
     c2d.shadowColor = "rgba(0,0,0,0.78)";
     c2d.shadowBlur = 20;
-    c2d.font = `900 78px ${FONT_ZH}`;
+    c2d.font = `900 78px ${FONT_ZH_DISPLAY}`;
     c2d.fillStyle = "#ffffff";
     c2d.textAlign = "left";
-    c2d.fillText(ctx.titleZh, 60, 200);
+    c2d.fillText(ctx.titleZh, 60, 220);
 
-    c2d.font = `400 24px ${FONT_ZH}`;
+    c2d.font = `400 24px ${FONT_ZH_DISPLAY}`;
     c2d.fillStyle = "rgba(255,255,255,0.85)";
-    c2d.fillText(ctx.titleEn, 60, 240);
+    c2d.fillText(ctx.titleEn, 60, 256);
 
     c2d.shadowBlur = 0;
 
-    // Price bottom-left, big, drop shadow over photo
-    c2d.shadowColor = "rgba(0,0,0,0.6)";
-    c2d.shadowBlur = 14;
-    c2d.font = `900 60px ${FONT_ZH}`;
-    c2d.fillStyle = palette.brand;
+    // Venue — bumped from 28→34px.
+    c2d.shadowColor = "rgba(0,0,0,0.7)";
+    c2d.shadowBlur = 16;
+    c2d.font = `700 34px ${FONT_ZH_DISPLAY}`;
+    c2d.fillStyle = "#ffffff";
     c2d.textAlign = "left";
+    c2d.fillText(ctx.venue, 60, H - 140);
+
+    // Price bottom-left, big, drop shadow over photo
+    c2d.font = `900 60px ${FONT_ZH_DISPLAY}`;
+    c2d.fillStyle = palette.brand;
     c2d.fillText(ctx.price, 60, H - 80);
+    c2d.shadowBlur = 0;
   });
 
   return compositeOnBase(photo, [
+    { input: route, top: 0, left: 0 },
+    { input: miniStamp, top: Math.round(H * 0.36), left: 60 },
     {
       input: stamp,
       top: H - stampSize - 100,
