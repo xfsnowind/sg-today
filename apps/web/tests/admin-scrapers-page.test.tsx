@@ -51,7 +51,7 @@ describe("/admin/scrapers page", () => {
       document.querySelectorAll<HTMLInputElement>("input[data-testid='frequency-input']"),
     );
     const values = inputs.map((i) => i.value).join(" | ");
-    expect(values).toMatch(/twice daily/i);
+    expect(values).toMatch(/daily at 00:00/i);
     expect(values).toMatch(/daily at 03:00/i);
   });
 

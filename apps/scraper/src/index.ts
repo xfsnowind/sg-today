@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import { runScraper, type ScraperFn } from "./runner.js";
 import { runFastScrapers, runSlowScrapers } from "./lib/orchestrator.js";
+import { SCHEDULE_GROUPS } from "./lib/scraper-schedule.js";
 import { scrapeEventbrite } from "./sources/eventbrite.js";
 import { scrapeVisitSG } from "./sources/stb.js";
 import { scrapeMeetup } from "./sources/meetup.js";
@@ -44,8 +45,8 @@ async function runDedup(): Promise<void> {
 // during scrape (lib/inline-autofix.ts, lib/category-fix-buffer.ts,
 // lib/price-runner.ts). The per-group orchestrators in lib/orchestrator.ts
 // each send their own ScrapeDigest email and reset DeepSeek stats, so
-// cadence is 3 emails/day in cron mode (fast 00:00 + slow 03:00 + fast
-// 12:00) and 2 per runOnce in CI mode (slow + fast).
+// cadence is 2 emails/day in cron mode (fast 00:00 + slow 03:00) and 2
+// per runOnce in CI mode (slow + fast).
 
 // ---------------------------------------------------------------------------
 // Entry point
@@ -74,7 +75,7 @@ const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
 
 // `--mode <fast|slow|dedup>` runs a single orchestrator step and exits — used
 // by the GitHub Actions workflow to honour the CLAUDE.md cron split (fast at
-// 00:00+12:00 SGT, slow at 03:00 SGT, dedup at 04:00 SGT). Falls back to:
+// 00:00 SGT, slow at 03:00 SGT, dedup at 04:00 SGT). Falls back to:
 //   --cron  → long-running scheduler (start:local --cron)
 //   default → "once": slow → fast → dedup (manual / legacy CI invocation)
 const modeArgIdx = process.argv.indexOf("--mode");
@@ -139,17 +140,20 @@ if (sourceArg) {
   console.log(`Started at ${new Date().toISOString()}`);
   console.log("Scheduling jobs (timezone: Asia/Singapore)...\n");
 
-  // Fast scrapers: twice a day at 00:00 and 12:00 SGT
-  cron.schedule("0 0,12 * * *", runFastScrapers, { timezone: "Asia/Singapore" });
-  console.log("[scheduler] Fast scrapers: twice a day (00:00, 12:00 SGT)");
+  // Cron strings + labels come from SCHEDULE_GROUPS so /admin/scrapers and
+  // this scheduler can never disagree. Update the central module to
+  // change cadence; the yaml parity test enforces alignment with
+  // .github/workflows/scraper.yml.
+  const { fast, slow, dedup } = SCHEDULE_GROUPS;
 
-  // Slow scrapers: daily at 03:00 SGT
-  cron.schedule("0 3 * * *", runSlowScrapers, { timezone: "Asia/Singapore" });
-  console.log("[scheduler] Slow scrapers: daily at 03:00 SGT");
+  cron.schedule(fast.cronSgt, runFastScrapers, { timezone: fast.timezone });
+  console.log(`[scheduler] Fast scrapers: ${fast.label}`);
 
-  // Dedup: daily at 04:00 SGT (after slow scrapers finish)
-  cron.schedule("0 4 * * *", runDedup, { timezone: "Asia/Singapore" });
-  console.log("[scheduler] Dedup: daily at 04:00 SGT");
+  cron.schedule(slow.cronSgt, runSlowScrapers, { timezone: slow.timezone });
+  console.log(`[scheduler] Slow scrapers: ${slow.label}`);
+
+  cron.schedule(dedup.cronSgt, runDedup, { timezone: dedup.timezone });
+  console.log(`[scheduler] Dedup: ${dedup.label}`);
 
   // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
