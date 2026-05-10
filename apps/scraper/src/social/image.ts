@@ -382,9 +382,14 @@ export async function createEventSlide(
 
   const overlays: Array<{ input: Buffer; top: number; left: number }> = [];
 
-  // --- Layer 1: subtle dot pattern in the halo (texture, not noise) ---
+  // --- Layer 1: decorative pattern in the halo. The image card sits in the
+  // upper ⅔ of the canvas — the halo around it is a blurred dark wash that
+  // would otherwise read as empty. We sprinkle dots, a brand-orange corner
+  // ribbon (top-left), and a hairline grid in the upper-right to give the
+  // negative space a bit of editorial texture (no text labels).
   const dotsLayer = renderText(width, height, (ctx, w, _h) => {
-    ctx.globalAlpha = 0.16;
+    // White pin-prick dots — gentle texture, not noise.
+    ctx.globalAlpha = 0.18;
     ctx.fillStyle = "white";
     const dots = [
       { x: 80, y: 240, r: 4 },
@@ -394,19 +399,61 @@ export async function createEventSlide(
       { x: 60, y: 760, r: 5 },
       { x: w / 2 - 200, y: 920, r: 3 },
       { x: w - 180, y: 980, r: 4 },
+      { x: 140, y: 1140, r: 3 },
+      { x: w - 60, y: 1180, r: 5 },
+      { x: w / 2 + 40, y: 200, r: 3 },
     ];
     for (const d of dots) {
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
       ctx.fill();
     }
-    // A few brand-orange micro accents
-    ctx.globalAlpha = 0.55;
+
+    // Brand-orange corner ribbon (top-left): two diagonal bars suggesting a
+    // page-corner fold. Visible against the dark halo without dominating.
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = BRAND_ORANGE;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(120, 0);
+    ctx.lineTo(0, 120);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(0, 30);
+    ctx.lineTo(150, 0);
+    ctx.lineTo(180, 0);
+    ctx.lineTo(0, 60);
+    ctx.closePath();
+    ctx.fill();
+
+    // Top-right hairline grid (issue header texture).
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(w - 220 + i * 50, 30);
+      ctx.lineTo(w - 220 + i * 50, 110);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(w - 230, 30 + i * 30);
+      ctx.lineTo(w - 30, 30 + i * 30);
+      ctx.stroke();
+    }
+
+    // Brand-orange micro accents along the halo edges.
+    ctx.globalAlpha = 0.6;
     ctx.fillStyle = BRAND_ORANGE;
     const accents = [
       { x: 100, y: 1080, r: 5 },
       { x: w - 240, y: 230, r: 4 },
       { x: 320, y: 1040, r: 3 },
+      { x: w - 80, y: 1100, r: 4 },
+      { x: 50, y: 540, r: 3 },
     ];
     for (const a of accents) {
       ctx.beginPath();
@@ -499,9 +546,9 @@ export async function createEventSlide(
     ctx.fillStyle = priceColor;
     ctx.fillRect(w - padR - priceW, priceY + priceFontSize / 2 + 2, priceW, 3);
 
-    // Time + venue, left side
+    // Time + venue, left side — bumped from 24→30px.
     ctx.textAlign = "left";
-    ctx.font = `500 24px ${fontFamily}`;
+    ctx.font = `600 30px ${fontFamily}`;
     ctx.fillStyle = "rgba(255,255,255,0.95)";
     ctx.fillText(time, padL, priceY);
     const timeW = ctx.measureText(time).width;
@@ -525,12 +572,25 @@ export async function createEventSlide(
       ctx.fillText(venueText, cursorX, priceY);
     }
 
-    // Watermark — small, bottom-right
-    ctx.font = `15px ${fontFamily}`;
-    ctx.fillStyle = "rgba(255,255,255,0.4)";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "bottom";
-    ctx.fillText("sgtoday.sg", w - 24, h - 18);
+    // CTA pill — brand-coloured chip with arrow telling the user where
+    // to go. Replaces the old subdued watermark.
+    const ctaText = "sgtoday.sg →";
+    ctx.font = `800 26px ${fontFamily}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const ctaW = ctx.measureText(ctaText).width;
+    const padX = 18;
+    const padY = 12;
+    const chipW = ctaW + padX * 2;
+    const chipH = 26 + padY * 2;
+    const chipX = w - 28 - chipW;
+    const chipY = h - 24 - chipH;
+    ctx.fillStyle = BRAND_ORANGE;
+    ctx.beginPath();
+    ctx.roundRect(chipX, chipY, chipW, chipH, chipH / 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(ctaText, chipX + padX, chipY + chipH / 2);
   });
   overlays.push({ input: cardLayer, top: cardTop, left: 0 });
 

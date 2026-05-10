@@ -73,6 +73,54 @@ export const PALETTES = {
     paper: "#fff4ec",
     surface: "#7a2a3a",
   },
+  // Citrus yellow. Family, brunch, food markets, sunny outdoor events.
+  lemon: {
+    brand: "#F59E0B",
+    text: "#3a2a0a",
+    textMuted: "#7a5a1a",
+    paper: "#fffbe6",
+    surface: "#3a2a0a",
+  },
+  // Wine purple. Theatre, opera, wine tastings, late-night performances.
+  plum: {
+    brand: "#9333EA",
+    text: "#2a1a3a",
+    textMuted: "#5a3a7a",
+    paper: "#f5edf8",
+    surface: "#3a1a4a",
+  },
+  // Muted green-grey. Wellness, yoga, mindfulness, herbal / nature workshops.
+  sage: {
+    brand: "#84A98C",
+    text: "#2a3a2a",
+    textMuted: "#52796F",
+    paper: "#f0ece2",
+    surface: "#354F52",
+  },
+  // Earthy red-brown. Heritage, pottery, archaeology, traditional crafts.
+  terracotta: {
+    brand: "#C0573A",
+    text: "#3a1a14",
+    textMuted: "#7a4a3a",
+    paper: "#f5ebe0",
+    surface: "#5a2a1f",
+  },
+  // Royal blue. Sports, tech, urban / civic events, business panels.
+  cobalt: {
+    brand: "#1D4ED8",
+    text: "#0b1530",
+    textMuted: "#3b5b9a",
+    paper: "#eaf0fb",
+    surface: "#0b2057",
+  },
+  // Warm metallic gold. Premium / signature events, gala, awards, fine dining.
+  gold: {
+    brand: "#D4A017",
+    text: "#2a1f0a",
+    textMuted: "#7a5a2a",
+    paper: "#faf3df",
+    surface: "#3a2a14",
+  },
 } as const satisfies Record<string, LayoutPalette>;
 
 export type PaletteName = keyof typeof PALETTES;

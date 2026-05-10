@@ -193,6 +193,13 @@ export interface FitImageOptions {
   // When contain is selected the letterbox is filled with this colour.
   // Defaults to palette.paper when palette is supplied; otherwise white.
   letterboxColour?: string;
+  // How the contain letterbox is filled. "solid" (default) uses
+  // letterboxColour / palette.paper. "blur" uses a darkened, heavily blurred
+  // cover-fit of the same source as a backdrop — preserves the full image
+  // (no edge crop) without leaving a flat-colour band that breaks
+  // full-bleed-style layouts (block, overlay, whitespace, duotone, magazine,
+  // quote, stamp).
+  letterboxStyle?: "solid" | "blur";
 }
 
 export async function fitImage(
@@ -212,6 +219,29 @@ export async function fitImage(
 
   if (fit === "cover") {
     return sharp(base).resize(width, height, { fit: "cover" }).toBuffer();
+  }
+
+  // contain branch.
+  if (opts.letterboxStyle === "blur") {
+    // Backdrop: cover-fit + heavy blur + darken so the focal contain'd image
+    // pops off it. Same source means the colours stay coherent.
+    const backdrop = await sharp(base)
+      .resize(width, height, { fit: "cover" })
+      .blur(40)
+      .modulate({ brightness: 0.55, saturation: 1.1 })
+      .toBuffer();
+    // Foreground: contain with transparent letterbox so the backdrop shows.
+    const fg = await sharp(base)
+      .resize(width, height, {
+        fit: "contain",
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      })
+      .png()
+      .toBuffer();
+    return sharp(backdrop)
+      .composite([{ input: fg, top: 0, left: 0 }])
+      .png()
+      .toBuffer();
   }
 
   // contain: scale image inside the box, fill remainder with letterboxColour.
