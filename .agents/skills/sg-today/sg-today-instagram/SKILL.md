@@ -72,27 +72,39 @@ Capture stdout — that is the canonical event list for this run. Each `Selected
 
 ### Step 2 — Pick a layout per slide and compose
 
-Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Sixteen styles ship:
+Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Twenty styles ship — 16 photo-driven and 4 illustration-driven (no source photo required):
+
+**Photo-driven (use the event's `image_url` as the base):**
 
 | Key | Visual | Font | Best for |
 |-----|--------|------|----------|
 | `collage` | Magazine / scrapbook — circular cutout + cream paper + brand disc + brand-tinted secondary cutout | Baoli SC (clerical) | Strongest hero shot. Default for marquee events (concerts, exhibitions). |
-| `overlay` | Top brand masthead + image (auto fit + blur letterbox) + bottom dark gradient + reversed text | Hiragino Sans (modern sans) | Photo-led events with a clean composition. |
+| `overlay` | Full-bleed image (auto fit + blur letterbox) + bottom dark gradient + reversed text + Memphis confetti + edge tape on margins | Hiragino Sans (modern sans) | Photo-led events with a clean composition. |
 | `block` | Top brand masthead + image (auto fit) + bottom frosted rounded card | Hiragino Sans | When the photo is busy; the card isolates type. |
-| `whitespace` | Full-bleed image + text in the photo's natural negative space | Yuanti SC (rounded) | Photographic bases with a clean top region (sky / wall / glass roof). **Avoid for promotional poster bases**. |
+| `whitespace` | Full-bleed image + text in the photo's natural negative space + brand-coloured stars + botanical sprig in margins | Yuanti SC (rounded) | Photographic bases with a clean top region (sky / wall / glass roof). **Avoid for promotional poster bases**. |
 | `card` | Legacy framed-card layout — image card + decorative halo (corner ribbon, hairline grid, micro accents) + meta row below | Hiragino Sans | Safe fallback if other layouts misbehave on a particular base. |
-| `polaroid` | Centred polaroid card on paper bg with washi tape + tilted brand stamp, `-3°` rotation, handwriting-style date | Hannotate SC (handwritten) | Single strong photographic event (food, candid scenes). |
-| `editorial` | Magazine cover — huge ⅓-of-canvas headline left, small image window bottom-right, ghost-text decoration in negative space | Songti SC (serif) | "Quiet" cultural events (talks, exhibitions, literature, theatre). |
-| `frame` | Non-rotated polaroid: thick white frame around the full photo, title + meta in the surrounding paper margin | Songti SC | Cleaner / more usable polaroid alternative. Works for posters too. |
-| `tape` | Photo "taped" to paper bg with two semi-transparent washi-style strips, italic title above | Hannotate SC | Workshops, family events, casual outdoor activities — handmade journal feel. |
-| `duotone` | Photo posterised to two colours (palette.surface for shadows + palette.brand for highlights), price in white pill for contrast | Hiragino Sans | Strong unified colour identity. **Avoid for posters with on-poster type**. |
-| `quote` | Darkened photo + giant brand-coloured Latin `"` glyph + italic pull-quote title + EVENT NOTES tag | Songti SC | Cultural / talks / literature / theatre — events with a "voice". |
-| `magazine` | Brand-coloured top masthead bar + huge editorial headline (auto-shrinks for long titles) + photo bottom 60% + white info card | Songti SC | Generalist formal magazine cover. Works across event types. |
-| `stamp` | Top brand masthead + image + circular passport stamp (`SG · TODAY · SG · TODAY` arc + VISITED + date + ★) | Baoli SC | Travel / outdoor / "destination" events (Sentosa, parks, sailing). |
-| `notebook` | Lined-notebook page (cream + ruled blue lines + red margin + binder holes) + photo "taped" diagonally + handwritten title | Hannotate SC | Journaling vibe — workshops, casual outings, family activities. |
-| `ribbon` | Full-bleed photo + diagonal brand-coloured ribbon banner (rotated -15°) carrying the title + side-notch cutouts | Baoli SC | Marquee events that want immediate visual impact (concerts, festivals). |
-| `clipping` | Newspaper-clipping aesthetic — aged paper + tilted photo + two-column body (no masthead text) | Songti SC | Heritage, talks, literature, traditional crafts. **Avoid for K-pop / contemporary events**. |
-**Layouts deliberately not shipped:** `split` (top photo / bottom colour block), `ticket` (concert-ticket stub), and `grid` (2×2 contact-sheet) were all tried and removed. `split` compressed the photo area too much; `ticket` was too literal a metaphor (only worked for concerts); `grid` produced repetitive crops of the same source image (we don't have multi-photo events). Don't reintroduce without a strong new reason.
+| `polaroid` | Centred polaroid card on paper bg with 4 washi tape strips + star + heart sticker decorations, `-3°` rotation, handwriting-style date | Hannotate SC (handwritten) | Single strong photographic event (food, candid scenes). |
+| `editorial` | Magazine cover — huge ⅓-of-canvas headline left, image window bottom-right, oversize translucent "04" + ISSUE slug + decorative quote glyph | Songti SC (serif) | "Quiet" cultural events (talks, exhibitions, literature, theatre). |
+| `frame` | Non-rotated polaroid: thick white frame around the full photo, title + meta in the paper margin + scattered margin stars + corner fleurette clusters | Songti SC | Cleaner / more usable polaroid alternative. Works for posters too. |
+| `tape` | Photo "taped" to paper bg with two washi strips + scattered stars + heart doodles + squiggle underline, italic title above | Hannotate SC | Workshops, family events, casual outdoor activities — handmade journal feel. |
+| `duotone` | Photo posterised to two colours (palette.surface shadows + palette.brand highlights) + Memphis confetti scatter + left-edge "TITLE" tape | Hiragino Sans | Strong unified colour identity. **Avoid for posters with on-poster type**. |
+| `quote` | Darkened photo + giant brand-coloured Latin `"` + mirrored closing quote + VOL · 04 · 2026 badge + italic pull-quote title + side dot column | Songti SC | Cultural / talks / literature / theatre — events with a "voice". |
+| `magazine` | Brand-coloured top masthead bar + huge editorial headline + photo bottom 60% + white info card | Songti SC | Generalist formal magazine cover. Works across event types. |
+| `stamp` | Photo + giant rotated VISITED passport stamp + smaller DESTINATION stamp + dotted route line with airplane | Baoli SC | Travel / outdoor / "destination" events (Sentosa, parks, sailing). |
+| `notebook` | Lined-notebook page (cream + ruled lines + red margin + binder holes) + photo "taped" diagonally + scattered star/heart/check stickers + plant doodle + washi tape | Hannotate SC | Journaling vibe — workshops, casual outings, family activities. |
+| `ribbon` | Full-bleed photo + diagonal brand-coloured ribbon banner (rotated -15°) + sparkle clusters at ribbon corners | Baoli SC | Marquee events that want immediate visual impact (concerts, festivals). |
+| `clipping` | Newspaper-clipping aesthetic — aged paper + tilted photo + two-column body + 4-corner printer's-mark ornaments + ISSUE 04 / CLIPPED ARCHIVE stamps | Songti SC | Heritage, talks, literature, traditional crafts. **Avoid for K-pop / contemporary events**. |
+
+**Illustration-driven (the photo argument is ignored — use these for product announcements, launches, or events without a usable source image):**
+
+| Key | Visual | Font | Best for |
+|-----|--------|------|----------|
+| `split` | Two-zone bg (sky gradient + brand-coloured ground) + giant brush headline straddling the seam + mountain silhouette + sun + clouds + birds + grass + yellow "DON'T MISS" ribbon | LXGW WenKai (brush) | Outdoor / open-air / "moment in time" events (festivals, sports days, sunset cruises). **Avoid for indoor poster events**. |
+| `festival` | Saturated brand bg + 70 scattered Memphis shapes + edge "FESTIVAL" repeat tape + dual-coloured outlined headline + rotating "MARK YOUR DATE" circular stamp | Smiley Sans (trendy) | Festivals, sales, marquee events with "shout it out" energy. **Avoid for quiet cultural events**. |
+| `bubble` | Soft saturated bg + sticker-bubble title (white fill + thick dark outline + drop shadow) + balloon bouquet illustration + yellow info card + LIMITED EVENT ribbon + QR sticker + scattered daisies/stars | Smiley Sans (trendy) | Warm / playful events — markets, family days, casual workshops, product launches. **Avoid for formal events**. |
+| `pinned` | Saturated gradient bg + 3D-extruded headline + comic burst star + paperclip graphics + corner Memphis squares + edge "FEATURED · TODAY" tape + rotating circular price stamp | Smiley Sans (trendy) | Marquee promotional events, sales, big concerts. **Avoid for quiet / cultural events**. |
+
+**Layouts deliberately not shipped:** `ticket` (concert-ticket stub) and `grid` (2×2 contact-sheet) were tried and removed — `ticket` was too literal a metaphor (only worked for concerts), `grid` produced repetitive crops of the same source image (we don't have multi-photo events). Don't reintroduce without a strong new reason.
 
 **Mixing layouts within one post is encouraged.** A reasonable default for an 8-slide weekend-guide:
 
