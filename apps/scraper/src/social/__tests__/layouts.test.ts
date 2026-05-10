@@ -34,7 +34,7 @@ function makeCtx(platform: LayoutContext["platform"]): LayoutContext {
 }
 
 describe("LAYOUTS map", () => {
-  it("exports all 20 expected keys", () => {
+  it("exports all 17 expected keys", () => {
     expect(LAYOUT_KEYS).toEqual([
       "overlay",
       "block",
@@ -52,10 +52,7 @@ describe("LAYOUTS map", () => {
       "notebook",
       "ribbon",
       "clipping",
-      "split",
-      "festival",
       "bubble",
-      "pinned",
     ]);
     for (const key of LAYOUT_KEYS) {
       expect(typeof LAYOUTS[key]).toBe("function");

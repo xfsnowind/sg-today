@@ -25,10 +25,7 @@ import { layoutStamp } from "./stamp.js";
 import { layoutNotebook } from "./notebook.js";
 import { layoutRibbon } from "./ribbon.js";
 import { layoutClipping } from "./clipping.js";
-import { layoutSplit } from "./split.js";
-import { layoutFestival } from "./festival.js";
 import { layoutBubble } from "./bubble.js";
-import { layoutPinned } from "./pinned.js";
 import type { LayoutFn } from "./types.js";
 
 export const LAYOUT_KEYS = [
@@ -48,10 +45,7 @@ export const LAYOUT_KEYS = [
   "notebook",
   "ribbon",
   "clipping",
-  "split",
-  "festival",
   "bubble",
-  "pinned",
 ] as const;
 
 export type LayoutKey = (typeof LAYOUT_KEYS)[number];
@@ -73,10 +67,7 @@ export const LAYOUTS: Record<LayoutKey, LayoutFn> = {
   notebook: layoutNotebook,
   ribbon: layoutRibbon,
   clipping: layoutClipping,
-  split: layoutSplit,
-  festival: layoutFestival,
   bubble: layoutBubble,
-  pinned: layoutPinned,
 };
 
 export type { LayoutContext, LayoutFn, LayoutPalette } from "./types.js";
