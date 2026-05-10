@@ -17,6 +17,7 @@ import {
   mergePalette,
 } from "./types.js";
 import { drawBrandCta } from "./cta.js";
+import { fitTitle, decodeEntities } from "./text-fit.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#FF6B35",
@@ -163,15 +164,28 @@ export const layoutTape: LayoutFn = async (base, ctx: LayoutContext) => {
 
   // Caption / meta in the margins
   const textOverlay = renderText(W, H, (c2d) => {
-    // Title above photo — handwritten-ish (italic) to match journal vibe
-    c2d.font = `italic 800 56px ${FONT_ZH_BRUSH}`;
+    // Title above photo — handwritten-ish (italic) to match journal vibe.
+    // fitTitle keeps long Latin titles inside the page margins.
+    const titleRaw = decodeEntities(ctx.titleZh);
+    const fitted = fitTitle({
+      c2d,
+      text: titleRaw,
+      maxWidth: W - photoMargin * 2,
+      font: (s) => `italic 800 ${s}px ${FONT_ZH_BRUSH}`,
+      startSize: 56,
+      minSize: 32,
+      maxLines: 1,
+    });
+    c2d.font = `italic 800 ${fitted.size}px ${FONT_ZH_BRUSH}`;
     c2d.fillStyle = palette.text;
     c2d.textAlign = "left";
-    c2d.fillText(ctx.titleZh, photoMargin, photoTop - 60);
+    c2d.fillText(fitted.lines[0], photoMargin, photoTop - 60);
 
     c2d.font = `400 22px ${FONT_ZH_BRUSH}`;
     c2d.fillStyle = palette.textMuted;
-    c2d.fillText(ctx.titleEn, photoMargin, photoTop - 26);
+    if (ctx.titleEn && ctx.titleEn.trim() !== titleRaw.trim()) {
+      c2d.fillText(ctx.titleEn, photoMargin, photoTop - 26);
+    }
 
     // Below photo: meta + price — bumped from 26→32px.
     const metaTop = photoTop + photoH + 70;
@@ -187,6 +201,7 @@ export const layoutTape: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.fillText(ctx.price, W - photoMargin, metaTop + 30);
 
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - photoMargin,
       y: H - 60,
       align: "right",
