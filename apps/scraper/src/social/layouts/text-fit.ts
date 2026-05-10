@@ -54,32 +54,30 @@ export function fitTitle(opts: FitTitleOptions): FitTitleResult {
   let size = opts.startSize;
   opts.c2d.font = opts.font(size);
 
-  if (isCjk) {
-    // CJK: single line; strip whitespace because CJK wraps fine without it.
-    const stripped = text.replace(/\s+/g, "");
-    while (size > opts.minSize && opts.c2d.measureText(stripped).width > opts.maxWidth) {
-      size -= step;
-      opts.c2d.font = opts.font(size);
-    }
-    return { lines: [stripped], size, isCjk: true };
-  }
-
-  // Latin (or mixed): word-wrap then shrink. Shrink loop exits only when
-  // BOTH the line count fits maxLines AND no single line exceeds
-  // maxWidth — earlier rev only checked line count, so a long unbroken
-  // CJK chunk like "《南洋动律：为她序章》" (no spaces to wrap on) sat
-  // happily on one of the lines and overflowed the right margin.
+  // Unified wrap path: CJK uses character-level wrap (no spaces to break
+  // on), Latin uses word-wrap. Both then enter the same shrink loop that
+  // exits only when (a) the line count fits maxLines AND (b) no single
+  // line exceeds maxWidth. Earlier rev hand-coded a CJK single-line
+  // shrink path which couldn't multi-line a long title like
+  // "小小书迷俱乐部（新加坡华文教育学会）榜鹅 | WBD2026" — the loop
+  // bottomed out at minSize with the title still overflowing, and
+  // rendering then clipped it off the canvas right edge.
+  const wrapText = isCjk ? text.replace(/\s+/g, "") : text;
+  const doWrap = (): string[] =>
+    isCjk
+      ? breakByChar(opts.c2d, wrapText, opts.maxWidth)
+      : wrap(opts.c2d, wrapText, opts.maxWidth);
   const overflows = (lines: string[]): boolean =>
     lines.some((l) => opts.c2d.measureText(l).width > opts.maxWidth);
-  let lines = wrap(opts.c2d, text, opts.maxWidth);
+  let lines = doWrap();
   while (size > opts.minSize && (lines.length > maxLines || overflows(lines))) {
     size -= step;
     opts.c2d.font = opts.font(size);
-    lines = wrap(opts.c2d, text, opts.maxWidth);
+    lines = doWrap();
   }
   // Final safety net: if even at minSize a single line is still too wide
-  // (one giant CJK token with no spaces), break it by character so the
-  // overflow becomes wrapping rather than off-canvas pixels.
+  // (one giant unbroken token), break it by character so the overflow
+  // becomes wrapping rather than off-canvas pixels.
   if (overflows(lines)) {
     lines = lines.flatMap((line) =>
       opts.c2d.measureText(line).width <= opts.maxWidth
@@ -87,9 +85,9 @@ export function fitTitle(opts: FitTitleOptions): FitTitleResult {
         : breakByChar(opts.c2d, line, opts.maxWidth),
     );
   }
-  // Even after shrinking we cap at maxLines so a 5-line title doesn't
-  // explode the layout — the trailing words get dropped via slice.
-  return { lines: lines.slice(0, maxLines), size, isCjk: false };
+  // Cap at maxLines so a 5-line title doesn't explode the layout — the
+  // trailing words/chars get dropped via slice.
+  return { lines: lines.slice(0, maxLines), size, isCjk };
 }
 
 function wrap(c2d: MeasureCtx, text: string, maxWidth: number): string[] {
@@ -109,17 +107,40 @@ function wrap(c2d: MeasureCtx, text: string, maxWidth: number): string[] {
   return out;
 }
 
-// Hard-wrap at the character level. Used as a last-ditch fallback for
+// Token-aware char wrap. CJK characters break at any boundary, but
+// ASCII alphanumeric runs (e.g. "WBD2026") stay together — without this
+// guard breakByChar would happily split numbers across lines as
+// "WBD20" / "26", which reads as broken pagination rather than a wrap.
+function tokenize(text: string): string[] {
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (/[A-Za-z0-9]/.test(ch)) {
+      let j = i;
+      while (j < text.length && /[A-Za-z0-9]/.test(text[j]!)) j++;
+      tokens.push(text.slice(i, j));
+      i = j;
+    } else {
+      tokens.push(ch);
+      i++;
+    }
+  }
+  return tokens;
+}
+
+// Hard-wrap at the token level. Used as a last-ditch fallback for
 // unbroken CJK runs that exceed maxWidth even at minSize.
 function breakByChar(c2d: MeasureCtx, text: string, maxWidth: number): string[] {
+  const tokens = tokenize(text);
   const out: string[] = [];
   let cur = "";
-  for (const ch of text) {
-    const probe = cur + ch;
+  for (const tok of tokens) {
+    const probe = cur + tok;
     if (c2d.measureText(probe).width <= maxWidth) cur = probe;
     else {
       if (cur) out.push(cur);
-      cur = ch;
+      cur = tok;
     }
   }
   if (cur) out.push(cur);
