@@ -47,7 +47,13 @@ function render(
         text: t("openingSoon", { date: formatMonthDay(display.opens, locale) }),
       };
     case "urgent": {
-      const wd = display.ends.toLocaleString("en-US", {
+      if (display.daysLeft === 0) {
+        return { emoji: "🔥", tone: "red", text: t("endsToday") };
+      }
+      if (display.daysLeft === 1) {
+        return { emoji: "🔥", tone: "red", text: t("endsTomorrow") };
+      }
+      const wd = display.ends.toLocaleString(locale === "zh" ? "zh-Hans-SG" : "en-US", {
         weekday: "short",
         timeZone: "Asia/Singapore",
       });

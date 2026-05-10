@@ -109,6 +109,8 @@
     "moreActionsAria": "More actions",
     "openingSoon": "Opens {date}",
     "lastChanceDays": "Last {days, plural, one {# day} other {# days}} · ends {weekday}",
+    "endsToday": "Ends today",
+    "endsTomorrow": "Ends tomorrow",
     "newOpened": "New · {since}",
     "openedToday": "opened today",
     "openedYesterday": "opened yesterday",

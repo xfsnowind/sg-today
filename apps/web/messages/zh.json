@@ -109,6 +109,8 @@
     "moreActionsAria": "更多操作",
     "openingSoon": "{date} 开放",
     "lastChanceDays": "最后 {days} 天 · {weekday} 结束",
+    "endsToday": "今天结束",
+    "endsTomorrow": "明天结束",
     "newOpened": "新 · {since}",
     "openedToday": "今天开放",
     "openedYesterday": "昨天开放",

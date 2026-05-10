@@ -32,6 +32,8 @@ Update this whenever a new domain term appears in `messages/zh.json`.
 | All | 全部 |  |
 | Singapore | 新加坡 |  |
 | Last chance | 最后机会 |  |
+| Ends today | 今天结束 | urgent badge when daysLeft === 0 |
+| Ends tomorrow | 明天结束 | urgent badge when daysLeft === 1 |
 | Opens | 开放 |  |
 | Until | 截止 |  |
 | Free admission | 免费入场 |  |
