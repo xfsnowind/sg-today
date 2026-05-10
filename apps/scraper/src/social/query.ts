@@ -201,6 +201,20 @@ export function extractVenueFromDescription(
   return null;
 }
 
+// Placeholder strings the scrapers occasionally write into events.venue
+// when the upstream source had no real value. Treat them the same as a
+// missing venue so layouts render the slide cleanly instead of stamping
+// "@ N/A" / "@ TBD" onto the page.
+const VENUE_PLACEHOLDERS = new Set(["n/a", "tbd", "tba", "tbc", "unknown", "none", "-", "—"]);
+
+function cleanVenue(v: string | null | undefined): string {
+  if (!v) return "";
+  const trimmed = v.trim();
+  if (!trimmed) return "";
+  if (VENUE_PLACEHOLDERS.has(trimmed.toLowerCase())) return "";
+  return trimmed;
+}
+
 export function toSelectedEvent(event: Event): SelectedEvent {
   const venueFromTable = event.venue?.name ?? null;
   const venueFromDescription = venueFromTable
@@ -208,11 +222,12 @@ export function toSelectedEvent(event: Event): SelectedEvent {
     : extractVenueFromDescription(event.source, event.description);
   return {
     title: event.title,
-    // Empty string when no venue can be extracted — was "Singapore", which
-    // every layout rendered as a generic "@ Singapore" stamp underneath
-    // events that already had Singapore everywhere on the slide. Layouts
-    // skip the venue render when this is empty.
-    venue: venueFromTable ?? venueFromDescription ?? "",
+    // Empty string when no venue can be extracted (or the scraped value is
+    // a placeholder like "N/A" / "TBD"). Was "Singapore", which every
+    // layout rendered as a generic "@ Singapore" stamp underneath events
+    // that already had Singapore everywhere on the slide. Layouts skip
+    // the venue render when this is empty.
+    venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
     time: formatEventTime(event.start_time),
     price: formatEventPrice(event.is_free, event.price_min, event.price_max),
     category: event.category,
