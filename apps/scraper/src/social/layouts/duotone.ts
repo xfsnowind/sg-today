@@ -39,11 +39,10 @@ export const layoutDuotone: LayoutFn = async (base, ctx: LayoutContext) => {
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
   // Pull base into greyscale luminance, then map L → linear blend of two colours.
-  // Content-aware fit so posters keep their type intact under the duotone wash.
-  // Force cover: duotone wash recolours the whole canvas; edge crop is
-  // invisible under the colour mapping but a letterbox would show as a
-  // distinct band of the secondary colour.
-  const fitted = await fitImage(base, W, H, palette, { fit: "cover" });
+  // 2026-05-10: was `fit: "cover"`; switched to letterboxStyle "blur" so
+  // the duotone wash spans full-bleed (blurred cover backdrop + contained
+  // foreground) without cropping the source image's edges.
+  const fitted = await fitImage(base, W, H, palette, { letterboxStyle: "blur" });
   const grey = await sharp(fitted).greyscale().raw().toBuffer({ resolveWithObject: true });
 
   const dark = hexToRgb(palette.surface);
@@ -144,6 +143,7 @@ export const layoutDuotone: LayoutFn = async (base, ctx: LayoutContext) => {
 
   const textOverlay = renderText(W, H, (c2d) => {
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: 64,
       align: "right",

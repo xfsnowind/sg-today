@@ -189,6 +189,11 @@ export async function analyzeImageContent(
 }
 
 export interface FitImageOptions {
+  // 2026-05-10: default flipped from "auto" → "contain". The user requested
+  // that no source image ever be cropped — even when content-density
+  // analysis judged the cropped band visually empty, edge-case posters
+  // and group photos were still losing meaningful pixels. "auto" remains
+  // available for callers that opt back in.
   fit?: "auto" | "cover" | "contain";
   // When contain is selected the letterbox is filled with this colour.
   // Defaults to palette.paper when palette is supplied; otherwise white.
@@ -210,7 +215,9 @@ export async function fitImage(
   opts: FitImageOptions = {},
 ): Promise<Buffer> {
   let fit: "cover" | "contain";
-  if (opts.fit === undefined || opts.fit === "auto") {
+  if (opts.fit === undefined) {
+    fit = "contain";
+  } else if (opts.fit === "auto") {
     const report = await analyzeImageContent(base, width, height);
     fit = report.recommendedFit;
   } else {
