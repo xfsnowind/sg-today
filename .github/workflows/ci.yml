@@ -1,8 +1,24 @@
 name: CI
 
+# Trigger split:
+#   push (main only) — gates the deploy workflow on post-merge commits
+#   pull_request     — covers every feature branch via the PR head
+#
+# Earlier rev ran `on: push` unfiltered which double-fired CI for every
+# commit pushed to a branch with an open PR (one push run + one PR
+# synchronize run). Limiting push to main eliminates the duplicate
+# without losing coverage — feature branches are still tested via the
+# pull_request trigger.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# Cancel in-progress runs when a new commit lands on the same ref —
+# stale CI for an outdated commit just wastes minutes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
