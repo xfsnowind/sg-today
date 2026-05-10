@@ -52,7 +52,7 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
     font: (s) => `900 ${s}px ${FONT_ZH_TRENDY}`,
     startSize: 138,
     minSize: 88,
-    maxLines: 4,
+    maxLines: 5,
   });
   const titleAnchorY = 280; // first line baseline
   const titleLineH = Math.round(fittedTitle.size * 1.05);
@@ -62,13 +62,16 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
     (fittedTitle.lines.length - 1) * titleLineH +
     Math.round(fittedTitle.size * 0.32);
 
-  // Yellow info card: nominal centre at H*0.5, but pushed down whenever
-  // the title block extends past it. 56px of breathing room between
-  // title bottom and card top.
+  // Yellow info card sits in the lower-right "supporting" zone (was
+  // centred at H*0.5 — too close to the title region; lowered to H*0.62
+  // so even short titles get visual breathing room and long titles can
+  // grow to 5 lines at full font size before the card has to react). It
+  // still pushes further down whenever the title block extends past it,
+  // with 56px of breathing room.
   const cardW = Math.round(W * 0.34);
   const cardH = 240;
   const cardLeft = W - cardW - 60;
-  const cardTopNominal = Math.round(H * 0.5) - cardH / 2;
+  const cardTopNominal = Math.round(H * 0.62) - cardH / 2;
   const cardTop = Math.max(cardTopNominal, titleBlockBottom + 56);
 
   // LIMITED EVENT ribbon: sits between title and balloon-bouquet, on the
