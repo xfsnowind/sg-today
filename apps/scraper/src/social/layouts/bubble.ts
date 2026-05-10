@@ -34,6 +34,48 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
   const { width: W, height: H } = PLATFORM_DIMENSIONS[ctx.platform];
   const palette = mergePalette(DEFAULT_PALETTE, ctx.palette);
 
+  // ---- Pre-compute title dimensions FIRST so the rest of the layout
+  // (LIMITED EVENT ribbon, yellow info card, balloon-bouquet anchor) can
+  // be positioned relative to the title block. The bubble layout's
+  // identity is "shouty title + supporting decoration" — every other
+  // element should yield to whatever room the headline needs, not the
+  // other way round. Earlier rev had cardTop / ribbonY / etc. hard-coded
+  // at H*0.46 / H*0.5, which forced the title to shrink whenever the
+  // event name was long. ----
+  const probeCanvas = createCanvas(W, H);
+  const probeCtx = probeCanvas.getContext("2d");
+  const titleRaw = decodeEntities(ctx.titleZh ?? "");
+  const fittedTitle = fitTitle({
+    c2d: probeCtx,
+    text: titleRaw,
+    maxWidth: W - 120,
+    font: (s) => `900 ${s}px ${FONT_ZH_TRENDY}`,
+    startSize: 138,
+    minSize: 88,
+    maxLines: 4,
+  });
+  const titleAnchorY = 280; // first line baseline
+  const titleLineH = Math.round(fittedTitle.size * 1.05);
+  // Title-block bottom = baseline of last line + descender room (~0.3 of size).
+  const titleBlockBottom =
+    titleAnchorY +
+    (fittedTitle.lines.length - 1) * titleLineH +
+    Math.round(fittedTitle.size * 0.32);
+
+  // Yellow info card: nominal centre at H*0.5, but pushed down whenever
+  // the title block extends past it. 56px of breathing room between
+  // title bottom and card top.
+  const cardW = Math.round(W * 0.34);
+  const cardH = 240;
+  const cardLeft = W - cardW - 60;
+  const cardTopNominal = Math.round(H * 0.5) - cardH / 2;
+  const cardTop = Math.max(cardTopNominal, titleBlockBottom + 56);
+
+  // LIMITED EVENT ribbon: sits between title and balloon-bouquet, on the
+  // left half (the right side is the info card). Anchored 38px below
+  // title-block bottom — never collides with the title even at 4 lines.
+  const ribbonY = titleBlockBottom + 38;
+
   // ---- Soft saturated background + decorative shapes ----
   const bgCanvas = createCanvas(W, H);
   const bgCx = bgCanvas.getContext("2d");
@@ -278,9 +320,10 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
   // Yellow ribbon-banner under the title on the left side (between title
   // baseline and balloon-bouquet). Stays clear of the right-side info card.
   // Modelled on the 春日绿植 reference where ribbon banners knit the title
-  // to the centrepiece illustration.
+  // to the centrepiece illustration. Y is now derived from titleBlockBottom
+  // so multi-line headlines push the ribbon down instead of overlapping it.
   bgCx.save();
-  bgCx.translate(W * 0.24, H * 0.46);
+  bgCx.translate(W * 0.24, ribbonY);
   bgCx.rotate(-0.06);
   // Ribbon body
   bgCx.fillStyle = "#FFCD3C";
@@ -351,11 +394,9 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
 
   const bg = Buffer.from(bgCanvas.toBuffer("image/png"));
 
-  // ---- Yellow info card right side ----
-  const cardW = Math.round(W * 0.34);
-  const cardH = 240;
-  const cardLeft = W - cardW - 60;
-  const cardTop = Math.round(H * 0.5) - cardH / 2;
+  // ---- Yellow info card right side (cardLeft / cardTop / cardW / cardH
+  // computed up-top so the bg ribbon could position itself relative to
+  // the title block). ----
   const cardCanvas = createCanvas(cardW + 20, cardH + 20);
   const ccx = cardCanvas.getContext("2d");
   // Drop shadow
@@ -381,51 +422,29 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
   const card = Buffer.from(cardCanvas.toBuffer("image/png"));
 
   const textOverlay = renderText(W, H, (c2d) => {
-    // Top eyebrow word (small short phrase, brush-style, like 春光恰好)
+    // Top eyebrow word — kept up at y=130 so the title's ascender (top of
+    // the first line at ~y=200 for a 100px font) doesn't crash into it.
+    // Sits beside the CTA pill at y=70 on the right, no horizontal collide.
     c2d.font = `italic 700 38px ${FONT_ZH_TRENDY}`;
     c2d.fillStyle = palette.brand;
     c2d.textAlign = "left";
     c2d.textBaseline = "alphabetic";
-    c2d.fillText("· EVENT 活动 ·", 60, 220);
+    c2d.fillText("· EVENT 活动 ·", 60, 130);
 
     // Sticker-bubble title — thick dark stroke + white fill + drop shadow.
-    // fitTitle auto-detects CJK vs Latin and shrinks until the text fits
-    // the canvas width. Prior version sized by character count and
-    // silently overflowed for long English titles like
-    // "SINGAPORE'S FINANCIAL HEART REVEALED…".
-    const titleRaw = decodeEntities(ctx.titleZh ?? "");
-    // Long Latin event names ("SINGAPORE'S FINANCIAL HEART REVEALED…",
-    // "Learn & Taste: Chinese Traditional Pastries Culture Tour with
-    // Hands-On Experience…") looked squashed at 2 lines — fitTitle was
-    // shrinking the font down to 60–70px just to fit, killing the
-    // bubble layout's signature "shouty sticker" identity. Allow 3
-    // wrapped lines and floor at 80px so the headline always reads big.
-    const fitted = fitTitle({
-      c2d,
-      text: titleRaw,
-      maxWidth: W - 120,
-      font: (s) => `900 ${s}px ${FONT_ZH_TRENDY}`,
-      startSize: 138,
-      minSize: 80,
-      maxLines: 3,
-    });
-    const titleSize = fitted.size;
-    const titleLines = fitted.lines;
+    // fittedTitle / titleAnchorY / titleLineH were pre-computed at the
+    // top of the layout so the rest of the elements (ribbon, info card)
+    // could yield to whatever vertical room the headline needs.
+    const titleSize = fittedTitle.size;
+    const titleLines = fittedTitle.lines;
     c2d.font = `900 ${titleSize}px ${FONT_ZH_TRENDY}`;
     c2d.textAlign = "left";
     c2d.textBaseline = "alphabetic";
     // Stroke width scales with font so the white fill always pops cleanly
     // (a fixed 14px stroke at 60px font swallows the letterforms).
     const strokeW = Math.max(6, Math.round(titleSize * 0.09));
-    const lineH = Math.round(titleSize * 1.05);
-    // Top-anchored: first line baseline sits at a fixed 280, block grows
-    // downward toward the yellow info card (which starts ~Math.round(H*0.5)
-    // - cardH/2 ≈ 600 on rednote / 555 on instagram). Previously this was
-    // bottom-anchored at H*0.35, which for 3+ lines pushed the first line
-    // up into the "EVENT 活动" eyebrow at y=220.
-    const titleAnchorY = 280;
     for (let i = 0; i < titleLines.length; i++) {
-      const y = titleAnchorY + i * lineH;
+      const y = titleAnchorY + i * titleLineH;
       // Drop shadow
       c2d.fillStyle = "#1a2a1f";
       c2d.fillText(titleLines[i], 60 + 8, y + 8);
