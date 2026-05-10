@@ -1,5 +1,7 @@
 "use client";
 
+export const runtime = "edge";
+
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
