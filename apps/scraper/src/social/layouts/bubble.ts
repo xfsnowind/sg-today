@@ -394,14 +394,20 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
     // silently overflowed for long English titles like
     // "SINGAPORE'S FINANCIAL HEART REVEALED…".
     const titleRaw = decodeEntities(ctx.titleZh ?? "");
+    // Long Latin event names ("SINGAPORE'S FINANCIAL HEART REVEALED…",
+    // "Learn & Taste: Chinese Traditional Pastries Culture Tour with
+    // Hands-On Experience…") looked squashed at 2 lines — fitTitle was
+    // shrinking the font down to 60–70px just to fit, killing the
+    // bubble layout's signature "shouty sticker" identity. Allow 3
+    // wrapped lines and floor at 80px so the headline always reads big.
     const fitted = fitTitle({
       c2d,
       text: titleRaw,
       maxWidth: W - 120,
       font: (s) => `900 ${s}px ${FONT_ZH_TRENDY}`,
       startSize: 138,
-      minSize: 50,
-      maxLines: 2,
+      minSize: 80,
+      maxLines: 3,
     });
     const titleSize = fitted.size;
     const titleLines = fitted.lines;
@@ -412,7 +418,12 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
     // (a fixed 14px stroke at 60px font swallows the letterforms).
     const strokeW = Math.max(6, Math.round(titleSize * 0.09));
     const lineH = Math.round(titleSize * 1.05);
-    const titleAnchorY = Math.round(H * 0.35) - (titleLines.length - 1) * lineH;
+    // Top-anchored: first line baseline sits at a fixed 280, block grows
+    // downward toward the yellow info card (which starts ~Math.round(H*0.5)
+    // - cardH/2 ≈ 600 on rednote / 555 on instagram). Previously this was
+    // bottom-anchored at H*0.35, which for 3+ lines pushed the first line
+    // up into the "EVENT 活动" eyebrow at y=220.
+    const titleAnchorY = 280;
     for (let i = 0; i < titleLines.length; i++) {
       const y = titleAnchorY + i * lineH;
       // Drop shadow
