@@ -49,8 +49,7 @@ tsconfig.tsbuildinfo
 test-results/
 playwright-report/
 
-# Social media output
-apps/scraper/output/
+
 
 # Local design experiments — not needed in production
 apps/web/public/brand/samples/

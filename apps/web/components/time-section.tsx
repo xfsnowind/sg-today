@@ -1,9 +1,11 @@
 "use client";
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 import { TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
+import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
 import { getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
 
@@ -24,6 +26,7 @@ function CollapsibleSection({
   dateFilter?: string;
   priorityCount?: number;
 }) {
+  const t = useTranslations("timeSection");
   const [expanded, setExpanded] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef(false);
@@ -88,7 +91,7 @@ function CollapsibleSection({
           </span>
           {isPast && (
             <span className="ml-3 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-[var(--color-text-muted)] align-middle">
-              Ended
+              {t("ended")}
             </span>
           )}
         </h2>
@@ -99,7 +102,7 @@ function CollapsibleSection({
             aria-controls={gridId}
             className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
           >
-            {expanded ? "Show less" : `View all ${events.length} →`}
+            {expanded ? t("showLess") : t("viewAll", { count: events.length })}
           </button>
         )}
       </div>
@@ -115,10 +118,10 @@ function CollapsibleSection({
               onClick={() => toggle("bottom")}
               aria-expanded={expanded}
               aria-controls={gridId}
-              aria-label={`Collapse ${label}`}
+              aria-label={t("collapseAria", { label })}
               className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
             >
-              Show less
+              {t("showLess")}
             </button>
           ) : (
             <button
@@ -127,7 +130,7 @@ function CollapsibleSection({
               aria-controls={gridId}
               className="px-6 py-2.5 rounded-3xl text-sm font-medium text-[var(--color-orange)] bg-[var(--color-orange)]/5 border border-[var(--color-orange)]/20 transition-colors hover:bg-[var(--color-orange)]/10 hover:shadow-[0_0_16px_rgba(255,107,53,0.15)] cursor-pointer"
             >
-              Show {hiddenCount} more {hiddenCount === 1 ? "event" : "events"} ↓
+              {t("showMore", { count: hiddenCount })}
             </button>
           )}
         </div>
@@ -156,7 +159,13 @@ function getCurrentSGTHour(): number {
   );
 }
 
-function formatDateLabel(dateKey: string, mockNow?: Date): string {
+function formatDateLabel(
+  dateKey: string,
+  todayLabel: string,
+  tomorrowLabel: string,
+  locale: Locale,
+  mockNow?: Date,
+): string {
   const [year, month, day] = dateKey.split("-").map(Number);
   const d = new Date(year, month - 1, day);
   const now = mockNow ?? new Date();
@@ -166,12 +175,14 @@ function formatDateLabel(dateKey: string, mockNow?: Date): string {
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
 
-  if (dateKey === todayStr) return "Today";
-  if (dateKey === tomorrowStr) return "Tomorrow";
+  if (dateKey === todayStr) return todayLabel;
+  if (dateKey === tomorrowStr) return tomorrowLabel;
 
-  const weekday = d.toLocaleDateString("en-SG", { weekday: "long" });
-  const dayMonth = d.toLocaleDateString("en-SG", { day: "numeric", month: "short" });
-  return `${weekday}, ${dayMonth}`;
+  // zh: "周六，6月14日"; en: "Saturday, 14 Jun".
+  const tag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const weekday = d.toLocaleDateString(tag, { weekday: "long" });
+  const dayMonth = d.toLocaleDateString(tag, { day: "numeric", month: "short" });
+  return locale === "zh" ? `${weekday}，${dayMonth}` : `${weekday}, ${dayMonth}`;
 }
 
 const DAY_ICONS: Record<string, string> = {
@@ -184,9 +195,9 @@ const DAY_ICONS: Record<string, string> = {
   Sunday: "☀️",
 };
 
-function getDayIcon(dateKey: string, label: string): string {
-  if (label === "Today") return "📍";
-  if (label === "Tomorrow") return "🔜";
+function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): string {
+  if (isToday) return "📍";
+  if (isTomorrow) return "🔜";
   const [year, month, day] = dateKey.split("-").map(Number);
   const d = new Date(year, month - 1, day);
   const weekday = d.toLocaleDateString("en-US", { weekday: "long" });
@@ -242,6 +253,10 @@ export function TimeSections({
   dateFilter?: string;
   mockNow?: Date;
 }) {
+  const t = useTranslations("timeSection");
+  const locale = useLocale() as Locale;
+  const todayLabel = t("today");
+  const tomorrowLabel = t("tomorrow");
   const currentHour = mockNow ? getSingaporeHour(mockNow.toISOString()) : getCurrentSGTHour();
   const isMultiDay =
     dateFilter === "weekend" ||
@@ -255,12 +270,17 @@ export function TimeSections({
     const timedEvents = events.filter((e) => !isAllDayEvent(e));
 
     const showEnded = dateFilter === "today";
+    const labelByTimeSection = {
+      morning: t("morning"),
+      afternoon: t("afternoon"),
+      evening: t("evening"),
+    } as const;
     const result = TIME_SECTIONS.map((section) => {
       const sectionEvents = timedEvents.filter((e) => {
         const hour = getSingaporeHour(e.start_time);
         return hour >= section.startHour && hour < section.endHour;
       });
-      return { ...section, events: sectionEvents };
+      return { ...section, label: labelByTimeSection[section.id], events: sectionEvents };
     }).filter((s) => s.events.length > 0);
 
     if (showEnded) {
@@ -273,7 +293,7 @@ export function TimeSections({
     }
 
     return result;
-  }, [events, currentHour, dateFilter, isMultiDay]);
+  }, [events, currentHour, dateFilter, isMultiDay, t]);
 
   const dateSections = useMemo(() => {
     if (!isMultiDay) return [];
@@ -297,10 +317,17 @@ export function TimeSections({
     return [...grouped.entries()]
       .sort(([a], [b]) => (ascending ? a.localeCompare(b) : b.localeCompare(a)))
       .map(([dateKey, dateEvents]) => {
-        const label = formatDateLabel(dateKey, mockNow);
-        return { id: dateKey, label, icon: getDayIcon(dateKey, label), events: dateEvents };
+        const label = formatDateLabel(dateKey, todayLabel, tomorrowLabel, locale, mockNow);
+        const isToday = label === todayLabel;
+        const isTomorrow = label === tomorrowLabel;
+        return {
+          id: dateKey,
+          label,
+          icon: getDayIcon(dateKey, isToday, isTomorrow),
+          events: dateEvents,
+        };
       });
-  }, [events, isMultiDay, dateFilter, mockNow]);
+  }, [events, isMultiDay, dateFilter, mockNow, todayLabel, tomorrowLabel, locale]);
 
   if (isMultiDay) {
     if (dateSections.length === 0) return null;

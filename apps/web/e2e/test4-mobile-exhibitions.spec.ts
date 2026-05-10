@@ -214,7 +214,11 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       await openVisitPopover(page);
       const dialog = page.locator("[data-visit-popover]");
       await dialog.getByRole("button", { name: "Today" }).click();
-      await dialog.getByRole("button", { name: "Apply" }).click();
+      // force: true — Apply sits at the bottom of a fixed sheet; on mobile
+      // Chromium window.innerHeight exceeds the configured viewport height
+      // (899 vs 812) so the button renders just below Playwright's actionability
+      // boundary even though it is visually reachable on a real device.
+      await dialog.getByRole("button", { name: "Apply" }).click({ force: true });
       await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}.*to=\d{4}-\d{2}-\d{2}/);
       await expect(dialog).toHaveCount(0);
       // Trigger label switches from placeholder "📅 Visiting on…" to a date.
@@ -232,7 +236,8 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       await dialog.getByRole("button", { name: "Next 7 days" }).click();
       // Pre-Apply: draft is local-only, URL stays clean.
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
-      await dialog.getByRole("button", { name: "Apply" }).click();
+      // force: true — same reason as above (Apply below Playwright viewport).
+      await dialog.getByRole("button", { name: "Apply" }).click({ force: true });
       await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}.*to=\d{4}-\d{2}-\d{2}/);
     });
   });

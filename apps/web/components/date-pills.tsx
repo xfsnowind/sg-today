@@ -1,20 +1,24 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { DateFilter } from "@sg-today/types";
 
-export function getDateLabels(now: Date): { value: DateFilter; label: string }[] {
+type TFunc = (key: string) => string;
+
+export function getDateLabels(now: Date, t?: TFunc): { value: DateFilter; label: string }[] {
   const sgtDow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" })).getDay();
   const isWeekend = sgtDow === 0 || sgtDow === 6;
+  const label = (key: string, fallback: string) => (t ? t(key) : fallback);
 
   return [
-    { value: "today", label: "Today" },
-    { value: "tomorrow", label: "Tomorrow" },
-    { value: "weekend", label: "This Weekend" },
+    { value: "today", label: label("today", "Today") },
+    { value: "tomorrow", label: label("tomorrow", "Tomorrow") },
+    { value: "weekend", label: label("weekend", "This Weekend") },
     ...(isWeekend
-      ? [{ value: "next-week" as DateFilter, label: "Next Week" }]
-      : [{ value: "week" as DateFilter, label: "This Week" }]),
-    { value: "past", label: "Past Events" },
+      ? [{ value: "next-week" as DateFilter, label: label("nextWeek", "Next Week") }]
+      : [{ value: "week" as DateFilter, label: label("week", "This Week") }]),
+    { value: "past", label: label("past", "Past Events") },
   ];
 }
 
@@ -34,7 +38,8 @@ interface DatePillsProps {
 }
 
 export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) {
-  const options = useMemo(() => getDateLabels(mockNow ?? new Date()), [mockNow]);
+  const t = useTranslations("filters");
+  const options = useMemo(() => getDateLabels(mockNow ?? new Date(), t), [mockNow, t]);
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState(options.length);
@@ -122,7 +127,7 @@ export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) 
               {showCount && opt.value === active ? ` · ${fmtCount}` : ""}
             </span>
           ))}
-          <span className={pillClass(false)}>More ▾</span>
+          <span className={pillClass(false)}>{t("more")}</span>
         </div>
       </div>
 
@@ -158,7 +163,7 @@ export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) 
               aria-expanded={overflowOpen}
               className={pillClass(false)}
             >
-              More ▾
+              {t("more")}
             </button>
             {overflowOpen && (
               <>

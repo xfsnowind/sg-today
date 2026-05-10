@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useCallback, useState, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
 
@@ -14,6 +15,7 @@ interface SearchBarProps {
 }
 
 export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
+  const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -184,14 +186,14 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
         <input
           ref={inputRef}
           type="search"
-          aria-label="Search events"
+          aria-label={t("ariaLabel")}
           value={value}
           onChange={handleChange}
           onCompositionStart={handleCompositionStart}
           onCompositionEnd={handleCompositionEnd}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
-          placeholder="Search events..."
+          placeholder={t("placeholder")}
           className="bg-transparent outline-none text-[13px] font-[family-name:var(--font-body)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] w-full min-w-0 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden focus-visible:outline-none"
         />
 
@@ -201,7 +203,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
             type="button"
             onClick={clearSearch}
             className="shrink-0 p-0.5 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)] transition-colors"
-            aria-label="Clear search"
+            aria-label={t("clearAriaLabel")}
           >
             <svg
               width="14"
@@ -230,7 +232,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
             ? "text-[var(--color-orange)] bg-[var(--color-surface-warm)]"
             : "text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]"
         }`}
-        aria-label="Open search"
+        aria-label={t("openAriaLabel")}
       >
         <svg
           width="20"
@@ -275,12 +277,12 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
               <input
                 ref={mobileInputRef}
                 type="search"
-                aria-label="Search events"
+                aria-label={t("ariaLabel")}
                 value={value}
                 onChange={handleChange}
                 onCompositionStart={handleCompositionStart}
                 onCompositionEnd={handleCompositionEnd}
-                placeholder="Search events..."
+                placeholder={t("placeholder")}
                 className="bg-transparent outline-none text-[15px] font-[family-name:var(--font-body)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] w-full [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden focus-visible:outline-none"
               />
 
@@ -289,7 +291,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
                   type="button"
                   onClick={clearSearch}
                   className="shrink-0 p-1 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-                  aria-label="Clear search"
+                  aria-label={t("clearAriaLabel")}
                 >
                   <svg
                     width="16"
@@ -314,7 +316,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
               }}
               className="mt-2.5 w-full text-center text-xs text-[var(--color-text-muted)] font-[family-name:var(--font-body)] py-1"
             >
-              Tap outside to close
+              {t("tapOutsideToClose")}
             </button>
           </div>
         </div>

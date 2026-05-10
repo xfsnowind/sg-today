@@ -17,6 +17,230 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => mockSearchParams,
 }));
 
+// Shared translation tables used by both the client-side useTranslations mock
+// and the server-side getTranslations mock.
+function makeTFunction(ns: string) {
+  return function t(key: string, params?: Record<string, unknown>): string {
+    const flat: Record<string, Record<string, string>> = {
+      nav: {
+        mainNavAriaLabel: "Main navigation",
+        exhibitions: "Exhibitions",
+        feedback: "Feedback",
+        savedAria: "{count} saved events",
+        switchToZh: "中",
+        switchToEn: "EN",
+      },
+      footer: {
+        ariaLabel: "Footer",
+        about: "About",
+        privacy: "Privacy",
+        faq: "FAQ",
+        contact: "Contact",
+        feedback: "Feedback",
+        thisWeekend: "This Weekend",
+        family: "Family",
+        concerts: "Concerts",
+        copyright: `© ${params?.year ?? new Date().getFullYear()} SG Today`,
+      },
+      cookie: {
+        ariaLabel: "Cookie notice",
+        messagePre: "We use cookies for analytics — no ads, no third-party tracking. Details in",
+        privacyLink: "Privacy",
+        messagePost: ".",
+        accept: "Got it",
+      },
+      filters: {
+        today: "Today",
+        tomorrow: "Tomorrow",
+        weekend: "This Weekend",
+        week: "This Week",
+        nextWeek: "Next Week",
+        past: "Past Events",
+        more: "More ▾",
+        dateFilterAriaLabel: "Date filter",
+        categoryFilterAriaLabel: "Category filter",
+        eventCategoriesAriaLabel: "Event categories",
+        all: "All",
+        music: "Music & Nightlife",
+        arts: "Arts & Culture",
+        food: "Food & Drink",
+        sports: "Sports & Fitness",
+        family: "Family & Kids",
+        workshops: "Workshops & Classes",
+        others: "Others",
+      },
+      search: {
+        placeholder: "Search events...",
+        ariaLabel: "Search events",
+        clearAriaLabel: "Clear search",
+        openAriaLabel: "Open search",
+        tapOutsideToClose: "Tap outside to close",
+      },
+      common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
+      eventCard: {
+        soldOut: "Sold out",
+        newBadge: "New",
+        shareEvent: "Share event",
+        addToGoogleCalendar: "Add to Google Calendar",
+        downloadIcs: "Download .ics file",
+        reportIssue: "Report event issue",
+        eventActionsAriaLabel: "Event actions",
+        cancel: "Cancel",
+        saveAria: "Save event",
+        savedAria: "Remove from saved",
+        moreActionsAria: "More actions",
+        openingSoon: `Opens ${params?.date ?? ""}`,
+        lastChanceDays: `Last ${params?.days ?? 0} ${Number(params?.days) === 1 ? "day" : "days"} · ends ${params?.weekday ?? ""}`,
+        newOpened: `New · ${params?.since ?? ""}`,
+        openedToday: "opened today",
+        openedYesterday: "opened yesterday",
+        openedDaysAgo: `opened ${params?.days ?? 0}d ago`,
+        daily: "Daily",
+        until: `Until ${params?.date ?? ""} · ${params?.days ?? 0}d left`,
+      },
+      exhibitionRail: {
+        ariaLabel: "Exhibitions and Attractions",
+        title: "Exhibitions & Attractions",
+        ongoing: `${params?.count ?? 0} ongoing`,
+        seeAll: `See all ${params?.count ?? 0} →`,
+        featuredAriaLabel: "Featured exhibitions",
+        browseAll: "Browse all exhibitions",
+        openFullGuide: "Open the full guide",
+        more: "more",
+        endCardAriaLabel: `Browse all exhibitions, ${params?.remaining ?? 0} more`,
+      },
+      exhibitionCard: {
+        free: "Free",
+        openNow: "Open now",
+        closingSoon: "Closing soon",
+        openingSoon: "Opening soon",
+        closed: "Closed",
+      },
+      timeSection: {
+        ended: "Ended",
+        showLess: "Show less",
+        viewAll: `View all ${params?.count ?? 0} →`,
+        showMore: `Show ${params?.count ?? 0} more ${Number(params?.count) === 1 ? "event" : "events"} ↓`,
+        collapseAria: `Collapse ${params?.label ?? ""}`,
+        today: "Today",
+        tomorrow: "Tomorrow",
+        morning: "Early Birds",
+        afternoon: "Afternoon Plans",
+        evening: "After Dark",
+      },
+      hero: {
+        whatsOnHome: `What's on in Singapore ${params?.dateLabel ?? ""}`,
+        singaporeEvents: `Singapore Events ${params?.dateLabel ?? ""}`,
+        categoryEvents: `${params?.categoryLabel ?? ""} Events in Singapore ${params?.dateLabel ?? ""}`,
+        eventCount: `${params?.count ?? 0} events`,
+        eventsWord: Number(params?.count) === 1 ? "event" : "events",
+        updatedAgo: `Updated ${params?.ago ?? ""}`,
+        noEvents: `No events ${params?.dateLabel ?? ""} — try a different date.`,
+        citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
+        citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
+      },
+    };
+    if (key === "savedAria" && ns === "nav" && params)
+      return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
+    if (key === "copyright" && params) return `© ${params.year} SG Today`;
+    // For parameterized keys, use the inline computed value above
+    const nsMap = flat[ns];
+    if (nsMap && key in nsMap) return nsMap[key];
+    return key;
+  };
+}
+
+// Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+  NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => children,
+  useTranslations: (ns: string) => makeTFunction(ns),
+}));
+
+// Mock next-intl/server for any remaining server components that may use getTranslations
+vi.mock("next-intl/server", () => ({
+  getTranslations: (ns: string) => Promise.resolve(makeTFunction(ns)),
+  getLocale: () => Promise.resolve("en"),
+}));
+
+// Mock @/components/hero-summary — HeroSummary is now a client component using
+// useTranslations, but we still mock it here to inject a controlled t function
+// with rich() support so assertions on translated strings remain stable.
+vi.mock("@/components/hero-summary", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/hero-summary")>();
+  function makeSyncT(ns: string) {
+    const t = makeTFunction(ns) as unknown as ReturnType<typeof makeTFunction> & {
+      rich: (key: string, params?: Record<string, unknown>) => React.ReactNode;
+    };
+    t.rich = (key: string, params?: Record<string, unknown>) => {
+      const spanFn = params?.span as ((chunks: React.ReactNode) => React.ReactNode) | undefined;
+      if (ns === "hero") {
+        if (key === "whatsOnHome")
+          return React.createElement(
+            React.Fragment,
+            null,
+            "What's on in Singapore ",
+            spanFn ? spanFn(String(params?.dateLabel ?? "")) : String(params?.dateLabel ?? ""),
+          );
+        if (key === "singaporeEvents")
+          return React.createElement(
+            React.Fragment,
+            null,
+            "Singapore Events ",
+            spanFn ? spanFn(String(params?.dateLabel ?? "")) : String(params?.dateLabel ?? ""),
+          );
+        if (key === "categoryEvents")
+          return React.createElement(
+            React.Fragment,
+            null,
+            spanFn
+              ? spanFn(String(params?.categoryLabel ?? ""))
+              : String(params?.categoryLabel ?? ""),
+            " Events in Singapore ",
+            String(params?.dateLabel ?? ""),
+          );
+      }
+      return t(key, params as Record<string, unknown>);
+    };
+    return t;
+  }
+  return {
+    ...actual,
+    HeroSummary: ({
+      events: _events,
+      totalCount,
+      variant,
+      dateLabel,
+      categoryLabel,
+      lastRefreshedISO,
+    }: Parameters<typeof actual.HeroSummary>[0]) =>
+      React.createElement(actual.HeroSummaryInner, {
+        t: makeSyncT("hero"),
+        totalCount,
+        variant,
+        dateLabel,
+        categoryLabel,
+        refreshedAgo: actual.formatRefreshedAgo(lastRefreshedISO),
+      }),
+  };
+});
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ replace: vi.fn() }),
+  Link: ({
+    children,
+    href,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+  } & Record<string, unknown>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
 // Mock next/image — render a plain <img>
 vi.mock("next/image", () => ({
   default: ({ src, alt, className }: Record<string, unknown>) => (
@@ -72,7 +296,7 @@ vi.mock("@/lib/museum-hours", () => ({
 // ---------------------------------------------------------------------------
 // Import components AFTER mocks
 // ---------------------------------------------------------------------------
-import HomeClient from "@/app/home-client";
+import HomeClient from "@/app/[locale]/home-client";
 import { TimeSections } from "@/components/time-section";
 import { ExhibitionRail } from "@/components/exhibition-rail";
 import { EventCard } from "@/components/event-card";
@@ -484,6 +708,7 @@ describe("HomeClient", () => {
 
 // ==========================================================================
 // HeroSummary — server-rendered H1 + answer-shaped lead + last-refreshed
+// HeroSummary is mocked as a synchronous wrapper around HeroSummaryInner above.
 // ==========================================================================
 describe("HeroSummary", () => {
   it("renders SSR h1 with 'Singapore' for the home variant", () => {
@@ -534,7 +759,7 @@ describe("HeroSummary", () => {
     expect(srOnly).not.toBeNull();
     const text = srOnly?.textContent ?? "";
     expect(text).toMatch(/42 things to do in Singapore today/);
-    expect(text).toMatch(/refreshed every 6 hours from 20\+ official sources/);
+    expect(text).toMatch(/refreshed daily from 20\+ official sources/);
     // sr-only must mirror the visible "indexing page, no price comparison" stance.
     expect(text).not.toMatch(/free/i);
   });

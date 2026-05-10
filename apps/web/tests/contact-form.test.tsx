@@ -1,6 +1,58 @@
+import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { ContactForm } from "@/app/contact/contact-form";
+
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/contact",
+  useRouter: () => ({ replace: vi.fn() }),
+  Link: ({
+    children,
+    href,
+    ...rest
+  }: { children: React.ReactNode; href: string } & Record<string, unknown>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+// Mock next-intl (ContactForm uses useTranslations)
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+  useTranslations: (ns: string) => (key: string) => {
+    const flat: Record<string, Record<string, string>> = {
+      "contact.form": {
+        nameLabel: "Name",
+        namePlaceholder: "Optional",
+        emailLabel: "Email",
+        emailPlaceholder: "you@example.com",
+        categoryLabel: "Issue type",
+        messageLabel: "Message",
+        messagePlaceholder:
+          "Describe your issue or request. For takedown requests, please include the URL or event title in question.",
+        submit: "Send message",
+        submitting: "Sending…",
+        successEmoji: "✉️",
+        successTitle: "Thanks — we got it.",
+        successBody:
+          "Every message is read. Takedown and data-source requests get a reply within 48 hours; general notes within a week.",
+        successBackLink: "← Back to SG Today",
+        errorBody: "Something didn't go through. Try again or email ops@sgtoday.sg.",
+      },
+      "contact.categories": {
+        general: "General feedback or suggestion",
+        bug: "Bug report",
+        "data-source": "Data source / takedown request (cease-and-desist)",
+        partnership: "Partnership or data licensing inquiry",
+        press: "Press inquiry",
+        other: "Other",
+      },
+    };
+    return flat[ns]?.[key] ?? key;
+  },
+}));
+
+import { ContactForm } from "@/app/[locale]/contact/contact-form";
 
 const originalFetch = global.fetch;
 
@@ -96,7 +148,7 @@ describe("ContactForm", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText(/didn[’']t go through|service down|error|failed/i),
+        screen.getByText(/didn['']t go through|service down|error|failed/i),
       ).toBeInTheDocument(),
     );
   });

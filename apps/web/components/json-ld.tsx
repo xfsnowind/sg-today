@@ -1,5 +1,6 @@
 import type { Event } from "@sg-today/types";
 import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/event-utils";
+import type { Locale } from "@/i18n/routing";
 
 // JSON-LD helpers for Google Rich Results structured data.
 // Content is server-generated from our own data (not user input) — no XSS risk.
@@ -16,7 +17,9 @@ function JsonLd({ schema }: { schema: object }) {
   );
 }
 
-export function WebsiteJsonLd() {
+export function WebsiteJsonLd({ locale = "en" }: { locale?: Locale } = {}) {
+  const inLanguage = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const searchPathPrefix = locale === "en" ? "" : `/${locale}`;
   return (
     <JsonLd
       schema={{
@@ -24,14 +27,14 @@ export function WebsiteJsonLd() {
         "@type": "WebSite",
         name: "SG Today",
         url: "https://sgtoday.sg",
-        inLanguage: "en-SG",
+        inLanguage,
         description: "Discover events happening today across Singapore",
         publisher: { "@id": "https://sgtoday.sg/#organization" },
         potentialAction: {
           "@type": "SearchAction",
           target: {
             "@type": "EntryPoint",
-            urlTemplate: "https://sgtoday.sg/?search={search_term_string}",
+            urlTemplate: `https://sgtoday.sg${searchPathPrefix}/?search={search_term_string}`,
           },
           "query-input": "required name=search_term_string",
         },
@@ -40,7 +43,15 @@ export function WebsiteJsonLd() {
   );
 }
 
-export function EventListJsonLd({ events, pageTitle }: { events: Event[]; pageTitle: string }) {
+export function EventListJsonLd({
+  events,
+  pageTitle,
+  locale = "en",
+}: {
+  events: Event[];
+  pageTitle: string;
+  locale?: Locale;
+}) {
   const items = events.slice(0, 50);
   // Newest event's updated_at acts as the page's freshness signal. When the
   // event list is empty or has no parseable timestamps, OMIT dateModified
@@ -55,11 +66,12 @@ export function EventListJsonLd({ events, pageTitle }: { events: Event[]; pageTi
   // Speakable schema flags the citation paragraph rendered by <HeroSummary>
   // (`p[data-speakable]`) so voice assistants and AI overviews can surface
   // the answer-shaped sentence (#102).
+  const pageInLanguage = locale === "zh" ? "zh-Hans-SG" : "en-SG";
   const schema: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: pageTitle,
-    inLanguage: "en-SG",
+    inLanguage: pageInLanguage,
     about: { "@id": "https://sgtoday.sg/#organization" },
     speakable: {
       "@type": "SpeakableSpecification",

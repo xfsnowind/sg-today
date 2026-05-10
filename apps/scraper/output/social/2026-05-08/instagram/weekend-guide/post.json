@@ -1,0 +1,126 @@
+{
+  "platform": "instagram",
+  "theme": "weekend-guide",
+  "generated_at": "2026-05-07T16:34:53.968Z",
+  "date_range": "9 May — 10 May",
+  "title": "SG Goes BIG This Weekend — IVE, Yu Tian + Art Workshops",
+  "text": "SG goes BIG this weekend — 2 marquee concerts, 4 art workshops, 1 sunset cruise. 🌟\n\n🎤 Yu Tian \"King of Ballads\" — Sat 7:30PM ($138-208)\n🎤 IVE World Tour — Sun ($188-368)\n🌳 Chinese Penjing Workshop — Sat 9:30AM ($94)\n🎨 Batik Painting w/ Kamal Dollah — Sat 10AM ($94)\n🌸 \"Blooming Together\" Watercolour — Sat 10:30AM ($94)\n🌷 Acrylic Floral — Paint A Bloom — Sat 2:30PM ($90)\n⛵ Royal Albatross Sunset Cruise — Sun 6PM ($245, date night)\n🧘 Pilates @ Botanics — Sat 8AM ($35, steal)\n\nTip: $35 Pilates at the Gardens is the deal of the weekend. Date night? Royal Albatross hands down.\n\nSave this. Full info → link in bio.",
+  "tags": [
+    "#SGToday",
+    "#SingaporeEvents",
+    "#ThingsToDoSG",
+    "#SGWeekend",
+    "#SingaporeLife",
+    "#ExploreSingapore",
+    "#SGMusic",
+    "#SingaporeConcerts",
+    "#LiveMusicSG",
+    "#IVEinSingapore",
+    "#SGArts",
+    "#SingaporeExhibitions",
+    "#ArtSG",
+    "#SGFood",
+    "#ThingsToDoInSingapore",
+    "#WhatToDoSG",
+    "#SGWeekendPlans",
+    "#SingaporeLocal",
+    "#VisitSingapore",
+    "#SingaporeTravel"
+  ],
+  "hook_style": "data-exclamation",
+  "highlight_event": "Chinese Penjing in Singapore",
+  "images": [
+    "cover.png",
+    "slide-1.png",
+    "slide-2.png",
+    "slide-3.png",
+    "slide-4.png",
+    "slide-5.png",
+    "slide-6.png",
+    "slide-7.png",
+    "slide-8.png",
+    "cta.png"
+  ],
+  "events": [
+    {
+      "title": "Chinese Penjing in Singapore",
+      "venue": "Singapore",
+      "time": "Sat, 9:30 am",
+      "price": "$94",
+      "category": ["arts", "workshops"],
+      "source_url": "https://www.sistic.com.sg/events/lite_chinesepenjing01?utm_source=sgtoday&utm_medium=event_card&utm_campaign=sistic",
+      "image_file": "slide-1.png",
+      "has_original_image": true
+    },
+    {
+      "title": "Batik Painting with Kamal Dollah",
+      "venue": "Singapore",
+      "time": "Sat, 10:00 am",
+      "price": "$94",
+      "category": ["arts", "workshops"],
+      "source_url": "https://www.sistic.com.sg/events/lite_batikpainting2026apr?utm_source=sgtoday&utm_medium=event_card&utm_campaign=sistic",
+      "image_file": "slide-2.png",
+      "has_original_image": true
+    },
+    {
+      "title": "Blooming Together: a watercolour workshop on the national flower",
+      "venue": "Singapore",
+      "time": "Sat, 10:30 am",
+      "price": "$94",
+      "category": ["workshops"],
+      "source_url": "https://www.sistic.com.sg/events/lite_bloomingtogether2?utm_source=sgtoday&utm_medium=event_card&utm_campaign=sistic",
+      "image_file": "slide-3.png",
+      "has_original_image": true
+    },
+    {
+      "title": "Acrylic Floral Painting - Paint A Bloom",
+      "venue": "Singapore",
+      "time": "Sat, 2:30 pm",
+      "price": "$90",
+      "category": ["workshops", "arts"],
+      "source_url": "https://www.sistic.com.sg/events/lite_paintabloom123?utm_source=sgtoday&utm_medium=event_card&utm_campaign=sistic",
+      "image_file": "slide-4.png",
+      "has_original_image": true
+    },
+    {
+      "title": "余天《歌王之王》2026演唱会 Yu Tian – King of Ballads Concert 2026",
+      "venue": "Singapore",
+      "time": "Sat, 7:30 pm",
+      "price": "$138–$208",
+      "category": ["music"],
+      "source_url": "https://www.sistic.com.sg/events/yutian0526?utm_source=sgtoday&utm_medium=event_card&utm_campaign=sistic",
+      "image_file": "slide-5.png",
+      "has_original_image": true
+    },
+    {
+      "title": "IVE WORLD TOUR &lt;SHOW WHAT I AM&gt; IN SINGAPORE",
+      "venue": "Singapore",
+      "time": "Sun, 12:00 am",
+      "price": "$188–$368",
+      "category": ["music"],
+      "source_url": "https://www.thekallang.com.sg/events/ive-world-tour-singapore?utm_source=sgtoday&utm_medium=event_card&utm_campaign=sportshub",
+      "image_file": "slide-6.png",
+      "has_original_image": true
+    },
+    {
+      "title": "Royal Albatross Dog-Friendly Sunset Dinner Cruise | Singapore",
+      "venue": "Singapore",
+      "time": "Sun, 6:00 pm",
+      "price": "$245",
+      "category": ["food"],
+      "source_url": "https://www.eventbrite.sg/e/1983230977240?aff=sgtoday&utm_source=sgtoday&utm_medium=event_card&utm_campaign=eventbrite",
+      "image_file": "slide-7.png",
+      "has_original_image": true
+    },
+    {
+      "title": "Pilates for a cause @ Botanics",
+      "venue": "Singapore",
+      "time": "Sat, 8:00 am",
+      "price": "$35",
+      "category": ["sports"],
+      "source_url": "https://www.eventbrite.sg/e/1984987581290?aff=sgtoday&utm_source=sgtoday&utm_medium=event_card&utm_campaign=eventbrite",
+      "image_file": "slide-8.png",
+      "has_original_image": true
+    }
+  ]
+}

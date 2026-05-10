@@ -1,5 +1,5 @@
-import { FAQ_SECTIONS } from "@/app/faq/faq-data";
-import { ISSUE_CATEGORIES } from "@/app/contact/issue-categories";
+import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data";
+import { ISSUE_CATEGORIES } from "@/app/[locale]/contact/issue-categories";
 import { SOURCE_COUNT } from "@/lib/source-utils";
 
 const BASE_URL = "https://sgtoday.sg";

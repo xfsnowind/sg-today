@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ISSUE_CATEGORIES, isValidIssueCategory } from "@/app/contact/issue-categories";
+import { ISSUE_CATEGORIES, isValidIssueCategory } from "@/app/[locale]/contact/issue-categories";
 
 describe("ISSUE_CATEGORIES", () => {
   it("contains a takedown / data-source request option", () => {

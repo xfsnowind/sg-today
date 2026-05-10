@@ -1,13 +1,15 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { trackEvent } from "@sg-today/analytics";
 import { getSaved, subscribeSaved } from "@/lib/saved-events";
 import { SearchBar } from "./search-bar";
+import { LocaleSwitcher } from "./locale-switcher";
 
 interface NavProps {
   // Optional. When passed (typically by `home-client`), search input feeds
@@ -60,16 +62,18 @@ function SavedBadge() {
   // least one event. We don't link to a /saved page yet (v1 is just the
   // per-card toggle); the badge is the recall affordance + a discoverability
   // signal that the bookmark icon does something. Audit item #9.
+  const t = useTranslations("nav");
   const count = useSyncExternalStore(
     subscribeSaved,
     () => getSaved().length,
     () => 0,
   );
   if (count === 0) return null;
+  const savedLabel = t("savedAria", { count });
   return (
     <span
-      aria-label={`${count} saved event${count === 1 ? "" : "s"}`}
-      title={`${count} saved event${count === 1 ? "" : "s"}`}
+      aria-label={savedLabel}
+      title={savedLabel}
       className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--color-orange)]/10 text-[var(--color-orange)] tabular-nums"
     >
       <svg
@@ -88,14 +92,21 @@ function SavedBadge() {
 }
 
 export function Nav({ onSearch, initialSearch }: NavProps) {
+  const t = useTranslations("nav");
   // Skip rendering on /admin* — those routes have their own dedicated
   // chrome (apps/web/app/admin/layout.tsx) and double-stacking would clash.
   const pathname = usePathname();
   if (pathname?.startsWith("/admin")) return null;
 
+  // Hide the "Exhibitions" nav link when the user is already on the
+  // exhibitions page — the link would point to the current page. usePathname
+  // here is the next/navigation one (locale prefix preserved), so we match
+  // both /exhibitions and /zh/exhibitions.
+  const onExhibitionsPage = pathname === "/exhibitions" || pathname === "/zh/exhibitions";
+
   return (
     <nav
-      aria-label="Main navigation"
+      aria-label={t("mainNavAriaLabel")}
       className="sticky top-0 z-50 bg-white/85 backdrop-blur-lg border-b border-[var(--color-border)]"
     >
       <div className="max-w-[1200px] mx-auto px-4 sm:px-10 h-14 flex items-center justify-between gap-4">
@@ -110,6 +121,7 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
         <SearchBar onSearch={onSearch} initialValue={initialSearch} />
         <div className="flex items-center gap-3 shrink-0">
           <SavedBadge />
+          <LocaleSwitcher variant="nav" />
           {SOCIAL_LINKS.map((s) => {
             const Icon = SOCIAL_ICON[s.label];
             const network = s.label === "小红书" ? "xiaohongshu" : s.label.toLowerCase();
@@ -127,19 +139,21 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
               </a>
             );
           })}
-          <Link
-            href="/exhibitions"
-            onClick={() => trackEvent("nav_exhibitions_click", { placement: "header" })}
-            className="text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
-          >
-            Exhibitions
-          </Link>
+          {!onExhibitionsPage && (
+            <Link
+              href="/exhibitions"
+              onClick={() => trackEvent("nav_exhibitions_click", { placement: "header" })}
+              className="hidden sm:inline text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
+            >
+              {t("exhibitions")}
+            </Link>
+          )}
           <Link
             href="/feedback"
             onClick={() => trackEvent("nav_feedback_click", { placement: "header" })}
-            className="text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
+            className="hidden sm:inline text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
           >
-            Feedback
+            {t("feedback")}
           </Link>
         </div>
       </div>

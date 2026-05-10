@@ -1,13 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import createIntlMiddleware from "next-intl/middleware";
+import { routing } from "./i18n/routing";
 import { isMarkdownSupportedPath, markdownRewriteTarget } from "@/lib/markdown/paths";
 
-// EU/EEA + UK + Switzerland — Consent Mode v2 strictly applies here, so we
-// default GA4 `analytics_storage` to "denied" until the visitor dismisses
-// the cookie notice. Singapore (where the bulk of our traffic comes from)
-// and the rest of the world default to "granted" so SG analytics volume
-// stays intact.
 const STRICT_CONSENT_COUNTRIES = new Set([
-  // EU
   "AT",
   "BE",
   "BG",
@@ -35,17 +31,17 @@ const STRICT_CONSENT_COUNTRIES = new Set([
   "SI",
   "ES",
   "SE",
-  // EEA non-EU
   "IS",
   "LI",
   "NO",
-  // UK + Switzerland
   "GB",
   "CH",
 ]);
 
 const COOKIE_NAME = "sg-consent-default";
 const ONE_WEEK_SECONDS = 60 * 60 * 24 * 7;
+
+const intlMiddleware = createIntlMiddleware(routing);
 
 function wantsMarkdown(req: NextRequest): boolean {
   const accept = req.headers.get("accept") ?? "";
@@ -55,34 +51,48 @@ function wantsMarkdown(req: NextRequest): boolean {
 }
 
 export function middleware(req: NextRequest): NextResponse {
+  const url = req.nextUrl;
+  const pathname = url.pathname;
+
+  // Decision 3b: /zh/admin (or any /<locale>/admin*) → 308 redirect to /admin
+  // (admin is not localized).
+  for (const locale of routing.locales) {
+    const prefix = `/${locale}/admin`;
+    if (pathname === `/${locale}/admin` || pathname.startsWith(`${prefix}/`)) {
+      const stripped = pathname.replace(`/${locale}`, "") || "/admin";
+      return NextResponse.redirect(new URL(stripped + url.search, url), 308);
+    }
+  }
+
+  // 1) Markdown content negotiation. When the agent advertises text/markdown
+  //    and the path has a markdown twin, rewrite onto /api/md and skip intl —
+  //    markdown variants are English-only (same policy as llms.txt). Unknown
+  //    paths fall through to the intl middleware so the visitor (or the typo'd
+  //    link) gets the regular localized 404 page.
+  const rewriteForMarkdown = wantsMarkdown(req) && isMarkdownSupportedPath(pathname);
+
+  let res: NextResponse;
+  if (rewriteForMarkdown) {
+    const rewriteUrl = url.clone();
+    rewriteUrl.pathname = markdownRewriteTarget(pathname);
+    res = NextResponse.rewrite(rewriteUrl);
+  } else {
+    // 2) intl middleware — handles locale routing for non-admin paths.
+    res = intlMiddleware(req);
+  }
+
+  // 3) Always advertise that the response varies by Accept so caches
+  //    (Cloudflare, browsers) keep HTML and markdown variants separate even on
+  //    the same URL.
+  res.headers.set("Vary", "Accept");
+
+  // 4) Consent cookie based on geolocation.
   const country = (
     req.headers.get("cf-ipcountry") ??
     req.headers.get("x-vercel-ip-country") ??
     ""
   ).toUpperCase();
-
   const value = STRICT_CONSENT_COUNTRIES.has(country) ? "denied" : "granted";
-
-  // Markdown content negotiation. When the agent advertises text/markdown and
-  // the path has a markdown twin, rewrite onto /api/md so the route handler
-  // serves the agent-friendly variant. Unknown paths fall through to HTML so
-  // the visitor (or the typo'd link) gets the regular 404 page.
-  const pathname = req.nextUrl.pathname;
-  const rewriteForMarkdown = wantsMarkdown(req) && isMarkdownSupportedPath(pathname);
-
-  let res: NextResponse;
-  if (rewriteForMarkdown) {
-    const url = req.nextUrl.clone();
-    url.pathname = markdownRewriteTarget(pathname);
-    res = NextResponse.rewrite(url);
-  } else {
-    res = NextResponse.next();
-  }
-
-  // Always advertise that the response varies by Accept so caches (Cloudflare,
-  // browsers) keep HTML and markdown variants separate even on the same URL.
-  res.headers.set("Vary", "Accept");
-
   res.cookies.set({
     name: COOKIE_NAME,
     value,
@@ -90,13 +100,21 @@ export function middleware(req: NextRequest): NextResponse {
     sameSite: "lax",
     maxAge: ONE_WEEK_SECONDS,
   });
+
+  // 5) RFC 8288 Link header for header-only AI agents (Cloudflare Agent
+  //    Readiness, RFC 9727 catalog readers). next.config.ts → headers() is
+  //    discarded once next-intl middleware writes its own Link header for
+  //    hreflang alternates, so append the sitemap + llms.txt links here
+  //    instead. Use append (not set) so the hreflang entries already on
+  //    the response stay intact.
+  res.headers.append("Link", '</sitemap.xml>; rel="sitemap"');
+  res.headers.append("Link", '</llms.txt>; rel="describedby"; type="text/markdown"');
+
   return res;
 }
 
-// Run on user-facing pages only; skip API routes, static assets, image
-// proxy, and admin (admin already uses its own analytics gates).
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|admin|favicon|llms.txt|robots.txt|sitemap.xml|sg-icon|opengraph-image|twitter-image|apple-icon|icon|manifest).*)",
+    "/((?!api|_next/static|_next/image|admin|favicon|llms.txt|robots.txt|sitemap.xml|feed.xml|data-sources.txt|sg-icon|opengraph-image|twitter-image|apple-icon|icon|manifest).*)",
   ],
 };

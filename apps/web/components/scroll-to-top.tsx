@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 
 export function ScrollToTop() {
+  const t = useTranslations("common");
   const [show, setShow] = useState(false);
 
   // Show whenever the user has scrolled past ~500px, including all the way
@@ -27,7 +29,7 @@ export function ScrollToTop() {
       className={`fixed bottom-6 right-6 z-50 p-3 rounded-full bg-[var(--color-orange)] text-white shadow-lg shadow-[var(--color-orange)]/25 hover:shadow-xl hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer ${
         show ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"
       }`}
-      aria-label="Scroll to top"
+      aria-label={t("backToTop")}
     >
       <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
         <path

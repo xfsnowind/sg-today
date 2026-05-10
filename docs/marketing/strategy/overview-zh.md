@@ -115,6 +115,8 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 | 小红书 | 中国游客、本地华人、年轻白领 | 新加坡增长最快的生活内容平台；活动发现天然适合图文种草；互动率高 | **P1** |
 | Reddit | 技术群体、外籍人士 | r/singapore 非常活跃；"边做边分享" 的风格很受欢迎 | **P1** |
 | Instagram | 年轻本地人、游客 | 视觉优先；活动发现天然适合图片展示 | P2 |
+| Facebook | 30-50+ 本地居民、家长、外籍社群 | Facebook Events 通过 RSVP 驱动信息流自然曝光；本地社群活跃；中老年群体仍以 FB 为主 | P2 |
+| Threads | 年轻本地人、Instagram 交叉受众 | 文字优先，IG 内容低成本复用；新平台内容竞争少 | P3 |
 
 ### 小红书计划
 
@@ -214,6 +216,31 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 - **标签：** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree
 - **UGC：** 鼓励用户使用 #SGToday 标签，转发用户内容
 - **跨平台：** 复用小红书内容（翻译为英文，调整为 1080×1080 或 9:16 Reels 格式）
+
+### Facebook 计划
+
+- **账号：** Facebook Page @sgtoday.sg，通过 Meta Business Suite 与 Instagram 联动统一发布
+- **内容支柱：**
+  - **Facebook Events：** 为 sgtoday.sg 上每个重点活动创建 Facebook Event（描述链接回活动卡片）。当朋友 RSVP 时活动会出现在用户信息流中 — Meta 平台最强的自然传播渠道
+  - **每日精选：** 每日早 8 点（SGT）一帖 — "今日新加坡" 封面图 + 2-3 个活动简介 + sgtoday.sg 链接
+  - **每周五"周末指南"：** 轮播图格式，5-8 个活动配图 + 场馆详情
+  - **群组运营：** 加入活跃的本地 Facebook 群组（Singapore Events、Singapore Free Stuff、Singapore Expats、Singapore Mums），以会员身份分享周报 — 严格遵守群规，绝不刷屏
+- **跨平台：** 通过 Meta Business Suite 复用 Instagram 帖子（1080×1080 信息流帖、9:16 限时动态）
+- **标签：** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend
+- **目标受众：** 30-50+ 本地居民、家长、外籍社群 — Facebook 在新加坡这些群体中仍占主导
+- **追踪指标：** 主页粉丝增长、Facebook Event RSVP 数、sgtoday.sg 链接点击、群组帖互动
+
+### Threads 计划
+
+- **账号：** @sgtoday.sg — 自动关联 Instagram 账号，无需单独注册
+- **内容支柱：**
+  - **每日文字帖：** 每日 1-2 条短文（早晚各一），活动亮点 + bio 链接（Threads 对正文链接降权，需引导到 bio）
+  - **快速回复：** 在新加坡相关 Threads 讨论下回复（如"周末有什么活动？"），给出 1-2 个具体建议 + bio CTA
+  - **观点帖：** 每周一条新加坡活动文化主题观点帖（如"被你忽略的本月最佳免费活动"）
+- **跨平台：** 通过 Threads 原生跨发开关将 Instagram 重点帖子自动同步
+- **格式：** 文字优先，单条 ≤500 字符；多活动列表用 Thread 串联效果好
+- **目标受众：** 18-30 岁年轻本地人、Instagram 交叉用户 — 与 IG 受众重合但内容竞争更低
+- **追踪指标：** 粉丝增长（目标：+100/月）、回复互动率、个人主页访问 → bio 链接点击
 
 ### 自动化内容生成（每周热点分析）
 
@@ -474,10 +501,12 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P1** | Reddit "Show r/singapore" 首发帖 | 营销 | 🔲 下一步 | 一次性爆发 + 长期社区互动 |
 | **P1** | Google Search Console 配置 + 监控 | 技术 | 🔲 下一步 | 追踪索引 + 排名 |
 | **P2** | Instagram 账号 + 内容节奏 | 营销 | 🔲 计划中 | 品牌建设 |
+| **P2** | Facebook 主页 + Facebook Events 分发 | 营销 | 🔲 计划中 | RSVP 驱动的活动自然传播 |
 | **P2** | 邮件 Newsletter 搭建 | 营销 | 🔲 计划中 | 用户留存渠道 |
 | **P2** | 联盟链接集成（Eventbrite） | 技术 | 🔲 计划中 | 早期收入 |
 | **P2** | Cloudflare analytics / GA4 配置 | 技术 | 🔲 计划中 | 流量 + 转化追踪 |
 | **P3** | 小红书内容运营 | 营销 | 🔲 未来 | 覆盖华人游客/本地华人 |
+| **P3** | Threads 账号（与 IG 联动） | 营销 | 🔲 未来 | 低成本跨平台扩展受众 |
 | **P3** | 酒店二维码合作 | 营销 | 🔲 未来 | 旅游场景获客 |
 | **P4** | STB 合作申请 | 营销 | 🔲 未来 | 不确定性高，但回报大 |
 | **P4** | 日历导出（Google/ICS） | 技术 | 🔲 未来 | 共享日历病毒传播 |

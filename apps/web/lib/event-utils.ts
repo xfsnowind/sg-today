@@ -106,6 +106,7 @@ export function formatTime(
   source: string,
   dateFilter?: string,
   isRecurring?: boolean | null,
+  locale?: "en" | "zh",
 ): string | null {
   const startDate = new Date(startStr);
   const now = new Date();
@@ -125,16 +126,23 @@ export function formatTime(
   }
   if (isSGTMidnight(startStr) && source === "sistic") return null;
 
+  // 24h for Chinese locale, 12h for English. The locale tag also feeds
+  // toLocaleTimeString / toLocaleDateString so weekday + month names and
+  // digit grouping render in the active locale's conventions.
+  const useChinese = locale === "zh";
+  const timeLocale = useChinese ? "zh-Hans-SG" : "en-SG";
+  const dateLocale = useChinese ? "zh-Hans-SG" : "en-SG";
+
   const timeFmt = (s: string) =>
-    new Date(s).toLocaleTimeString("en-SG", {
+    new Date(s).toLocaleTimeString(timeLocale, {
       hour: "numeric",
       minute: "2-digit",
-      hour12: true,
+      hour12: !useChinese,
       timeZone: "Asia/Singapore",
     });
 
   const dateFmt = (s: string) =>
-    new Date(s).toLocaleDateString("en-SG", {
+    new Date(s).toLocaleDateString(dateLocale, {
       weekday: "short",
       day: "numeric",
       month: "short",

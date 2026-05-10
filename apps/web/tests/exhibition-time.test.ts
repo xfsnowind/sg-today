@@ -9,57 +9,70 @@ const ev = (start: string, end: string | null) => ({
 });
 
 describe("getTimeDisplay", () => {
-  it("future → opens DD MMM", () => {
+  it("future → kind + opens date", () => {
     const r = getTimeDisplay(ev("2026-05-15T02:00:00Z", "2026-06-30T11:00:00Z"), NOW);
     expect(r.kind).toBe("future");
-    expect(r.text).toMatch(/Opens 15 May/);
+    if (r.kind === "future") {
+      expect(r.opens.toISOString()).toContain("2026-05-15");
+    }
   });
 
-  it("urgent (≤7 days to end) → Last N days · ends DAY", () => {
+  it("urgent (≤7 days to end) → kind + daysLeft + ends", () => {
     const r = getTimeDisplay(ev("2026-04-01T02:00:00Z", "2026-05-04T11:00:00Z"), NOW);
     expect(r.kind).toBe("urgent");
-    expect(r.text).toMatch(/Last 3 days · ends Mon/);
-    expect(r.badge?.emoji).toBe("🔥");
+    if (r.kind === "urgent") {
+      expect(r.daysLeft).toBe(3);
+      expect(r.ends.toISOString()).toContain("2026-05-04");
+    }
   });
 
-  it("ends today → Last 0 days handled gracefully", () => {
+  it("ends today → kind urgent, daysLeft 0", () => {
     const r = getTimeDisplay(ev("2026-04-01T02:00:00Z", "2026-05-01T11:00:00Z"), NOW);
     expect(r.kind).toBe("urgent");
-    expect(r.text).toContain("ends");
+    if (r.kind === "urgent") {
+      expect(r.daysLeft).toBe(0);
+    }
   });
 
-  it("new (started <14 days ago) → New · opened Nd ago", () => {
+  it("new (started <14 days ago) → kind + daysSinceOpen", () => {
     const r = getTimeDisplay(ev("2026-04-27T02:00:00Z", "2026-08-30T11:00:00Z"), NOW);
     expect(r.kind).toBe("new");
-    expect(r.text).toMatch(/New · opened 4d ago/);
-    expect(r.badge?.emoji).toBe("✨");
+    if (r.kind === "new") {
+      expect(r.daysSinceOpen).toBe(4);
+    }
   });
 
-  it("new (started today) → opened today", () => {
+  it("new (started today) → daysSinceOpen 0", () => {
     const r = getTimeDisplay(ev("2026-05-01T02:00:00Z", "2026-08-30T11:00:00Z"), NOW);
     expect(r.kind).toBe("new");
-    expect(r.text).toBe("New · opened today");
+    if (r.kind === "new") {
+      expect(r.daysSinceOpen).toBe(0);
+    }
   });
 
-  it("new (started yesterday) → opened yesterday", () => {
+  it("new (started yesterday) → daysSinceOpen 1", () => {
     const r = getTimeDisplay(ev("2026-04-30T02:00:00Z", "2026-08-30T11:00:00Z"), NOW);
     expect(r.kind).toBe("new");
-    expect(r.text).toBe("New · opened yesterday");
+    if (r.kind === "new") {
+      expect(r.daysSinceOpen).toBe(1);
+    }
   });
 
-  it("limited (>14 days running, ends within 5 years) → Until DD MMM · Nd left", () => {
+  it("limited (>14 days running, ends within 5 years) → kind + daysLeft + until", () => {
     const r = getTimeDisplay(ev("2026-01-01T02:00:00Z", "2026-08-30T11:00:00Z"), NOW);
     expect(r.kind).toBe("limited");
-    expect(r.text).toMatch(/Until 30 Aug · \d+d left/);
+    if (r.kind === "limited") {
+      expect(r.daysLeft).toBeGreaterThan(0);
+      expect(r.until.toISOString()).toContain("2026-08-30");
+    }
   });
 
-  it("permanent (no end_time) → Daily", () => {
+  it("permanent (no end_time) → daily", () => {
     const r = getTimeDisplay(ev("2020-01-01T02:00:00Z", null), NOW);
     expect(r.kind).toBe("daily");
-    expect(r.text).toBe("Daily");
   });
 
-  it("permanent (end >5 years out) → Daily", () => {
+  it("permanent (end >5 years out) → daily", () => {
     const r = getTimeDisplay(ev("2020-01-01T02:00:00Z", "2099-12-31T11:00:00Z"), NOW);
     expect(r.kind).toBe("daily");
   });
