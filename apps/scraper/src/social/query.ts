@@ -236,8 +236,12 @@ export async function queryEvents(
     .order("start_time", { ascending: true })
     .limit(200);
 
-  // Date filter: compute SGT date range
-  const now = new Date();
+  // Date filter: compute SGT date range. SIMULATE_DATE env var overrides
+  // "today" so we can pre-generate posts for future schedule slots
+  // (e.g. Monday's week-preview content rendered the prior Sunday) without
+  // shipping a fake-clock dependency. Format: YYYY-MM-DD (SGT-anchored).
+  const simulate = process.env.SIMULATE_DATE;
+  const now = simulate ? new Date(`${simulate}T12:00:00+08:00`) : new Date();
   const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
   const sod = new Date(sgtDateStr + "T00:00:00+08:00");
   const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
