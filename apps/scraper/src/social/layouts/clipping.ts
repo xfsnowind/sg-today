@@ -1,11 +1,18 @@
 // Layout: clipping
 // Newspaper-clipping aesthetic — cream paper background with torn-edge feel,
-// a dense Songti serif masthead bar, two-column layout with the photo
-// "pasted in" at a slight rotation, body type with a leading column rule,
-// and a date/byline strip. Reads as if cut from a magazine.
+// a dense Songti serif masthead bar carrying the SG TODAY · GAZETTE wordmark,
+// a "pasted in" photo at a slight rotation, the headline + italic English
+// subhead, a three-column metadata grid (WHERE / WHEN / PRICE), an italic
+// editor's-note pull-quote, and a footer strip with date stamp + page
+// number + CTA pill. Reads as if cut from a magazine.
 //
 // Best for cultural/heritage events, talks, literature, traditional crafts.
 // Avoid for K-pop / contemporary club events — the format reads too "old".
+//
+// 2026-05-10 density refresh: the previous rev had ~300px of empty cream
+// paper between the metadata row and the bottom CTA. Filled with a
+// pull-quote block + a date/page-number footer strip; the masthead also
+// gained a centred wordmark instead of being four bare horizontal rules.
 import sharp from "sharp";
 import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
@@ -143,23 +150,28 @@ export const layoutClipping: LayoutFn = async (base, ctx: LayoutContext) => {
   const photoTop = mastheadH + 60;
 
   const textOverlay = renderText(W, H, (c2d) => {
-    // ---- Masthead: triple-line classic newspaper rule (no text) ----
+    // ---- Masthead: triple-line newspaper rule + centred wordmark ----
     c2d.fillStyle = palette.surface;
     c2d.fillRect(0, 18, W, 4);
     c2d.fillRect(0, 32, W, 1);
     c2d.fillRect(0, 56, W, 1);
     c2d.fillRect(0, 66, W, 4);
+    c2d.font = `900 22px ${FONT_ZH_SERIF}`;
+    c2d.fillStyle = palette.surface;
+    c2d.textAlign = "center";
+    c2d.textBaseline = "middle";
+    c2d.fillText("SG TODAY  ·  GAZETTE  ·  ISSUE 04 / 2026", W / 2, 44);
 
     // ---- Caption strip directly below the photo: italic byline ----
     const captionY = photoTop + rotH + 20;
     c2d.font = `italic 500 18px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.textMuted;
     c2d.textAlign = "center";
+    c2d.textBaseline = "alphabetic";
     c2d.fillText(`PHOTO  /  ${ctx.titleEn.toUpperCase()}`, W / 2, captionY);
 
     // ---- Headline ----
     const headlineTop = captionY + 64;
-    c2d.font = `900 64px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.text;
     c2d.textAlign = "center";
     const titleStripped = ctx.titleZh.replace(/\s+/g, "");
@@ -173,32 +185,91 @@ export const layoutClipping: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.fillStyle = palette.brand;
     c2d.fillText(`— ${ctx.titleEn} —`, W / 2, headlineTop + 44);
 
-    // ---- Two-column body layout: venue / time as drop-cap-ish text ----
+    // ---- Three-column body layout: WHERE / WHEN / PRICE ----
     const bodyTop = headlineTop + 110;
     const colGutter = 30;
-    const colW = (W - 120 - colGutter) / 2;
+    const colW = (W - 120 - colGutter * 2) / 3;
     const col1X = 60;
     const col2X = col1X + colW + colGutter;
+    const col3X = col2X + colW + colGutter;
 
-    // Column rule
+    // Pair of column rules between the three columns
     c2d.fillStyle = palette.surface;
-    c2d.fillRect(W / 2 - 1, bodyTop - 20, 2, 80);
+    c2d.fillRect(col1X + colW + colGutter / 2 - 1, bodyTop - 20, 2, 80);
+    c2d.fillRect(col2X + colW + colGutter / 2 - 1, bodyTop - 20, 2, 80);
 
     c2d.font = `700 14px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.brand;
     c2d.textAlign = "left";
     c2d.fillText("WHERE", col1X, bodyTop);
     c2d.fillText("WHEN", col2X, bodyTop);
+    c2d.fillText("PRICE", col3X, bodyTop);
 
-    c2d.font = `600 32px ${FONT_ZH_SERIF}`;
+    c2d.font = `600 26px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.text;
     c2d.fillText(ctx.venue, col1X, bodyTop + 36);
     c2d.fillText(ctx.timeZh, col2X, bodyTop + 36);
+    c2d.font = `900 30px ${FONT_ZH_SERIF}`;
+    c2d.fillStyle = palette.brand;
+    c2d.fillText(ctx.price, col3X, bodyTop + 34);
 
-    // Bottom rule + CTA pill
+    // ---- Editor's note pull-quote — fills the cream paper below the
+    // metadata grid so the bottom half no longer reads as dead space. ----
+    const quoteTop = bodyTop + 120;
+    // Thin top + bottom rules bracket the pull-quote.
+    c2d.fillStyle = "rgba(0,0,0,0.16)";
+    c2d.fillRect(120, quoteTop, W - 240, 1);
+    // Eyebrow label centred on the top rule.
+    c2d.fillStyle = palette.paper;
+    c2d.fillRect(W / 2 - 80, quoteTop - 11, 160, 22);
+    c2d.font = `700 14px ${FONT_ZH_SERIF}`;
+    c2d.fillStyle = palette.brand;
+    c2d.textAlign = "center";
+    c2d.textBaseline = "middle";
+    c2d.fillText("EDITOR'S NOTE", W / 2, quoteTop);
+    // Decorative serif open-quote glyph.
+    c2d.font = `900 96px ${FONT_ZH_SERIF}`;
+    c2d.fillStyle = "rgba(0,0,0,0.18)";
+    c2d.textAlign = "center";
+    c2d.textBaseline = "alphabetic";
+    c2d.fillText("“", W / 2, quoteTop + 76);
+    // Italic pull-quote — assembled from titleEn (and venue when known)
+    // so the line always reads naturally and never shows a stray period.
+    const quoteLine1 = `An ${ctx.titleEn.toUpperCase()} —`;
+    const quoteLine2 = `clipped from the SG Today archive,`;
+    const quoteLine3 = ctx.venue ? `${ctx.venue}.` : `May 2026.`;
+    c2d.font = `italic 500 22px ${FONT_ZH_SERIF}`;
+    c2d.fillStyle = palette.text;
+    c2d.fillText(quoteLine1, W / 2, quoteTop + 110);
+    c2d.fillText(quoteLine2, W / 2, quoteTop + 138);
+    c2d.fillText(quoteLine3, W / 2, quoteTop + 166);
+    c2d.fillStyle = "rgba(0,0,0,0.16)";
+    c2d.fillRect(120, quoteTop + 200, W - 240, 1);
+
+    // ---- Footer strip: date stamp · page number · CTA pill ----
     c2d.fillStyle = palette.surface;
     c2d.fillRect(60, H - 80, W - 120, 1);
+    c2d.font = `700 14px ${FONT_ZH_SERIF}`;
+    c2d.fillStyle = palette.textMuted;
+    c2d.textAlign = "center";
+    c2d.textBaseline = "alphabetic";
+    c2d.fillText("MAY  ·  2026  ·  PAGE 04", W / 2, H - 56);
+    // Page number badge — small rotated brand-colour stamp bottom-right.
+    c2d.save();
+    c2d.translate(W - 110, H - 56);
+    c2d.rotate(-0.12);
+    c2d.strokeStyle = palette.brand;
+    c2d.lineWidth = 2;
+    c2d.strokeRect(-40, -16, 80, 32);
+    c2d.fillStyle = palette.brand;
+    c2d.font = `900 14px ${FONT_ZH_SERIF}`;
+    c2d.textAlign = "center";
+    c2d.textBaseline = "middle";
+    c2d.fillText("P. 04", 0, 0);
+    c2d.textBaseline = "alphabetic";
+    c2d.restore();
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: 60,
       y: H - 50,
       align: "left",
