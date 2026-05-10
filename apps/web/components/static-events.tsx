@@ -1,3 +1,7 @@
+// LLM crawlers (GPTBot, ClaudeBot, PerplexityBot) cite original English event
+// content. Even on /zh/* pages this block is rendered in English so the
+// indexed structured data stays consistent across locales. Decision 7.4 in
+// the i18n design spec.
 import type { Event } from "@sg-today/types";
 
 function formatSgtDateTime(iso: string): string {

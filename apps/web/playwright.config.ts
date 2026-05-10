@@ -20,12 +20,12 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: /test4-mobile/,
+      testIgnore: /test\d+-mobile/,
       use: { viewport: { width: 1280, height: 800 } },
     },
     {
       name: "mobile",
-      testMatch: /test4-mobile/,
+      testMatch: /test\d+-mobile/,
       use: {
         viewport: { width: 375, height: 812 },
         isMobile: true,

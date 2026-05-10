@@ -176,6 +176,11 @@ export const CATEGORIES = [
   { id: "others", label: "Others", icon: "📌" },
 ] as const;
 
+// `label` is a fallback only — apps/web resolves `id` through next-intl
+// (`timeSection.morning|afternoon|evening`) so the section heading follows
+// the active locale. Keeping the English label here lets non-i18n consumers
+// (scraper logs, CLI utilities) print a sensible name without pulling in
+// translation files.
 export const TIME_SECTIONS = [
   { id: "morning", label: "Early Birds", icon: "🌅", startHour: 0, endHour: 12 },
   { id: "afternoon", label: "Afternoon Plans", icon: "☀️", startHour: 12, endHour: 18 },

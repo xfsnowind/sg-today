@@ -1,18 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import { useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { getOpenStatus, type OpenStatus } from "@/lib/museum-hours";
 import { getTimeDisplay } from "@/lib/exhibition-time";
 import { ExhibitionTimeLine } from "./exhibition-time-line";
-
-const STATUS_LABEL: Record<OpenStatus, string> = {
-  open: "Open now",
-  closing_soon: "Closing soon",
-  opening_soon: "Opening soon",
-  closed: "Closed",
-};
 
 const STATUS_TONE: Record<OpenStatus, string> = {
   open: "text-emerald-700",
@@ -38,6 +32,13 @@ export function ExhibitionCard({
   bordered?: boolean;
   placement?: string;
 }) {
+  const t = useTranslations("exhibitionCard");
+  const STATUS_LABEL: Record<OpenStatus, string> = {
+    open: t("openNow"),
+    closing_soon: t("closingSoon"),
+    opening_soon: t("openingSoon"),
+    closed: t("closed"),
+  };
   const status: OpenStatus = showStatus
     ? getOpenStatus(event.title, event.source_url, event.description, now, event.venue?.name)
     : "open";
@@ -83,7 +84,7 @@ export function ExhibitionCard({
           )}
           {event.is_free && (
             <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-[var(--color-orange)] text-white text-[9px] font-bold uppercase tracking-wider shadow-sm">
-              Free
+              {t("free")}
             </span>
           )}
         </div>

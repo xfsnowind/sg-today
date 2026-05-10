@@ -19,32 +19,60 @@ export interface ExhibitionClassification {
 
 export const EXHIBITION_TYPE_META: Record<
   ExhibitionType,
-  { label: string; emoji: string; slug: string; order: number }
+  { label: string; labelKey: string; emoji: string; slug: string; order: number }
 > = {
-  art_galleries: { label: "Art & Galleries", emoji: "🎨", slug: "art-galleries", order: 1 },
-  performances: { label: "Theatre & Performances", emoji: "🎭", slug: "performances", order: 2 },
+  art_galleries: {
+    label: "Art & Galleries",
+    labelKey: "typeArt",
+    emoji: "🎨",
+    slug: "art-galleries",
+    order: 1,
+  },
+  performances: {
+    label: "Theatre & Performances",
+    labelKey: "typePerformance",
+    emoji: "🎭",
+    slug: "performances",
+    order: 2,
+  },
   gardens_outdoors: {
     label: "Gardens, Trails & Outdoors",
+    labelKey: "typeGardens",
     emoji: "🌿",
     slug: "gardens-outdoors",
     order: 3,
   },
-  wildlife_nature: { label: "Wildlife & Nature", emoji: "🦁", slug: "wildlife-nature", order: 4 },
-  heritage_culture: { label: "Heritage & Culture", emoji: "🏛", slug: "heritage-culture", order: 5 },
+  wildlife_nature: {
+    label: "Wildlife & Nature",
+    labelKey: "typeWildlife",
+    emoji: "🦁",
+    slug: "wildlife-nature",
+    order: 4,
+  },
+  heritage_culture: {
+    label: "Heritage & Culture",
+    labelKey: "typeHeritage",
+    emoji: "🏛",
+    slug: "heritage-culture",
+    order: 5,
+  },
   light_immersive: {
     label: "Light, Sound & Immersive",
+    labelKey: "typeImmersive",
     emoji: "✨",
     slug: "light-immersive",
     order: 6,
   },
   family_theme_parks: {
     label: "Family & Theme Parks",
+    labelKey: "typeFamily",
     emoji: "🎢",
     slug: "family-theme-parks",
     order: 7,
   },
   other_experiences: {
     label: "Other Experiences",
+    labelKey: "typeOther",
     emoji: "···",
     slug: "other-experiences",
     order: 99,

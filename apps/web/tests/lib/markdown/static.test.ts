@@ -1,12 +1,24 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ replace: vi.fn() }),
+  Link: "a",
+}));
+
 import {
   renderAboutMarkdown,
   renderFaqMarkdown,
   renderContactMarkdown,
   renderPrivacyMarkdown,
 } from "@/lib/markdown/static";
-import { FAQ_SECTIONS } from "@/app/faq/faq-data";
-import { ISSUE_CATEGORIES } from "@/app/contact/issue-categories";
+import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data";
+import { ISSUE_CATEGORIES } from "@/app/[locale]/contact/issue-categories";
 
 describe("renderAboutMarkdown", () => {
   it("starts with an H1 about the site", () => {

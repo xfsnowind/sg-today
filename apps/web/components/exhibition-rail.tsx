@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 import type { Event, DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
@@ -55,6 +56,7 @@ export function ExhibitionRail({
   mockNow?: Date;
   dateFilter?: DateFilter;
 }) {
+  const t = useTranslations("exhibitionRail");
   const [tick, setTick] = useState(0);
   const showStatus = dateFilter === "today";
 
@@ -80,16 +82,18 @@ export function ExhibitionRail({
   const now = mockNow ?? new Date();
 
   return (
-    <section className="mb-6" aria-label="Exhibitions and Attractions">
+    <section className="mb-6" aria-label={t("ariaLabel")}>
       <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <div className="inline-flex items-baseline gap-1.5">
             <span aria-hidden>🏛️</span>
             <h2 className="font-[family-name:var(--font-display)] font-bold text-base tracking-tight text-[var(--color-text-primary)]">
-              Exhibitions &amp; Attractions
+              {t("title")}
             </h2>
           </div>
-          <p className="text-xs text-[var(--color-text-muted)]">{totalCount} ongoing</p>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {t("ongoing", { count: totalCount })}
+          </p>
         </div>
         <Link
           href="/exhibitions"
@@ -101,13 +105,13 @@ export function ExhibitionRail({
           }
           className="text-xs font-semibold text-[var(--color-orange)] hover:underline"
         >
-          See all {totalCount} →
+          {t("seeAll", { count: totalCount })}
         </Link>
       </header>
 
       <div
         role="list"
-        aria-label="Featured exhibitions"
+        aria-label={t("featuredAriaLabel")}
         className="flex items-stretch gap-2 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]"
         style={{ scrollPaddingLeft: "16px" }}
       >

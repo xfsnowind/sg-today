@@ -1,5 +1,32 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+
+// Mock next-intl — ExhibitionCard and ExhibitionTimeLine use useTranslations + useLocale
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+  useTranslations: (ns: string) => (key: string, params?: Record<string, unknown>) => {
+    if (ns === "exhibitionCard") {
+      if (key === "free") return "Free";
+      if (key === "openNow") return "Open now";
+      if (key === "closingSoon") return "Closing soon";
+      if (key === "openingSoon") return "Opening soon";
+      if (key === "closed") return "Closed";
+    }
+    if (ns === "eventCard") {
+      if (key === "openingSoon") return `Opens ${params?.date ?? ""}`;
+      if (key === "lastChanceDays")
+        return `Last ${params?.days ?? 0} ${Number(params?.days) === 1 ? "day" : "days"} · ends ${params?.weekday ?? ""}`;
+      if (key === "newOpened") return `New · ${params?.since ?? ""}`;
+      if (key === "openedToday") return "opened today";
+      if (key === "openedYesterday") return "opened yesterday";
+      if (key === "openedDaysAgo") return `opened ${params?.days ?? 0}d ago`;
+      if (key === "daily") return "Daily";
+      if (key === "until") return `Until ${params?.date ?? ""} · ${params?.days ?? 0}d left`;
+    }
+    return key;
+  },
+}));
+
 import { ExhibitionCard } from "@/components/exhibition-card";
 import type { Event } from "@sg-today/types";
 

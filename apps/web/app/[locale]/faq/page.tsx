@@ -1,0 +1,115 @@
+import { Link } from "@/i18n/navigation";
+import type { Metadata } from "next";
+import { getTranslations, getLocale } from "next-intl/server";
+import { type Locale, buildAlternates } from "@/i18n/routing";
+
+// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
+export const runtime = "edge";
+import { FAQ_SECTIONS as FAQ_EN } from "./faq-data.en";
+import { FAQ_SECTIONS as FAQ_ZH } from "./faq-data.zh";
+import { Footer } from "@/components/footer";
+import { BrowseAllNav } from "@/components/browse-all-nav";
+import { FaqDetails } from "@/components/faq-details";
+import { FAQPageJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: Locale }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "faq" });
+  return {
+    title: t("metaTitle"),
+    description: t("metaDescription"),
+    alternates: buildAlternates("/faq"),
+  };
+}
+
+export default async function FaqPage() {
+  const locale = await getLocale();
+  const t = await getTranslations("faq");
+
+  const FAQ_SECTIONS = locale === "zh" ? FAQ_ZH : FAQ_EN;
+
+  const faqItems = FAQ_SECTIONS.flatMap((section) =>
+    section.items.map((item) => ({
+      id: item.id,
+      question: item.question,
+      plainAnswer: item.plainAnswer,
+    })),
+  );
+
+  return (
+    <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
+      <FAQPageJsonLd items={faqItems} />
+      <StaticBreadcrumbJsonLd
+        items={[
+          { name: "Home", url: "https://sgtoday.sg" },
+          { name: "FAQ", url: "https://sgtoday.sg/faq" },
+        ]}
+      />
+      <div className="flex-1 px-4 py-12">
+        <div className="max-w-2xl mx-auto">
+          <Link
+            href="/"
+            className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
+          >
+            {t("backLink")}
+          </Link>
+
+          <h1 className="text-3xl font-bold mt-4 mb-3">{t("h1")}</h1>
+          <p className="text-[var(--color-text-secondary)] mb-2">
+            {t("subtitlePre")}
+            <code className="text-xs bg-[var(--color-surface-warm)] px-1 py-0.5 rounded">
+              {t("subtitleCode")}
+            </code>
+            {t("subtitlePost")}
+          </p>
+          <p className="text-sm text-[var(--color-text-muted)]">
+            {t("subtitleAboutPre")}
+            <Link href="/about" className="underline hover:text-[var(--color-orange)]">
+              {t("subtitleAboutLinkText")}
+            </Link>
+            {t("subtitleAboutMid")}
+            <Link href="/contact" className="underline hover:text-[var(--color-orange)]">
+              {t("subtitleContactLinkText")}
+            </Link>
+            {t("subtitleAboutPost")}
+          </p>
+
+          {FAQ_SECTIONS.map((section) => (
+            <section key={section.id} className="mt-12">
+              <h2 id={section.id} className="text-xl font-semibold mb-1">
+                {section.title}
+              </h2>
+              {section.description && (
+                <p className="text-sm text-[var(--color-text-muted)] mb-4">{section.description}</p>
+              )}
+              <div className="flex flex-col gap-2">
+                {section.items.map((item) => (
+                  <FaqDetails key={item.id} id={item.id} question={item.question}>
+                    {item.answer}
+                  </FaqDetails>
+                ))}
+              </div>
+            </section>
+          ))}
+
+          <div className="mt-16 p-5 bg-[var(--color-surface-warm)] border border-[var(--color-border)] rounded-xl text-sm text-[var(--color-text-secondary)]">
+            <strong>{t("notFoundPre")}</strong>
+            <Link
+              href="/contact"
+              className="text-[var(--color-orange)] hover:underline font-medium"
+            >
+              {t("notFoundLinkText")}
+            </Link>
+            {t("notFoundPost")}
+          </div>
+        </div>
+      </div>
+      <BrowseAllNav />
+      <Footer />
+    </div>
+  );
+}

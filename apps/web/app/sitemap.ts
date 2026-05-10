@@ -170,5 +170,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  return entries;
+  const expanded: MetadataRoute.Sitemap = entries.flatMap((entry) => {
+    const path = entry.url.replace(BASE_URL, "") || "/";
+    const enUrl = `${BASE_URL}${path === "/" ? "" : path}`;
+    const zhUrl = path === "/" ? `${BASE_URL}/zh` : `${BASE_URL}/zh${path}`;
+    const langs = { en: enUrl, "zh-Hans": zhUrl };
+    return [
+      { ...entry, url: enUrl, alternates: { languages: langs } },
+      { ...entry, url: zhUrl, alternates: { languages: langs } },
+    ];
+  });
+
+  return expanded;
 }

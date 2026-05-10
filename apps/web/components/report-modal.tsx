@@ -4,15 +4,17 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime } from "@/lib/event-utils";
+import { useLocale, useTranslations } from "next-intl";
+import type { Locale } from "@/i18n/routing";
 
 const ISSUE_TYPES = [
-  { id: "wrong_date", label: "Wrong date", icon: "📅" },
-  { id: "wrong_time", label: "Wrong time", icon: "🕐" },
-  { id: "wrong_venue", label: "Wrong venue", icon: "📍" },
-  { id: "wrong_price", label: "Wrong price", icon: "💰" },
-  { id: "cancelled", label: "Event cancelled", icon: "🚫" },
-  { id: "sold_out", label: "Already sold out", icon: "🎟️" },
-  { id: "other", label: "Other issue", icon: "💬" },
+  { id: "wrong_date", labelKey: "wrongDate", icon: "📅" },
+  { id: "wrong_time", labelKey: "wrongTime", icon: "🕐" },
+  { id: "wrong_venue", labelKey: "wrongVenue", icon: "📍" },
+  { id: "wrong_price", labelKey: "wrongPrice", icon: "💰" },
+  { id: "cancelled", labelKey: "cancelled", icon: "🚫" },
+  { id: "sold_out", labelKey: "soldOutOption", icon: "🎟️" },
+  { id: "other", labelKey: "other", icon: "💬" },
 ] as const;
 
 type IssueType = (typeof ISSUE_TYPES)[number]["id"];
@@ -26,6 +28,8 @@ export function ReportModal({
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useTranslations("report");
+  const locale = useLocale() as Locale;
   const [selected, setSelected] = useState<Set<IssueType>>(new Set());
   const [details, setDetails] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -117,7 +121,14 @@ export function ReportModal({
 
   if (!open) return null;
 
-  const timeStr = formatTime(event.start_time, event.end_time, event.source);
+  const timeStr = formatTime(
+    event.start_time,
+    event.end_time,
+    event.source,
+    undefined,
+    event.is_recurring,
+    locale,
+  );
 
   return (
     <div
@@ -149,16 +160,14 @@ export function ReportModal({
         <div className="px-5 pt-4 pb-3 flex items-start justify-between">
           <div>
             <h2 className="font-[family-name:var(--font-display)] font-bold text-lg text-[var(--color-text-primary)]">
-              Report an issue
+              {t("modalTitle")}
             </h2>
-            <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-              Help us keep event info accurate
-            </p>
+            <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("modalSubtitle")}</p>
           </div>
           <button
             onClick={closeWithTracking}
             className="p-1.5 rounded-full hover:bg-[var(--color-surface)] transition-colors text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-            aria-label="Close"
+            aria-label={t("close")}
           >
             <svg
               width="18"
@@ -205,16 +214,14 @@ export function ReportModal({
               </svg>
             </div>
             <p className="font-[family-name:var(--font-display)] font-bold text-[var(--color-text-primary)]">
-              Thanks — we got it.
+              {t("successTitle")}
             </p>
-            <p className="text-sm text-[var(--color-text-muted)] mt-1">
-              Reports reviewed daily. Most corrections ship within 24 hours.
-            </p>
+            <p className="text-sm text-[var(--color-text-muted)] mt-1">{t("successBody")}</p>
             <button
               onClick={closeWithTracking}
               className="mt-5 px-6 py-2 rounded-full text-sm font-semibold text-[var(--color-orange)] bg-orange-50 hover:bg-orange-100 transition-colors"
             >
-              Done
+              {t("done")}
             </button>
           </div>
         ) : (
@@ -222,23 +229,23 @@ export function ReportModal({
             {/* Issue type chips */}
             <div className="px-5 pt-4 pb-2">
               <p className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-2.5">
-                What&apos;s wrong?
+                {t("whatsWrong")}
               </p>
               <div className="flex flex-wrap gap-2">
-                {ISSUE_TYPES.map((t) => {
-                  const active = selected.has(t.id);
+                {ISSUE_TYPES.map((issue) => {
+                  const active = selected.has(issue.id);
                   return (
                     <button
-                      key={t.id}
-                      onClick={() => toggle(t.id)}
+                      key={issue.id}
+                      onClick={() => toggle(issue.id)}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-150 ${
                         active
                           ? "bg-[var(--color-orange)] text-white shadow-sm shadow-orange-200"
                           : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-gray-100"
                       }`}
                     >
-                      <span className="text-xs">{t.icon}</span>
-                      {t.label}
+                      <span className="text-xs">{issue.icon}</span>
+                      {t(issue.labelKey)}
                     </button>
                   );
                 })}
@@ -250,7 +257,7 @@ export function ReportModal({
               <textarea
                 value={details}
                 onChange={(e) => setDetails(e.target.value)}
-                placeholder="Correct info or extra details (optional)"
+                placeholder={t("messagePlaceholder")}
                 rows={2}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-white text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)]/30 focus:border-[var(--color-orange)]/50 transition-shadow"
               />
@@ -259,16 +266,14 @@ export function ReportModal({
             {/* Submit */}
             <div className="px-5 pb-5 pt-1">
               {status === "error" && (
-                <p className="text-xs text-red-500 mb-2 text-center">
-                  Something went wrong. Please try again.
-                </p>
+                <p className="text-xs text-red-500 mb-2 text-center">{t("errorBody")}</p>
               )}
               {status !== "error" && selected.size === 0 && (
                 <p
                   id="report-helper-text"
                   className="text-xs text-[var(--color-text-muted)] mb-2 text-center"
                 >
-                  Pick at least one issue type to send the report.
+                  {t("helperText")}
                 </p>
               )}
               <button
@@ -280,10 +285,10 @@ export function ReportModal({
                 {status === "sending" ? (
                   <span className="flex items-center justify-center gap-2">
                     <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Sending…
+                    {t("submitting")}
                   </span>
                 ) : (
-                  "Send report"
+                  t("submit")
                 )}
               </button>
             </div>
