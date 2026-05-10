@@ -208,7 +208,11 @@ export function toSelectedEvent(event: Event): SelectedEvent {
     : extractVenueFromDescription(event.source, event.description);
   return {
     title: event.title,
-    venue: venueFromTable ?? venueFromDescription ?? "Singapore",
+    // Empty string when no venue can be extracted — was "Singapore", which
+    // every layout rendered as a generic "@ Singapore" stamp underneath
+    // events that already had Singapore everywhere on the slide. Layouts
+    // skip the venue render when this is empty.
+    venue: venueFromTable ?? venueFromDescription ?? "",
     time: formatEventTime(event.start_time),
     price: formatEventPrice(event.is_free, event.price_min, event.price_max),
     category: event.category,
