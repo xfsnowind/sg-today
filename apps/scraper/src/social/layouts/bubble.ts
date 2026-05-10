@@ -19,6 +19,7 @@ import {
   mergePalette,
 } from "./types.js";
 import { drawBrandCta } from "./cta.js";
+import { fitTitle, truncateToWidth, decodeEntities } from "./text-fit.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#3a8a4a", // dark green title outline
@@ -387,25 +388,44 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
     c2d.textBaseline = "alphabetic";
     c2d.fillText("· EVENT 活动 ·", 60, 220);
 
-    // Sticker-bubble title — render with thick brand-coloured stroke +
-    // white fill, plus drop shadow. Auto-shrink for long titles.
-    const titleStripped = ctx.titleZh.replace(/\s+/g, "");
-    const titleSize = titleStripped.length <= 4 ? 180 : titleStripped.length <= 7 ? 138 : 100;
+    // Sticker-bubble title — thick dark stroke + white fill + drop shadow.
+    // fitTitle auto-detects CJK vs Latin and shrinks until the text fits
+    // the canvas width. Prior version sized by character count and
+    // silently overflowed for long English titles like
+    // "SINGAPORE'S FINANCIAL HEART REVEALED…".
+    const titleRaw = decodeEntities(ctx.titleZh ?? "");
+    const fitted = fitTitle({
+      c2d,
+      text: titleRaw,
+      maxWidth: W - 120,
+      font: (s) => `900 ${s}px ${FONT_ZH_TRENDY}`,
+      startSize: 138,
+      minSize: 50,
+      maxLines: 2,
+    });
+    const titleSize = fitted.size;
+    const titleLines = fitted.lines;
     c2d.font = `900 ${titleSize}px ${FONT_ZH_TRENDY}`;
     c2d.textAlign = "left";
     c2d.textBaseline = "alphabetic";
-    // Drop shadow (always dark, regardless of palette so the sticker
-    // bubble identity reads on any background).
-    c2d.fillStyle = "#1a2a1f";
-    c2d.fillText(ctx.titleZh, 60 + 8, Math.round(H * 0.35) + 8);
-    // Thick outline — always dark so the white fill pops
-    c2d.strokeStyle = "#1a3a24";
-    c2d.lineWidth = 14;
-    c2d.lineJoin = "round";
-    c2d.strokeText(ctx.titleZh, 60, Math.round(H * 0.35));
-    // White fill
-    c2d.fillStyle = "#ffffff";
-    c2d.fillText(ctx.titleZh, 60, Math.round(H * 0.35));
+    // Stroke width scales with font so the white fill always pops cleanly
+    // (a fixed 14px stroke at 60px font swallows the letterforms).
+    const strokeW = Math.max(6, Math.round(titleSize * 0.09));
+    const lineH = Math.round(titleSize * 1.05);
+    const titleAnchorY = Math.round(H * 0.35) - (titleLines.length - 1) * lineH;
+    for (let i = 0; i < titleLines.length; i++) {
+      const y = titleAnchorY + i * lineH;
+      // Drop shadow
+      c2d.fillStyle = "#1a2a1f";
+      c2d.fillText(titleLines[i], 60 + 8, y + 8);
+      // Dark outline + white fill
+      c2d.strokeStyle = "#1a3a24";
+      c2d.lineWidth = strokeW;
+      c2d.lineJoin = "round";
+      c2d.strokeText(titleLines[i], 60, y);
+      c2d.fillStyle = "#ffffff";
+      c2d.fillText(titleLines[i], 60, y);
+    }
 
     // Yellow info card content
     c2d.fillStyle = palette.text;
@@ -419,13 +439,14 @@ export const layoutBubble: LayoutFn = async (_base: Buffer, ctx: LayoutContext) 
     c2d.fillRect(cardLeft + 20, cardTop + 116, cardW - 40, 2);
     c2d.fillStyle = palette.text;
     c2d.font = `700 22px ${FONT_ZH}`;
-    c2d.fillText(ctx.venue, cardLeft + 20, cardTop + 152);
+    c2d.fillText(truncateToWidth(c2d, ctx.venue, cardW - 40), cardLeft + 20, cardTop + 152);
     c2d.font = `900 36px ${FONT_ZH_TRENDY}`;
     c2d.fillStyle = palette.brand;
     c2d.fillText(ctx.price, cardLeft + 20, cardTop + 200);
 
     // CTA top-right (above the card, small)
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: 70,
       align: "right",
