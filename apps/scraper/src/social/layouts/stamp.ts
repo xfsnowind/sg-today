@@ -11,6 +11,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { compositeOnBase, renderText } from "../image.js";
 import { fitImage } from "./fit-image.js";
 import { drawBrandCta } from "./cta.js";
+import { fitTitle, decodeEntities } from "./text-fit.js";
 import { PLATFORM_DIMENSIONS } from "../types.js";
 import {
   FONT_ZH_DISPLAY,
@@ -208,6 +209,7 @@ export const layoutStamp: LayoutFn = async (base, ctx: LayoutContext) => {
     // CTA chip at top-right (no masthead text — passport-stamp design
     // works without the "SG TODAY · STAMPED" header).
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: 64,
       align: "right",
@@ -218,17 +220,35 @@ export const layoutStamp: LayoutFn = async (base, ctx: LayoutContext) => {
 
     // Big headline upper-left, white with strong drop shadow over photo.
     // Always white: photographic bases vary too much to safely use palette.text
-    // (e.g. dark text on a leafy / sunset photo disappears).
+    // (e.g. dark text on a leafy / sunset photo disappears). fitTitle wraps
+    // long Latin titles + shrinks; the prior fixed 78px overflowed for
+    // titles like "Build Momentum Stay Active - Bukit Timah".
     c2d.shadowColor = "rgba(0,0,0,0.78)";
     c2d.shadowBlur = 20;
-    c2d.font = `900 78px ${FONT_ZH_DISPLAY}`;
+    const titleRaw = decodeEntities(ctx.titleZh);
+    const fitted = fitTitle({
+      c2d,
+      text: titleRaw,
+      maxWidth: W - 120,
+      font: (s) => `900 ${s}px ${FONT_ZH_DISPLAY}`,
+      startSize: 78,
+      minSize: 40,
+      maxLines: 2,
+    });
+    c2d.font = `900 ${fitted.size}px ${FONT_ZH_DISPLAY}`;
     c2d.fillStyle = "#ffffff";
     c2d.textAlign = "left";
-    c2d.fillText(ctx.titleZh, 60, 220);
+    const stampLineH = fitted.size + 6;
+    for (let i = 0; i < fitted.lines.length; i++) {
+      c2d.fillText(fitted.lines[i], 60, 220 + i * stampLineH);
+    }
+    const stampTitleBottom = 220 + fitted.lines.length * stampLineH;
 
     c2d.font = `400 24px ${FONT_ZH_DISPLAY}`;
     c2d.fillStyle = "rgba(255,255,255,0.85)";
-    c2d.fillText(ctx.titleEn, 60, 256);
+    if (ctx.titleEn && ctx.titleEn.trim() !== titleRaw.trim()) {
+      c2d.fillText(ctx.titleEn, 60, stampTitleBottom + 4);
+    }
 
     c2d.shadowBlur = 0;
 
