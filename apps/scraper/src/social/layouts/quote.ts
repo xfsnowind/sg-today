@@ -59,6 +59,7 @@ export const layoutQuote: LayoutFn = async (base, ctx: LayoutContext) => {
   const textOverlay = renderText(W, H, (c2d) => {
     // CTA pill top-right.
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: W - 60,
       y: 80,
       align: "right",
@@ -135,7 +136,7 @@ export const layoutQuote: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.font = `600 32px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = "rgba(255,255,255,0.95)";
     c2d.textAlign = "left";
-    c2d.fillText(`${ctx.venue}  ·  ${ctx.timeZh}`, 60, H - 100);
+    c2d.fillText(ctx.venue ? `${ctx.venue}  ·  ${ctx.timeZh}` : ctx.timeZh, 60, H - 100);
 
     c2d.font = `900 44px ${FONT_ZH_SERIF}`;
     c2d.fillStyle = palette.brand;
