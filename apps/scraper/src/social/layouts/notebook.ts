@@ -19,6 +19,7 @@ import {
   mergePalette,
 } from "./types.js";
 import { drawBrandCta } from "./cta.js";
+import { fitTitle, decodeEntities } from "./text-fit.js";
 
 const DEFAULT_PALETTE: LayoutPalette = {
   brand: "#D4574F",
@@ -257,33 +258,64 @@ export const layoutNotebook: LayoutFn = async (base, ctx: LayoutContext) => {
     c2d.textAlign = "left";
     c2d.fillText(ctx.timeZh, 150, 96);
 
-    // Big handwritten title — kaiti / hannotate brush
-    c2d.font = `italic 700 64px ${FONT_ZH_BRUSH}`;
+    // Big handwritten title — kaiti / hannotate brush. fitTitle wraps
+    // long Latin titles + shrinks the font so they don't overflow the
+    // notebook page (was clipping "…Paintin{g}" off the right margin).
+    // The italic brush font measures slightly narrower than it renders,
+    // so we give a generous 360px buffer (binder holes left + decorations
+    // right) and allow up to 3 wrapped lines on long Latin titles.
+    const titleRaw = decodeEntities(ctx.titleZh);
+    const fitted = fitTitle({
+      c2d,
+      text: titleRaw,
+      maxWidth: W - 360,
+      font: (s) => `italic 700 ${s}px ${FONT_ZH_BRUSH}`,
+      startSize: 64,
+      minSize: 30,
+      maxLines: 3,
+    });
+    c2d.font = `italic 700 ${fitted.size}px ${FONT_ZH_BRUSH}`;
     c2d.fillStyle = palette.text;
     c2d.textAlign = "left";
-    c2d.fillText(ctx.titleZh, 150, captionTop + 40);
+    const titleLineH = fitted.size + 6;
+    for (let i = 0; i < fitted.lines.length; i++) {
+      c2d.fillText(fitted.lines[i], 150, captionTop + 40 + i * titleLineH);
+    }
+    const titleBottom = captionTop + 40 + fitted.lines.length * titleLineH;
 
     c2d.font = `italic 400 22px ${FONT_ZH_BRUSH}`;
     c2d.fillStyle = palette.textMuted;
-    c2d.fillText(ctx.titleEn, 150, captionTop + 76);
+    // EN strapline only when it differs from the rendered title (Latin
+    // fallback duplicates otherwise).
+    const hasEnStrap = ctx.titleEn && ctx.titleEn.trim() !== titleRaw.trim();
+    if (hasEnStrap) {
+      c2d.fillText(ctx.titleEn, 150, titleBottom + 4);
+    }
 
-    // Venue + price line — feels like an annotation — bumped from 26→34px.
+    // Meta row — venue + price. Anchor to titleBottom (+ EN strap height
+    // when present) so wrapped 2/3-line titles don't collide with the
+    // venue annotation. Skip the venue render when no real venue was
+    // extracted (was rendering a generic "@ Singapore" placeholder).
+    const metaY = titleBottom + (hasEnStrap ? 38 : 18) + 26;
     c2d.font = `italic 600 34px ${FONT_ZH_BRUSH}`;
     c2d.fillStyle = palette.text;
-    c2d.fillText(`@ ${ctx.venue}`, 150, captionTop + 130);
+    if (ctx.venue) {
+      c2d.fillText(`@ ${ctx.venue}`, 150, metaY);
+    }
 
     c2d.font = `italic 900 38px ${FONT_ZH_BRUSH}`;
     c2d.fillStyle = palette.brand;
     c2d.textAlign = "right";
-    c2d.fillText(ctx.price, W - 60, captionTop + 130);
+    c2d.fillText(ctx.price, W - 60, metaY);
 
     // Tiny doodle: a brand-coloured arrow → near the title
     c2d.fillStyle = palette.brand;
     c2d.font = `900 38px ${FONT_ZH_BRUSH}`;
     c2d.textAlign = "left";
-    c2d.fillText("→", 150, captionTop + 188);
+    c2d.fillText("→", 150, metaY + 58);
 
     drawBrandCta(c2d, {
+      platform: ctx.platform,
       x: 150,
       y: H - 60,
       align: "left",
