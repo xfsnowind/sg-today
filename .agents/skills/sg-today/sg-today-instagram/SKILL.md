@@ -10,7 +10,7 @@ Produces ready-to-publish Instagram carousel slides — one slide per selected e
 **Pipeline at a glance:**
 
 1. Fetch events from Supabase (general-audience selection, venue extraction, hi-res image enrichment).
-2. Compose each event slide via `apps/scraper/src/social/layouts/` — `LAYOUTS[layoutKey](base, ctx)`. Pick `collage` / `overlay` / `block` / `whitespace` / `card` per slide. Mixing layouts within one post is encouraged for visual rhythm.
+2. **Auto-pick** layout + palette per event — the layout key from the decision matrix in Step 2, the palette from `derivePaletteFromImage(base)`. Compose via `LAYOUTS[layoutKey](base, ctx)`. Vary layouts across the carousel so no two adjacent slides share a layout.
 3. Write the English caption + hashtags.
 4. Write `post.json`.
 5. Report file paths + caption + hashtags to the user.
@@ -72,7 +72,7 @@ Capture stdout — that is the canonical event list for this run. Each `Selected
 
 ### Step 2 — Pick a layout per slide and compose
 
-Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Twenty styles ship — 16 photo-driven and 4 illustration-driven (no source photo required):
+Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven (no source photo required):
 
 **Photo-driven (use the event's `image_url` as the base):**
 
@@ -99,58 +99,113 @@ Each event slide is rendered by `LAYOUTS[key](base, ctx)` from `apps/scraper/src
 
 | Key | Visual | Font | Best for |
 |-----|--------|------|----------|
-| `split` | Two-zone bg (sky gradient + brand-coloured ground) + giant brush headline straddling the seam + mountain silhouette + sun + clouds + birds + grass + yellow "DON'T MISS" ribbon | LXGW WenKai (brush) | Outdoor / open-air / "moment in time" events (festivals, sports days, sunset cruises). **Avoid for indoor poster events**. |
-| `festival` | Saturated brand bg + 70 scattered Memphis shapes + edge "FESTIVAL" repeat tape + dual-coloured outlined headline + rotating "MARK YOUR DATE" circular stamp | Smiley Sans (trendy) | Festivals, sales, marquee events with "shout it out" energy. **Avoid for quiet cultural events**. |
 | `bubble` | Soft saturated bg + sticker-bubble title (white fill + thick dark outline + drop shadow) + balloon bouquet illustration + yellow info card + LIMITED EVENT ribbon + QR sticker + scattered daisies/stars | Smiley Sans (trendy) | Warm / playful events — markets, family days, casual workshops, product launches. **Avoid for formal events**. |
-| `pinned` | Saturated gradient bg + 3D-extruded headline + comic burst star + paperclip graphics + corner Memphis squares + edge "FEATURED · TODAY" tape + rotating circular price stamp | Smiley Sans (trendy) | Marquee promotional events, sales, big concerts. **Avoid for quiet / cultural events**. |
 
-**Layouts deliberately not shipped:** `ticket` (concert-ticket stub) and `grid` (2×2 contact-sheet) were tried and removed — `ticket` was too literal a metaphor (only worked for concerts), `grid` produced repetitive crops of the same source image (we don't have multi-photo events). Don't reintroduce without a strong new reason.
+**Layouts deliberately not shipped:** `ticket` (concert-ticket stub) and `grid` (2×2 contact-sheet) were tried and removed — `ticket` was too literal a metaphor (only worked for concerts), `grid` produced repetitive crops of the same source image (we don't have multi-photo events). `pinned`, `festival`, `split` were retired in 2026-05 — the heavy Smiley Sans / brush headlines and saturated solid-colour backgrounds read as kitschy compared to the photo-led layouts; the user judged them "still not good" after several density refreshes. Don't reintroduce without a strong new reason.
 
-**Mixing layouts within one post is encouraged.** A reasonable default for an 8-slide weekend-guide:
+### Auto-picking layout per event — decision matrix
 
-| Slide | Layout |
-|-------|--------|
-| Marquee event 1 (e.g. K-pop concert) | `collage` |
-| Marquee event 2 | `overlay` |
-| Workshop with poster art | `block` |
-| Workshop with poster art | `block` |
-| Photographic event (nature, food) | `polaroid` |
-| Mid-tier event | `overlay` |
-| Cultural / talk / exhibition | `editorial` |
-| Closer event | `whitespace` or `card` |
+Don't hand-pick. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd, etc.).
 
-You decide the mapping per run — there is no auto-picker.
+| Event signal | Layout candidates (in order) |
+|--------------|------------------------------|
+| Image unusable (broken / placeholder / `image_url` null / very low-res) — only `bubble` is illustration-driven now | `bubble` (only option — leaves nothing to fall through to, so query.ts pre-filter on `image_url` is the real safety net) |
+| K-pop / world tour / marquee concert (`category=music` + K-pop name in title or `world tour` keyword) | `collage` → `ribbon` → `magazine` |
+| Local concert / live music (`category=music`, no K-pop markers) | `magazine` → `overlay` → `collage` |
+| Heritage / talks / literature / quiet cultural (`category=arts` + keywords like `heritage`, `lecture`, `talk`, `literature`, `winding`) | `editorial` → `quote` → `clipping` |
+| Exhibition / museum / gallery (`category=arts` + `exhibition` / `gallery` / `museum` in title or venue) | `frame` → `editorial` → `magazine` |
+| Workshop / class / hands-on (`category=workshops`) | `notebook` → `tape` → `polaroid` |
+| Family / kids / casual (`category=family`, or `is_free=true` + `kids` / `family` keywords) | `bubble` → `notebook` → `tape` |
+| Food / tasting / culinary tour (`category=food`) | `polaroid` → `frame` → `tape` |
+| Outdoor / nature / sailing / destination (`category=sports` or venue contains `Sentosa` / `Gardens` / `Park` / `Bay`) | `stamp` → `whitespace` → `frame` |
+| Marquee promo / sale / launch / festival (`festival` / `sale` / `launch` / `celebration` in title) | `magazine` → `ribbon` → `collage` |
+| Generalist / fallback (no clear signal) | `card` → `block` → `overlay` |
+
+**Vary layouts across the 8-slide carousel.** Even when 3 events all hit the same row, pick the 2nd / 3rd choice on the duplicates so no two adjacent slides share a layout. Visual rhythm matters more than perfect 1st-choice fidelity.
+
+**Auto-pick the palette too.** Default to `derivePaletteFromImage(base)` per slide — saturation-weighted dominant hue from the photo plus a coherent preset for the rest of the keys. Lock the whole post to a single preset (e.g. all `mono` / all `ink`) only when there's a strong thematic reason; the auto-derived palette will always look more "of the photo" than a manually chosen one.
 
 **Render skeleton** (one-shot script, not committed):
 
 ```ts
 import { readFileSync, writeFileSync } from "node:fs";
-import { LAYOUTS, type LayoutContext, type LayoutKey } from "../../src/social/layouts/index.js";
+import {
+  LAYOUTS,
+  derivePaletteFromImage,
+  type LayoutContext,
+  type LayoutKey,
+} from "../../src/social/layouts/index.js";
+import type { SelectedEvent } from "../../src/social/types.js";
 
 const events = /* the SelectedEvent[] from Step 1 */;
-const layoutByIndex: LayoutKey[] = ["collage", "overlay", "block", "block", "whitespace", "overlay", "collage", "card"];
 
+const KPOP_RE = /\b(ive|bts|blackpink|twice|seventeen|nct|exo|newjeans|itzy|aespa|stray kids|riize|le sserafim|gi-?dle|k-?pop|world tour)\b/i;
+
+function imageIsUnusable(e: SelectedEvent): boolean {
+  return !e.image_url || /placeholder|default|missing/i.test(e.image_url);
+}
+
+function pickLayout(e: SelectedEvent, prev: LayoutKey | null): LayoutKey {
+  const cats = e.category;
+  const t = (e.title ?? "").toLowerCase();
+  const v = (e.venue ?? "").toLowerCase();
+  let candidates: LayoutKey[];
+
+  if (imageIsUnusable(e)) {
+    // Only `bubble` is illustration-driven — falls through to "card/block/overlay"
+    // if bubble was just used.
+    candidates = ["bubble", "card", "block"];
+  } else if (cats.includes("music") && KPOP_RE.test(t)) {
+    candidates = ["collage", "ribbon", "magazine"];
+  } else if (cats.includes("music")) {
+    candidates = ["magazine", "overlay", "collage"];
+  } else if (cats.includes("arts") && /heritage|lecture|talk|literature|winding|history/.test(t)) {
+    candidates = ["editorial", "quote", "clipping"];
+  } else if (cats.includes("arts") && /exhibition|gallery|museum/.test(t + " " + v)) {
+    candidates = ["frame", "editorial", "magazine"];
+  } else if (cats.includes("workshops")) {
+    candidates = ["notebook", "tape", "polaroid"];
+  } else if (cats.includes("family") || (e.is_free && /kids|family/.test(t))) {
+    candidates = ["bubble", "notebook", "tape"];
+  } else if (cats.includes("food")) {
+    candidates = ["polaroid", "frame", "tape"];
+  } else if (cats.includes("sports") || /sentosa|gardens|park|bay/.test(v)) {
+    candidates = ["stamp", "whitespace", "frame"];
+  } else if (/festival|sale|launch|celebration/.test(t)) {
+    candidates = ["magazine", "ribbon", "collage"];
+  } else {
+    candidates = ["card", "block", "overlay"];
+  }
+
+  return candidates.find((c) => c !== prev) ?? candidates[0];
+}
+
+let prev: LayoutKey | null = null;
 for (let i = 0; i < events.length; i++) {
   const e = events[i];
-  // Download e.image_url (or use a previously-saved raw/event-N file).
   const base = readFileSync(`./output/social/{date}/instagram/{theme}/raw/event-${i + 1}.jpg`);
+  const layoutKey = pickLayout(e, prev);
+  const { palette, preset, brand } = await derivePaletteFromImage(base);
   const ctx: LayoutContext = {
     platform: "instagram",
     index: i + 1,
     total: events.length,
-    titleZh: e.title,    // ignored on instagram by most layouts; keep raw English
+    titleZh: e.title, // ignored on instagram by most layouts; keep raw English
     titleEn: e.title,
     venue: e.venue,
     timeZh: e.time,
     price: e.price,
     brandUrl: "sgtoday.sg",
-    // Optional: palette override per slide for visual rhythm
-    // palette: { brand: "#5b8def" },
+    palette,
   };
-  const buf = await LAYOUTS[layoutByIndex[i]](base, ctx);
+  const buf = await LAYOUTS[layoutKey](base, ctx);
   writeFileSync(`./output/social/{date}/instagram/{theme}/event-${i + 1}.png`, buf);
+  // Persist layoutKey + preset + brand on events[i] for post.json.
+  prev = layoutKey;
 }
 ```
+
+The decision matrix above is the source of truth — keep `pickLayout()` in sync with it when extending.
 
 **Palette overrides** (optional): each layout has its own `DEFAULT_PALETTE`. Pass `ctx.palette` (Partial) to override per-slide colours — useful for visual rhythm across an 8-slide carousel, or for branding a specific theme. See `apps/scraper/src/social/layouts/types.ts` for the palette shape.
 
@@ -178,7 +233,7 @@ Usage:
 ```ts
 import { LAYOUTS, PALETTES } from "../../src/social/layouts/index.js";
 
-const buf = await LAYOUTS.split(base, {
+const buf = await LAYOUTS.collage(base, {
   // …other ctx fields…
   palette: PALETTES.oceanic, // pass a full preset
 });
@@ -195,7 +250,7 @@ const base = readFileSync(`./output/social/{date}/instagram/{theme}/raw/event-${
 const { palette, preset, brand } = await derivePaletteFromImage(base);
 // preset / brand are returned for logging — useful in post.json for retrospective analysis.
 
-const buf = await LAYOUTS.split(base, {
+const buf = await LAYOUTS.collage(base, {
   // …other ctx fields…
   palette,
 });
