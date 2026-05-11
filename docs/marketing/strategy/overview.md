@@ -168,13 +168,13 @@ As events update daily, these pages stay fresh — a strong signal for Google.
   - Personal tip or recommendation
   - CTA: "收藏这篇笔记，周末就靠它了！"
 - **Images:** 6-9 per post. Mix event photos + infographics + screenshots from sgtoday.sg
-- **Tags:** 15-20 tags per post (小红书 allows up to 20)
+- **Tags:** up to 10 tags per post. Never use `#SGToday` — Chinese-language tag, 0 search volume in 小红书's index; spend the slot on a `#新加坡{vertical}` tag instead. Brand presence comes from the watermark on images + bio link, not tags.
 
 **Tag strategy (标签):**
 
 | Category | Tags |
 |----------|------|
-| Core | #新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 #SGToday |
+| Core | #新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 |
 | Events | #新加坡活动 #新加坡周末 #新加坡展览 #新加坡演唱会 |
 | Free | #免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略 |
 | Family | #新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃 |
