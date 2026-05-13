@@ -40,104 +40,159 @@
       "venue": "Chinatown Library",
       "time": "Fri, 11:00 am",
       "price": "Free",
-      "category": ["arts", "family", "free"],
+      "category": [
+        "arts",
+        "family",
+        "free"
+      ],
       "source_url": "https://nlb.libcal.com/event/5903812?utm_source=sgtoday&utm_medium=event_card&utm_campaign=nlb",
       "image_file": "event-1.png",
       "has_original_image": true,
-      "layout": "bubble",
       "palette_preset": "gold",
-      "palette_brand": "#dab12f"
+      "palette_brand": "#dab12f",
+      "photo_treatment": "P01-flat",
+      "style_example": "S02-oval-frame",
+      "source_image_url": "https://dtvrvhzaa8b2y.cloudfront.net/data/feat_img/4848/11498/1770813584.png",
+      "render_tier": "tier-1-catalog"
     },
     {
       "title": "讲故事时间 | Read Chinese",
       "venue": "Sengkang Library",
       "time": "Fri, 3:30 pm",
       "price": "Free",
-      "category": ["arts", "family", "free"],
+      "category": [
+        "arts",
+        "family",
+        "free"
+      ],
       "source_url": "https://nlb.libcal.com/event/5889737?utm_source=sgtoday&utm_medium=event_card&utm_campaign=nlb",
       "image_file": "event-2.png",
       "has_original_image": true,
-      "layout": "notebook",
       "palette_preset": "gold",
-      "palette_brand": "#e0af52"
+      "palette_brand": "#e0af52",
+      "photo_treatment": "P02-edge-bleed",
+      "style_example": "S10-handwriting-note",
+      "source_image_url": "https://dtvrvhzaa8b2y.cloudfront.net/data/feat_img/4848/11498/1770781228.jpg",
+      "render_tier": "tier-1-catalog"
     },
     {
       "title": "小小书迷俱乐部（新加坡华文教育学会）榜鹅 | WBD2026",
       "venue": "Punggol Library",
       "time": "Sat, 11:00 am",
       "price": "Free",
-      "category": ["family", "free"],
+      "category": [
+        "family",
+        "free"
+      ],
       "source_url": "https://nlb.libcal.com/event/5860606?utm_source=sgtoday&utm_medium=event_card&utm_campaign=nlb",
       "image_file": "event-3.png",
       "has_original_image": true,
-      "layout": "bubble",
       "palette_preset": "gold",
-      "palette_brand": "#c3e052"
+      "palette_brand": "#c3e052",
+      "photo_treatment": "P10-centered",
+      "style_example": "S01-cover-classic",
+      "source_image_url": "https://d329ms1y997xa5.cloudfront.net/accounts/222243/images/PHOTO-2026-03-11-16-22-19.jpg",
+      "render_tier": "tier-1-catalog"
     },
     {
       "title": "Fun with Parent-Child Travel Journal 亲子旅游手帐",
       "venue": "Maha Yu Yi",
       "time": "Sat, 2:00 pm",
       "price": "$75",
-      "category": ["family"],
+      "category": [
+        "family"
+      ],
       "source_url": "https://www.sistic.com.sg/events/lite_journal260516?utm_source=sgtoday&utm_medium=event_card&utm_campaign=sistic",
       "image_file": "event-4.png",
       "has_original_image": true,
-      "layout": "card",
       "palette_preset": "gold",
-      "palette_brand": "#e0b352"
+      "palette_brand": "#e0b352",
+      "photo_treatment": "P01-flat",
+      "style_example": "S02-oval-frame",
+      "source_image_url": "http://cms.sistic.com.sg/sistic/docroot/sites/default/files/2025-11/1194x556%20%E4%BA%B2%E5%AD%90%E6%97%85%E6%B8%B8%E6%89%8B%E5%B8%90.jpg",
+      "render_tier": "tier-1-catalog"
     },
     {
       "title": "读乐众乐4：儿童绘本导读活动 | WBD2026",
       "venue": "Woodlands Library",
       "time": "Sat, 1:00 pm",
       "price": "Free",
-      "category": ["arts", "family", "free"],
+      "category": [
+        "arts",
+        "family",
+        "free"
+      ],
       "source_url": "https://nlb.libcal.com/event/5860596?utm_source=sgtoday&utm_medium=event_card&utm_campaign=nlb",
       "image_file": "event-5.png",
       "has_original_image": true,
-      "layout": "bubble",
       "palette_preset": "gold",
-      "palette_brand": "#c3e052"
+      "palette_brand": "#c3e052",
+      "photo_treatment": "P02-edge-bleed",
+      "style_example": "S10-handwriting-note",
+      "source_image_url": "https://dtvrvhzaa8b2y.cloudfront.net/misc/4848/events/11498/2026_03_16_17_55_48.jpg",
+      "render_tier": "tier-1-catalog"
     },
     {
       "title": "新书发布会：《跳吧！快乐舞蹈团！》 | Read Chinese",
       "venue": "Punggol Library",
       "time": "Sun, 1:30 pm",
       "price": "Free",
-      "category": ["family", "free"],
+      "category": [
+        "family",
+        "free"
+      ],
       "source_url": "https://nlb.libcal.com/event/5902173?utm_source=sgtoday&utm_medium=event_card&utm_campaign=nlb",
       "image_file": "event-6.png",
       "has_original_image": true,
-      "layout": "notebook",
       "palette_preset": "terracotta",
-      "palette_brand": "#e0604d"
+      "palette_brand": "#e0604d",
+      "photo_treatment": "P10-centered",
+      "style_example": "S01-cover-classic",
+      "source_image_url": "https://d329ms1y997xa5.cloudfront.net/accounts/222243/images/NLBxLBS_Banner_1089_x_750px_v2.jpg",
+      "render_tier": "tier-1-catalog"
     },
     {
       "title": "Unearthing the Child: A Generative Writing Workshop",
       "venue": "Central Library",
       "time": "Sun, 2:30 pm",
       "price": "Free",
-      "category": ["arts", "family", "workshops", "free"],
+      "category": [
+        "arts",
+        "family",
+        "workshops",
+        "free"
+      ],
       "source_url": "https://nlb.libcal.com/event/5903882?utm_source=sgtoday&utm_medium=event_card&utm_campaign=nlb",
       "image_file": "event-7.png",
       "has_original_image": true,
-      "layout": "tape",
       "palette_preset": "coral",
-      "palette_brand": "#d22542"
+      "palette_brand": "#d22542",
+      "photo_treatment": "P01-flat",
+      "style_example": "S10-handwriting-note",
+      "source_image_url": "https://dtvrvhzaa8b2y.cloudfront.net/misc/4848/events/11498/2026_04_14_16_39_19.png",
+      "render_tier": "tier-1-catalog"
     },
     {
       "title": "Coffee with a Cop",
       "venue": "Harbourfront Library",
       "time": "Mon, 1:30 pm",
       "price": "Free",
-      "category": ["arts", "family", "free"],
+      "category": [
+        "arts",
+        "family",
+        "free"
+      ],
       "source_url": "https://nlb.libcal.com/event/5902984?utm_source=sgtoday&utm_medium=event_card&utm_campaign=nlb",
       "image_file": "event-8.png",
       "has_original_image": true,
-      "layout": "bubble",
       "palette_preset": "cobalt",
-      "palette_brand": "#1f4faf"
+      "palette_brand": "#1f4faf",
+      "photo_treatment": "P10-centered",
+      "style_example": "S01-cover-classic",
+      "source_image_url": "https://dtvrvhzaa8b2y.cloudfront.net/misc/4848/events/11498/2026_04_01_14_10_16.png",
+      "render_tier": "tier-1-catalog"
     }
-  ]
+  ],
+  "regenerated_at": "2026-05-13T14:50:00Z",
+  "generator_version": "catalog-composition-v2"
 }
