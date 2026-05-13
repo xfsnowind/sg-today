@@ -1,0 +1,242 @@
+# Social Post Self-Audit — Shared Checklist
+
+Run this audit **after every slide is rendered** and **after any bespoke single-image poster** built from a solution-design reference. Iterate until every check passes. Do not call the run "complete" until you have answered every question below in writing (in your response to the user, not just in your head).
+
+This file is the source of truth for both `sg-today-rednote` and `sg-today-instagram`, plus any ad-hoc single-image poster work under `docs/social-design-references/solution-design-output/`. When you find a new failure mode worth memorising, ADD a rule here — don't fork the checklist per skill.
+
+---
+
+## Pre-flight — fixed inputs before audit
+
+Before you audit, lock down three inputs. These are **not optional** and a violation here means the render is invalid regardless of how good the audit looks.
+
+### 1. Primary color comes from the event, not the designer
+
+The slide's brand color **MUST** come from the event itself. Two valid sources, in priority order:
+
+1. `events[i].palette_brand` (already persisted in `post.json` from a prior run via `derivePaletteFromImage(base)`).
+2. A fresh `derivePaletteFromImage(rawEventImage)` call (`apps/scraper/src/social/layouts/auto-color.ts`).
+
+Never invent a "house" palette unrelated to the event (the old "all-green" rednote default is exactly this anti-pattern). Build the rest of the slide's 3-color system around the event color:
+
+- **brand** — `palette_brand` itself.
+- **ink** — a dark tinted-neutral of the brand (e.g. for gold `#e0b352` use `#3a2f12` warm brown, **not** pure black).
+- **paper** — a very light low-sat tint of the brand (e.g. for gold use `#fbf4e2` cream, not pure white).
+- **accent (optional, ≤1 element)** — an analogous color for a single sticker or icon. Never introduce a 4th hue.
+
+The whole slide reads in one color family. If you can't squint and name the dominant hue, the palette is wrong.
+
+### 2. Source photo is `contain`, never `cover`/`slice`
+
+The original event photo **MUST** be rendered with `preserveAspectRatio="xMidYMid meet"` (SVG) or `object-fit: contain` (CSS) or `fit: 'contain'` (sharp). **Never** use `slice` / `cover` / a manual crop. The user must see the entire source asset.
+
+Two practical consequences:
+
+- **Match the frame aspect to the source.** Read the source image dimensions first (`file <path>` or `Image.open(<path>).size`). If the source is 3:4, the frame must be 3:4 — then `contain` produces zero letterbox AND zero crop. Don't pick a frame aspect first and then complain about letterbox.
+- **If the source is itself a composed poster** (e.g. a previous-run `event-N.png` under `apps/scraper/output/social/`, which is **NOT** a raw event photo), it usually already contains title / venue / time / price burned into the image. In that case the outer chrome **MUST NOT repeat** that meta — write the slide so the source poster IS the meta and external chrome only adds category framing + CTA. Failing this rule produces the "two titles, two price chips" double-stamp seen in audit v1.
+  - **Better fix**: don't use a composed poster as a "raw" image. Always fetch the true `events.image_url` (Supabase) which is the source venue's poster/photo, not your own previous output. The `sg-today-rednote` / `sg-today-instagram` Step 1 (queryEvents + image-enricher) guarantees this when followed correctly.
+
+### 3. Source PNG identity — verify before you compose
+
+Before piping a PNG into a layout, **prove it is the raw event image, not a previous-run output**. Concrete checks:
+
+- **Path test:** if the path is under `apps/scraper/output/social/<date>/<platform>/<theme>/event-*.png`, it is a composed slide from a prior run. Don't use it as a base. Re-run Step 1 of the platform skill to fetch the real `events.image_url`, or download it directly via the `source_url` in `post.json` if Supabase is unavailable.
+- **Dimension test:** sources from SISTIC / NLB / Eventbrite / OnePA / STB are usually ≥1000px on the long edge with a single subject. A 1080×1440 PNG that "looks like an SG Today card" is the previous-run output — drop it.
+- **Pixel test:** open the PNG. If you can read "sgtoday.sg" or our gradient pill or our SG Today logo *inside the photo*, it's a previous-run output. Stop. Refetch.
+
+### 4. Lead-time buffer — event must not be past or "very close"
+
+Every event in the post must be both **future-dated** AND **far-enough-in-the-future for the reader to act on it**. A 1.5-hour-from-now event is technically future, but by the time a rednote/IG user sees the post, scrolls, saves, decides — it's already happening. That's useless content.
+
+**Rule.** Given `R` = release datetime (post publish time, default `YYYY-MM-DD 09:00 SGT` derived from the output directory date), every selected event's `start_time` must satisfy:
+
+```
+event.start_time >= R + 12 hours
+```
+
+12 hours is the default buffer for rednote / instagram / fb / threads (typical "see → save → act" window on these feeds).
+
+**Concrete enforcement before composing slides:**
+
+1. For each event candidate, compute `hours_after_R = (event.start_time - R) / 3600`.
+2. If `hours_after_R < 0` → **PAST** (reject).
+3. If `0 <= hours_after_R < 12` → **TOO CLOSE** (reject).
+4. If `hours_after_R >= 12` → accept.
+
+**Exceptions** (still accept under these conditions):
+
+- **Multi-day events / exhibitions / festivals / long-running tours.** Use `end_time` for the check instead of `start_time`: as long as `end_time >= R + 12h` (i.e. the event is still happening for at least one more day after the buffer), it remains a valid pick. Phrase the schedule as the date range, not the original start moment that's already passed.
+- **Recurring series.** Pick the NEXT future occurrence (not the series-first occurrence). Query Supabase for the next session whose `start_time >= R + 12h`. The slide displays that occurrence's date, not the original series start.
+
+**Anti-patterns documented from past audits:**
+
+- `Tai Chi for Healthy Longevity` was selected with `start_time = 2026-05-12` but the post released on 2026-05-13 — event already happened. Fix: when the series is recurring (most NLB community events are), query for the next session within the week (`2026-05-15` here).
+- `Cool Cats on Weekdays` was picked at +11h ahead. Looks future but the reader sees the post in the morning and the gig is the same evening — no time to plan. Fix: pick a Thu/Fri/Sat instance of the same series instead.
+- `DoDo Fish Ball Workshop` and `Urban Sketching` were both +1.5h ahead. Same problem. Fix: same-series next session or persona-suitable alternative.
+
+### 5. Each `(P, S)` combo renderer is structurally independent
+
+The `P × S` catalog promises that different combos produce **visibly different posters**, not the same poster with the photo region swapped. To honour that promise:
+
+- **No shared SVG header / footer / schedule-pill / callout helper across combos.** It is tempting to write `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as reusable functions and have each combo only swap the photo region. **Do not.** When every combo starts with the same `<text x=80 y=160>` title block and ends with the same dark `<rect x=0 y=1420>` footer bar, the 8-slide carousel looks like one design with palette variants — even though the combos are technically different.
+- **Each combo renderer writes its own complete SVG.** Independent decisions per combo for:
+  - Title position (top-left / centred / corner-stacked / vertical / cross-seam / spread-letterspaced).
+  - Schedule expression (pill / typographic line / inset dark strip / embedded inside the color block / no pill at all).
+  - Footer form (pill CTA / typographic bottom strip / corner badge / 4-column tag bar / handwritten signature line — never one fixed shape).
+  - Decoration kit (flowers + brush headline for `S09`; saturated color block + reversed type for `S04`; oversize CJK + spaced bilingual for `S13`).
+- **The catalog reference image is the spec.** If `S09-collage-strips.jpg` shows pink daisies + handwritten title + tilted strips and your renderer skips the daisies and renders horizontal strips, the renderer doesn't match S09 — it's a different style. Re-read the thumbnail before writing the function.
+- **Anti-pattern from past runs:** A `render.py` had `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` shared across all combos. 8 slides looked identical except for the photo region. Symptom: user says "the layouts are all the same, just different palette". Fix: delete the shared helpers and rewrite each combo's SVG from scratch (~150–200 LOC per combo).
+
+---
+
+## The five-axis audit (apply to every rendered PNG)
+
+Render → read the PNG back → score each axis → fix → re-render. Loop until every axis is ✅. **Three failure modes are blocking** (palette, contain, identity) — they invalidate the whole render and must be fixed before the axis pass even starts.
+
+### Axis A — Font size & legibility
+
+| Element | Min size @ 1200×1500 canvas | Notes |
+|---|---|---|
+| Hero title (CJK)          | 80px+ weight ≥ 800            | If it falls below this you've sacrificed the title for chrome — drop chrome, not type. |
+| Hero title (Latin caps)   | 36px+ weight ≥ 700            | Italic + thin strokes need +6px. |
+| Sub-slogan                | 26–34px                        | Distinct from hero (≥30px gap) so the hierarchy reads at thumbnail size. |
+| Body / tags / meta cards  | 20–26px                        | Pills with 20px text need ≥44px height. |
+| Caption (English under CJK) | 16–22px                      | Use the muted palette color, not full ink. |
+| Micro-labels (UPPERCASE)  | 12–16px + letter-spacing 2–4   | Allowed only for kickers / date stamps / rednote-id; never for primary info. |
+
+Open the rendered PNG. If a single piece of primary info isn't readable when the image is scaled to a 200px-wide thumbnail (the size it appears in the Xiaohongshu / Instagram feed grid), the type is too small or too light. Fix.
+
+Also check: emoji (`🕐 📍 💰 🗓`) render as **tofu squares** under rsvg-convert and most server renderers. Replace with SVG `<symbol>` icons, or remove the emoji entirely and rely on a small UPPERCASE label ("DATE", "VENUE", "TICKET"). Same for the keycap digits 1️⃣–9️⃣ if they get used in a layout.
+
+### Axis B — Collisions & overlap
+
+Walk through the SVG zone by zone and answer: **does any text node sit within 12px of another text node or sticker, or cross a frame border?**
+
+Common collisions to actively look for:
+
+- Decorative stickers (bean, star, ribbon) covering a face / subject in the source photo.
+- Side-rail vertical CJK marks (e.g. "手帐计划") that hug the photo's right edge so closely that they merge visually with elements inside the photo.
+- Top kicker text that overlaps the brand underline brush stroke.
+- Footer CTA pill overlapping the bottom rednote-id micro-text.
+- Outer chrome meta (date / venue / price) **echoing** meta that is already burned into the source poster image — visually it reads as collision because the eye sees the same number / word twice within 200px.
+
+Resolution: if two elements collide, **move one**. Do not shrink one to fit beside the other — small type adjacent to large type reads as broken hierarchy, not as design.
+
+### Axis C — Empty space (positive **and** negative)
+
+Negative space is good; **empty quadrants are not.** For every quarter of the canvas (TL / TR / BL / BR) ask: "does this quadrant have at least one anchor element?" An anchor is anything ≥80px tall that the eye can land on (a title, a tag pill, a meta card, a sticker, a vertical CJK mark, a callout block).
+
+A quadrant with no anchor = visual sag. Fix by:
+
+- Moving a side-rail element into the empty quadrant.
+- Splitting one big block into two so the second piece fills the gap.
+- Adding a single sticker / decorative shape — but cap stickers at 2 per slide; more than that becomes Memphis chaos.
+
+Symmetric rule: **two quadrants with the same anchor count and visual weight are visually balanced.** If left rail has 4 pills + 3-line caption + a callout, the right rail needs equivalent weight (e.g. 4-character vertical mark + caption + accent line). Otherwise the slide leans.
+
+Reference inspection from solution-design analysis: every reference image has chrome in **all 4 corners** plus a strong center; none of them have a completely empty quadrant.
+
+### Axis D — Spacing rhythm
+
+Pick a base gutter (typically 60–80px on a 1200px canvas) and **commit to it**. Everything between top edge / between zones / between footer and bottom edge should be a multiple of the base.
+
+Concrete rhythm check:
+
+- **Page padding**: same left + right + top + bottom outer margin (80px is the SG Today default).
+- **Zone separation**: top-band → hero-band → bottom-band each separated by an explicit divider line OR by ≥60px of vertical breathing room.
+- **Within a zone**: items in a vertical stack share the same inter-item gap (e.g. 4 tag pills at 14px each → also use 14px between caption lines).
+- **Around the photo frame**: outer chrome elements sit ≥40px away from the photo's actual edge (not the backplate's edge). Anything closer than 40px reads as "stuck to the photo."
+
+Anti-pattern: bracket-slogan inside zone-3 sitting 110px from divider top but only 50px from photo bottom — uneven gap, slogan looks orphaned. Fix by equalising the upper / lower gap or by tying slogan visually to the photo (an arrow, a thin line, or just by shrinking the upper gap).
+
+### Axis E — Salience of the three must-find elements
+
+Every slide has three pieces of information a reader **must** locate in under two seconds of glance: **title**, **schedule (date / time)**, and **`sgtoday.sg`**. If any of them is hard to find, the slide has failed regardless of how good the other four axes look.
+
+Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for this axis.
+
+1. **Title test.** The event title (CJK or English, whichever is the primary headline of the slide) must be the **single largest piece of type** on the canvas. No other text element — slogan, decorative quote, vertical mark, footer CTA — may exceed it in pixel height. The title also needs ≥4.5:1 contrast against whatever sits behind it (paper, photo, or color block).
+   - If the source photo already burns the title in (e.g. a SISTIC/NLB poster), you may either (a) repeat it in larger external chrome, or (b) point a visible callout at it (arrow, ribbon, "↓ today's pick" label). Doing neither = ❌ — the title is "there" but reads like background pattern, not like a headline.
+2. **Schedule test.** Date + start time must appear as **one contiguous, single-color block** somewhere on the slide, with a font weight ≥ 700 and a minimum size of 28px @ 1200×1500 canvas.
+   - **Language: Chinese for rednote, English for instagram.** rednote schedule must read as `周X · 上午/下午 H:MM` (e.g. `周六 · 下午 2:00`, `周一 · 上午 11:30`). Never `SAT · 2:00 PM`, never `MON · 11:30 AM` on a rednote slide. Instagram is the inverse — English labels only. Mixed-language schedule (`周六 · 2:00 PM`) fails.
+   - **Day-of-week MUST match the actual calendar date.** Compute `weekday(event_date)` and write the matching `周X`. Don't infer from `post.json.time` alone if it only carries `"Sat, 2:00 pm"` — cross-check against the source `event_date` or `source_url` detail page.
+   - **Acceptable forms**: `周六 · 下午 2:00`, `周一 · 上午 11:30`, `5 月 16 日 周六 · 14:00`.
+   - **Not acceptable**: date in zone 1 and time in zone 3, or date inside a callout and time burned into the photo only. Two separate fragments forces a hunt. Salience also requires contrast — schedule on a brand-color pill, an ink-on-paper card, or reversed white-on-ink. Never the same color as nearby body copy.
+3. **`sgtoday.sg` test.** The URL must appear **exactly once** (don't dilute by repeating in 3 places) and must live in a footer CTA element that is one of:
+   - a filled pill / button using `ink` or `accent` background with `brand`/`paper` text, OR
+   - reversed type ≥ 22px sitting on its own divider strip, OR
+   - a corner badge with a contrasting fill.
+
+   The URL must read as a **clickable affordance**, not as fine print. Minimum size 20px, weight ≥ 700, contrast ≥ 7:1. The literal string `sgtoday.sg` must be present — not "sg today", not "SGToday.sg", not just a logo.
+
+   **CTA copy is mandatory — not just the URL.** Every post's goal is to drive traffic to the website, so the URL must sit inside an explicit verb-phrase that tells the reader to visit. Two canonical forms:
+
+   - **rednote (CN):** `详情请访问 sgtoday.sg` (default), or variants — `更多活动详情 → sgtoday.sg`, `点击 sgtoday.sg 查看完整列表`. The verb `访问` / `查看` / `点击` is required.
+   - **instagram / fb / threads (EN):** `Visit sgtoday.sg for more info` (default), or variants — `See more on sgtoday.sg`, `Full guide at sgtoday.sg`, `Find all events on sgtoday.sg`. The verb `Visit` / `See` / `Find` is required.
+
+   Bare `sgtoday.sg ↗` with no verb fails this test — the reader sees a URL but no reason to click. The arrow icon is decoration, not instruction.
+
+   **URL must be visually highlighted within the phrase.** The verb-phrase provides context, but the URL token `sgtoday.sg` is the actionable element. Use SVG `<tspan>` with **three** treatments applied to the URL token:
+
+   1. **Font-size +4–6px** vs the surrounding verb-phrase.
+   2. **Weight 900** (vs 700 for verb-phrase).
+   3. **Accent fill colour** — the URL must use a different colour from the surrounding verb-phrase, drawn from the slide's accent palette. Pick a colour that contrasts ≥ 4.5:1 against the footer background AND is visibly distinct from the verb-phrase's fill colour.
+
+   **Do NOT add `text-decoration="underline"`.** Underline was previously included but it added visual weight that felt dated/heavy alongside the colour + size + weight shift. Color is the strongest "this is a link" signal; the underline was redundant. Skip it.
+
+   Example:
+
+   ```svg
+   <text x="..." y="..." font-size="22" font-weight="700" fill="#3a2f12">
+     Visit <tspan font-size="28" font-weight="900" fill="#b94539">sgtoday.sg</tspan> for more info
+   </text>
+   ```
+
+   The same rule applies to the rednote variant — `详情请访问 sgtoday.sg` becomes `详情请访问 <tspan fill="#b94539" ...>sgtoday.sg</tspan>` with the URL token enlarged, bolded, and **accent-coloured**.
+
+   **Picking the accent colour per slide.** Most slides already define an accent in their palette (terracotta `#b94539`, gold `#f5c130`, magenta `#c44560`, etc). Use that. If the footer sits on a dark `ink` background, use the brand's gold/cream so the URL pops bright. If footer sits on a light paper background, use the warm accent (red/terracotta) so it pops dark-on-light. Never use the same colour as the rest of the line — that defeats the purpose.
+
+   Why: if both halves of the CTA share the same font weight AND the same colour, the reader's eye doesn't land on the URL — it reads the verb-phrase as a sentence and skips the affordance. Accent colour is the single most reliable way to make the URL "stand proud" of the surrounding verb-phrase so it reads as a tappable link.
+
+**Hierarchy rule.** Salience is ordered: title > schedule > sgtoday.sg. The title must outweigh the schedule visually, and the schedule must outweigh the URL. If a footer CTA grows so large it competes with the title (e.g. 80px wide-tracked sgtoday.sg banner across the bottom), shrink it.
+
+**Photo-conflict rule.** If the source photo's busiest region (where face, copy, or focal pattern lives) overlaps with where a must-find element would normally sit, move the element — don't shrink it. The three must-find elements never get demoted to fit around photo content; the layout flexes around them.
+
+**Anti-patterns documented from past audits:**
+
+- Title was 100px but **slogan** beneath it was 38px and the **vertical mark** alongside was 78px — eye landed on the vertical mark first because of placement; title felt secondary. Fix: drop the vertical mark to ≤ 60px or remove it.
+- Schedule rendered as `🗓 Sat · 2:00 pm` but `🗓` rendered as a tofu square under rsvg-convert, leaving a gap before "Sat" — schedule fragmented visually. Fix: SVG icon or plain `DATE` label, never emoji.
+- `sgtoday.sg · 查看更多活动 →` sat in a footer pill but in the same warm-paper background area as the rest of the chrome — the pill blended in. Fix: dark `ink` fill so the pill stands proud of the page.
+- Footer showed only `sgtoday.sg ↗` with no verb — readers saw a URL but had no reason to click. The post's whole purpose is to drive traffic to the site. Fix: always include a verb-phrase (`Visit sgtoday.sg for more info` / `详情请访问 sgtoday.sg`).
+- CTA was `Visit sgtoday.sg for more info` all at 22px / weight 700 — readable but the URL token didn't pop. Eye read the sentence and skipped the link. Fix: wrap `sgtoday.sg` in `<tspan>` at ≥ +4px font-size, weight 900, underlined, so the URL stands proud of the surrounding verb-phrase.
+- CTA URL was bolded + larger + underlined but kept the same ink colour as the verb-phrase. The URL still read as part of the sentence rather than as a link. Fix: give the URL tspan an accent `fill` (terracotta / gold / brand-coloured) so it visually separates from the verb-phrase — colour is the strongest "this is the link" signal.
+- Schedule on a rednote slide read `MON · 13 MAY` — English, and the day-of-week was wrong (2026-05-13 is a Wednesday, not Monday). Fix: rednote schedule MUST be Chinese (`周一 · 5月13日`), and the weekday MUST be computed from the real event date — never hand-typed.
+- Mirrored photo treatment (P09-mirror-symmetry) applied to a source poster that contained large English headline → the mirrored half rendered the headline backwards (`POC A HTIW EEFFOC`). Fix: never apply mirror to source images that are themselves text-heavy posters; restrict P09 to photographic subjects (porcelain, calligraphy objects, landscapes) where mirroring doesn't reveal reversed text.
+
+---
+
+## After the audit — what to write to the user
+
+Always respond with the five axes called out explicitly, e.g.:
+
+```
+**Axis A — Font size**: ✅ title 100px, tags 22px, footer 22px, all readable at 200px thumbnail.
+**Axis B — Collisions**: ✅ no element within 12px of another. Date callout moved off photo edge.
+**Axis C — Empty space**: ✅ all 4 quadrants anchored. Left = tag-rail + callout, right = vertical mark + caption.
+**Axis D — Spacing rhythm**: ✅ 80px outer margin, 60px between zones, 14px between tag pills.
+**Axis E — Salience**: ✅ title 104px is largest type; schedule rendered as one 32px ink-on-gold pill `Sat · 2:00 pm`; sgtoday.sg in 22px gold-on-ink CTA pill, single occurrence.
+```
+
+If any axis is ❌, state what you're changing and re-render. Don't ship a slide that has any ❌ in the user-facing audit summary.
+
+---
+
+## When to expand this checklist
+
+Add a new bullet under the relevant axis when:
+
+- A new layout key is shipped in `apps/scraper/src/social/layouts/` that introduces a new failure mode (e.g. a layout that puts vertical text inside the photo frame — needs a new collision rule).
+- The user calls out a problem you didn't catch on first render. Document the heuristic that **would** have caught it.
+- A reference image arrives in `docs/social-design-references/` that demonstrates a structural rule we should be enforcing (e.g. "every reference uses 3 colors max" → encode it).
+
+ADD-only by default. Don't remove an existing rule unless you can name the specific render it was guarding against and confirm that render no longer breaks without it.
