@@ -1,25 +1,18 @@
-## Caption (≤ 2,200 chars; first 125 visible before "more")
+## Caption
 
-This week in SG, 8 things actually worth your calendar 📅
+8 things worth your week in SG 📅
 
-Mondays don't have to be a write-off. From the **Singapore International Festival of Arts (LACRIMA at Esplanade)** to a free **Tai Chi class at Central Library**, here's everything happening today that we verified against the source — so you won't show up to a wrong-date event 👇
+1. 🎭 In Motion: Nanyang Rhythms — UCC NUS · Tue 7pm · $25+
+2. 🎨 Urban Sketching Chinatown — Wed 10:30am · $60
+3. 🎷 Live at Cool Cats jazz — NCO Club · Wed 8pm · $15
+4. 💻 Get Leads with AI — online · Wed 8pm · Free
+5. 🎤 TINC 'After Rain' — Esplanade · Thu 8pm · $28+
+6. 🥾 Bukit Timah hike — Fri 8am · Free
 
-🎭 **SIFA 2026: LACRIMA** — Esplanade · 8am · $48
-💻 **AWS Core Services Tutorial** — Meetup · 9am · Free
-🏙️ **Singapore's Financial Heart: Trading Post → Global Hub** — Telok Ayer · 9am · $100
-🐟 **DoDo Fish Ball Making + Production Tour** — TSG Building · 10am · $35–39
-🥮 **Gin Thye Pastry Culture Tour** — 锦泰饼家 · 10:45am · $26–50
-🎨 **Esplanade Guided Tour** — Box Office · 1pm · **Free**
-🧘 **Tai Chi For Healthy Longevity** — Central Library · 2pm · **Free**
-🎲 **Board Games B.F.F.** — Punggol Library · 2pm · **Free**
+Tip — weekday picks are 2x quieter than weekends 💡
 
-Tip — half of the best Monday picks in Singapore are at NLB libraries and almost always free. Bookmark `sgtoday.sg/events/today` and you'll never run out of last-minute plans 💡
+Visit sgtoday.sg for more info — link in bio
 
-🔗 Full list (filter by free / family / music / arts) → **link in bio**
+## Hashtags
 
-—
-SG Today aggregates 14+ verified sources every 6 hours. Date accuracy: 99.3%. See something wrong? Flag it with one tap on the site.
-
-## Hashtags (first comment if needed)
-
-#SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SingaporeLife #Singapore #ExploreSingapore #SGFree #FreeEventsSG #FreeThingsToDo #BudgetSingapore #SGMusic #SingaporeConcerts #LiveMusicSG #SGArts #SingaporeExhibitions #ArtSG #MuseumsSG #SGFood #SingaporeFood
+#SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SingaporeLife #Singapore #SGFree #SGMusic #LiveMusicSG #SGArts #ThingsToDoInSingapore #WhatToDoSG #SGWeekendPlans #SingaporeLocal

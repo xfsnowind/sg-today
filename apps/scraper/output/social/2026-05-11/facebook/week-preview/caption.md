@@ -1,7 +1,7 @@
 ## Page post
 
 **Hook (above the fold, 60-80 chars):**
-Monday in SG doesn't have to be a write-off — 8 things actually happening today 👇
+Monday in SG doesn't have to be a write-off — 8 things to do today 👇
 
 **Body (Page post):**
 
