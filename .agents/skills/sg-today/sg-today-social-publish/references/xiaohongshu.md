@@ -1,0 +1,294 @@
+# Xiaohongshu (RedNote) publish flow
+
+Start URL: `https://creator.xiaohongshu.com/publish/publish?source=official`
+(Do NOT use `/new/note-manager` — that's the draft inbox, not the upload form.)
+
+Caption source: `apps/scraper/output/social/{DATE}/rednote/{theme}/caption.md` — parser returns JSON `{"title": "…", "body": "…"}`. The body section in caption.md typically ends with a `#tag1 #tag2 …` line. **Strip that line from the body before pasting** and extract the tags into a separate array — they're attached via the 话题 button as real topic chips (see "Tags → 话题 chips" below).
+
+Image source: `apps/scraper/output/social/{DATE}/rednote/{theme}/` — `cover.png` + `event-1.png` … `event-8.png` (9 files; cover first → becomes slide 1).
+
+## Native draft exists — but with rules
+
+XHS has a real "Save as Draft" feature. The button is labeled **"暂存离开"** (Save and Leave), NOT "存草稿" as older docs claimed. After a successful save:
+- The 草稿箱 sidebar counter (e.g. `草稿箱(0)` → `草稿箱(1)`) increments
+- A success toast `保存成功` flashes
+- The page may navigate to `/publish/publish?...&from=tab_switch`
+- The draft appears in the 图文笔记 tab of the 草稿箱 panel
+
+Drafts are stored in the **browser's local storage**, not on Xiaohongshu's server. The on-screen warning reads: "草稿存储于当前使用的浏览器本地，在清除浏览器数据时会被删除；图文笔记最多支持保存100篇草稿，超出后将默认删除最后一篇草稿". Surface this to the user in the final summary so they know not to clear browser data before reviewing.
+
+## Hard limits (verified 2026-05-13)
+
+- **Title:** ~20 CJK chars max. Truncated silently if longer.
+- **Body:** **hard limit 1000 chars, working ceiling 900 chars.** The form shows a `<n>/1000` counter that turns red when over the hard limit. The 暂存离开 button stays visually enabled but **clicking it is a silent no-op when over the hard limit** — verify the 草稿箱 counter increments to confirm success. The 900-char ceiling matters because **between 900 and 1000 chars XHS's contenteditable empirically drops paragraph breaks during paste**, producing a wall of text with zero `\n` (field-verified 2026-05-13: 912-char stripped body → 1028 chars with tags, 0 newlines in rendered output despite line-by-line insertLineBreak). Cap upstream and via pre-flight trim at 900.
+
+If the parsed body is > 900 chars after stripping the hashtag line, trim from a natural boundary (e.g. drop the trailing `📌 收藏…` / `更多活动 👉` lines) rather than mid-sentence. The upstream `/sg-today-rednote` caption generator should output 正文 ≤ 900 chars by design — that's the cleanest path; the publish-side trim is a defensive fallback.
+
+## High-level flow (verified 2026-05-13)
+
+1. **Open the publish URL** in a new CDP tab. Wait for page load + hydration (3–5s).
+2. **Switch to the 图文 tab.** The page defaults to "上传视频" (Upload Video). The "上传图文" tab is at the top. There are multiple DOM elements with text "上传图文" — including off-screen duplicates at e.g. `top: -9934px`. Filter by `getBoundingClientRect().top > 0` to find the visible one. Click via `/clickAt` on the inner `<span>` (more precise than the `<div>` wrapper).
+3. **Upload 9 images** to `input[type=file][accept*=jpg]` (the visible multi-file image input that appears after the tab switch).
+4. **Wait ~8s** for thumbnail rendering. Expect `document.querySelectorAll('img').length` to jump significantly (typically +9 new thumbs).
+5. **Set the title** via the native-setter trick (Vue v-model requires native events, not direct `.value=` assignment).
+6. **Paste the body** (without trailing hashtag line) line-by-line.
+7. **Attach tags via 话题 button** — for each hashtag from the stripped line, open the 话题 picker, type the tag, select from autocomplete. Each tag becomes a real `#话题名#` chip in the body.
+8. **Tick 原创声明** (Original Content Declaration) checkbox.
+9. **Verify body length ≤ 900** (working ceiling, not the 1000 hard limit — see "Hard limits"). If over, trim before saving.
+10. **Click 暂存离开**. Wait 3s.
+11. **Confirm draft saved:** check `草稿箱(N)` counter incremented OR find `保存成功` toast OR find the draft listed in 图文笔记 tab of 草稿箱 panel.
+
+## Element discovery
+
+Vue-based DOM. Use semantic Chinese text matchers. Single-line eval payloads only (multi-line silently returns undefined per web-access site-pattern notes).
+
+```js
+JSON.stringify([...document.querySelectorAll('button,input,textarea,[contenteditable=true]')]
+  .filter(el => el.offsetParent)
+  .slice(0, 20)
+  .map(el => ({tag: el.tagName.toLowerCase(), type: el.type, placeholder: el.placeholder, text: (el.innerText||'').slice(0,30), ce: el.contentEditable})))
+```
+
+Useful markers (verified):
+- `input[type=text]` with `placeholder.includes('标题')` — title field
+- `[contenteditable=true]` (first visible) — body editor
+- Buttons: `话题`, `用户`, `表情`, `暂存离开` (save draft), `发布` (NEVER click)
+
+## Switching tabs
+
+```bash
+# Find the visible (on-screen) "上传图文" element
+curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw '(()=>{const all=[...document.querySelectorAll("span")].filter(el=>el.offsetParent&&(el.innerText||"").trim()==="上传图文");const visible=all.find(el=>{const r=el.getBoundingClientRect();return r.left>0&&r.top>0&&r.top<200});if(!visible)return"NOVIS";visible.setAttribute("data-sgp-tab","1");return"OK"})()'
+
+curl -s -X POST "http://localhost:3456/clickAt?target=$T" --data-raw 'span[data-sgp-tab="1"]'
+```
+
+After switching, verify the image-accept file input is present:
+```js
+[...document.querySelectorAll('input[type=file]')].some(i => i.accept.includes('jpg'))
+```
+
+## Image upload
+
+```bash
+curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
+  "selector": "input[type=file][accept*=jpg]",
+  "files": [
+    "/abs/path/rednote/family/cover.png",
+    "/abs/path/rednote/family/event-1.png",
+    "...",
+    "/abs/path/rednote/family/event-8.png"
+  ]
+}'
+```
+
+Wait 5–10s for thumbnails. The form auto-reveals title + body fields after upload completes.
+
+## Setting the title (Vue native-setter pattern)
+
+```python
+import json
+title = data['title']
+js = (
+    "(()=>{const el=[...document.querySelectorAll('input[type=text]')].find(i=>i.placeholder&&i.placeholder.includes('标题'));"
+    "if(!el)return'NOTITLE';"
+    "el.focus();"
+    "const setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;"
+    "setter.call(el," + json.dumps(title) + ");"
+    "el.dispatchEvent(new Event('input',{bubbles:true}));"
+    "el.dispatchEvent(new Event('change',{bubbles:true}));"
+    "return 'VALUE:'+el.value"
+    "})()"
+)
+```
+
+Directly setting `el.value = title` doesn't trigger Vue's reactive update — the native setter trick (and dispatching both `input` + `change`) is required.
+
+## Pasting body — use smart_paste.py with `--methods insertParagraph`
+
+After stripping the trailing hashtag line and trimming to ≤ 900 chars, paste via `smart_paste.py` with **`--methods insertParagraph`** — XHS's Vue contenteditable accepts `execCommand('insertParagraph')` and creates real `<p>` block breaks (verified 2026-05-13 run 3: 888-char body → 37 `<p>` blocks + 9 `<br>`, "perfect" match on first method).
+
+**XHS specifically REJECTS `insertLineBreak`** (this is why previous runs produced 0 `\n` walls of text). `insertParagraph` is the only execCommand variant it honors. The 5th `innerHTML` method is a deeper fallback if `insertParagraph` ever stops working.
+
+```bash
+# After title is set + body trimmed + hashtag-line stripped:
+python3 .claude/skills/sg-today-social-publish/scripts/smart_paste.py \
+    --selector '[contenteditable=true]' \
+    --methods insertParagraph \
+    --text-file /tmp/sgp-{date}/xhs-body.txt \
+    > /tmp/sgp-{date}/xhs-paste.js
+curl -s -X POST "http://localhost:3456/eval?target=$T" --data-binary @/tmp/sgp-{date}/xhs-paste.js
+# smart_paste returns the perfect-match JSON directly here — XHS's textContent is
+# more reliable than FB/IG so the mid-render-probe issue doesn't bite. But the
+# orchestrator should still verify with a separate probe to be safe:
+sleep 2
+curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw \
+    '(()=>{const e=[...document.querySelectorAll("[contenteditable=true]")].filter(x=>x.offsetParent)[0];return JSON.stringify({tC:e.textContent.length,p:e.querySelectorAll("p").length,br:e.querySelectorAll("br").length})})()'
+# Expect tC close to source body length, p ≈ paragraph count (the body's primary segmentation).
+# Fallback if primary fails: --methods insertParagraph,beforeinputParagraph,innerHTML
+```
+
+The `[contenteditable=true]` selector grabs XHS's body editor (it's the only visible contenteditable on the publish page after switching to 上传图文 tab). Use `.filter(e=>e.offsetParent)` if there are multiple matches — pick the first visible one.
+
+**Why we don't use the 4-method default chain on XHS:** see SKILL.md "Per-platform known-good break methods" — the chain has a fatal interaction with Lexical's silent-clear-failure that produces N× accumulation. XHS isn't Lexical but the principle holds: once we know the right method, use it directly.
+
+## Tags as 话题 chips — must use the picker
+
+Pasted `#tag` plain text is NOT auto-linked. Real 话题 chips only come from the picker. Two paths work; **the skill uses Path A (在编辑器里输入 `#` 触发 inline autocomplete)** because it's faster than re-opening the picker modal per tag.
+
+### Path A — inline `#` trigger in the body editor (preferred)
+
+After body paste, position cursor at the END of the editor, then iterate each tag:
+
+```python
+import json, urllib.request, time, os
+
+TID = os.environ['XHS']
+tags = ["新加坡周末", "新加坡演唱会", "新加坡攻略", ...]  # from caption.md hashtag line
+
+def post(body):
+    req = urllib.request.Request(f'http://localhost:3456/eval?target={TID}',
+                                 data=body.encode('utf-8'), method='POST')
+    return urllib.request.urlopen(req).read().decode()
+
+# Position cursor at end (one-time)
+post("(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];e.focus();const s=window.getSelection();const r=document.createRange();r.selectNodeContents(e);r.collapse(false);s.removeAllRanges();s.addRange(r);return 'AT_END'})()")
+
+for tag in tags:
+    # 1. Type ' #' then the tag name. XHS triggers a topic-autocomplete popup
+    #    when '#' is followed by characters in the body editor.
+    type_js = (
+        "(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];"
+        "e.focus();"
+        "document.execCommand('insertText',false,' #" + tag + "');"
+        "return 'TYPED:' + e.innerText.length"
+        "})()"
+    )
+    post(type_js)
+    time.sleep(1.2)  # let XHS fetch + render autocomplete suggestions
+
+    # 2. Find and click the suggestion that matches the tag.
+    #    XHS renders suggestions as elements with role=listbox/option OR a class
+    #    containing 'topic'/'mention'/'suggestion'. Probe at runtime.
+    pick_js = (
+        "(()=>{"
+        "const sug=[...document.querySelectorAll('[role=option],[class*=topic],[class*=mention],[class*=suggestion],li')]"
+        ".filter(el=>el.offsetParent && (el.innerText||'').includes(" + json.dumps(tag) + "));"
+        "if(sug.length){sug[0].click();return 'PICKED:' + sug[0].innerText.slice(0,30)}"
+        # Fallback: press Enter to create-as-new
+        "const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];"
+        "e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
+        "return 'ENTER_FALLBACK'"
+        "})()"
+    )
+    post(pick_js)
+    time.sleep(0.8)
+
+# 3. Verify chip count — XHS wraps confirmed topics in a span/anchor with a
+#    specific class. After all tags inserted, count the chip-like nodes:
+probe = post("(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];"
+             "const chips=e.querySelectorAll('[class*=topic],[class*=mention],a,strong');"
+             "return JSON.stringify({chips:chips.length,bodyLen:e.innerText.length})})()")
+print(probe)
+```
+
+**Tunables verified to matter:**
+- 1.2s wait after typing the tag — XHS's autocomplete is debounced + server-fetched. Less than 1s often returns "no suggestions" because the fetch hasn't finished.
+- The `.includes(tag)` filter on suggestion text — XHS may decorate the suggestion with post-count info like "新加坡周末 · 12.3万条笔记"; substring match is safer than exact equality.
+
+**Cap at 10 tags max.** XHS posts work best with 5–8 relevant topics; 10+ looks spammy and may reduce reach.
+
+### Path B — dedicated `话题` button (fallback)
+
+If Path A's autocomplete fails to surface (XHS sometimes blocks autocomplete for accounts that look automated), the toolbar has a `话题` button below the body editor. Click it; XHS opens a topic-picker modal/popover with a search input. Type the tag, wait, click the result. Same loop, different entry point. Use this only when Path A returns `ENTER_FALLBACK` for >3 consecutive tags (signals autocomplete is broken).
+
+### Why we can't paste `#tag` text as-is
+
+Even if `#tag` text in the body LOOKS visually like a hashtag (red colored on some XHS clients), the underlying DOM is just a `<span data-text=...>` with no `data-topic-id` attribute. XHS's recommendation engine treats real chips (which carry a `data-topic-id` or similar) very differently from plain text — only the chip-version surfaces in topic feeds and search.
+
+So the picker step is **non-optional** for posts that depend on topic distribution. If we skip it, the post still publishes but its 话题 line shows as gray text and doesn't get topic-tagged.
+
+### Where the tags come from
+
+The parsed `xhs.json` body's last line typically holds `#新加坡周末 #新加坡演唱会 …`. The orchestrator MUST:
+1. Strip that line from the body before paste (see "Pasting body" above).
+2. Split the line into individual `tag` strings (drop leading `#`, trim whitespace).
+3. Run the loop above to insert each as a real chip.
+
+The upstream caption generator (`/sg-today-rednote`) should also output a structured `tags: ["xxx", "yyy"]` array in `post.json` so the orchestrator can read tags from there directly without re-parsing the body text — that's a future enhancement (current skill version still parses from the body line for resilience).
+
+## Tick 原创声明 (Original Content Declaration)
+
+After pasting body + attaching tags, find the 原创声明 checkbox. Probe:
+
+```js
+JSON.stringify([...document.querySelectorAll('input[type=checkbox], [role=checkbox]')]
+  .filter(el => el.offsetParent)
+  .map(el => {
+    const labelEl = el.closest('label') || el.parentElement;
+    return {text: (labelEl?.innerText||'').slice(0,30), checked: el.checked, role: el.getAttribute('role')};
+  })
+  .filter(o => o.text.match(/原创|声明|original/i)))
+```
+
+Click the checkbox or its label to tick it:
+```js
+const cb = [...document.querySelectorAll('input[type=checkbox]')]
+  .find(el => el.offsetParent && /原创/.test(el.closest('label')?.innerText || el.parentElement?.innerText || ''));
+if (cb && !cb.checked) cb.click();
+```
+
+If 原创声明 is implemented as a custom Vue toggle (not a native checkbox), the click may need to target the `<label>` or a custom toggle button instead. Probe `[class*=switch], [class*=toggle], [role=switch]` as fallbacks.
+
+Some XHS posts also surface secondary declarations like "AI 生成" (AI-generated content), "品牌合作" (brand collab), "付费推广" (paid promotion). Leave those unticked — they don't apply to SG Today content.
+
+## Verifying body length before save
+
+```js
+JSON.stringify({
+  counter: document.body.innerText.match(/(\d+)\/1000/)?.[0],
+  bodyLen: [...document.querySelectorAll('[contenteditable=true]')].filter(e=>e.offsetParent)[0].innerText.length
+})
+```
+
+If the editor's `innerText.length` is > 900, trim — the hard limit is 1000 but staying ≤ 900 keeps paragraph breaks intact (XHS drops `\n` between 900–1000 in the rendered post). Programmatically trim from the editor's end:
+
+```js
+const el = [...document.querySelectorAll('[contenteditable=true]')].filter(e=>e.offsetParent)[0];
+el.focus();
+const sel = window.getSelection();
+const range = document.createRange();
+range.selectNodeContents(el);
+range.collapse(false);
+sel.removeAllRanges();
+sel.addRange(range);
+// Delete enough chars to get under 1000
+for (let i = 0; i < 30; i++) document.execCommand('delete');
+```
+
+Each `document.execCommand('delete')` removes the last char (CJK chars count multi-byte in some renderings — 30 calls cleared ~10 chars in one run, so iterate until under).
+
+## Saving the draft
+
+```bash
+# Tag the 暂存离开 button for /clickAt
+curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw '(()=>{const b=[...document.querySelectorAll("button")].find(el=>el.offsetParent&&(el.innerText||"").trim()==="暂存离开");if(!b)return"NOBUTTON";b.setAttribute("data-sgp-draft","1");return"OK"})()'
+
+curl -s -X POST "http://localhost:3456/clickAt?target=$T" --data-raw 'button[data-sgp-draft="1"]'
+
+# Wait + verify
+sleep 3
+curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw 'JSON.stringify({draftCount: document.body.innerText.match(/草稿箱\((\d+)\)/)?.[0], successText: document.body.innerText.includes("保存成功")})'
+```
+
+Expect `draftCount` to show the new (incremented) count, e.g. `草稿箱(1)`. If unchanged (still `草稿箱(0)`), the save was a silent no-op — most likely the body is over 1000 chars or a required field is empty. Re-probe and retry.
+
+## Known gotchas
+
+- The `/publish/publish` URL sometimes 302-redirects to `/new/note-manager` (draft inbox) on first visit. Always pass `?source=official` and re-check after load that the upload UI rendered.
+- The page caches navigation state — clicking 暂存离开 successfully appends `&from=tab_switch` to the URL but does NOT visually leave the page. The draft IS saved (verify via 草稿箱 counter).
+- Multiple `<input type=file>` exist on the page; only the one with `accept*=jpg` (or `image`) is the right one. The video-accept input (`accept*=mp4`) lives in the same page DOM.
+- The body editor sometimes inserts a leading `<br>` or zero-width space. After pasting, read back `innerText` and trim leading whitespace if needed.
+- 暂存离开 button is `disabled:false` even when content is invalid — don't trust the disabled state; verify post-save via draft count.
+- If a 声明 / brand-disclosure / paid-promotion modal pops up unexpectedly, dismiss via close button (`×` / "取消") — none of our checkboxes there should be ticked by the skill.
+- The 草稿箱 stores at most 100 drafts; oldest gets evicted. Surface this to the user if their counter is near 100 (rare for this workflow but possible).
