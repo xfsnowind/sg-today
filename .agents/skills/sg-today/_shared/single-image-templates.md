@@ -27,10 +27,45 @@ Whatever P × S you pick, every slide still obeys:
 - **3 colors max** — paper + brand + ink. Optional 1 accent for a single sticker.
 - **Bilingual co-presence** — CJK title paired with a small EN annotation.
 - **Footer always exists** — `sgtoday.sg` CTA + brand wordmark.
+- **`sgtoday.sg` URL token MUST be accent-coloured** within its verb-phrase. This is a hard structural rule, not a stylistic option (see "Footer URL emphasis" below).
 - **1 geometric sticker max** — orange bean, ribbon, asterisk, washi-tape, sparkle.
 - **The five-axis self-audit applies** (`./social-post-self-audit.md`), including the Axis E salience rule (title / schedule / `sgtoday.sg` must be highlighted).
 
 Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example.
+
+### Footer URL emphasis — `sgtoday.sg` accent-colour rule
+
+Whatever P × S you pick, the footer CTA verb-phrase MUST highlight the URL token in a **different colour** from the surrounding verb. Three concurrent treatments on the `sgtoday.sg` token (none of them optional):
+
+1. **Font-size**: +4–6px vs the rest of the verb-phrase.
+2. **Weight**: 900 (verb-phrase stays at 700).
+3. **Fill color**: an accent drawn from the slide's palette that contrasts ≥ 4.5:1 against the footer background AND is visibly distinct from the verb-phrase's fill.
+
+**Never** use `text-decoration="underline"`. Underline reads as dated/heavy alongside the colour shift; colour is the strongest "this is a link" signal and underline was redundant.
+
+Canonical SVG pattern:
+
+```svg
+<!-- Instagram / Facebook / Threads -->
+<text x="..." y="..." font-size="22" font-weight="700" fill="#3a2f12">
+  Visit <tspan font-size="28" font-weight="900" fill="#b94539">sgtoday.sg</tspan> for more info
+</text>
+
+<!-- Rednote -->
+<text x="..." y="..." font-size="22" font-weight="700" fill="#3a2f12">
+  详情请访问 <tspan font-size="28" font-weight="900" fill="#b94539">sgtoday.sg</tspan>
+</text>
+```
+
+**Picking the accent per slide:**
+
+- Footer sits on `ink` (dark) background → accent = brand gold / cream (`#f5c130` / `#fbf4e2`) so URL pops bright.
+- Footer sits on `paper` (light) background → accent = warm/terracotta / red (`#b94539` / brand-derived hot) so URL pops dark-on-light.
+- Reuse `events[i].palette_brand` (the `derivePaletteFromImage` output) so the URL accent harmonises with the rest of the slide.
+
+**Never** let the URL share its colour with the verb-phrase — that defeats the rule and the reader's eye skips the affordance.
+
+Full rationale, photo-conflict fallbacks, and anti-pattern history live in `./social-post-self-audit.md` Axis E.3.
 
 ---
 
