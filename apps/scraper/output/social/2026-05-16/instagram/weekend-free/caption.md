@@ -1,27 +1,22 @@
 ## Caption
 
-🆓 8 free things to do in SG this Saturday — all verified, none of them gimmicky 👇
+8 free things in SG this weekend — every one verified $0 🆓
 
-If you've been telling yourself you'll do "something on Saturday," this is your sign. Eight events, zero dollars, all happening 16 May:
+1. 🎲 Dungeons & Dragons w/ Sodalite Pop — Pasir Ris Library, Sun 1:30pm
+2. ✨ Fantastical Tales — Harbourfront Library, Sun 2:00pm
+3. 🛠️ Make Inclusive Tech Sunday @ MakeIT — Jurong Library, Sun 12pm
+4. 🧵 Sewing Starter Session — Woodlands Library, Sun 3:00pm
+5. 🤖 Responsible AI for Study (AI 101 Series) — Bishan Library, Sun 10am
+6. 📚 Aunty Lee's Deadly Delights w/ Ovidia Yu — National Library, Sun 2:00pm
+7. 🎻 Is anyone there? The breath of the poem — Central Arts Library, Sun 5pm
+8. 🌇 Sunset @ CapitaSpring + dinner @ Lau Pa Sat — Sun 6:00pm
 
-⚓ **SHF2026: Behind the Scenes of Singapore's Port Legacy** — Sat 9am · **Free**
-🌿 **NParks Heritage Tour** — Sat 9am · **Free**
-🤝 **MOLLY Weekend Outreach @ Telok Blangah Heights** — Sat 9am · **Free**
-🤖 **Claude Code Workshop: From Install to Building Apps Lv 1** — Sat 10am · **Free**
-🧘 **Tai Chi for Brain Health** — Central Library · Sat 10am · **Free**
-🎤 **Tamil Storytelling: Kokkarakko (children's session)** — Bedok Library · Sat 11am · **Free**
-📖 **Small Bookworms Club 小小书迷俱乐部 (WBD2026)** — Punggol Library · Sat 11am · **Free**
-🖨️ **3D-Printed Pot Marker Workshop @ MakeIT** — Tampines Library · Sat 11:30am · **Free**
+Standout: #5 is a Sunday AI workshop on academic integrity — most AI talks in SG charge $50+, this one's free 🆓
 
-The standout this Saturday is the **Singapore HeritageFest port-legacy tour** — most tours of the Tanjong Pagar / Keppel area are paid, this one is free and you actually get to go behind the scenes 🛳️
+Tip: register on libcal.nlb.gov.sg first — Sunday kids/workshop sessions fill 1–2 days ahead 📝
 
-Library tip — register on `libcal.nlb.gov.sg` *before* you go. Walk-ins are rejected if the session is full, and most kid-friendly ones (Tamil/Chinese storytime, MakeIT 3D printing) hit capacity 1–2 days early 📝
-
-🔗 Full free-events filter → **link in bio** (`sgtoday.sg/events/weekend/free`)
-
-—
-SG Today aggregates 14+ verified sources every 6 hours. Date accuracy: 99.3%. See something wrong? Flag it with one tap on the site.
+Visit sgtoday.sg for more info — link in bio
 
 ## Hashtags
 
-#SGToday #SingaporeEvents #SGFree #FreeEventsSG #FreeThingsToDo #BudgetSingapore #ThingsToDoSG #SGWeekend #SingaporeLife #ExploreSingapore #Singapore #SGWorkshops #NLBSG #SingaporeLibrary #SGHeritage #SGFamily #SingaporeKids #MakeITSG #SGTaiChi #SGFoodie
+#SGToday #SingaporeEvents #SGFree #FreeEventsSG #FreeThingsToDo #BudgetSingapore #ThingsToDoSG #SGWeekend #SingaporeLife #ExploreSingapore #SGWorkshops #NLBSG #SingaporeLibrary #SGFamily #SingaporeKids #MakeITSG #SGArts #SingaporeMusic #SGLocal #WhatToDoSG

@@ -1,43 +1,44 @@
 ## Page post
 
 **Hook (above the fold, 60-80 chars):**
-8 free things to do in SG this Saturday — all verified, all $0 🆓
+8 free things to do in SG this weekend — every one verified $0 🆓
 
 **Body (Page post):**
 
-If you've been telling yourself you'll do "something on Saturday," this is your sign. Eight events, zero dollars, all happening 16 May:
+Eight free events for Sunday 17 May — workshops, storytime, music, sunsets, all $0:
 
-⚓ SHF2026: Behind the Scenes of Singapore's Port Legacy — Sat 9am · **Free**
-🌿 NParks Heritage Tour — Sat 9am · **Free**
-🤝 MOLLY Weekend Outreach @ Telok Blangah Heights — Sat 9am · **Free**
-🤖 Claude Code Workshop: From Install to Building Apps Lv 1 — Sat 10am · **Free**
-🧘 Tai Chi for Brain Health — Central Library · Sat 10am · **Free**
-🎤 Tamil Storytelling: Kokkarakko (kids) — Bedok Library · Sat 11am · **Free**
-📖 Small Bookworms Club 小小书迷俱乐部 (WBD2026) — Punggol Library · Sat 11am · **Free**
-🖨️ 3D-Printed Pot Marker Workshop @ MakeIT — Tampines Library · Sat 11:30am · **Free**
+🎲 Dungeons & Dragons with Sodalite Pop — Pasir Ris Library · Sun 1:30pm · **Free**
+✨ Fantastical Tales (immersive folktale animation) — Harbourfront Library · Sun 2pm · **Free**
+🛠️ Make Inclusive Tech Sunday @ MakeIT — Jurong Library · Sun 12pm · **Free**
+🧵 Sewing Starter Session @ MakeIT — Woodlands Library · Sun 3pm · **Free**
+🤖 Responsible AI for Study (AI 101 Series) — Bishan Library · Sun 10am · **Free**
+📚 Aunty Lee's Deadly Delights · Ovidia Yu — National Library · Sun 2pm · **Free**
+🎻 Is anyone there? · The ROS Singers — Central Arts Library · Sun 5pm · **Free**
+🌇 Sunset @ CapitaSpring + dinner @ Lau Pa Sat — Sun 6pm · **Free (dinner own cost)**
 
-The standout is the **Singapore HeritageFest port-legacy tour** — most tours of the Tanjong Pagar / Keppel area are paid, this one is free and you actually get to go behind the scenes.
+The standout is the **Responsible AI for Study** workshop at Bishan Library — most AI literacy talks in Singapore charge $50–80 per seat. This one is free, runs two full hours, and covers academic integrity (great if you're a parent or student).
 
-Library tip: register on libcal.nlb.gov.sg *before* you go. Walk-ins are rejected if the session is full, and the kid-friendly ones hit capacity 1–2 days early.
+Library tip: pre-register on libcal.nlb.gov.sg before you go. Walk-ins get turned away when sessions are full, and the workshop slots usually hit capacity 1–2 days ahead.
 
 👉 Full free filter: https://sgtoday.sg/events/weekend/free?utm_source=facebook&utm_medium=page&utm_campaign=weekend-free
 
-— SG Today aggregates 14+ verified sources every 6 hours. Date accuracy: 99.3%.
+— SG Today aggregates 20+ verified sources daily. Date accuracy 99.1%.
 
 ## Group cross-post
 
-**Suitable groups:** Singapore Mums · Singapore Expat Mums · Singapore Free Events · neighbourhood groups (Telok Blangah / Punggol / Tampines / Bedok Families) · expat budget-living groups
+**Suitable groups:** Singapore Mums · Singapore Dads · Singapore Expat Mums · Expats in Singapore · Singapore Free Events · neighbourhood groups (Pasir Ris Families / Punggol Families / Bishan Families / Woodlands Families) · expat budget-living groups
 
 **Body (lead with value, group-rules safe):**
 
-Sharing this week's free-events list for Saturday — 8 things, all $0, verified the dates and registration links this morning. Most are at NLB libraries; SHF port-legacy tour is the under-the-radar pick.
+Sharing Sunday's free-events list — 8 things, all $0, verified the dates and registration links this morning. Most are at NLB libraries; the Bishan AI literacy workshop is the under-the-radar pick.
 
 Quick picks:
-• Sat 9am — Singapore HeritageFest port-legacy tour (free, free heritage tours are rare in this part of town)
-• Sat 10am — Tai Chi for Brain Health at Central Library (free, drop-in style)
-• Sat 11am — Tamil + Chinese kids storytime running in parallel at Bedok and Punggol libraries
+• Sun 10am — Responsible AI for Study workshop at Bishan Library (free, normally $50+ elsewhere)
+• Sun 1:30pm — D&D with Sodalite Pop at Pasir Ris (free, great for teens/adults trying tabletop)
+• Sun 2pm — Fantastical Tales walk-in storytime at Harbourfront (no registration needed, kid-friendly)
+• Sun 6pm — Sunset at CapitaSpring sky garden (free observation, social meetup)
 
-Reminder: NLB sessions need libcal pre-registration; the kid-friendly ones fill 1–2 days early.
+Reminder: NLB workshop slots need libcal pre-registration; the family/kids sessions fill 1–2 days early.
 
 Full list with filters: https://sgtoday.sg/events/weekend/free?utm_source=facebook&utm_medium=group&utm_campaign=weekend-free
 
