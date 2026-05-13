@@ -587,9 +587,10 @@ Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 - **No markdown formatting in the body.** Rednote renders captions as plain text — `**bold**` shows literally as asterisks around the word, `# heading` shows the `#` character, `[link](url)` shows the bracket syntax raw. Use only:
   - Emoji (✅ render natively)
   - Line breaks (✅)
-  - Plain punctuation including `·` `—` `《》` `「」` etc (✅)
-  - Hashtags at the end (✅ — these are platform-native, not markdown)
-  - The `## 标题` / `## 正文` / `## 标签` headers in this `caption.md` file are **file structure markers for our pipeline only** — strip them when pasting into the rednote composer. Only the body and hashtags get posted.
+  - Plain punctuation including `·` `《》` `「」` etc (✅)
+  - Hashtags at the end of the body (✅ — these are platform-native, not markdown)
+- **Two file-structure headers only, and never more:** the `caption.md` file uses `## 标题` and `## 正文` as pipeline markers — both get stripped when pasting into the rednote composer. **Do NOT** add `## 标签` / `## tags` / any third header. Hashtags follow the body directly after one blank line — no section header, no separator above them. The rednote app shows tags inline at the very end of the post, not under a "Tags:" heading.
+- **No `——` or `---` separators between sections.** Rednote captions read as a continuous list — line breaks alone are enough white space. The horizontal-rule pattern `——` we used earlier looked like markdown styling and broke the natural scroll rhythm. Use `1️⃣` `2️⃣` numbered emoji and blank lines between events; that's the structure.
 - Numbered emoji list for events (1️⃣ 2️⃣ etc.).
 - Each event: title, 📍 venue, 🕐 time, 💰 price.
 - End with a CTA encouraging saves (收藏).
