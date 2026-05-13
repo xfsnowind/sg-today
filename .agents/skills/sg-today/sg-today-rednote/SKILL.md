@@ -583,7 +583,7 @@ Worked example: `apps/scraper/output/social/2026-05-13/rednote/family/cover.png`
 Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 
 **Format:**
-- **Up to 1000 Chinese characters** (the actual rednote platform limit). Aim for 400–800 for readability; never exceed 1000 — the platform will truncate.
+- **Up to 900 Chinese characters** (working ceiling — the platform's hard limit is 1000, but between 900–1000 the rednote web composer empirically drops paragraph breaks during paste, producing a wall-of-text rendering with no line spacing. Field-verified 2026-05-13 via `/sg-today-social-publish`.). Aim for 400–800 for readability; **never exceed 900** — the downstream publish skill will trim from the tail before saving the draft, dropping `📌 收藏…` / `更多活动 👉` lines first to stay below the ceiling. Above 1000 the platform truncates outright.
 - **No markdown formatting in the body.** Rednote renders captions as plain text — `**bold**` shows literally as asterisks around the word, `# heading` shows the `#` character, `[link](url)` shows the bracket syntax raw. Use only:
   - Emoji (✅ render natively)
   - Line breaks (✅)
