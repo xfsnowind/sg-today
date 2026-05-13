@@ -249,17 +249,25 @@ Cover templates do NOT follow the `P × S` two-layer model. They have their own 
 
 ### C01 — Photo Mosaic
 
-**Thumb:** Living example at `apps/scraper/output/social/2026-05-13/solution-bench/final-rednote/cover.png` (rednote variant) and `final-en/cover.png` (EN variant).
+**Thumb:** Living example at `apps/scraper/output/social/2026-05-13/rednote/family/cover.png` (rednote variant) and `instagram/family/cover.png` (EN variant).
 
-**What it instructs:** Compose all (or top) event photos as a mosaic with the post title overlaid on the hero portion. Structure:
+**What it instructs:** Compose ALL event photos as a full-canvas mosaic, then **overlay a massive title banner across the middle** that intentionally covers parts of multiple photo cells. The title is the dominant visual element, not the photos.
 
-- **HERO** (top-left, ~720 × 720): the strongest single photo from the carousel — typically the marquee event. Dark gradient overlay supplies contrast for the title.
-- **Supporting right strip** (4 small photos, top-right column): 4 stacked rectangles (380 × 170 each) showing the next 4 events.
-- **Supporting bottom strip** (3 medium photos, bottom-middle): 3 wider rectangles (270 × 380 each) for the remaining events.
-- **Title block on the hero** (white reversed type with accent splash): `"本周 SG | 8 大精选"` / `"This Week | in Singapore."` — 120px primary + 64px accent-coloured italic subtitle.
-- **Right-bottom dark callout panel** (ink-coloured 280 × 380 box): badge text + "Week in SG All here." stacked + SG TODAY/MAY 2026 micro-meta + WEEKEND PICK accent.
-- **Bottom dark CTA strip**: `"8 picks this week"` + `Visit sgtoday.sg for more info` with the URL token highlighted (Axis E.3 same rules).
-- **Bottom-most footer line**: SG Today branding + VOL · 19 · 2026.
+Structure:
+
+- **9-cell grid** (3 × 3, each cell 400 × 500): photos[0..7] in 8 cells. The 9th cell (bottom-right by default) is an accent-coloured **info badge** showing "8 picks this week" + category tags + WEEKEND PICK accent.
+- **Title banner** (full-width, y=540..970, height 430px): semi-opaque ink-coloured (`opacity 0.92`) rectangle spanning the FULL canvas width across the middle. Two horizontal accent stripes (12px each) at the top and bottom edges of the banner punch the visual.
+- **Title text** inside the banner:
+  - **Line 1**: 240px white reversed (`fill="#fff"`), weight 900, letter-spacing `-10`.
+  - **Line 2**: 240px accent-coloured (`fill={accent}`), weight 900, letter-spacing `-10`.
+  - Together the two lines fill most of the banner's vertical real estate.
+- **Bottom CTA strip** (full-width, y=1400..1500, opacity 0.95 ink): sub-line tag list on the left + `Visit sgtoday.sg for more info` with the URL token highlighted (Axis E.3 same rules). Overlaid on the bottom row of photos.
+
+**Mobile-thumbnail rule (mandatory).** A cover is most often seen at small size — Xiaohongshu feed grid is ~200px wide; IG feed is ~360px. The title MUST be legible at that scale. Verify the cover passes the **squint test**:
+
+- Title font-size **MUST be 200px+** on a 1200 × 1500 canvas. Earlier 120px attempt failed: at 200px thumbnail width, 120px × (200/1200) = 20px effective — too small. 240px scales to 40px effective, which clearly reads.
+- Title MUST sit on a **solid (or near-solid) color block** that occupies ≥25% of the canvas. Gradient-only overlay is not enough — at thumbnail scale the gradient compresses and the title sits on photo noise. Use an ink-coloured semi-opaque rectangle (`opacity 0.85–0.95`) so photos peek through but title contrast is brutal.
+- The title may **intentionally cover parts of photos** in the mosaic. This is by design — the cover's job is to be readable, not faithful. Pick non-critical regions of secondary photos to cover (hero stays uncovered if possible).
 
 **Frame-ratio rule per cell.** Each photo cell uses `preserveAspectRatio="xMidYMid slice"` to fill its rectangle. Photos are visually cropped here — different from the per-event slides where `contain` is required. The cover's job is to make all photos look like one designed object, so cropping for fit is acceptable. Pick a hero that survives the square crop (full-bleed posters work best).
 
@@ -269,14 +277,14 @@ Cover templates do NOT follow the `P × S` two-layer model. They have their own 
 
 **Palette rule:** Cover does NOT inherit a per-event accent. Pick a palette that **harmonises across all 8 photo cells**:
 
-- rednote default: deep blue ink `#0a1a2e` + gold accent `#f5c130` + cream paper `#fff4d4`.
-- EN default: deep blue ink `#0a1a2e` + gold accent `#f5c130` + paper green `#f5f7f0`.
+- rednote default: deep blue ink `#0a1a2e` + gold accent `#f5c130`.
+- EN default: deep blue ink `#0a1a2e` + gold accent `#f5c130`.
 
 Always pair the CTA URL token's accent fill with the cover's accent (gold by default — universally pops on any mosaic).
 
 **Salience:**
 
-- **Title**: largest type on the canvas (120px+). White reversed on dark gradient over hero. Accent-colour the second line for visual rhythm.
+- **Title**: largest type on the canvas (240px+), white + accent stacked across a wide ink banner. Squint test passes — title is the first thing the eye lands on at thumbnail size.
 - **Schedule**: NOT present on a cover. Schedule lives on the per-event slides. Cover is the "what's this set" pointer; per-event slides are "when's each one".
 - **sgtoday.sg**: in the bottom dark CTA strip; same Axis E.3 rules (URL highlighted with accent fill + larger size + bolder).
 
