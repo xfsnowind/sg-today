@@ -162,7 +162,7 @@ As events update daily, these pages stay fresh — a strong signal for Google.
   - Size: 1080×1440px (3:4 ratio, best for 小红书 feed)
   - Include event photo + title text + emoji
   - Avoid pure text covers — low CTR
-- **Body text:** 300-800 Chinese characters. Structure:
+- **Body text:** up to 1000 Chinese characters (the actual rednote platform limit; aim for 400-800 for readability — never exceed 1000 or the platform truncates). Structure:
   - Hook line (emoji + question or exclamation)
   - Event details: 📍地点 | 🕐时间 | 💰费用 | 🔗链接
   - Personal tip or recommendation
