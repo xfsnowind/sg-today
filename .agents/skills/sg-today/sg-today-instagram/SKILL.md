@@ -597,7 +597,7 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 - Identify what makes THIS set of events special and build the narrative around it.
 - Include a personal tip or recommendation.
 
-**Hashtags:** Select 20–25 from this pool (pick a different subset each time, place in the first comment when posting):
+**Hashtags:** Select **up to 20** from this pool (the strategy doc — `docs/marketing/strategy/overview.md` — caps Instagram at ≤20, NOT the previous "20-25" wording). Pick a different subset each time, place in the first comment when posting. `#SGToday` IS allowed on Instagram (English-language brand tag, unlike rednote).
 
 ```
 #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend
@@ -610,6 +610,15 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 #ThingsToDoInSingapore #SingaporeTravel #VisitSingapore
 #WhatToDoSG #SGWeekendPlans #SingaporeLocal
 ```
+
+**Companion captions on other platforms (mandatory).** Whenever you write the Instagram `caption.md`, you ALSO produce companion captions for the other three platforms in the same release day. Each platform has its own voice — captions don't share text — but the underlying event list is shared. Outputs:
+
+- `apps/scraper/output/social/{date}/instagram/{theme}/caption.md` — this skill's job.
+- `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — Chinese, 300-800 chars, ≤10 tags, never `#SGToday`. See `sg-today-rednote` SKILL.
+- `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook above the fold; OG preview card carries visuals. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) for parent/expat groups.
+- `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Conversational, text-only, no hashtags (Threads convention). Reads like a Reddit comment. UTM: `?utm_source=threads&utm_medium=post`.
+
+`mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md` Facebook (P2) + Threads (P3) sections.
 
 ### Step 4 — Write post.json
 

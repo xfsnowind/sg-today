@@ -583,7 +583,13 @@ Worked example: `apps/scraper/output/social/2026-05-13/rednote/family/cover.png`
 Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 
 **Format:**
-- 300–800 Chinese characters.
+- **Up to 1000 Chinese characters** (the actual rednote platform limit). Aim for 400–800 for readability; never exceed 1000 — the platform will truncate.
+- **No markdown formatting in the body.** Rednote renders captions as plain text — `**bold**` shows literally as asterisks around the word, `# heading` shows the `#` character, `[link](url)` shows the bracket syntax raw. Use only:
+  - Emoji (✅ render natively)
+  - Line breaks (✅)
+  - Plain punctuation including `·` `—` `《》` `「」` etc (✅)
+  - Hashtags at the end (✅ — these are platform-native, not markdown)
+  - The `## 标题` / `## 正文` / `## 标签` headers in this `caption.md` file are **file structure markers for our pipeline only** — strip them when pasting into the rednote composer. Only the body and hashtags get posted.
 - Numbered emoji list for events (1️⃣ 2️⃣ etc.).
 - Each event: title, 📍 venue, 🕐 time, 💰 price.
 - End with a CTA encouraging saves (收藏).
@@ -600,16 +606,27 @@ Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 - Identify what makes THIS set of events special and build the narrative around it.
 - Include a personal tip or recommendation.
 
-**Tags:** Select 15–20 from this pool (pick a different subset each time):
+**Tags:** Select **up to 10** (NOT 15-20 — the previous wording was wrong) from this pool, picking a different subset each time. Source of truth: `docs/marketing/strategy/overview.md` Tag strategy table, updated 2026-05-11.
 
 ```
-#新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 #SGToday
+#新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略
 #新加坡活动 #新加坡周末 #新加坡展览 #新加坡演唱会
 #免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略
 #新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃
 #周末去哪玩 #新加坡探店 #新加坡打卡 #小众景点
 #新加坡周末好去处 #今天做什么 #下雨天去哪
 ```
+
+**Never use `#SGToday`** on rednote captions. `#SGToday` is an English brand tag with 0 search volume in 小红书's Chinese-language index — spending a tag slot on it costs reach without delivering discovery. Brand presence on the platform comes from the image watermark + bio link, not the tag. Replace any SGToday slot with a `#新加坡{vertical}` Chinese tag (e.g. `#新加坡打卡`, `#新加坡探店`, `#新加坡省钱`). This rule does NOT apply to instagram — `#SGToday` is fine there because it's an English-language search index.
+
+**Companion captions on other platforms (mandatory).** Whenever you write the rednote `caption.md`, you ALSO produce companion captions for the other three platforms in the same release day. Captions don't share text — each platform has its own voice — but the underlying event list is shared. Outputs:
+
+- `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — this skill's job.
+- `apps/scraper/output/social/{date}/instagram/{theme}/caption.md` — Instagram English (200-500 chars, ≤20 hashtags, `#SGToday` OK). See `sg-today-instagram` SKILL.
+- `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — Facebook English. **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook visible above the fold; OG preview card carries visuals. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) targeted at parent/expat groups (Singapore Mums, Expats in Singapore, etc).
+- `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Threads English. Conversational, text-only, no hashtags (Threads convention). Treat as the "Reddit-comment-style version of the IG caption". UTM: `?utm_source=threads&utm_medium=post`.
+
+`mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("rednote only"). Strategy reference: `docs/marketing/strategy/overview.md` Facebook (P2) + Threads (P3) sections.
 
 ### Step 4 — Write post.json
 
