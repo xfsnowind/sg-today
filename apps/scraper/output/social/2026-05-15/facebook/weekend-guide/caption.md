@@ -1,41 +1,31 @@
 ## Page post
 
-**Hook (above the fold, 60-80 chars):**
-Weekend in SG: 8 things actually worth your Sat–Sun — verified, no ghost events ✨
+8 things actually worth your Sat–Sun in Singapore — one FREE, seven near MRT 👇
 
-**Body (Page post):**
+We checked the calendar so you don't have to. Saturday opens with a half-day GEYLANG heritage walk at 9am (Aljunied MRT — Heritage, food and the stories most blogs skip), and closes with the SOLD-OUT-fast Songs That Keep Us Together Concert at RWS Ballroom (Mandarin classics, $88–198). Sunday's the slow-down: outdoor yoga at Botanic Gardens at 8:45am, then private-dining city walk "Stories & Flavours" at 1pm.
 
-From a 70s-90s nostalgia concert at RWS to a private-dining "stories of SG streets" lunch, here's the weekend lineup:
+If you only do one — the Claude Code Workshop is FREE (Sat 10am) and tickets are basically gone. Bring a laptop.
 
-🎤 Songs that Keep Us Together 《那些年的歌演唱会》 — RWS Ballroom · Sat 8pm · $88–198
-🚶 GEYLANG UNVEILED: Heritage, Food & Stories — meet at Aljunied MRT · Sat 9am · $100
-🌸 Blooming Together watercolour workshop (national flower) — Sat 10:30am · $94
-🤖 Build an AI-Powered Project Management Toolkit — Sat 1pm · $199
-🏮 Raffles Heritage Sunset Tour at the Lighthouse — Raffles Marina · Sat 5pm · $82
-🍜 Stories & Flavours of SG: Streets & Places 2 — Cloud Nine Private Dining · Sun 1pm · $98
-🎨 SINGAPORAMA Unfolded Part 3 — National Gallery · Sun 3pm · $436
+Tap the link for full event pages, ticket links, and venue maps → https://sgtoday.sg/?utm_source=facebook&utm_medium=page&utm_campaign=weekend-guide
 
-⚠️ Note: Dino World SG 2026 at Suntec is showing as **cancelled** — skip the Saturday morning trip.
+Save this post for Saturday morning. Tag a friend you're dragging along.
 
-The standout this weekend is the **Geylang heritage walk** — same district most know for food, but the route digs into early-1900s migration stories. Pairs nicely with the **Raffles Lighthouse sunset tour** later that day.
-
-👉 Full weekend filter: https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=page&utm_campaign=weekend-guide
-
-— SG Today aggregates 14+ verified sources every 6 hours. Date accuracy: 99.3%.
+---
 
 ## Group cross-post
 
-**Suitable groups:** Expats in Singapore · American Association of Singapore · Australians in Singapore · Singapore Mums (for concert + family-friendly walks) · neighbourhood lifestyle groups
+Hey everyone — sharing what's on this weekend (Sat 16 – Sun 17 May) in case useful for the kids' weekend plans 🙏
 
-**Body (lead with value, group-rules safe):**
+Quick rundown:
+- GEYLANG heritage food walk (Sat 9am, Aljunied MRT, $100) — paid but actually 4hrs of stuff most expats never see
+- Outdoor yoga at Botanic Gardens (Sun 8:45am, $20) — beginners welcome, mats provided
+- Watercolour workshop on Singapore's national flower (Sat 10:30am, $94)
+- Free Claude Code Workshop for any non-tech parent who wants to dip a toe in AI (Sat 10am, online)
+- Parent-Child Travel Journal class — 1 adult + 1 child, $75, Sat 2pm at Maha Yu Yi (Mandarin-friendly)
+- Songs concert at RWS (Sat 8pm) — older kids who like Mandopop will lose their minds
+- AI Project Management Toolkit — Sat 1pm if you want to nerd out, $199
+- Photography class "Wow Pictures" (Sun 9:30am, $90)
 
-Sharing this weekend's curated SG events list — 8 things happening Sat–Sun, verified the dates and ticket links this morning. Useful heads up: the Suntec "Dino World" event you may have seen is cancelled.
+Full guide + ticket links: https://sgtoday.sg/?utm_source=facebook&utm_medium=group&utm_campaign=weekend-guide
 
-Quick picks:
-• Sat morning — Geylang heritage walk, small group, $100 (covers parts of Geylang you can't see solo)
-• Sat sunset — Raffles Marina Lighthouse tour, $82, golden-hour photo spot most people don't know about
-• Sat 8pm — 《那些年的歌》 concert at RWS, $88–198 — good shout if you're taking parents
-
-Full list with category filter: https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=group&utm_campaign=weekend-guide
-
-One-tap report button on every event if anything looks off.
+Hope it helps — please share back what you ended up doing!
