@@ -143,12 +143,39 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 
 **Catalog reference:** `../_shared/single-image-templates.md` — 16 photo treatments + 14 style examples, each with `Best when / Avoid when / Frame ratio / What to borrow` rules. Thumbnails live under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference. **Always re-read the thumbnail before writing the SVG for a combo** so the renderer actually matches the catalog entry (S09 has pink daisies + handwritten title + tilted strips; if your S09 has none of those, the renderer doesn't match S09).
 
-**Each slide writes its own complete SVG.** Do NOT extract a shared `SVG_HEAD()` / `SCHEDULE_PILL()` / `CALLOUT()` / `FOOTER()` helper that all combos call. If 8 slides start with the same `<text x=80 y=160>` title block and end with the same `<rect y=1420>` footer bar, the carousel reads as "one design with palette variants" even though the combos differ — that fails the catalog promise. Each combo decides independently:
+**Each slide writes its own complete SVG.** Each combo's renderer produces its own structural composition, not the same composition with a different photo and palette. Each combo decides independently:
 
 - Title position (top-left / centred / corner-stacked / vertical / cross-seam / spread-letterspaced).
-- Schedule expression (pill / typographic line / inset dark strip / embedded in color block / no pill).
-- Footer form (pill CTA / typographic strip / corner badge / 4-column tag bar / handwritten signature).
+- Schedule expression (pill / typographic line / inset dark strip / embedded in color block / no pill at all).
+- Footer form (pill CTA / typographic strip / corner badge / 4-column tag bar / handwritten signature line / none of the above).
 - Decoration kit (per the chosen S-example's "what to borrow" line).
+- Whether a top "SG TODAY · NN/08" kicker even exists. Most combos do NOT want one — the kicker is just one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
+
+**The line between "shared helper" (allowed) and "shared visual skeleton" (forbidden).** This is THE rule that decides whether the carousel reads as visually varied or as "one design with palette variants".
+
+- **Allowed — pure utility helpers, NOT emitting structural SVG nodes:**
+  - `derivePaletteFromImage(base)` — palette derivation.
+  - `weekdayEn(dateISO)` / `formatPriceEn(event)` — string formatting.
+  - `embedAsBase64(buffer)` — `data:image/jpeg;base64,…` URI construction.
+  - `escapeXml(text)` — `&` → `&amp;` etc.
+  - `wrapLatin(text, maxCharsPerLine)` — text wrap by character count.
+  - Font-family constants, colour-math utilities, aspect-ratio math.
+  - `sharp(svgBuffer).png().toBuffer()` — rasterisation.
+- **Forbidden — anything that emits SVG node strings reused across combos:**
+  - `renderTopKicker(palette, index, total)` returning `<g><text …>SG TODAY · NN/08</text><text …>CATEGORY</text></g>`. **No.** If 8 renderers each call this and put it at `x=80,y=80`, you've built a shared visual skeleton.
+  - `renderSchedulePill(timeEn, palette)` returning a `<g><rect…/><text…/></g>`. **No.** The schedule's *form* is a per-combo decision.
+  - `renderFooterStrip(palette, brandUrl)` returning the bottom `SG TODAY · NN/08 · Visit sgtoday.sg` bar. **No.** The footer's form is a per-combo decision.
+  - `renderSchedulePillAt(x, y, …)` — same thing with parameters. The parameters don't save it; if the pill's *shape and idiom* is identical across renderers, it's a shared skeleton.
+
+**The litmus test before you write code:** if I delete the photo and the palette from any two of your renderers, are the remaining SVG bodies copy-pastes of each other? If yes, the renderers share a skeleton and the carousel will read as same-shape-different-palette regardless of what the P×S slugs say in `post.json`. The combo slug is **not** the variation — the SVG body IS the variation.
+
+**Concrete example of variation that satisfies the rule** (paraphrased from the catalog spec):
+
+- `P15-diagonal × S04-color-block`: photo bleeds top-left, saturated brand-colour quadrilateral bleeds bottom-right, reversed Latin title sits diagonally inside the color block, schedule embedded as a reversed line inside the block (NO separate pill), no top kicker, footer is a single typographic line at the bottom edge without a backplate.
+- `P10-centered × S13-industrial-top-text`: oversized Latin headline (180px+) owns the top 40% of canvas on a pale tinted background, letter-spaced bilingual sub-line beneath, photo contains the middle 50% as a horizontal band that bleeds left and right edges, schedule appears as a small dark inset strip overlapping the photo's bottom edge, no footer pill — the `sgtoday.sg` line is a 24px typographic line in the bottom margin.
+- `P01-flat × S10-handwriting-note`: photo sits centred at 60% of canvas with generous margin, brush-style title sits *above* the photo in handwritten font on a faux-paper background, schedule and venue are handwritten lines beneath the photo with squiggly underline accents, `sgtoday.sg` ends the bottom handwritten line as part of the same brush gesture — no rect, no pill, no horizontal divider.
+
+Three combos, three completely different SVG body shapes. Same constraints (title / schedule / `sgtoday.sg` / palette discipline) — different visual forms.
 
 A self-contained SVG for one slide typically runs ~80–140 lines of SVG string when parameterised. You are rendering **N slides (default 8) for THIS run**, not all 16 × 14 theoretical combos — each slide picks one P×S and only that combo's SVG gets written.
 
@@ -159,6 +186,15 @@ A self-contained SVG for one slide typically runs ~80–140 lines of SVG string 
 - For Instagram, schedule + title stay in English — no zh translation needed. Read straight off `SelectedEvent.title` and `SelectedEvent.time`.
 
 There is **no `renderCatalogComposition()` function**. You write the SVG inline in your one-shot render script. Treat the catalog entry's "Frame ratio" and "Salience anchors" as authoritative; everything else flows from the chosen palette.
+
+**Post-render diversity check** (also runs as Pre-flight #5 in self-audit; doing it before rasterising every slide saves a render loop):
+
+After writing the SVG body for each renderer, scan the 8 final SVG strings as plain text:
+- Pick 4 fixed coordinate windows: top-left 0..240 × 0..240, top-right 960..1200 × 0..240, bottom-left 0..240 × 1260..1500, bottom-right 960..1200 × 1260..1500.
+- For each window, list the `<text>` / `<rect>` nodes whose `x,y` falls inside.
+- If ≥3 slides have the same nodes (same string content modulo `NN/08` index, same font-size, same fill colour, same position rounded to 20px) in the SAME corner window, the carousel has a shared visual skeleton. Rewrite the offending renderers to move the elements somewhere else for some slides — e.g. drop the top-left `SG TODAY · NN/08` on 3 of 8 slides and let those slides anchor the kicker somewhere completely different (corner badge, no kicker at all, slogan in place of kicker).
+
+The target: across the 8-slide carousel, **no single chrome element appears in the same corner-window on more than 2 slides**.
 
 #### Step 2.A — Photo Treatment (`P01-P16`) — driven by the source photo
 

@@ -19,19 +19,29 @@ Thumbnails of every entry live under `./template-thumbs/` (filename = slug + `.j
 
 ---
 
-## Shared bone structure (across all combinations)
+## Shared constraints (NOT a shared visual skeleton)
 
-Whatever P × S you pick, every slide still obeys:
+Whatever P × S you pick, every slide obeys the same **constraints** — but those constraints are **rules**, not a **template**. Two slides can both satisfy "footer carries `sgtoday.sg`" while one renders the footer as a dark pill in the bottom-left and the other renders it as a typographic strip running the full canvas bottom. **The constraint is what gets satisfied; the visual form must vary per combo.**
 
-- **Three vertical zones** — top band (title + slogan), hero band (photo treatment lives here), bottom band (tags + bracket slogan + footer with `sgtoday.sg`).
-- **3 colors max** — paper + brand + ink. Optional 1 accent for a single sticker.
+The constraints:
+
+- **Three logical zones must be present** — title zone, photo zone, footer zone. **Where** each zone sits, **how big** it is, **what shape** it takes, and whether the zones touch / overlap / are separated by white space — that is the combo's call. A "top band → hero band → bottom band" stripe layout is one valid arrangement; vertical thirds, diagonal split, encircling text-around-photo are equally valid. Do not default to horizontal bands.
+- **3 colors max** — paper + brand + ink. Optional 1 accent for a single sticker. (Brand always comes from `derivePaletteFromImage(base)`.)
 - **Bilingual co-presence** — CJK title paired with a small EN annotation.
-- **Footer always exists** — `sgtoday.sg` CTA + brand wordmark.
+- **Footer carries `sgtoday.sg`** — but the footer's **form** is a per-combo decision (pill / typographic strip / corner badge / inset card / handwritten signature line / none of the above). It does NOT have to be a `<rect y=1420>` bar at the bottom on every slide.
 - **`sgtoday.sg` URL token MUST be accent-coloured** within its verb-phrase. This is a hard structural rule, not a stylistic option (see "Footer URL emphasis" below).
 - **1 geometric sticker max** — orange bean, ribbon, asterisk, washi-tape, sparkle.
 - **The five-axis self-audit applies** (`./social-post-self-audit.md`), including the Axis E salience rule (title / schedule / `sgtoday.sg` must be highlighted).
 
-Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example.
+**Anti-pattern this section is guarding against.** A render run where:
+
+- Every slide opens with `<text x=80 y=160>SG TODAY · NN/08</text>` and `<text x=… y=160>CATEGORY</text>` in the same positions, same font-size, same letter-spacing.
+- Every slide closes with `<rect x=0 y=1420 width=1200 height=80 fill=ink/>` carrying the same `SG TODAY · 周末… · NN/08` left + `详情请访问 sgtoday.sg` right strip.
+- Every slide has a CJK title at the same baseline above the photo, an EN sub-title at the same baseline below the CJK, a `周X · HH:MM` schedule pill in the same position, a `📍venue · 免费` line in the same position.
+
+If you find yourself copy-pasting any of the above into a second renderer, **STOP and reread the catalog entry for the second combo**. S04-color-block does NOT want a top "SG TODAY · NN/08" kicker — it wants a saturated colour block carrying reversed type. S05-mega-letter-frame does NOT want a bottom typographic strip — it wants four oversize CJK glyphs anchoring the corners.
+
+Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example. **Both layers must show up in the rendered slide.** If a slide could be re-skinned from S04 to S13 by only changing colour values, the Style Example wasn't honoured — it was reduced to a palette pick.
 
 ### Footer URL emphasis — `sgtoday.sg` accent-colour rule
 

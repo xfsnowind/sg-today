@@ -78,14 +78,29 @@ event.start_time >= R + 12 hours
 
 The `P × S` catalog promises that different combos produce **visibly different posters**, not the same poster with the photo region swapped. To honour that promise:
 
-- **No shared SVG header / footer / schedule-pill / callout helper across combos.** It is tempting to write `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as reusable functions and have each combo only swap the photo region. **Do not.** When every combo starts with the same `<text x=80 y=160>` title block and ends with the same dark `<rect x=0 y=1420>` footer bar, the 8-slide carousel looks like one design with palette variants — even though the combos are technically different.
+- **No shared SVG header / footer / schedule-pill / callout / kicker helper across combos.** It is tempting to write `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()`, `TOP_KICKER()` as reusable functions and have each combo only swap the photo region. **Do not.** When every combo starts with the same `<text x=80 y=160>SG TODAY · NN/08</text>` kicker and ends with the same dark `<rect x=0 y=1420>` footer bar, the 8-slide carousel looks like one design with palette variants — even though the combos are technically different.
 - **Each combo renderer writes its own complete SVG.** Independent decisions per combo for:
   - Title position (top-left / centred / corner-stacked / vertical / cross-seam / spread-letterspaced).
   - Schedule expression (pill / typographic line / inset dark strip / embedded inside the color block / no pill at all).
   - Footer form (pill CTA / typographic bottom strip / corner badge / 4-column tag bar / handwritten signature line — never one fixed shape).
+  - Whether a top "SG TODAY · NN/08" kicker even exists. Most combos do NOT want one — the kicker is one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
   - Decoration kit (flowers + brush headline for `S09`; saturated color block + reversed type for `S04`; oversize CJK + spaced bilingual for `S13`).
+- **"Tool function" vs "shared visual skeleton" — the dividing line.** Utility helpers that compute or format are fine to share: `derivePaletteFromImage`, `weekdayZh`, `embedAsBase64`, `escapeXml`, `wrapCJK`, font-family constants. Helpers that **emit SVG node strings reused across combos** are the forbidden kind, regardless of how they're named — `renderTopKicker()`, `renderSchedulePill()`, `renderFooterStrip()`, even `renderSchedulePillAt(x,y,…)` with parameters. Parameters don't save it. If the *shape and idiom* of the node group is identical across renderers, it's a shared skeleton.
 - **The catalog reference image is the spec.** If `S09-collage-strips.jpg` shows pink daisies + handwritten title + tilted strips and your renderer skips the daisies and renders horizontal strips, the renderer doesn't match S09 — it's a different style. Re-read the thumbnail before writing the function.
-- **Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: 8 slides look identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". Fix: delete the shared helpers and let each combo's renderer write its own complete SVG from scratch (~150–200 LOC per combo). You're rendering ~4–8 distinct combos for THIS run, not all 224 theoretical ones — the LOC budget is tractable.
+
+**Corner-window diversity test (executable).** Run this against the rendered carousel *before* declaring the run complete:
+
+1. Pick 4 fixed coordinate windows on the 1200 × 1500 canvas:
+   - Top-left: `(0..240, 0..240)`.
+   - Top-right: `(960..1200, 0..240)`.
+   - Bottom-left: `(0..240, 1260..1500)`.
+   - Bottom-right: `(960..1200, 1260..1500)`.
+2. For each window, list which `<text>` / `<rect>` nodes from each of the 8 SVG strings fall inside (after rounding positions to 20px).
+3. Count how many slides put a node in that window with the **same string content** (modulo the `NN/08` index), **same font-size**, **same fill colour**, **same position (20px rounding)**.
+4. **Fail** the audit if any single chrome element appears in the same corner-window on **more than 2 of 8 slides**. Symptom: every slide has `SG TODAY · NN/08` in top-left at `(80, 80)` at 20px, fill `palette.ink`. That's 8/8 occupancy — far over the ≥3 fail threshold.
+5. Fix by rewriting the offending renderers to move the element somewhere completely different on at least 5 of the 8 slides — e.g. drop the top-left kicker on 5 slides and let those slides anchor the kicker as a corner badge, an inset card, a vertical mark on the right, or omit it entirely if the Style Example doesn't call for one.
+
+**Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: 8 slides look identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". This can ALSO happen without explicit helper functions — if you write the SVG body inline but copy-paste the same `<text x=80 y=80>SG TODAY · NN/08</text>` / `<rect x=0 y=1420 …/>` blocks into every renderer, the result is the same. Fix: delete the shared nodes (the named helpers if any, OR the copy-pasted inline blocks) and let each combo's renderer write its own complete SVG from scratch (~150–200 LOC per combo). You're rendering ~4–8 distinct combos for THIS run, not all 224 theoretical ones — the LOC budget is tractable.
 
 ---
 
