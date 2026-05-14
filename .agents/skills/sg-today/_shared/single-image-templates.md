@@ -1,8 +1,8 @@
 # Single-Image Post — Template Catalog
 
-Source: `docs/social-design-references/solution-design/` (18 reference images received 2026-05-13, of which 5 are wireframe instructions and 13 are finished poster examples; one example deleted on user request).
+Source: `docs/social-design-references/solution-design/` and `docs/social-design-references/style-designs/` — wireframe instructions for the Photo Treatments (`P01–P16`) and finished poster examples for the Style Examples (`S01–S14`).
 
-This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a custom rednote/instagram opener — outside the deterministic `LAYOUTS` module in `apps/scraper/src/social/layouts/`.
+This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. The deterministic `LAYOUTS` module in `apps/scraper/src/social/layouts/` is the fallback path for image-unusable cases only.
 
 ## Two-layer model
 
@@ -13,7 +13,7 @@ The references decompose into two independent layers that you **combine, not pic
 | **Photo Treatment** (`P01–P16`) | "How does the source photo sit in the canvas? Whole? Sliced? Bleeding off-edge? Mirrored? Diagonal?" | 16 entries | Designer wireframe with gray placeholder boxes + paired finished example — these are structural **instructions** sourced from `solution-design/` (`P01–P05`) and `style-designs/` (`P06–P16`, the "君有云 DESIGN" 10-part composition theory). |
 | **Style Example** (`S01–S14`) | "What's the look — typography, palette, decorative stickers, footer style?" | 14 entries | Finished posters demonstrating an aesthetic — reference for **vibe**, not structure. |
 
-**Use both.** A finished slide is always `P0n × S0m` — one structural treatment + one aesthetic reference. The Photo Treatment decides where the photo goes and how it's cut; the Style Example decides the font, color rhythm, and decorations that surround it. The two layers were the same axis in the previous (broken) `T01-T15` catalog, which conflated wireframes and finished examples and produced wrong matches.
+**Use both.** A finished slide is always `P0n × S0m` — one structural treatment + one aesthetic reference. The Photo Treatment decides where the photo goes and how it's cut; the Style Example decides the font, color rhythm, and decorations that surround it. Don't conflate the two — wireframes (structure) and finished examples (vibe) live on independent axes.
 
 Thumbnails of every entry live under `./template-thumbs/` (filename = slug + `.jpg`).
 
@@ -73,7 +73,7 @@ Full rationale, photo-conflict fallbacks, and anti-pattern history live in `./so
 
 Pick **first** based on the source image's intrinsic properties: aspect ratio, subject density, whether the photo is poster-text-rich vs photo-rich.
 
-`P01–P05` came from the original `solution-design/` wireframes. `P06–P16` came from the `style-designs/` "君有云 DESIGN" 10-part composition theory series plus the industrial-stack reference. Some entries overlap by design:
+`P01–P05` come from the `solution-design/` wireframes. `P06–P16` come from the `style-designs/` "君有云 DESIGN" 10-part composition theory series plus the industrial-stack reference. Some entries overlap by design:
 
 - `P03-dual` is a strict "photo + photo" specialisation of the more general `P11-left-right` (which allows photo + text).
 - `P04-strip-cut` and `P05-staggered` are concrete sub-types of the more general `P12-grid-split`.
@@ -284,7 +284,7 @@ Cover templates do NOT follow the `P × S` two-layer model. They have their own 
 
 ### C01 — Photo Mosaic
 
-**Thumb:** Living example at `apps/scraper/output/social/2026-05-13/rednote/family/cover.png` (rednote variant) and `instagram/family/cover.png` (EN variant).
+**Thumb:** Any already-rendered cover under `apps/scraper/output/social/{date}/rednote/family/cover.png` (rednote variant) or `instagram/family/cover.png` (EN variant) is a living example.
 
 **What it instructs:** Compose ALL event photos as a full-canvas mosaic, then **overlay a massive title banner across the middle** that intentionally covers parts of multiple photo cells. The title is the dominant visual element, not the photos.
 
@@ -300,7 +300,7 @@ Structure:
 
 **Mobile-thumbnail rule (mandatory).** A cover is most often seen at small size — Xiaohongshu feed grid is ~200px wide; IG feed is ~360px. The title MUST be legible at that scale. Verify the cover passes the **squint test**:
 
-- Title font-size **MUST be 200px+** on a 1200 × 1500 canvas. Earlier 120px attempt failed: at 200px thumbnail width, 120px × (200/1200) = 20px effective — too small. 240px scales to 40px effective, which clearly reads.
+- Title font-size **MUST be 200px+** on a 1200 × 1500 canvas. The math: at a 200px-wide feed thumbnail, the title scales to `title_px × (200 / 1200)` effective pixels. 120px → 20px effective (too small to read). 240px → 40px effective (clearly reads). Don't go below 200px.
 - Title MUST sit on a **solid (or near-solid) color block** that occupies ≥25% of the canvas. Gradient-only overlay is not enough — at thumbnail scale the gradient compresses and the title sits on photo noise. Use an ink-coloured semi-opaque rectangle (`opacity 0.85–0.95`) so photos peek through but title contrast is brutal.
 - The title may **intentionally cover parts of photos** in the mosaic. This is by design — the cover's job is to be readable, not faithful. Pick non-critical regions of secondary photos to cover (hero stays uncovered if possible).
 

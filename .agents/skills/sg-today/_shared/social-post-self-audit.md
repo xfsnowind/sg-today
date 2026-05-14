@@ -17,7 +17,7 @@ The slide's brand color **MUST** come from the event itself. Two valid sources, 
 1. `events[i].palette_brand` (already persisted in `post.json` from a prior run via `derivePaletteFromImage(base)`).
 2. A fresh `derivePaletteFromImage(rawEventImage)` call (`apps/scraper/src/social/layouts/auto-color.ts`).
 
-Never invent a "house" palette unrelated to the event (the old "all-green" rednote default is exactly this anti-pattern). Build the rest of the slide's 3-color system around the event color:
+Never invent a "house" palette unrelated to the event — e.g. a single hard-coded "rednote default" applied to every slide regardless of the photo. Build the rest of the slide's 3-color system around the event color:
 
 - **brand** — `palette_brand` itself.
 - **ink** — a dark tinted-neutral of the brand (e.g. for gold `#e0b352` use `#3a2f12` warm brown, **not** pure black).
@@ -33,16 +33,16 @@ The original event photo **MUST** be rendered with `preserveAspectRatio="xMidYMi
 Two practical consequences:
 
 - **Match the frame aspect to the source.** Read the source image dimensions first (`file <path>` or `Image.open(<path>).size`). If the source is 3:4, the frame must be 3:4 — then `contain` produces zero letterbox AND zero crop. Don't pick a frame aspect first and then complain about letterbox.
-- **If the source is itself a composed poster** (e.g. a previous-run `event-N.png` under `apps/scraper/output/social/`, which is **NOT** a raw event photo), it usually already contains title / venue / time / price burned into the image. In that case the outer chrome **MUST NOT repeat** that meta — write the slide so the source poster IS the meta and external chrome only adds category framing + CTA. Failing this rule produces the "two titles, two price chips" double-stamp seen in audit v1.
+- **If the source is itself a composed poster** (e.g. an `event-N.png` under `apps/scraper/output/social/`, which is **NOT** a raw event photo), it usually already contains title / venue / time / price burned into the image. In that case the outer chrome **MUST NOT repeat** that meta — write the slide so the source poster IS the meta and external chrome only adds category framing + CTA. Failing this rule produces a "two titles, two price chips" double-stamp.
   - **Better fix**: don't use a composed poster as a "raw" image. Always fetch the true `events.image_url` (Supabase) which is the source venue's poster/photo, not your own previous output. The `sg-today-rednote` / `sg-today-instagram` Step 1 (queryEvents + image-enricher) guarantees this when followed correctly.
 
 ### 3. Source PNG identity — verify before you compose
 
-Before piping a PNG into a layout, **prove it is the raw event image, not a previous-run output**. Concrete checks:
+Before piping a PNG into a layout, **prove it is the raw event image, not an SG Today render**. Concrete checks:
 
-- **Path test:** if the path is under `apps/scraper/output/social/<date>/<platform>/<theme>/event-*.png`, it is a composed slide from a prior run. Don't use it as a base. Re-run Step 1 of the platform skill to fetch the real `events.image_url`, or download it directly via the `source_url` in `post.json` if Supabase is unavailable.
-- **Dimension test:** sources from SISTIC / NLB / Eventbrite / OnePA / STB are usually ≥1000px on the long edge with a single subject. A 1080×1440 PNG that "looks like an SG Today card" is the previous-run output — drop it.
-- **Pixel test:** open the PNG. If you can read "sgtoday.sg" or our gradient pill or our SG Today logo *inside the photo*, it's a previous-run output. Stop. Refetch.
+- **Path test:** if the path is under `apps/scraper/output/social/<date>/<platform>/<theme>/event-*.png`, it is a composed SG Today slide, not a raw photo. Don't use it as a base. Re-run Step 1 of the platform skill to fetch the real `events.image_url`, or download it directly via the `source_url` in `post.json` if Supabase is unavailable.
+- **Dimension test:** sources from SISTIC / NLB / Eventbrite / OnePA / STB are usually ≥1000px on the long edge with a single subject. A 1080×1440 PNG that "looks like an SG Today card" is an SG Today render — drop it.
+- **Pixel test:** open the PNG. If you can read "sgtoday.sg" or our gradient pill or our SG Today logo *inside the photo*, it's an SG Today render. Stop. Refetch.
 
 ### 4. Lead-time buffer — event must not be past or "very close"
 
@@ -68,11 +68,11 @@ event.start_time >= R + 12 hours
 - **Multi-day events / exhibitions / festivals / long-running tours.** Use `end_time` for the check instead of `start_time`: as long as `end_time >= R + 12h` (i.e. the event is still happening for at least one more day after the buffer), it remains a valid pick. Phrase the schedule as the date range, not the original start moment that's already passed.
 - **Recurring series.** Pick the NEXT future occurrence (not the series-first occurrence). Query Supabase for the next session whose `start_time >= R + 12h`. The slide displays that occurrence's date, not the original series start.
 
-**Anti-patterns documented from past audits:**
+**Anti-patterns to watch for:**
 
-- `Tai Chi for Healthy Longevity` was selected with `start_time = 2026-05-12` but the post released on 2026-05-13 — event already happened. Fix: when the series is recurring (most NLB community events are), query for the next session within the week (`2026-05-15` here).
-- `Cool Cats on Weekdays` was picked at +11h ahead. Looks future but the reader sees the post in the morning and the gig is the same evening — no time to plan. Fix: pick a Thu/Fri/Sat instance of the same series instead.
-- `DoDo Fish Ball Workshop` and `Urban Sketching` were both +1.5h ahead. Same problem. Fix: same-series next session or persona-suitable alternative.
+- A recurring-series event (most NLB community events, weekly tai-chi groups, ongoing storytimes) selected on its **previous** occurrence — `start_time` is yesterday, the slide says "Mon" but the post releases on Wednesday. Fix: when the series is recurring, query for the next future session whose `start_time >= R + 12h`, not the series-first row.
+- A same-day-evening live gig (typical `Wed 8 PM` for a `Wed 9 AM` release = +11h ahead). Looks future but the reader sees the post in the morning and the gig is the same evening — no time to plan. Fix: pick a Thu/Fri/Sat instance of the same series instead, or drop the event.
+- A workshop / sketching meetup +1.5h ahead. Same problem at a smaller scale. Fix: same-series next session or persona-suitable alternative.
 
 ### 5. Each `(P, S)` combo renderer is structurally independent
 
@@ -85,7 +85,7 @@ The `P × S` catalog promises that different combos produce **visibly different 
   - Footer form (pill CTA / typographic bottom strip / corner badge / 4-column tag bar / handwritten signature line — never one fixed shape).
   - Decoration kit (flowers + brush headline for `S09`; saturated color block + reversed type for `S04`; oversize CJK + spaced bilingual for `S13`).
 - **The catalog reference image is the spec.** If `S09-collage-strips.jpg` shows pink daisies + handwritten title + tilted strips and your renderer skips the daisies and renders horizontal strips, the renderer doesn't match S09 — it's a different style. Re-read the thumbnail before writing the function.
-- **Anti-pattern from past runs:** A `render.py` had `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` shared across all combos. 8 slides looked identical except for the photo region. Symptom: user says "the layouts are all the same, just different palette". Fix: delete the shared helpers and rewrite each combo's SVG from scratch (~150–200 LOC per combo).
+- **Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: 8 slides look identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". Fix: delete the shared helpers and let each combo's renderer write its own complete SVG from scratch (~150–200 LOC per combo). You're rendering ~4–8 distinct combos for THIS run, not all 224 theoretical ones — the LOC budget is tractable.
 
 ---
 
@@ -195,7 +195,7 @@ Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for th
    2. **Weight 900** (vs 700 for verb-phrase).
    3. **Accent fill colour** — the URL must use a different colour from the surrounding verb-phrase, drawn from the slide's accent palette. Pick a colour that contrasts ≥ 4.5:1 against the footer background AND is visibly distinct from the verb-phrase's fill colour.
 
-   **Do NOT add `text-decoration="underline"`.** Underline was previously included but it added visual weight that felt dated/heavy alongside the colour + size + weight shift. Color is the strongest "this is a link" signal; the underline was redundant. Skip it.
+   **Do NOT add `text-decoration="underline"`.** Underline reads as dated/heavy alongside the colour + size + weight shift. Colour is the strongest "this is a link" signal; an underline is redundant.
 
    Example:
 
@@ -215,16 +215,16 @@ Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for th
 
 **Photo-conflict rule.** If the source photo's busiest region (where face, copy, or focal pattern lives) overlaps with where a must-find element would normally sit, move the element — don't shrink it. The three must-find elements never get demoted to fit around photo content; the layout flexes around them.
 
-**Anti-patterns documented from past audits:**
+**Anti-patterns to watch for:**
 
-- Title was 100px but **slogan** beneath it was 38px and the **vertical mark** alongside was 78px — eye landed on the vertical mark first because of placement; title felt secondary. Fix: drop the vertical mark to ≤ 60px or remove it.
-- Schedule rendered as `🗓 Sat · 2:00 pm` but `🗓` rendered as a tofu square under rsvg-convert, leaving a gap before "Sat" — schedule fragmented visually. Fix: SVG icon or plain `DATE` label, never emoji.
-- `sgtoday.sg · 查看更多活动 →` sat in a footer pill but in the same warm-paper background area as the rest of the chrome — the pill blended in. Fix: dark `ink` fill so the pill stands proud of the page.
-- Footer showed only `sgtoday.sg ↗` with no verb — readers saw a URL but had no reason to click. The post's whole purpose is to drive traffic to the site. Fix: always include a verb-phrase (`Visit sgtoday.sg for more info` / `详情请访问 sgtoday.sg`).
-- CTA was `Visit sgtoday.sg for more info` all at 22px / weight 700 — readable but the URL token didn't pop. Eye read the sentence and skipped the link. Fix: wrap `sgtoday.sg` in `<tspan>` at ≥ +4px font-size, weight 900, underlined, so the URL stands proud of the surrounding verb-phrase.
-- CTA URL was bolded + larger + underlined but kept the same ink colour as the verb-phrase. The URL still read as part of the sentence rather than as a link. Fix: give the URL tspan an accent `fill` (terracotta / gold / brand-coloured) so it visually separates from the verb-phrase — colour is the strongest "this is the link" signal.
-- Schedule on a rednote slide read `MON · 13 MAY` — English, and the day-of-week was wrong (2026-05-13 is a Wednesday, not Monday). Fix: rednote schedule MUST be Chinese (`周一 · 5月13日`), and the weekday MUST be computed from the real event date — never hand-typed.
-- Mirrored photo treatment (P09-mirror-symmetry) applied to a source poster that contained large English headline → the mirrored half rendered the headline backwards (`POC A HTIW EEFFOC`). Fix: never apply mirror to source images that are themselves text-heavy posters; restrict P09 to photographic subjects (porcelain, calligraphy objects, landscapes) where mirroring doesn't reveal reversed text.
+- Title 100px but a **slogan** beneath it at 38px and a **vertical mark** alongside at 78px — the eye lands on the vertical mark first because of placement; the title feels secondary. Fix: drop the vertical mark to ≤ 60px or remove it.
+- Schedule rendered as `🗓 Sat · 2:00 pm` but `🗓` renders as a tofu square under rsvg-convert, leaving a gap before "Sat" — schedule fragments visually. Fix: SVG icon or plain `DATE` label, never emoji.
+- `sgtoday.sg · 查看更多活动 →` in a footer pill but sharing the same warm-paper background as the rest of the chrome — the pill blends in. Fix: dark `ink` fill so the pill stands proud of the page.
+- Footer with only `sgtoday.sg ↗` and no verb — readers see a URL but have no reason to click. Fix: always include a verb-phrase (`Visit sgtoday.sg for more info` / `详情请访问 sgtoday.sg`).
+- CTA `Visit sgtoday.sg for more info` rendered all at 22px / weight 700 — readable but the URL token doesn't pop. Eye reads the sentence and skips the link. Fix: wrap `sgtoday.sg` in `<tspan>` at ≥ +4px font-size, weight 900, accent-coloured, so the URL stands proud of the surrounding verb-phrase.
+- CTA URL bolded + larger but keeping the same ink colour as the verb-phrase. The URL still reads as part of the sentence rather than as a link. Fix: give the URL tspan an accent `fill` (terracotta / gold / brand-coloured) so it visually separates — colour is the strongest "this is the link" signal.
+- Schedule on a rednote slide reading `MON · 13 MAY` — English, and the day-of-week computed wrong. Fix: rednote schedule MUST be Chinese (`周一 · 5月13日`), and the weekday MUST be computed from the real ISO event date — never hand-typed, never inferred from a free-form string.
+- Mirrored photo treatment (`P09-mirror-symmetry`) applied to a source poster containing a large English headline → the mirrored half renders the headline backwards (`POC A HTIW EEFFOC`). Fix: never apply mirror to text-heavy posters; restrict `P09` to photographic subjects (porcelain, calligraphy objects, landscapes) where mirroring doesn't reveal reversed text.
 
 ---
 
