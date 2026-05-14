@@ -10,19 +10,19 @@ Produces ready-to-publish Instagram carousel slides — one slide per selected e
 **Pipeline at a glance:**
 
 1. Fetch events from Supabase (general-audience selection, venue extraction, hi-res image enrichment).
-2. **Pick a P×S catalog composition per event (default path).** Photo Treatment `P01-P16` from the source photo's aspect/subject, Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Render each slide as a bespoke independent SVG honouring the treatment's frame rule and the style's chrome, with palette from `derivePaletteFromImage(base)`. Vary combos across the carousel.
-3. **Fallback to the LAYOUTS module only when the source image is unusable** (null / 404 / placeholder / `< 1KB` / aspect outside `[0.4, 3.0]`). Compose via `LAYOUTS[layoutKey](base, ctx)`.
-4. Write the English caption + hashtags.
+2. **For every event, render a bespoke P×S catalog SVG → PNG.** Pick a Photo Treatment `P01-P16` from the source photo's aspect/subject and a Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Each slide is its own complete SVG string (no shared header / footer / pill helpers across slides) with palette from `derivePaletteFromImage(base)`. Vary combos across the carousel so adjacent slides don't share both P and S.
+3. **Fall back to the `LAYOUTS` module only when the source image is unusable** (null / 404 / `< 1KB` / placeholder filename) or its aspect is pathological (`> 3.0` ultra-wide or `< 0.4` ultra-tall). Compose via `LAYOUTS[layoutKey](base, ctx)`.
+4. Write the English caption + hashtags (and companion captions for rednote / facebook / threads).
 5. Write `post.json`.
-6. Report file paths + caption + hashtags to the user.
+6. Self-audit every slide against the five-axis checklist, then report to the user.
 
-**No AI image generation, no cover, no CTA on event slides.** A post is N event slides (plus an optional cover for multi-event compilations — see Step 2.5). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
+**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides (plus an optional cover for multi-event compilations — see Step 2.5). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
 
 ## Output Location
 
 `apps/scraper/output/social/{YYYY-MM-DD}/instagram/{theme}/`
 
-Files written: `event-1.png` … `event-N.png`, `post.json`.
+Files written: `event-1.png` … `event-N.png`, `caption.md`, `post.json` (plus `cover.png` for multi-event themes).
 
 ## Themes
 
@@ -86,7 +86,7 @@ Source: `apps/scraper/src/social/query.ts` (`selectEvents`).
 
 ### Step 1 — Fetch events from Supabase
 
-**Future-events-only rule (mandatory).** A post published on release date `R` must include only events whose `event_date >= R`. Past events (`event_date < R`) are excluded even if they would otherwise score highly. This aligns with the user-facing website which already hides past events (see `docs/marketing/strategy/overview.md`: "Weekend on Sunday only shows future events"). Concrete checks before composing slides:
+**Future-events-only rule (mandatory).** A post published on release date `R` must include only events whose `event_date >= R`. Past events (`event_date < R`) are excluded even if they would otherwise score highly. Concrete checks before composing slides:
 
 - The output directory `apps/scraper/output/social/{YYYY-MM-DD}/` IS the release date `R`. Use that date as the cutoff.
 - For each event, compute `weekday(event_date)` from the real ISO date — never infer the weekday from a free-form string like `"Mon, 1:30 pm"`.
@@ -98,20 +98,20 @@ Source: `apps/scraper/src/social/query.ts` (`selectEvents`).
 event.start_time >= R + 12 hours
 ```
 
-Reject events with `< 12h` of lead time even if their `start_time` is technically after `R`. A reader who sees the post in the morning needs time to plan, save, and decide before the event. Same-day-evening events (`Wed 8 PM` from a Wed-morning post = +11h) typically fail this test and must be replaced with a later instance of the same series.
+Reject events with `< 12h` of lead time even if their `start_time` is technically after `R`. Same-day-evening events (`Wed 8 PM` from a Wed-morning post = +11h) typically fail this test and must be replaced with a later instance of the same series.
 
 **Exceptions:**
 
 - **Multi-day events / exhibitions / running tours**: use `end_time >= R + 12h` instead. Frame the schedule as the date range, not a single moment that's already passed.
 - **Recurring series**: pick the next future occurrence whose `start_time >= R + 12h`. Query Supabase for the next session, not the series-first start. Display that occurrence's date on the slide.
 
-See `../_shared/social-post-self-audit.md` Pre-flight #4 for full anti-pattern catalog.
+See `../_shared/social-post-self-audit.md` Pre-flight #4 for the full anti-pattern catalog.
 
 Run a one-off tsx script to call `queryEvents()` and `toSelectedEvent()` with `audience: "general"`. The query helper does three things:
 
 1. **Selects events** by date filter / category / value bias. The `dateFilter` (e.g. `week`, `weekend`, `next-week`) already enforces "future relative to today", but **double-check** that no returned event has `event_date < release_date`.
 2. **Extracts venue** (`extractVenueFromDescription`) — many events have `venue_id = NULL` but encode the venue inside `events.description` in a recognisable shape (sistic short-line, sportshub trailing parens, onepa CC parens, nlb `📍 Library —`). Falls back to `"Singapore"` only when no rule matches.
-3. **Enriches image_url** (`resolveBestImage` in `image-enricher.ts`) — fetches each selected event's source detail page and pulls a higher-resolution hero (sistic 436×326 → 1194×556, etc.). On any failure the original `image_url` is preserved.
+3. **Enriches image_url** (`resolveBestImage` in `image-enricher.ts`) — fetches each selected event's source detail page and pulls a higher-resolution hero. On any failure the original `image_url` is preserved.
 
 ```bash
 cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
@@ -128,21 +128,39 @@ cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
 
 Capture stdout — that is the canonical event list for this run. Each `SelectedEvent` carries `title`, `venue` (already extracted), `time`, `price`, `category`, `source_url`, `image_url` (already enriched), `is_free`. See `apps/scraper/src/social/types.ts`.
 
-### Step 2 — Compose each slide as a P×S catalog composition (default path)
+Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as the base in Step 2.
 
-**The P×S catalog is the default rendering path for every event slide — it is not a "preferred" or "Tier 1" option, it is THE renderer.** Walk Step 2.A → Step 2.B → Step 2.C below for every event, render the bespoke SVG, then move on. The `LAYOUTS` module in Step 2.4 is a **last-resort fallback** that fires only when the source image is unusable or has a pathological aspect (`> 3.0` panorama or `< 0.4` very-tall) — those gates are concrete numeric thresholds, not subjective "feels unusual" calls.
+### Step 2 — Render each event slide as a bespoke P×S catalog SVG
 
-Source: `../_shared/single-image-templates.md` (16 photo treatments `P01-P16` + 14 style examples `S01-S14`). Thumbnails live under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference.
+**This is the default and only rendering path for event slides whose source photo is usable.** For every event:
 
-A P×S composition applies when:
+1. Read the source photo's aspect ratio via `sharp(base).metadata()`.
+2. Pick a **Photo Treatment** `P01-P16` from Step 2.A (driven by photo signals).
+3. Pick a **Style Example** `S01-S14` from Step 2.B (driven by event tone).
+4. Cross-check incompatibility per Step 2.C; reroll if the combo clashes.
+5. Write a complete, self-contained SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
+6. Save as `event-{i+1}.png`.
 
-- the source `image_url`'s aspect ratio and subject density matches a Photo Treatment's frame rule (each `Pn` entry in the catalog lists explicit "Best when / Avoid when" criteria), AND
-- the event tone matches a Style Example's "what to borrow" line, AND
-- the resulting composition can honour the salience anchors (where the title / schedule / `sgtoday.sg` go) for this event's actual data.
+**Catalog reference:** `../_shared/single-image-templates.md` — 16 photo treatments + 14 style examples, each with `Best when / Avoid when / Frame ratio / What to borrow` rules. Thumbnails live under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference. **Always re-read the thumbnail before writing the SVG for a combo** so the renderer actually matches the catalog entry (S09 has pink daisies + handwritten title + tilted strips; if your S09 has none of those, the renderer doesn't match S09).
 
-**Two layers, two picks.** First pick the Photo Treatment from the event's image signals; then pick the Style Example from the event's tone signals.
+**Each slide writes its own complete SVG.** Do NOT extract a shared `SVG_HEAD()` / `SCHEDULE_PILL()` / `CALLOUT()` / `FOOTER()` helper that all combos call. If 8 slides start with the same `<text x=80 y=160>` title block and end with the same `<rect y=1420>` footer bar, the carousel reads as "one design with palette variants" even though the combos differ — that fails the catalog promise. Each combo decides independently:
 
-##### Step 2.A — Photo Treatment (`P01-P16`) — driven by the source photo
+- Title position (top-left / centred / corner-stacked / vertical / cross-seam / spread-letterspaced).
+- Schedule expression (pill / typographic line / inset dark strip / embedded in color block / no pill).
+- Footer form (pill CTA / typographic strip / corner badge / 4-column tag bar / handwritten signature).
+- Decoration kit (per the chosen S-example's "what to borrow" line).
+
+A self-contained SVG for one slide typically runs ~80–140 lines of SVG string when parameterised. You are rendering **N slides (default 8) for THIS run**, not all 16 × 14 theoretical combos — each slide picks one P×S and only that combo's SVG gets written.
+
+**Helpers you actually call** (real, existing exports — not aspirational):
+
+- `derivePaletteFromImage(base)` from `apps/scraper/src/social/layouts/auto-color.ts` — returns `{ palette, preset, brand }`. `palette` is a full `LayoutPalette` you can read individual keys off (`palette.brand`, `palette.ink`, `palette.paper`, `palette.surface`, `palette.accent`).
+- `sharp(svgBuffer).png().toBuffer()` from sharp — rasterise the assembled SVG.
+- For Instagram, schedule + title stay in English — no zh translation needed. Read straight off `SelectedEvent.title` and `SelectedEvent.time`.
+
+There is **no `renderCatalogComposition()` function**. You write the SVG inline in your one-shot render script. Treat the catalog entry's "Frame ratio" and "Salience anchors" as authoritative; everything else flows from the chosen palette.
+
+#### Step 2.A — Photo Treatment (`P01-P16`) — driven by the source photo
 
 Walk the table top-to-bottom; first matching row wins.
 
@@ -164,15 +182,15 @@ Walk the table top-to-bottom; first matching row wins.
 | Soft / wellness / lifestyle flow (spring promo, yoga, garden tour) | `P16-curve` |
 | Information-dense, saturate-the-feed weekly hero | `P07-full-bleed-text` → `P12-grid-split` → `P01-flat` |
 | Experimental tone + landscape source with vertical depth | `P05-staggered` → `P04-strip-cut` |
-| Image is unusable (`image_url` null, HTTP 4xx/5xx on fetch, file `< 1KB`, or filename matches `/placeholder\|default\|missing/i`) | Fall through to Step 2.4 (`LAYOUTS.bubble` — illustration-driven, photo argument ignored) |
+| Image is unusable (`image_url` null, HTTP 4xx/5xx on fetch, file `< 1KB`, or filename matches `/placeholder\|default\|missing/i`) | Fall through to Step 2.4 |
 | Aspect ratio is pathological (`> 3.0` ultra-wide panorama, `< 0.4` ultra-tall) | Fall through to Step 2.4 |
 | Aspect is merely "unusual but within `[0.4, 3.0]`" (e.g. 16:9 widescreen, 2:3 portrait) | **Stay in P×S.** Pick `P10-centered` or `P01-flat` — both contain any aspect inside the frame |
 
 P-treatments never fight the photo. If the only fit is `P04` / `P05` / `P15` but the photo is portrait or the subject is asymmetric, fall through to the next row rather than force-fit. When in doubt, `P10-centered` is the safest universal choice; `P01-flat` is the second safest.
 
-##### Step 2.B — Style Example (`S01-S14`) — driven by event tone
+#### Step 2.B — Style Example (`S01-S14`) — driven by event tone
 
-Pick the aesthetic reference based on category / title keywords / venue. List candidates in priority order — pick the 1st unless that style was used on the previous slide.
+Pick the aesthetic reference based on category / title keywords / venue. List candidates in priority order — pick the 1st unless that style was used on the adjacent slide (then fall through).
 
 | Event signal | S-example candidates (in order) |
 |--------------|----------------------------------|
@@ -190,9 +208,9 @@ Pick the aesthetic reference based on category / title keywords / venue. List ca
 | Information-dense weekly compilation / multi-tag hero | `S01-cover-classic` → `S08-edge-anchored-alt` → `S03-quiet-grid` |
 | Generalist / fallback | `S01-cover-classic` → `S03-quiet-grid` → `S07-edge-anchored` |
 
-##### Step 2.C — Compatibility check before rendering
+#### Step 2.C — Compatibility check before rendering
 
-Some `P × S` combos clash. Reject and reroll if any of these apply (see catalog "How to combine: cross-check compatibility"):
+Some `P × S` combos clash. Reject and reroll if any of these apply:
 
 - `P02-edge-bleed × S05-mega-letter-frame` — four corner glyphs fight the bleed.
 - `P04-strip-cut × S05-mega-letter-frame` — both want corner real estate.
@@ -210,139 +228,40 @@ If the picked `P × S` is rejected, fall through to the 2nd-priority entry on wh
 
 Render the chosen P×S as a bespoke SVG → PNG. The photo-treatment frame rule (match the photo's aspect for `contain` zero-crop / zero-letterbox) and the salience anchors are mandatory; the five-axis self-audit in Step 5 still applies.
 
-#### Step 2.4 — Fallback: deterministic LAYOUTS module (image-unusable case only)
+#### Step 2.D — One-shot render script skeleton
 
-**Fire this path only when the Step 2.A table sent the slide here** — i.e. `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`. Do NOT fall through here because "the photo doesn't fit a P treatment perfectly" or "the event tone is too generic" — P10-centered + S01-cover-classic is a valid universal P×S choice and always wins over a LAYOUTS render aesthetically.
-
-`LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven (no source photo required):
-
-**Photo-driven (use the event's `image_url` as the base):**
-
-| Key | Visual | Font | Best for |
-|-----|--------|------|----------|
-| `collage` | Magazine / scrapbook — circular cutout + cream paper + brand disc + brand-tinted secondary cutout | Baoli SC (clerical) | Strongest hero shot. Default for marquee events (concerts, exhibitions). |
-| `overlay` | Full-bleed image (auto fit + blur letterbox) + bottom dark gradient + reversed text + Memphis confetti + edge tape on margins | Hiragino Sans (modern sans) | Photo-led events with a clean composition. |
-| `block` | Top brand masthead + image (auto fit) + bottom frosted rounded card | Hiragino Sans | When the photo is busy; the card isolates type. |
-| `whitespace` | Full-bleed image + text in the photo's natural negative space + brand-coloured stars + botanical sprig in margins | Yuanti SC (rounded) | Photographic bases with a clean top region (sky / wall / glass roof). **Avoid for promotional poster bases**. |
-| `card` | Legacy framed-card layout — image card + decorative halo (corner ribbon, hairline grid, micro accents) + meta row below | Hiragino Sans | Safe fallback if other layouts misbehave on a particular base. |
-| `polaroid` | Centred polaroid card on paper bg with 4 washi tape strips + star + heart sticker decorations, `-3°` rotation, handwriting-style date | Hannotate SC (handwritten) | Single strong photographic event (food, candid scenes). |
-| `editorial` | Magazine cover — huge ⅓-of-canvas headline left, image window bottom-right, oversize translucent "04" + ISSUE slug + decorative quote glyph | Songti SC (serif) | "Quiet" cultural events (talks, exhibitions, literature, theatre). |
-| `frame` | Non-rotated polaroid: thick white frame around the full photo, title + meta in the paper margin + scattered margin stars + corner fleurette clusters | Songti SC | Cleaner / more usable polaroid alternative. Works for posters too. |
-| `tape` | Photo "taped" to paper bg with two washi strips + scattered stars + heart doodles + squiggle underline, italic title above | Hannotate SC | Workshops, family events, casual outdoor activities — handmade journal feel. |
-| `duotone` | Photo posterised to two colours (palette.surface shadows + palette.brand highlights) + Memphis confetti scatter + left-edge "TITLE" tape | Hiragino Sans | Strong unified colour identity. **Avoid for posters with on-poster type**. |
-| `quote` | Darkened photo + giant brand-coloured Latin `"` + mirrored closing quote + VOL · 04 · 2026 badge + italic pull-quote title + side dot column | Songti SC | Cultural / talks / literature / theatre — events with a "voice". |
-| `magazine` | Brand-coloured top masthead bar + huge editorial headline + photo bottom 60% + white info card | Songti SC | Generalist formal magazine cover. Works across event types. |
-| `stamp` | Photo + giant rotated VISITED passport stamp + smaller DESTINATION stamp + dotted route line with airplane | Baoli SC | Travel / outdoor / "destination" events (Sentosa, parks, sailing). |
-| `notebook` | Lined-notebook page (cream + ruled lines + red margin + binder holes) + photo "taped" diagonally + scattered star/heart/check stickers + plant doodle + washi tape | Hannotate SC | Journaling vibe — workshops, casual outings, family activities. |
-| `ribbon` | Full-bleed photo + diagonal brand-coloured ribbon banner (rotated -15°) + sparkle clusters at ribbon corners | Baoli SC | Marquee events that want immediate visual impact (concerts, festivals). |
-| `clipping` | Newspaper-clipping aesthetic — aged paper + tilted photo + two-column body + 4-corner printer's-mark ornaments + ISSUE 04 / CLIPPED ARCHIVE stamps | Songti SC | Heritage, talks, literature, traditional crafts. **Avoid for K-pop / contemporary events**. |
-
-**Illustration-driven (the photo argument is ignored — use these for product announcements, launches, or events without a usable source image):**
-
-| Key | Visual | Font | Best for |
-|-----|--------|------|----------|
-| `bubble` | Soft saturated bg + sticker-bubble title (white fill + thick dark outline + drop shadow) + balloon bouquet illustration + yellow info card + LIMITED EVENT ribbon + QR sticker + scattered daisies/stars | Smiley Sans (trendy) | Warm / playful events — markets, family days, casual workshops, product launches. **Avoid for formal events**. |
-
-**Layouts deliberately not shipped:** `ticket` (concert-ticket stub) and `grid` (2×2 contact-sheet) were tried and removed — `ticket` was too literal a metaphor (only worked for concerts), `grid` produced repetitive crops of the same source image (we don't have multi-photo events). `pinned`, `festival`, `split` were retired in 2026-05 — the heavy Smiley Sans / brush headlines and saturated solid-colour backgrounds read as kitschy compared to the photo-led layouts; the user judged them "still not good" after several density refreshes. Don't reintroduce without a strong new reason.
-
-#### Step 2.4 decision matrix — LAYOUTS auto-pick (fallback only)
-
-Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered. Don't hand-pick. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd, etc.).
-
-| Event signal | Layout candidates (in order) |
-|--------------|------------------------------|
-| Image unusable (broken / placeholder / `image_url` null / very low-res) — only `bubble` is illustration-driven now | `bubble` (only option — leaves nothing to fall through to, so query.ts pre-filter on `image_url` is the real safety net) |
-| K-pop / world tour / marquee concert (`category=music` + K-pop name in title or `world tour` keyword) | `collage` → `ribbon` → `magazine` |
-| Local concert / live music (`category=music`, no K-pop markers) | `magazine` → `overlay` → `collage` |
-| Heritage / talks / literature / quiet cultural (`category=arts` + keywords like `heritage`, `lecture`, `talk`, `literature`, `winding`) | `editorial` → `quote` → `clipping` |
-| Exhibition / museum / gallery (`category=arts` + `exhibition` / `gallery` / `museum` in title or venue) | `frame` → `editorial` → `magazine` |
-| Workshop / class / hands-on (`category=workshops`) | `notebook` → `tape` → `polaroid` |
-| Family / kids / casual (`category=family`, or `is_free=true` + `kids` / `family` keywords) | `bubble` → `notebook` → `tape` |
-| Food / tasting / culinary tour (`category=food`) | `polaroid` → `frame` → `tape` |
-| Outdoor / nature / sailing / destination (`category=sports` or venue contains `Sentosa` / `Gardens` / `Park` / `Bay`) | `stamp` → `whitespace` → `frame` |
-| Marquee promo / sale / launch / festival (`festival` / `sale` / `launch` / `celebration` in title) | `magazine` → `ribbon` → `collage` |
-| Generalist / fallback (no clear signal) | `card` → `block` → `overlay` |
-
-**Vary layouts across the 8-slide carousel.** Even when 3 events all hit the same row, pick the 2nd / 3rd choice on the duplicates so no two adjacent slides share a layout. Visual rhythm matters more than perfect 1st-choice fidelity.
-
-**Auto-pick the palette too.** Default to `derivePaletteFromImage(base)` per slide — saturation-weighted dominant hue from the photo plus a coherent preset for the rest of the keys. Lock the whole post to a single preset (e.g. all `mono` / all `ink`) only when there's a strong thematic reason; the auto-derived palette will always look more "of the photo" than a manually chosen one.
-
-**Render skeleton** (one-shot script, not committed):
+Write a one-shot `apps/scraper/scripts/_render-<date>-<theme>.mjs` (gitignored). The script imports real helpers, picks P×S per event, writes a self-contained SVG per slide, and rasterises:
 
 ```ts
 import { readFileSync, writeFileSync } from "node:fs";
-import {
-  LAYOUTS,
-  derivePaletteFromImage,
-  type LayoutContext,
-  type LayoutKey,
-} from "../../src/social/layouts/index.js";
-import type { SelectedEvent } from "../../src/social/types.js";
+import sharp from "sharp";
+import { derivePaletteFromImage } from "../src/social/layouts/auto-color.js";
+import { LAYOUTS } from "../src/social/layouts/index.js";
+import type { SelectedEvent } from "../src/social/types.js";
 
-const events = /* the SelectedEvent[] from Step 1 */;
+const events: SelectedEvent[] = /* paste from Step 1 stdout */;
+const OUT = `./output/social/{date}/instagram/{theme}`;
 
 const KPOP_RE = /\b(ive|bts|blackpink|twice|seventeen|nct|exo|newjeans|itzy|aespa|stray kids|riize|le sserafim|gi-?dle|k-?pop|world tour)\b/i;
 
-function imageIsUnusable(e: SelectedEvent): boolean {
-  return !e.image_url || /placeholder|default|missing/i.test(e.image_url);
+type P = "P01-flat"|"P02-edge-bleed"|"P03-dual"|"P04-strip-cut"|"P05-staggered"
+       |"P06-stacked-dual-tone"|"P07-full-bleed-text"|"P08-triptych"
+       |"P09-mirror-symmetry"|"P10-centered"|"P11-left-right"
+       |"P12-grid-split"|"P13-scattered"|"P14-encircled"
+       |"P15-diagonal"|"P16-curve";
+type S = "S01-cover-classic"|"S02-oval-frame"|"S03-quiet-grid"|"S04-color-block"
+       |"S05-mega-letter-frame"|"S06-crossing-type"|"S07-edge-anchored"
+       |"S08-edge-anchored-alt"|"S09-collage-strips"|"S10-handwriting-note"
+       |"S11-handwriting-note-alt"|"S12-side-edge-photo"
+       |"S13-industrial-top-text"|"S14-dual-tone-stack";
+
+function imageIsUnusable(e: SelectedEvent, bytes: number): boolean {
+  return !e.image_url
+    || /placeholder|default|missing/i.test(e.image_url)
+    || bytes < 1024;
 }
 
-function pickLayout(e: SelectedEvent, prev: LayoutKey | null): LayoutKey {
-  const cats = e.category;
-  const t = (e.title ?? "").toLowerCase();
-  const v = (e.venue ?? "").toLowerCase();
-  let candidates: LayoutKey[];
-
-  if (imageIsUnusable(e)) {
-    // Only `bubble` is illustration-driven — falls through to "card/block/overlay"
-    // if bubble was just used.
-    candidates = ["bubble", "card", "block"];
-  } else if (cats.includes("music") && KPOP_RE.test(t)) {
-    candidates = ["collage", "ribbon", "magazine"];
-  } else if (cats.includes("music")) {
-    candidates = ["magazine", "overlay", "collage"];
-  } else if (cats.includes("arts") && /heritage|lecture|talk|literature|winding|history/.test(t)) {
-    candidates = ["editorial", "quote", "clipping"];
-  } else if (cats.includes("arts") && /exhibition|gallery|museum/.test(t + " " + v)) {
-    candidates = ["frame", "editorial", "magazine"];
-  } else if (cats.includes("workshops")) {
-    candidates = ["notebook", "tape", "polaroid"];
-  } else if (cats.includes("family") || (e.is_free && /kids|family/.test(t))) {
-    candidates = ["bubble", "notebook", "tape"];
-  } else if (cats.includes("food")) {
-    candidates = ["polaroid", "frame", "tape"];
-  } else if (cats.includes("sports") || /sentosa|gardens|park|bay/.test(v)) {
-    candidates = ["stamp", "whitespace", "frame"];
-  } else if (/festival|sale|launch|celebration/.test(t)) {
-    candidates = ["magazine", "ribbon", "collage"];
-  } else {
-    candidates = ["card", "block", "overlay"];
-  }
-
-  return candidates.find((c) => c !== prev) ?? candidates[0];
-}
-
-// Default path: pick a catalog composition (P × S). Returns null ONLY when the source image
-// is unusable (null / 404 / placeholder / < 1KB) or aspect is outside [0.4, 3.0].
-type PhotoTreatment =
-  | "P01-flat" | "P02-edge-bleed" | "P03-dual" | "P04-strip-cut" | "P05-staggered"
-  | "P06-stacked-dual-tone" | "P07-full-bleed-text" | "P08-triptych"
-  | "P09-mirror-symmetry" | "P10-centered" | "P11-left-right"
-  | "P12-grid-split" | "P13-scattered" | "P14-encircled"
-  | "P15-diagonal" | "P16-curve";
-type StyleExample =
-  | "S01-cover-classic" | "S02-oval-frame" | "S03-quiet-grid" | "S04-color-block"
-  | "S05-mega-letter-frame" | "S06-crossing-type" | "S07-edge-anchored"
-  | "S08-edge-anchored-alt" | "S09-collage-strips" | "S10-handwriting-note"
-  | "S11-handwriting-note-alt" | "S12-side-edge-photo"
-  | "S13-industrial-top-text" | "S14-dual-tone-stack";
-
-interface Composition {
-  treatment: PhotoTreatment;
-  style: StyleExample;
-}
-
-function isIncompatible(p: PhotoTreatment, s: StyleExample): boolean {
+function isIncompatible(p: P, s: S): boolean {
   if (p === "P02-edge-bleed" && s === "S05-mega-letter-frame") return true;
   if (p === "P04-strip-cut" && s === "S05-mega-letter-frame") return true;
   if (p === "P03-dual" && (s === "S05-mega-letter-frame" || s === "S06-crossing-type" || s === "S07-edge-anchored")) return true;
@@ -353,20 +272,12 @@ function isIncompatible(p: PhotoTreatment, s: StyleExample): boolean {
   return false;
 }
 
-function pickTreatment(
-  e: SelectedEvent,
-  aspect: number,
-  hasDualImages: boolean,
-  prev: PhotoTreatment | null,
-): PhotoTreatment | null {
-  if (imageIsUnusable(e)) return null;
-  let candidates: PhotoTreatment[] = [];
-
-  const cats = e.category;
+function pickTreatment(e: SelectedEvent, aspect: number, hasDual: boolean, prev: P | null): P | null {
+  if (aspect > 3.0 || aspect < 0.4) return null;
   const t = (e.title ?? "").toLowerCase();
   const v = (e.venue ?? "").toLowerCase();
+  const cats = e.category;
   const multiSubject = /family|group|ensemble|class|panorama|festival/.test(t);
-  const experimental = /experimental|fringe|underground|film|cinema/.test(t);
   const moodyPhoto = cats.includes("arts") && /photography|cinema|film|exhibition/.test(t + " " + v);
   const symmetric = /porcelain|calligraphy|temple|ceremony|classical|symphony/.test(t);
   const energetic = KPOP_RE.test(t) || /concert|festival|launch|celebration|anniversary|sport/.test(t);
@@ -375,195 +286,195 @@ function pickTreatment(
   const dense = /weekly|guide|round.?up|this week|10 events|top \d+/.test(t);
   const wellness = /yoga|wellness|mindfulness|spring|garden tour/.test(t);
   const biographical = /portrait|profile|interview|conversation with|featuring/.test(t);
+  const experimental = /experimental|fringe|underground|film|cinema/.test(t);
 
-  if (hasDualImages) {
-    candidates = ["P03-dual", "P11-left-right"];
-  } else if (moodyPhoto) {
-    candidates = ["P06-stacked-dual-tone", "P10-centered", "P01-flat"];
-  } else if (symmetric) {
-    candidates = ["P09-mirror-symmetry", "P10-centered", "P01-flat"];
-  } else if (tribute) {
-    candidates = ["P12-grid-split", "P15-diagonal", "P01-flat"];
-  } else if (dense) {
-    candidates = ["P07-full-bleed-text", "P12-grid-split", "P01-flat"];
-  } else if (energetic) {
-    candidates = ["P15-diagonal", "P07-full-bleed-text", "P10-centered"];
-  } else if (lyrical) {
-    candidates = ["P13-scattered", "P16-curve", "P01-flat"];
-  } else if (wellness) {
-    candidates = ["P16-curve", "P10-centered", "P01-flat"];
-  } else if (biographical) {
-    candidates = ["P14-encircled", "P08-triptych", "P10-centered"];
-  } else if (aspect >= 1.33 && multiSubject) {
-    candidates = ["P04-strip-cut", "P12-grid-split", "P01-flat"];
-  } else if (aspect >= 1.33 && experimental) {
-    candidates = ["P05-staggered", "P04-strip-cut", "P01-flat"];
-  } else if (aspect >= 1.33) {
-    candidates = ["P01-flat", "P02-edge-bleed", "P10-centered"];
-  } else if (aspect >= 0.8 && aspect <= 1.25) {
-    candidates = ["P10-centered", "P01-flat", "P02-edge-bleed"];
-  } else if (aspect < 0.8) {
-    candidates = ["P10-centered", "P01-flat", "P02-edge-bleed"];
-  } else {
-    return null;
-  }
+  let candidates: P[];
+  if (hasDual)                                  candidates = ["P03-dual", "P11-left-right"];
+  else if (moodyPhoto)                          candidates = ["P06-stacked-dual-tone", "P10-centered", "P01-flat"];
+  else if (symmetric)                           candidates = ["P09-mirror-symmetry", "P10-centered", "P01-flat"];
+  else if (tribute)                             candidates = ["P12-grid-split", "P15-diagonal", "P01-flat"];
+  else if (dense)                               candidates = ["P07-full-bleed-text", "P12-grid-split", "P01-flat"];
+  else if (energetic)                           candidates = ["P15-diagonal", "P07-full-bleed-text", "P10-centered"];
+  else if (lyrical)                             candidates = ["P13-scattered", "P16-curve", "P01-flat"];
+  else if (wellness)                            candidates = ["P16-curve", "P10-centered", "P01-flat"];
+  else if (biographical)                        candidates = ["P14-encircled", "P08-triptych", "P10-centered"];
+  else if (aspect >= 1.33 && multiSubject)      candidates = ["P04-strip-cut", "P12-grid-split", "P01-flat"];
+  else if (aspect >= 1.33 && experimental)      candidates = ["P05-staggered", "P04-strip-cut", "P01-flat"];
+  else if (aspect >= 1.33)                      candidates = ["P01-flat", "P02-edge-bleed", "P10-centered"];
+  else                                          candidates = ["P10-centered", "P01-flat", "P02-edge-bleed"];
 
   return candidates.find((c) => c !== prev) ?? candidates[0];
 }
 
-function pickStyle(e: SelectedEvent, prev: StyleExample | null): StyleExample {
-  const cats = e.category;
+function pickStyle(e: SelectedEvent, prev: S | null): S {
   const t = (e.title ?? "").toLowerCase();
   const v = (e.venue ?? "").toLowerCase();
-  let candidates: StyleExample[];
+  const cats = e.category;
+  let candidates: S[];
 
-  if (cats.includes("workshops")) {
-    candidates = ["S10-handwriting-note", "S11-handwriting-note-alt", "S09-collage-strips"];
-  } else if (cats.includes("food")) {
-    candidates = ["S10-handwriting-note", "S02-oval-frame", "S09-collage-strips"];
-  } else if (cats.includes("family") || (e.is_free && /kids|family/.test(t))) {
-    candidates = ["S02-oval-frame", "S10-handwriting-note", "S01-cover-classic"];
-  } else if (cats.includes("arts") && /heritage|lecture|talk|literature|history|civic/.test(t)) {
-    candidates = ["S13-industrial-top-text", "S05-mega-letter-frame", "S07-edge-anchored", "S12-side-edge-photo"];
-  } else if (cats.includes("arts") && /photography|cinema|film/.test(t + " " + v)) {
-    candidates = ["S14-dual-tone-stack", "S03-quiet-grid", "S04-color-block"];
-  } else if (cats.includes("arts") && /exhibition|gallery|museum/.test(t + " " + v)) {
-    candidates = ["S03-quiet-grid", "S13-industrial-top-text", "S12-side-edge-photo", "S07-edge-anchored"];
-  } else if (cats.includes("music") && KPOP_RE.test(t)) {
-    candidates = ["S04-color-block", "S06-crossing-type", "S01-cover-classic"];
-  } else if (cats.includes("music")) {
-    candidates = ["S06-crossing-type", "S04-color-block", "S01-cover-classic"];
-  } else if (cats.includes("sports") || /sentosa|gardens|park|bay/.test(v)) {
-    candidates = ["S12-side-edge-photo", "S03-quiet-grid", "S02-oval-frame"];
-  } else if (/festival|sale|launch|celebration/.test(t)) {
-    candidates = ["S04-color-block", "S06-crossing-type", "S09-collage-strips"];
-  } else {
-    candidates = ["S01-cover-classic", "S03-quiet-grid", "S07-edge-anchored"];
-  }
+  if (cats.includes("workshops"))                                                candidates = ["S10-handwriting-note", "S11-handwriting-note-alt", "S09-collage-strips"];
+  else if (cats.includes("food"))                                                candidates = ["S10-handwriting-note", "S02-oval-frame", "S09-collage-strips"];
+  else if (cats.includes("family") || (e.is_free && /kids|family/.test(t)))      candidates = ["S02-oval-frame", "S10-handwriting-note", "S01-cover-classic"];
+  else if (cats.includes("arts") && /heritage|lecture|talk|literature|history|civic/.test(t))
+                                                                                 candidates = ["S13-industrial-top-text", "S05-mega-letter-frame", "S07-edge-anchored", "S12-side-edge-photo"];
+  else if (cats.includes("arts") && /photography|cinema|film/.test(t + " " + v)) candidates = ["S14-dual-tone-stack", "S03-quiet-grid", "S04-color-block"];
+  else if (cats.includes("arts") && /exhibition|gallery|museum/.test(t + " " + v))
+                                                                                 candidates = ["S03-quiet-grid", "S13-industrial-top-text", "S12-side-edge-photo", "S07-edge-anchored"];
+  else if (cats.includes("music") && KPOP_RE.test(t))                            candidates = ["S04-color-block", "S06-crossing-type", "S01-cover-classic"];
+  else if (cats.includes("music"))                                               candidates = ["S06-crossing-type", "S04-color-block", "S01-cover-classic"];
+  else if (cats.includes("sports") || /sentosa|gardens|park|bay/.test(v))        candidates = ["S12-side-edge-photo", "S03-quiet-grid", "S02-oval-frame"];
+  else if (/festival|sale|launch|celebration/.test(t))                           candidates = ["S04-color-block", "S06-crossing-type", "S09-collage-strips"];
+  else                                                                           candidates = ["S01-cover-classic", "S03-quiet-grid", "S07-edge-anchored"];
 
   return candidates.find((c) => c !== prev) ?? candidates[0];
 }
 
-function pickComposition(
-  e: SelectedEvent,
-  aspect: number,
-  hasDualImages: boolean,
-  prev: Composition | null,
-): Composition | null {
-  const treatment = pickTreatment(e, aspect, hasDualImages, prev?.treatment ?? null);
+function pickComposition(e: SelectedEvent, aspect: number, hasDual: boolean, prev: {treatment: P, style: S} | null) {
+  const treatment = pickTreatment(e, aspect, hasDual, prev?.treatment ?? null);
   if (!treatment) return null;
   let style = pickStyle(e, prev?.style ?? null);
   if (isIncompatible(treatment, style)) {
-    const styleFallbacks: StyleExample[] = ["S01-cover-classic", "S03-quiet-grid", "S09-collage-strips"];
-    style = styleFallbacks.find((s) => !isIncompatible(treatment, s)) ?? "S01-cover-classic";
+    const fallbacks: S[] = ["S01-cover-classic", "S03-quiet-grid", "S09-collage-strips"];
+    style = fallbacks.find((s) => !isIncompatible(treatment, s)) ?? "S01-cover-classic";
   }
   return { treatment, style };
 }
 
-let prevComp: Composition | null = null;
-let prevLayout: LayoutKey | null = null;
+// Each of these writes a complete self-contained SVG string for that P×S combo.
+// NOT a shared template — the function's body is bespoke per combo, reflecting
+// the catalog entry's frame rule + salience anchors + decoration kit.
+async function renderP01FlatXS01CoverClassic(base: Buffer, ctx: SlideCtx): Promise<Buffer> { /* ~100 LOC */ }
+async function renderP10CenteredXS03QuietGrid(base: Buffer, ctx: SlideCtx): Promise<Buffer> { /* ~100 LOC */ }
+async function renderP15DiagonalXS04ColorBlock(base: Buffer, ctx: SlideCtx): Promise<Buffer> { /* ~100 LOC */ }
+// ... add as needed for the combos this run picked
+
+const renderers: Record<string, (base: Buffer, ctx: SlideCtx) => Promise<Buffer>> = {
+  "P01-flat|S01-cover-classic": renderP01FlatXS01CoverClassic,
+  "P10-centered|S03-quiet-grid": renderP10CenteredXS03QuietGrid,
+  "P15-diagonal|S04-color-block": renderP15DiagonalXS04ColorBlock,
+  // ...
+};
+
+interface SlideCtx {
+  index: number;
+  total: number;
+  titleEn: string;
+  venue: string;
+  timeEn: string;       // raw English time straight off SelectedEvent.time
+  price: string;
+  brandUrl: "sgtoday.sg";
+  palette: ReturnType<typeof derivePaletteFromImage> extends Promise<infer R> ? R extends { palette: infer P } ? P : never : never;
+}
+
+let prevComp: {treatment: P, style: S} | null = null;
 for (let i = 0; i < events.length; i++) {
   const e = events[i];
-  const base = readFileSync(`./output/social/{date}/instagram/{theme}/raw/event-${i + 1}.jpg`);
-  const aspect = await getImageAspect(base);
-  const hasDualImages = Boolean(e.image_url_a && e.image_url_b);
+  const base = readFileSync(`${OUT}/raw/event-${i + 1}.jpg`);
+  const meta = await sharp(base).metadata();
+  const aspect = (meta.width ?? 1) / (meta.height ?? 1);
+  const hasDual = Boolean((e as any).image_url_a && (e as any).image_url_b);
   const { palette, preset, brand } = await derivePaletteFromImage(base);
 
-  const ctx: LayoutContext = {
-    platform: "instagram",
+  const ctx: SlideCtx = {
     index: i + 1,
     total: events.length,
-    titleZh: e.title, // ignored on instagram by most layouts; keep raw English
     titleEn: e.title,
     venue: e.venue,
-    timeZh: e.time,
+    timeEn: e.time,
     price: e.price,
     brandUrl: "sgtoday.sg",
     palette,
   };
 
-  // Default path — P×S catalog composition.
-  const comp = pickComposition(e, aspect, hasDualImages, prevComp);
-  let layoutKey: LayoutKey | null = null;
+  const comp = pickComposition(e, aspect, hasDual, prevComp);
   let buf: Buffer;
+  let renderer: string;
+
   if (comp) {
-    buf = await renderCatalogComposition(comp.treatment, comp.style, base, ctx);
+    const key = `${comp.treatment}|${comp.style}`;
+    const fn = renderers[key];
+    if (!fn) throw new Error(`No renderer for ${key} — add one in this script.`);
+    buf = await fn(base, ctx);
+    renderer = `P×S: ${comp.treatment} × ${comp.style}`;
     prevComp = comp;
   } else {
-    // Fallback — deterministic LAYOUTS module (only fires when pickComposition returned null).
-    layoutKey = pickLayout(e, prevLayout);
-    buf = await LAYOUTS[layoutKey](base, ctx);
-    prevLayout = layoutKey;
+    // Step 2.4 fallback — only fires for unusable / pathological aspect.
+    buf = await LAYOUTS.bubble(base, { /* LayoutContext fields */ } as any);
+    renderer = `LAYOUTS fallback: bubble`;
   }
 
-  writeFileSync(`./output/social/{date}/instagram/{theme}/event-${i + 1}.png`, buf);
-  // Persist on events[i] in post.json:
-  //   photo_treatment: comp?.treatment ?? null
-  //   style_example:   comp?.style ?? null
-  //   layout:          layoutKey ?? null
-  //   palette_preset:  preset
-  //   palette_brand:   brand
+  writeFileSync(`${OUT}/event-${i + 1}.png`, buf);
+  // Persist comp + renderer + preset + brand on events[i] for post.json.
 }
 ```
 
-`renderCatalogComposition(treatment, style, base, ctx)` is a thin SVG composer keyed on `treatment` (decides where/how the photo sits) and `style` (decides typography / palette accents / decorations). The treatment is structural and mandatory; the style is aesthetic and informs the chrome. Each composer (a) reads the photo aspect, (b) sets the frame per the treatment's frame-ratio rule so contain produces zero crop / zero letterbox, (c) places title / schedule pill / sgtoday.sg CTA in the salience anchors, (d) emits an SVG with the base64-embedded photo, (e) rasterises via rsvg-convert / sharp.
+The `renderers` map is the **only** place that grows: you add a new entry the first time a slide picks a combo you haven't rendered before in this run, and that entry writes the bespoke SVG for that combo (per the catalog spec). For an 8-slide carousel you typically add 4–8 entries — not 224. The render function for a single combo is ~80–140 LOC of SVG string when parameterised by `ctx`.
 
-The decision matrix above is the source of truth — keep `pickLayout()` in sync with it when extending.
+**Palette discipline.** The slide's brand colour MUST come from `palette.brand` (derived from the photo via `derivePaletteFromImage`), not a hand-picked hex. Build the slide's 3-colour system around it:
 
-**Palette overrides** (optional): each layout has its own `DEFAULT_PALETTE`. Pass `ctx.palette` (Partial) to override per-slide colours — useful for visual rhythm across an 8-slide carousel, or for branding a specific theme. See `apps/scraper/src/social/layouts/types.ts` for the palette shape.
+- **brand** — `palette.brand` itself.
+- **ink** — `palette.ink` (a dark tinted-neutral of the brand, **not** pure black).
+- **paper** — `palette.paper` (a very-light tint of the brand, **not** pure white).
+- **accent** (optional, ≤1 element) — `palette.accent` for a single sticker / URL highlight.
 
-**Palette presets** — `apps/scraper/src/social/layouts/palettes.ts` ships 14 named presets so you don't have to hand-pick hex values. Pick by mood / setting:
+Persist `palette_preset` and `palette_brand` on `events[i]` in `post.json` for retrospective analysis.
 
-| Name | Vibe | Good for |
-|------|------|----------|
-| `sunset` | Warm orange/red (default brand) | Marquee events, signature venues |
-| `oceanic` | Deep blues | Concerts, nightlife, photography |
-| `forest` | Forest green | Nature, wildlife, parks, gardens |
-| `mono` | Black + white | Photography exhibitions, modern art |
-| `neon` | Magenta + cyan glow | K-pop, EDM, gaming, street culture |
-| `pastel` | Soft pink/peach | Family, weddings, brunch, wellness |
-| `ink` | Indigo + bone | Literature, film, theatre, classical |
-| `coral` | Coral + cream | Food, summer, beach, festivals |
-| `lemon` | Citrus yellow | Family, brunch, food markets, sunny outdoor events |
-| `plum` | Wine purple | Theatre, opera, wine tastings, late-night performances |
-| `sage` | Muted green-grey | Wellness, yoga, mindfulness, herbal / nature workshops |
-| `terracotta` | Earthy red-brown | Heritage, pottery, archaeology, traditional crafts |
-| `cobalt` | Royal blue | Sports, tech, urban / civic events, business panels |
-| `gold` | Warm metallic gold | Premium / signature events, gala, awards, fine dining |
+#### Step 2.4 — Fallback: deterministic `LAYOUTS` module (image-unusable case only)
 
-Usage:
+**Fire this path only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered** — i.e. `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`. Do NOT fall through here because "the photo doesn't fit a P treatment perfectly" or "the event tone is too generic" — `P10-centered × S01-cover-classic` is a valid universal P×S choice and always wins aesthetically over a `LAYOUTS` render.
 
-```ts
-import { LAYOUTS, PALETTES } from "../../src/social/layouts/index.js";
+`LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven.
 
-const buf = await LAYOUTS.collage(base, {
-  // …other ctx fields…
-  palette: PALETTES.oceanic, // pass a full preset
-});
-```
+**Photo-driven** (use the event's `image_url` as the base):
 
-You can mix presets across slides for visual variety (e.g. alternate `sunset` and `ink` across the 8-slide carousel) or override individual keys on top of a preset (`palette: { ...PALETTES.oceanic, brand: "#ff0066" }`).
+| Key | Visual | Font | Best for |
+|-----|--------|------|----------|
+| `collage` | Magazine / scrapbook — circular cutout + cream paper + brand disc + brand-tinted secondary cutout | Baoli SC (clerical) | Strongest hero shot. Default for marquee events (concerts, exhibitions). |
+| `overlay` | Full-bleed image (auto fit + blur letterbox) + bottom dark gradient + reversed text + Memphis confetti + edge tape on margins | Hiragino Sans (modern sans) | Photo-led events with a clean composition. |
+| `block` | Top brand masthead + image (auto fit) + bottom frosted rounded card | Hiragino Sans | When the photo is busy; the card isolates type. |
+| `whitespace` | Full-bleed image + text in the photo's natural negative space + brand-coloured stars + botanical sprig in margins | Yuanti SC (rounded) | Photographic bases with a clean top region (sky / wall / glass roof). **Avoid for promotional poster bases**. |
+| `card` | Framed-card layout — image card + decorative halo (corner ribbon, hairline grid, micro accents) + meta row below | Hiragino Sans | Safe fallback if other layouts misbehave on a particular base. |
+| `polaroid` | Centred polaroid card on paper bg with 4 washi tape strips + star + heart sticker decorations, `-3°` rotation, handwriting-style date | Hannotate SC (handwritten) | Single strong photographic event (food, candid scenes). |
+| `editorial` | Magazine cover — huge ⅓-of-canvas headline left, image window bottom-right, oversize translucent issue number + decorative quote glyph | Songti SC (serif) | "Quiet" cultural events (talks, exhibitions, literature, theatre). |
+| `frame` | Non-rotated polaroid: thick white frame around the full photo, title + meta in the paper margin + scattered margin stars + corner fleurette clusters | Songti SC | Cleaner / more usable polaroid alternative. Works for posters too. |
+| `tape` | Photo "taped" to paper bg with two washi strips + scattered stars + heart doodles + squiggle underline, italic title above | Hannotate SC | Workshops, family events, casual outdoor activities — handmade journal feel. |
+| `duotone` | Photo posterised to two colours (surface shadows + brand highlights) + Memphis confetti scatter + left-edge "TITLE" tape | Hiragino Sans | Strong unified colour identity. **Avoid for posters with on-poster type**. |
+| `quote` | Darkened photo + giant brand-coloured Latin `"` + mirrored closing quote + issue badge + italic pull-quote title + side dot column | Songti SC | Cultural / talks / literature / theatre — events with a "voice". |
+| `magazine` | Brand-coloured top masthead bar + huge editorial headline + photo bottom 60% + white info card | Songti SC | Generalist formal magazine cover. Works across event types. |
+| `stamp` | Photo + giant rotated VISITED passport stamp + smaller DESTINATION stamp + dotted route line with airplane | Baoli SC | Travel / outdoor / "destination" events (Sentosa, parks, sailing). |
+| `notebook` | Lined-notebook page (cream + ruled lines + red margin + binder holes) + photo "taped" diagonally + scattered sticker decorations + plant doodle + washi tape | Hannotate SC | Journaling vibe — workshops, casual outings, family activities. |
+| `ribbon` | Full-bleed photo + diagonal brand-coloured ribbon banner (rotated -15°) + sparkle clusters at ribbon corners | Baoli SC | Marquee events that want immediate visual impact (concerts, festivals). |
+| `clipping` | Newspaper-clipping aesthetic — aged paper + tilted photo + two-column body + 4-corner printer's-mark ornaments + issue stamps | Songti SC | Heritage, talks, literature, traditional crafts. **Avoid for K-pop / contemporary events**. |
 
-**Image-driven palette (recommended default)** — `apps/scraper/src/social/layouts/auto-color.ts` exposes `derivePaletteFromImage(base)` which extracts the saturation-weighted dominant hue from the base image and returns a complete palette: `brand` set to the extracted colour, the rest of the keys copied from the closest semantic preset (so `paper` / `surface` / text colours stay internally coherent rather than fighting the new brand colour).
+**Illustration-driven** (the photo argument is ignored — use when there is no usable source image):
 
-```ts
-import { LAYOUTS, derivePaletteFromImage } from "../../src/social/layouts/index.js";
+| Key | Visual | Font | Best for |
+|-----|--------|------|----------|
+| `bubble` | Soft saturated bg + sticker-bubble title (white fill + thick dark outline + drop shadow) + balloon bouquet illustration + yellow info card + LIMITED EVENT ribbon + QR sticker + scattered daisies/stars | Smiley Sans (trendy) | Warm / playful events — markets, family days, casual workshops, product launches. **Avoid for formal events**. |
 
-const base = readFileSync(`./output/social/{date}/instagram/{theme}/raw/event-${i + 1}.jpg`);
-const { palette, preset, brand } = await derivePaletteFromImage(base);
-// preset / brand are returned for logging — useful in post.json for retrospective analysis.
+#### Step 2.4 decision matrix — `LAYOUTS` auto-pick (fallback only)
 
-const buf = await LAYOUTS.collage(base, {
-  // …other ctx fields…
-  palette,
-});
-```
+Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd).
 
-Use this as the default unless a slide is deliberately off-theme (e.g. you want the whole post in `mono` regardless of imagery). The algorithm is saturation-weighted so a small but vivid focal element (a red lantern, a green bonsai, a hot-pink stage light) wins over big greyish backgrounds — which is what you want for accent colour. Persist the chosen `preset` + `brand` per slide on `events[i]` in `post.json` so future runs can reproduce the look or audit colour drift.
+| Event signal | Layout candidates (in order) |
+|--------------|------------------------------|
+| Image unusable — only `bubble` is illustration-driven | `bubble` (only option; the query-time `image_url` pre-filter is the real safety net) |
+| K-pop / world tour / marquee concert (`category=music` + K-pop name in title or `world tour` keyword) | `collage` → `ribbon` → `magazine` |
+| Local concert / live music (`category=music`, no K-pop markers) | `magazine` → `overlay` → `collage` |
+| Heritage / talks / literature / quiet cultural (`category=arts` + keywords like `heritage`, `lecture`, `talk`, `literature`) | `editorial` → `quote` → `clipping` |
+| Exhibition / museum / gallery (`category=arts` + `exhibition` / `gallery` / `museum` in title or venue) | `frame` → `editorial` → `magazine` |
+| Workshop / class / hands-on (`category=workshops`) | `notebook` → `tape` → `polaroid` |
+| Family / kids / casual (`category=family`, or `is_free=true` + `kids` / `family` keywords) | `bubble` → `notebook` → `tape` |
+| Food / tasting / culinary tour (`category=food`) | `polaroid` → `frame` → `tape` |
+| Outdoor / nature / sailing / destination (`category=sports` or venue contains `Sentosa` / `Gardens` / `Park` / `Bay`) | `stamp` → `whitespace` → `frame` |
+| Marquee promo / sale / launch / festival (`festival` / `sale` / `launch` / `celebration` in title) | `magazine` → `ribbon` → `collage` |
+| Generalist / fallback (no clear signal) | `card` → `block` → `overlay` |
+
+**Always pass `derivePaletteFromImage(base)` output as `ctx.palette`** — so the fallback path inherits the same event-driven palette discipline as the P×S path. See `apps/scraper/src/social/layouts/types.ts` for the `LayoutContext` shape and `apps/scraper/src/social/layouts/palettes.ts` for the named presets if you need to override individual keys.
 
 ### Step 2.5 — (Optional) Render a cover slide
 
-If the post is a **multi-event compilation** (week-preview, weekend-guide, family, next-week themes — anything where you want a "tease all events at once" lead slide), render an extra `cover.png` as **slide 0** of the carousel.
+If the post is a **multi-event compilation** (week-preview, weekend-guide, family, next-week themes), render an extra `cover.png` as **slide 0** of the carousel.
 
 The cover is NOT a P×S composition. It uses the dedicated **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). Currently `C01-photo-mosaic` is the canonical cover layout:
 
@@ -572,14 +483,14 @@ The cover is NOT a P×S composition. It uses the dedicated **C-template** from `
 - 3 supporting photos in a bottom row (270×380 each)
 - Title overlay on the hero — `This Week · in Singapore.` style, 120px white reversed on dark gradient + 64px accent italic subtitle
 - Dark callout panel in the bottom-right (240×380 ink-coloured) carrying badge + secondary headline + meta
-- Bottom dark CTA strip with `Visit sgtoday.sg for more info` (URL token accent-coloured, same Axis E.3 rules)
+- Bottom dark CTA strip with `Visit sgtoday.sg for more info` (URL token accent-coloured per Axis E.3)
 - Bottom footer strip with SG Today branding + issue number
 
-Photo cells use `preserveAspectRatio="xMidYMid slice"` (cropping is acceptable on a cover — the goal is unified mosaic look, not faithful representation of each event). Pick a hero photo that survives square cropping.
+Photo cells use `preserveAspectRatio="xMidYMid slice"` (cropping is acceptable on a cover — the goal is unified mosaic look). Pick a hero photo that survives square cropping.
 
 Persist `cover: "cover.png"` on `post.json` to mark its presence. Skip the cover for single-event posts.
 
-Worked example: `apps/scraper/output/social/2026-05-13/instagram/family/cover.png`.
+Reference path for an already-rendered cover: `apps/scraper/output/social/{any-prior-date}/instagram/family/cover.png`.
 
 ### Step 3 — Generate the English caption
 
@@ -593,16 +504,12 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 
 **Style — vary every time:**
 - Write as a friendly local who loves discovering events.
-- Randomly pick a hook style for the opening line:
-  - Question: "Did you know there are X free events this weekend?"
-  - Exclamation: "This weekend is packed!"
-  - Data: "8 events, 5 free, all near MRT"
-  - Suspense: "Most people don't know about this..."
+- Pick a hook style for the opening line — question / exclamation / data / suspense — and rotate across runs.
 - Vary the CTA each time.
 - Identify what makes THIS set of events special and build the narrative around it.
 - Include a personal tip or recommendation.
 
-**Hashtags:** Select **up to 20** from this pool (the strategy doc — `docs/marketing/strategy/overview.md` — caps Instagram at ≤20, NOT the previous "20-25" wording). Pick a different subset each time, place in the first comment when posting. `#SGToday` IS allowed on Instagram (English-language brand tag, unlike rednote).
+**Hashtags:** Select **up to 20** from this pool, picking a different subset each time. Place in the first comment when posting. `#SGToday` IS allowed on Instagram (English-language brand tag, unlike rednote). Source of truth: `docs/marketing/strategy/overview.md` Tag strategy table.
 
 ```
 #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend
@@ -619,19 +526,19 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 **Companion captions on other platforms (mandatory).** Whenever you write the Instagram `caption.md`, you ALSO produce companion captions for the other three platforms in the same release day. Each platform has its own voice — captions don't share text — but the underlying event list is shared. Outputs:
 
 - `apps/scraper/output/social/{date}/instagram/{theme}/caption.md` — this skill's job.
-- `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — Chinese, 300-800 chars, ≤10 tags, never `#SGToday`. See `sg-today-rednote` SKILL.
-- `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook above the fold; OG preview card carries visuals. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) for parent/expat groups.
-- `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Conversational, text-only, no hashtags (Threads convention). Reads like a Reddit comment. UTM: `?utm_source=threads&utm_medium=post`.
+- `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — Chinese, 400-800 chars, ≤10 tags, never `#SGToday`. See `sg-today-rednote` SKILL.
+- `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook above the fold. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) for parent/expat groups.
+- `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Conversational, text-only, no hashtags (Threads convention). UTM: `?utm_source=threads&utm_medium=post`.
 
-`mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md` Facebook (P2) + Threads (P3) sections.
+`mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md`.
 
 ### Step 4 — Write post.json
 
-Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "instagram"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.png", …]`, `events: [...]` with each event's metadata and the local `image_file` filename. Also persist the layout key chosen per slide on each `events[i]` entry — useful for retrospective analysis when comparing CTR across layouts.
+Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "instagram"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.png", …]`, `events: [...]`. On each `events[i]` entry persist: `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement.
 
 ### Step 5 — Self-audit every rendered slide
 
-Before reporting success, audit each `event-N.png` against the five-axis checklist in `../_shared/social-post-self-audit.md`. The checklist enforces three blocking pre-flight rules (event-driven palette, `contain` photo, source-image identity) **and** the five post-render axes (font size, collisions, empty space, spacing rhythm, salience of title / schedule / `sgtoday.sg`).
+Before reporting success, audit each `event-N.png` against the five-axis checklist in `../_shared/social-post-self-audit.md`. The checklist enforces three blocking pre-flight rules (event-driven palette, `contain` photo, source-image identity, lead-time, per-combo independent SVG) **and** the five post-render axes (font size, collisions, empty space, spacing rhythm, salience of title / schedule / `sgtoday.sg`).
 
 Read each rendered PNG back (`Read` tool), then write the audit verdict to the user response in the exact five-axis format:
 
@@ -643,9 +550,9 @@ Read each rendered PNG back (`Read` tool), then write the audit verdict to the u
 **Axis E — Salience**: …
 ```
 
-If any axis is ❌, fix the layout call (palette override / context tweak / pick a different layout key) and re-render the offending slide. Loop until every slide reports ✅ on all five axes. **Don't proceed to Step 6 with a single ❌ slide.**
+If any axis is ❌, fix the renderer (palette / context / pick a different combo) and re-render the offending slide. Loop until every slide reports ✅ on all five axes. **Don't proceed to Step 6 with a single ❌ slide.**
 
-The same checklist applies whether the slide came from the default P×S catalog path or the Step 2.4 LAYOUTS fallback. The catalog `../_shared/single-image-templates.md` documents per-treatment frame rules and per-style chrome conventions — when auditing a P×S slide, cross-check the photo treatment was honoured (frame ratio = source ratio, zero crop / zero letterbox, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density). When auditing a LAYOUTS fallback slide, fall back to the generic axis tests. Persist `photo_treatment`, `style_example`, and `layout` slugs on `events[i]` in `post.json` so future runs can see which combo rendered each slide and compare visual performance over time.
+The same checklist applies whether the slide came from the P×S catalog path or the Step 2.4 `LAYOUTS` fallback. For a P×S slide, cross-check the photo treatment was honoured (frame ratio = source ratio, zero crop / zero letterbox, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density).
 
 ### Step 6 — Report to user
 
@@ -665,6 +572,5 @@ Display:
 
 ## Notes
 
-- **Bases are official source posters/photos.** Most layouts (`collage`, `overlay`, `block`, `card`) work on both photographic bases and promotional poster bases. `whitespace` assumes the base has a clean top region — fine for greenhouse / sky / wall photos, poor for posters.
-- **Existing CLI scripts kept** — `apps/scraper/src/social/generate.ts` and the legacy templates remain in the tree but are no longer the entry point for this skill. The `layouts/` module is the canonical composer.
-- **Why no AI image generation** — early experiments wired Gemini (image-to-image, via web-access skill) and canvas-design (poster-style cover/CTA) into this pipeline. Both worked but added ~5–15 minutes per run (Gemini latency × N), required a logged-in browser session and CDP plumbing, and produced non-deterministic output. The deterministic `layouts/` path is faster, repeatable, and visually competitive with the AI variants for this use case.
+- **Bases are official source posters/photos** from `events.image_url`. The image-enricher upgrades each to its hi-res variant before composition.
+- **The render script is a one-shot per post** (`apps/scraper/scripts/_render-<date>-<theme>.mjs`, gitignored). Each run picks whatever combos this event list needs and writes only those renderers. The script is regenerated per post, not committed.
