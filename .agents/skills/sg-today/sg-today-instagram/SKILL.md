@@ -1,6 +1,6 @@
 ---
 name: sg-today-instagram
-description: Generate Instagram posts by querying Supabase for events, composing each event slide with the layouts/ module, and writing an English caption — fully deterministic, no AI image generation.
+description: Generate Instagram posts by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md`, with a deterministic LAYOUTS-module fallback only when the source image is unusable. Writes an English caption — no AI image generation.
 ---
 
 # SG Today — Instagram Post Generator
@@ -10,12 +10,13 @@ Produces ready-to-publish Instagram carousel slides — one slide per selected e
 **Pipeline at a glance:**
 
 1. Fetch events from Supabase (general-audience selection, venue extraction, hi-res image enrichment).
-2. **Auto-pick** layout + palette per event — the layout key from the decision matrix in Step 2, the palette from `derivePaletteFromImage(base)`. Compose via `LAYOUTS[layoutKey](base, ctx)`. Vary layouts across the carousel so no two adjacent slides share a layout.
-3. Write the English caption + hashtags.
-4. Write `post.json`.
-5. Report file paths + caption + hashtags to the user.
+2. **Pick a P×S catalog composition per event (default path).** Photo Treatment `P01-P16` from the source photo's aspect/subject, Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Render each slide as a bespoke independent SVG honouring the treatment's frame rule and the style's chrome, with palette from `derivePaletteFromImage(base)`. Vary combos across the carousel.
+3. **Fallback to the LAYOUTS module only when the source image is unusable** (null / 404 / placeholder / `< 1KB` / aspect outside `[0.4, 3.0]`). Compose via `LAYOUTS[layoutKey](base, ctx)`.
+4. Write the English caption + hashtags.
+5. Write `post.json`.
+6. Report file paths + caption + hashtags to the user.
 
-**No AI image generation, no cover, no CTA.** A post is just N event slides. Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before the layout sees it). Composition is fully deterministic, runs offline once events are fetched, and produces identical output across runs.
+**No AI image generation, no cover, no CTA on event slides.** A post is N event slides (plus an optional cover for multi-event compilations — see Step 2.5). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
 
 ## Output Location
 
@@ -127,13 +128,13 @@ cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
 
 Capture stdout — that is the canonical event list for this run. Each `SelectedEvent` carries `title`, `venue` (already extracted), `time`, `price`, `category`, `source_url`, `image_url` (already enriched), `is_free`. See `apps/scraper/src/social/types.ts`.
 
-### Step 2 — Pick a layout per slide and compose
+### Step 2 — Compose each slide as a P×S catalog composition (default path)
 
-Layout selection is **two-tier**. First try a high-priority **catalog composition** — a `Photo Treatment × Style Example` pair (`P × S`) from the two-layer catalog in `../_shared/single-image-templates.md` (16 photo treatments `P01-P16` + 14 style examples `S01-S14`). Every thumbnail lives under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference. Only fall through to the deterministic `LAYOUTS` module when no `P × S` combination fits the event signals — see Step 2.1.
+**The P×S catalog is the default rendering path for every event slide — it is not a "preferred" or "Tier 1" option, it is THE renderer.** Walk Step 2.A → Step 2.B → Step 2.C below for every event, render the bespoke SVG, then move on. The `LAYOUTS` module in Step 2.4 is a **last-resort fallback** that fires only when the source image is unusable or has a pathological aspect (`> 3.0` panorama or `< 0.4` very-tall) — those gates are concrete numeric thresholds, not subjective "feels unusual" calls.
 
-#### Step 2.0 — Tier 1: catalog compositions (highest priority)
+Source: `../_shared/single-image-templates.md` (16 photo treatments `P01-P16` + 14 style examples `S01-S14`). Thumbnails live under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference.
 
-The `P × S` catalog is the design language we want every Instagram post to feel like. **Try the catalog first for every slide.** A composition applies when:
+A P×S composition applies when:
 
 - the source `image_url`'s aspect ratio and subject density matches a Photo Treatment's frame rule (each `Pn` entry in the catalog lists explicit "Best when / Avoid when" criteria), AND
 - the event tone matches a Style Example's "what to borrow" line, AND
@@ -141,7 +142,7 @@ The `P × S` catalog is the design language we want every Instagram post to feel
 
 **Two layers, two picks.** First pick the Photo Treatment from the event's image signals; then pick the Style Example from the event's tone signals.
 
-##### 2.0.a — Photo Treatment (`P01-P16`) — driven by the source photo
+##### Step 2.A — Photo Treatment (`P01-P16`) — driven by the source photo
 
 Walk the table top-to-bottom; first matching row wins.
 
@@ -163,12 +164,13 @@ Walk the table top-to-bottom; first matching row wins.
 | Soft / wellness / lifestyle flow (spring promo, yoga, garden tour) | `P16-curve` |
 | Information-dense, saturate-the-feed weekly hero | `P07-full-bleed-text` → `P12-grid-split` → `P01-flat` |
 | Experimental tone + landscape source with vertical depth | `P05-staggered` → `P04-strip-cut` |
-| Image unusable / null / placeholder | Fall through to Step 2.1 (`LAYOUTS` module — only `bubble` is illustration-driven) |
-| Source aspect is unusual (panorama, very tall) | Fall through to Step 2.1 |
+| Image is unusable (`image_url` null, HTTP 4xx/5xx on fetch, file `< 1KB`, or filename matches `/placeholder\|default\|missing/i`) | Fall through to Step 2.4 (`LAYOUTS.bubble` — illustration-driven, photo argument ignored) |
+| Aspect ratio is pathological (`> 3.0` ultra-wide panorama, `< 0.4` ultra-tall) | Fall through to Step 2.4 |
+| Aspect is merely "unusual but within `[0.4, 3.0]`" (e.g. 16:9 widescreen, 2:3 portrait) | **Stay in P×S.** Pick `P10-centered` or `P01-flat` — both contain any aspect inside the frame |
 
 P-treatments never fight the photo. If the only fit is `P04` / `P05` / `P15` but the photo is portrait or the subject is asymmetric, fall through to the next row rather than force-fit. When in doubt, `P10-centered` is the safest universal choice; `P01-flat` is the second safest.
 
-##### 2.0.b — Style Example (`S01-S14`) — driven by event tone
+##### Step 2.B — Style Example (`S01-S14`) — driven by event tone
 
 Pick the aesthetic reference based on category / title keywords / venue. List candidates in priority order — pick the 1st unless that style was used on the previous slide.
 
@@ -188,7 +190,7 @@ Pick the aesthetic reference based on category / title keywords / venue. List ca
 | Information-dense weekly compilation / multi-tag hero | `S01-cover-classic` → `S08-edge-anchored-alt` → `S03-quiet-grid` |
 | Generalist / fallback | `S01-cover-classic` → `S03-quiet-grid` → `S07-edge-anchored` |
 
-##### 2.0.c — Compatibility check before rendering
+##### Step 2.C — Compatibility check before rendering
 
 Some `P × S` combos clash. Reject and reroll if any of these apply (see catalog "How to combine: cross-check compatibility"):
 
@@ -206,11 +208,13 @@ If the picked `P × S` is rejected, fall through to the 2nd-priority entry on wh
 
 **Vary compositions across the 8-slide carousel.** Even when 3 events hit the same row, pick the 2nd / 3rd choice on the duplicates so no two adjacent slides share BOTH the same P and the same S. Visual rhythm matters more than perfect 1st-choice fidelity.
 
-When a Tier 1 composition is selected, render it as a bespoke SVG → PNG pipeline. The photo-treatment frame rule (match the photo's aspect for `contain` zero-crop / zero-letterbox) and the salience anchors are mandatory; the five-axis self-audit in Step 5 still applies.
+Render the chosen P×S as a bespoke SVG → PNG. The photo-treatment frame rule (match the photo's aspect for `contain` zero-crop / zero-letterbox) and the salience anchors are mandatory; the five-axis self-audit in Step 5 still applies.
 
-#### Step 2.1 — Tier 2: deterministic LAYOUTS module (fallback)
+#### Step 2.4 — Fallback: deterministic LAYOUTS module (image-unusable case only)
 
-When no Tier 1 template fits — typically because the photo aspect is unusual, the event tone is too generic, or the slide must be rendered deterministically with zero hand-tuning — fall through to `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven (no source photo required):
+**Fire this path only when the Step 2.A table sent the slide here** — i.e. `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`. Do NOT fall through here because "the photo doesn't fit a P treatment perfectly" or "the event tone is too generic" — P10-centered + S01-cover-classic is a valid universal P×S choice and always wins over a LAYOUTS render aesthetically.
+
+`LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven (no source photo required):
 
 **Photo-driven (use the event's `image_url` as the base):**
 
@@ -241,9 +245,9 @@ When no Tier 1 template fits — typically because the photo aspect is unusual, 
 
 **Layouts deliberately not shipped:** `ticket` (concert-ticket stub) and `grid` (2×2 contact-sheet) were tried and removed — `ticket` was too literal a metaphor (only worked for concerts), `grid` produced repetitive crops of the same source image (we don't have multi-photo events). `pinned`, `festival`, `split` were retired in 2026-05 — the heavy Smiley Sans / brush headlines and saturated solid-colour backgrounds read as kitschy compared to the photo-led layouts; the user judged them "still not good" after several density refreshes. Don't reintroduce without a strong new reason.
 
-#### Step 2.1 decision matrix — LAYOUTS auto-pick (fallback tier only)
+#### Step 2.4 decision matrix — LAYOUTS auto-pick (fallback only)
 
-Reached only when Step 2.0 found no fitting `P × S` composition (typically because the source image is unusable or has an unusual aspect). Don't hand-pick. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd, etc.).
+Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered. Don't hand-pick. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd, etc.).
 
 | Event signal | Layout candidates (in order) |
 |--------------|------------------------------|
@@ -318,7 +322,8 @@ function pickLayout(e: SelectedEvent, prev: LayoutKey | null): LayoutKey {
   return candidates.find((c) => c !== prev) ?? candidates[0];
 }
 
-// Tier 1: try a catalog composition (P × S) first; returns null when nothing fits.
+// Default path: pick a catalog composition (P × S). Returns null ONLY when the source image
+// is unusable (null / 404 / placeholder / < 1KB) or aspect is outside [0.4, 3.0].
 type PhotoTreatment =
   | "P01-flat" | "P02-edge-bleed" | "P03-dual" | "P04-strip-cut" | "P05-staggered"
   | "P06-stacked-dual-tone" | "P07-full-bleed-text" | "P08-triptych"
@@ -477,7 +482,7 @@ for (let i = 0; i < events.length; i++) {
     palette,
   };
 
-  // Tier 1 — catalog composition (high priority).
+  // Default path — P×S catalog composition.
   const comp = pickComposition(e, aspect, hasDualImages, prevComp);
   let layoutKey: LayoutKey | null = null;
   let buf: Buffer;
@@ -485,7 +490,7 @@ for (let i = 0; i < events.length; i++) {
     buf = await renderCatalogComposition(comp.treatment, comp.style, base, ctx);
     prevComp = comp;
   } else {
-    // Tier 2 fallback — deterministic LAYOUTS module.
+    // Fallback — deterministic LAYOUTS module (only fires when pickComposition returned null).
     layoutKey = pickLayout(e, prevLayout);
     buf = await LAYOUTS[layoutKey](base, ctx);
     prevLayout = layoutKey;
@@ -640,7 +645,7 @@ Read each rendered PNG back (`Read` tool), then write the audit verdict to the u
 
 If any axis is ❌, fix the layout call (palette override / context tweak / pick a different layout key) and re-render the offending slide. Loop until every slide reports ✅ on all five axes. **Don't proceed to Step 6 with a single ❌ slide.**
 
-The same checklist applies whether the slide came from Step 2.0 Tier 1 (`P × S` catalog composition) or Step 2.1 Tier 2 (`LAYOUTS` fallback). The catalog `../_shared/single-image-templates.md` documents per-treatment frame rules and per-style chrome conventions — when auditing a Tier 1 slide, cross-check the photo treatment was honoured (frame ratio = source ratio, zero crop / zero letterbox, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density). When auditing a Tier 2 slide, fall back to the generic axis tests. Persist `photo_treatment`, `style_example`, and `layout` slugs on `events[i]` in `post.json` so future runs can see which combo rendered each slide and compare visual performance over time.
+The same checklist applies whether the slide came from the default P×S catalog path or the Step 2.4 LAYOUTS fallback. The catalog `../_shared/single-image-templates.md` documents per-treatment frame rules and per-style chrome conventions — when auditing a P×S slide, cross-check the photo treatment was honoured (frame ratio = source ratio, zero crop / zero letterbox, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density). When auditing a LAYOUTS fallback slide, fall back to the generic axis tests. Persist `photo_treatment`, `style_example`, and `layout` slugs on `events[i]` in `post.json` so future runs can see which combo rendered each slide and compare visual performance over time.
 
 ### Step 6 — Report to user
 
@@ -649,7 +654,7 @@ Display:
 - Output directory absolute path.
 - The full caption text (for pasting into Instagram).
 - The hashtags (for pasting into the first comment).
-- **Per slide**: which tier rendered it — `Tier 1: <P-slug> × <S-slug>` or `Tier 2: <LAYOUTS-key>` — so the user can request rerolls of either kind.
+- **Per slide**: which renderer produced it — `P×S: <P-slug> × <S-slug>` (default) or `LAYOUTS fallback: <key>` (image-unusable case) — so the user can request rerolls of either kind.
 - The per-slide five-axis audit verdict (from Step 5).
 
 ## Requirements
