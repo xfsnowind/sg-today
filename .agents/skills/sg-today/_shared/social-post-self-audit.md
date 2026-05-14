@@ -136,6 +136,25 @@ Symmetric rule: **two quadrants with the same anchor count and visual weight are
 
 Reference inspection from solution-design analysis: every reference image has chrome in **all 4 corners** plus a strong center; none of them have a completely empty quadrant.
 
+**Dead-zone rule — no single continuous empty band ≥ ⅙ of canvas height.** A canvas can pass the quadrant check (each quarter has *something* in it) and still have a giant unbroken dead zone in the middle — a 400+ px run of paper between schedule and footer is the classic offender. Quadrant-anchor is necessary but not sufficient. Add this stricter check:
+
+1. After laying out every element, scan the canvas top-to-bottom for the **largest continuous vertical band** that contains zero text / photo / sticker / divider / decorative shape.
+2. If that band exceeds **⅙ of canvas height** (≥ 250 px on a 1500 px canvas, ≥ 180 px on a 1080 px canvas), the slide has a dead zone. ❌
+3. Same check horizontally for layouts with strong left/right asymmetry (side-rail compositions, P11 left-right, P02 edge-bleed).
+
+The 250 px threshold matters because that is the size of the user's thumb at swipe distance — a band that big reads as "the post ended early, I can swipe on" and kills retention before the reader gets to the schedule or the CTA.
+
+**Anti-pattern documented from 2026-05-15 rednote audit:** event-5 (亲子手帐), event-6 (医护狗点点), event-7 (芽笼揭秘) all passed the quadrant check because each quadrant had *one* element, but each had a 440-480 px dead zone between the schedule/venue line and the footer CTA. The schedule sat at ~y=910 on a 1500 px canvas; the footer started at ~y=1390. The slide read as "schedule, then nothing, then nothing, then nothing, then sgtoday.sg." Quadrant check passed; dead-zone check would have flagged it.
+
+**Fix recipes for the schedule-to-footer dead zone:**
+
+- **Move schedule down** so it sits directly above the footer divider (e.g. at y = H − 280 instead of y = 910).
+- **Add a body-copy block** between schedule and footer — a 2-3 line "what to expect" paragraph, a list of 3 bullet highlights, a customer-quote pull-quote, or a "best paired with #N" cross-reference.
+- **Extend the photo / brand block** downward so its bottom edge sits closer to the footer (smaller margin between photo and footer).
+- **Add a meaningful decorative band** — a horizontal divider with a centred tag pill, a date-ribbon, or a "save this post" inline callout. Not just a sticker; the band must read as content.
+
+Choose the fix that fits the combo's structure. Don't paper-over with random stickers — that turns Memphis chaos. The goal is *content* density, not decoration density.
+
 ### Axis D — Spacing rhythm
 
 Pick a base gutter (typically 60–80px on a 1200px canvas) and **commit to it**. Everything between top edge / between zones / between footer and bottom edge should be a multiple of the base.
