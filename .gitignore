@@ -58,8 +58,11 @@ apps/scraper/scripts/generate-ig-style-samples.ts
 apps/scraper/scripts/generate-ig-style-samples-v2.ts
 apps/scraper/scripts/generate-ig-style-samples-v3.ts
 
-# One-shot per-date social-post render scripts (regenerated per post run)
+# One-shot per-date social-post render scripts + temp event selections
+# (regenerated per post run)
 apps/scraper/scripts/_render-*.mjs
+apps/scraper/scripts/_*-selected.json
+apps/scraper/scripts/_*-events.json
 
 # Generated social posts — keep hand-written caption.md, drop all image / json
 # artifacts so the repo history stays text-only. Directories themselves stay
