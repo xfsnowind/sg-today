@@ -14,9 +14,9 @@ Produces ready-to-publish Instagram carousel slides — one slide per selected e
 3. **Fall back to the `LAYOUTS` module only when the source image is unusable** (null / 404 / `< 1KB` / placeholder filename) or its aspect is pathological (`> 3.0` ultra-wide or `< 0.4` ultra-tall). Compose via `LAYOUTS[layoutKey](base, ctx)`.
 4. Write the English caption + hashtags (and companion captions for rednote / facebook / threads).
 5. Write `post.json`.
-6. Self-audit every slide against the five-axis checklist, then report to the user.
+6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
 
-**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides (plus an optional cover for multi-event compilations — see Step 2.5). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
+**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides (plus an optional cover for multi-event compilations — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
 
 ## Output Location
 
@@ -153,7 +153,7 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 6. Write a complete, self-contained SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
 7. Save as `event-{i+1}.png`.
 
-**P×S combos can repeat across the carousel — and often should.** The carousel does NOT need 8 distinct P×S choices. If 3 events naturally want `P10-centered × S01-cover-classic` (saturated marquee treatment), use it 3 times. The 2026-05-13 Instagram carousel reused its `notebook` / `bubble` / `magazine` layouts across multiple slides and still read as varied because each slide carried event-specific bullets (`WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?`) and pull-quotes. Force-diversifying the chassis when the cargo can carry the variety wastes render budget and degrades each slide individually. **The constraint is "no shared visual skeleton" (Pre-flight #5), not "no repeated P×S".**
+**P×S combos can repeat across the carousel — and often should.** If 3 events naturally want `P10-centered × S01-cover-classic` (saturated marquee treatment), use it 3 times. As long as each slide carries different event-specific bullets (`WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?`) + pull-quotes, the chassis can repeat. **The constraint is "no shared visual skeleton" (Pre-flight #5), not "no repeated P×S".** Force-diversifying chassis when the cargo can carry the variety wastes render budget and degrades each slide.
 
 ### Editorial body slot (mandatory)
 
@@ -165,7 +165,7 @@ Every slide carries event-specific copy *beyond* hero photo + title + schedule +
 
 **Source data**: `SelectedEvent.description` is the original scraped body — extract 3-5 specific facts from it (truncate sentences to fit). If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `WHAT YOU'LL DO` list of 3 verbs; nature → `WHAT TO BRING`; concerts → `LINE-UP` from the title's parenthetical or venue's lineup page. **Do not** invent specifics that aren't in the source.
 
-**Anti-pattern documented from 2026-05-16 Instagram audit:** every slide showed hero photo + Latin title + 3-column `WHEN/WHERE/COST` strip + `→ sgtoday.sg` and stopped there. The middle 400-500px of each canvas was empty whitespace. Compare to 2026-05-13 Instagram: every slide had a `WHAT YOU'LL DO` / `WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?` block filling that zone with event-specific bullets, plus a one-line italic pull-quote. The 05-13 slides read as a *guide*; the 05-16 slides read as a *placeholder*.
+**Failure mode this rule prevents:** every slide is hero photo + Latin title + 3-column `WHEN/WHERE/COST` strip + `→ sgtoday.sg` and stops there, leaving 400-500px of empty whitespace in the middle. Without the editorial body slot a carousel reads as a placeholder; with it (3-bullet `WHAT YOU'LL DO` / `WHAT TO BRING` / `TRAIL FACTS` block + one-line italic pull-quote) the same chassis renders as 8 distinct cards.
 
 **Catalog reference:** `../_shared/single-image-templates.md` — 16 photo treatments + 14 style examples, each with `Best when / Avoid when / Frame ratio / What to borrow` rules. Thumbnails live under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference. **Always re-read the thumbnail before writing the SVG for a combo** so the renderer actually matches the catalog entry (S09 has pink daisies + handwritten title + tilted strips; if your S09 has none of those, the renderer doesn't match S09).
 
@@ -233,7 +233,7 @@ const gap = (fs) => Math.round(fs * LH);
 // editorial heading 24px → y += 40 (extra breathing before first bullet)
 ```
 
-Hard-coded `y` values that violate this rule (e.g. `<text y="1100">schedule</text>` followed by `<text y="1136">venue</text>` with both at 30-40px) **fail Axis F** and must be rewritten to use `y += gap(prevFs)` cursors. If the vertical budget overflows, delete a bullet or move the editorial slot — never compress line-height. The 2026-05-16 rednote `event-7` (Sunset @ CapitaSpring) packed schedule + venue + heading + first bullet into 200px with 30-50px gaps; the cluster read as a single mashed block.
+Hard-coded `y` values that violate this rule (e.g. `<text y="1100">schedule</text>` followed by `<text y="1136">venue</text>` with both at 30-40px) **fail Axis F** and must be rewritten to use `y += gap(prevFs)` cursors. If the vertical budget overflows, delete a bullet or move the editorial slot — never compress line-height. **Common failure:** schedule (48px) + venue (28px) + editorial heading (22px) + first bullet (26px) packed in 200px with 30-50px gaps reads as one mashed block.
 
 **Text bounding box MUST NOT intersect photo bounding box** (mandatory — Axis B.1 in self-audit):
 
@@ -250,7 +250,7 @@ Every event poster image MUST be rendered with `preserveAspectRatio="xMidYMid me
 - The `cover.png` mosaic (multi-event cover slide).
 - Pure decorative backdrop / blur layers, when the main photo is ALSO rendered on the same slide with `meet`.
 
-Per-slide event renderers using `slice` to fit a square poster into a tall band cut off the artist names / dates / cast strip at the top or bottom. The 2026-05-16 rednote `event-4` (Humanity Echoes) cropped both the headline and the violinist cast strip this way.
+Per-slide event renderers using `slice` to fit a square poster into a tall band cut off the artist names / dates / cast strip at the top or bottom — the reader loses the source poster's burned-in metadata.
 
 Grep before rendering: `grep -n 'slice' apps/scraper/scripts/_render-<date>-<theme>.mjs` — every match must be in the cover renderer or a commented decorative-backdrop layer.
 
@@ -259,9 +259,9 @@ Grep before rendering: `grep -n 'slice' apps/scraper/scripts/_render-<date>-<the
 The schedule + venue line is the *single most actionable* piece of metadata on the slide — the reader needs date, time, and venue at a glance. Tiny captions like `Sat 16 May · All Day` rendered at 22-28px lose against the hero photo and effectively waste the slide.
 
 - Schedule + venue + price MUST render at ≥ **40px** on the 1080-wide canvas (≥ 36px is the absolute floor only when wrapped to 2+ lines for a long venue name; below that, re-design).
-- The "WHEN / WHERE / COST" three-column metadata pattern (seen in the bottom strip of multiple 2026-05-16 slides) sets the label at ~16px and the value at ~22px — **both too small**. Fix: drop the all-caps label OR raise the value to 40-48px; do not keep both at the small sizes.
+- The "WHEN / WHERE / COST" three-column metadata pattern with ~16px labels + ~22px values is **both too small** — readable on the raw PNG, illegible at IG feed thumbnail size. Fix: drop the all-caps label OR raise the value to 40-48px; never keep both at the small sizes.
 - Visual weight target: schedule line ≥ 60% of the title's visual weight (font-size × stroke). A 96px bold title paired with a 28px regular schedule fails this — the eye reads the title, swipes past, and never absorbs the time/venue.
-- This is enforced in `../_shared/social-post-self-audit.md` Axis 1 (font size sanity) — the schedule line gets a dedicated minimum, not just "is the title big enough".
+- This is enforced in `../_shared/social-post-self-audit.md` Axis A (font size & legibility) — the schedule line gets a dedicated minimum, not just "is the title big enough".
 
 **Post-render diversity check** (also runs as Pre-flight #5 in self-audit; doing it before rasterising every slide saves a render loop):
 
@@ -294,8 +294,8 @@ Walk the table top-to-bottom; first matching row wins.
 | Soft / wellness / lifestyle flow (spring promo, yoga, garden tour) | `P16-curve` |
 | Information-dense, saturate-the-feed weekly hero | `P07-full-bleed-text` → `P12-grid-split` → `P01-flat` |
 | Experimental tone + landscape source with vertical depth | `P05-staggered` → `P04-strip-cut` |
-| Image is unusable (`image_url` null, HTTP 4xx/5xx on fetch, file `< 1KB`, or filename matches `/placeholder\|default\|missing/i`) | Fall through to Step 2.4 |
-| Aspect ratio is pathological (`> 3.0` ultra-wide panorama, `< 0.4` ultra-tall) | Fall through to Step 2.4 |
+| Image is unusable (`image_url` null, HTTP 4xx/5xx on fetch, file `< 1KB`, or filename matches `/placeholder\|default\|missing/i`) | Fall through to Step 2.E |
+| Aspect ratio is pathological (`> 3.0` ultra-wide panorama, `< 0.4` ultra-tall) | Fall through to Step 2.E |
 | Aspect is merely "unusual but within `[0.4, 3.0]`" (e.g. 16:9 widescreen, 2:3 portrait) | **Stay in P×S.** Pick `P10-centered` or `P01-flat` — both contain any aspect inside the frame |
 
 P-treatments never fight the photo. If the only fit is `P04` / `P05` / `P15` but the photo is portrait or the subject is asymmetric, fall through to the next row rather than force-fit. When in doubt, `P10-centered` is the safest universal choice; `P01-flat` is the second safest.
@@ -338,7 +338,7 @@ If the picked `P × S` is rejected, fall through to the 2nd-priority entry on wh
 
 **Vary compositions across the 8-slide carousel.** Even when 3 events hit the same row, pick the 2nd / 3rd choice on the duplicates so no two adjacent slides share BOTH the same P and the same S. Visual rhythm matters more than perfect 1st-choice fidelity.
 
-Render the chosen P×S as a bespoke SVG → PNG. The photo-treatment frame rule (match the photo's aspect for `contain` zero-crop / zero-letterbox) and the salience anchors are mandatory; the five-axis self-audit in Step 5 still applies.
+Render the chosen P×S as a bespoke SVG → PNG. The zero-crop photo rule (`meet`, never `slice`) from Step 2's mandatory checks and the catalog's salience anchors both apply; the six-axis self-audit in Step 5 still applies.
 
 #### Step 2.D — One-shot render script skeleton
 
@@ -510,7 +510,7 @@ for (let i = 0; i < events.length; i++) {
     renderer = `P×S: ${comp.treatment} × ${comp.style}`;
     prevComp = comp;
   } else {
-    // Step 2.4 fallback — only fires for unusable / pathological aspect.
+    // Step 2.E fallback — only fires for unusable / pathological aspect.
     buf = await LAYOUTS.bubble(base, { /* LayoutContext fields */ } as any);
     renderer = `LAYOUTS fallback: bubble`;
   }
@@ -531,7 +531,7 @@ The `renderers` map is the **only** place that grows: you add a new entry the fi
 
 Persist `palette_preset` and `palette_brand` on `events[i]` in `post.json` for retrospective analysis.
 
-#### Step 2.4 — Fallback: deterministic `LAYOUTS` module (image-unusable case only)
+#### Step 2.E — Fallback: deterministic `LAYOUTS` module (image-unusable case only)
 
 **Fire this path only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered** — i.e. `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`. Do NOT fall through here because "the photo doesn't fit a P treatment perfectly" or "the event tone is too generic" — `P10-centered × S01-cover-classic` is a valid universal P×S choice and always wins aesthetically over a `LAYOUTS` render.
 
@@ -564,7 +564,7 @@ Persist `palette_preset` and `palette_brand` on `events[i]` in `post.json` for r
 |-----|--------|------|----------|
 | `bubble` | Soft saturated bg + sticker-bubble title (white fill + thick dark outline + drop shadow) + balloon bouquet illustration + yellow info card + LIMITED EVENT ribbon + QR sticker + scattered daisies/stars | Smiley Sans (trendy) | Warm / playful events — markets, family days, casual workshops, product launches. **Avoid for formal events**. |
 
-#### Step 2.4 decision matrix — `LAYOUTS` auto-pick (fallback only)
+##### `LAYOUTS` auto-pick decision matrix (within Step 2.E — fallback only)
 
 Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd).
 
@@ -584,7 +584,7 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 **Always pass `derivePaletteFromImage(base)` output as `ctx.palette`** — so the fallback path inherits the same event-driven palette discipline as the P×S path. See `apps/scraper/src/social/layouts/types.ts` for the `LayoutContext` shape and `apps/scraper/src/social/layouts/palettes.ts` for the named presets if you need to override individual keys.
 
-### Step 2.5 — (Optional) Render a cover slide
+### Step 2.F — (Optional) Render a cover slide
 
 If the post is a **multi-event compilation** (week-preview, weekend-guide, family, next-week themes), render an extra `cover.png` as **slide 0** of the carousel.
 
@@ -650,9 +650,12 @@ Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching t
 
 ### Step 5 — Self-audit every rendered slide
 
-Before reporting success, audit each `event-N.png` against the five-axis checklist in `../_shared/social-post-self-audit.md`. The checklist enforces three blocking pre-flight rules (event-driven palette, `contain` photo, source-image identity, lead-time, per-combo independent SVG) **and** the five post-render axes (font size, collisions, empty space, spacing rhythm, salience of title / schedule / `sgtoday.sg`).
+Before reporting success, audit each `event-N.png` against the checklist in `../_shared/social-post-self-audit.md`. The checklist has two phases:
 
-Read each rendered PNG back (`Read` tool), then write the audit verdict to the user response in the exact five-axis format:
+1. **Pre-flight (all BLOCKING)** — event-driven palette · `contain` photo with no `slice` · source-image identity · lead-time buffer · per-combo independent SVG · persona / cluster fit · editorial body slot.
+2. **Six post-render axes (A–F)** — font size · collisions (incl. B.1 text-bbox ≠ photo-bbox) · empty space · spacing rhythm · salience of title / schedule / `sgtoday.sg` · line-height ≥ 1.4×.
+
+Read each rendered PNG back (`Read` tool), then write the verdict to the user response in this exact format:
 
 ```
 **Axis A — Font size**: …
@@ -660,11 +663,12 @@ Read each rendered PNG back (`Read` tool), then write the audit verdict to the u
 **Axis C — Empty space**: …
 **Axis D — Spacing rhythm**: …
 **Axis E — Salience**: …
+**Axis F — Line-height**: …
 ```
 
-If any axis is ❌, fix the renderer (palette / context / pick a different combo) and re-render the offending slide. Loop until every slide reports ✅ on all five axes. **Don't proceed to Step 6 with a single ❌ slide.**
+If any axis is ❌ or any pre-flight rule fails, fix the renderer (palette / context / pick a different combo / rewrite cursor with `gap(fs)`) and re-render. Loop until every slide reports ✅ across all six axes. **Don't proceed to Step 6 with a single ❌ slide.**
 
-The same checklist applies whether the slide came from the P×S catalog path or the Step 2.4 `LAYOUTS` fallback. For a P×S slide, cross-check the photo treatment was honoured (frame ratio = source ratio, zero crop / zero letterbox, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density).
+The same checklist applies whether the slide came from the P×S catalog path or the Step 2.E `LAYOUTS` fallback. For a P×S slide, also cross-check that the photo treatment was honoured (zero-crop `meet`, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density).
 
 ### Step 6 — Report to user
 
@@ -674,7 +678,7 @@ Display:
 - The full caption text (for pasting into Instagram).
 - The hashtags (for pasting into the first comment).
 - **Per slide**: which renderer produced it — `P×S: <P-slug> × <S-slug>` (default) or `LAYOUTS fallback: <key>` (image-unusable case) — so the user can request rerolls of either kind.
-- The per-slide five-axis audit verdict (from Step 5).
+- The per-slide six-axis audit verdict (from Step 5).
 
 ## Requirements
 

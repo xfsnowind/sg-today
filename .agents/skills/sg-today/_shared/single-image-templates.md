@@ -31,7 +31,7 @@ The constraints:
 - **Footer carries `sgtoday.sg`** — but the footer's **form** is a per-combo decision (pill / typographic strip / corner badge / inset card / handwritten signature line / none of the above). It does NOT have to be a `<rect y=1420>` bar at the bottom on every slide.
 - **`sgtoday.sg` URL token MUST be accent-coloured** within its verb-phrase. This is a hard structural rule, not a stylistic option (see "Footer URL emphasis" below).
 - **1 geometric sticker max** — orange bean, ribbon, asterisk, washi-tape, sparkle.
-- **The five-axis self-audit applies** (`./social-post-self-audit.md`), including the Axis E salience rule (title / schedule / `sgtoday.sg` must be highlighted).
+- **The six-axis self-audit applies** (`./social-post-self-audit.md`), including the Axis E salience rule (title / schedule / `sgtoday.sg` must be highlighted).
 
 **Anti-pattern this section is guarding against.** A render run where:
 

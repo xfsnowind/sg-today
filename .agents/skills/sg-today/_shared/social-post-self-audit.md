@@ -35,7 +35,7 @@ The original event photo **MUST** be rendered with `preserveAspectRatio="xMidYMi
 - Cover slide (`cover.png` from `C01-photo-mosaic`) — the cover's purpose is a unified mosaic look, where cropping is an accepted aesthetic.
 - Pure decorative background fills derived from the photo (a blurred backdrop letterbox layer) — and only when the main `meet` photo is also present on the same slide.
 
-If a per-slide event renderer uses `preserveAspectRatio="xMidYMid slice"` to fit the photo into a tall band, **this is a blocking violation**. The reader loses the top or bottom of the source poster — typically the artist names, the supporting cast, the date stamp, or the event subtitle. The 2026-05-16 rednote `event-4` Humanity Echoes slide cropped the poster top (`Humanity Echoes: If You Happen to Stop` headline) and bottom (`Hu Taoji` cast strip) because the renderer used `slice` to fit a 1:1 poster into an 800px tall band.
+If a per-slide event renderer uses `preserveAspectRatio="xMidYMid slice"` to fit the photo into a tall band, **this is a blocking violation**. The reader loses the top or bottom of the source poster — typically the artist names, the supporting cast, the date stamp, or the event subtitle. Fitting a 1:1 source poster into an 800px-tall band with `slice` crops both the headline and the cast strip.
 
 **Concrete grep check before rendering:** `grep -n 'preserveAspectRatio="xMidYMid slice"' apps/scraper/scripts/_render-<date>-*.mjs` — every match must be either in the cover script OR commented as `// decorative backdrop, main photo also rendered with 'meet' above`. Any other match = blocking fail, re-render.
 
@@ -114,7 +114,7 @@ The `P × S` catalog promises that different combos produce **visibly different 
 
 **Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: 8 slides look identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". This can ALSO happen without explicit helper functions — if you write the SVG body inline but copy-paste the same `<text x=80 y=80>SG TODAY · NN/08</text>` / `<rect x=0 y=1420 …/>` blocks into every renderer, the result is the same. Fix: delete the shared nodes (the named helpers if any, OR the copy-pasted inline blocks) and let each combo's renderer write its own complete SVG from scratch (~150–200 LOC per combo). You're rendering ~4–8 distinct combos for THIS run, not all 224 theoretical ones — the LOC budget is tractable.
 
-**Repeating a P×S combo is allowed — and often correct.** This pre-flight enforces *no shared visual skeleton*, NOT *every slide must use a different P×S*. The 2026-05-13 rednote carousel shipped 3 slides on `P10-centered × S01-cover-classic` and 2 on `P01-flat × S02-oval-frame` — the carousel still read as varied because each slide's editorial body slot (see Pre-flight #7) carried different cast strips, different `推荐看点` bullets, different sub-line copy. The chassis repeated; the cargo did not. **Do not** waste render budget force-diversifying P×S choices when the events naturally cluster into the same recommendation slot (e.g. 3 concerts all wanting `P10×S01`'s saturated marquee treatment) — instead, repeat the combo and invest the budget in differentiating each slide's body content.
+**Repeating a P×S combo is allowed — and often correct.** This pre-flight enforces *no shared visual skeleton*, NOT *every slide must use a different P×S*. A carousel shipping 3 slides on the same P×S still reads as varied as long as each slide's editorial body slot (see Pre-flight #7) carries different cast strips / bullets / sub-line copy. The chassis can repeat; the cargo must not. Don't waste render budget force-diversifying P×S choices when the events naturally cluster into the same recommendation slot — repeat the combo and invest the budget in differentiating each slide's body content.
 
 ### 6. Event selection — persona fit and topic diversity
 
@@ -127,7 +127,7 @@ The selected event list is the spec for what the user will read. Bad selection c
 
 For instagram (`audience: "general"`): de-prioritise pure CJK-only events, touristy MBS/Sentosa attractions for the local persona.
 
-**Anti-pattern documented from 2026-05-16 rednote audit:** `event-5` was `华语练习 · Mandarin Practice` — the rendered slide read `STAY SANE AND LEARN MANDARIN` to a native-Mandarin-speaking audience. Hard skip would have rejected it before rendering.
+**Anti-pattern this rule prevents:** a slide reading `STAY SANE AND LEARN MANDARIN` (or any `华语练习 · Mandarin Practice` style event) shown to a native-Mandarin-speaking rednote audience. The persona blacklist should catch it before rendering.
 
 **6.2 Topic-cluster cap (carousel-level diversity).** Across the 8 selected events:
 
@@ -136,7 +136,7 @@ For instagram (`audience: "general"`): de-prioritise pure CJK-only events, touri
 - **How to audit.** After the event list is fixed (post `queryEvents()`, pre-render), label each event with one cluster and count. If any cluster has count ≥ 3, reject the list and re-pick — walk the ranked candidates and skip any whose cluster is already at 2.
 - **Why this matters.** A carousel is a *guide*, not a campaign. 3+ reading events in a "weekend free" guide reads as "we couldn't find anything else." Visual variety from P×S diversity cannot rescue topical monotony.
 
-**Anti-pattern documented from 2026-05-16 rednote audit:** events 1 (`导读《锡山文艺》`), 2 (`导读《一生里的某一刻》`), 3 (`小小书迷俱乐部`), 6 (`新书发布会`) were all *reading / books* under the WBD2026 campaign — 4 of 8 slides in the same cluster. Cap of 2 would have forced 2 of those to drop and 2 different clusters to fill the slots.
+**Anti-pattern this rule prevents:** a "weekend free" guide where 4 of 8 slides are all `导读 …` / `新书发布会` / `小小书迷俱乐部` style reading events under a WBD-style campaign tag. Cap of 2 would force 2 of those to drop and 2 different clusters to fill the slots.
 
 The selection audit lives in the render script: emit a comment block above the `events` array listing each event's cluster label so the audit pass can verify the cap in one read.
 
@@ -154,15 +154,15 @@ A slide that shows only hero photo + title + time + venue + `sgtoday.sg` looks v
 
 **Where the slot's content comes from.** The `SelectedEvent` has `description` (the original scraped body), `category`, `venue`, `price`, `is_free`. The render script extracts 3-5 specific facts from `description` (truncate sentences to fit) or composes them from category + venue. If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `WHAT YOU'LL DO` list of 3 verbs; nature → `WHAT TO BRING`; concerts → `LINE-UP` from the title's parenthetical. **Do not** invent specifics that aren't in the source.
 
-**Anti-pattern documented from 2026-05-16 Instagram audit:** every slide showed hero photo + title + 3-column `WHEN/WHERE/COST` strip + `→ sgtoday.sg` and stopped there. The middle 400-500px of each canvas was empty whitespace. Compare to 2026-05-13 Instagram: every slide had a `WHAT YOU'LL DO` / `WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?` block filling that zone with event-specific bullets, plus a one-line italic pull-quote. The 05-13 slides read as a *guide*; the 05-16 slides read as a *placeholder*.
+**Anti-pattern this rule prevents:** every slide is hero photo + title + 3-column `WHEN/WHERE/COST` strip + `→ sgtoday.sg` and stops there, leaving 400-500px of empty whitespace. Without the editorial body slot the carousel reads as a *placeholder*; with a `WHAT YOU'LL DO` / `WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?` block plus a one-line italic pull-quote it reads as a *guide*.
 
-This pre-flight also dissolves the apparent conflict between Pre-flight #5 (per-combo independent SVG) and Pre-flight #7: **repeated P×S combos are allowed**, as long as each slide's editorial body slot is different. 2026-05-13 rednote shipped 3 slides on `P10-centered × S01-cover-classic` and the result still read as varied — different cast strips, different `推荐看点` bullets, different sub-line copy. P×S is the chassis; the body slot is the cargo. Don't burn render budget multiplying chassis diversity if the cargo is empty.
+**Repeated P×S combos are allowed.** See Pre-flight #5 — chassis can repeat as long as the editorial body slot differs.
 
 ---
 
-## The five-axis audit (apply to every rendered PNG)
+## The six-axis audit (apply to every rendered PNG)
 
-Render → read the PNG back → score each axis → fix → re-render. Loop until every axis is ✅. **Three failure modes are blocking** (palette, contain, identity) — they invalidate the whole render and must be fixed before the axis pass even starts.
+Render → read the PNG back → score each axis (A–F) → fix → re-render. Loop until every axis is ✅. The Pre-flight section above enumerates the blocking failure modes — palette, `contain` photo, source identity, lead-time, per-combo independent SVG, persona/cluster, editorial body slot. Any of those is BLOCKING and must be fixed before the axis pass even starts.
 
 ### Axis A — Font size & legibility
 
@@ -181,17 +181,17 @@ Open the rendered PNG. If a single piece of primary info isn't readable when the
 
 **Schedule visual-weight check.** Eyeball the rendered PNG: schedule + venue + price should occupy meaningful screen real estate, not look like a footnote. If the title is 96px and the schedule is 28px, the schedule is ~29% of the title's weight — fails the 60% floor. Either raise the schedule or shrink the title. The reader who can't read time/venue at thumbnail size cannot act on the slide.
 
-**Anti-pattern documented from 2026-05-16 Instagram audit.** Several slides used a `WHEN / WHERE / COST` 3-column metadata strip at the bottom with `16px` all-caps labels and `22px` values. Title was `96px`. The schedule line ended up at <25% of the title's visual weight — readable only on the rendered PNG, illegible at IG feed thumbnail size. Fix: drop the labels OR raise the value text to 40-48px with the label demoted to a 14px kicker — never keep both small.
+**Anti-pattern this rule prevents:** a `WHEN / WHERE / COST` 3-column metadata strip at the bottom with `16px` all-caps labels and `22px` values, paired with a `96px` title. The schedule ends up at <25% of the title's visual weight — readable only on the rendered PNG, illegible at IG feed thumbnail size. Fix: drop the labels OR raise the value text to 40-48px with the label demoted to a 14px kicker — never keep both small.
 
 Also check: emoji (`🕐 📍 💰 🗓`) render as **tofu squares** under rsvg-convert and most server renderers. Replace with SVG `<symbol>` icons, or remove the emoji entirely and rely on a small UPPERCASE label ("DATE", "VENUE", "TICKET"). Same for the keycap digits 1️⃣–9️⃣ if they get used in a layout.
 
-**Title overflow / clipping** (this is a Pre-flight #6 promotion — runs BEFORE rasterising, but if a slide reaches the audit phase, re-verify):
+**Title overflow / clipping** (runs BEFORE rasterising as part of the platform SKILL's "Title overflow check"; re-verify here in case it slipped through):
 
 Open the rendered PNG and check the title's bounding box against the canvas. The title MUST be fully visible — no character clipped at the left or right edge, no descender or accent cut off at the bottom. SVG `<text>` does not clip to viewBox by default; long single-line titles silently extend past the canvas and the rasteriser cuts them off. **Test: read the title aloud from the rendered PNG. If a word is half-visible or missing letters, the slide fails this axis.**
 
 - **Common failure mode:** mixed-language titles with explanatory subtitles (`日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` or `Claude Code Workshop: From Installation to Building Apps with AI Level 01`) attempted as a single line at display sizes.
 - **Fix recipes:** (a) drop title font-size by 20-30% and re-render; (b) call `wrapCJK` / `wrapLatin` and stack 2-3 lines; (c) split at the colon — main title above (large), subtitle below (smaller). (d) Last resort: derive a shorter `titleEn` from the original (`Claude Code Workshop` instead of the full string).
-- **Anti-pattern documented from 2026-05-16 rednote audit:** `event-4` rendered `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` at ~96px single line; the first character `日` and the trailing `!` were both clipped at the canvas edge. The bounding box was wider than the viewBox and the rasteriser silently cropped the title.
+- **Common failure:** a single-line title at ~96px rendered with a 47-char mixed-CJK-Latin string (e.g. `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!`) has a bounding box wider than the 1080px viewBox; the rasteriser silently crops both edges.
 
 ### Axis B — Collisions & overlap
 
@@ -225,7 +225,7 @@ The schedule line, title, sub-slogan, editorial heading, bullets, pull-quote, an
 
 A schedule row at `y=180` written **directly on top of** a photo at `y=170..310` with no gradient and no relocation is a hard fail — not the documented exception.
 
-**Anti-pattern documented from 2026-05-16 Instagram audit:** `event-4` (3D Pot Marker MakeIT, `P01-flat × S09-collage-strips`) rendered three small (360×140) photo strips clipped at `x=360..720, y=320..780`, and put `Sat 16 May · 11:30 AM` at `x=420, y=180` at 44px font. The text's bounding box extended past `x=360` into the photo strip's left half (`x=360..` is where strip 1 begins, and the text wrapped past `x=420 + chars*size*0.55 ≈ 1000`). The result: the schedule literally sat on top of the strip's burned-in `MAKE A CUSTOMISED 3D POT MARKER` headline at thumbnail size, and the reader couldn't separate "11:30 AM" from the strip's own copy. Fix: either (a) move the photo to a single large `contain` frame on one half of the canvas and reserve the other half for chrome, or (b) raise the schedule above the photo's top edge (`y` strictly less than the photo's top `y`).
+**Anti-pattern this rule prevents:** a renderer that clips a photo into a centred strip at `x=360..720, y=320..780` and then writes a 44px schedule line at `x=420, y=180` — the text's bounding box stretches to `x≈1000` and overlaps the strip horizontally, so the schedule lands on top of the poster's own burned-in headline. Fix: either (a) move the photo to one half of the canvas and reserve the other half for chrome, or (b) raise the schedule above the photo's top edge (`y` strictly less than the photo's top `y`).
 
 **Photo-bbox check is mandatory.** Before rasterising, list every `<image>` and every `<text>` with its computed rect, and assert no intersection. This is a 30-line script (compute rects, run pairwise intersection, fail loudly). The Catalog `S09-collage-strips` style is NOT exempt — even if the catalog calls for "strip cuts," the strips must not have chrome text overlaid on them.
 
@@ -251,7 +251,7 @@ Reference inspection from solution-design analysis: every reference image has ch
 
 The 250 px threshold matters because that is the size of the user's thumb at swipe distance — a band that big reads as "the post ended early, I can swipe on" and kills retention before the reader gets to the schedule or the CTA.
 
-**Anti-pattern documented from 2026-05-15 rednote audit:** event-5 (亲子手帐), event-6 (医护狗点点), event-7 (芽笼揭秘) all passed the quadrant check because each quadrant had *one* element, but each had a 440-480 px dead zone between the schedule/venue line and the footer CTA. The schedule sat at ~y=910 on a 1500 px canvas; the footer started at ~y=1390. The slide read as "schedule, then nothing, then nothing, then nothing, then sgtoday.sg." Quadrant check passed; dead-zone check would have flagged it.
+**Anti-pattern this rule prevents:** slides that pass the quadrant check (each quarter holds *one* element) but still carry a 440-480 px dead zone between the schedule/venue line and the footer CTA — e.g. schedule at `y≈910` on a 1500px canvas with the footer starting at `y≈1390`. The slide reads as "schedule, then nothing, then nothing, then sgtoday.sg." Quadrant check passed; this stricter band check catches it.
 
 **Fix recipes for the schedule-to-footer dead zone:**
 
@@ -379,7 +379,7 @@ const gap = (fs) => Math.round(fs * LH);
 
 **The "danger zone" between schedule cluster and editorial body slot.** This is the single most common location for the line-height failure: schedule (44px) → venue (30px) → price (30px) → editorial heading (24px) → first bullet (26px). Five rows of different sizes packed within 150px = wall of text. Each row needs its own `gap(prevFs)` advance — don't fudge by 4-8px to squeeze a bullet in. If you don't have vertical budget for 1.4× line-heights everywhere, **drop a bullet** or **move the editorial slot to a different zone**.
 
-**Anti-pattern documented from 2026-05-16 rednote audit:** `event-7` (Sunset @ CapitaSpring) packed `周日 · 下午 6:00` (46px) → `📍 CapitaSpring · Lau Pa Sat · 免费 · 打卡` (28px) → `行程速览 ────` (22px heading) → `● 51F 空中花园` (26px first bullet) into a 200px vertical band. The line gaps were 50px / 40px / 30px — all under 1.4× the larger size. The result: schedule, venue, heading, and the first bullet visually merged into one block. Reader's eye couldn't separate "when" from "what's planned."
+**Anti-pattern this rule prevents:** schedule (46px) → venue (28px) → editorial heading (22px) → first bullet (26px) packed into a 200px vertical band with 30-50px gaps. Each row's gap is under 1.4× the larger adjacent size; schedule, venue, heading, and the first bullet visually merge into one block and the reader can't separate "when" from "what's planned".
 
 **Fix recipe:** rewrite the renderer to use `let y = startY; emit(text, y); y += gap(fontSize);` for every row instead of hard-coded `y` values. If the total vertical budget overflows the canvas, **delete content** (drop a bullet, drop the price line if redundant with the heading, shorten the venue) — never compress line-height. Re-render and re-verify on the rasterised PNG that no two rows touch.
 
