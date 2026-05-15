@@ -1,22 +1,20 @@
 ## Caption
 
-8 free things in SG this weekend — every one verified $0 🆓
+Eight free things to do this weekend in SG — every one of them $0. Tours, workshops, family storytime, wellness — pick a couple, build the day.
 
-1. 🎲 Dungeons & Dragons w/ Sodalite Pop — Pasir Ris Library, Sun 1:30pm
-2. ✨ Fantastical Tales — Harbourfront Library, Sun 2:00pm
-3. 🛠️ Make Inclusive Tech Sunday @ MakeIT — Jurong Library, Sun 12pm
-4. 🧵 Sewing Starter Session — Woodlands Library, Sun 3:00pm
-5. 🤖 Responsible AI for Study (AI 101 Series) — Bishan Library, Sun 10am
-6. 📚 Aunty Lee's Deadly Delights w/ Ovidia Yu — National Library, Sun 2:00pm
-7. 🎻 Is anyone there? The breath of the poem — Central Arts Library, Sun 5pm
-8. 🌇 Sunset @ CapitaSpring + dinner @ Lau Pa Sat — Sun 6:00pm
+1. 🌿 Nature & Sustainability Tour — Gardens by the Bay · Sat, all day
+2. 🌳 Learning Forest Tour — Singapore Botanic Gardens · Sat 9 AM
+3. 🚐 MOLLY Weekend Outreach — Telok Blangah Heights · Sat 9 AM
+4. 💻 Claude Code Workshop — Meetup SG · Sat 10 AM
+5. 🧘 Tai Chi for Brain Health — Central Library · Sat 10 AM
+6. 📖 Tamil Storytelling for Kids — Bedok Library · Sat 11 AM
+7. 📚 Little Bookworm Club (Chinese) — Punggol Library · Sat 11 AM
+8. 🪴 3D Pot Marker MakeIT — Tampines Library · Sat 11:30 AM
 
-Standout: #5 is a Sunday AI workshop on academic integrity — most AI talks in SG charge $50+, this one's free 🆓
+Local tip: start with the Learning Forest Tour at 9 AM, then swing by Central Library for Tai Chi at 10 — both quiet, both free, both leave you feeling like you actually used the weekend.
 
-Tip: register on libcal.nlb.gov.sg first — Sunday kids/workshop sessions fill 1–2 days ahead 📝
+Save the post, tag a friend who needs a $0 plan. Every pick + 200 more on sgtoday.sg — link in bio.
 
-Visit sgtoday.sg for more info — link in bio
+## Hashtags (first comment)
 
-## Hashtags
-
-#SGToday #SingaporeEvents #SGFree #FreeEventsSG #FreeThingsToDo #BudgetSingapore #ThingsToDoSG #SGWeekend #SingaporeLife #ExploreSingapore #SGWorkshops #NLBSG #SingaporeLibrary #SGFamily #SingaporeKids #MakeITSG #SGArts #SingaporeMusic #SGLocal #WhatToDoSG
+#SGToday #SingaporeEvents #SGFree #FreeEventsSG #FreeThingsToDo #BudgetSingapore #SGWeekend #SGWeekendPlans #ThingsToDoSG #SingaporeLife #ExploreSingapore #SGFamily #SingaporeKids #NLBSG #SGArts #MakeITSG #GardensByTheBay #BotanicGardens #WhatToDoSG #SingaporeLocal

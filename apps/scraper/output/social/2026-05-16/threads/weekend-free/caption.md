@@ -2,29 +2,35 @@
 
 **Main thread:**
 
-Free Sunday plan for SG, 8 verified options:
+Free Saturday plan for SG, 8 verified options:
 
-— 10am: Responsible AI for Study workshop @ Bishan (normally $50+ elsewhere)
-— 12pm: MakeIT inclusive tech @ Jurong Library
-— 1:30pm: D&D with Sodalite Pop @ Pasir Ris
-— 2pm: Aunty Lee's Deadly Delights · Ovidia Yu @ National Library
-— 5pm: ROS Singers chamber music @ Central Arts Library
-— 6pm: CapitaSpring sunset + Lau Pa Sat dinner
+— 9am: Learning Forest Tour @ Botanic Gardens (walking, ~75 min)
+— 9am: MOLLY Mobile Library outreach @ Telok Blangah
+— 10am: Tai Chi for Brain Health @ Central Library
+— 10am: Claude Code Workshop @ Meetup SG
+— 11am: Tamil Storytelling for Kids @ Bedok Library
+— 11am: Little Bookworm Club (Chinese WBD2026) @ Punggol
+— 11:30am: 3D Pot Marker MakeIT @ Tampines L4
+— all-day: GBTB Nature & Sustainability Tour
 
-Register libcal first. All $0.
+NLB sessions: register on libcal first. All $0.
 
-sgtoday.sg/events/weekend/free?utm_source=threads&utm_medium=post
+sgtoday.sg/events/2026-05-16/free?utm_source=threads&utm_medium=post
 
 ## Reply-bait variants (post 1–2 as replies / quote-posts during the week)
 
-**Variant A (Saturday night, "I've got no plans" energy):**
-Sunday's quietly stacked in SG and nobody's talking about it. Free AI literacy workshop at Bishan 10am, D&D session at Pasir Ris 1:30pm, ROS Singers chamber music at Central Arts 5pm, CapitaSpring sunset 6pm. All $0, all verified, all near MRT.
+**Variant A (Friday night, "no plans yet" energy):**
+Saturday's quietly stacked in SG and the calendar's free. Tai Chi at Central Library 10am, Claude Code workshop 10am, Tamil storytime at Bedok 11am, MakeIT 3D printing at Tampines 11:30am, Botanic Gardens Learning Forest 9am. All $0, all verified.
 
 **Variant B (reply to "broke in SG" / "free things to do" posts):**
-Six free NLB events this Sunday — Responsible AI workshop, MakeIT day, sewing starter, paper quilling, D&D, plus Aunty Lee's Deadly Delights with Ovidia Yu. Register on libcal.nlb.gov.sg by Saturday noon or you'll get refused at the door. The AI workshop is the sleeper hit.
+Eight free NLB / NParks events this Saturday — Tai Chi for Brain Health (gentle, with Arthritis Foundation), MakeIT 3D pot marker at Tampines, bilingual Chinese storytime at Punggol, Tamil storytime at Bedok, Mobile Library outreach. Register on libcal.nlb.gov.sg by Friday or you'll get refused at the door.
 
-**Variant C (quote-post a literary / book account):**
-Heads up — Ovidia Yu live at the National Library this Sunday 2pm, talking Aunty Lee's Deadly Delights from page to TV adaptation. Free, RSVP required. Great hour if you've read the series or are into local cosy mysteries.
+**Variant C (quote-post a parenting / family account):**
+Heads up — three free family picks at NLB on Sat 16 May:
+- Tamil Storytelling @ Bedok 11am (ages 4–9)
+- Little Bookworm Club Chinese WBD2026 @ Punggol 11am (ages 4–9)
+- 3D Pot Marker MakeIT @ Tampines 11:30am (hands-on, ages 8+)
+All free. Bilingual options exist. Register on libcal first.
 
-**Variant D (reply to a "where to take dinner guests" post):**
-CapitaSpring rooftop sky garden 5–6pm for the sunset over downtown, walk down to Lau Pa Sat for dinner under the arches. Free entry to the sky garden, dinner from S$10/head. Sunday's a meetup group going at 6pm if you want company; otherwise it's good as a solo or couple plan.
+**Variant D (reply to a "weekend nature walks" post):**
+Two free walking tours this Saturday: NParks Learning Forest Tour @ Botanic Gardens (9am, ~75 min, meets at Visitor Centre) and Gardens by the Bay Nature & Sustainability Tour (all-day open). Both $0, both with knowledgeable guides. Wear closed shoes; bring water.
