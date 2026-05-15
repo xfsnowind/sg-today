@@ -288,50 +288,57 @@ Pick **second**, as aesthetic reference for typography, palette accents, decorat
 
 ## Layer 3 — Cover Templates (`C01+`)
 
-A separate kind of slide from the per-event `P × S` slides. **A cover** is the optional carousel-leading slide that teases ALL events at once — used when you want a single eye-catching open that makes the reader swipe through.
+A separate kind of slide from the per-event `P × S` slides. **A cover** is the carousel-leading slide that teases ALL events at once — mandatory whenever the post has ≥ 2 event slides (= every multi-event theme: `weekend-free`, `weekend-guide`, `week-preview`, `family`, `next-week`). Only single-event posts skip the cover.
 
 Cover templates do NOT follow the `P × S` two-layer model. They have their own decision space because they're solving a different problem: "tease N events at once" rather than "feature one event in depth".
 
-### C01 — Photo Mosaic
+**Universal cover rules (across all C-templates):**
 
-**Thumb:** Any already-rendered cover under `apps/scraper/output/social/{date}/rednote/family/cover.png` (rednote variant) or `instagram/family/cover.png` (EN variant) is a living example.
+- Photo cells use `preserveAspectRatio="xMidYMid slice"`. Cropping is acceptable on a cover — the goal is a unified mosaic look. The per-slide zero-crop rule (Axis B.1 + Pre-flight #2) does NOT apply here.
+- Palette is derived from the strongest event photo at index 0 via `derivePaletteFromImage`. Pass photos in carousel order so `event-1.jpg` seeds the palette.
+- **Language matches the platform.** rednote covers carry Simplified Chinese chrome (kicker / title / schedule / tags / CTA prefix). Instagram covers carry English chrome. The brand URL `sgtoday.sg` and the Latin year stay Latin in both. A "全中文 carousel that ends with one English cover" (or vice versa) is a hard fail.
+- Schedule line IS present on the cover (= the date range, e.g. `周六 16 日 — 周日 17 日 · 5 月 2026` or `Sat 16 — Sun 17 May 2026 · Singapore`). Per-event slides carry the per-event time; the cover carries the carousel-wide window.
+- `sgtoday.sg` in the bottom dark CTA strip with the URL token highlighted (Axis E.3 — accent fill + bigger size + bolder weight).
 
-**What it instructs:** Compose ALL event photos as a full-canvas mosaic, then **overlay a massive title banner across the middle** that intentionally covers parts of multiple photo cells. The title is the dominant visual element, not the photos.
+### C02 — Grid Overlay (current canonical default)
 
-Structure:
+**What it instructs:** Compose ALL 8 event photos as a full-bleed 4×2 grid covering the entire canvas, then **overlay a centred title block** in the vertical middle, lifted off the photos via an ink-coloured darken band so the type stays high-contrast against any photo content.
 
-- **9-cell grid** (3 × 3, each cell 400 × 500): photos[0..7] in 8 cells. The 9th cell (bottom-right by default) is an accent-coloured **info badge** showing "8 picks this week" + category tags + WEEKEND PICK accent.
-- **Title banner** (full-width, y=540..970, height 430px): semi-opaque ink-coloured (`opacity 0.92`) rectangle spanning the FULL canvas width across the middle. Two horizontal accent stripes (12px each) at the top and bottom edges of the banner punch the visual.
-- **Title text** inside the banner:
-  - **Line 1**: 240px white reversed (`fill="#fff"`), weight 900, letter-spacing `-10`.
-  - **Line 2**: 240px accent-coloured (`fill={accent}`), weight 900, letter-spacing `-10`.
-  - Together the two lines fill most of the banner's vertical real estate.
-- **Bottom CTA strip** (full-width, y=1400..1500, opacity 0.95 ink): sub-line tag list on the left + `Visit sgtoday.sg for more info` with the URL token highlighted (Axis E.3 same rules). Overlaid on the bottom row of photos.
+**Geometry (1080×1440):**
 
-**Mobile-thumbnail rule (mandatory).** A cover is most often seen at small size — Xiaohongshu feed grid is ~200px wide; IG feed is ~360px. The title MUST be legible at that scale. Verify the cover passes the **squint test**:
+- **Grid**: 4 cols × 2 rows = 8 cells, each `270 × 720`. All 8 events fit, no info badge / no dark callout panel.
+- **Hairline grid lines** between cells in `palette.paper` colour, `stroke-width=2 opacity=0.5` — keeps the 8-cell structure legible.
+- **Title band** at `y=420..1000` (height 580px): vertical `linearGradient` of `palette.ink` with stops at opacity `0 → 0.85 → 0.97 → 0.85 → 0` so the band has a feathered top/bottom edge and a near-opaque core where the title sits.
 
-- Title font-size **MUST be 200px+** on a 1200 × 1500 canvas. The math: at a 200px-wide feed thumbnail, the title scales to `title_px × (200 / 1200)` effective pixels. 120px → 20px effective (too small to read). 240px → 40px effective (clearly reads). Don't go below 200px.
-- Title MUST sit on a **solid (or near-solid) color block** that occupies ≥25% of the canvas. Gradient-only overlay is not enough — at thumbnail scale the gradient compresses and the title sits on photo noise. Use an ink-coloured semi-opaque rectangle (`opacity 0.85–0.95`) so photos peek through but title contrast is brutal.
-- The title may **intentionally cover parts of photos** in the mosaic. This is by design — the cover's job is to be readable, not faithful. Pick non-critical regions of secondary photos to cover (hero stays uncovered if possible).
+**Title block (centred via `text-anchor="middle"`):**
 
-**Frame-ratio rule per cell.** Each photo cell uses `preserveAspectRatio="xMidYMid slice"` to fill its rectangle. Photos are visually cropped here — different from the per-event slides where `contain` is required. The cover's job is to make all photos look like one designed object, so cropping for fit is acceptable. Pick a hero that survives the square crop (full-bleed posters work best).
+| Element | Y offset from `BAND_Y0=420` | Font | Size | Style |
+|---|---|---|---|---|
+| Kicker | +70 | Sans letter-spaced 10 | 26px / 900 | `palette.brand` + 4px brand underline |
+| Title L1 | +230 | Serif (Songti SC / Playfair) | **156px (CJK) / 140px (Latin)** / 900 | `palette.paper` fill + **6px `palette.ink` stroke** + drop-shadow filter |
+| Title L2 | +380 | (same as L1) | (same size) / 900 italic | `palette.brand` fill + 6px ink stroke + drop-shadow |
+| Schedule subtitle | +470 | Cormorant / Playfair italic | **52px / 700** | `palette.paper` + 3px ink stroke |
+| Tags row | +540 | Sans letter-spaced 8 | 24px / 800 | `palette.accent` + 2px ink stroke |
 
-**Best for:** Multi-event posts (weekly compilation, weekend-pick, theme-curated set). Cover sits as slide 0 of a 9-slide carousel; slides 1–8 are the per-event `P × S` slides.
+Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner glyph interiors). The drop-shadow filter: `feGaussianBlur stdDeviation=6` + `feOffset dy=4` + `slope=0.9` — lifts the title off any photo content underneath.
 
-**Avoid when:** Single-event post (no need to tease the rest). Also avoid when 1+ of the 8 photos has a `contain` style format with white margins — the slice-crop will produce unsightly half-views.
+**Bottom CTA strip:** solid `palette.ink` band at `y = H − 88`, height 88px, full width. Centred `palette.paper` text with the URL `<tspan>` at brand fill, +4px size, weight 900.
 
-**Palette rule:** Cover does NOT inherit a per-event accent. Pick a palette that **harmonises across all 8 photo cells**:
+**Latin sizing exception:** Latin glyphs run wider per character (≈ 0.55 em-width vs CJK ≈ 1.0 em-width). 156px Latin titles overflow 1080-canvas margins; cap Latin Title L1/L2 at **140px** so 12-char strings like `8 Free Picks` / `This Weekend` fit. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas).
 
-- rednote default: deep blue ink `#0a1a2e` + gold accent `#f5c130`.
-- EN default: deep blue ink `#0a1a2e` + gold accent `#f5c130`.
+**Best for:** Default cover for every multi-event compilation. The grid teases all 8 photos at once and the big centred title sells the "guide" framing.
 
-Always pair the CTA URL token's accent fill with the cover's accent (gold by default — universally pops on any mosaic).
+**Avoid when:** Photos are extremely visually similar (8 NLB posters with the same template) — the grid then looks like a typo'd repetition rather than a curated set. In that case use C01-photo-mosaic (legacy) instead, which substitutes the bottom-right cell with a dark callout panel.
 
-**Salience:**
+**Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
 
-- **Title**: largest type on the canvas (240px+), white + accent stacked across a wide ink banner. Squint test passes — title is the first thing the eye lands on at thumbnail size.
-- **Schedule**: NOT present on a cover. Schedule lives on the per-event slides. Cover is the "what's this set" pointer; per-event slides are "when's each one".
-- **sgtoday.sg**: in the bottom dark CTA strip; same Axis E.3 rules (URL highlighted with accent fill + larger size + bolder).
+**Reference renderer:** `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implements C02 for both rednote and instagram in the same script.
+
+### C01 — Photo Mosaic (legacy — kept for reference, prefer C02)
+
+Earlier cover layout: 9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip. Documented at `apps/scraper/output/social/{date}/{platform}/family/cover.png` from prior runs.
+
+C01 is preserved as the fallback when C02's clean grid fails (e.g. 8 visually-identical posters), but C02 is the launch default for new posts. Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retrospective analysis.
 
 ---
 

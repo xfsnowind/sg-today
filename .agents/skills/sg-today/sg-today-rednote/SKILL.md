@@ -16,7 +16,7 @@ Produces ready-to-publish Xiaohongshu carousel slides — one slide per selected
 5. Write `post.json`.
 6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
 
-**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides (plus an optional cover for multi-event compilations — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
+**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides plus a leading `cover.png` (mandatory for every multi-event compilation — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
 
 ## Output Location
 
@@ -28,7 +28,7 @@ Files written: `event-1.png` … `event-N.png`, `caption.md`, `post.json` (plus 
 
 | User input | theme | dateFilter | categoryFilter | valueBias |
 |-----------|-------|------------|----------------|-----------|
-| `weekend free` | `weekend-free` | weekend | free | free |
+| `weekend free` | `weekend-free` | weekend | **all** | free (+2 soft boost) |
 | `weekend` / `weekend guide` | `weekend-guide` | weekend | all | value |
 | `week` / `week preview` | `week-preview` | week | all | balanced |
 | `family` | `family` | week | family | balanced |
@@ -37,6 +37,8 @@ Files written: `event-1.png` … `event-N.png`, `caption.md`, `post.json` (plus 
 | (no args) | `weekend-guide` | — | — | — |
 
 Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
+
+**Free is a soft signal, never a hard filter** — applies to ALL themes including `weekend-free`. The bias gives free events a score boost (`free` +2 / `balanced` +1 / `value` +0) but never excludes paid picks at query time. A marquee concert / signature-venue exhibition can still earn a slot if its photo + venue + audience-bonus stack outscores. Full rule and reasoning: `docs/marketing/strategy/overview.md` → "Event selection — shared scoring rules across platforms".
 
 Optional flags the user may specify:
 - `--max-events N` — cap events per post (default: 8).
@@ -590,25 +592,42 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 **Always pass `derivePaletteFromImage(base)` output as `ctx.palette`** — so the fallback path inherits the same event-driven palette discipline as the P×S path. See `apps/scraper/src/social/layouts/types.ts` for the `LayoutContext` shape and `apps/scraper/src/social/layouts/palettes.ts` for the named presets if you need to override individual keys.
 
-### Step 2.F — (Optional) Render a cover slide
+### Step 2.F — Render a cover slide (mandatory for multi-event compilations)
 
-If the post is a **multi-event compilation** (week-preview, weekend-guide, family, next-week themes), render an extra `cover.png` as **slide 0** of the carousel.
+Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-free`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.png` as **slide 0** of the carousel. Skip only for single-event posts.
 
-The cover is NOT a P×S composition. It uses the dedicated **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). Currently `C01-photo-mosaic` is the canonical cover layout:
+The cover is NOT a P×S composition. It uses the **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). The current canonical layout is **`C02-grid-overlay`** — a full-bleed 4×2 photo grid with a centred title block layered on top:
 
-- Hero photo upper-left (~720×720, marquee / strongest event)
-- 4 supporting photos in a right column (380×170 each)
-- 3 supporting photos in a bottom row (270×380 each)
-- Title overlay on the hero — `本周 SG · 8 大精选` style, 120px white reversed on dark gradient + 64px accent italic subtitle
-- Dark callout panel in the bottom-right (240×380 ink-coloured) carrying badge + secondary headline + meta
-- Bottom dark CTA strip with `详情请访问 sgtoday.sg` (URL token accent-coloured per Axis E.3)
-- Bottom footer strip with SG Today branding + issue number
+**Geometry (1080×1440 canvas):**
 
-Photo cells use `preserveAspectRatio="xMidYMid slice"` (cropping is acceptable on a cover — the goal is unified mosaic look). Pick a hero photo that survives square cropping.
+- **Full-bleed 4×2 grid** of all 8 event photos: each cell `270 × 720`. Photo cells use `preserveAspectRatio="xMidYMid slice"` (cropping IS acceptable on a cover — the goal is a unified mosaic look across the canvas; do NOT apply the per-slide zero-crop rule here).
+- **Paper-coloured hairline grid lines** between cells (`stroke-width=2 opacity=0.5`) to keep the 8 photos legible.
+- **Centred title band** at `y = 420..1000` with an ink-coloured darken gradient overlay (`stop-opacity` 0.0 → 0.85 → 0.97 → 0.85 → 0.0 vertically) so the type stays high-contrast against any photo content behind it.
 
-Persist `cover: "cover.png"` on `post.json` to mark its presence. Skip the cover for single-event posts.
+**Title block (all centred via `text-anchor="middle"`):**
 
-Reference path for an already-rendered cover: `apps/scraper/output/social/{any-prior-date}/rednote/family/cover.png`.
+| Element | Y | Font | Size | Style |
+|---|---|---|---|---|
+| Kicker | `BAND_Y0 + 70` | Sans, letter-spaced 10 | 26px weight 900 | `palette.brand` colour + 4px brand-coloured underline |
+| Title line 1 | `BAND_Y0 + 230` | Songti SC / Playfair serif | **156px** weight 900 | `palette.paper` fill + **6px `palette.ink` stroke** + drop-shadow |
+| Title line 2 | `BAND_Y0 + 380` | (same as L1) | **156px** italic weight 900 | `palette.brand` fill + 6px ink stroke + drop-shadow |
+| Schedule subtitle | `BAND_Y0 + 470` | Cormorant / Playfair italic | **52px** weight 700 | `palette.paper` fill + 3px ink stroke |
+| Meta tags row | `BAND_Y0 + 540` | Sans letter-spaced 8 | 24px weight 800 | `palette.accent` fill + 2px ink stroke |
+
+Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner glyph interiors).
+
+**Bottom CTA strip:** solid `palette.ink` band at the very bottom (`y = H − 88`, height 88px), centred `palette.paper` text with a brand-coloured `<tspan>` URL token at `+4px font-size, weight 900` (per Axis E.3).
+
+**Language matching — MANDATORY for rednote:**
+
+- Kicker, title L1 & L2, schedule subtitle, tags, CTA prefix — **all in Simplified Chinese** for rednote covers. Example schedule: `周六 16 日 — 周日 17 日 · 5 月 2026` (NOT `Sat 16 — Sun 17 May 2026`). Example CTA prefix: `详情请访问`.
+- This mirrors the per-slide Chinese-language rule and avoids a "全中文 carousel ends with one English cover" jarring transition. Latin year (`2026`) and the brand URL (`sgtoday.sg`) stay Latin.
+
+**Photo selection:** pass all 8 event-N.jpg in carousel order (event-1 → event-8). The first photo seeds the palette via `derivePaletteFromImage`, so put the visually strongest event at index 0.
+
+**Persist `cover: "cover.png"` on `post.json`** to mark its presence.
+
+**Reference**: `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run) — implements C02 for both rednote and instagram in the same file.
 
 ### Step 3 — Generate the Chinese caption
 
