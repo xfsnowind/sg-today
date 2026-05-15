@@ -63,6 +63,7 @@ apps/scraper/scripts/generate-ig-style-samples-v3.ts
 apps/scraper/scripts/_render-*.mjs
 apps/scraper/scripts/_*-selected.json
 apps/scraper/scripts/_*-events.json
+apps/scraper/scripts/_selected-*/
 
 # Generated social posts — keep hand-written caption.md, drop all image / json
 # artifacts so the repo history stays text-only. Directories themselves stay
@@ -70,3 +71,4 @@ apps/scraper/scripts/_*-events.json
 apps/scraper/output/social/**/*
 !apps/scraper/output/social/**/
 !apps/scraper/output/social/**/caption.md
+!apps/scraper/output/social/**/*.png
