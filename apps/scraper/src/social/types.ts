@@ -29,9 +29,14 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
   },
   "weekend-free": {
     dateFilter: "weekend",
-    categoryFilter: "free",
-    rednoteTitleHint: "周末免费活动",
-    instagramTitleHint: "Free This Weekend",
+    // categoryFilter "all" (not "free") — free is a SOFT preference only, not a
+    // hard SQL exclusion. valueBias "free" still scores `is_free` at +2 so the
+    // carousel leans free-first, but paid marquee picks with strong photos /
+    // signature venues can still surface. See docs/marketing/strategy/overview.md
+    // "Free is a soft signal, never a hard filter".
+    categoryFilter: "all",
+    rednoteTitleHint: "周末活动指南",
+    instagramTitleHint: "Weekend Picks",
     valueBias: "free",
   },
   "weekend-guide": {

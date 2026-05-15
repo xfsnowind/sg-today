@@ -5,7 +5,11 @@ describe("social types", () => {
   it("has all 5 themes defined", () => {
     expect(Object.keys(THEMES)).toHaveLength(5);
     expect(THEMES["weekend-free"].dateFilter).toBe("weekend");
-    expect(THEMES["weekend-free"].categoryFilter).toBe("free");
+    // weekend-free no longer hard-filters by category — `free` is a SOFT
+    // signal via valueBias only. See docs/marketing/strategy/overview.md
+    // "Free is a soft signal, never a hard filter".
+    expect(THEMES["weekend-free"].categoryFilter).toBe("all");
+    expect(THEMES["weekend-free"].valueBias).toBe("free");
   });
 
   it("batch themes match defined themes", () => {

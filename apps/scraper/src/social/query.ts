@@ -73,10 +73,18 @@ export function scoreEvent(
   const venueLower = event.venue?.name?.toLowerCase() ?? "";
   const signature = !!venueLower && [...WELL_KNOWN_VENUES].some((v) => venueLower.includes(v));
 
+  // Free events are a SOFT signal across every bias — never a hard filter.
+  // The bias controls the relative weight, not whether the event is eligible.
+  //   "free"     — free is the lead signal (+2). Paid marquee picks can still
+  //                surface if their photo + venue + audience bonuses outweigh.
+  //   "balanced" — free is a tie-breaker (+1). Paid + free events compete fairly.
+  //   "value"    — free is weakly de-prioritised vs. paid marquee events,
+  //                but never excluded.
   if (bias === "free") {
     if (event.is_free) score += 2;
     if (signature) score += 1;
   } else if (bias === "value") {
+    if (event.is_free) score += 0;
     if (!event.is_free && event.price_min != null) {
       if (event.price_min >= 80) score += 3;
       else if (event.price_min >= 30) score += 2;
@@ -84,6 +92,8 @@ export function scoreEvent(
     }
     if (signature) score += 3;
   } else {
+    // balanced
+    if (event.is_free) score += 1;
     if (signature) score += 1;
   }
 
