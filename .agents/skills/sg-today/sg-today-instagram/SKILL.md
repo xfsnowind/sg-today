@@ -28,7 +28,7 @@ Files written: `event-1.png` … `event-N.png`, `caption.md`, `post.json` (plus 
 
 | User input | theme | dateFilter | categoryFilter | valueBias |
 |-----------|-------|------------|----------------|-----------|
-| `weekend free` / `free weekend` | `weekend-free` | weekend | **all** | free (+2 soft boost) |
+| `weekend essentials` / `weekend picks` | `weekend-essentials` | weekend | **all** | free (+1 soft boost) |
 | `weekend` / `weekend guide` | `weekend-guide` | weekend | all | value |
 | `week` / `week preview` | `week-preview` | week | all | balanced |
 | `family` | `family` | week | family | balanced |
@@ -38,7 +38,9 @@ Files written: `event-1.png` … `event-N.png`, `caption.md`, `post.json` (plus 
 
 Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 
-**Free is a soft signal, never a hard filter** — applies to ALL themes including `weekend-free`. The bias gives free events a score boost (`free` +2 / `balanced` +1 / `value` +0) but never excludes paid picks at query time. A marquee concert / signature-venue exhibition can still earn a slot if its photo + venue + audience-bonus stack outscores. Full rule and reasoning: `docs/marketing/strategy/overview.md` → "Event selection — shared scoring rules across platforms".
+**Free is a soft signal, never a hard filter** — applies to ALL themes including `weekend-essentials`. The bias gives free events a small score boost (`free` +1 / `balanced` +1 / `value` +0) but never excludes paid picks at query time. A marquee concert / signature-venue exhibition routinely earns a slot when its photo + venue + audience-bonus stack outscores. Full rule and reasoning: `docs/marketing/strategy/overview.md` → "Event selection — shared scoring rules across platforms".
+
+**Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("$0 weekend" / "every one free") unless the carousel actually delivers it.
 
 Optional flags the user may specify:
 - `--max-events N` — cap events per post (default: 8).
@@ -78,7 +80,7 @@ They search Instagram / Google for: `things to do in singapore`, `free events sg
 
 ### How to apply during selection
 
-Use `audience: "general"` when calling `selectEvents()`. There is **no Chinese-friendly bonus** — picks are driven purely by the theme's value bias (weekend-free → free events, weekend-guide → marquee paid events at signature venues, etc.). Beyond the automated query, when you have a tie or are picking the highlight event, **apply the persona table above** as a tiebreaker.
+Use `audience: "general"` when calling `selectEvents()`. There is **no Chinese-friendly bonus** — picks are driven purely by the theme's value bias (weekend-essentials → free events, weekend-guide → marquee paid events at signature venues, etc.). Beyond the automated query, when you have a tie or are picking the highlight event, **apply the persona table above** as a tiebreaker.
 
 For the symmetric Xiaohongshu behaviour see `sg-today-rednote` SKILL.md — the two skills should produce **demonstrably different** event lists for the same theme on the same day. If they don't, the persona separation has failed.
 
@@ -91,7 +93,7 @@ A reader scrolling 8 slides expects a *guide*, not a campaign. Across the 8 sele
 - **No single topic cluster may appear in more than 2 slides.** Cluster by the **event's primary activity**, not by the campaign tag it carries. World Book Day (WBD2026) is a *campaign*, not a cluster — `Read English`, `Little Bookworm Club`, `Book launch: …`, `Author meet-and-greet` are all the same cluster (*reading / books*) even though their titles differ.
 - Concrete clusters to police: `reading / books / book launch / library storytime`, `language learning`, `temple / religious open-house`, `craft`, `food market`, `tour / walk`, `concert / live music`.
 - **How to enforce during selection.** After `queryEvents()` returns the ranked list, walk it in order and assign each candidate a cluster label. If the running count for that cluster is already 2, skip the candidate and pull the next one. Keep going until you have `max_events`. If the pool drains, widen the date window or lower `max_events` — never let cluster-3 slip in.
-- **Why this matters.** Instagram readers swipe through a carousel to *discover variety*. 3+ reading events in a "weekend free" guide reads as "we couldn't find anything else," not "here are the best free things." Visual variety from P×S diversity can't rescue topical monotony.
+- **Why this matters.** Instagram readers swipe through a carousel to *discover variety*. 3+ reading events in a weekend guide reads as "we couldn't find anything else," not "here are the best weekend picks." Visual variety from P×S diversity can't rescue topical monotony.
 
 Document the cluster assignment in the one-shot render script as a comment block above the `events` array, so a self-audit can verify the cap held.
 
@@ -588,7 +590,7 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 ### Step 2.F — Render a cover slide (mandatory for multi-event compilations)
 
-Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-free`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.png` as **slide 0** of the carousel. Skip only for single-event posts.
+Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.png` as **slide 0** of the carousel. Skip only for single-event posts.
 
 The cover is NOT a P×S composition. It uses the **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). The current canonical layout is **`C02-grid-overlay`** — a full-bleed 4×2 photo grid with a centred title block layered on top:
 

@@ -30,7 +30,7 @@ cd apps/scraper && pnpm test:coverage  # Run with coverage report
 cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 
 # Social media post generation
-cd apps/scraper && pnpm generate:social -- --platform rednote --theme weekend-free
+cd apps/scraper && pnpm generate:social -- --platform rednote --theme weekend-essentials
 cd apps/scraper && pnpm generate:social -- --platform instagram --batch
 ```
 
@@ -170,7 +170,7 @@ Frontend features:
 
 - **Skills:** `/sg-today-rednote`, `/sg-today-instagram`
 - **CLI:** `cd apps/scraper && pnpm generate:social -- --platform <rednote|instagram> --theme <theme> [--batch] [--max-events N]`
-- **Themes:** `week-preview`, `family`, `weekend-free`, `weekend-guide`, `next-week`
+- **Themes:** `week-preview`, `family`, `weekend-essentials`, `weekend-guide`, `next-week`
 - **Output:** `apps/scraper/output/social/{date}/{platform}/{theme}/` — cover.png, event-*.png, cta.png, post.json
 - **Dependencies:** sharp (image composition), @napi-rs/canvas (text rendering), @anthropic-ai/sdk (Claude API)
 - **Env vars:** `ANTHROPIC_API_KEY` (optional, falls back to basic text)

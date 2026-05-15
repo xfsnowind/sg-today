@@ -288,7 +288,7 @@ Pick **second**, as aesthetic reference for typography, palette accents, decorat
 
 ## Layer 3 — Cover Templates (`C01+`)
 
-A separate kind of slide from the per-event `P × S` slides. **A cover** is the carousel-leading slide that teases ALL events at once — mandatory whenever the post has ≥ 2 event slides (= every multi-event theme: `weekend-free`, `weekend-guide`, `week-preview`, `family`, `next-week`). Only single-event posts skip the cover.
+A separate kind of slide from the per-event `P × S` slides. **A cover** is the carousel-leading slide that teases ALL events at once — mandatory whenever the post has ≥ 2 event slides (= every multi-event theme: `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`). Only single-event posts skip the cover.
 
 Cover templates do NOT follow the `P × S` two-layer model. They have their own decision space because they're solving a different problem: "tease N events at once" rather than "feature one event in depth".
 

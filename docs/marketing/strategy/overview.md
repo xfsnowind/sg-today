@@ -132,18 +132,18 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 
 These rules apply to **every** carousel theme on rednote and Instagram. Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`) + `apps/scraper/src/social/query.ts` (`scoreEvent`, `selectEvents`).
 
-**Free is a soft signal, never a hard filter.** Across all themes (including `weekend-free`), free events are scored upward via `valueBias`, but a strong paid pick — marquee concert, signature-venue exhibition, photogenic festival — can still earn a slot if its photo + venue + audience-bonus stack outscores. The free-only "hard SQL filter" path (`categoryFilter="free"` excluding paid events at query time) is **deprecated for theme defaults** — kept in the code only as an optional override for future CLI flags.
+**Free is a soft signal, never a hard filter.** Across all themes (including `weekend-essentials`), free events are scored upward via `valueBias`, but a strong paid pick — marquee concert, signature-venue exhibition, photogenic festival — can still earn a slot if its photo + venue + audience-bonus stack outscores. The free-only "hard SQL filter" path (`categoryFilter="free"` excluding paid events at query time) is **deprecated for theme defaults** — kept in the code only as an optional override for future CLI flags.
 
 This avoids two failure modes:
 
 - **Free-only ghetto.** A "weekend free" guide that excludes every paid event ends up with 8 NLB workshops + library storytimes, all visually similar, and misses the one local-band gig or pop-up market that would have been the carousel's anchor.
-- **Hard-filter brittleness.** When the only available free events all cluster into one topic (e.g. 5 of 8 are reading-circles under a WBD-style campaign), the cluster cap (`≤ 2 / topic`) has nothing else to fall back on. Softening free to a +2 score boost lets the cluster cap reach into paid events to fill the gap.
+- **Hard-filter brittleness.** When the only available free events all cluster into one topic (e.g. 5 of 8 are reading-circles under a campaign-style event), the cluster cap (`≤ 2 / topic`) has nothing else to fall back on. Softening free to a small `+1` score boost lets the cluster cap reach into paid events to fill the gap.
 
 Per-theme bias weights (in `query.ts`):
 
 | `valueBias` | Free event score | Paid event score | Used by themes |
 |---|---|---|---|
-| `free` | `+2` | base (no penalty) | `weekend-free` |
+| `free` | `+1` | base (no penalty) | `weekend-essentials` |
 | `balanced` | `+1` (tie-breaker) | base | `week-preview`, `family`, `next-week` |
 | `value` | `+0` | `+1` / `+2` / `+3` by price tier (≥$30 / ≥$80) | `weekend-guide` |
 
@@ -155,6 +155,8 @@ Per-theme bias weights (in `query.ts`):
 - Topic-cluster cap: no single primary-activity cluster (reading / language-learning / temple / craft / food-market / tour / concert) may take more than 2 of 8 slots.
 
 The bias decides *how* to rank within those floors; the floors decide *who* is eligible.
+
+**Free is a nice-to-have, never a target count.** `valueBias=free` (used by `weekend-essentials`) is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no requirement to hit a specific free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free. If a signature-venue paid show outscores three of the free picks, ship the paid show in their place. The selector does not police the mix; the caption reflects whatever lands.
 
 ### Xiaohongshu (小红书) Plan
 

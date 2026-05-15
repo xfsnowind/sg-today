@@ -29,7 +29,7 @@ Do NOT trigger on phrases like "generate the social images" / "write the rednote
 ```
 
 - `DATE` — `YYYY-MM-DD`. Defaults to today's date in SGT.
-- `THEME` — one of `weekend-guide` | `weekend-free` | `week-preview` | `family` | `next-week`. Default: `weekend-guide`.
+- `THEME` — one of `weekend-guide` | `weekend-essentials` | `week-preview` | `family` | `next-week`. Default: `weekend-guide`.
 
 Example: `/sg-today-social-publish 2026-05-13 family` (the canonical sample directory).
 
