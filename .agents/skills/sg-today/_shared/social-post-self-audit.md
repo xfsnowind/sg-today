@@ -102,6 +102,30 @@ The `P × S` catalog promises that different combos produce **visibly different 
 
 **Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: 8 slides look identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". This can ALSO happen without explicit helper functions — if you write the SVG body inline but copy-paste the same `<text x=80 y=80>SG TODAY · NN/08</text>` / `<rect x=0 y=1420 …/>` blocks into every renderer, the result is the same. Fix: delete the shared nodes (the named helpers if any, OR the copy-pasted inline blocks) and let each combo's renderer write its own complete SVG from scratch (~150–200 LOC per combo). You're rendering ~4–8 distinct combos for THIS run, not all 224 theoretical ones — the LOC budget is tractable.
 
+### 6. Event selection — persona fit and topic diversity
+
+The selected event list is the spec for what the user will read. Bad selection cannot be fixed by good rendering. Audit BEFORE you spend a render budget on slides.
+
+**6.1 Persona-fit (audience-level filter).** Each event must make sense for the platform's audience persona. For rednote (`audience: "cn"`):
+
+- **Hard skip — never include** events that teach Mandarin / Chinese to non-native speakers. The rednote audience already speaks Mandarin natively; promoting "learn your mother tongue" is insulting. Title-token blacklist (case-insensitive on `title` and `description`): `learn mandarin`, `learn chinese`, `mandarin practice`, `mandarin class`, `chinese practice`, `华语练习`, `学中文`, `学华语`, `普通话练习`. **Inverse OK:** events teaching English / Japanese / Korean / Malay TO Mandarin speakers (`日本語 & English Practice`, `English conversation club`) are fine — the audience wants to learn those.
+- **De-prioritise:** civic / community policing events (`Coffee with a Cop`), pure English networking mixers, local hawker discovery, local league sports (S-League).
+
+For instagram (`audience: "general"`): de-prioritise pure CJK-only events, touristy MBS/Sentosa attractions for the local persona.
+
+**Anti-pattern documented from 2026-05-16 rednote audit:** `event-5` was `华语练习 · Mandarin Practice` — the rendered slide read `STAY SANE AND LEARN MANDARIN` to a native-Mandarin-speaking audience. Hard skip would have rejected it before rendering.
+
+**6.2 Topic-cluster cap (carousel-level diversity).** Across the 8 selected events:
+
+- **No single topic cluster may appear in more than 2 slides.** Cluster by the event's **primary activity**, not by the campaign tag it carries. World Book Day (WBD2026) is a campaign, not a cluster — `导读《某本书》`, `Read Chinese`, `Little Bookworm Club`, `新书发布会`, `Book launch` are all the same cluster (*reading / books*) even though their titles differ.
+- Concrete clusters to police: `reading / books / 导读 / 新书发布`, `language learning`, `temple / religious open-house`, `library storytime`, `craft / 手账`, `food market`, `tour / walk`, `concert / live music`.
+- **How to audit.** After the event list is fixed (post `queryEvents()`, pre-render), label each event with one cluster and count. If any cluster has count ≥ 3, reject the list and re-pick — walk the ranked candidates and skip any whose cluster is already at 2.
+- **Why this matters.** A carousel is a *guide*, not a campaign. 3+ reading events in a "weekend free" guide reads as "we couldn't find anything else." Visual variety from P×S diversity cannot rescue topical monotony.
+
+**Anti-pattern documented from 2026-05-16 rednote audit:** events 1 (`导读《锡山文艺》`), 2 (`导读《一生里的某一刻》`), 3 (`小小书迷俱乐部`), 6 (`新书发布会`) were all *reading / books* under the WBD2026 campaign — 4 of 8 slides in the same cluster. Cap of 2 would have forced 2 of those to drop and 2 different clusters to fill the slots.
+
+The selection audit lives in the render script: emit a comment block above the `events` array listing each event's cluster label so the audit pass can verify the cap in one read.
+
 ---
 
 ## The five-axis audit (apply to every rendered PNG)
@@ -115,13 +139,27 @@ Render → read the PNG back → score each axis → fix → re-render. Loop unt
 | Hero title (CJK)          | 80px+ weight ≥ 800            | If it falls below this you've sacrificed the title for chrome — drop chrome, not type. |
 | Hero title (Latin caps)   | 36px+ weight ≥ 700            | Italic + thin strokes need +6px. |
 | Sub-slogan                | 26–34px                        | Distinct from hero (≥30px gap) so the hierarchy reads at thumbnail size. |
+| **Schedule + venue line** | **40px+ weight ≥ 600**          | **The single most actionable metadata on the slide. ≥ 60% of the title's visual weight (font-size × stroke). 36px is the absolute floor only when the line wraps to ≥2 lines for a long venue; below that, re-design.** |
+| **Schedule label kicker** (`WHEN` / `WHERE` / `COST`) | **22px+ with letter-spacing 2–4** | If you use small all-caps labels above a value, the *value* still has to clear the 40px schedule floor above. Do not size both label and value small (e.g. 16px label + 22px value) — pick one, raise the other. |
 | Body / tags / meta cards  | 20–26px                        | Pills with 20px text need ≥44px height. |
 | Caption (English under CJK) | 16–22px                      | Use the muted palette color, not full ink. |
-| Micro-labels (UPPERCASE)  | 12–16px + letter-spacing 2–4   | Allowed only for kickers / date stamps / rednote-id; never for primary info. |
+| Micro-labels (UPPERCASE)  | 12–16px + letter-spacing 2–4   | Allowed only for kickers / date stamps / rednote-id; never for primary info. Schedule does NOT count as a micro-label even if styled with caps. |
 
 Open the rendered PNG. If a single piece of primary info isn't readable when the image is scaled to a 200px-wide thumbnail (the size it appears in the Xiaohongshu / Instagram feed grid), the type is too small or too light. Fix.
 
+**Schedule visual-weight check.** Eyeball the rendered PNG: schedule + venue + price should occupy meaningful screen real estate, not look like a footnote. If the title is 96px and the schedule is 28px, the schedule is ~29% of the title's weight — fails the 60% floor. Either raise the schedule or shrink the title. The reader who can't read time/venue at thumbnail size cannot act on the slide.
+
+**Anti-pattern documented from 2026-05-16 Instagram audit.** Several slides used a `WHEN / WHERE / COST` 3-column metadata strip at the bottom with `16px` all-caps labels and `22px` values. Title was `96px`. The schedule line ended up at <25% of the title's visual weight — readable only on the rendered PNG, illegible at IG feed thumbnail size. Fix: drop the labels OR raise the value text to 40-48px with the label demoted to a 14px kicker — never keep both small.
+
 Also check: emoji (`🕐 📍 💰 🗓`) render as **tofu squares** under rsvg-convert and most server renderers. Replace with SVG `<symbol>` icons, or remove the emoji entirely and rely on a small UPPERCASE label ("DATE", "VENUE", "TICKET"). Same for the keycap digits 1️⃣–9️⃣ if they get used in a layout.
+
+**Title overflow / clipping** (this is a Pre-flight #6 promotion — runs BEFORE rasterising, but if a slide reaches the audit phase, re-verify):
+
+Open the rendered PNG and check the title's bounding box against the canvas. The title MUST be fully visible — no character clipped at the left or right edge, no descender or accent cut off at the bottom. SVG `<text>` does not clip to viewBox by default; long single-line titles silently extend past the canvas and the rasteriser cuts them off. **Test: read the title aloud from the rendered PNG. If a word is half-visible or missing letters, the slide fails this axis.**
+
+- **Common failure mode:** mixed-language titles with explanatory subtitles (`日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` or `Claude Code Workshop: From Installation to Building Apps with AI Level 01`) attempted as a single line at display sizes.
+- **Fix recipes:** (a) drop title font-size by 20-30% and re-render; (b) call `wrapCJK` / `wrapLatin` and stack 2-3 lines; (c) split at the colon — main title above (large), subtitle below (smaller). (d) Last resort: derive a shorter `titleEn` from the original (`Claude Code Workshop` instead of the full string).
+- **Anti-pattern documented from 2026-05-16 rednote audit:** `event-4` rendered `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` at ~96px single line; the first character `日` and the trailing `!` were both clipped at the canvas edge. The bounding box was wider than the viewBox and the rasteriser silently cropped the title.
 
 ### Axis B — Collisions & overlap
 

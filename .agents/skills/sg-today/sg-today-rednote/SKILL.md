@@ -72,6 +72,7 @@ They search 小红书 for: `新加坡周末` / `新加坡免费` / `新加坡亲
 - Pure English networking / business mixers without cultural draw.
 - Local hawker / wet market discovery posts (PRC visitors don't see these as exotic — they've seen better in China).
 - Local league sports (S-League, Lions, SPL) — no following.
+- **Learn-Mandarin / Learn-Chinese / 华语练习 / Mandarin Practice / Chinese-as-a-second-language classes.** The audience already speaks Mandarin natively. Promoting "learn your mother tongue" is insulting and gets scrolled past. Hard skip — never include. Title-token blacklist: `learn mandarin`, `learn chinese`, `mandarin practice`, `mandarin class`, `chinese practice`, `华语练习`, `学中文`, `学华语`, `普通话练习`. Apply case-insensitively to both `title` and `description`. (Inverse: events teaching *English / Japanese / Korean / Malay* TO Mandarin speakers — `日本語 & English Practice`, `English conversation club` — are fine; the audience wants to learn those.)
 
 ### How to apply during selection
 
@@ -80,6 +81,17 @@ Use `audience: "cn"` when calling `selectEvents()`. The query helper applies a *
 If a generated rednote post looks too "western" (e.g. all English-titled jazz nights at heartland community centres), the fix is in TWO places: (a) grow the keyword list in `query.ts` so future runs catch more CJK-flavoured events automatically; (b) re-pick during composition using the persona table.
 
 ADD-only — don't remove existing keywords without tests.
+
+### Topic-cluster cap (mandatory)
+
+A reader scrolling 8 slides expects a *guide*, not a campaign. Across the 8 selected events:
+
+- **No single topic cluster may appear in more than 2 slides.** Cluster by the **event's primary activity**, not by the campaign tag it carries. World Book Day (WBD2026) is a *campaign*, not a cluster — `Read Chinese`, `Little Bookworm Club`, `导读《某本书》`, `新书发布会` are all the same cluster (*reading / books*) even though their titles differ.
+- Concrete clusters to police: `reading / books / 导读 / 新书发布 / Bookworm`, `language learning` (one event max — see persona blacklist above), `temple / religious open-house`, `library storytime`, `craft / 手账`, `food market`, `tour / walk`, `concert / live music`.
+- **How to enforce during selection.** After `queryEvents()` returns the ranked list, walk it in order and assign each candidate a cluster label. If the running count for that cluster is already 2, skip the candidate and pull the next one. Keep going until you have `max_events`. If the pool drains, widen the date window or lower `max_events` — never let cluster-3 slip in.
+- **Why this matters.** rednote readers swipe through a carousel to *discover variety*. 3+ reading events in a "weekend free" guide reads as "we couldn't find anything else," not "here are the best free things." Visual variety from P×S diversity can't rescue topical monotony.
+
+Document the cluster assignment in the one-shot render script as a comment block above the `events` array, so a self-audit can verify the cap held.
 
 ## Workflow
 
@@ -187,6 +199,23 @@ A self-contained SVG for one slide typically runs ~80–140 lines of SVG string 
 - `sharp(svgBuffer).png().toBuffer()` from sharp — rasterise the assembled SVG.
 
 There is **no `renderCatalogComposition()` function**. You write the SVG inline in your one-shot render script. Treat the catalog entry's "Frame ratio" and "Salience anchors" as authoritative; everything else flows from the chosen palette.
+
+**Title overflow / clipping check** (mandatory, runs BEFORE rasterising — cheap and catches the most common ship-blocker):
+
+CJK and Latin titles can be far longer than the visual width you allocated. The renderer has no automatic ellipsis or shrink-to-fit. You MUST compute the bounding box and verify the entire title string fits inside the canvas margins.
+
+- **Pick a font-size that fits the longest line, not an aspirational max.** For a 1080-wide canvas with 80px side margins, a 92px Latin display font can hold ~14 letters per line. CJK in 92px holds ~10 chars per line. Mixed `日语 & 英语 Language Exchange` is ~22 chars — that wraps to 3 lines at 92px or you drop to 60px single-line.
+- **Measure before placing.** Estimate width as `chars * size * 0.55` (Latin) or `chars * size * 1.0` (CJK). If the result exceeds `canvasWidth - 2 * margin`, either: (a) drop the font-size by 20% and re-check; (b) call `wrapCJK(title, maxCharsPerLine)` to split into 2 lines and stack them with `dy="1.1em"`; (c) re-anchor with `text-anchor="middle"` at the canvas centre if your treatment allows. NEVER let a single-line `<text>` extend past the right margin — SVG does not clip by default and the rasteriser cuts it off at the canvas edge.
+- **Test the worst event in the batch first.** Identify the event with the longest title before you decide on title font-size for that renderer. `event-4`'s `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` (47 chars) cannot live as a single 92px line — if you size your renderer for that, every shorter title will look fine in the same renderer.
+- **Anti-pattern (do not repeat):** 2026-05-16 event-4 rendered the title as a single 96px line that visually clipped both edges. The bounding box was 1280px wide on a 1080px canvas; the SVG happily exceeded the viewBox and the right-side text fell off-canvas.
+
+**Schedule font-size minimums** (mandatory):
+
+The schedule + venue line is the *single most actionable* piece of metadata on the slide — the reader needs 日期、时间、地点 at a glance. Tiny captions like `周六 · 上午 11:00 · $60` rendered at 22-28px lose against the hero photo and effectively waste the slide.
+
+- Schedule + venue + price MUST render at ≥ **40px** on the 1080-wide canvas (≥ 36px is the absolute floor only when wrapped to 2+ lines for a long venue name; below that, re-design).
+- Visual weight target: schedule line ≥ 60% of the title's visual weight (font-size × stroke). A 110px bold CJK title paired with a 28px regular schedule fails this — the eye reads the title, swipes past, and never absorbs 时间/地点.
+- This is enforced in `../_shared/social-post-self-audit.md` Axis 1 (font size sanity) — the schedule line gets a dedicated minimum, not just "is the title big enough".
 
 **Post-render diversity check** (also runs as Pre-flight #5 in self-audit; doing it before rasterising every slide saves a render loop):
 
