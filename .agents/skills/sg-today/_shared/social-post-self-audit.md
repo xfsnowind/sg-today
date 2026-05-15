@@ -102,6 +102,8 @@ The `P × S` catalog promises that different combos produce **visibly different 
 
 **Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: 8 slides look identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". This can ALSO happen without explicit helper functions — if you write the SVG body inline but copy-paste the same `<text x=80 y=80>SG TODAY · NN/08</text>` / `<rect x=0 y=1420 …/>` blocks into every renderer, the result is the same. Fix: delete the shared nodes (the named helpers if any, OR the copy-pasted inline blocks) and let each combo's renderer write its own complete SVG from scratch (~150–200 LOC per combo). You're rendering ~4–8 distinct combos for THIS run, not all 224 theoretical ones — the LOC budget is tractable.
 
+**Repeating a P×S combo is allowed — and often correct.** This pre-flight enforces *no shared visual skeleton*, NOT *every slide must use a different P×S*. The 2026-05-13 rednote carousel shipped 3 slides on `P10-centered × S01-cover-classic` and 2 on `P01-flat × S02-oval-frame` — the carousel still read as varied because each slide's editorial body slot (see Pre-flight #7) carried different cast strips, different `推荐看点` bullets, different sub-line copy. The chassis repeated; the cargo did not. **Do not** waste render budget force-diversifying P×S choices when the events naturally cluster into the same recommendation slot (e.g. 3 concerts all wanting `P10×S01`'s saturated marquee treatment) — instead, repeat the combo and invest the budget in differentiating each slide's body content.
+
 ### 6. Event selection — persona fit and topic diversity
 
 The selected event list is the spec for what the user will read. Bad selection cannot be fixed by good rendering. Audit BEFORE you spend a render budget on slides.
@@ -125,6 +127,24 @@ For instagram (`audience: "general"`): de-prioritise pure CJK-only events, touri
 **Anti-pattern documented from 2026-05-16 rednote audit:** events 1 (`导读《锡山文艺》`), 2 (`导读《一生里的某一刻》`), 3 (`小小书迷俱乐部`), 6 (`新书发布会`) were all *reading / books* under the WBD2026 campaign — 4 of 8 slides in the same cluster. Cap of 2 would have forced 2 of those to drop and 2 different clusters to fill the slots.
 
 The selection audit lives in the render script: emit a comment block above the `events` array listing each event's cluster label so the audit pass can verify the cap in one read.
+
+### 7. Editorial body slot — every slide carries event-specific copy beyond title + schedule
+
+A slide that shows only hero photo + title + time + venue + `sgtoday.sg` looks visually finished but reads as a stub. The reader who pauses on a slide expects a *reason* — a hook, a detail, a "what makes this one worth saving." Lock that into the renderer as a third content block, not as an optional flourish.
+
+**The slot has three legitimate forms** (pick one per slide; mixing is fine across the carousel):
+
+- **Bullet list of 3-5 hooks.** `WHY THIS? / 推荐看点 / WHAT TO BRING / TRAIL FACTS / WHAT YOU GET / WHY GO`. Each bullet ≤ 28 chars Latin, ≤ 14 chars CJK. Write them from the event description, not generic. `Water bottle · Walking shoes · Insect repellent · Hat & sunscreen` (Nature Walk) vs `Bring nothing` (generic) — only the first survives.
+- **Cast / line-up / programme strip.** Concerts → up to 8 small portraits or 5-7 name pills. Workshops → trainer name + credential line. Exhibitions → 2-3 work titles.
+- **Pull-quote / curator's note / one-line tip.** 1-3 italic lines, ≤ 120 chars total. `"One hour. One trail. One green pause."` works because it sets a mood the bullet list can't.
+
+**How to audit.** Open each rendered PNG and answer: *if I delete the title, the schedule, the hero photo, and the `sgtoday.sg` line, is there anything left that's specific to this event?* If the answer is no, the slide has no editorial body slot — fail this pre-flight. Re-render with one of the three forms above filled in from the event's `description` / `category` / venue / source.
+
+**Where the slot's content comes from.** The `SelectedEvent` has `description` (the original scraped body), `category`, `venue`, `price`, `is_free`. The render script extracts 3-5 specific facts from `description` (truncate sentences to fit) or composes them from category + venue. If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `WHAT YOU'LL DO` list of 3 verbs; nature → `WHAT TO BRING`; concerts → `LINE-UP` from the title's parenthetical. **Do not** invent specifics that aren't in the source.
+
+**Anti-pattern documented from 2026-05-16 Instagram audit:** every slide showed hero photo + title + 3-column `WHEN/WHERE/COST` strip + `→ sgtoday.sg` and stopped there. The middle 400-500px of each canvas was empty whitespace. Compare to 2026-05-13 Instagram: every slide had a `WHAT YOU'LL DO` / `WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?` block filling that zone with event-specific bullets, plus a one-line italic pull-quote. The 05-13 slides read as a *guide*; the 05-16 slides read as a *placeholder*.
+
+This pre-flight also dissolves the apparent conflict between Pre-flight #5 (per-combo independent SVG) and Pre-flight #7: **repeated P×S combos are allowed**, as long as each slide's editorial body slot is different. 2026-05-13 rednote shipped 3 slides on `P10-centered × S01-cover-classic` and the result still read as varied — different cast strips, different `推荐看点` bullets, different sub-line copy. P×S is the chassis; the body slot is the cargo. Don't burn render budget multiplying chassis diversity if the cargo is empty.
 
 ---
 

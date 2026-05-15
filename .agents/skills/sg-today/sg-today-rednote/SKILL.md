@@ -149,8 +149,23 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 2. Pick a **Photo Treatment** `P01-P16` from Step 2.A (driven by photo signals).
 3. Pick a **Style Example** `S01-S14` from Step 2.B (driven by event tone).
 4. Cross-check incompatibility per Step 2.C; reroll if the combo clashes.
-5. Write a complete, self-contained SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
-6. Save as `event-{i+1}.png`.
+5. **Compose the editorial body slot** (see "Editorial body slot" below) — extract 3-5 hooks / cast list / pull-quote from the event's `description` / `category` / `venue`. This is mandatory content, not optional flourish.
+6. Write a complete, self-contained SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
+7. Save as `event-{i+1}.png`.
+
+**P×S combos can repeat across the carousel — and often should.** The carousel does NOT need 8 distinct P×S choices. If 3 events naturally want `P10-centered × S01-cover-classic` (saturated marquee concert treatment), use it 3 times. The 2026-05-13 rednote `family` carousel shipped 3× `P10×S01` + 2× `P01×S02` and still read as varied because each slide's editorial body slot (cast strip / `推荐看点` bullets / sub-line copy) was different. Force-diversifying the chassis when the cargo can carry the variety wastes render budget and degrades each slide individually. **The constraint is "no shared visual skeleton" (Pre-flight #5), not "no repeated P×S".**
+
+### Editorial body slot (mandatory)
+
+Every slide carries event-specific copy *beyond* hero photo + title + schedule + `sgtoday.sg`. A slide without it reads as a stub — visually finished but giving the reader no reason to pause. Pick one of three forms per slide; mixing forms across the carousel is fine and encouraged:
+
+- **Bullet list of 3-5 hooks.** `推荐看点 / WHY THIS? / 适合谁 / WHAT TO BRING / 必看亮点 / 看点速览`. Each bullet ≤ 14 CJK chars (~28 Latin chars). Write from the event description, not generic — `水彩 · 速写笔 · 材料全包` (Urban Sketching workshop) survives where `带好心情` (generic) does not.
+- **Cast / line-up / programme strip.** Concerts → 5-8 small artist portraits or name pills (`张惠妹 · 周杰伦 · 李宗盛`). Workshops → trainer name + credential line. Exhibitions → 2-3 work titles or curator name.
+- **Pull-quote / curator's note / 编辑寄语.** 1-3 italic lines, ≤ 60 CJK chars total. `"一本书，一个宇宙，一个安静的下午"` works because it sets a mood the bullet list can't.
+
+**Source data**: `SelectedEvent.description` is the original scraped body — extract 3-5 specific facts from it (truncate sentences to fit). If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `推荐看点` listing 3 verbs (做什么 / 学什么 / 带回什么); nature → `带什么`; concerts → cast strip from title's parenthetical / venue's lineup page. **Do not** invent specifics that aren't in the source.
+
+**Anti-pattern documented from 2026-05-16 rednote audit:** every slide showed hero photo + standalone CJK title + `周X · 时刻` schedule + `详情请访问 sgtoday.sg` and stopped there. The middle 300-400px of each canvas was empty whitespace. The 2026-05-13 rednote slides used the same chassis (P×S) but each had a `推荐看点` 3-bullet block + 4-tag horizontal strip + a CJK watermark glyph + a one-line italic sub-line — turning the same chassis into 8 visually distinct cards.
 
 **Catalog reference:** `../_shared/single-image-templates.md` — 16 photo treatments + 14 style examples, each with `Best when / Avoid when / Frame ratio / What to borrow` rules. Thumbnails live under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference. **Always re-read the thumbnail before writing the SVG for a combo** so the renderer actually matches the catalog entry (S09 has pink daisies + handwritten title + tilted strips; if your S09 has none of those, the renderer doesn't match S09).
 
