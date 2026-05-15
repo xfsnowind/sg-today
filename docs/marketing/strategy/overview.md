@@ -128,6 +128,34 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 | Facebook | 30-55yo locals, parent groups, expat community groups | Strongest channel for parent-targeted family events; Singapore Facebook groups (e.g. "Singapore Mums", "Expats in Singapore") still drive measurable referral traffic; share previews work well off the existing Open Graph stack | P2 |
 | Threads | Young locals, expats already on Instagram | Lower-cost text companion to Instagram (same Meta login, cross-post supported); works as conversational "what's on tonight" feed; useful for Reddit-style comment surfaces without leaving the Meta ecosystem | P3 |
 
+### Event selection — shared scoring rules across platforms
+
+These rules apply to **every** carousel theme on rednote and Instagram. Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`) + `apps/scraper/src/social/query.ts` (`scoreEvent`, `selectEvents`).
+
+**Free is a soft signal, never a hard filter.** Across all themes (including `weekend-free`), free events are scored upward via `valueBias`, but a strong paid pick — marquee concert, signature-venue exhibition, photogenic festival — can still earn a slot if its photo + venue + audience-bonus stack outscores. The free-only "hard SQL filter" path (`categoryFilter="free"` excluding paid events at query time) is **deprecated for theme defaults** — kept in the code only as an optional override for future CLI flags.
+
+This avoids two failure modes:
+
+- **Free-only ghetto.** A "weekend free" guide that excludes every paid event ends up with 8 NLB workshops + library storytimes, all visually similar, and misses the one local-band gig or pop-up market that would have been the carousel's anchor.
+- **Hard-filter brittleness.** When the only available free events all cluster into one topic (e.g. 5 of 8 are reading-circles under a WBD-style campaign), the cluster cap (`≤ 2 / topic`) has nothing else to fall back on. Softening free to a +2 score boost lets the cluster cap reach into paid events to fill the gap.
+
+Per-theme bias weights (in `query.ts`):
+
+| `valueBias` | Free event score | Paid event score | Used by themes |
+|---|---|---|---|
+| `free` | `+2` | base (no penalty) | `weekend-free` |
+| `balanced` | `+1` (tie-breaker) | base | `week-preview`, `family`, `next-week` |
+| `value` | `+0` | `+1` / `+2` / `+3` by price tier (≥$30 / ≥$80) | `weekend-guide` |
+
+**Universal floors that override the bias.** Regardless of bias, every selected event must pass:
+
+- Hi-res `image_url` available (no `null`, no placeholder).
+- `is_sold_out=false` AND `status='active'`.
+- Future-events-only + lead-time buffer (release datetime + 12h). See `_shared/social-post-self-audit.md` Pre-flight #4.
+- Topic-cluster cap: no single primary-activity cluster (reading / language-learning / temple / craft / food-market / tour / concert) may take more than 2 of 8 slots.
+
+The bias decides *how* to rank within those floors; the floors decide *who* is eligible.
+
 ### Xiaohongshu (小红书) Plan
 
 **Account setup:**
