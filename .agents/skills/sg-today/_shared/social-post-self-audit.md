@@ -26,15 +26,27 @@ Never invent a "house" palette unrelated to the event — e.g. a single hard-cod
 
 The whole slide reads in one color family. If you can't squint and name the dominant hue, the palette is wrong.
 
-### 2. Source photo is `contain`, never `cover`/`slice`
+### 2. Source photo is `contain`, never `cover`/`slice` (BLOCKING — verify post-render)
 
 The original event photo **MUST** be rendered with `preserveAspectRatio="xMidYMid meet"` (SVG) or `object-fit: contain` (CSS) or `fit: 'contain'` (sharp). **Never** use `slice` / `cover` / a manual crop. The user must see the entire source asset.
 
-Two practical consequences:
+**Hard ban — no `slice` anywhere on the event poster image.** This rule has zero exceptions for event posters / NLB-NParks-Eventbrite-Meetup hero photos. The only legitimate uses of `slice` in the codebase are:
 
-- **Match the frame aspect to the source.** Read the source image dimensions first (`file <path>` or `Image.open(<path>).size`). If the source is 3:4, the frame must be 3:4 — then `contain` produces zero letterbox AND zero crop. Don't pick a frame aspect first and then complain about letterbox.
+- Cover slide (`cover.png` from `C01-photo-mosaic`) — the cover's purpose is a unified mosaic look, where cropping is an accepted aesthetic.
+- Pure decorative background fills derived from the photo (a blurred backdrop letterbox layer) — and only when the main `meet` photo is also present on the same slide.
+
+If a per-slide event renderer uses `preserveAspectRatio="xMidYMid slice"` to fit the photo into a tall band, **this is a blocking violation**. The reader loses the top or bottom of the source poster — typically the artist names, the supporting cast, the date stamp, or the event subtitle. The 2026-05-16 rednote `event-4` Humanity Echoes slide cropped the poster top (`Humanity Echoes: If You Happen to Stop` headline) and bottom (`Hu Taoji` cast strip) because the renderer used `slice` to fit a 1:1 poster into an 800px tall band.
+
+**Concrete grep check before rendering:** `grep -n 'preserveAspectRatio="xMidYMid slice"' apps/scraper/scripts/_render-<date>-*.mjs` — every match must be either in the cover script OR commented as `// decorative backdrop, main photo also rendered with 'meet' above`. Any other match = blocking fail, re-render.
+
+**Practical consequences:**
+
+- **Match the frame aspect to the source.** Read the source image dimensions first (`file <path>` or `sharp(buf).metadata()`). If the source is 3:4, the frame must be 3:4 — then `contain` produces zero letterbox AND zero crop. Don't pick a frame aspect first and then complain about letterbox.
+- **Letterbox when aspect mismatch is unavoidable.** Some P-treatments demand a fixed frame ratio (e.g. P15-diagonal's wedge, P02-edge-bleed's right column). If the source photo's aspect doesn't fit, fill the unused band with `palette.paper` or `palette.ink` (a flat colour, not blur) and keep the photo intact. Letterbox is acceptable; cropping is not.
 - **If the source is itself a composed poster** (e.g. an `event-N.png` under `apps/scraper/output/social/`, which is **NOT** a raw event photo), it usually already contains title / venue / time / price burned into the image. In that case the outer chrome **MUST NOT repeat** that meta — write the slide so the source poster IS the meta and external chrome only adds category framing + CTA. Failing this rule produces a "two titles, two price chips" double-stamp.
   - **Better fix**: don't use a composed poster as a "raw" image. Always fetch the true `events.image_url` (Supabase) which is the source venue's poster/photo, not your own previous output. The `sg-today-rednote` / `sg-today-instagram` Step 1 (queryEvents + image-enricher) guarantees this when followed correctly.
+
+**Post-render verification:** open each rendered PNG and check the photo region — can you see the full source poster, including its top edge, bottom edge, and any text burned into it (title / cast / dates)? If any edge is missing, the renderer used `slice` and must be rewritten with `meet` + letterbox.
 
 ### 3. Source PNG identity — verify before you compose
 
@@ -195,6 +207,28 @@ Common collisions to actively look for:
 
 Resolution: if two elements collide, **move one**. Do not shrink one to fit beside the other — small type adjacent to large type reads as broken hierarchy, not as design.
 
+#### B.1 — Text bounding-box MUST NOT intersect photo bounding-box (BLOCKING)
+
+The schedule line, title, sub-slogan, editorial heading, bullets, pull-quote, and CTA URL — **none of these** may have their bounding box intersect the source photo's bounding box. This is a hard fail even if the text is "readable" on the rendered PNG, because (a) the photo carries its own burned-in type that will fight with the SVG type at any zoom level, and (b) the reader's eye can't tell whether a number like `11:30` belongs to the slide chrome or to the poster's program block.
+
+**Concrete check procedure:**
+
+1. For each `<image>` node in the SVG, compute its rendered rectangle `(x, y, x + w, y + h)`. This is the photo bbox.
+2. For each `<text>` node carrying primary info (title / schedule / venue / price / heading / bullet / quote / CTA), compute its rendered bounding rect — for Latin text use `x` (or `x - 0.5w` if `text-anchor="middle"`, `x - w` if `text-anchor="end"`) and `y - 0.85 * fontSize` as the top-left corner, with width `chars * fontSize * 0.55` (Latin) or `chars * fontSize * 1.0` (CJK), height `fontSize * 1.2`.
+3. **If any text bbox intersects any photo bbox, this is a BLOCKING fail.** Either (a) move the text to a non-overlapping zone, (b) shrink the photo so a clean text band opens up below/beside it, or (c) move the photo to one half of the canvas and reserve the other half for chrome.
+
+**The "decorative reverse-text overlay" exception.** Some treatments deliberately reverse a single piece of chrome on top of the photo — e.g. `P02-edge-bleed × S14-dual-tone-stack`'s top photo half with a dark gradient and the title reversed at the bottom. That works **only** when:
+
+- The reverse-text element is a **single layer** (not 4 separate rows of chrome).
+- A darkening gradient is applied between the photo and the text so contrast ≥ 4.5:1.
+- The photo's own type, if any, is positioned in the un-darkened upper half of the photo, so the reversed slide text doesn't overlap the photo's burned-in text.
+
+A schedule row at `y=180` written **directly on top of** a photo at `y=170..310` with no gradient and no relocation is a hard fail — not the documented exception.
+
+**Anti-pattern documented from 2026-05-16 Instagram audit:** `event-4` (3D Pot Marker MakeIT, `P01-flat × S09-collage-strips`) rendered three small (360×140) photo strips clipped at `x=360..720, y=320..780`, and put `Sat 16 May · 11:30 AM` at `x=420, y=180` at 44px font. The text's bounding box extended past `x=360` into the photo strip's left half (`x=360..` is where strip 1 begins, and the text wrapped past `x=420 + chars*size*0.55 ≈ 1000`). The result: the schedule literally sat on top of the strip's burned-in `MAKE A CUSTOMISED 3D POT MARKER` headline at thumbnail size, and the reader couldn't separate "11:30 AM" from the strip's own copy. Fix: either (a) move the photo to a single large `contain` frame on one half of the canvas and reserve the other half for chrome, or (b) raise the schedule above the photo's top edge (`y` strictly less than the photo's top `y`).
+
+**Photo-bbox check is mandatory.** Before rasterising, list every `<image>` and every `<text>` with its computed rect, and assert no intersection. This is a 30-line script (compute rects, run pairwise intersection, fail loudly). The Catalog `S09-collage-strips` style is NOT exempt — even if the catalog calls for "strip cuts," the strips must not have chrome text overlaid on them.
+
 ### Axis C — Empty space (positive **and** negative)
 
 Negative space is good; **empty quadrants are not.** For every quarter of the canvas (TL / TR / BL / BR) ask: "does this quadrant have at least one anchor element?" An anchor is anything ≥80px tall that the eye can land on (a title, a tag pill, a meta card, a sticker, a vertical CJK mark, a callout block).
@@ -318,11 +352,44 @@ Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for th
 - Schedule on a rednote slide reading `MON · 13 MAY` — English, and the day-of-week computed wrong. Fix: rednote schedule MUST be Chinese (`周一 · 5月13日`), and the weekday MUST be computed from the real ISO event date — never hand-typed, never inferred from a free-form string.
 - Mirrored photo treatment (`P09-mirror-symmetry`) applied to a source poster containing a large English headline → the mirrored half renders the headline backwards (`POC A HTIW EEFFOC`). Fix: never apply mirror to text-heavy posters; restrict `P09` to photographic subjects (porcelain, calligraphy objects, landscapes) where mirroring doesn't reveal reversed text.
 
+### Axis F — Line-height & vertical rhythm
+
+**Every adjacent pair of text rows MUST have ≥ 1.4 × max(fontSize) vertical gap between baselines.** Anything tighter and the reader sees a wall of mashed type, not a list. This is the rule that makes a slide read as "scannable carousel content" vs "compressed footnote."
+
+Concrete enforcement — pick a base `LH` (line-height) multiplier and apply it everywhere:
+
+```js
+const LH = 1.4;                       // line-height multiplier
+const gap = (fs) => Math.round(fs * LH);
+// schedule line at 44px → next line at y + gap(44) = y + 62
+// bullet item at 26px → next bullet at y + gap(26) = y + 37
+```
+
+**Minimum baseline gaps (1.4× rule applied):**
+
+| Element | Font-size | Min baseline gap to next row |
+|---|---|---|
+| Hero title (CJK 80px) → sub-slogan | 80px | ≥ 112px |
+| Sub-slogan (28px) → divider / next zone | 28px | ≥ 40px |
+| Schedule line (44px) → venue line | 44px | ≥ 62px |
+| Venue line (30px) → price line | 30px | ≥ 42px |
+| Editorial heading (24px letter-spaced) → first bullet | 24px | ≥ 40px (a heading needs extra 1.6× breathing) |
+| Bullet (26px) → next bullet | 26px | ≥ 37px |
+| Pull-quote (30px italic) → URL line | 30px | ≥ 50px |
+
+**The "danger zone" between schedule cluster and editorial body slot.** This is the single most common location for the line-height failure: schedule (44px) → venue (30px) → price (30px) → editorial heading (24px) → first bullet (26px). Five rows of different sizes packed within 150px = wall of text. Each row needs its own `gap(prevFs)` advance — don't fudge by 4-8px to squeeze a bullet in. If you don't have vertical budget for 1.4× line-heights everywhere, **drop a bullet** or **move the editorial slot to a different zone**.
+
+**Anti-pattern documented from 2026-05-16 rednote audit:** `event-7` (Sunset @ CapitaSpring) packed `周日 · 下午 6:00` (46px) → `📍 CapitaSpring · Lau Pa Sat · 免费 · 打卡` (28px) → `行程速览 ────` (22px heading) → `● 51F 空中花园` (26px first bullet) into a 200px vertical band. The line gaps were 50px / 40px / 30px — all under 1.4× the larger size. The result: schedule, venue, heading, and the first bullet visually merged into one block. Reader's eye couldn't separate "when" from "what's planned."
+
+**Fix recipe:** rewrite the renderer to use `let y = startY; emit(text, y); y += gap(fontSize);` for every row instead of hard-coded `y` values. If the total vertical budget overflows the canvas, **delete content** (drop a bullet, drop the price line if redundant with the heading, shorten the venue) — never compress line-height. Re-render and re-verify on the rasterised PNG that no two rows touch.
+
+**Photo-edge breathing.** A text row sitting ≤ 20px from a photo's bottom edge collides visually with the photo even if there's no pixel overlap. Schedule / heading / bullet rows must sit ≥ 40px below the photo's actual bottom edge (not the backplate's edge). Same on top — if a heading sits 12px above the photo, the photo eats into the heading's visual zone.
+
 ---
 
 ## After the audit — what to write to the user
 
-Always respond with the five axes called out explicitly, e.g.:
+Always respond with the six axes called out explicitly, e.g.:
 
 ```
 **Axis A — Font size**: ✅ title 100px, tags 22px, footer 22px, all readable at 200px thumbnail.
@@ -330,6 +397,7 @@ Always respond with the five axes called out explicitly, e.g.:
 **Axis C — Empty space**: ✅ all 4 quadrants anchored. Left = tag-rail + callout, right = vertical mark + caption.
 **Axis D — Spacing rhythm**: ✅ 80px outer margin, 60px between zones, 14px between tag pills.
 **Axis E — Salience**: ✅ title 104px is largest type; schedule rendered as one 32px ink-on-gold pill `Sat · 2:00 pm`; sgtoday.sg in 22px gold-on-ink CTA pill, single occurrence.
+**Axis F — Line-height**: ✅ all adjacent text rows ≥ 1.4× max-fontSize gap. Schedule cluster (44 → 62 → 88 baselines) breathes; editorial bullets at 37px advance.
 ```
 
 If any axis is ❌, state what you're changing and re-render. Don't ship a slide that has any ❌ in the user-facing audit summary.

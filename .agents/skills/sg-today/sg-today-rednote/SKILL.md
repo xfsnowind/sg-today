@@ -224,6 +224,39 @@ CJK and Latin titles can be far longer than the visual width you allocated. The 
 - **Test the worst event in the batch first.** Identify the event with the longest title before you decide on title font-size for that renderer. `event-4`'s `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` (47 chars) cannot live as a single 92px line — if you size your renderer for that, every shorter title will look fine in the same renderer.
 - **Anti-pattern (do not repeat):** 2026-05-16 event-4 rendered the title as a single 96px line that visually clipped both edges. The bounding box was 1280px wide on a 1080px canvas; the SVG happily exceeded the viewBox and the right-side text fell off-canvas.
 
+**Line-height & vertical rhythm** (mandatory — Axis F in self-audit):
+
+Tight line-heights between schedule / venue / price / editorial heading / bullet rows make the entire cluster look like one block of compressed type. Force every adjacent text row to advance by ≥ `1.4 × max(fontSize)` between baselines:
+
+```js
+const LH = 1.4;
+const gap = (fs) => Math.round(fs * LH);
+// schedule 44px → y += 62
+// bullet 26px → y += 37
+// editorial heading 24px → y += 40 (extra breathing before first bullet)
+```
+
+Hard-coded `y` values that violate this rule (e.g. `<text y="1100">schedule</text>` followed by `<text y="1136">venue</text>` with both at 30-40px) **fail Axis F** and must be rewritten to use `y += gap(prevFs)` cursors. If the vertical budget overflows, delete a bullet or move the editorial slot — never compress line-height. The 2026-05-16 rednote `event-7` (Sunset @ CapitaSpring) packed schedule + venue + heading + first bullet into 200px with 30-50px gaps; the cluster read as a single mashed block.
+
+**Text bounding box MUST NOT intersect photo bounding box** (mandatory — Axis B.1 in self-audit):
+
+The schedule / title / sub-slogan / editorial heading / bullets / pull-quote / CTA URL — none of them may have their rendered bounding rect intersect any `<image>` node's rendered rect. Even if the text is "readable" on the rendered PNG, the photo carries its own burned-in type (artist names, programme times, organiser logos) that fights the SVG type at thumbnail size and the reader cannot tell which number belongs to which layer.
+
+Procedure: for each renderer, compute the photo's rect `(x, y, x+w, y+h)` and the text's rect (Latin width ≈ `chars × fontSize × 0.55`; CJK width ≈ `chars × fontSize × 1.0`; height ≈ `fontSize × 1.2`). Assert zero intersection. If the schedule sits at `y=180` and the photo strip starts at `y=320` but extends `x=360..720` while the schedule's right edge runs to `x=1000`, the rects intersect — BLOCKING fail.
+
+The only documented exception: a single reverse-text element layered on a photo with a darkening gradient between (e.g. `P02-edge-bleed × S14-dual-tone-stack`). Multiple chrome rows over a photo, or schedule text adjacent to a strip with no gradient, is not the exception.
+
+**No `preserveAspectRatio="xMidYMid slice"` on event posters** (mandatory — Pre-flight #2 zero-crop rule):
+
+Every event poster image MUST be rendered with `preserveAspectRatio="xMidYMid meet"` so the entire poster is visible (zero-crop). When the frame aspect doesn't match the source, **letterbox with `palette.paper` or `palette.ink`** — never crop. `slice` is only allowed on:
+
+- The `cover.png` mosaic (multi-event cover slide).
+- Pure decorative backdrop / blur layers, when the main photo is ALSO rendered on the same slide with `meet`.
+
+Per-slide event renderers using `slice` to fit a square poster into a tall band cut off the artist names / dates / cast strip at the top or bottom. The 2026-05-16 rednote `event-4` (Humanity Echoes) cropped both the headline and the violinist cast strip this way.
+
+Grep before rendering: `grep -n 'slice' apps/scraper/scripts/_render-<date>-<theme>.mjs` — every match must be in the cover renderer or a commented decorative-backdrop layer.
+
 **Schedule font-size minimums** (mandatory):
 
 The schedule + venue line is the *single most actionable* piece of metadata on the slide — the reader needs 日期、时间、地点 at a glance. Tiny captions like `周六 · 上午 11:00 · $60` rendered at 22-28px lose against the hero photo and effectively waste the slide.
