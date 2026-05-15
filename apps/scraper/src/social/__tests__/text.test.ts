@@ -27,7 +27,7 @@ const sampleEvents: SelectedEvent[] = [
 
 describe("buildPrompt", () => {
   it("builds a rednote prompt with Chinese rules", () => {
-    const prompt = buildPrompt("rednote", "weekend-free", "26 Apr — 27 Apr", sampleEvents);
+    const prompt = buildPrompt("rednote", "weekend-essentials", "26 Apr — 27 Apr", sampleEvents);
     expect(prompt).toContain("rednote");
     expect(prompt).toContain("300-800");
     expect(prompt).toContain("15-20");
@@ -35,7 +35,7 @@ describe("buildPrompt", () => {
   });
 
   it("builds an instagram prompt with English rules", () => {
-    const prompt = buildPrompt("instagram", "weekend-free", "26 Apr — 27 Apr", sampleEvents);
+    const prompt = buildPrompt("instagram", "weekend-essentials", "26 Apr — 27 Apr", sampleEvents);
     expect(prompt).toContain("instagram");
     expect(prompt).toContain("English");
     expect(prompt).toContain("20-25");
@@ -64,7 +64,12 @@ describe("parseTextResponse", () => {
 
 describe("generateFallbackText", () => {
   it("generates rednote fallback in Chinese", () => {
-    const result = generateFallbackText("rednote", "weekend-free", "26 Apr — 27 Apr", sampleEvents);
+    const result = generateFallbackText(
+      "rednote",
+      "weekend-essentials",
+      "26 Apr — 27 Apr",
+      sampleEvents,
+    );
     expect(result.title).toBeTruthy();
     expect(result.text).toContain("Jazz at Esplanade");
     expect(result.tags.length).toBeGreaterThan(0);
@@ -73,7 +78,7 @@ describe("generateFallbackText", () => {
   it("generates instagram fallback in English", () => {
     const result = generateFallbackText(
       "instagram",
-      "weekend-free",
+      "weekend-essentials",
       "26 Apr — 27 Apr",
       sampleEvents,
     );

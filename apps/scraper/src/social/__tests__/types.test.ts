@@ -4,12 +4,12 @@ import { THEMES, BATCH_THEMES, PLATFORM_DIMENSIONS, BRAND_ORANGE } from "../type
 describe("social types", () => {
   it("has all 5 themes defined", () => {
     expect(Object.keys(THEMES)).toHaveLength(5);
-    expect(THEMES["weekend-free"].dateFilter).toBe("weekend");
-    // weekend-free no longer hard-filters by category — `free` is a SOFT
-    // signal via valueBias only. See docs/marketing/strategy/overview.md
-    // "Free is a soft signal, never a hard filter".
-    expect(THEMES["weekend-free"].categoryFilter).toBe("all");
-    expect(THEMES["weekend-free"].valueBias).toBe("free");
+    expect(THEMES["weekend-essentials"].dateFilter).toBe("weekend");
+    // weekend-essentials does not hard-filter by category — `free` is a SOFT
+    // signal applied via valueBias only. See docs/marketing/strategy/overview.md
+    // → "Free is a soft signal".
+    expect(THEMES["weekend-essentials"].categoryFilter).toBe("all");
+    expect(THEMES["weekend-essentials"].valueBias).toBe("free");
   });
 
   it("batch themes match defined themes", () => {
