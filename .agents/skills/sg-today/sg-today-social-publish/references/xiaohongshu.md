@@ -138,7 +138,11 @@ Pasted `#tag` plain text is NOT auto-linked. Real 话题 chips only come from th
 
 ### Path A — inline `#` trigger in the body editor (preferred)
 
-After body paste, position cursor at the END of the editor, then iterate each tag:
+**Updated flow 2026-05-19**: the path has THREE stages, not two. Typing `#tag` only produces a `<span class="suggestion">#tag</span>` editor decoration (a temporary placeholder). The real `tippy-box` topic dropdown only appears when the **cursor is placed INSIDE the suggestion span's text node at its end** — XHS uses cursor-position-within-suggestion-span as the trigger. Then click the `.item.is-selected` (first / default-highlighted) inside the `tippy-box` to commit the real `<a data-topic="…">` chip.
+
+Old approach (just `sug[0].click()` after typing) produces an `ENTER_FALLBACK` and leaves the text as plain gray `#tag` — XHS recommendation engine ignores plain-text hashtags.
+
+After body paste, position cursor at the END of the editor, then iterate each tag through 3 stages:
 
 ```python
 import json, urllib.request, time, os
@@ -151,50 +155,90 @@ def post(body):
                                  data=body.encode('utf-8'), method='POST')
     return urllib.request.urlopen(req).read().decode()
 
-# Position cursor at end (one-time)
+def click_at(selector):
+    req = urllib.request.Request(f'http://localhost:3456/clickAt?target={TID}',
+                                 data=selector.encode('utf-8'), method='POST')
+    return urllib.request.urlopen(req).read().decode()
+
+# Position cursor at end of editor (one-time)
 post("(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];e.focus();const s=window.getSelection();const r=document.createRange();r.selectNodeContents(e);r.collapse(false);s.removeAllRanges();s.addRange(r);return 'AT_END'})()")
 
 for tag in tags:
-    # 1. Type ' #' then the tag name. XHS triggers a topic-autocomplete popup
-    #    when '#' is followed by characters in the body editor.
-    type_js = (
+    # Stage 1 — Type ' #tag' via execCommand. Editor wraps it in a
+    # <span class="suggestion"> decoration but the tippy-box dropdown
+    # does NOT yet appear.
+    post(
         "(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];"
         "e.focus();"
         "document.execCommand('insertText',false,' #" + tag + "');"
-        "return 'TYPED:' + e.innerText.length"
-        "})()"
+        "return 'TYPED:'+e.innerText.length})()"
     )
-    post(type_js)
-    time.sleep(1.2)  # let XHS fetch + render autocomplete suggestions
+    time.sleep(0.5)
 
-    # 2. Find and click the suggestion that matches the tag.
-    #    XHS renders suggestions as elements with role=listbox/option OR a class
-    #    containing 'topic'/'mention'/'suggestion'. Probe at runtime.
-    pick_js = (
-        "(()=>{"
-        "const sug=[...document.querySelectorAll('[role=option],[class*=topic],[class*=mention],[class*=suggestion],li')]"
-        ".filter(el=>el.offsetParent && (el.innerText||'').includes(" + json.dumps(tag) + "));"
-        "if(sug.length){sug[0].click();return 'PICKED:' + sug[0].innerText.slice(0,30)}"
-        # Fallback: press Enter to create-as-new
-        "const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];"
-        "e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
-        "return 'ENTER_FALLBACK'"
-        "})()"
+    # Stage 2 — Place Selection cursor INSIDE the suggestion span at its
+    # text-node end. THIS is what triggers the tippy-box topic dropdown
+    # to appear (with XHS server-fetched suggestions like "#新加坡
+    # 67.5亿人浏览" / "#新加坡留学" / etc.).
+    post(
+        "(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];"
+        "const sug=document.querySelector('span.suggestion');"
+        "if(!sug)return'NO_SUG';"
+        "const txt=sug.firstChild;"
+        "if(!txt)return'NO_TXT';"
+        "e.focus();"
+        "const s=window.getSelection();"
+        "const r=document.createRange();"
+        "r.setStart(txt,txt.length);"  # cursor INSIDE span at end of '#tag'
+        "r.collapse(true);"
+        "s.removeAllRanges();"
+        "s.addRange(r);"
+        "return 'CURSOR_IN_SUG'})()"
     )
-    post(pick_js)
-    time.sleep(0.8)
+    time.sleep(1.5)  # debounce + server fetch — under 1s returns no items
 
-# 3. Verify chip count — XHS wraps confirmed topics in a span/anchor with a
-#    specific class. After all tags inserted, count the chip-like nodes:
+    # Stage 3 — Click the first .item.is-selected inside .tippy-box.
+    # This is the most-matched topic (typically the tag itself with the
+    # post-count tail "67.5亿人浏览"). MUST use /clickAt (CDP real mouse) —
+    # native el.click() is silently ignored by tippy.js dropdowns.
+    post(
+        "(()=>{const item=document.querySelector('.tippy-box .item.is-selected, .tippy-box .item');"
+        "if(!item)return'NO_ITEM';"
+        "item.setAttribute('data-sgp-topic','1');"
+        "return 'TAGGED'})()"
+    )
+    r = click_at('[data-sgp-topic="1"]')
+    print(f"{tag} → {r.strip()}")
+    time.sleep(0.6)
+
+# Verification — count real <a data-topic> chips (NOT span.suggestion which is the
+# uncommitted decoration). A real chip looks like:
+# <a class="...topic" contenteditable="false" data-topic='{"id":"...","name":"新加坡"}'>
+#   #新加坡<span class="content-hide">[话题]#</span>
+# </a>
 probe = post("(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].filter(x=>x.offsetParent)[0];"
-             "const chips=e.querySelectorAll('[class*=topic],[class*=mention],a,strong');"
-             "return JSON.stringify({chips:chips.length,bodyLen:e.innerText.length})})()")
+             "return JSON.stringify({chips:e.querySelectorAll('a[data-topic]').length,"
+             "stillSuggSpan:e.querySelectorAll('span.suggestion').length,"
+             "bodyLen:e.innerText.length})})()")
 print(probe)
+# Expect: chips == len(tags), stillSuggSpan == 0
 ```
 
-**Tunables verified to matter:**
-- 1.2s wait after typing the tag — XHS's autocomplete is debounced + server-fetched. Less than 1s often returns "no suggestions" because the fetch hasn't finished.
-- The `.includes(tag)` filter on suggestion text — XHS may decorate the suggestion with post-count info like "新加坡周末 · 12.3万条笔记"; substring match is safer than exact equality.
+**Why Stage 2 (cursor-in-suggestion) is mandatory**:
+- The `<span class="suggestion">` is an editor-internal decoration ProseMirror adds when it sees `#xxx`. It's purely visual — the data layer is still just text.
+- The tippy.js topic-suggestion dropdown is a separate floating panel that XHS attaches to the suggestion span via `tippy.show()` triggered by selectionchange events.
+- When `insertText` types `#tag`, the cursor lands AFTER the span by default (in the parent `<p>`'s text node) — outside the span's scope. tippy doesn't fire.
+- Setting `Range.setStart(textNode, textNode.length)` where `textNode` is the span's firstChild puts the cursor INSIDE the span at the very end. tippy detects this and shows the dropdown ~700ms later (server fetch).
+
+**Why Stage 3 uses `/clickAt` not `el.click()`**:
+- The tippy-box renders via tippy.js (https://atomiks.github.io/tippyjs/) which listens for **real pointer events** (`Input.dispatchMouseEvent` in CDP) and ignores synthetic `.click()`.
+- The `data-sgp-topic` attribute attached to `.item.is-selected` survives the `/clickAt` because the tippy-box DOM isn't managed by ProseMirror (which would re-render and strip foreign attributes). Tagging the item BEFORE the click is safe.
+- The first item carries class `is-selected` — that's the default-highlighted result (typically `#{exact_tag} {post_count}` if the tag exists, or `#{exact_tag}` as create-new if it doesn't). The selector `.item.is-selected, .item` picks the highlighted one if present, otherwise the first item.
+
+**Tunables verified to matter (2026-05-19)**:
+- 0.5s wait after Stage 1 (type) — gives ProseMirror time to create the suggestion span.
+- 1.5s wait after Stage 2 (cursor in span) — tippy.js debounce (~200ms) + XHS server fetch (~700ms) + render. Under 1s returns an empty dropdown.
+- 0.6s wait after Stage 3 (clickAt) — gives ProseMirror time to swap the suggestion span for the real `<a data-topic>` chip.
+- Don't insert a `space` after each tag — that breaks the suggestion span and drops the decoration. Subsequent tag typing starts fresh from the new `#`.
 
 **Cap at 10 tags max.** XHS posts work best with 5–8 relevant topics; 10+ looks spammy and may reduce reach.
 
