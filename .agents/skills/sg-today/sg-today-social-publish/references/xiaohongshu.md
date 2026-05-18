@@ -378,20 +378,54 @@ for (let i = 0; i < 30; i++) document.execCommand('delete');
 
 Each `document.execCommand('delete')` removes the last char (CJK chars count multi-byte in some renderings — 30 calls cleared ~10 chars in one run, so iterate until under).
 
-## Saving the draft
+## Saving the draft — CDP CANNOT do this; ask the user to click manually
 
-```bash
-# Tag the 暂存离开 button for /clickAt
-curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw '(()=>{const b=[...document.querySelectorAll("button")].find(el=>el.offsetParent&&(el.innerText||"").trim()==="暂存离开");if(!b)return"NOBUTTON";b.setAttribute("data-sgp-draft","1");return"OK"})()'
+**Critical 2026-05-19 finding:** the 暂存离开 + 发布 buttons used to be plain `<button>` elements but XHS migrated them to a single Vue custom element `<xhs-publish-btn>` with these attributes:
 
-curl -s -X POST "http://localhost:3456/clickAt?target=$T" --data-raw 'button[data-sgp-draft="1"]'
-
-# Wait + verify
-sleep 3
-curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw 'JSON.stringify({draftCount: document.body.innerText.match(/草稿箱\((\d+)\)/)?.[0], successText: document.body.innerText.includes("保存成功")})'
+```html
+<xhs-publish-btn
+  is-publish="true"
+  is-save-draft="true"
+  submit-text="发布"
+  save-text="暂存离开"
+  submit-disabled="false"
+  save-disabled="false">
+</xhs-publish-btn>
 ```
 
-Expect `draftCount` to show the new (incremented) count, e.g. `草稿箱(1)`. If unchanged (still `草稿箱(0)`), the save was a silent no-op — most likely the body is over 1000 chars or a required field is empty. Re-probe and retry.
+The custom element has NO shadow DOM (`attachShadow` not called), NO child elements (`childElementCount: 0`), and exposes NO `saveDraft()` / `publish()` JS API on its prototype. The two visible buttons are rendered by Vue via the element's `submit-text` / `save-text` attributes through some non-standard pipeline (possibly Vue 3 render functions writing to a different layer), and **they are NOT reachable via `document.querySelectorAll` / `elementFromPoint` returns only the custom element host**.
+
+Consequences for CDP automation:
+
+- `el.click()` on the custom element triggers nothing — Vue's handler reads `event.target` and dispatches based on the click's clientX/clientY, but synthetic `MouseEvent` events have `isTrusted=false` and are rejected.
+- `/clickAt` on `xhs-publish-btn` clicks the **center** of the custom element (x ≈ rect.left + rect.width/2, y ≈ rect.top + 45). The center lies BETWEEN the 暂存离开 and 发布 buttons — ambiguous; Vue rejects the click as not-on-a-button.
+- Injecting an overlay `<div>` at the 暂存离开 sub-region as a body child and `/clickAt`-ing it dispatches a CDP mouse event at the right coordinates, but the click still lands on the custom element host, not the inner button. Vue's handler still can't tell which half.
+- Dispatching `new MouseEvent('click', { clientX, clientY })` on the host suffers the `isTrusted=false` rejection.
+
+The custom element renders its inner buttons in a way that **only real, hardware-trusted pointer events trigger the save / publish handlers**. No CDP technique we've tested bypasses this.
+
+**Therefore the skill ends here. Tell the user to manually click 暂存离开:**
+
+```
+[~] RedNote composer ready — form fully filled (title/body/10 真 chip tags/原创声明 ON).
+    XHS migrated 暂存离开 / 发布 to a Vue custom element that CDP cannot programmatically click.
+    Open the tab in your browser and click 暂存离开 yourself (one click) to save the draft.
+    Tab: <tid>
+```
+
+Show the user the tab ID and the path to the source files so they can verify the state if needed. Do NOT try to navigate away or close the tab — XHS may discard unsaved changes if you do.
+
+**Verification after the user clicks** (run by the user OR by re-probing the tab after they say "done"):
+
+```js
+JSON.stringify({
+  draftCount: document.body.innerText.match(/草稿箱\((\d+)\)/)?.[0],
+  successText: document.body.innerText.includes("保存成功") || document.body.innerText.includes("已保存")
+})
+// Expect: draftCount increased by 1 from the pre-flight baseline, OR successText: true
+```
+
+**Why this matters more than it seems:** every other automation step (image upload, title, body, tags, 原创声明) gets the post 95% of the way to a draft. The last 5% — one click — saves it. Documenting "CDP can't do this last step" up-front saves 30+ minutes of failed-retry / debug loops per run.
 
 ## Known gotchas
 
