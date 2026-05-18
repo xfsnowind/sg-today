@@ -217,14 +217,20 @@ A self-contained SVG for one slide typically runs ~80–140 lines of SVG string 
 
 There is **no `renderCatalogComposition()` function**. You write the SVG inline in your one-shot render script. Treat the catalog entry's "Frame ratio" and "Salience anchors" as authoritative; everything else flows from the chosen palette.
 
-**Title overflow / clipping check** (mandatory, runs BEFORE rasterising — cheap and catches the most common ship-blocker):
+**Text overflow / clipping check** (mandatory — applies to EVERY text row, not just the title):
 
-CJK and Latin titles can be far longer than the visual width you allocated. The renderer has no automatic ellipsis or shrink-to-fit. You MUST compute the bounding box and verify the entire title string fits inside the canvas margins.
+CJK and Latin text — title, **sub-line**, schedule, venue, bullets, CTA — can be far longer than the visual width you allocated. The renderer has no automatic ellipsis or shrink-to-fit. You MUST verify EVERY `<text>` node fits the canvas before AND after rasterising.
 
-- **Pick a font-size that fits the longest line, not an aspirational max.** For a 1080-wide canvas with 80px side margins, a 92px Latin display font can hold ~14 letters per line. CJK in 92px holds ~10 chars per line. Mixed `日语 & 英语 Language Exchange` is ~22 chars — that wraps to 3 lines at 92px or you drop to 60px single-line.
-- **Measure before placing.** Estimate width as `chars * size * 0.55` (Latin) or `chars * size * 1.0` (CJK). If the result exceeds `canvasWidth - 2 * margin`, either: (a) drop the font-size by 20% and re-check; (b) call `wrapCJK(title, maxCharsPerLine)` to split into 2 lines and stack them with `dy="1.1em"`; (c) re-anchor with `text-anchor="middle"` at the canvas centre if your treatment allows. NEVER let a single-line `<text>` extend past the right margin — SVG does not clip by default and the rasteriser cuts it off at the canvas edge.
-- **Test the worst event in the batch first.** Identify the event with the longest title before you decide on title font-size for that renderer. Mixed-language strings like `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` (47 chars) cannot live as a single 92px line — if you size your renderer for that, every shorter title will look fine in the same renderer.
-- **Common failure:** a single-line title rendered at 96px on a 1080px canvas with a 47-char string produces a 1280px-wide bounding box; SVG doesn't clip to viewBox, so the rasteriser silently cuts off both edges.
+- **Apply to title AND sub-line AND every other row.** The most common ship-blocker is NOT the title — it's the sub-line / subtitle. Titles get the most attention during design; sub-lines often inherit a font-size from another renderer and silently overflow when an event has a long subtitle. Example failure: a 28-char Latin sub-line `Python · for absolute beginners` at 76px serif italic = `28 × 76 × 0.55 ≈ 1170px` — exceeds the 920px usable width on a 1080-margin-80 canvas, both leading `P` and trailing `s` are cut off. CJK equivalent: a 12-char sub-line `沉浸式疗愈阅读体验·导读` at 88px = `12 × 88 × 1.0 = 1056px` — same failure mode.
+- **Pick a font-size that fits the longest line, not an aspirational max.** For a 1080-wide canvas with 80px side margins (920px usable), a 92px Latin display font holds ~18 letters per line; CJK at 92px holds ~10 chars. Mixed `日语 & 英语 Language Exchange` is ~22 chars — that wraps to 3 lines at 92px or you drop to 60px single-line.
+- **Measure before placing.** Estimate width as `chars * size * 0.55` (Latin) or `chars * size * 1.0` (CJK). If the result exceeds `canvasWidth - 2 * margin`, either: (a) drop the font-size by 20% and re-check; (b) call `wrapCJK(text, maxCharsPerLine)` to split into 2 lines and stack them with `dy="1.1em"`; (c) re-anchor with `text-anchor="middle"` at the canvas centre if your treatment allows. NEVER let a single-line `<text>` extend past the right margin — SVG does not clip by default and the rasteriser cuts it off at the canvas edge.
+- **Test the worst event in the batch first.** Identify the event with the longest title AND longest sub-line before you pick a font-size for that renderer. Mixed-language strings like `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` (47 chars) cannot live as a single 92px line — if you size your renderer for that, every shorter title will look fine in the same renderer.
+- **Post-render verification is MANDATORY** (not optional, not skippable for time): after `sharp().png().toBuffer()` for every slide, read the PNG back via the `Read` tool and visually confirm:
+  - No character is half-visible at the left edge (look at the leading glyph of each line)
+  - No character is half-visible at the right edge (look at the trailing glyph)
+  - No descender / accent / quotation mark is cut at the bottom of the line
+  - Sub-lines and schedule lines under wide chrome bars get checked too — not just the title
+  If ANY edge is clipped → rewrite the renderer (shrink font, wrap, or shorten copy) and re-render. The post-render PNG read is the only reliable check; SVG width estimates are within ±10% and CJK glyph widths vary per font.
 
 **Line-height & vertical rhythm** (mandatory — Axis F in self-audit):
 

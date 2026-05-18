@@ -217,13 +217,20 @@ A self-contained SVG for one slide typically runs ~80–140 lines of SVG string 
 
 There is **no `renderCatalogComposition()` function**. You write the SVG inline in your one-shot render script. Treat the catalog entry's "Frame ratio" and "Salience anchors" as authoritative; everything else flows from the chosen palette.
 
-**Title overflow / clipping check** (mandatory, runs BEFORE rasterising — cheap and catches the most common ship-blocker):
+**Text overflow / clipping check** (mandatory — applies to EVERY text row, not just the title):
 
-Latin event titles can be far longer than the visual width you allocated. The renderer has no automatic ellipsis or shrink-to-fit. You MUST compute the bounding box and verify the entire title string fits inside the canvas margins.
+Latin event text — title, **sub-line**, schedule, venue, bullets, CTA — can be far longer than the visual width you allocated. The renderer has no automatic ellipsis or shrink-to-fit. You MUST verify EVERY `<text>` node fits the canvas before AND after rasterising.
 
-- **Pick a font-size that fits the longest line, not an aspirational max.** For a 1080-wide canvas with 80px side margins, a 92px Latin display font holds ~14 letters per line; a 64px display ~20 letters; a 48px headline ~26 letters. Long titles like `Claude Code Workshop: From Installation to Building Apps with AI` (60 chars) cannot live as a single line at any display size — they MUST wrap to 2-3 lines or get a shorter `titleEn` derived from the original.
-- **Measure before placing.** Estimate Latin width as `chars * fontSize * 0.55`. If the result exceeds `canvasWidth - 2 * margin`, either: (a) drop the font-size by 20% and re-check; (b) call `wrapLatin(title, maxCharsPerLine)` to split into 2 lines and stack them with `dy="1.1em"`; (c) shorten the title at the colon (`Claude Code Workshop` is fine; the subtitle goes to the smaller sub-line). NEVER let a single-line `<text>` extend past the right margin — SVG does not clip by default and the rasteriser cuts it off at the canvas edge.
-- **Test the worst event in the batch first.** Identify the event with the longest title before you decide on title font-size for that renderer. If you size your renderer to fit the longest title, every shorter title will look fine in the same renderer.
+- **Apply to title AND sub-line AND every other row.** The most common ship-blocker is NOT the title — it's the sub-line / subtitle. Titles get the most attention during design; sub-lines often inherit a font-size from another renderer and silently overflow when an event has a long subtitle. Example failure: `Python · for absolute beginners` (28 chars) at 76px serif italic = `28 × 76 × 0.55 ≈ 1170px` — exceeds the 920px usable width on a 1080-margin-80 canvas, both leading `P` and trailing `s` are cut off.
+- **Pick a font-size that fits the longest line, not an aspirational max.** For a 1080-wide canvas with 80px side margins (920px usable), a 92px Latin display font holds ~18 letters per line; a 76px sub-line holds ~22 letters; a 64px display ~26 letters; a 48px headline ~34 letters; a 40px schedule line ~41 letters. Long titles like `Claude Code Workshop: From Installation to Building Apps with AI` (60 chars) cannot live as a single line at any display size — they MUST wrap to 2-3 lines or get a shorter `titleEn` derived from the original.
+- **Measure before placing.** Estimate Latin width as `chars * fontSize * 0.55`. If the result exceeds `canvasWidth - 2 * margin`, either: (a) drop the font-size by 20% and re-check; (b) call `wrapLatin(text, maxCharsPerLine)` to split into 2 lines and stack them with `dy="1.1em"`; (c) shorten the text at the colon / hyphen / middle-dot (`Claude Code Workshop` is fine; the subtitle goes to the smaller sub-line). NEVER let a single-line `<text>` extend past the right margin — SVG does not clip to viewBox by default and the rasteriser cuts it off at the canvas edge.
+- **Test the worst event in the batch first.** Identify the event with the longest title AND longest sub-line before you pick a font-size for that renderer. If you size your renderer to fit the longest text, every shorter text will look fine in the same renderer.
+- **Post-render verification is MANDATORY** (not optional, not skippable for time): after `sharp().png().toBuffer()` for every slide, read the PNG back via the `Read` tool and visually confirm:
+  - No character is half-visible at the left edge (look at the leading glyph of each line)
+  - No character is half-visible at the right edge (look at the trailing glyph)
+  - No descender / accent / quotation mark is cut at the bottom of the line
+  - Sub-lines and schedule lines under wide chrome bars get checked too — not just the title
+  If ANY edge is clipped → rewrite the renderer (shrink font, wrap, or shorten copy) and re-render. The post-render PNG read is the only reliable check; SVG width estimates are within ±10% and edge cases slip through.
 
 **Line-height & vertical rhythm** (mandatory — Axis F in self-audit):
 

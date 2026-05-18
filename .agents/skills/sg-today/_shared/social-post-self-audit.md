@@ -185,13 +185,16 @@ Open the rendered PNG. If a single piece of primary info isn't readable when the
 
 Also check: emoji (`🕐 📍 💰 🗓`) render as **tofu squares** under rsvg-convert and most server renderers. Replace with SVG `<symbol>` icons, or remove the emoji entirely and rely on a small UPPERCASE label ("DATE", "VENUE", "TICKET"). Same for the keycap digits 1️⃣–9️⃣ if they get used in a layout.
 
-**Title overflow / clipping** (runs BEFORE rasterising as part of the platform SKILL's "Title overflow check"; re-verify here in case it slipped through):
+**Text overflow / clipping** — applies to EVERY text row (title, sub-line, schedule, venue, bullets, CTA), not just the title (BLOCKING):
 
-Open the rendered PNG and check the title's bounding box against the canvas. The title MUST be fully visible — no character clipped at the left or right edge, no descender or accent cut off at the bottom. SVG `<text>` does not clip to viewBox by default; long single-line titles silently extend past the canvas and the rasteriser cuts them off. **Test: read the title aloud from the rendered PNG. If a word is half-visible or missing letters, the slide fails this axis.**
+Open the rendered PNG and check EVERY text row's bounding box against the canvas. Each row MUST be fully visible — no character clipped at the left or right edge, no descender or accent cut off at the bottom. SVG `<text>` does not clip to viewBox by default; long single-line text silently extends past the canvas and the rasteriser cuts it off. **Test: read each row aloud from the rendered PNG. If a word is half-visible or missing letters on EITHER edge, the slide fails this axis.**
+
+**Sub-lines are the most common failure** — designers focus on title font-size and forget the sub-line inherits a different (often smaller-but-still-too-big) font. Field example 2026-05-18: IG slide 5 (`Data Analytics with Python`) shipped with sub-line `Python · for absolute beginners` (28 chars × 76px serif italic × 0.55 ≈ 1170px width) — both leading `P` and trailing `s` cut off the canvas. The title `Data Analytics` was fine but the sub-line wasn't measured. Re-check sub-lines explicitly.
 
 - **Common failure mode:** mixed-language titles with explanatory subtitles (`日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` or `Claude Code Workshop: From Installation to Building Apps with AI Level 01`) attempted as a single line at display sizes.
-- **Fix recipes:** (a) drop title font-size by 20-30% and re-render; (b) call `wrapCJK` / `wrapLatin` and stack 2-3 lines; (c) split at the colon — main title above (large), subtitle below (smaller). (d) Last resort: derive a shorter `titleEn` from the original (`Claude Code Workshop` instead of the full string).
-- **Common failure:** a single-line title at ~96px rendered with a 47-char mixed-CJK-Latin string (e.g. `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!`) has a bounding box wider than the 1080px viewBox; the rasteriser silently crops both edges.
+- **Fix recipes:** (a) drop font-size by 20-30% and re-render; (b) call `wrapCJK` / `wrapLatin` and stack 2-3 lines; (c) split at the colon / middle-dot — main title above (large), subtitle below (smaller); (d) Last resort: derive a shorter `titleEn` / `sublineEn` from the original (`Python beginners` instead of `Python · for absolute beginners`).
+- **Common failure (CJK):** a single-line title at ~96px rendered with a 47-char mixed-CJK-Latin string (e.g. `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!`) has a bounding box wider than the 1080px viewBox; the rasteriser silently crops both edges.
+- **Mandatory post-render verification:** after every `sharp().png().toBuffer()`, read the PNG back via the `Read` tool and scan ALL rows (title, sub-line, schedule, venue, bullets, footer CTA) for edge-clipping. This is not optional — SVG width estimates are ±10% and CJK glyph widths vary per font, so the post-render visual check is the only reliable gate. Slides that ship with clipped text fail Axis A regardless of any other property.
 
 ### Axis B — Collisions & overlap
 
