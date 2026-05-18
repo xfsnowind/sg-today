@@ -654,14 +654,20 @@ Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 - Numbered emoji list for events (1️⃣ 2️⃣ etc.).
 - Each event: title, 📍 venue, 🕐 time, 💰 price.
 - End with a CTA encouraging saves (收藏) and mention `更多活动 👉 sgtoday.sg`.
-- **Mandatory blank line between `sgtoday.sg` CTA and the hashtag block.** The closing CTA line (e.g. `📌 收藏转发，工作日也能精彩！详情 👉 sgtoday.sg`) MUST be followed by an empty line, then the hashtag line on its own. Without the blank separator, the hashtag-stripping regex used by `/sg-today-social-publish` (`\n\s*(#\S+(?:\s+#\S+)+)\s*$`) still matches, but the result reads as a wall of text in the rendered RN post — the CTA URL gets visually swallowed by the immediately-following `#tag` chips. Concrete shape:
+- **Hashtag block MUST be a separate paragraph from the CTA.** The closing CTA line (e.g. `📌 收藏转发，工作日也能精彩！详情 👉 sgtoday.sg`) and the hashtag line must be separated by **exactly one empty line in caption.md**. The hashtags do NOT follow the CTA inline — they go on their own line, after a blank-line gap. Concrete shape:
   ```
   ...
   📌 收藏转发，周末有伴！详情 👉 sgtoday.sg
   
   #新加坡周末 #新加坡活动 #新加坡演唱会 ...
   ```
-  The blank line also makes 3-stage chip insertion (during publish) cleaner — the picker dropdown opens for each `#tag` typed at the END of the body without colliding with preceding sentence content.
+  **What "separate paragraph" means here:**
+  1. caption.md source: blank line between `sgtoday.sg` and the `#tag` line (markdown convention).
+  2. Rendered RN post (post-publish): the hashtag chips appear on a NEW LINE below the CTA, not glued to the right of `sgtoday.sg`.
+
+  **Why this matters:** without the blank-line gap the rendered RN post wraps `... sgtoday.sg #tag1 #tag2 ...` as one continuous run — the URL gets visually swallowed by the immediately-following `#tag` chips and readers miss the CTA. The `/sg-today-social-publish` hashtag-stripping regex (`\n\s*(#\S+(?:\s+#\S+)+)\s*$`) still matches with or without the blank line, so the rule is purely about readability of the rendered post, not parsing.
+
+  **Verification (do this for every caption.md you produce):** after writing the file, eyeball the last two non-empty lines — the second-to-last must end with `sgtoday.sg` (or another CTA URL), the last must be the `#tag1 #tag2 …` line, and there must be ≥1 blank line between them. If there's no blank line, INSERT one before committing.
 
 **Style — vary every time:**
 - Write as a friendly local who loves discovering events.
