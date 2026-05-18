@@ -43,7 +43,7 @@ Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 **Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("$0 weekend" / "every one free") unless the carousel actually delivers it.
 
 Optional flags the user may specify:
-- `--max-events N` — cap events per post (default: 8).
+- `--max-events N` — cap events per post (default: 9).
 - `--date YYYY-MM-DD` — override the reference date for the date filter.
 
 ## Event Selection — persona-driven (local SG citizen / Malaysian / SEA expat)
@@ -134,11 +134,11 @@ cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
     const { THEMES } = await import("./src/social/types.js");
     const { queryEvents, toSelectedEvent } = await import("./src/social/query.js");
     const theme = process.argv[1];
-    const maxEvents = parseInt(process.argv[2] ?? "8", 10);
+    const maxEvents = parseInt(process.argv[2] ?? "9", 10);
     const { events, dateRange } = await queryEvents(THEMES[theme], maxEvents, "general");
     console.log(JSON.stringify({ theme, dateRange, events: events.map(toSelectedEvent) }, null, 2));
   })();
-' weekend-guide 8
+' weekend-guide 9
 ```
 
 Capture stdout — that is the canonical event list for this run. Each `SelectedEvent` carries `title`, `venue` (already extracted), `time`, `price`, `category`, `source_url`, `image_url` (already enriched), `is_free`. See `apps/scraper/src/social/types.ts`.
@@ -207,7 +207,7 @@ Every slide carries event-specific copy *beyond* hero photo + title + schedule +
 
 Three combos, three completely different SVG body shapes. Same constraints (title / schedule / `sgtoday.sg` / palette discipline) — different visual forms.
 
-A self-contained SVG for one slide typically runs ~80–140 lines of SVG string when parameterised. You are rendering **N slides (default 8) for THIS run**, not all 16 × 14 theoretical combos — each slide picks one P×S and only that combo's SVG gets written.
+A self-contained SVG for one slide typically runs ~80–140 lines of SVG string when parameterised. You are rendering **N slides (default 9) for THIS run**, not all 16 × 14 theoretical combos — each slide picks one P×S and only that combo's SVG gets written.
 
 **Helpers you actually call** (real, existing exports — not aspirational):
 
@@ -592,12 +592,12 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.png` as **slide 0** of the carousel. Skip only for single-event posts.
 
-The cover is NOT a P×S composition. It uses the **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). The current canonical layout is **`C02-grid-overlay`** — a full-bleed 4×2 photo grid with a centred title block layered on top:
+The cover is NOT a P×S composition. It uses the **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). The current canonical layout is **`C02-grid-overlay`** — a full-bleed 3×3 photo grid with a centred title block layered on top:
 
 **Geometry (1080×1440 canvas):**
 
-- **Full-bleed 4×2 grid** of all 8 event photos: each cell `270 × 720`. Photo cells use `preserveAspectRatio="xMidYMid slice"` (cropping IS acceptable on a cover — the goal is a unified mosaic look across the canvas; do NOT apply the per-slide zero-crop rule here).
-- **Paper-coloured hairline grid lines** between cells (`stroke-width=2 opacity=0.5`) to keep the 8 photos legible.
+- **Full-bleed 3×3 grid** of all 9 event photos: each cell `360 × 480`. Photo cells use `preserveAspectRatio="xMidYMid slice"` (cropping IS acceptable on a cover — the goal is a unified mosaic look across the canvas; do NOT apply the per-slide zero-crop rule here). If `max_events` is overridden to a different value, choose the closest grid (e.g. 8 events → 4×2 with cells `270 × 720`; 12 events → 4×3 with cells `270 × 480`).
+- **Paper-coloured hairline grid lines** between cells (`stroke-width=2 opacity=0.5`) to keep the photos legible.
 - **Centred title band** at `y = 420..1000` with an ink-coloured darken gradient overlay (`stop-opacity` 0.0 → 0.85 → 0.97 → 0.85 → 0.0 vertically) so the type stays high-contrast against any photo content behind it.
 
 **Title block (all centred via `text-anchor="middle"`):**
@@ -619,7 +619,7 @@ Latin titles cap at **140px** (vs 156px on rednote) because Latin glyphs run wid
 - Kicker, title L1 & L2, schedule subtitle, tags, CTA prefix — **all in English** for Instagram covers. Example schedule: `Sat 16 — Sun 17 May 2026 · Singapore`. Example CTA prefix: `More on`.
 - This mirrors the per-slide English-language rule. Latin year + brand URL stay Latin (they already are).
 
-**Photo selection:** pass all 8 event-N.jpg in carousel order (event-1 → event-8). The first photo seeds the palette via `derivePaletteFromImage`, so put the visually strongest event at index 0.
+**Photo selection:** pass all event-N.jpg files in carousel order (event-1 → event-N where N = max_events, default 9). The first photo seeds the palette via `derivePaletteFromImage`, so put the visually strongest event at index 0.
 
 **Persist `cover: "cover.png"` on `post.json`** to mark its presence.
 
