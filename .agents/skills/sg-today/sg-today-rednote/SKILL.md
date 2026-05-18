@@ -642,7 +642,8 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 
 **Format:**
-- **Up to 900 Chinese characters.** The platform's hard limit is 1000, but the rednote web composer drops paragraph breaks when pasted text exceeds ~900 chars, producing a wall-of-text rendering. Aim for 400–800 for readability; **never exceed 900**.
+- **Title (`## 标题` section): max 20 CJK chars.** Xiaohongshu's title field silently truncates anything past 20 characters when the post is saved as a draft via 暂存离开 — the truncated tail is lost permanently. CJK chars, Latin chars, digits, punctuation, and `｜｜·` all count equally. Test by counting the visible title; if it exceeds 20 chars (`新加坡周末 12 件必看｜华乐 + 经典金曲 + 亲子手帐，5 月 16–17 一次排完` is 34+ chars → too long), shorten — drop the second clause after `｜`, or compress the noun phrases. Target: 12–18 chars for safety margin. Examples that fit: `新加坡周末 12 件必看` (10c), `本周新加坡 9 件好去处` (11c), `周末打卡 · 5 件免费亲子` (12c).
+- **Body (`## 正文` section): up to 900 Chinese characters.** The platform's hard limit is 1000, but the rednote web composer drops paragraph breaks when pasted text exceeds ~900 chars, producing a wall-of-text rendering. Aim for 400–800 for readability; **never exceed 900**.
 - **No markdown formatting in the body.** Rednote renders captions as plain text — `**bold**`, `# heading`, and `[link](url)` all render literally. Use only:
   - Emoji (✅ render natively)
   - Line breaks (✅)
