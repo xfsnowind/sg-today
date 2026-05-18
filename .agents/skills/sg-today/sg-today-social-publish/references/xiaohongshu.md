@@ -33,7 +33,7 @@ If the parsed body is > 900 chars after stripping the hashtag line, trim from a 
 5. **Set the title** via the native-setter trick (Vue v-model requires native events, not direct `.value=` assignment).
 6. **Paste the body** (without trailing hashtag line) line-by-line.
 7. **Attach tags via 话题 button** — for each hashtag from the stripped line, open the 话题 picker, type the tag, select from autocomplete. Each tag becomes a real `#话题名#` chip in the body.
-8. **Tick 原创声明** (Original Content Declaration) checkbox.
+8. **Tick 原创声明** (Original Content Declaration): click the switch → handle the confirmation modal (tick the modal's checkbox via `/clickAt`, then click "声明原创" confirm button). New 2026-05-19 — clicking the switch alone no longer commits the flag; the modal must be accepted.
 9. **Verify body length ≤ 900** (working ceiling, not the 1000 hard limit — see "Hard limits"). If over, trim before saving.
 10. **Click 暂存离开**. Wait 3s.
 11. **Confirm draft saved:** check `草稿箱(N)` counter incremented OR find `保存成功` toast OR find the draft listed in 图文笔记 tab of 草稿箱 panel.
@@ -219,28 +219,94 @@ The upstream caption generator (`/sg-today-rednote`) should also output a struct
 
 ## Tick 原创声明 (Original Content Declaration)
 
-After pasting body + attaching tags, find the 原创声明 checkbox. Probe:
+**Updated flow 2026-05-19**: clicking the 原创声明 switch now pops a confirmation **modal** with a checkbox + "声明原创" confirm button. The old "click the switch and it's done" path no longer works — you must also accept the modal, or the switch silently reverts and the draft saves without the original-content flag.
+
+### Step 1 — Click the unchecked switch (scroll-into-view first)
+
+The switch is a custom Vue control with class `.d-switch-simulator`. Initial state is `.unchecked`; after a successful round-trip it becomes `.checked --color-bg-primary`. Native `el.click()` works here (no `/clickAt` needed).
 
 ```js
-JSON.stringify([...document.querySelectorAll('input[type=checkbox], [role=checkbox]')]
-  .filter(el => el.offsetParent)
-  .map(el => {
-    const labelEl = el.closest('label') || el.parentElement;
-    return {text: (labelEl?.innerText||'').slice(0,30), checked: el.checked, role: el.getAttribute('role')};
-  })
-  .filter(o => o.text.match(/原创|声明|original/i)))
+// Find + scroll-into-view + click in one shot
+(() => {
+  const sw = document.querySelector('.d-switch-simulator.unchecked');
+  if (!sw) return "NO_UNCHECKED_SWITCH";  // may already be checked OR modal still up
+  sw.scrollIntoView({ block: 'center' });
+  sw.click();
+  return "CLICKED";
+})()
 ```
 
-Click the checkbox or its label to tick it:
+Wait ~1.5–2s after the click. The modal renders into a new `[role=dialog]` overlay.
+
+### Step 2 — Verify modal opened
+
+Probe for the modal text. Content is:
+> 1. 获得原创笔记标记
+> 2. 平台保护你的作品，识别并打击搬运
+>
+> ☐ 我已阅读并同意 《原创声明须知》 ，如滥用声明，平台将驳回并予以相关处置
+>
+> [ 声明原创 ]  ← initially disabled
+
 ```js
-const cb = [...document.querySelectorAll('input[type=checkbox]')]
-  .find(el => el.offsetParent && /原创/.test(el.closest('label')?.innerText || el.parentElement?.innerText || ''));
-if (cb && !cb.checked) cb.click();
+(() => {
+  const cb = document.querySelector('.d-checkbox.d-checkbox-main-label');
+  const btn = [...document.querySelectorAll('button')]
+    .find(el => el.offsetParent && (el.innerText||'').trim() === '声明原创');
+  return JSON.stringify({
+    modalReady: !!cb && !!btn,
+    btnDisabled: btn?.classList.contains('disabled')
+  });
+})()
 ```
 
-If 原创声明 is implemented as a custom Vue toggle (not a native checkbox), the click may need to target the `<label>` or a custom toggle button instead. Probe `[class*=switch], [class*=toggle], [role=switch]` as fallbacks.
+Expect `modalReady: true, btnDisabled: true`. If `modalReady: false`, the modal didn't open — re-fire the switch click after another 1s.
 
-Some XHS posts also surface secondary declarations like "AI 生成" (AI-generated content), "品牌合作" (brand collab), "付费推广" (paid promotion). Leave those unticked — they don't apply to SG Today content.
+### Step 3 — Tick the checkbox via `/clickAt`
+
+The visible click target is the `.d-checkbox.d-checkbox-main-label` div (NOT the native `<input type=checkbox>` — that's 0×0 hidden). Native `el.click()` is unreliable on this custom Vue checkbox — it sometimes registers as a focus event without toggling the state. Use the proxy's `/clickAt` for a real-mouse synthetic event.
+
+```bash
+curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw \
+  "document.querySelector('.d-checkbox.d-checkbox-main-label').setAttribute('data-sgp-cb','1');'OK'"
+curl -s -X POST "http://localhost:3456/clickAt?target=$T" --data-raw '[data-sgp-cb="1"]'
+```
+
+After the click, the "声明原创" button drops the `disabled` class — verify with:
+
+```js
+!document.querySelector('button.d-button-default')?.classList.contains('disabled')
+// Expect: true
+```
+
+### Step 4 — Click "声明原创" to confirm
+
+```bash
+curl -s -X POST "http://localhost:3456/eval?target=$T" --data-raw \
+  "(()=>{const b=[...document.querySelectorAll('button')].find(el=>el.offsetParent&&(el.innerText||'').trim()==='声明原创'&&!el.classList.contains('disabled'));if(!b)return'NOBTN';b.setAttribute('data-sgp-orig-confirm','1');return 'OK'})()"
+curl -s -X POST "http://localhost:3456/clickAt?target=$T" --data-raw 'button[data-sgp-orig-confirm="1"]'
+sleep 2
+```
+
+### Step 5 — Verify final state
+
+```js
+JSON.stringify({
+  switchClass: document.querySelector('.original-wrapper .d-switch-simulator')?.className,
+  statusLabel: [...document.querySelectorAll('*')]
+    .filter(el => el.offsetParent && (el.innerText||'').trim() === '已声明原创').length
+})
+// Expect: switchClass contains "checked", statusLabel >= 1
+```
+
+The original-content declaration is now committed; 暂存离开 will save the draft with the flag.
+
+### Common gotchas
+
+- **The "声明原创" button stays disabled until the visible checkbox row is clicked.** Don't try to click it earlier — the click will register on the button but the form rejects it (silent no-op).
+- **If you click the switch but skip the modal**, the switch silently flips back to unchecked once 暂存离开 saves the draft. There is no warning toast; only checking the draft in 草稿箱 reveals that 原创声明 didn't stick.
+- **If you reload the page mid-flow**, the modal closes without applying. The whole sequence (switch → checkbox → confirm) must run in one continuous session.
+- Some XHS posts also surface secondary declarations like "AI 生成" (AI-generated content), "品牌合作" (brand collab), "付费推广" (paid promotion). Leave those unticked — they don't apply to SG Today content.
 
 ## Verifying body length before save
 
