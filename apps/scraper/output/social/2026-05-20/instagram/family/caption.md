@@ -1,21 +1,23 @@
 ## Caption
 
-9 Family Picks · Singapore · Mon 18 — Sun 24 May 2026
+Singapore parents — the week's family lineup is ready.
 
-A whole week of family-friendly things to do across the island — most of them free. Stories, concerts, kids' yoga, climate workshops and Asia's biggest weekend of children's books. Save this carousel and pick yours.
+8 of these 9 picks are free, and the schools are about to clear out for the long weekend. Here's what we're saving:
 
-1. Tamil Storytelling: Kathaipom Kalippom — Mon 7pm, Bukit Panjang Library (Free)
-2. Beat the Flu — a doctor-led prevention talk — Wed 2pm, NLB Webinar (Free)
-3. Little Voices for a Greener World — Wed 4pm, Sembawang Library (Free)
-4. AFCC 2026 · Asian Festival of Children's Content — Thu–Sun, multi-venue (Free entry)
-5. MOTHER HOTLINE — Amni Musfirah live tribute concert — Sat 8pm, Esplanade Outdoor (Free)
-6. Young Children's Concert: Musical Weather Forecast with Prof Quek — Sat 11am, SCO Hall ($30)
-7. Creative Movement & Kids Yoga: Mythical Creatures — Sun 11am, Central Studio ($30)
-8. Family Dance-Off · Laugh & Learn Club — Sat 10:30am, Toa Payoh Library (Free)
-9. Draw with Jack Wong: Illustrating for Children's Books — Sat 11am, Woodlands Library (Free)
+1. AFCC 2026 — Asia's biggest kids' content fest, Thu–Sun, National Library Building
+2. Mother Hotline — Amni Musfirah's tribute concert (free!), Sat 8pm @ Esplanade Concourse
+3. Musical Weather Forecast — Prof Quek + SCO, Sat 11am, the only one that needs tickets
+4. Kids Yoga: Mythical Creatures — Sun 11am, Holland Village
+5. Storytime with Sam — Wed 3:30pm @ Geylang East Library
+6. Tamil Storytelling — Wed 7pm @ Queenstown Library
+7. Little Voices for a Greener World — Wed 4pm @ Sembawang Library
+8. Thinker+ logic puzzles — Fri 2pm @ CCK Library
+9. Beat the Flu (parent talk) — Wed 2pm, Zoom
 
-Local tip for parents: pair the morning Tamil/Storytime sessions at your local NLB branch with the Saturday-afternoon Esplanade Outdoor tribute — full family day, almost zero spend. Full ticket links + venue maps on sgtoday.sg.
+Tip: book the SCO concert by Wed. Everything else is walk-in.
+
+Full week guide on sgtoday.sg → link in bio.
 
 ## Hashtags
 
-#SGToday #SGFamily #FamilyFriendlySG #KidsSG #SingaporeKids #ThingsToDoSG #SingaporeEvents #FamilyWeekendSG #NLBSingapore #AFCC2026 #FreeEventsSG #SGParents #FamilyTimeSG #SGWorkshops #LiveMusicSG #SingaporeLife #ExploreSingapore #VisitSingapore #SGWeekend #FamilyGuideSG
+#SGToday #SingaporeEvents #ThingsToDoSG #SingaporeKids #FamilyFunSG #SGFamily #ExploreSingapore #FreeEventsSG #SingaporeLife #SGMusic #ArtSG #SingaporeLocal #WhatToDoSG #ThingsToDoInSingapore #SingaporeConcerts #SGFree #FreeThingsToDo

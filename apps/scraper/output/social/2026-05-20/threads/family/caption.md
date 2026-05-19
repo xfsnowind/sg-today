@@ -2,24 +2,28 @@
 
 **Main thread:**
 
-12 family things to do in Singapore this week — half are free 👨‍👩‍👧
+9 family picks for this week in Singapore — and 8 of them are free.
 
-Thu–Sun: AFCC children's books festival, four days at the National Library, 150+ programmes, partly free.
+The standouts:
+→ AFCC 2026 at the National Library (Thu–Sun) — Asia's biggest kids' content fest
+→ Amni Musfirah's "Mother Hotline" tribute concert, Esplanade Concourse, Sat 8pm — FREE
+→ Prof Quek's Musical Weather Forecast with SCO, Sat 11am ($30, the only ticketed one)
+→ Storytime in English, Tamil, and music-based at four library branches
 
-Sat is stacked: Little Bookworm Club (Read Chinese, free), Young Children's Concert at SCO ($30), Draw with Jack Wong illustration workshop (free), K!DZ Pop Con Asia at Singapore EXPO ($25), Punggol Jamboree all day (free).
+Save before the long weekend. Full guide → sgtoday.sg
 
-Sun: Suibi Nanyang Reading Club at Chinatown Library, Mandarin piano storytelling, kids yoga.
-
-Full guide → sgtoday.sg/?utm_source=threads&utm_medium=post
-
-Which one's your family doing?
-
-## Reply-bait variants
+**Reply-bait variants:**
 
 **Variant A (curiosity):**
 
-Just realised SCO does a full Mandarin children's concert ($30) with Prof Quek doing "musical weather forecast" — and the same Saturday morning has Jack Wong teaching kids how to illustrate books, all at NLB Woodlands for free. What's the best music or art class your kid has actually loved in SG?
+Question for SG parents: AFCC 2026 runs four days at the National Library this week — Thu to Sun. Anyone been before? Trying to figure out which author talks actually keep a 6-year-old engaged versus which ones are aimed at the adults in the room.
+
+(Going Saturday afternoon — open to all recommendations.)
 
 **Variant B (practical):**
 
-Cheapest full family Saturday in SG this week: 11am Little Bookworm Club at Bishan Library (free) → 2pm Fantastical Tales storytelling at Bukit Panjang Library (free) → 2pm Tabletop Games at Chinatown Point (free). Three free stops, kids exhausted, parents only spent on food.
+Quick win: the Amni Musfirah "Mother Hotline" concert at Esplanade Concourse this Saturday 8pm is FREE. Concourse shows = no ticket booking, just walk in.
+
+If you've got kids old enough to sit through 90 minutes, this is the easiest Mother's-Week-coda outing in town.
+
+(Pair it with dinner at Makansutra Gluttons Bay next door for the full Esplanade thing.)
