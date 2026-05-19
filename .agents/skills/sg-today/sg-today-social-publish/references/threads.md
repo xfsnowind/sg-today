@@ -1,7 +1,7 @@
 # Threads publish flow
 
 Start URL: `https://www.threads.com/@sgtoday.sg`
-Caption source: `apps/scraper/output/social/{DATE}/threads/{theme}/caption.md` — parser returns JSON `{"main": "...", "replies": ["A", "B", "C", "D"]}`. Main goes into the first thread; each variant becomes a chained reply via "Add to thread". The full chain is then saved as a draft via Threads' native draft feature (see "Saving as draft" below).
+Caption source: `apps/scraper/output/social/{DATE}/threads/{theme}/caption.md` — parser returns JSON `{"main": "...", "replies": ["A body", "B body", …]}`. Main goes into the first thread; **each variant becomes a chained reply via "Add to thread"** (the chain is the whole post on Threads — that's what users see). The full chain is then saved as a draft via Threads' native draft feature.
 Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — Threads supports up to 10 images per post. We attach all 9 IG slides (`cover.png` + `event-1.png` … `event-8.png`) before pasting the body.
 
 ## No native draft
@@ -23,16 +23,15 @@ Field-tested order (2026-05-13 v2):
 
 So the canonical order is: open composer → attach images → wait for thumbnails → paste body → verify newlines → stop.
 
-## High-level flow (verified 2026-05-13)
+## High-level flow (verified 2026-05-20)
 
 1. Open the start URL in a new CDP tab. Wait for hydration.
-2. Find the composer trigger. Probe:
+2. Find the composer trigger. **Use the "What's new?" feed-top input** — clicking the "New thread" sidebar button is unreliable on the threads.com SPA (the click registers but the composer doesn't open). The feed-top "What's new?" trigger reliably opens the dialog every time.
    ```js
-   [...document.querySelectorAll('[role=button]')]
-     .filter(el => el.offsetParent && (el.innerText||'').match(/new thread|what.s new/i))
-     .map(el => ({text: (el.innerText||'').slice(0,30)}))
+   [...document.querySelectorAll('div')]
+     .filter(el => el.offsetParent && el.innerText === "What's new?" && el.getBoundingClientRect().width < 1000)
    ```
-   The "New thread" button (in the left sidebar) is the most reliable trigger. Tag it via `setAttribute('data-sgp-new', '1')` and `/clickAt` (real-mouse, not `.click()`).
+   Tag and `/clickAt` it (real-mouse, not `.click()`).
 3. A `[role=dialog]` modal opens. Inside: `[contenteditable=true]` with aria-label "Empty text field. Type to compose a new post." and placeholder "What's new?".
 4. **Attach all 9 IG images first.** Threads composer has an image-upload button (look for `svg[aria-label*=Attach]` or `svg[aria-label*=Image]` inside the dialog). When clicked, it surfaces a hidden `input[type=file][multiple]`. Or simpler: query `[role=dialog] input[type=file]` after the dialog opens — it's there even without clicking the icon.
    ```bash
@@ -47,9 +46,14 @@ So the canonical order is: open composer → attach images → wait for thumbnai
    }'
    ```
    Wait ~5–8s for thumbnails (9 images, network-bound). Verify by counting `[role=dialog] img` (expect 9+ images in the composer thumbnail strip).
-5. **Now paste the body line-by-line.** Use the same Python-built JS pattern as IG/FB (see "Pasting body" below).
-6. **Verify newline count.** Threads' Lexical editor silently strips newlines on a single multi-line `execCommand('insertText', false, text)` call, just like FB. Line-by-line with `insertLineBreak` works; line-by-line with `insertParagraph` is the fallback.
-7. Stop. Do NOT click "Post".
+5. **Now paste the main body via `smart_paste.py --methods beforeinputParagraph`.** `insertLineBreak` puts text in but produces `br=0` — Threads' current Lexical build wants `beforeinputParagraph` to materialize paragraph breaks (`<br>` count matches `expected`).
+6. **Verify newline count + main length.** If `main > 500 chars` Threads disables the "Add to thread" button (`aria-disabled="true"`, `cursor: not-allowed`) so the chain can't be built. The publish skill should detect this BEFORE pasting and trim upstream — but if it slips through, surface `[x] Threads — main thread 583c > 500c, Add to thread disabled` and proceed without chaining variants.
+7. **Chain each reply variant via "Add to thread" (NEW 2026-05-20).** For each variant in `replies[]` returned by the parser:
+   - Tag and `/clickAt` the `[role=dialog] [role=button]` with text `Add to thread`. A new editor is appended to the dialog as the LAST `[contenteditable=true]`.
+   - Tag the new editor (`editors[editors.length-1].setAttribute('data-sgp-active', '<label>')`) and `smart_paste --methods beforeinputParagraph --selector '[role=dialog] [data-sgp-active="<label>"]'`.
+   - Wait ~2s between Add-to-thread and the smart_paste — the new editor needs to mount and receive focus.
+   - Each variant body is typically 200-300c (well under the per-thread 500c limit), so individual variants rarely trip the limit.
+8. Stop. Do NOT click "Post". Final state: one main thread editor + N variant editors, all populated, "Post" button visible.
 
 ## Element discovery
 
@@ -119,13 +123,28 @@ Our typical Threads caption has 3 paragraphs (Hook / Picks list / Full list URL)
 
 ## Body length and char limit
 
-Threads enforces a 500-char limit per post. Our `parse_caption.py` returns the main-thread body which is ≤500 (the upstream generator clamps it). If your parsed body > 500, the editor will silently truncate AT 500 — verify length:
+Threads enforces a **500-char limit per post** (each thread in a chain is its own 500-char post). Our `parse_caption.py` returns the main + variants separately; each must be ≤500 individually.
 
-```bash
-wc -c < /tmp/sgp-{date}/th.txt   # should be ≤ ~500 (some slack for UTF-8 bytes)
+**Critical 2026-05-20 finding:** when the main thread > 500c, Threads silently sets `aria-disabled="true"` on the "Add to thread" button (`cursor: not-allowed`). The chain CANNOT be built until the main is trimmed. The editor itself accepts the over-length paste, but the chain step is blocked.
+
+**Pre-flight gate (orchestrator-side, MUST run BEFORE opening the composer):**
+
+```python
+data = parse_caption_threads("apps/scraper/output/social/{date}/threads/{theme}/caption.md")
+if len(data["main"]) > 500:
+    # Surface to user — don't auto-trim, the upstream generator should produce ≤500c mains.
+    print(f"[x] Threads main is {len(data['main'])}c (>500). Trim upstream or skip variants.")
+for i, v in enumerate(data["replies"]):
+    if len(v) > 500:
+        print(f"[x] Threads variant {i} is {len(v)}c (>500). Trim or skip.")
 ```
 
-If too long, the upstream caption generator's Threads prompt needs tightening; don't paper over it here.
+If main > 500c, options:
+1. (Best) Stop the publish skill, regenerate the caption via `/sg-today-instagram` to clamp main to ≤500c, retry.
+2. (Manual fallback) Open the composer manually and edit the main body before clicking Add to thread.
+3. (Skip variants) Continue without chaining; main pastes fine but the chain is lost. Caption file then carries reply-bait copy that the user can paste manually as comments.
+
+The upstream `/sg-today-instagram` SKILL Step 3 MUST clamp main to ≤500c. See its Step 3 "Companion captions on other platforms" section.
 
 ## URL link card
 
@@ -139,7 +158,8 @@ Threads does not transform `#tag` text into clickable links the same way Twitter
 
 - Threads sometimes prompts to "Connect with Instagram" or "Enable cross-posting" on first composer open. Decline these (look for "Not now" / "Skip" / close button) — the post is for Threads only.
 - Audience selector (Anyone / Following / Mentioned) — leave at default. Don't change.
-- Thread chains: don't use the "Add to thread" feature. Reply-bait variants in caption.md are for the user to post manually as separate threads/replies later.
+- **Thread chains via "Add to thread" (updated 2026-05-20):** chain reply variants automatically. Old guidance ("don't use Add to thread") is OBSOLETE — Threads UX is now thread-chain-first (the multi-post chain is the canonical post shape) and the skill walks the chain end-to-end. Reply variants in caption.md become chained replies in the same dialog; the whole chain saves as one draft.
+- **"Add to thread" disabled state:** if you see `aria-disabled="true"` on the button, the active editor's body exceeds Threads' per-post limit (500c). Trim BEFORE Add — the button only enables once every editor in the chain is ≤500c.
 - The composer's "X" close button at top discards everything. Don't click it.
 - If the editor shows residual text from a previous session (Threads sometimes restores from local state), clear before pasting:
   ```js
