@@ -2,24 +2,25 @@
 
 **Main thread:**
 
-PSA for SG parents: NLB has 7 free kid events this week (Mon–Thu) and the storytelling festival sessions fill in 48hrs.
+8 things worth your week in SG — heritage + indie + free outdoor stuff that isn't just "go to MBS".
 
-Standouts:
-— Mon 4pm "Dreams, Courage & A Touch of Magic" (ages 6–12)
-— Wed 7pm Tamil storytime at Tampines
-— Thu 8am Debussy concert at Esplanade
-
-Register on libcal.nlb.gov.sg first.
+Picks:
+— Thu 9pm Jazzing Around · Capitol Jazz Club ($48–$68, 80-seat room book ahead)
+— Sat 9:30am NParks-guided walk · Rifle Range Nature Park (free, fills 5d early)
+— Sat 9am Geylang Unveiled food + heritage tour ($100, the actual Geylang)
 
 Full list: sgtoday.sg/events/week/family?utm_source=threads&utm_medium=post
 
 ## Reply-bait variants (post 1–2 as replies / quote-posts in week)
 
-**Variant A (Tuesday morning, parent crowd):**
-The Wednesday afternoon kid problem solved itself this week — Central Library, Ang Mo Kio Library, and Tampines Library all running free storytelling sessions between 11am and 7pm. NLB is quietly the best free childcare in SG.
+**Variant A (Wednesday morning, weekend-planner crowd):**
+If you're scanning for Saturday plans — NParks Rifle Range nature walk is free, 9:30am, 1.5km, you get a guide. They almost always fill 5+ days ahead, so register now or Sunday is your fallback.
 
-**Variant B (reply to "weekday activities with toddler" posts):**
-If your kid is between 4–9, the 398.2 Storytelling Festival at NLB this week is genuinely good — 3 sessions Mon–Wed afternoon, all free. The Tuesday "Monsters, Dragons & Dream Defenders" one is the pick.
+**Variant B (reply to "what to do in SG this weekend" threads):**
+Three actually-different options for Saturday: heritage food tour in Geylang ($100, 3 hours), Caregivers' MARKETPLACE at Punggol Library (free, surprisingly useful even if you're not a caregiver), or the Eurasian Heritage Gallery curator tour ($43–$94). All start around 9–10am.
 
-**Variant C (quote-post a mum-blogger or expat-family account):**
-Adding to this — Thursday 8am there's a free Debussy children's concert at Esplanade. Easy to miss because Esplanade rarely flags the free family programmes. Worth the early start.
+**Variant C (quote-post an SG culture / lifestyle account):**
+Adding to this — Capitol Jazz Club has a proper live-band Thursday night this week (Jazzing Around, two sets, $48). It's an 80-seat room so book by Wednesday or queue.
+
+**Variant D (Friday reply, "tonight's plan?" energy):**
+Friday tonight: Urban Sketching shophouse watercolour at Tanjong Pagar 10:30am ($60, materials included) or Jurong West Library free Tai Chi at 2pm. Or save them and do TINC's After Rain tour at Esplanade 8pm for $28–$128 if post-rock is your thing.

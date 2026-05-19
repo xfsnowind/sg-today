@@ -21,10 +21,13 @@
     "generate:social": "tsx --env-file=../../.env src/social/generate.ts",
     "generate:brand": "tsx scripts/generate-brand-images.ts",
     "generate:carousel": "tsx scripts/generate-ig-final.ts",
-    "generate:rednote": "tsx scripts/generate-rednote-carousel.ts"
+    "generate:rednote": "tsx scripts/generate-rednote-carousel.ts",
+    "social:r2-push": "tsx --env-file=../../.env scripts/social-r2-push.ts",
+    "social:r2-pull": "tsx --env-file=../../.env scripts/social-r2-pull.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",
+    "@aws-sdk/client-s3": "^3.1049.0",
     "@napi-rs/canvas": "^0.1.99",
     "@sg-today/types": "workspace:*",
     "@supabase/supabase-js": "^2",

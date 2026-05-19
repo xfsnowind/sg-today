@@ -1,0 +1,347 @@
+# Single-Image Post — Template Catalog
+
+Source: `docs/social-design-references/solution-design/` and `docs/social-design-references/style-designs/` — wireframe instructions for the Photo Treatments (`P01–P16`) and finished poster examples for the Style Examples (`S01–S14`).
+
+This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. The deterministic `LAYOUTS` module in `apps/scraper/src/social/layouts/` is the fallback path for image-unusable cases only.
+
+## Two-layer model
+
+The references decompose into two independent layers that you **combine, not pick one of**:
+
+| Layer | What it answers | Catalog | Source kind |
+|---|---|---|---|
+| **Photo Treatment** (`P01–P16`) | "How does the source photo sit in the canvas? Whole? Sliced? Bleeding off-edge? Mirrored? Diagonal?" | 16 entries | Designer wireframe with gray placeholder boxes + paired finished example — these are structural **instructions** sourced from `solution-design/` (`P01–P05`) and `style-designs/` (`P06–P16`, the "君有云 DESIGN" 10-part composition theory). |
+| **Style Example** (`S01–S14`) | "What's the look — typography, palette, decorative stickers, footer style?" | 14 entries | Finished posters demonstrating an aesthetic — reference for **vibe**, not structure. |
+
+**Use both.** A finished slide is always `P0n × S0m` — one structural treatment + one aesthetic reference. The Photo Treatment decides where the photo goes and how it's cut; the Style Example decides the font, color rhythm, and decorations that surround it. Don't conflate the two — wireframes (structure) and finished examples (vibe) live on independent axes.
+
+Thumbnails of every entry live under `./template-thumbs/` (filename = slug + `.jpg`).
+
+---
+
+## Shared constraints (NOT a shared visual skeleton)
+
+Whatever P × S you pick, every slide obeys the same **constraints** — but those constraints are **rules**, not a **template**. Two slides can both satisfy "footer carries `sgtoday.sg`" while one renders the footer as a dark pill in the bottom-left and the other renders it as a typographic strip running the full canvas bottom. **The constraint is what gets satisfied; the visual form must vary per combo.**
+
+The constraints:
+
+- **Three logical zones must be present** — title zone, photo zone, footer zone. **Where** each zone sits, **how big** it is, **what shape** it takes, and whether the zones touch / overlap / are separated by white space — that is the combo's call. A "top band → hero band → bottom band" stripe layout is one valid arrangement; vertical thirds, diagonal split, encircling text-around-photo are equally valid. Do not default to horizontal bands.
+- **3 colors max** — paper + brand + ink. Optional 1 accent for a single sticker. (Brand always comes from `derivePaletteFromImage(base)`.)
+- **Bilingual co-presence** — CJK title paired with a small EN annotation.
+- **Footer carries `sgtoday.sg`** — but the footer's **form** is a per-combo decision (pill / typographic strip / corner badge / inset card / handwritten signature line / none of the above). It does NOT have to be a `<rect y=1420>` bar at the bottom on every slide.
+- **`sgtoday.sg` URL token MUST be accent-coloured** within its verb-phrase. This is a hard structural rule, not a stylistic option (see "Footer URL emphasis" below).
+- **1 geometric sticker max** — orange bean, ribbon, asterisk, washi-tape, sparkle.
+- **The six-axis self-audit applies** (`./social-post-self-audit.md`), including the Axis E salience rule (title / schedule / `sgtoday.sg` must be highlighted).
+
+**Anti-pattern this section is guarding against.** A render run where:
+
+- Every slide opens with `<text x=80 y=160>SG TODAY · NN/08</text>` and `<text x=… y=160>CATEGORY</text>` in the same positions, same font-size, same letter-spacing.
+- Every slide closes with `<rect x=0 y=1420 width=1200 height=80 fill=ink/>` carrying the same `SG TODAY · 周末… · NN/08` left + `详情请访问 sgtoday.sg` right strip.
+- Every slide has a CJK title at the same baseline above the photo, an EN sub-title at the same baseline below the CJK, a `周X · HH:MM` schedule pill in the same position, a `📍venue · 免费` line in the same position.
+
+If you find yourself copy-pasting any of the above into a second renderer, **STOP and reread the catalog entry for the second combo**. S04-color-block does NOT want a top "SG TODAY · NN/08" kicker — it wants a saturated colour block carrying reversed type. S05-mega-letter-frame does NOT want a bottom typographic strip — it wants four oversize CJK glyphs anchoring the corners.
+
+Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example. **Both layers must show up in the rendered slide.** If a slide could be re-skinned from S04 to S13 by only changing colour values, the Style Example wasn't honoured — it was reduced to a palette pick.
+
+### Footer URL emphasis — `sgtoday.sg` accent-colour rule
+
+Whatever P × S you pick, the footer CTA verb-phrase MUST highlight the URL token in a **different colour** from the surrounding verb. Three concurrent treatments on the `sgtoday.sg` token (none of them optional):
+
+1. **Font-size**: +4–6px vs the rest of the verb-phrase.
+2. **Weight**: 900 (verb-phrase stays at 700).
+3. **Fill color**: an accent drawn from the slide's palette that contrasts ≥ 4.5:1 against the footer background AND is visibly distinct from the verb-phrase's fill.
+
+**Never** use `text-decoration="underline"`. Underline reads as dated/heavy alongside the colour shift; colour is the strongest "this is a link" signal and underline was redundant.
+
+Canonical SVG pattern:
+
+```svg
+<!-- Instagram / Facebook / Threads -->
+<text x="..." y="..." font-size="22" font-weight="700" fill="#3a2f12">
+  Visit <tspan font-size="28" font-weight="900" fill="#b94539">sgtoday.sg</tspan> for more info
+</text>
+
+<!-- Rednote -->
+<text x="..." y="..." font-size="22" font-weight="700" fill="#3a2f12">
+  详情请访问 <tspan font-size="28" font-weight="900" fill="#b94539">sgtoday.sg</tspan>
+</text>
+```
+
+**Picking the accent per slide:**
+
+- Footer sits on `ink` (dark) background → accent = brand gold / cream (`#f5c130` / `#fbf4e2`) so URL pops bright.
+- Footer sits on `paper` (light) background → accent = warm/terracotta / red (`#b94539` / brand-derived hot) so URL pops dark-on-light.
+- Reuse `events[i].palette_brand` (the `derivePaletteFromImage` output) so the URL accent harmonises with the rest of the slide.
+
+**Never** let the URL share its colour with the verb-phrase — that defeats the rule and the reader's eye skips the affordance.
+
+Full rationale, photo-conflict fallbacks, and anti-pattern history live in `./social-post-self-audit.md` Axis E.3.
+
+---
+
+## Layer 1 — Photo Treatments (`P01–P16`)
+
+Pick **first** based on the source image's intrinsic properties: aspect ratio, subject density, whether the photo is poster-text-rich vs photo-rich.
+
+`P01–P05` come from the `solution-design/` wireframes. `P06–P16` come from the `style-designs/` "君有云 DESIGN" 10-part composition theory series plus the industrial-stack reference. Some entries overlap by design:
+
+- `P03-dual` is a strict "photo + photo" specialisation of the more general `P11-left-right` (which allows photo + text).
+- `P04-strip-cut` and `P05-staggered` are concrete sub-types of the more general `P12-grid-split`.
+
+Prefer the **most specific** treatment that fits — only fall back to a generalised one when the specific entries don't match.
+
+### P01 — Flat
+**Thumb:** `template-thumbs/P01-flat.jpg`
+**What it instructs:** Single source photo occupies the entire hero band as one rounded rectangle, with **generous negative space** around it. Title floats above, footer floats below; no overlap, no slicing, no edge bleed.
+**Frame ratio rule:** Match the photo's actual aspect ratio (e.g. SISTIC 1194×556 → frame `width:height = 2.15:1`) so `contain` produces zero crop AND zero letterbox.
+**Best when:** Source photo is visually self-sufficient (a full poster, a strong single image), busy enough that further treatment would create noise.
+**Avoid when:** Source photo is plain or small-subject — flat treatment makes the slide feel under-designed.
+
+### P02 — Edge-Bleed
+**Thumb:** `template-thumbs/P02-edge-bleed.jpg`
+**What it instructs:** Photo bleeds to **one edge of the canvas** (typically bottom, sometimes a side), with the opposite side carrying the title block. Photo is NOT inset — it touches the canvas edge with zero outer margin on at least one side.
+**Frame ratio rule:** Wherever the photo touches the edge, that dimension is fixed to canvas width or height; the perpendicular dimension is set by photo aspect (still contain, still zero crop). Outer chrome breathes on the non-bleed side.
+**Best when:** Photo has a clear "top" or "ground" direction that the edge contact reinforces (sky above a landscape, ground below a person, sea below a boat).
+**Avoid when:** Photo's subject sits dead-center — edge bleed wastes the natural framing.
+
+### P03 — Dual
+**Thumb:** `template-thumbs/P03-dual.jpg`
+**What it instructs:** Two photo frames placed side-by-side under a shared title. The reference wireframe puts a smaller portrait frame on the left and a taller portrait frame on the right (≈ 1:2 width split, both portrait-oriented). Title spans the top across both frames; chrome wraps the pair.
+**Frame ratio rule:** Each frame matches its own source aspect (contain on both). Inter-frame gutter ≥ 40px on a 1200px canvas.
+**Best when:** You have two genuinely complementary photos for the same event — e.g. a workshop poster + the workshop's output, a venue exterior + an interior detail, a chef + the dish.
+**Avoid when:** You only have one source photo (don't synthesize a fake second image). Also avoid when the two photos clash in palette or subject scale — they need to read as siblings, not strangers.
+**Pipeline caveat:** The deterministic `LAYOUTS` module is single-image. P03 requires the bespoke path with two `image_url` inputs. Persist both on `events[i]` (e.g. `image_url_a`, `image_url_b`) so reruns reproduce.
+
+### P04 — Strip-Cut
+**Thumb:** `template-thumbs/P04-strip-cut.jpg`
+**What it instructs:** Single source photo is **vertically sliced into 3–4 equal-width strips**, displayed side-by-side as a contact sheet. All strips are the **same height**. Title sits horizontally across the top; oversized English wordmark optionally spans the bottom under the strips.
+**Frame ratio rule:** The combined strip block matches the photo's source aspect (so the sum of strips, contain-fit, has zero gaps from the source pixel-wise — but visually you'll see thin gutters between strips because each strip is rendered separately).
+**Best when:** Source photo is **landscape with multiple subjects** (group photo, panorama, multi-element scene) — slicing reveals each subject in its own column.
+**Avoid when:** Source photo has a tightly framed single subject — slicing cuts a face in half. Also avoid when photo aspect is portrait or square — strip-cut requires landscape source.
+
+### P05 — Staggered
+**Thumb:** `template-thumbs/P05-staggered.jpg`
+**What it instructs:** Single source photo is sliced into **4 narrow vertical strips of unequal heights**, arranged in a rhythmic up-down stagger (e.g. tall, short, tall, short). Side margins carry vertical English captions rotated 90°. Title is huge across the top, set in a single horizontal band.
+**Frame ratio rule:** Each strip is contain-fit on its own width × variable-height region; together they reveal the source photo with intentional vertical truncation per strip (so some strips show top of source, others show middle, others bottom — staggered reveal).
+**Best when:** Experimental tone — music, cinema, design events. Source photo has vertical depth (a stage shot, a building facade, a scene with foreground/background separation) so the staggered reveal feels intentional.
+**Avoid when:** Conservative tone (corporate, heritage, family). Staggered breaks the dignified read. Also avoid when source photo is portrait — strips collapse to almost nothing.
+
+### P06 — Stacked Dual-Tone
+**Thumb:** `template-thumbs/P06-stacked-dual-tone.jpg`
+**What it instructs:** The same source photo is shown TWICE — once at the top (natural color), once at the bottom (colour-graded / desaturated / duotone). A horizontal title band sits between them, with the bilingual title spanning the gap. Bottom strip carries a small footer.
+**Frame ratio rule:** Top frame and bottom frame share the same aspect (typically each ≈ 4:3 landscape on a 4:5 canvas); same source image fills both with contain-fit. The bottom copy gets a colour-grading filter (cool blue / sepia / mono) applied before render.
+**Best when:** "Then and now" / "two sides of the same story" tone — heritage venues, transformation events, photography exhibitions where one shot has two moods.
+**Avoid when:** The source photo lacks tonal depth (a flat product shot won't reveal anything under colour grading). Also avoid for marquee K-pop / festival — the slow, contemplative rhythm of dual-tone fights the loudness.
+
+### P07 — Full-Bleed Text
+**Thumb:** `template-thumbs/P07-full-bleed-text.jpg`
+**What it instructs:** Text or graphic elements **fill the entire canvas** with no margin breathing — title is oversized and pushed to the edges; secondary headlines, dates, and the photo all share the same crowded surface. Visual saturation is the point. Reference label: **满版型构图** (full-bleed composition).
+**Frame ratio rule:** Photo and text overlap; the photo bleeds to at least 2 edges of the canvas. Title and meta sit on top of (or beside) the photo with high-contrast colour blocks so they still read.
+**Best when:** High-density covers — "this week, 8 events" weekly hero posts, marquee festival announcements where every pixel sells. The catalog description literally says "绝对值得收藏" (worth saving) — saturate to dominate the feed.
+**Avoid when:** Quiet / cultural / minimal events. Full bleed kills contemplation.
+
+### P08 — Triptych (Left-Middle-Right)
+**Thumb:** `template-thumbs/P08-triptych.jpg`
+**What it instructs:** Canvas split into three vertical bands. The **middle band carries the main subject** (photo or hero title); left and right bands carry supporting copy, decorations, or related sub-images. Reference label: **左中右构图** (left-middle-right composition). The eye-tracking flow L→M→R is the most "stable + comfortable" of all compositions per the source theory.
+**Frame ratio rule:** Three ~equal-width columns or 1:2:1 weighted. The middle column's photo is contain-fit to its column width; side columns are pure text/decoration zones.
+**Best when:** Editorial / poster-like events with a single hero subject (a featured artist, a curated exhibition piece). Side columns let you tell the story without crowding the centre.
+**Avoid when:** Source photo is wide landscape — gets crushed in a narrow centre column. Also avoid when you have nothing to put in the side rails — empty thirds read as unfinished, not as restrained.
+
+### P09 — Mirror Symmetry
+**Thumb:** `template-thumbs/P09-mirror-symmetry.jpg`
+**What it instructs:** Left and right halves of the canvas mirror each other — same photo reflected horizontally, or two related photos placed in mirrored positions. Title sits centred, often **vertically along the spine**. Reference label: **对称式构图** (symmetric composition) — described as a "balanced, stable, mutually-responsive" graphic form.
+**Frame ratio rule:** Two equal-width halves (each frame = canvas width / 2, same height). Right half = horizontal flip of left half if a single source, or a complementary photo if two sources.
+**Best when:** Ceremonial / museum / heritage objects where symmetry conveys reverence (porcelain, calligraphy, classical architecture). Pairs strongly with `S05-mega-letter-frame` and `S04-color-block`.
+**Avoid when:** Subject is asymmetric by nature (a person's profile, a candid scene). Mirroring it produces uncanny results.
+**Hard ban:** Never apply P09 mirroring to source images that contain **prominent text** (poster headlines, large logos, dates burned into the image). The mirrored half renders the text backwards (`POC A HTIW EEFFOC`) and is unreadable. If the source is text-heavy (any NLB / SISTIC / OnePA full-text promotional poster), switch to `P01-flat` or `P10-centered` and pick a different S that suits the same tone.
+
+### P10 — Centered
+**Thumb:** `template-thumbs/P10-centered.jpg`
+**What it instructs:** Main subject placed dead-centre and scaled large; secondary copy floats above and below in symmetric bands. Reference label: **居中式构图** (centered composition) — the most-used composition, "visually stable, comfortable to read, effectively highlights the subject".
+**Frame ratio rule:** Photo is contain-fit inside a centred frame ≤ 70% of canvas width / height; equal margins above and below carry title (top) and meta (bottom).
+**Best when:** Default / safe choice when you don't have a strong reason for anything more ambitious. Single-subject portraits, single-product launches, hero events.
+**Avoid when:** You want movement / energy — centered is the most static composition. Use `P15-diagonal` instead for dynamism.
+
+### P11 — Left-Right
+**Thumb:** `template-thumbs/P11-left-right.jpg`
+**What it instructs:** Canvas split into two halves (left and right). Each half carries a distinct content block — **photo + text**, photo + photo, or text + decoration. Reference label: **左右构图** (left-right composition).
+**Frame ratio rule:** Two columns, typically 1:1 or 3:5 weighted. Each column is contain-fit to its own width.
+**Best when:** Storytelling / juxtaposition events — "the venue + the food", "the artist + the work", "the place + the date". Strong for editorial-style instagram squares.
+**Avoid when:** You have only one focal asset — half the canvas becomes filler. Use `P10-centered` instead.
+**Relationship:** `P03-dual` is the strict "two photos" specialisation of P11. Pick P03 when both columns are photos; pick P11 when one column is text/copy.
+
+### P12 — Grid Split
+**Thumb:** `template-thumbs/P12-grid-split.jpg`
+**What it instructs:** Canvas split into **multiple regions of varying shape and proportion** — a magazine-grid feel where photo, copy, and accents each own their own rectangle / circle / strip. Reference label: **分割式构图** (split composition). The example splits a Leslie Cheng tribute poster into ~8 zones.
+**Frame ratio rule:** Define a master grid (4×4 or 6×6 unit cells). Allocate the photo to 2–4 contiguous cells; allocate title, meta, decorative shapes to the rest. Photo is contain-fit to its allocated rectangle's aspect.
+**Best when:** Anniversary / tribute / curated-collection posts — when one event has many facets to surface (dates, sub-acts, ticket tiers, venue). Pairs with `S01-cover-classic`.
+**Avoid when:** You want a single emotional read — too many rectangles fragment the eye.
+**Relationship:** `P04-strip-cut` (equal-width vertical strips) and `P05-staggered` (unequal-height vertical strips) are specialised sub-types. Reach for those first; fall back to P12 when neither fits.
+
+### P13 — Scattered
+**Thumb:** `template-thumbs/P13-scattered.jpg`
+**What it instructs:** Photo, title characters, and copy are **scattered across the canvas as if floating**, but each element still relates to the overall composition (the source theory describes it as "形散而神不散" — "scattered in form, unified in spirit"). The reference shows a tea poster with the title "茶道 / 品味 / 人生" split into four corner-anchored characters and the photo dropped in the middle.
+**Frame ratio rule:** Photo sits in the canvas centre with contain-fit; title characters are individually placed at corner / edge anchor points; secondary copy sits in remaining negative space.
+**Best when:** Poetic / lifestyle / lyrical events — tea ceremonies, garden walks, slow-living workshops. Pairs strongly with `S10-handwriting-note`.
+**Avoid when:** Information-dense events (multi-act festivals, weekly compilations) — scattered layout makes scanning hard.
+
+### P14 — Encircled
+**Thumb:** `template-thumbs/P14-encircled.jpg`
+**What it instructs:** Either **text wraps around the photo** (half-encircle, full-encircle, U-shape), or the **photo is wrapped by text/shapes**. The encircling form can be a circle, square, triangle, or organic. Reference label: **包围式构图** (encircling composition). The example wraps a designer portrait with vertical Chinese body text on both sides.
+**Frame ratio rule:** Photo is contain-fit to a centred rectangle; surrounding text is laid out on a path that traces the photo's outline (rectangle bleed, oval bleed, etc).
+**Best when:** Biographical / profile / heritage events where there's a story to tell about a single subject (an artist, a craftsperson, a venue's history). Pairs well with `S07-edge-anchored` and `S12-side-edge-photo`.
+**Avoid when:** Body copy is short (<40 chars) — the encircle pattern needs enough text to form a recognisable wrap.
+
+### P15 — Diagonal
+**Thumb:** `template-thumbs/P15-diagonal.jpg`
+**What it instructs:** Main elements (photo + title) align along a **diagonal axis** from one corner to the opposite. Reference label: **对角线构图** (diagonal composition). The example places a Leslie Cheng portrait diagonal block with the title strip running corner-to-corner.
+**Frame ratio rule:** Photo's bounding rectangle is rotated 0° but positioned along the canvas diagonal (e.g. photo in top-left third, title in bottom-right third). Or: photo + title both sit on a 30°-tilted axis.
+**Best when:** Energetic / cinematic / movement-driven events — concerts, sports, festivals, anniversaries celebrating motion. The diagonal axis is the most dynamic composition.
+**Avoid when:** Subject calls for stability (heritage, religious ceremony, formal lecture). Diagonal feels disrespectful for those.
+
+### P16 — Curve
+**Thumb:** `template-thumbs/P16-curve.jpg`
+**What it instructs:** Photo and copy distributed along a **flowing curve / S-shape / arc**, not on straight axes. Reference label: **曲线构图** (curve composition) — produces a softer, more fluid feel than straight-line layouts. The example threads a spring-tea promo around an arcing tea-stem path with circular photo cutouts and rectangular copy blocks.
+**Frame ratio rule:** Define an SVG path (S-curve or arc) — anchor 2-3 photo cutouts (round masks) at curve nodes; anchor title and body copy at curve troughs. Photo cutouts are contain-fit inside their circular masks.
+**Best when:** Soft / feminine / lifestyle / wellness / nature events — spring promotions, yoga retreats, garden tours. Strong with `S10-handwriting-note`.
+**Avoid when:** Subject is geometric / industrial (architecture, sports, K-pop). The curve fights the subject.
+
+---
+
+## Layer 2 — Style Examples (`S01–S14`)
+
+Pick **second**, as aesthetic reference for typography, palette accents, decorative stickers, and footer treatment. The Style Example does NOT dictate where the photo sits — that's the Photo Treatment's job.
+
+| Slug | Thumb | What to borrow from it |
+|---|---|---|
+| **S01-cover-classic** | `S01-cover-classic.jpg` | Densest typographic system — left tag-pill rail, right vertical CJK 4-character mark, bottom bracket slogan, white pill tags with thin ink stroke. Use when you want every quadrant loaded. |
+| **S02-oval-frame** | `S02-oval-frame.jpg` | Right-rail CJK + EN paired-label groups (`都市 / URBANUTOPIA`), bottom green ribbon CTA, soft cream paper bg. Warm + organic. |
+| **S03-quiet-grid** | `S03-quiet-grid.jpg` | Minimalist — small top title, big photo, four-column bottom tags. Borrow when the photo is the message and chrome should disappear. |
+| **S04-color-block** | `S04-color-block.jpg` | Saturated brand-color block carrying reversed type; photo half-inset. Borrow when the event's brand color is the loudest visual asset. |
+| **S05-mega-letter-frame** | `S05-mega-letter-frame.jpg` | Four oversize CJK glyphs anchor the corners as a typographic frame. Borrow for poetic / lifestyle tone where the slogan IS the visual. |
+| **S06-crossing-type** | `S06-crossing-type.jpg` | Title spans the seam between paper top and photo bottom, half on each side in reversed color. Borrow for high-energy events (concerts, K-pop). |
+| **S07-edge-anchored** | `S07-edge-anchored.jpg` | Vertical CJK title in a narrow left column, large bracket sub-slogan, dense bottom tag strip. Borrow for portrait-heavy events with a strong photo subject. |
+| **S08-edge-anchored-alt** | `S08-edge-anchored-alt.jpg` | Variant of S07 — different bracket slogan placement and bottom tag arrangement. Use for visual variation across a carousel. |
+| **S09-collage-strips** | `S09-collage-strips.jpg` | Sliced-strip aesthetic — tilted strips + small floral / sun illustrations + handwritten Latin tag. Borrow when using P04 / P05 and you want a magazine-collage vibe. Pairs especially well with P04. |
+| **S10-handwriting-note** | `S10-handwriting-note.jpg` | Top third = handwritten Chinese slogan with brush stroke + colored highlighter swipe; bottom = photo with notebook-page margin. Borrow for workshops, food, intimate events. |
+| **S11-handwriting-note-alt** | `S11-handwriting-note-alt.jpg` | Variant of S10 — different brush style, no highlighter, smaller photo. Use for variation. |
+| **S12-side-edge-photo** | `S12-side-edge-photo.jpg` | Calligraphic CJK title + ISO date + bracket footer slogan + brand chop. Borrow for travel / destination / cultural events with a vertical photo. |
+| **S13-industrial-top-text** | `S13-industrial-top-text.jpg` | Oversize CJK headline owns the top half on a pale tinted background; secondary headline below uses **letter-spaced bilingual** ("历史进程 / INDUSTRIAL PROGRESS"); photo bleeds the bottom band. Cool, civic, museum-of-progress tone. Borrow for talks, civic events, museum / heritage promos. |
+| **S14-dual-tone-stack** | `S14-dual-tone-stack.jpg` | Same photo (or two photos of one subject) stacked top + bottom; bottom copy gets a **deep-blue / desaturated colour-grade** that the title sits inside in reversed white type; small bilingual tag pill anchors the top, large CJK headline anchors the bottom. Borrow when pairing P06 — it's the chrome that completes that treatment. Also strong for cinema / photography exhibitions. |
+
+---
+
+## How to combine: a decision recipe
+
+1. **Read the source image's aspect ratio, subject density, and intended energy.**
+   - Landscape, multi-subject → `P04-strip-cut` or `P12-grid-split` for dense; `P01-flat` for calm.
+   - Landscape, single subject → `P01-flat`, `P02-edge-bleed`, or `P10-centered`.
+   - Square / 4:5 → `P10-centered`, `P01-flat`, `P02-edge-bleed`.
+   - Portrait → `P10-centered`, `P01-flat`, `P02-edge-bleed`. Never `P04` / `P05` (they need landscape).
+   - Two complementary photos available → `P03-dual` (strict photo+photo) or `P11-left-right` (more flexible).
+   - Three-act narrative or hero-centred poster → `P08-triptych`.
+   - Symmetrical heritage object → `P09-mirror-symmetry`.
+   - "Then-and-now" or moody photography → `P06-stacked-dual-tone`.
+   - Energetic / cinematic motion → `P15-diagonal`.
+   - Soft / lifestyle / wellness flow → `P16-curve`.
+   - Biographical / profile with body copy → `P14-encircled`.
+   - Poetic / lyrical / sparse poster → `P13-scattered`.
+   - Information-dense, "this week" hero, saturate the feed → `P07-full-bleed-text`.
+   - Tribute / curated collection with many facets → `P12-grid-split`.
+   - Experimental tone + vertical scene depth → `P05-staggered`.
+
+2. **Pick a Style Example based on event tone.**
+   - Family / warm → S02, S10, S01.
+   - Quiet / cultural → S03, S07, S12, S13.
+   - Loud / marquee → S04, S06, S09.
+   - Editorial / story-rich → S05, S08, S09, S14.
+   - Premium / branded → S04, S05.
+   - Civic / museum / heritage → S13, S03, S12.
+   - Cinema / photography exhibition → S14, S03, S04.
+
+3. **Cross-check compatibility:**
+   - `P04` / `P05` pair best with `S09-collage-strips` — both expect strip-style decoration.
+   - `P01` pairs with anything — it's the safest default.
+   - `P03` pairs with `S01` or `S03` (which both have horizontal strong title bars that can span two frames).
+   - `P02` pairs poorly with `S05-mega-letter-frame` — the four corner glyphs fight an edge-bleeding photo.
+   - `P06-stacked-dual-tone` is **purpose-built** for `S14-dual-tone-stack`; that's the canonical pairing.
+   - `P07-full-bleed-text` pairs best with `S01-cover-classic` or `S04-color-block` — chrome that can handle dense, saturated layouts.
+   - `P08-triptych` and `P09-mirror-symmetry` pair well with `S05-mega-letter-frame` and `S13-industrial-top-text` — both styles love structural symmetry.
+   - `P10-centered` is anything-compatible — second-safest after P01.
+   - `P11-left-right` pairs with `S03-quiet-grid` and `S07-edge-anchored`.
+   - `P12-grid-split` pairs with `S01-cover-classic` (dense chrome handles many cells).
+   - `P13-scattered` pairs with `S10-handwriting-note` — both share a "looseness".
+   - `P14-encircled` pairs with `S07-edge-anchored` and `S12-side-edge-photo`.
+   - `P15-diagonal` pairs with `S04-color-block` or `S06-crossing-type` — energy x energy.
+   - `P16-curve` pairs with `S10-handwriting-note` and `S02-oval-frame` — flow x organic.
+
+4. **Persist the combo** on `events[i]` in `post.json`:
+   ```json
+   {
+     "photo_treatment": "P10-centered",
+     "style_example":   "S03-quiet-grid"
+   }
+   ```
+   This lets future runs reproduce and lets retrospective audits compare combos by engagement.
+
+---
+
+## Layer 3 — Cover Templates (`C01+`)
+
+A separate kind of slide from the per-event `P × S` slides. **A cover** is the carousel-leading slide that teases ALL events at once — mandatory whenever the post has ≥ 2 event slides (= every multi-event theme: `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`). Only single-event posts skip the cover.
+
+Cover templates do NOT follow the `P × S` two-layer model. They have their own decision space because they're solving a different problem: "tease N events at once" rather than "feature one event in depth".
+
+**Universal cover rules (across all C-templates):**
+
+- Photo cells use `preserveAspectRatio="xMidYMid slice"`. Cropping is acceptable on a cover — the goal is a unified mosaic look. The per-slide zero-crop rule (Axis B.1 + Pre-flight #2) does NOT apply here.
+- Palette is derived from the strongest event photo at index 0 via `derivePaletteFromImage`. Pass photos in carousel order so `event-1.jpg` seeds the palette.
+- **Language matches the platform.** rednote covers carry Simplified Chinese chrome (kicker / title / schedule / tags / CTA prefix). Instagram covers carry English chrome. The brand URL `sgtoday.sg` and the Latin year stay Latin in both. A "全中文 carousel that ends with one English cover" (or vice versa) is a hard fail.
+- Schedule line IS present on the cover (= the date range, e.g. `周六 16 日 — 周日 17 日 · 5 月 2026` or `Sat 16 — Sun 17 May 2026 · Singapore`). Per-event slides carry the per-event time; the cover carries the carousel-wide window.
+- `sgtoday.sg` in the bottom dark CTA strip with the URL token highlighted (Axis E.3 — accent fill + bigger size + bolder weight).
+
+### C02 — Grid Overlay (current canonical default)
+
+**What it instructs:** Compose ALL 8 event photos as a full-bleed 4×2 grid covering the entire canvas, then **overlay a centred title block** in the vertical middle, lifted off the photos via an ink-coloured darken band so the type stays high-contrast against any photo content.
+
+**Geometry (1080×1440):**
+
+- **Grid**: 4 cols × 2 rows = 8 cells, each `270 × 720`. All 8 events fit, no info badge / no dark callout panel.
+- **Hairline grid lines** between cells in `palette.paper` colour, `stroke-width=2 opacity=0.5` — keeps the 8-cell structure legible.
+- **Title band** at `y=420..1000` (height 580px): vertical `linearGradient` of `palette.ink` with stops at opacity `0 → 0.85 → 0.97 → 0.85 → 0` so the band has a feathered top/bottom edge and a near-opaque core where the title sits.
+
+**Title block (centred via `text-anchor="middle"`):**
+
+| Element | Y offset from `BAND_Y0=420` | Font | Size | Style |
+|---|---|---|---|---|
+| Kicker | +70 | Sans letter-spaced 10 | 26px / 900 | `palette.brand` + 4px brand underline |
+| Title L1 | +230 | Serif (Songti SC / Playfair) | **156px (CJK) / 140px (Latin)** / 900 | `palette.paper` fill + **6px `palette.ink` stroke** + drop-shadow filter |
+| Title L2 | +380 | (same as L1) | (same size) / 900 italic | `palette.brand` fill + 6px ink stroke + drop-shadow |
+| Schedule subtitle | +470 | Cormorant / Playfair italic | **52px / 700** | `palette.paper` + 3px ink stroke |
+| Tags row | +540 | Sans letter-spaced 8 | 24px / 800 | `palette.accent` + 2px ink stroke |
+
+Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner glyph interiors). The drop-shadow filter: `feGaussianBlur stdDeviation=6` + `feOffset dy=4` + `slope=0.9` — lifts the title off any photo content underneath.
+
+**Bottom CTA strip:** solid `palette.ink` band at `y = H − 88`, height 88px, full width. Centred `palette.paper` text with the URL `<tspan>` at brand fill, +4px size, weight 900.
+
+**Latin sizing exception:** Latin glyphs run wider per character (≈ 0.55 em-width vs CJK ≈ 1.0 em-width). 156px Latin titles overflow 1080-canvas margins; cap Latin Title L1/L2 at **140px** so 12-char strings like `8 Free Picks` / `This Weekend` fit. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas).
+
+**Best for:** Default cover for every multi-event compilation. The grid teases all 8 photos at once and the big centred title sells the "guide" framing.
+
+**Avoid when:** Photos are extremely visually similar (8 NLB posters with the same template) — the grid then looks like a typo'd repetition rather than a curated set. In that case use C01-photo-mosaic (legacy) instead, which substitutes the bottom-right cell with a dark callout panel.
+
+**Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
+
+**Reference renderer:** `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implements C02 for both rednote and instagram in the same script.
+
+### C01 — Photo Mosaic (legacy — kept for reference, prefer C02)
+
+Earlier cover layout: 9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip. Documented at `apps/scraper/output/social/{date}/{platform}/family/cover.png` from prior runs.
+
+C01 is preserved as the fallback when C02's clean grid fails (e.g. 8 visually-identical posters), but C02 is the launch default for new posts. Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retrospective analysis.
+
+---
+
+## When to expand this catalog
+
+ADD-only. New Photo Treatments (`P06+`) when a new wireframe arrives under `docs/social-design-references/`. New Style Examples (`S13+`) when a new finished reference arrives. New Cover templates (`C02+`) when you ship a successful new cover layout — current `C01-photo-mosaic` is the launch default; future contenders include `C02-grid` (uniform 4×2 grid), `C03-diagonal-strip` (tilted brick), and `C04-text-cover` (no photos, big typographic only, when photos are weak). Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retro analysis.

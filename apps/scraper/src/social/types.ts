@@ -1,6 +1,11 @@
 export type Platform = "rednote" | "instagram";
 
-export type ThemeKey = "week-preview" | "family" | "weekend-free" | "weekend-guide" | "next-week";
+export type ThemeKey =
+  | "week-preview"
+  | "family"
+  | "weekend-essentials"
+  | "weekend-guide"
+  | "next-week";
 
 export type ValueBias = "free" | "value" | "balanced";
 
@@ -27,11 +32,16 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     instagramTitleHint: "Family Events This Week",
     valueBias: "balanced",
   },
-  "weekend-free": {
+  "weekend-essentials": {
     dateFilter: "weekend",
-    categoryFilter: "free",
-    rednoteTitleHint: "周末免费活动",
-    instagramTitleHint: "Free This Weekend",
+    // categoryFilter stays "all". valueBias "free" gives each free event a +1
+    // score boost — intentionally small so paid picks at signature venues
+    // regularly outscore generic free events. Free is nice-to-have, never
+    // required. See docs/marketing/strategy/overview.md → "Free is a soft
+    // signal".
+    categoryFilter: "all",
+    rednoteTitleHint: "周末必看",
+    instagramTitleHint: "Weekend Essentials",
     valueBias: "free",
   },
   "weekend-guide": {
@@ -53,7 +63,7 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
 export const BATCH_THEMES: ThemeKey[] = [
   "week-preview",
   "family",
-  "weekend-free",
+  "weekend-essentials",
   "weekend-guide",
   "next-week",
 ];

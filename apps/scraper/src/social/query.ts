@@ -73,10 +73,19 @@ export function scoreEvent(
   const venueLower = event.venue?.name?.toLowerCase() ?? "";
   const signature = !!venueLower && [...WELL_KNOWN_VENUES].some((v) => venueLower.includes(v));
 
+  // Free events are a SOFT signal across every bias — never a hard filter, and
+  // never a target count. The bias controls the relative weight only.
+  //   "free"     — free is a mild lead signal (+1). The boost is intentionally
+  //                small so paid marquee picks at signature venues regularly
+  //                outscore generic free events. Used by `weekend-essentials`.
+  //   "balanced" — free is a tie-breaker (+1). Paid + free events compete fairly.
+  //   "value"    — free is weakly de-prioritised vs. paid marquee events,
+  //                but never excluded.
   if (bias === "free") {
-    if (event.is_free) score += 2;
+    if (event.is_free) score += 1;
     if (signature) score += 1;
   } else if (bias === "value") {
+    if (event.is_free) score += 0;
     if (!event.is_free && event.price_min != null) {
       if (event.price_min >= 80) score += 3;
       else if (event.price_min >= 30) score += 2;
@@ -84,6 +93,8 @@ export function scoreEvent(
     }
     if (signature) score += 3;
   } else {
+    // balanced
+    if (event.is_free) score += 1;
     if (signature) score += 1;
   }
 
@@ -237,33 +248,83 @@ export function toSelectedEvent(event: Event): SelectedEvent {
   };
 }
 
-export async function queryEvents(
+/**
+ * Throw if any of `events` has `start_time < releaseDate` (SGT midnight).
+ *
+ * `releaseDate` is a `YYYY-MM-DD` string interpreted at SGT midnight — the
+ * post's publish date, typically the parent directory under `output/social/`.
+ *
+ * Use this when your prep script picks events by hand (hardcoded list, custom
+ * ranking, manual reroll) instead of going through `queryEvents`. The version
+ * inside `queryEvents` only guards the SQL path — a hardcoded list bypasses
+ * it entirely and historically that's how the 2026-05-20 Tamil-Storytelling
+ * incident slipped past the SKILL's "future-events-only" rule.
+ *
+ * Pass any object with `start_time?: string` and `title?: string`; the helper
+ * checks lexicographic ISO order so any consistent ISO encoding works.
+ *
+ * @throws Error with detail (count + first 3 violations) if any event is past.
+ */
+export function assertEventsAreFuture(
+  events: Array<{ start_time?: string | null; title?: string | null }>,
+  releaseDate: string,
+  source = "assertEventsAreFuture",
+): void {
+  const releaseStart = `${releaseDate}T00:00:00+08:00`;
+  const violations = events.filter(
+    (e) => typeof e.start_time === "string" && e.start_time < releaseStart,
+  );
+  if (violations.length === 0) return;
+  const sample = violations
+    .slice(0, 3)
+    .map((e) => `  - ${e.start_time}  "${(e.title ?? "").slice(0, 60)}"`)
+    .join("\n");
+  throw new Error(
+    `[${source}] ${violations.length} event(s) have start_time < release ${releaseDate}.\n` +
+      `First 3 violations:\n${sample}\n` +
+      `Either drop those events, swap them for future occurrences (recurring series next session), ` +
+      `or pass an earlier releaseDate if you really intend to ship past events.`,
+  );
+}
+
+/** Format a Date as a SGT-anchored ISO string like `2026-05-19T00:00:00.000+08:00`. */
+function toSgtIso(d: Date): string {
+  // d is built from `${YYYY-MM-DD}T00:00:00+08:00` so its UTC repr is 16:00 prior-day.
+  // Manually construct the SGT-flavoured ISO so the suffix stays `+08:00` (Supabase
+  // tolerates it; tests assert against it).
+  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
+  const sgt = new Date(sgtMs);
+  const yyyy = sgt.getUTCFullYear();
+  const mm = String(sgt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(sgt.getUTCDate()).padStart(2, "0");
+  const hh = String(sgt.getUTCHours()).padStart(2, "0");
+  const mi = String(sgt.getUTCMinutes()).padStart(2, "0");
+  const ss = String(sgt.getUTCSeconds()).padStart(2, "0");
+  const ms = String(sgt.getUTCMilliseconds()).padStart(3, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}.${ms}+08:00`;
+}
+
+/**
+ * Compute the SGT-anchored `[start, end)` window for a theme's date filter,
+ * relative to a release date (post publish date, NOT today).
+ *
+ * Bug history (2026-05-20):
+ *   The previous `week` branch returned `[Monday-of-week, next-Monday)` even
+ *   when today/release was Tuesday — so the post for 2026-05-20 (Wed) ended
+ *   up shipping a Mon May 18 event (Tamil Storytelling) that had already
+ *   happened. Fix: clamp `start` to `>= release date`. Same risk existed in
+ *   `weekend`/`next-week` paths in theory; the clamp here is universal.
+ *
+ * `releaseDate` is a `YYYY-MM-DD` string interpreted at SGT midnight. This is
+ * the date the post will be published — typically the parent directory name
+ * (`apps/scraper/output/social/{releaseDate}/`).
+ */
+export function computeDateWindow(
   theme: ThemeConfig,
-  maxEvents: number,
-  audience: Audience = "general",
-  options: { enrichImages?: boolean } = {},
-): Promise<{ events: Event[]; dateRange: string }> {
-  const { enrichImages = true } = options;
-  // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
-  const { supabase } = await import("../lib/supabase.js");
-
-  // Query events directly from Supabase (scraper doesn't have supabase-client package)
-  let q = supabase
-    .from("events")
-    .select("*, venue:venues(*)")
-    .eq("status", "active")
-    .order("start_time", { ascending: true })
-    .limit(200);
-
-  // Date filter: compute SGT date range. SIMULATE_DATE env var overrides
-  // "today" so we can pre-generate posts for future schedule slots
-  // (e.g. Monday's week-preview content rendered the prior Sunday) without
-  // shipping a fake-clock dependency. Format: YYYY-MM-DD (SGT-anchored).
-  const simulate = process.env.SIMULATE_DATE;
-  const now = simulate ? new Date(`${simulate}T12:00:00+08:00`) : new Date();
-  const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
-  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
-  const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
+  releaseDate: string,
+): { start: string; end: string } {
+  const sod = new Date(`${releaseDate}T00:00:00+08:00`);
+  const sgtDow = new Date(`${releaseDate}T12:00:00+08:00`).getUTCDay();
 
   let start: Date;
   let end: Date;
@@ -271,14 +332,17 @@ export async function queryEvents(
   switch (theme.dateFilter) {
     case "weekend": {
       if (sgtDow === 0) {
-        start = sod;
+        // Sunday — only today
+        start = new Date(sod);
         end = new Date(sod);
         end.setDate(end.getDate() + 1);
       } else if (sgtDow === 6) {
-        start = sod;
+        // Saturday — Sat + Sun
+        start = new Date(sod);
         end = new Date(sod);
         end.setDate(end.getDate() + 2);
       } else {
+        // Weekday — upcoming Sat-Sun
         const daysToSat = 6 - sgtDow;
         start = new Date(sod);
         start.setDate(start.getDate() + daysToSat);
@@ -289,9 +353,14 @@ export async function queryEvents(
     }
     case "week": {
       const daysSinceMon = (sgtDow - 1 + 7) % 7;
-      start = new Date(sod);
-      start.setDate(start.getDate() - daysSinceMon);
-      end = new Date(start);
+      const monOfWeek = new Date(sod);
+      monOfWeek.setDate(monOfWeek.getDate() - daysSinceMon);
+      // Clamp start to the release date — never look at days before the post
+      // ships. Without this, a Tue release returned a Mon start and surfaced
+      // past events. End stays at next-Monday so the carousel can still cover
+      // the rest of the calendar week.
+      start = sod.getTime() > monOfWeek.getTime() ? new Date(sod) : monOfWeek;
+      end = new Date(monOfWeek);
       end.setDate(end.getDate() + 7);
       break;
     }
@@ -306,13 +375,49 @@ export async function queryEvents(
       break;
     }
     default: {
-      start = sod;
+      start = new Date(sod);
       end = new Date(sod);
       end.setDate(end.getDate() + 1);
     }
   }
 
-  q = q.gte("start_time", start.toISOString()).lt("start_time", end.toISOString());
+  return { start: toSgtIso(start), end: toSgtIso(end) };
+}
+
+export async function queryEvents(
+  theme: ThemeConfig,
+  maxEvents: number,
+  audience: Audience = "general",
+  options: { enrichImages?: boolean; releaseDate?: string } = {},
+): Promise<{ events: Event[]; dateRange: string }> {
+  const { enrichImages = true } = options;
+  // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
+  const { supabase } = await import("../lib/supabase.js");
+
+  // Query events directly from Supabase (scraper doesn't have supabase-client package)
+  let q = supabase
+    .from("events")
+    .select("*, venue:venues(*)")
+    .eq("status", "active")
+    .order("start_time", { ascending: true })
+    .limit(200);
+
+  // Date filter: use the post's release date (parent dir name like 2026-05-20)
+  // as the baseline, NOT today. Falls back to SIMULATE_DATE env override,
+  // then to today's SGT date. Bug history at `computeDateWindow`.
+  const releaseDate =
+    options.releaseDate ??
+    process.env.SIMULATE_DATE ??
+    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+
+  const { start, end } = computeDateWindow(theme, releaseDate);
+
+  q = q.gte("start_time", start).lt("start_time", end);
+
+  // Defence-in-depth: even after the SQL filter, assert NO returned event has
+  // start_time before the release date. Catches future regressions where the
+  // window math drifts again (cf. 2026-05-20 Tamil Storytelling incident).
+  // The check runs once below, after the Supabase fetch resolves.
 
   if (theme.categoryFilter !== "all") {
     if (theme.categoryFilter === "free") {
@@ -325,6 +430,11 @@ export async function queryEvents(
   const { data, error } = await q;
   if (error) throw error;
 
+  // Defence-in-depth (Fix #3, 2026-05-19): catches future window-math drift.
+  // Same helper is exported below for hardcoded prep scripts to call directly
+  // when they bypass queryEvents (Fix #5).
+  assertEventsAreFuture(data ?? [], releaseDate, `queryEvents (window [${start}, ${end}))`);
+
   const selected = selectEvents(
     (data ?? []) as Event[],
     maxEvents,
@@ -332,19 +442,24 @@ export async function queryEvents(
     audience,
   );
 
-  // Compute date range string from the events
+  // Compute date range string from the events. `selected` was re-ranked by
+  // score in selectEvents(), so it is NOT in chronological order — earlier
+  // code used `selected[0]` and `selected[last]` as range endpoints and
+  // produced reversed ranges like "23 May — 21 May" when the top-scored
+  // event happened to fall later than the last-ranked one. Compute the
+  // chronological min/max from actual timestamps instead.
   let dateRange = "";
   if (selected.length > 0) {
-    const dates = selected.map((e) =>
-      new Date(e.start_time).toLocaleDateString("en-SG", {
+    const fmt = (iso: string) =>
+      new Date(iso).toLocaleDateString("en-SG", {
         day: "numeric",
         month: "short",
         timeZone: "Asia/Singapore",
-      }),
-    );
-    const unique = [...new Set(dates)];
-    dateRange =
-      unique.length <= 2 ? unique.join(" — ") : `${unique[0]} — ${unique[unique.length - 1]}`;
+      });
+    const sorted = [...selected].sort((a, b) => a.start_time.localeCompare(b.start_time));
+    const first = fmt(sorted[0]!.start_time);
+    const last = fmt(sorted[sorted.length - 1]!.start_time);
+    dateRange = first === last ? first : `${first} — ${last}`;
   }
 
   // Enrich each selected event's image_url by fetching the source detail page

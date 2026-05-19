@@ -118,10 +118,20 @@ describe("scoreEvent", () => {
   });
 
   describe("with valueBias: 'balanced'", () => {
-    it("does not give free events a flat score advantage", () => {
+    it("gives free events a small tie-breaker boost (+1) over equivalent paid events", () => {
+      // Free is a SOFT signal across every bias. Under "balanced" it nudges
+      // free events ahead by 1 so when everything else (photo / venue) is equal
+      // the free pick wins the slot. Paid marquee picks with stronger signals
+      // can still outscore. See docs/marketing/strategy/overview.md
+      // "Free is a soft signal, never a hard filter".
       const free = makeEvent({ is_free: true });
       const paid = makeEvent({ is_free: false, price_min: 30 });
-      expect(scoreEvent(free, "balanced")).toBe(scoreEvent(paid, "balanced"));
+      expect(scoreEvent(free, "balanced")).toBe(scoreEvent(paid, "balanced") + 1);
+    });
+
+    it("never excludes paid events under balanced bias", () => {
+      const paid = makeEvent({ is_free: false, price_min: 30 });
+      expect(scoreEvent(paid, "balanced")).toBeGreaterThanOrEqual(0);
     });
   });
 

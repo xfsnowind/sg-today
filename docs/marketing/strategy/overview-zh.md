@@ -118,6 +118,36 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 | Facebook | 30-55 岁本地用户、家长群、外籍社区群 | 触达家长画像最强的渠道；新加坡 Facebook 群组（如 "Singapore Mums"、"Expats in Singapore"）至今仍能产生可量化的引流；现有 Open Graph 体系已可直接复用 | P2 |
 | Threads | 已在 Instagram 上的年轻本地人、外籍人士 | Instagram 的低成本文字陪伴渠道（同 Meta 账号、原生支持转发）；用作 "今晚有什么活动" 的对话式信息流；可在 Meta 生态内做类 Reddit 风格的评论触达 | P3 |
 
+### 事件选择 — 跨平台共享评分规则
+
+以下规则适用于小红书和 Instagram 的**每一个** carousel theme。代码权威：`apps/scraper/src/social/types.ts` (`THEMES`) + `apps/scraper/src/social/query.ts` (`scoreEvent`、`selectEvents`)。
+
+**"免费" 是软信号，从来不是硬过滤。** 在所有 theme（包括 `weekend-essentials`）里，免费活动通过 `valueBias` 获得加分，但一个有强势照片 / 标志性场馆 / 受众加分的付费 marquee 仍然可以凭分胜出。把 free 作为 SQL 硬过滤（`categoryFilter="free"` 在查询阶段排除付费活动）的旧路径**已经在 theme 默认值里弃用** —— 代码里只保留它作为未来 CLI flag 的可选覆盖。
+
+这样做避免两种失败模式：
+
+- **免费 ghetto。** 一份排除所有付费活动的 "周末免费" 指南，最终只剩图书馆 storytimes + NLB workshops，视觉同质化严重，并错过本可作为 carousel 锚点的本地 band gig 或 pop-up 市集。
+- **硬过滤脆弱性。** 当可用的免费活动恰好都聚集在同一个 topic（比如 8 个里有 5 个是同一系列的读书会），主题集群上限（`≤ 2 / topic`）就没有别的选项可退。把 free 软化成 +1 评分加分，让集群上限可以伸到付费活动去填空缺。
+
+各 theme 的偏好权重（在 `query.ts`）：
+
+| `valueBias` | 免费活动分 | 付费活动分 | 使用 theme |
+|---|---|---|---|
+| `free` | `+1` | 基础（不扣分） | `weekend-essentials` |
+| `balanced` | `+1`（破并列用） | 基础 | `week-preview`、`family`、`next-week` |
+| `value` | `+0` | `+1` / `+2` / `+3` 按价位（≥$30 / ≥$80） | `weekend-guide` |
+
+**优先于偏好的通用底线。** 不管 bias 怎么设，每个被选中的活动必须通过：
+
+- `image_url` 是高清可用（不能是 `null`、不能是占位图）。
+- `is_sold_out=false` 且 `status='active'`。
+- 仅未来活动 + 提前量缓冲（发布时刻 + 12 小时）。详见 `_shared/social-post-self-audit.md` Pre-flight #4。
+- 主题集群上限：单个主活动类型（reading / 语言学习 / 寺庙 / 手作 / 食物市集 / tour / 演唱会）在 8 个 slot 里最多占 2 个。
+
+偏好决定**怎么排序**；底线决定**谁有资格**。
+
+**Free 是 nice-to-have，不是目标比例。** `valueBias=free`（被 `weekend-essentials` 使用）只是一个软性的 `+1` 评分加分 —— 故意做得很小。carousel 可能仍然偏向预算友好，因为免费活动有这个小加分，但实际输出的 mix 由评分排序产生。**没有**要求达成某个免费/付费比例，**没有**要求必须包含付费活动，**也没有**要求必须包含免费活动。如果排名 top N 在该日期窗口恰好全是免费，就发全免费；如果一个标志性场馆的付费演出分数压过三个免费选项，就在它们的位置发付费演出。selector 不监督 mix；caption 反映实际 landing 的内容即可。
+
 ### 小红书计划
 
 **账号设置：**

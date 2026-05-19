@@ -16,7 +16,8 @@
     "oxfmt": "^0.43.0",
     "oxlint": "^1.59.0",
     "turbo": "^2",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "4.92.0"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write"

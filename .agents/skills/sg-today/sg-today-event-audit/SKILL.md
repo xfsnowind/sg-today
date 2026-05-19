@@ -20,6 +20,12 @@ E2E frontend tests are **not** part of this skill — run `/sg-today-e2e-audit` 
 | **Category** | Stored `category[]` vs title + description + price/free flag (with optional source-page context) |
 | **Price** | Stored `price_min` / `price_max` / `currency` / `is_free` vs source URL (±1 SGD tolerance) |
 
+## Out of scope — visual / rendering audits live elsewhere
+
+This skill audits **event data quality** in Supabase (date / time / price / category / occurrences vs source URLs). It does **not** audit social-post images.
+
+If you came here looking to audit a rendered social-post carousel for **text edge-clipping, photo cropping, font-size, layout collisions, or palette discipline**, the right reference is `.agents/skills/sg-today/_shared/social-post-self-audit.md` (the 6-axis post-render checklist used by `sg-today-instagram` and `sg-today-rednote`). That checklist's Axis A ("Font size & legibility") includes the **mandatory text-overflow / clipping check** — every text row (title, sub-line, schedule, venue, bullets, CTA) must be measured before render AND visually verified after rasterising by reading the PNG back via the `Read` tool. Concrete field example: 2026-05-18 IG slide 5 (`Data Analytics with Python`) shipped with sub-line `Python · for absolute beginners` clipped at both edges because the sub-line's font-size wasn't measured. Always read every rendered PNG back and confirm no row's leading/trailing glyph is half-visible at the canvas edge.
+
 ## Guardrails — avoid known false-positive families
 
 The 2026-05-01 audit produced ~150 false positives that were later traced to

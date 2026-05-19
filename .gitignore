@@ -58,9 +58,21 @@ apps/scraper/scripts/generate-ig-style-samples.ts
 apps/scraper/scripts/generate-ig-style-samples-v2.ts
 apps/scraper/scripts/generate-ig-style-samples-v3.ts
 
-# Generated social posts — keep hand-written caption.md, drop all image / json
-# artifacts so the repo history stays text-only. Directories themselves stay
-# tracked because git follows the captions.
+# One-shot per-date social-post render scripts + temp event selections
+# (regenerated per post run)
+apps/scraper/scripts/_render-*.mjs
+apps/scraper/scripts/_prep-*.mjs
+apps/scraper/scripts/_fix-*.mjs
+apps/scraper/scripts/_download-*.mjs
+apps/scraper/scripts/_*-selected.json
+apps/scraper/scripts/_*-events.json
+apps/scraper/scripts/_selected-*/
+
+# Generated social posts — keep hand-written caption.md only. PNG + post.json
+# are large/regeneratable and live in Cloudflare R2 (bucket: sgtoday-social).
+# Sync with: pnpm --filter @sg-today/scraper social:r2-push -- --date <YYYY-MM-DD>
+#            pnpm --filter @sg-today/scraper social:r2-pull -- --date <YYYY-MM-DD>
+# Directories themselves stay tracked because git follows the captions.
 apps/scraper/output/social/**/*
 !apps/scraper/output/social/**/
 !apps/scraper/output/social/**/caption.md

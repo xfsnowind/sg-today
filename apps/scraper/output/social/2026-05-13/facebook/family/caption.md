@@ -1,42 +1,42 @@
 ## Page post
 
 **Hook (above the fold, 60-80 chars):**
-8 family-friendly things to do in SG this week — and almost all are free at NLB 📚
+8 things to do in SG this week — heritage walks, indie jazz, watercolour
 
 **Body (Page post):**
 
-If you've ever asked "what do we do with the kids on a weekday afternoon?" — bookmark this.
+If you usually default to "shopping centre + food court" on the weekend, swap one out this week. We've curated 8 events with venue, price, and realistic lead-time.
 
-☕ Coffee with a Cop — Harbourfront Library · Mon 1:30pm · **Free**
-✨ 398.2 Storytelling Festival: Dreams, Courage & A Touch of Magic — Mon 4pm · **Free**
-🐉 Monsters, Dragons & Dream Defenders — Tue 4pm · **Free**
-🧭 Stories Within Us: My Heart's Compass — Central Library · Wed 11am · **Free**
-📖 Storytime at Ang Mo Kio Library — Wed 3pm · **Free**
-🦈 Seeds, Sharks & Samurai Heroes — Wed 4pm · **Free**
-🎤 Tamil Storytelling: Kokkarakko — Tampines Library · Wed 7pm · **Free**
-🌊 Debussy's Colourful Seas — Esplanade · Thu 8am · **Free**
+🌳 Nature Walk · Rifle Range Park — Sat 9:30 AM · **Free** (NParks-guided · 1.5 km · 200+ bird species)
+🧘 Tai Chi for Healthy Longevity — Jurong West Library · Fri 2 PM · **Free**
+🎷 Jazzing Around · Capitol Jazz Club — Thu 9 PM · $48–$68
+🍜 Geylang Unveiled · Heritage Food Tour — Sat 9 AM · $100 (3-hour walking tour)
+🎸 TINC presents After Rain · Into the Light Tour — Esplanade · Thu 8 PM · $28–$128
+🎨 Urban Sketching · Singapore Shophouse Watercolour — Tanjong Pagar · Fri 10:30 AM · $60
+🤝 Caregivers' MARKETPLACE (Caregiver Month) — Punggol Library · Sat 10 AM · **Free**
+⛵ The Winding River of History · Maritime Heritage — Eurasian Heritage Gallery · Sat 10 AM · $43–$94
 
-The **398.2 Storytelling Festival** is the standout — three NLB sessions in two languages, made for ages 6–12. Register on libcal.nlb.gov.sg before you go; popular slots fill within 48 hours.
+Heads up: **NParks guided walks fill 5+ days ahead** and the Capitol Jazz Club is an 80-seat room. Book early.
 
-👉 Full family filter: https://sgtoday.sg/events/week/family?utm_source=facebook&utm_medium=page&utm_campaign=family
+👉 Full event details + ticket links: https://sgtoday.sg/events/week/family?utm_source=facebook&utm_medium=page&utm_campaign=family
 
-— SG Today aggregates 14+ verified sources every 6 hours. Date accuracy: 99.3%.
+— SG Today aggregates 14+ verified sources every 6 hours. 99.3% date accuracy. All events here have ≥12 hours lead time from posting.
 
 ## Group cross-post
 
-**Suitable groups:** Singapore Mums · Singapore Dads · Singapore Expat Mums · neighbourhood mum groups (Tampines / Punggol / AMK / Bedok Families)
+**Suitable groups:** Singapore Mums · Singapore Dads · Expats in Singapore · neighbourhood community groups (Tampines / Punggol / AMK / Bedok / East Coast)
 
 **Body (lead with value, group-rules safe):**
 
-Sharing this week's family events list — 8 things happening Mon–Thu, 7 of them free at NLB libraries. Verified the dates this morning.
+Sharing this week's curated event list — 8 things happening Thu–Sat across heritage, nature, food, indie music, and a free caregivers' marketplace. Verified the dates this morning.
 
 Quick picks if you're scanning:
-• Mon 4pm — "Dreams, Courage & A Touch of Magic" storytelling for ages 6–12 (free)
-• Wed 11am — "My Heart's Compass" at Central Library (free)
-• Wed 7pm — Tamil storytime at Tampines (free, bilingual-friendly)
+• Sat 9:30 AM — Nature Walk at Rifle Range Nature Park (NParks-guided, free)
+• Sat 10 AM — Caregivers' MARKETPLACE at Punggol Library (free, support providers + wellness checks)
+• Sat 9 AM — Geylang Unveiled heritage food tour ($100, 3 hours, the local Geylang)
 
-Tip: NLB sessions need libcal pre-registration and the popular ones fill 1–2 days early. The 398.2 Storytelling Festival sessions are usually the first to go.
+Tip: NParks walks fill 5+ days ahead — register on the NParks site this week if you want a spot. The jazz event at Capitol is a small 80-seat room, book ahead.
 
-Full list with age filters: https://sgtoday.sg/events/week/family?utm_source=facebook&utm_medium=group&utm_campaign=family
+Full list with age + price filters: https://sgtoday.sg/events/week/family?utm_source=facebook&utm_medium=group&utm_campaign=family
 
-One-tap report button on every event if any details look off.
+One-tap report button on every event if any detail looks off.
