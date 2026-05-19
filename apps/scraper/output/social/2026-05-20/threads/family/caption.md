@@ -2,22 +2,24 @@
 
 **Main thread:**
 
-9 family things to do in Singapore this week — mostly free 👨‍👩‍👧
+12 family things to do in Singapore this week — half are free 👨‍👩‍👧
 
-Weekdays at the libraries: Tamil Storytelling Mon 7pm at Bukit Panjang → Beat-the-Flu doctor webinar Wed 2pm → kids' climate workshop Wed 4pm at Sembawang.
+Thu–Sun: AFCC children's books festival, four days at the National Library, 150+ programmes, partly free.
 
-Weekend is loaded: AFCC children's books festival Thu–Sun (free, multi-venue), MOTHER HOTLINE tribute concert Sat 8pm at Esplanade Outdoor (free), SCO young children's concert Sat 11am ($30), Family Dance-Off + Draw with Jack Wong both Sat at NLB, kids yoga Sun 11am.
+Sat is stacked: Little Bookworm Club (Read Chinese, free), Young Children's Concert at SCO ($30), Draw with Jack Wong illustration workshop (free), K!DZ Pop Con Asia at Singapore EXPO ($25), Punggol Jamboree all day (free).
+
+Sun: Suibi Nanyang Reading Club at Chinatown Library, Mandarin piano storytelling, kids yoga.
 
 Full guide → sgtoday.sg/?utm_source=threads&utm_medium=post
 
 Which one's your family doing?
 
-**Reply-bait variants:**
+## Reply-bait variants
 
 **Variant A (curiosity):**
 
-Didn't realise the NLB calendar runs this hard for kids — Tamil storytelling, climate workshops, family dance-off, illustrator masterclass with Jack Wong, all free, all in the same week. What's the best library programme your kid has actually loved?
+Just realised SCO does a full Mandarin children's concert ($30) with Prof Quek doing "musical weather forecast" — and the same Saturday morning has Jack Wong teaching kids how to illustrate books, all at NLB Woodlands for free. What's the best music or art class your kid has actually loved in SG?
 
 **Variant B (practical):**
 
-If you want the cheapest full family Saturday in SG this week: 10:30am Family Dance-Off at Toa Payoh Library (free) → 11am Draw with Jack Wong at Woodlands Library (free) → 8pm MOTHER HOTLINE tribute concert at Esplanade Outdoor Theatre (free). Three stops, zero ticket spend, kids exhausted by bedtime.
+Cheapest full family Saturday in SG this week: 11am Little Bookworm Club at Bishan Library (free) → 2pm Fantastical Tales storytelling at Bukit Panjang Library (free) → 2pm Tabletop Games at Chinatown Point (free). Three free stops, kids exhausted, parents only spent on food.
