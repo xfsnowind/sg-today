@@ -631,6 +631,26 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 - Kicker, title L1 & L2, schedule subtitle, tags, CTA prefix — **all in Simplified Chinese** for rednote covers. Example schedule: `周六 16 日 — 周日 17 日 · 5 月 2026` (NOT `Sat 16 — Sun 17 May 2026`). Example CTA prefix: `详情请访问`.
 - This mirrors the per-slide Chinese-language rule and avoids a "全中文 carousel ends with one English cover" jarring transition. Latin year (`2026`) and the brand URL (`sgtoday.sg`) stay Latin.
 
+**Date range — MANDATORY (cover schedule must start on or after the publish date):**
+
+The schedule subtitle's range MUST start on or after the post's publish date — never before. The publish date is the `YYYY-MM-DD` folder under `apps/scraper/output/social/`: e.g. `2026-05-20/rednote/family/cover.png` publishes on Wed 2026-05-20, so the cover schedule cannot include Tue 2026-05-19 or anything earlier. The cover's job is to anchor the reader on what is **ahead**, not recap a window that has already partly closed.
+
+| Folder | Publish day | ✅ Valid schedule subtitle | ❌ Invalid (starts in the past) |
+|---|---|---|---|
+| `2026-05-18/rednote/week-preview` | Mon 18 May | `周一 18 日 — 周五 22 日 · 5 月 2026` | `周日 17 日 — 周五 22 日 · 5 月 2026` |
+| `2026-05-20/rednote/family` | Wed 20 May | `周三 20 日 — 周五 22 日 · 5 月 2026` | `周二 19 日 — 周五 22 日 · 5 月 2026` |
+| `2026-05-22/rednote/weekend-guide` | Fri 22 May | `周五 22 日 — 周日 24 日 · 5 月 2026` | `周四 21 日 — 周日 24 日 · 5 月 2026` |
+| `2026-05-24/rednote/next-week` | Sun 24 May | `周一 25 日 — 周日 31 日 · 5 月 2026` | `周日 24 日 — 周日 31 日 · 5 月 2026` (next-week excludes the publish day itself) |
+
+**Why this matters.** A cover that shows yesterday's date in its schedule reads as stale at first glance — readers swipe past, assuming the post is "old news". This is the failure mode behind the early-May churn (`5c6e177 cover schedule starts Mon, not Tue`, `c82729b revert cover schedule back to Tue–Fri`): the cover was rendered before the publish-day question was settled, and each fix re-introduced the opposite mistake on the next post.
+
+**How to compute the range.**
+
+1. The **start date** = the publish date (folder name). For `next-week` theme, start = publish date + 1 day (next-week is intentionally forward-looking past today).
+2. The **end date** = the latest event date in the carousel, capped at the end of the theme's window (e.g. weekend-guide caps at Sunday).
+3. If start == end (single-day post): render the single day instead of a range, e.g. `周六 23 日 · 5 月 2026` rather than `周六 23 日 — 周六 23 日`.
+4. Individual slides DEEPER in the carousel may still include earlier sessions of recurring events (e.g. a workshop whose first run was last Saturday) — that's fine for the slide. The cover-only rule is about the *cover subtitle*, which functions as the post's headline date stamp.
+
 **Photo selection:** pass all event-N.jpg files in carousel order (event-1 → event-N where N = max_events, default 12). The first photo seeds the palette via `derivePaletteFromImage`, so put the visually strongest event at index 0.
 
 **Persist `cover: "cover.png"` on `post.json`** to mark its presence.
@@ -643,7 +663,7 @@ Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 
 **Format:**
 - **Title (`## 标题` section): max 20 CJK chars.** Xiaohongshu's title field silently truncates anything past 20 characters when the post is saved as a draft via 暂存离开 — the truncated tail is lost permanently. CJK chars, Latin chars, digits, punctuation, and `｜｜·` all count equally. Test by counting the visible title; if it exceeds 20 chars (`新加坡周末 12 件必看｜华乐 + 经典金曲 + 亲子手帐，5 月 16–17 一次排完` is 34+ chars → too long), shorten — drop the second clause after `｜`, or compress the noun phrases. Target: 12–18 chars for safety margin. Examples that fit: `新加坡周末 12 件必看` (10c), `本周新加坡 9 件好去处` (11c), `周末打卡 · 5 件免费亲子` (12c).
-- **Body (`## 正文` section): up to 900 Chinese characters.** The platform's hard limit is 1000, but the rednote web composer drops paragraph breaks when pasted text exceeds ~900 chars, producing a wall-of-text rendering. Aim for 400–800 for readability; **never exceed 900**.
+- **Body (`## 正文` section): up to 900 Chinese characters.** The platform's hard limit is 1000, but the rednote web composer drops paragraph breaks when pasted text exceeds ~900 chars, producing a wall-of-text rendering. Aim for 400–800 for readability; **never exceed 900**. **The 900 ceiling includes the hashtag line** because the body is everything inside `## 正文` until EOF. If the body bumps against 900, trim in this order: (1) drop the long opening intro paragraph and keep only a short one-liner; (2) drop the "📌 本周看点" / "💡 tip" lines at the end; (3) compress each event's `💰` descriptor (`💰 免费 · 4-7 岁亲子华文阅读` → `💰 免费 · 4-7 岁`). Keep all N events and the closing CTA — those are the post's payload.
 - **No markdown formatting in the body.** Rednote renders captions as plain text — `**bold**`, `# heading`, and `[link](url)` all render literally. Use only:
   - Emoji (✅ render natively)
   - Line breaks (✅)
@@ -697,6 +717,58 @@ Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 - `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Threads English. Conversational, text-only, no hashtags (Threads convention). UTM: `?utm_source=threads&utm_medium=post`.
 
 `mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("rednote only"). Strategy reference: `docs/marketing/strategy/overview.md`.
+
+**caption.md heading contract for companion platforms (MANDATORY — downstream parser depends on it).** The `sg-today-social-publish` skill parses each `caption.md` via `parse_caption.py`, which keys off `## H2` section names + `**Bold label:**` markers. Use these headings VERBATIM — any deviation makes the parser return empty and breaks the publish flow silently.
+
+| Platform | Required headings | Required body markers |
+|---|---|---|
+| **rednote** (this skill) | `## 标题` (single line) + `## 正文` (body block ending with hashtag line) | none |
+| **instagram** | `## Caption` + `## Hashtags` | none |
+| **facebook** | `## Page post` + `## Group post` (both required) | `**Body (Page post):**` and `**Body (Group post):**` immediately above each body |
+| **threads** | `## Threads post` + optional `## Reply-bait variants` | `**Main thread:**` above main body; each variant as `**Variant A (curiosity):**` / `**Variant B (practical):**` |
+
+Common mistakes the parser silently rejects (do NOT repeat):
+- `## Caption (Page)` instead of `## Page post` → FB parser returns empty
+- Instagram `caption.md` with body but no `## Caption` heading → IG parser returns empty
+- Facebook `## Group variant` instead of `## Group post` → group body lost
+- Threads with `## Main thread` H2 instead of `## Threads post` + `**Main thread:**` marker → parser returns empty
+
+**Pre-write verification (MANDATORY for every run).** After writing all four `caption.md` files, run this sanity check from the skill itself before reporting to the user:
+
+```bash
+# 1) Heading contract check
+for p in rednote facebook instagram threads; do
+  f="apps/scraper/output/social/{date}/$p/{theme}/caption.md"
+  echo "=== $p ==="
+  case $p in
+    rednote)   grep -E '^## (标题|正文)' "$f" || echo "✗ rednote headings missing" ;;
+    facebook)  grep -E '^## (Page post|Group post)' "$f" || echo "✗ facebook headings missing" ;;
+    instagram) grep -E '^## (Caption|Hashtags)' "$f" || echo "✗ instagram headings missing" ;;
+    threads)   grep -E '^## (Threads post|Reply-bait)' "$f" || echo "✗ threads headings missing" ;;
+  esac
+done
+
+# 2) RN body length check (≤ 900 chars, where body = everything inside `## 正文` until EOF)
+python3 -c "
+import sys
+text = open('apps/scraper/output/social/{date}/rednote/{theme}/caption.md').read()
+in_body = False
+body = []
+for ln in text.split('\n'):
+    if ln.strip().startswith('## 正文'):
+        in_body = True; continue
+    if in_body and ln.strip().startswith('## '):
+        break
+    if in_body:
+        body.append(ln)
+b = '\n'.join(body).strip()
+n = len(b)
+print(f'  正文 body: {n}c  ' + ('✓' if n <= 900 else '✗ OVER 900'))
+sys.exit(0 if n <= 900 else 1)
+"
+```
+
+A passing run shows the required headings AND the RN body length ≤ 900. If ANY check fails, fix the caption before reporting — never leave a broken caption.md for the publish skill to choke on.
 
 ### Step 4 — Write post.json
 

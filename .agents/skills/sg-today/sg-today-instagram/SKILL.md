@@ -626,6 +626,26 @@ Latin titles cap at **140px** (vs 156px on rednote) because Latin glyphs run wid
 - Kicker, title L1 & L2, schedule subtitle, tags, CTA prefix — **all in English** for Instagram covers. Example schedule: `Sat 16 — Sun 17 May 2026 · Singapore`. Example CTA prefix: `More on`.
 - This mirrors the per-slide English-language rule. Latin year + brand URL stay Latin (they already are).
 
+**Date range — MANDATORY (cover schedule must start on or after the publish date):**
+
+The schedule subtitle's range MUST start on or after the post's publish date — never before. The publish date is the `YYYY-MM-DD` folder under `apps/scraper/output/social/`: e.g. `2026-05-20/instagram/family/cover.png` publishes on Wed 2026-05-20, so the cover schedule cannot include Tue 2026-05-19 or anything earlier. The cover's job is to anchor the viewer on what is **ahead**, not recap a window that has already partly closed.
+
+| Folder | Publish day | ✅ Valid schedule subtitle | ❌ Invalid (starts in the past) |
+|---|---|---|---|
+| `2026-05-18/instagram/week-preview` | Mon 18 May | `Mon 18 — Fri 22 May 2026` | `Sun 17 — Fri 22 May 2026` |
+| `2026-05-20/instagram/family` | Wed 20 May | `Wed 20 — Fri 22 May 2026` | `Tue 19 — Fri 22 May 2026` |
+| `2026-05-22/instagram/weekend-guide` | Fri 22 May | `Fri 22 — Sun 24 May 2026` | `Thu 21 — Sun 24 May 2026` |
+| `2026-05-24/instagram/next-week` | Sun 24 May | `Mon 25 — Sun 31 May 2026` | `Sun 24 — Sun 31 May 2026` (next-week excludes the publish day itself) |
+
+**Why this matters.** A cover that shows yesterday's date in its schedule reads as stale at first glance — the IG feed thumbnail is the first signal, and an already-passed date in the subtitle reads as "old news" and depresses save-and-share. This is the failure mode behind the early-May churn (`5c6e177 cover schedule starts Mon, not Tue`, `c82729b revert cover schedule back to Tue–Fri`): the cover was rendered before the publish-day question was settled, and each fix re-introduced the opposite mistake on the next post.
+
+**How to compute the range.**
+
+1. The **start date** = the publish date (folder name). For `next-week` theme, start = publish date + 1 day (next-week is intentionally forward-looking past today).
+2. The **end date** = the latest event date in the carousel, capped at the end of the theme's window (e.g. weekend-guide caps at Sunday).
+3. If start == end (single-day post): render the single day instead of a range, e.g. `Sat 23 May 2026` rather than `Sat 23 — Sat 23 May 2026`.
+4. Individual slides DEEPER in the carousel may still include earlier sessions of recurring events (e.g. a workshop whose first run was last Saturday) — that's fine for the slide. The cover-only rule is about the *cover subtitle*, which functions as the post's headline date stamp.
+
 **Photo selection:** pass all event-N.jpg files in carousel order (event-1 → event-N where N = max_events, default 9). The first photo seeds the palette via `derivePaletteFromImage`, so put the visually strongest event at index 0.
 
 **Persist `cover: "cover.png"` on `post.json`** to mark its presence.
@@ -671,6 +691,32 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 - `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Conversational, text-only, no hashtags (Threads convention). UTM: `?utm_source=threads&utm_medium=post`.
 
 `mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md`.
+
+**caption.md heading contract (MANDATORY — downstream parser depends on it).** The `sg-today-social-publish` skill parses each `caption.md` via `parse_caption.py`, which keys off `## H2` section names + `**Bold label:**` markers. Use these headings VERBATIM — any deviation makes the parser return empty and breaks the publish flow silently.
+
+| Platform | Required headings | Required body markers |
+|---|---|---|
+| **instagram** | `## Caption` (body block) + `## Hashtags` (single line of `#tag #tag …`) | none |
+| **facebook** | `## Page post` + `## Group post` (both required) | `**Body (Page post):**` and `**Body (Group post):**` immediately above each body |
+| **threads** | `## Threads post` + optional `## Reply-bait variants` | `**Main thread:**` above main body; each variant as `**Variant A (curiosity):**` / `**Variant B (practical):**` |
+
+Common mistakes the parser silently rejects (do NOT repeat):
+- `## Caption (Page)` instead of `## Page post` → parser returns empty
+- Instagram `caption.md` with body but no `## Caption` heading at all → parser returns empty
+- Threads with `## Main thread` H2 instead of `## Threads post` + `**Main thread:**` marker → parser returns empty
+- Facebook with `## Group variant` instead of `## Group post` → group body lost (only page body parsed)
+
+**Pre-write verification (mandatory).** After writing all four `caption.md` files, run a quick sanity check from the skill itself by spot-greping for the headings:
+
+```bash
+for p in facebook instagram threads; do
+  f="apps/scraper/output/social/{date}/$p/{theme}/caption.md"
+  echo "=== $p ==="
+  grep -E '^## (Page post|Group post|Caption|Hashtags|Threads post|Reply-bait)' "$f" || echo "✗ headings missing in $p"
+done
+```
+
+A passing run shows the required headings for each platform. If any platform shows `✗`, fix the caption before reporting to the user — never leave a broken-heading `caption.md` for the publish skill to choke on.
 
 ### Step 4 — Write post.json
 
