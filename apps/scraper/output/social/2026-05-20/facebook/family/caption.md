@@ -1,4 +1,6 @@
-## Caption (Page)
+## Page post
+
+**Body (Page post):**
 
 9 family-friendly things to do in Singapore this week — most of them free 👨‍👩‍👧
 
@@ -20,7 +22,9 @@ Full guide with venue addresses, times, and registration links: **https://sgtoda
 
 Save this and share it with the parent friend who's always asking "where can I take the kids this week?"
 
-## Group variant
+## Group post
+
+**Body (Group post):**
 
 This week's family-friendly things to do in Singapore — saving this for the group 👨‍👩‍👧
 
