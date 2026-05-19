@@ -94,22 +94,48 @@ def for_instagram_hashtags(text: str) -> str:
 
 
 def for_threads(text: str) -> dict:
-    section = extract_section(text, "Threads post")
-    main = take_after_bold_label(section, "Main thread")
-    # Reply-bait variants — each one is a `**Variant X (...):**` block. They
-    # become chained replies in the Threads composer (Add to thread × N), then
-    # the whole chain is saved as a draft via Threads' native draft feature.
-    variants_section = extract_section(text, "Reply-bait variants")
+    """Parse Threads caption.md into main + chained reply variants.
+
+    Handles two equivalent caption.md shapes:
+    1. Variants under an H2 heading `## Reply-bait variants` (legacy).
+    2. Variants inline within `## Threads post`, separated by
+       `**Reply-bait variants:**` bold marker (current upstream convention).
+
+    Each variant is a `**Variant X (label):**` block whose body becomes
+    one chained reply via the Threads composer's "Add to thread" button.
+    """
+    # Prefer the canonical `## Threads post` heading, fall back to
+    # `## Caption` for older captions that used the same heading as IG.
+    section = extract_section(text, "Threads post") or extract_section(text, "Caption")
+
+    # Split main from variants. The bold marker `**Reply-bait variants:**`
+    # is the source-of-truth separator inside the Threads-post section.
+    marker_re = re.compile(
+        r"^\s*\*\*Reply-bait variants[^*\n]*\*\*\s*$", re.MULTILINE
+    )
+    marker = marker_re.search(section)
+    if marker:
+        main_part = section[: marker.start()]
+        variants_part = section[marker.end():]
+    else:
+        # Fall back to the legacy `## Reply-bait variants` H2 layout
+        main_part = section
+        variants_part = extract_section(text, "Reply-bait variants")
+
+    # `**Main thread:**` is the preferred marker; if missing (e.g. legacy
+    # captions that put the main body directly under `## Caption`), fall
+    # back to the raw section body.
+    main = take_after_bold_label(main_part, "Main thread").strip()
+
     replies: list[str] = []
-    if variants_section:
-        pattern = re.compile(
-            r"^\s*\*\*Variant\s+[A-Z][^*\n]*\*\*\s*\n(.*?)(?=^\s*\*\*Variant\s+[A-Z]|\Z)",
-            re.DOTALL | re.MULTILINE,
-        )
-        for m in pattern.finditer(variants_section):
-            body = m.group(1).strip()
-            if body:
-                replies.append(body)
+    variant_re = re.compile(
+        r"^\s*\*\*Variant\s+[A-Z][^*\n]*\*\*\s*\n(.*?)(?=^\s*\*\*Variant\s+[A-Z]|\Z)",
+        re.DOTALL | re.MULTILINE,
+    )
+    for m in variant_re.finditer(variants_part):
+        body = m.group(1).strip()
+        if body:
+            replies.append(body)
     return {"main": main, "replies": replies}
 
 
