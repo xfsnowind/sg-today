@@ -1,0 +1,112 @@
+import { describe, it, expect } from "vitest";
+import { computeDateWindow } from "../../src/social/query.js";
+import type { ThemeConfig } from "../../src/social/types.js";
+
+// SGT date helpers — date strings are interpreted at SGT midnight (00:00+08:00)
+// and Sunday-of-week is treated as the last day of the calendar week (so Mon
+// is `daysSinceMon === 0`).
+//
+// Reference week for these cases (all dates in May 2026):
+//   Mon 5-18  Tue 5-19  Wed 5-20  Thu 5-21  Fri 5-22  Sat 5-23  Sun 5-24
+//
+// `computeDateWindow` returns ISO strings so the caller can pass them
+// straight into Supabase `.gte("start_time", ...)`.
+
+const themeWeek: ThemeConfig = { dateFilter: "week", categoryFilter: "all" };
+const themeWeekend: ThemeConfig = { dateFilter: "weekend", categoryFilter: "all" };
+const themeNextWeek: ThemeConfig = { dateFilter: "next-week", categoryFilter: "all" };
+const themeToday: ThemeConfig = { dateFilter: "today", categoryFilter: "all" };
+
+describe("computeDateWindow — releaseDate as baseline (bug fix 2026-05-19)", () => {
+  describe('"week" filter', () => {
+    it("on Mon, returns [Mon, next-Mon) — full calendar week starting from release", () => {
+      const w = computeDateWindow(themeWeek, "2026-05-18"); // Mon
+      expect(w.start).toBe("2026-05-18T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+
+    it("on Tue, clamps start to Tue NOT Mon — was the original bug", () => {
+      const w = computeDateWindow(themeWeek, "2026-05-19"); // Tue
+      // Bug was: start = 2026-05-18 (Mon of this week). After fix: start = 2026-05-19.
+      expect(w.start).toBe("2026-05-19T00:00:00.000+08:00");
+      // End stays at next Monday (calendar-week ceiling).
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+
+    it("on Wed, clamps start to Wed", () => {
+      const w = computeDateWindow(themeWeek, "2026-05-20"); // Wed
+      expect(w.start).toBe("2026-05-20T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+
+    it("on Sun (last day of week), returns [Sun, next-Mon) — 1-day window", () => {
+      const w = computeDateWindow(themeWeek, "2026-05-24"); // Sun
+      expect(w.start).toBe("2026-05-24T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+  });
+
+  describe('"weekend" filter', () => {
+    it("on Fri, returns [Sat, next-Mon) — upcoming weekend", () => {
+      const w = computeDateWindow(themeWeekend, "2026-05-22"); // Fri
+      expect(w.start).toBe("2026-05-23T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+
+    it("on Sat, returns [Sat, next-Mon) — release day itself counts", () => {
+      const w = computeDateWindow(themeWeekend, "2026-05-23"); // Sat
+      expect(w.start).toBe("2026-05-23T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+
+    it("on Sun, returns [Sun, Mon) — last day of weekend only", () => {
+      const w = computeDateWindow(themeWeekend, "2026-05-24"); // Sun
+      expect(w.start).toBe("2026-05-24T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+
+    it("on Mon, returns [Sat, next-Mon) — 5 days ahead", () => {
+      const w = computeDateWindow(themeWeekend, "2026-05-18"); // Mon
+      expect(w.start).toBe("2026-05-23T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-25T00:00:00.000+08:00");
+    });
+  });
+
+  describe('"next-week" filter', () => {
+    it("on Tue, returns [next-Mon, Mon-after) — always future-only", () => {
+      const w = computeDateWindow(themeNextWeek, "2026-05-19"); // Tue
+      expect(w.start).toBe("2026-05-25T00:00:00.000+08:00"); // next Mon
+      expect(w.end).toBe("2026-06-01T00:00:00.000+08:00"); // Mon after
+    });
+
+    it("on Sun, returns [Mon-tomorrow, Mon-after) — last day of week", () => {
+      const w = computeDateWindow(themeNextWeek, "2026-05-24"); // Sun
+      expect(w.start).toBe("2026-05-25T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-06-01T00:00:00.000+08:00");
+    });
+  });
+
+  describe('"today" / default filter', () => {
+    it("returns [release, release+1) — exactly the release day", () => {
+      const w = computeDateWindow(themeToday, "2026-05-19");
+      expect(w.start).toBe("2026-05-19T00:00:00.000+08:00");
+      expect(w.end).toBe("2026-05-20T00:00:00.000+08:00");
+    });
+  });
+
+  describe("real-world regression — 2026-05-20 RN post", () => {
+    it("week filter with releaseDate=2026-05-20 must NOT include Mon 5-18", () => {
+      const w = computeDateWindow(themeWeek, "2026-05-20"); // Wed (post date)
+      // Mon May 18 is BEFORE start — Supabase .gte(start_time, w.start) excludes it
+      const monMay18 = "2026-05-18T19:00:00.000+08:00"; // Tamil Storytelling
+      expect(monMay18 < w.start).toBe(true);
+    });
+
+    it("week filter with releaseDate=2026-05-20 still includes Wed 5-20 events", () => {
+      const w = computeDateWindow(themeWeek, "2026-05-20"); // Wed
+      const wedMay20 = "2026-05-20T16:00:00.000+08:00"; // Little Voices 4pm
+      expect(wedMay20 >= w.start).toBe(true);
+      expect(wedMay20 < w.end).toBe(true);
+    });
+  });
+});

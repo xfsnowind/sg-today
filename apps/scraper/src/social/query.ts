@@ -248,33 +248,44 @@ export function toSelectedEvent(event: Event): SelectedEvent {
   };
 }
 
-export async function queryEvents(
+/** Format a Date as a SGT-anchored ISO string like `2026-05-19T00:00:00.000+08:00`. */
+function toSgtIso(d: Date): string {
+  // d is built from `${YYYY-MM-DD}T00:00:00+08:00` so its UTC repr is 16:00 prior-day.
+  // Manually construct the SGT-flavoured ISO so the suffix stays `+08:00` (Supabase
+  // tolerates it; tests assert against it).
+  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
+  const sgt = new Date(sgtMs);
+  const yyyy = sgt.getUTCFullYear();
+  const mm = String(sgt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(sgt.getUTCDate()).padStart(2, "0");
+  const hh = String(sgt.getUTCHours()).padStart(2, "0");
+  const mi = String(sgt.getUTCMinutes()).padStart(2, "0");
+  const ss = String(sgt.getUTCSeconds()).padStart(2, "0");
+  const ms = String(sgt.getUTCMilliseconds()).padStart(3, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}.${ms}+08:00`;
+}
+
+/**
+ * Compute the SGT-anchored `[start, end)` window for a theme's date filter,
+ * relative to a release date (post publish date, NOT today).
+ *
+ * Bug history (2026-05-20):
+ *   The previous `week` branch returned `[Monday-of-week, next-Monday)` even
+ *   when today/release was Tuesday — so the post for 2026-05-20 (Wed) ended
+ *   up shipping a Mon May 18 event (Tamil Storytelling) that had already
+ *   happened. Fix: clamp `start` to `>= release date`. Same risk existed in
+ *   `weekend`/`next-week` paths in theory; the clamp here is universal.
+ *
+ * `releaseDate` is a `YYYY-MM-DD` string interpreted at SGT midnight. This is
+ * the date the post will be published — typically the parent directory name
+ * (`apps/scraper/output/social/{releaseDate}/`).
+ */
+export function computeDateWindow(
   theme: ThemeConfig,
-  maxEvents: number,
-  audience: Audience = "general",
-  options: { enrichImages?: boolean } = {},
-): Promise<{ events: Event[]; dateRange: string }> {
-  const { enrichImages = true } = options;
-  // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
-  const { supabase } = await import("../lib/supabase.js");
-
-  // Query events directly from Supabase (scraper doesn't have supabase-client package)
-  let q = supabase
-    .from("events")
-    .select("*, venue:venues(*)")
-    .eq("status", "active")
-    .order("start_time", { ascending: true })
-    .limit(200);
-
-  // Date filter: compute SGT date range. SIMULATE_DATE env var overrides
-  // "today" so we can pre-generate posts for future schedule slots
-  // (e.g. Monday's week-preview content rendered the prior Sunday) without
-  // shipping a fake-clock dependency. Format: YYYY-MM-DD (SGT-anchored).
-  const simulate = process.env.SIMULATE_DATE;
-  const now = simulate ? new Date(`${simulate}T12:00:00+08:00`) : new Date();
-  const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
-  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
-  const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
+  releaseDate: string,
+): { start: string; end: string } {
+  const sod = new Date(`${releaseDate}T00:00:00+08:00`);
+  const sgtDow = new Date(`${releaseDate}T12:00:00+08:00`).getUTCDay();
 
   let start: Date;
   let end: Date;
@@ -282,14 +293,17 @@ export async function queryEvents(
   switch (theme.dateFilter) {
     case "weekend": {
       if (sgtDow === 0) {
-        start = sod;
+        // Sunday — only today
+        start = new Date(sod);
         end = new Date(sod);
         end.setDate(end.getDate() + 1);
       } else if (sgtDow === 6) {
-        start = sod;
+        // Saturday — Sat + Sun
+        start = new Date(sod);
         end = new Date(sod);
         end.setDate(end.getDate() + 2);
       } else {
+        // Weekday — upcoming Sat-Sun
         const daysToSat = 6 - sgtDow;
         start = new Date(sod);
         start.setDate(start.getDate() + daysToSat);
@@ -300,9 +314,14 @@ export async function queryEvents(
     }
     case "week": {
       const daysSinceMon = (sgtDow - 1 + 7) % 7;
-      start = new Date(sod);
-      start.setDate(start.getDate() - daysSinceMon);
-      end = new Date(start);
+      const monOfWeek = new Date(sod);
+      monOfWeek.setDate(monOfWeek.getDate() - daysSinceMon);
+      // Clamp start to the release date — never look at days before the post
+      // ships. Without this, a Tue release returned a Mon start and surfaced
+      // past events. End stays at next-Monday so the carousel can still cover
+      // the rest of the calendar week.
+      start = sod.getTime() > monOfWeek.getTime() ? new Date(sod) : monOfWeek;
+      end = new Date(monOfWeek);
       end.setDate(end.getDate() + 7);
       break;
     }
@@ -317,13 +336,49 @@ export async function queryEvents(
       break;
     }
     default: {
-      start = sod;
+      start = new Date(sod);
       end = new Date(sod);
       end.setDate(end.getDate() + 1);
     }
   }
 
-  q = q.gte("start_time", start.toISOString()).lt("start_time", end.toISOString());
+  return { start: toSgtIso(start), end: toSgtIso(end) };
+}
+
+export async function queryEvents(
+  theme: ThemeConfig,
+  maxEvents: number,
+  audience: Audience = "general",
+  options: { enrichImages?: boolean; releaseDate?: string } = {},
+): Promise<{ events: Event[]; dateRange: string }> {
+  const { enrichImages = true } = options;
+  // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
+  const { supabase } = await import("../lib/supabase.js");
+
+  // Query events directly from Supabase (scraper doesn't have supabase-client package)
+  let q = supabase
+    .from("events")
+    .select("*, venue:venues(*)")
+    .eq("status", "active")
+    .order("start_time", { ascending: true })
+    .limit(200);
+
+  // Date filter: use the post's release date (parent dir name like 2026-05-20)
+  // as the baseline, NOT today. Falls back to SIMULATE_DATE env override,
+  // then to today's SGT date. Bug history at `computeDateWindow`.
+  const releaseDate =
+    options.releaseDate ??
+    process.env.SIMULATE_DATE ??
+    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+
+  const { start, end } = computeDateWindow(theme, releaseDate);
+
+  q = q.gte("start_time", start).lt("start_time", end);
+
+  // Defence-in-depth: even after the SQL filter, assert NO returned event has
+  // start_time before the release date. Catches future regressions where the
+  // window math drifts again (cf. 2026-05-20 Tamil Storytelling incident).
+  // The check runs once below, after the Supabase fetch resolves.
 
   if (theme.categoryFilter !== "all") {
     if (theme.categoryFilter === "free") {
@@ -335,6 +390,26 @@ export async function queryEvents(
 
   const { data, error } = await q;
   if (error) throw error;
+
+  // Defence-in-depth (Fix #3, 2026-05-19): assert NO event returned by
+  // Supabase has start_time before the release date. This is the last gate
+  // before selection — if it ever throws, the SQL window math drifted again
+  // and the SKILL's "future-events-only" rule is silently violated.
+  const releaseStart = `${releaseDate}T00:00:00+08:00`;
+  const violations = (data ?? []).filter(
+    (e) => typeof e.start_time === "string" && e.start_time < releaseStart,
+  );
+  if (violations.length > 0) {
+    const sample = violations
+      .slice(0, 3)
+      .map((e) => `  - ${e.start_time}  "${(e.title ?? "").slice(0, 60)}"`)
+      .join("\n");
+    throw new Error(
+      `[queryEvents] ${violations.length} event(s) returned with start_time < release ${releaseDate}.\n` +
+        `Window was [${start}, ${end}). First 3 violations:\n${sample}\n` +
+        `Fix the date-window math (apps/scraper/src/social/query.ts computeDateWindow) or pass an earlier releaseDate.`,
+    );
+  }
 
   const selected = selectEvents(
     (data ?? []) as Event[],
