@@ -689,6 +689,8 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 - `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — Chinese, 400-800 chars, ≤10 tags, never `#SGToday`. See `sg-today-rednote` SKILL.
 - `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook above the fold. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) for parent/expat groups.
 - `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Conversational, text-only, no hashtags (Threads convention). UTM: `?utm_source=threads&utm_medium=post`.
+  - **Per-post char limit: 500 chars HARD** for `**Main thread:**` AND for each `**Variant X (...):**` block individually. Threads enforces 500c per post (each thread in a chain is its own post). When main > 500c, Threads silently sets `aria-disabled="true"` on the "Add to thread" button — the publish skill cannot chain the reply variants, only the main posts. Clamp aggressively in the prompt; never produce a main > 500c.
+  - **Reply variants are required, not optional.** Produce 2-4 `**Variant X (label):**` blocks under a `**Reply-bait variants:**` marker. Each variant becomes a chained reply post via the publish skill's automated Add-to-thread loop (2026-05-20 onwards). The variant body is itself ≤500c. Common flavors: `(curiosity)`, `(practical)`, `(personal)`, `(contrarian)`.
 
 `mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md`.
 
@@ -698,7 +700,7 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 |---|---|---|
 | **instagram** | `## Caption` (body block) + `## Hashtags` (single line of `#tag #tag …`) | none |
 | **facebook** | `## Page post` + `## Group post` (both required) | `**Body (Page post):**` and `**Body (Group post):**` immediately above each body |
-| **threads** | `## Threads post` + optional `## Reply-bait variants` | `**Main thread:**` above main body; each variant as `**Variant A (curiosity):**` / `**Variant B (practical):**` |
+| **threads** | `## Threads post` (single H2 holds main + variants) | `**Main thread:**` above main body; `**Reply-bait variants:**` separator; each variant as `**Variant A (curiosity):**` / `**Variant B (practical):**` |
 
 Common mistakes the parser silently rejects (do NOT repeat):
 - `## Caption (Page)` instead of `## Page post` → parser returns empty
@@ -717,6 +719,26 @@ done
 ```
 
 A passing run shows the required headings for each platform. If any platform shows `✗`, fix the caption before reporting to the user — never leave a broken-heading `caption.md` for the publish skill to choke on.
+
+**Threads-specific 500c length check (mandatory, run AFTER the heading check):**
+
+```bash
+python3 - <<'PY'
+import re, sys
+text = open("apps/scraper/output/social/{date}/threads/{theme}/caption.md").read()
+m = re.search(r'^## Threads post\s*\n(.*?)(?=^## |\Z)', text, re.MULTILINE | re.DOTALL)
+section = m.group(1) if m else ""
+main_m = re.search(r'\*\*Main thread:\*\*\s*\n(.*?)(?=\*\*Reply-bait variants:\*\*|\Z)', section, re.DOTALL)
+main = (main_m.group(1) if main_m else "").strip()
+variants = [m.group(2).strip() for m in re.finditer(r'\*\*Variant\s+([A-Z])[^*\n]*\*\*\s*\n(.*?)(?=\*\*Variant\s+[A-Z]|\Z)', section, re.DOTALL)]
+print(f'main: {len(main)}c ' + ('✓' if len(main) <= 500 else '✗ OVER 500 → publish skill cannot Add to thread'))
+for i, v in enumerate(variants):
+    print(f'variant {chr(65+i)}: {len(v)}c ' + ('✓' if len(v) <= 500 else '✗ OVER 500'))
+sys.exit(0 if len(main) <= 500 and all(len(v) <= 500 for v in variants) else 1)
+PY
+```
+
+If ANY check fails (main > 500c OR any variant > 500c), rewrite the offending block in the Threads caption — don't ship a caption.md that will break the publish chain.
 
 ### Step 4 — Write post.json
 
