@@ -115,6 +115,17 @@ Document the cluster assignment in the one-shot render script as a comment block
 
 **Stop using today as the baseline.** Whenever the prep / render skill code calls `new Date()` to decide what's "future", that's the bug shape. Use the directory date instead — that's what the reader sees as "now" when they swipe the post.
 
+**Hardcoded prep scripts MUST call `assertEventsAreFuture` before writing manifest.json.** The 2026-05-20 incident affected BOTH IG and RN even though `queryEvents` is the single Supabase entry point — because the prep scripts (`apps/scraper/scripts/_prep-*.mjs`, gitignored) routinely hardcode an event list copied from a previous date's prep without revalidating dates. Those scripts BYPASS `queryEvents` and its built-in guard. Whenever you write a prep / render script that constructs an event list by hand (not via `queryEvents`), end the script with:
+
+```ts
+import { assertEventsAreFuture } from "../src/social/query.js";
+
+const RELEASE = "2026-05-20"; // ← MUST be the parent output dir name
+assertEventsAreFuture(events, RELEASE, "_prep-2026-05-20-instagram-family");
+```
+
+The helper throws with a labelled count + first 3 violations if any event has `start_time < releaseDate`. Run it BEFORE any image download / SVG render / manifest write — failing fast saves a 30-second image download loop on a broken event list.
+
 **Lead-time buffer (mandatory).** Future is not enough — the event must also be **far enough in the future for the reader to act**. Treat the release datetime as `R = YYYY-MM-DD 09:00 SGT` (typical morning publish time, derived from the directory date). For each candidate:
 
 ```
