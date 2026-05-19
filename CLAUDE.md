@@ -172,8 +172,9 @@ Frontend features:
 - **CLI:** `cd apps/scraper && pnpm generate:social -- --platform <rednote|instagram> --theme <theme> [--batch] [--max-events N]`
 - **Themes:** `week-preview`, `family`, `weekend-essentials`, `weekend-guide`, `next-week`
 - **Output:** `apps/scraper/output/social/{date}/{platform}/{theme}/` — cover.png, event-*.png, cta.png, post.json
-- **Dependencies:** sharp (image composition), @napi-rs/canvas (text rendering), @anthropic-ai/sdk (Claude API)
-- **Env vars:** `ANTHROPIC_API_KEY` (optional, falls back to basic text)
+- **Asset storage:** Hand-written `caption.md` stays in git (tracked, reviewed). PNG + `post.json` live in Cloudflare R2 (`r2://${R2_BUCKET}/{date}/{platform}/{theme}/`) — large/regeneratable, not worth carrying in repo history. Sync with `pnpm --filter @sg-today/scraper social:r2-push -- --date YYYY-MM-DD [--platform X --theme Y --dry-run]` and `… social:r2-pull -- --date YYYY-MM-DD [--force]`. Env vars: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Scripts in `apps/scraper/scripts/social-r2-{push,pull,shared}.ts`.
+- **Dependencies:** sharp (image composition), @napi-rs/canvas (text rendering), @anthropic-ai/sdk (Claude API), @aws-sdk/client-s3 (R2 sync)
+- **Env vars:** `ANTHROPIC_API_KEY` (optional, falls back to basic text); `R2_*` (required for R2 sync, see above)
 
 ## Internationalization (i18n)
 
