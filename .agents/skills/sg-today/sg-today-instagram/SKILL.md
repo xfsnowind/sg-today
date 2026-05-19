@@ -107,6 +107,14 @@ Document the cluster assignment in the one-shot render script as a comment block
 - For each event, compute `weekday(event_date)` from the real ISO date — never infer the weekday from a free-form string like `"Mon, 1:30 pm"`.
 - If after filtering you have fewer than `max_events` events, lower the cap or expand the date window — never backfill with past events.
 
+**How the rule is mechanically enforced (since 2026-05-19 incident).** Three layers stack so a regression at any one layer is caught by the next:
+
+1. **Window math (`computeDateWindow`)** — clamps `start` to `>= releaseDate` in the `week` filter (was the original bug: Tue release returned Mon-start). Verified by `tests/social/query-date-window.test.ts`.
+2. **Caller plumbing (`generate.ts`)** — passes the post directory date as `releaseDate` to `queryEvents`. NOT `new Date()` — the post date and today can differ (e.g. Tue generation for Wed publish).
+3. **Defence-in-depth assert (`queryEvents`)** — after the Supabase fetch, throws if any returned row has `start_time < releaseDate`. This is the last gate; if it ever fires, layer 1 or 2 drifted again and the SKILL claim ('future-events-only') has been silently violated.
+
+**Stop using today as the baseline.** Whenever the prep / render skill code calls `new Date()` to decide what's "future", that's the bug shape. Use the directory date instead — that's what the reader sees as "now" when they swipe the post.
+
 **Lead-time buffer (mandatory).** Future is not enough — the event must also be **far enough in the future for the reader to act**. Treat the release datetime as `R = YYYY-MM-DD 09:00 SGT` (typical morning publish time, derived from the directory date). For each candidate:
 
 ```
@@ -124,7 +132,7 @@ See `../_shared/social-post-self-audit.md` Pre-flight #4 for the full anti-patte
 
 Run a one-off tsx script to call `queryEvents()` and `toSelectedEvent()` with `audience: "general"`. The query helper does three things:
 
-1. **Selects events** by date filter / category / value bias. The `dateFilter` (e.g. `week`, `weekend`, `next-week`) already enforces "future relative to today", but **double-check** that no returned event has `event_date < release_date`.
+1. **Selects events** by date filter / category / value bias. The `dateFilter` (`week`, `weekend`, `next-week`, `today`) enforces `start_time >= releaseDate` (the post directory date you passed in, NOT today). If you forget to pass `releaseDate` in the options bag, it falls back to `SIMULATE_DATE`, then to today's SGT date — that fallback is convenient for one-off scripts but **incorrect for normal generation**: a Tue script writing a Wed post must use Wed as the baseline. See `computeDateWindow` in `query.ts` for the exact window math. The defence-in-depth assert in `queryEvents` will throw if any past event somehow slips through; trust the throw, fix the caller.
 2. **Extracts venue** (`extractVenueFromDescription`) — many events have `venue_id = NULL` but encode the venue inside `events.description` in a recognisable shape (sistic short-line, sportshub trailing parens, onepa CC parens, nlb `📍 Library —`). Falls back to `"Singapore"` only when no rule matches.
 3. **Enriches image_url** (`resolveBestImage` in `image-enricher.ts`) — fetches each selected event's source detail page and pulls a higher-resolution hero. On any failure the original `image_url` is preserved.
 
