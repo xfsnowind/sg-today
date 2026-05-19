@@ -1,0 +1,201 @@
+---
+name: sg-today-social-sync
+description: Sync generated SG Today social-post assets (PNG slides, covers, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish.
+---
+
+# SG Today — Social Asset Sync (R2)
+
+Moves generated PNG slides + `post.json` metadata between the local working
+tree and the Cloudflare R2 bucket `$R2_BUCKET` (typically `sgtoday-social-posts`).
+Hand-written `caption.md` stays in git — it is small, reviewed, and worth
+carrying in source history. Binary assets are large and regeneratable; keeping
+them in R2 keeps the repo flat and clones fast.
+
+## Why this skill exists
+
+Without it, two failure modes are common:
+
+1. Operator forgets the `--` separator that pnpm needs, or guesses the wrong
+   bucket name, or runs `social:r2-pull` without realising it will refuse to
+   overwrite stale local files. The CLI is unforgiving and error messages are
+   per-file — easy to lose a step in a 27-file run.
+2. The default folder `apps/scraper/output/social/` is implicit in every
+   invocation. Without this skill in context, the model tends to ask the user
+   where the files are, even though there's only ever one answer.
+
+This skill encodes the defaults, the safe-by-default semantics (pull never
+overwrites unless `--force`; push always uploads everything in scope), and
+the natural workflows around generation and publishing.
+
+## When to invoke
+
+Trigger on phrases like:
+
+- "Push this week's social posts to R2"
+- "Sync 2026-05-22 to R2" / "back up 2026-05-22"
+- "Pull the rednote images for 2026-05-13" / "fetch last week's covers"
+- "I'm switching laptops, get me the assets for the current week"
+- "After /sg-today-rednote finishes, send everything to R2"
+- "Dry-run a push of 2026-05-24 — I want to see what would go up before I commit"
+- "The publish step says the images aren't on disk — pull them"
+
+Do NOT trigger on:
+
+- "Generate the rednote slides" / "render the IG carousel" → `/sg-today-rednote`, `/sg-today-instagram`
+- "Publish to RedNote / IG / FB" → `/sg-today-social-publish`
+- "Edit the caption" → that's a manual `.md` edit; this skill never touches `caption.md`
+
+## Default folder
+
+`apps/scraper/output/social/` is the root for every operation. The CLI infers
+it from `import.meta.url` — there is no `--root` flag and the user should not
+pass one. All paths in this skill are relative to that root.
+
+## The two commands
+
+### Push (local → R2)
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-push -- --date <YYYY-MM-DD> [--platform <X>] [--theme <Y>] [--dry-run]
+```
+
+Walks `apps/scraper/output/social/<date>/[<platform>/[<theme>/]]` and uploads
+every `*.png` and `*.json` to `r2://<bucket>/<date>/<platform>/<theme>/...`
+using the same relative path as the R2 key. `caption.md` and other extensions
+are skipped.
+
+**Flags:**
+
+| Flag | Effect |
+|---|---|
+| `--date YYYY-MM-DD` | Required. Scopes the run to one day. |
+| `--platform <name>` | Optional. Narrows to one platform (e.g. `rednote`). |
+| `--theme <name>` | Optional. Narrows further to one theme within that platform (`family`, `weekend-guide`, etc.). Requires `--platform` to be meaningful. |
+| `--dry-run` | Lists what would upload, sizes, total. No network calls. Use this when the user wants confirmation before a big push, or when investigating why files seem missing. |
+
+### Pull (R2 → local)
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-pull -- --date <YYYY-MM-DD> [--platform <X>] [--theme <Y>] [--force]
+```
+
+Lists everything under the matching R2 prefix and downloads each object to the
+mirroring local path. Creates parent directories as needed.
+
+**Flags:**
+
+| Flag | Effect |
+|---|---|
+| `--date YYYY-MM-DD` | Required. |
+| `--platform`, `--theme` | Same scoping semantics as push. |
+| `--force` | **Without it**, files that already exist locally are SKIPPED (preserves any local edits). **With it**, R2 overwrites local. Default to no-force unless the user explicitly asks to overwrite. |
+
+The reason for the safe-by-default skip: a common flow is "pull last week to
+review on the new laptop, then tweak captions locally". If the user re-runs
+`pull` later they shouldn't lose the tweaks. Use `--force` only when the
+intent is "discard local changes, give me the R2 version" — usually after
+asking the user to confirm.
+
+## Common flows
+
+### Flow 1 — End-of-generation push (most common)
+
+After `/sg-today-rednote` or `/sg-today-instagram` finishes producing assets,
+push to R2 so they survive a `git clean` and are reachable from other
+machines:
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-push -- --date 2026-05-22
+```
+
+Whole-day scope — all platforms, all themes, in one shot.
+
+### Flow 2 — Targeted push (re-render of one theme)
+
+User regenerated just one theme (e.g. rednote/family) after fixing a layout
+bug. Push only that subtree to avoid re-uploading the other 26 unchanged
+files:
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-push -- --date 2026-05-22 --platform rednote --theme family
+```
+
+### Flow 3 — Pre-publish pull
+
+User opens a new laptop or wipes `output/social/` and wants to publish via
+`/sg-today-social-publish`. That skill reads from the local file tree, so the
+images must be on disk first:
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-pull -- --date 2026-05-22
+```
+
+After this, the local directory matches R2 and `/sg-today-social-publish`
+can proceed.
+
+### Flow 4 — Dry-run before committing to R2
+
+User has stitched together a half-finished post and wants to see the size /
+file list before paying the upload time:
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-push -- --date 2026-05-22 --dry-run
+```
+
+Prints the asset list + total bytes; does not upload.
+
+## Environment
+
+The push/pull scripts require four env vars in `.env` at the project root:
+
+```
+R2_ACCOUNT_ID=<32-char hex from R2 endpoint URL>
+R2_ACCESS_KEY_ID=<from "Manage R2 API Tokens" → S3 credentials>
+R2_SECRET_ACCESS_KEY=<from same screen>
+R2_BUCKET=sgtoday-social-posts
+```
+
+If any are missing, the script throws on first invocation with a list of the
+missing keys. Direct the user to Cloudflare Dashboard → R2 → Manage API
+Tokens to mint them.
+
+## Reporting
+
+After a run, report a single-line summary plus relevant detail:
+
+| Operation | Format |
+|---|---|
+| Push (success) | `Pushed N files, X MB → r2://<bucket>/<date>/. R2 storage now ~Y%.` |
+| Push (partial) | `Pushed N/M files, X MB. M-N failed:` then list `<key>: <error>` per failure. |
+| Pull (success) | `Pulled N files, X MB. K skipped (already local; use --force to overwrite).` |
+| Dry-run | `Would push N files, X MB.` followed by the file list as printed by the script. |
+
+The CLI prints per-file `PUT`/`GET`/`SKIP`/`FAIL` lines on stdout — relay
+those verbatim, then add the summary line.
+
+## Error handling
+
+| Failure mode | What to do |
+|---|---|
+| `R2 env vars missing: …` | Surface the message to the user; do not retry. Point them to the Cloudflare dashboard step. |
+| Network timeout on a single file | The CLI continues past per-file errors and reports them at the end. Re-run the same command — files that succeeded last time are uploaded again (push is idempotent; R2 overwrites). For pull, the `--force` flag is NOT needed for files that failed to download (they don't exist locally yet). |
+| User asks to push a date with no local files | The CLI exits with `no assets found for date=<date>` and code 0. Tell the user the date is empty and ask if they meant a different date. |
+| User asks to pull a date with no R2 objects | Same shape: `no objects found under r2://<bucket>/<date>/`. Likely the date was never pushed — offer to list nearby dates with `aws s3 ls` (if available) or check the R2 Dashboard. |
+| Pull skipped everything | Means local files already exist. Confirm with the user whether they wanted `--force`; do not pass `--force` unprompted because it discards local edits. |
+
+## Migration history
+
+The repo previously tracked `*.png` in git via a whitelist in `.gitignore`.
+That whitelist was removed in commit `64dac49` (2026-05-19) and 373 files
+across 16 dates were migrated to R2 in one batch. From that point, only
+`caption.md` and directory placeholders are tracked. If a contributor opens
+a stale clone with `*.png` still in their working tree, those files are now
+ignored — they can stay on disk; `git status` will not flag them.
+
+## Related skills
+
+| Skill | Relationship |
+|---|---|
+| `/sg-today-rednote`, `/sg-today-instagram` | Upstream — produce the assets this skill syncs. Common pattern: run them, then this skill to push. |
+| `/sg-today-social-publish` | Downstream — reads the local file tree. If the tree is empty, pull first via this skill. |
+| `/sg-today-precommit-checks` | Adjacent — does not interact, but a typical pre-publish sequence is: pull → precommit-checks → publish. |
