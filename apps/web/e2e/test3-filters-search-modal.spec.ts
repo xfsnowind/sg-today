@@ -48,14 +48,24 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await pillBtn("This Weekend").click();
       await page.waitForLoadState("networkidle");
       await expect(page).toHaveURL(/date=weekend/);
-      const bodyText = await page.textContent("body");
-      const hasWeekendDays = bodyText?.includes("Saturday") || bodyText?.includes("Sunday");
-      // Empty-state copy actually rendered by home-client (was "No events found"
-      // historically — that string never existed in the page; CI weekends with
-      // zero fixture data would silently pass on the day-header branch and
-      // surface as a flake the rare weekend that turned up empty).
-      const hasNoEvents = bodyText?.includes("Nothing here yet");
-      expect(hasWeekendDays || hasNoEvents).toBeTruthy();
+      // `networkidle` doesn't guarantee React state has settled — the events
+      // fetch may have resolved while the component is still mid-render
+      // (events.length === 0 && loading === true renders `null`, so neither
+      // hasWeekendDays nor hasNoEvents would be true). Poll the body text
+      // until one of the two terminal states materialises. Empty-state copy
+      // was "No events found" historically — that string never existed in
+      // the rendered page; "Nothing here yet" is the actual home-client copy.
+      await expect
+        .poll(
+          async () => {
+            const body = (await page.textContent("body")) ?? "";
+            const hasWeekendDays = body.includes("Saturday") || body.includes("Sunday");
+            const hasNoEvents = body.includes("Nothing here yet");
+            return hasWeekendDays || hasNoEvents;
+          },
+          { timeout: 10_000, message: "weekend filter never resolved to events or empty state" },
+        )
+        .toBe(true);
       // Weekend view must NOT carry weekday section headers.
       const weekendHeaders = await page.locator("section[aria-label] h2").allTextContents();
       for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) {
@@ -69,9 +79,17 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await pillBtn("This Week").click();
       await page.waitForLoadState("networkidle");
       await expect(page).toHaveURL(/date=week/);
-      const weekBody = await page.textContent("body");
-      const weekHasContent = weekBody?.includes("Today") || weekBody?.includes("Nothing here yet");
-      expect(weekHasContent).toBeTruthy();
+      // Same poll-until-terminal-state pattern as weekend above — guards
+      // against the events.length === 0 && loading === true mid-render null.
+      await expect
+        .poll(
+          async () => {
+            const body = (await page.textContent("body")) ?? "";
+            return body.includes("Today") || body.includes("Nothing here yet");
+          },
+          { timeout: 10_000, message: "week filter never resolved to events or empty state" },
+        )
+        .toBe(true);
       const weekHeaders = await page.locator("section[aria-label] h2").allTextContents();
       // On Friday, Mon/Tue/Wed/Thu must NOT appear (already past).
       for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday"]) {
