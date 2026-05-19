@@ -248,6 +248,45 @@ export function toSelectedEvent(event: Event): SelectedEvent {
   };
 }
 
+/**
+ * Throw if any of `events` has `start_time < releaseDate` (SGT midnight).
+ *
+ * `releaseDate` is a `YYYY-MM-DD` string interpreted at SGT midnight — the
+ * post's publish date, typically the parent directory under `output/social/`.
+ *
+ * Use this when your prep script picks events by hand (hardcoded list, custom
+ * ranking, manual reroll) instead of going through `queryEvents`. The version
+ * inside `queryEvents` only guards the SQL path — a hardcoded list bypasses
+ * it entirely and historically that's how the 2026-05-20 Tamil-Storytelling
+ * incident slipped past the SKILL's "future-events-only" rule.
+ *
+ * Pass any object with `start_time?: string` and `title?: string`; the helper
+ * checks lexicographic ISO order so any consistent ISO encoding works.
+ *
+ * @throws Error with detail (count + first 3 violations) if any event is past.
+ */
+export function assertEventsAreFuture(
+  events: Array<{ start_time?: string | null; title?: string | null }>,
+  releaseDate: string,
+  source = "assertEventsAreFuture",
+): void {
+  const releaseStart = `${releaseDate}T00:00:00+08:00`;
+  const violations = events.filter(
+    (e) => typeof e.start_time === "string" && e.start_time < releaseStart,
+  );
+  if (violations.length === 0) return;
+  const sample = violations
+    .slice(0, 3)
+    .map((e) => `  - ${e.start_time}  "${(e.title ?? "").slice(0, 60)}"`)
+    .join("\n");
+  throw new Error(
+    `[${source}] ${violations.length} event(s) have start_time < release ${releaseDate}.\n` +
+      `First 3 violations:\n${sample}\n` +
+      `Either drop those events, swap them for future occurrences (recurring series next session), ` +
+      `or pass an earlier releaseDate if you really intend to ship past events.`,
+  );
+}
+
 /** Format a Date as a SGT-anchored ISO string like `2026-05-19T00:00:00.000+08:00`. */
 function toSgtIso(d: Date): string {
   // d is built from `${YYYY-MM-DD}T00:00:00+08:00` so its UTC repr is 16:00 prior-day.
@@ -391,25 +430,10 @@ export async function queryEvents(
   const { data, error } = await q;
   if (error) throw error;
 
-  // Defence-in-depth (Fix #3, 2026-05-19): assert NO event returned by
-  // Supabase has start_time before the release date. This is the last gate
-  // before selection — if it ever throws, the SQL window math drifted again
-  // and the SKILL's "future-events-only" rule is silently violated.
-  const releaseStart = `${releaseDate}T00:00:00+08:00`;
-  const violations = (data ?? []).filter(
-    (e) => typeof e.start_time === "string" && e.start_time < releaseStart,
-  );
-  if (violations.length > 0) {
-    const sample = violations
-      .slice(0, 3)
-      .map((e) => `  - ${e.start_time}  "${(e.title ?? "").slice(0, 60)}"`)
-      .join("\n");
-    throw new Error(
-      `[queryEvents] ${violations.length} event(s) returned with start_time < release ${releaseDate}.\n` +
-        `Window was [${start}, ${end}). First 3 violations:\n${sample}\n` +
-        `Fix the date-window math (apps/scraper/src/social/query.ts computeDateWindow) or pass an earlier releaseDate.`,
-    );
-  }
+  // Defence-in-depth (Fix #3, 2026-05-19): catches future window-math drift.
+  // Same helper is exported below for hardcoded prep scripts to call directly
+  // when they bypass queryEvents (Fix #5).
+  assertEventsAreFuture(data ?? [], releaseDate, `queryEvents (window [${start}, ${end}))`);
 
   const selected = selectEvents(
     (data ?? []) as Event[],

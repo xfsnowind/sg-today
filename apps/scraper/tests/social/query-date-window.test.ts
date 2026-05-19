@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeDateWindow } from "../../src/social/query.js";
+import { computeDateWindow, assertEventsAreFuture } from "../../src/social/query.js";
 import type { ThemeConfig } from "../../src/social/types.js";
 
 // SGT date helpers — date strings are interpreted at SGT midnight (00:00+08:00)
@@ -91,6 +91,47 @@ describe("computeDateWindow — releaseDate as baseline (bug fix 2026-05-19)", (
       const w = computeDateWindow(themeToday, "2026-05-19");
       expect(w.start).toBe("2026-05-19T00:00:00.000+08:00");
       expect(w.end).toBe("2026-05-20T00:00:00.000+08:00");
+    });
+  });
+
+  describe("assertEventsAreFuture (hardcoded prep path safety)", () => {
+    const future = [
+      { start_time: "2026-05-20T10:00:00+08:00", title: "Wed event" },
+      { start_time: "2026-05-24T15:00:00+08:00", title: "Sun event" },
+    ];
+
+    it("passes silently when all events are >= releaseDate", () => {
+      expect(() => assertEventsAreFuture(future, "2026-05-20")).not.toThrow();
+    });
+
+    it("throws when ANY event is before releaseDate (2026-05-20 RN regression)", () => {
+      const withTamilMon = [
+        ...future,
+        { start_time: "2026-05-18T19:00:00+08:00", title: "Tamil Storytelling Mon" },
+      ];
+      expect(() => assertEventsAreFuture(withTamilMon, "2026-05-20")).toThrow(
+        /Tamil Storytelling Mon/,
+      );
+    });
+
+    it("error message includes count + source label", () => {
+      const past = [
+        { start_time: "2026-05-15T10:00:00+08:00", title: "Past A" },
+        { start_time: "2026-05-16T10:00:00+08:00", title: "Past B" },
+      ];
+      expect(() => assertEventsAreFuture(past, "2026-05-20", "test-prep")).toThrow(
+        /\[test-prep\] 2 event\(s\)/,
+      );
+    });
+
+    it("tolerates missing start_time silently (e.g. SelectedEvent shape without it)", () => {
+      const partial = [{ title: "No date" }, { start_time: null, title: "Null date" }];
+      expect(() => assertEventsAreFuture(partial, "2026-05-20")).not.toThrow();
+    });
+
+    it("accepts events exactly at releaseDate midnight", () => {
+      const onDay = [{ start_time: "2026-05-20T00:00:00+08:00", title: "Wed midnight" }];
+      expect(() => assertEventsAreFuture(onDay, "2026-05-20")).not.toThrow();
     });
   });
 
