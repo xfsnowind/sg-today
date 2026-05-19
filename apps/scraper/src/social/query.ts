@@ -442,19 +442,24 @@ export async function queryEvents(
     audience,
   );
 
-  // Compute date range string from the events
+  // Compute date range string from the events. `selected` was re-ranked by
+  // score in selectEvents(), so it is NOT in chronological order — earlier
+  // code used `selected[0]` and `selected[last]` as range endpoints and
+  // produced reversed ranges like "23 May — 21 May" when the top-scored
+  // event happened to fall later than the last-ranked one. Compute the
+  // chronological min/max from actual timestamps instead.
   let dateRange = "";
   if (selected.length > 0) {
-    const dates = selected.map((e) =>
-      new Date(e.start_time).toLocaleDateString("en-SG", {
+    const fmt = (iso: string) =>
+      new Date(iso).toLocaleDateString("en-SG", {
         day: "numeric",
         month: "short",
         timeZone: "Asia/Singapore",
-      }),
-    );
-    const unique = [...new Set(dates)];
-    dateRange =
-      unique.length <= 2 ? unique.join(" — ") : `${unique[0]} — ${unique[unique.length - 1]}`;
+      });
+    const sorted = [...selected].sort((a, b) => a.start_time.localeCompare(b.start_time));
+    const first = fmt(sorted[0]!.start_time);
+    const last = fmt(sorted[sorted.length - 1]!.start_time);
+    dateRange = first === last ? first : `${first} — ${last}`;
   }
 
   // Enrich each selected event's image_url by fetching the source detail page
