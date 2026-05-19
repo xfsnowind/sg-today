@@ -342,6 +342,15 @@ Some `P × S` combos clash. Reject and reroll if any of these apply:
 - `P15-diagonal × S05-mega-letter-frame` — diagonal motion breaks the corner-glyph frame.
 - `P16-curve × S04-color-block` — saturated block fights organic flow.
 
+**Source-photo-aware vetoes (added 2026-05-20 after 3 slides shipped broken on 2026-05-18 + 2026-05-20).** The catalog rules above are P×S-only — they ignore what the photo actually contains. The following vetoes look at the SOURCE photo's content/aspect and override any earlier pick:
+
+- **Wide poster with bottom-baked text** (aspect ≥ 1.4, the source illustration has its OWN title text in the lower third — e.g. NLB programme posters, library event cards with embedded copy) → REJECT `S02-oval-frame`, `S12-side-edge-photo`. The oval/side crop slices off the poster's own bottom text and produces an event card that looks broken. Use `S01-cover-classic` instead — it puts the whole poster in a full-width photo band, the source text stays readable.
+- **Very wide landscape banner** (aspect ≥ 2.0 — concert / show / festival banners that read like a movie still) → REJECT `S04-color-block`, `S12-side-edge-photo`, `P10-centered × S04` specifically. Forcing a 2:1 photo into a half-canvas column letterboxes it to a thumbnail. Use `P07-full-bleed-text × S01-cover-classic` — the photo gets the full canvas width and breathes.
+- **Information-dense hero poster** (text + illustration + date all baked into the source image — common for workshop / mindfulness / library-programme posters) → REJECT `S12-side-edge-photo`, `S07-edge-anchored`. Treating an info-dense poster as a side accent loses every piece of content the source already provided for free. Use `S01-cover-classic` to keep the poster intact and full-size.
+- **Square illustration / icon-style art** (aspect ≈ 1.0, no text, hero illustration) → S02-oval-frame, S03-quiet-grid, S05-mega-letter-frame all work well; this is the only case where `S02-oval-frame` is actually safe.
+
+**When in doubt, use `P07-full-bleed-text × S01-cover-classic`** — this combo (slide-3 in 2026-05-18 / 2026-05-20) is the most-forgiving template: full-width photo band with letterbox tolerance, title strip above, meta + body slot below. It's the canonical "fallback when nothing else fits" pairing.
+
 **Canonical pairings** (use these unless an explicit reason to vary): `P06-stacked-dual-tone × S14-dual-tone-stack`; `P08-triptych × S05-mega-letter-frame`; `P09-mirror-symmetry × S13-industrial-top-text` for civic / museum tone.
 
 If the picked `P × S` is rejected, fall through to the 2nd-priority entry on whichever side caused the conflict.
