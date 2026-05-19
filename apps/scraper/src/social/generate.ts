@@ -77,7 +77,12 @@ async function generateSinglePost(
   console.log(
     `Querying events (${themeConfig.dateFilter} / ${themeConfig.categoryFilter}, audience: ${audience})...`,
   );
-  const { events, dateRange } = await queryEvents(themeConfig, maxEvents, audience);
+  // Pass `date` (the post directory / publish date) as releaseDate so the
+  // date-window math uses post-date as baseline, not today. Fixes 2026-05-20
+  // RN incident where a Tue-generated post shipped a Mon event.
+  const { events, dateRange } = await queryEvents(themeConfig, maxEvents, audience, {
+    releaseDate: date,
+  });
 
   if (events.length === 0) {
     console.warn(`No events found for theme "${theme}". Skipping.`);
