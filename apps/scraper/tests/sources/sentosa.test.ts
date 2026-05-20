@@ -307,6 +307,66 @@ describe("scrapeSentosa", () => {
     expect(inserted[0].source_url).toContain("/events/flat-beach-party");
   });
 
+  it("falls back to JSS — handles real-2026-05 payload where detail/locations/categories ship as string arrays", async () => {
+    // Live JSS payload on 2026-05-20 ships `detailPageUrl`, `locations`,
+    // `categories` as `string[]` rather than `string` / `{ name: string }[]`.
+    // The previous parser called `detailPath.startsWith(...)` on an array and
+    // crashed the whole fallback. Regression for that exact failure mode.
+    const emptyApiResponse = makeSentosaApiResponse([]);
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () =>
+          Promise.resolve(
+            `<html><body>
+              <script type="application/json" id="__JSS_STATE__">${JSON.stringify({
+                sitecore: {
+                  route: {
+                    placeholders: {
+                      "jss-main": [
+                        {
+                          componentName: "EventListing",
+                          fields: {
+                            eventsResults: {
+                              events: [
+                                {
+                                  id: "real-2026-arr-001",
+                                  eventName: "Car Meet at Sentosa Cove",
+                                  description: "Around 50 cars will be coming.",
+                                  startDate: "2026-05-22T07:00:00Z",
+                                  endDate: "2026-05-22T12:00:00Z",
+                                  imageUrl: "/-/media/sentosa/hero-asset/car-meet-cove.jpg",
+                                  detailPageUrl: [
+                                    "https://www.sentosa.com.sg/en/things-to-do/events/car-meet-cove/",
+                                  ],
+                                  locations: ["Sentosa Cove"],
+                                  categories: ["LIFESTYLE"],
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              })}</script>
+            </body></html>`,
+          ),
+      });
+
+    const result = await scrapeSentosa();
+    expect(result.found).toBe(1);
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].title).toBe("Car Meet at Sentosa Cove");
+    expect(inserted[0].source_id).toBe("real-2026-arr-001");
+    expect(inserted[0].source_url).toBe(
+      "https://www.sentosa.com.sg/en/things-to-do/events/car-meet-cove/",
+    );
+  });
+
   it("returns zeros when JSS __JSS_STATE__ contains invalid JSON", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 

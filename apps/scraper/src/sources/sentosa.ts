@@ -44,6 +44,20 @@ interface SentosaResponse {
   };
 }
 
+// Sentosa's JSS payload ships several fields as `string[]` instead of the
+// `string` shape the types claim — e.g. `detailPageUrl: ["https://…"]`,
+// `locations: ["Sentosa Cove"]`, `categories: ["LIFESTYLE"]`. Calling
+// `.startsWith` on the array crashes the whole fallback. Coerce defensively.
+export function firstString(v: unknown): string | null {
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) {
+    for (const item of v) {
+      if (typeof item === "string" && item.length > 0) return item;
+    }
+  }
+  return null;
+}
+
 export function stripHtml(html: string): string {
   return html
     .replace(/<[^>]+>/g, " ")
@@ -126,17 +140,18 @@ interface JssEventItem {
   };
   id?: string;
   // Flat shape used by Sentosa's 2026 JSS layout — same fields without the
-  // `{ value: ... }` wrapper.
+  // `{ value: ... }` wrapper. The 2026-05 audit found several fields ship as
+  // `string[]` (single-element) rather than `string`; firstString() unwraps.
   eventName?: string;
   title?: string;
   description?: string;
-  startDate?: string;
-  endDate?: string;
-  imageUrl?: string;
-  detailPageUrl?: string;
+  startDate?: string | string[];
+  endDate?: string | string[];
+  imageUrl?: string | string[];
+  detailPageUrl?: string | string[];
   isFree?: boolean;
-  locations?: Array<{ name?: string; fields?: { name?: JssField } }>;
-  categories?: Array<{ name?: string; fields?: { name?: JssField } }>;
+  locations?: Array<{ name?: string; fields?: { name?: JssField } } | string>;
+  categories?: Array<{ name?: string; fields?: { name?: JssField } } | string>;
 }
 
 export interface JssComponent {
@@ -235,32 +250,43 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
       const descLower = (rawDescriptionHtml ?? "").toLowerCase();
       const isFree = descLower.includes("free") || descLower.includes("complimentary");
 
-      const startRaw = f.startDate?.value ?? item.startDate ?? null;
-      const endRaw = f.endDate?.value ?? item.endDate ?? null;
+      const startRaw = firstString(f.startDate?.value ?? item.startDate);
+      const endRaw = firstString(f.endDate?.value ?? item.endDate);
       const startTime = startRaw ? parseSentosaDate(startRaw) : new Date().toISOString();
       const endTime = endRaw ? parseSentosaDate(endRaw) : null;
 
-      const rawImage = f.image?.src ?? f.imageUrl?.value ?? item.imageUrl ?? null;
+      const rawImage = firstString(f.image?.src ?? f.imageUrl?.value ?? item.imageUrl);
       const imageUrl = rawImage
         ? rawImage.startsWith("http")
           ? rawImage
           : `${BASE_URL}/${rawImage.replace(/^\//, "")}`
         : null;
 
-      const detailPath = f.ctaLink?.href ?? f.detailPageUrl?.value ?? item.detailPageUrl ?? null;
+      // 2026-05 audit: `item.detailPageUrl` is `string[]` in the live payload,
+      // not `string`. firstString() unwraps both shapes; values are also
+      // sometimes already absolute URLs, so skip BASE_URL when they are.
+      const detailPath = firstString(
+        f.ctaLink?.href ?? f.detailPageUrl?.value ?? item.detailPageUrl,
+      );
       const sourceUrl = detailPath
-        ? `${BASE_URL}${detailPath.startsWith("/") ? "" : "/"}${detailPath}`
+        ? /^https?:\/\//i.test(detailPath)
+          ? detailPath
+          : `${BASE_URL}${detailPath.startsWith("/") ? "" : "/"}${detailPath}`
         : null;
 
+      const venueFirst = item.locations?.[0];
       const venueHint =
         f.locations?.[0]?.fields?.name?.value ??
-        item.locations?.[0]?.name ??
-        item.locations?.[0]?.fields?.name?.value ??
+        (typeof venueFirst === "string"
+          ? venueFirst
+          : (venueFirst?.name ?? venueFirst?.fields?.name?.value ?? "")) ??
         "";
+      const categoryFirst = item.categories?.[0];
       const categoryHint =
         f.categories?.[0]?.fields?.name?.value ??
-        item.categories?.[0]?.name ??
-        item.categories?.[0]?.fields?.name?.value ??
+        (typeof categoryFirst === "string"
+          ? categoryFirst
+          : (categoryFirst?.name ?? categoryFirst?.fields?.name?.value ?? "")) ??
         "";
       const categoryText = [title, rawDescription, venueHint, categoryHint]
         .filter(Boolean)
