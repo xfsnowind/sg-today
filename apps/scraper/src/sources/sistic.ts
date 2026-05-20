@@ -17,6 +17,28 @@ import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
+// Supabase PostgrestErrors are plain objects, not Error instances, so the
+// usual `err instanceof Error ? err.message : String(err)` pattern collapses
+// them to "[object Object]" and hides the failure reason.
+export function formatErrorReason(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err === null) return "null";
+  if (err === undefined) return "undefined";
+  if (typeof err !== "object") return String(err);
+  const e = err as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
+  const parts: string[] = [];
+  if (typeof e.code === "string" && e.code) parts.push(e.code);
+  if (typeof e.message === "string" && e.message) parts.push(e.message);
+  if (typeof e.details === "string" && e.details) parts.push(e.details);
+  if (typeof e.hint === "string" && e.hint) parts.push(e.hint);
+  if (parts.length > 0) return parts.join(" | ");
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return Object.prototype.toString.call(err);
+  }
+}
+
 /**
  * Normalize times with hours >= 24 (e.g. "27:00" for 3 AM next day).
  * Some SISTIC/DeepSeek responses use entertainment-industry midnight-rollover notation.
@@ -682,9 +704,8 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
           await upsertOccurrences(data.id, pending);
         }
       } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
         console.warn(
-          `[sistic] upsertOccurrences failed for ${ev.source_id} ("${ev.title?.slice(0, 60)}"): ${reason}`,
+          `[sistic] upsertOccurrences failed for ${ev.source_id} ("${ev.title?.slice(0, 60)}"): ${formatErrorReason(err)}`,
         );
       }
     }
