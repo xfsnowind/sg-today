@@ -3,6 +3,7 @@ import {
   parseDateString,
   handle,
   extractKallangDate,
+  extractKallangJsonLdInstant,
 } from "../../../src/lib/handlers/sportshub.js";
 
 describe("sportshub handler", () => {
@@ -254,6 +255,73 @@ describe("sportshub handler", () => {
         <p>Date: 1 Jan 2030</p>
       `;
       expect(extractKallangDate(html)).toEqual({ start: "2026-12-13", end: null });
+    });
+  });
+
+  // Distinct helper because extractKallangDate intentionally drops the time
+  // component (date-only contract). extractKallangJsonLdInstant exposes the
+  // full ISO start (and optional end) when JSON-LD provides one, so the
+  // sportshub enrichment pipeline can use it to fix single-day concerts
+  // whose listing card carries only a date (G.E.M. 2026-05-23 audit).
+  describe("extractKallangJsonLdInstant", () => {
+    it("returns null for empty html", () => {
+      expect(extractKallangJsonLdInstant("")).toBeNull();
+    });
+
+    it("returns null when no JSON-LD present", () => {
+      expect(extractKallangJsonLdInstant("<html><body>Just text</body></html>")).toBeNull();
+    });
+
+    it("returns null when JSON-LD startDate is date-only (no time component)", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@type": "Event",
+        startDate: "2026-05-23",
+      })}</script>`;
+      expect(extractKallangJsonLdInstant(html)).toBeNull();
+    });
+
+    it("extracts full ISO from MusicEvent JSON-LD with SGT offset", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@type": "MusicEvent",
+        startDate: "2026-05-23T20:00:00+08:00",
+        endDate: "2026-05-23T20:00:00+08:00",
+      })}</script>`;
+      expect(extractKallangJsonLdInstant(html)).toEqual({
+        start: "2026-05-23T20:00:00+08:00",
+        end: "2026-05-23T20:00:00+08:00",
+      });
+    });
+
+    it("extracts start when JSON-LD has time but no endDate", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@type": "Event",
+        startDate: "2026-06-13T19:30:00+08:00",
+      })}</script>`;
+      expect(extractKallangJsonLdInstant(html)).toEqual({
+        start: "2026-06-13T19:30:00+08:00",
+        end: null,
+      });
+    });
+
+    it("ignores malformed startDate strings", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@type": "Event",
+        startDate: "not a date",
+      })}</script>`;
+      expect(extractKallangJsonLdInstant(html)).toBeNull();
+    });
+
+    it("extracts from @graph wrapper", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify({
+        "@graph": [
+          { "@type": "Organization", name: "Kallang" },
+          { "@type": "SportsEvent", startDate: "2026-12-13T10:00:00+08:00" },
+        ],
+      })}</script>`;
+      expect(extractKallangJsonLdInstant(html)).toEqual({
+        start: "2026-12-13T10:00:00+08:00",
+        end: null,
+      });
     });
   });
 });

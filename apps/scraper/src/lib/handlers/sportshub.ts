@@ -143,6 +143,79 @@ function isoDateOnly(value: string): string | null {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
+/**
+ * Extract the full ISO start (and optional end) instant from Kallang detail
+ * page JSON-LD. Distinct from extractKallangDate, which intentionally strips
+ * the time component because its callers only care about date drifts. This
+ * helper keeps the time so the sportshub enrichment pipeline can fix
+ * single-day concerts whose listing card supplied only a date (so the row
+ * lands in the DB at SGT midnight and gets misclassified as an exhibition).
+ *
+ * Returns null when:
+ *   - No JSON-LD Event/MusicEvent/SportsEvent/Festival node is present, OR
+ *   - The startDate string is date-only (no `T` → no time information; in
+ *     that case extractKallangDate already covers the date side and the
+ *     existing Strategy 0..3 prose heuristics cover the time side).
+ */
+export function extractKallangJsonLdInstant(
+  html: string,
+): { start: string; end: string | null } | null {
+  if (!html) return null;
+  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = scriptRe.exec(html)) !== null) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(m[1].trim());
+    } catch {
+      continue;
+    }
+    const nodes = Array.isArray(parsed) ? parsed : [parsed];
+    for (const node of nodes) {
+      const found = findEventInstant(node);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function findEventInstant(node: unknown): { start: string; end: string | null } | null {
+  if (!node || typeof node !== "object") return null;
+  const obj = node as Record<string, unknown>;
+  if (Array.isArray(obj["@graph"])) {
+    for (const child of obj["@graph"]) {
+      const found = findEventInstant(child);
+      if (found) return found;
+    }
+  }
+  const type = obj["@type"];
+  const isEventType = (t: unknown): boolean =>
+    typeof t === "string" &&
+    /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/.test(t);
+  const matchesEvent = Array.isArray(type) ? type.some(isEventType) : isEventType(type);
+  if (matchesEvent) {
+    const startRaw = obj["startDate"];
+    if (typeof startRaw === "string" && hasTimeComponent(startRaw) && isValidIsoInstant(startRaw)) {
+      const endRaw = obj["endDate"];
+      const end =
+        typeof endRaw === "string" && hasTimeComponent(endRaw) && isValidIsoInstant(endRaw)
+          ? endRaw
+          : null;
+      return { start: startRaw, end };
+    }
+  }
+  return null;
+}
+
+function hasTimeComponent(iso: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso);
+}
+
+function isValidIsoInstant(iso: string): boolean {
+  const t = Date.parse(iso);
+  return Number.isFinite(t);
+}
+
 const MONTH_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)";
 
 function extractLabelledDate(text: string): { start: string; end: string | null } | null {

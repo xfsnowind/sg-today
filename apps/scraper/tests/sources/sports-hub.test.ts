@@ -528,6 +528,52 @@ describe("scrapeSportsHub", () => {
     expect(inserted[0].start_time).toContain("2026-05-25");
   });
 
+  it("uses JSON-LD instant to fix midnight events even when prose times disagree (G.E.M. audit)", async () => {
+    // G.E.M. audit (2026-05-21): card had only a date so start_time landed
+    // at SGT midnight; detail page advertises "Doors Open Time: 5:30PM"
+    // and "Event time: 7:30PM" but JSON-LD startDate is 20:00 (the canonical
+    // schedule). JSON-LD must win — it's the structured signal the CMS
+    // guarantees, while the visible label is editor-typed copy that may lag.
+    const midnightCard = makeSportsHubCard({
+      href: "/events/gem-i-am-gloria-world-tour-20-singapore",
+      title: "G.E.M. I AM GLORIA World Tour 2.0",
+      date: "23 May 2026",
+      imageUrl: "/sites/default/files/gem.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("gem-i-am-gloria")) {
+        const ld = {
+          "@context": "https://schema.org",
+          "@type": "MusicEvent",
+          name: "G.E.M.",
+          startDate: "2026-05-23T20:00:00+08:00",
+          endDate: "2026-05-23T20:00:00+08:00",
+        };
+        return {
+          ok: true,
+          text: async () => `<html><head>
+            <script type="application/ld+json">${JSON.stringify(ld)}</script>
+            </head><body>
+            <p>Doors Open Time: 5:30PM</p>
+            <p>Event time: 7:30PM</p>
+            </body></html>`,
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // JSON-LD 20:00 wins over prose 17:30 / 19:30.
+    expect(inserted[0].start_time).toContain("20:00:00+08:00");
+  });
+
   it("enriches midnight-UTC events with Strategy 0: 'Event Time: 8PM'", async () => {
     const midnightCard = makeSportsHubCard({
       href: "/events/show-2026",

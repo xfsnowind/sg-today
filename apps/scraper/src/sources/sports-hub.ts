@@ -2,7 +2,11 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
-import { parseDateString, extractKallangDate } from "../lib/handlers/sportshub.js";
+import {
+  parseDateString,
+  extractKallangDate,
+  extractKallangJsonLdInstant,
+} from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
@@ -277,6 +281,23 @@ export async function scrapeSportsHub(): Promise<{
 
             // 3. Time enrichment (only when start_time has no time component).
             if (!needsTime(event)) return;
+
+            // Strategy -1: JSON-LD startDate (full ISO instant). Coh CMS
+            // always emits a structured Event/MusicEvent/SportsEvent node
+            // with the canonical schedule; the visible "Event time:" label
+            // is editor-typed and occasionally drifts (G.E.M. audit
+            // 2026-05-21 — JSON-LD said 20:00, page label said 19:30, real
+            // ticket schedule was 20:00). Prefer JSON-LD when it provides
+            // a time component; fall through to prose strategies otherwise.
+            const jsonLdInstant = extractKallangJsonLdInstant(html);
+            if (jsonLdInstant) {
+              event.start_time = jsonLdInstant.start;
+              if (jsonLdInstant.end) event.end_time = jsonLdInstant.end;
+              console.log(
+                `[sportshub] Enriched from JSON-LD "${event.title?.slice(0, 40)}" → ${event.start_time}`,
+              );
+              return;
+            }
 
             const text = html.replace(/<[^>]+>/g, " ");
 
