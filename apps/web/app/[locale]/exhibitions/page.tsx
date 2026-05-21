@@ -44,12 +44,45 @@ export default async function ExhibitionsPage() {
 
   try {
     const supabase = getServerSupabase();
-    const { data } = await getEvents(supabase, { date: "week", limit: 200 });
+    // Walk the full week of events in pages — /exhibitions is a campaign-
+    // level view and must not silently drop rows when the week's
+    // non-recurring event count exceeds a fixed page size. The previous
+    // `limit: 200` starved sportshub midnight-start attractions whose
+    // start_time sorted past the cutoff (G.E.M. on 23 May 2026).
+    //
+    // `offset` here paginates the non-recurring query (q1) inside
+    // `getEvents`; the recurring-occurrences query (q2) is re-run each
+    // page and produces duplicates across pages — `dedupExhibitionEvents`
+    // below collapses them by event.id, so duplicates are harmless. The
+    // stop condition is "this page added zero NEW non-recurring ids" so
+    // re-emitted recurring rows don't keep the loop spinning.
+    //
+    // MAX_PAGES is a safety valve, not a feature cap.
+    const PAGE_SIZE = 200;
+    const MAX_PAGES = 50;
+    const all: Event[] = [];
+    const seenNonRecurringIds = new Set<string>();
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const { data } = await getEvents(supabase, {
+        date: "week",
+        offset: page * PAGE_SIZE,
+        limit: PAGE_SIZE,
+      });
+      let newIds = 0;
+      for (const e of data) {
+        all.push(e);
+        if (!e._occurrence_date && !seenNonRecurringIds.has(e.id)) {
+          seenNonRecurringIds.add(e.id);
+          newIds++;
+        }
+      }
+      if (newIds < PAGE_SIZE) break;
+    }
     // Dedup occurrence-expanded rows into one row per event.id BEFORE the rest
     // of the page sees the data. /exhibitions is a campaign-level view; a Daily
     // Mandai event or a year-long NatGallery tour should render once with its
     // true series window, not N times for each occurrence in the week.
-    initialEvents = dedupExhibitionEvents(data);
+    initialEvents = dedupExhibitionEvents(all);
   } catch {
     // Client renders empty-state if SSG prefetch fails
   }
