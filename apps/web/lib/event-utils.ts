@@ -80,7 +80,26 @@ export function isAllDayEvent(e: {
 }): boolean {
   const noTimeSource = NO_TIME_SOURCES.has(e.source) || e.source === "sistic";
   if (!noTimeSource) return false;
-  if (isSGTMidnight(e.start_time)) return true;
+  if (isSGTMidnight(e.start_time)) {
+    // sportshub listing cards carry a date but often no time, so the scraper
+    // falls back to SGT midnight. When the scraper also stamped a same-day
+    // end_time (e.g. G.E.M. start=end=2026-05-24T00:00 SGT), the row is an
+    // enrichment failure for a single-day concert, not a real all-day
+    // attraction — show it in a time bucket where the broken time is
+    // visible. Multi-day sportshub (span >= 2d) or recurring rows still
+    // pass through this branch. sportshub rows with end_time=null stay as
+    // exhibition too — that null-end shape is historical / pre-enrichment
+    // and the existing "no end" treatment is the right fallback.
+    if (
+      e.source === "sportshub" &&
+      !e.is_recurring &&
+      e.end_time &&
+      new Date(e.end_time).getTime() - new Date(e.start_time).getTime() < MULTI_DAY_THRESHOLD_MS
+    ) {
+      return false;
+    }
+    return true;
+  }
   if (!e.end_time) return getSingaporeHour(e.start_time) < PLACEHOLDER_HOUR_THRESHOLD;
   if (!e.is_recurring) {
     const span = new Date(e.end_time).getTime() - new Date(e.start_time).getTime();

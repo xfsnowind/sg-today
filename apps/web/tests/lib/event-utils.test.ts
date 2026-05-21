@@ -209,6 +209,24 @@ describe("isAllDayEvent", () => {
     ).toBe(false);
   });
 
+  it("returns false for sportshub single-day SGT-midnight concert (G.E.M. shape)", () => {
+    // sportshub listing cards sometimes carry only a date (no time), so the
+    // scraper falls back to SGT midnight. A single-day midnight sportshub
+    // row is enrichment-failure, not a real all-day attraction — keep it
+    // out of /exhibitions so the user sees it in the time bucket where the
+    // page's "Ended" badge / lifecycle will surface the broken time later.
+    // Multi-day sportshub (Dragon Boat, tournaments) still flows through
+    // the multi-day-span branch below and stays as an exhibition.
+    expect(
+      isAllDayEvent({
+        start_time: "2026-05-23T16:00:00+00:00", // SGT 24 May 00:00
+        end_time: "2026-05-23T16:00:00+00:00", // same instant — span 0
+        source: "sportshub",
+        is_recurring: false,
+      }),
+    ).toBe(false);
+  });
+
   it("returns true for sistic SGT-midnight events (legacy convention)", () => {
     expect(
       isAllDayEvent({
