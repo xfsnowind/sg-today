@@ -148,6 +148,24 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 **Free 是 nice-to-have，不是目标比例。** `valueBias=free`（被 `weekend-essentials` 使用）只是一个软性的 `+1` 评分加分 —— 故意做得很小。carousel 可能仍然偏向预算友好，因为免费活动有这个小加分，但实际输出的 mix 由评分排序产生。**没有**要求达成某个免费/付费比例，**没有**要求必须包含付费活动，**也没有**要求必须包含免费活动。如果排名 top N 在该日期窗口恰好全是免费，就发全免费；如果一个标志性场馆的付费演出分数压过三个免费选项，就在它们的位置发付费演出。selector 不监督 mix；caption 反映实际 landing 的内容即可。
 
+**Free 是中等级别信号 —— 永远不能做 hero copy。** 即使一个 carousel 恰好 9/12 或 9/9 都是免费，"free / 免费 / 0 元 / $0" 也**不得**占据以下任何 hero 位置：
+
+- 封面标题（`cover.png` 标题 L1+L2 —— 例如 ❌ `周末免费玩 / 12 件 0 元`、❌ `Free This / Weekend SG`）
+- caption 标题（rednote 的 `## 标题` 单行、IG `## Caption` 段首句 —— 例如 ❌ `周末 12 件免费玩｜0 元也好玩`、❌ `9 free things to do — every single one $0`）
+- caption 开头 hook（正文第一个非标题段落 —— 例如 ❌ `12 件活动，11 件免费 👇`）
+- 收尾 CTA（例如 ❌ `📌 0 元党看过来！`）
+- hashtag 集群挤占（7-10 个 tag 里超过 ~2 个免费相关 —— ❌ `#SGFree #FreeInSG #SaveMoneyInSG` 整组堆在一起）
+
+Free **可以**出现在这些中等级别位置（保留）：
+
+- 每张 slide 的单事件价格行（例如 ✅ `💰 免费` 一行 36-40px，紧挨时间/地点）
+- caption 列表里每条活动后的价格标注（例如 ✅ `4️⃣ 青年书缘《第七天》... 💰 免费 · 17–25 岁`）
+- 更宽 discovery tag 集合中 1-2 个免费相关 hashtag（例如 ✅ `#新加坡免费` 出现一次，跟 `#新加坡周末` `#新加坡亲子` 等并列）
+
+hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标志性场馆、cluster 多样性（"演唱会 + 华文 + 自然 + 社区"），不是价格主张。这条规则防住两种失败模式：(a) 价格主张型 hero 看起来像穷游清单，会把 marquee pick 低估（比如一个 "0 元周末" caption 里 slot 1 放着邓紫棋 $168-$358，读起来矛盾）；(b) 下周 mix 变成 50/50 付费/免费时，价格主张模板会崩，整篇 post 显得 off-brand。
+
+这条规则要防的真实事故（2026-05-23 post）：封面标题 `周末免费玩 / 12 件 0 元` + caption hook `12 件活动，11 件免费 👇 省钱又出片` 被发出去，但 slot 1 是 G.E.M. $168-$358 的演唱会 —— hero framing 跟实际内容打架。discovery framing（`本周末新加坡 12 件好玩` / `9 ways to spend your weekend`）对任何 mix 都能稳住。
+
 ### 小红书计划
 
 **账号设置：**

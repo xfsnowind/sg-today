@@ -158,6 +158,24 @@ The bias decides *how* to rank within those floors; the floors decide *who* is e
 
 **Free is a nice-to-have, never a target count.** `valueBias=free` (used by `weekend-essentials`) is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no requirement to hit a specific free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free. If a signature-venue paid show outscores three of the free picks, ship the paid show in their place. The selector does not police the mix; the caption reflects whatever lands.
 
+**Free is a medium-level signal — never hero copy.** Even when 9/12 or 9/9 of a carousel happens to be free, "free / 免费 / 0 元 / $0" must NOT occupy any of these hero positions:
+
+- Cover slide title (`cover.png` title L1+L2 — e.g. ❌ `周末免费玩 / 12 件 0 元`, ❌ `Free This / Weekend SG`)
+- Caption title (`## 标题` line in rednote, the hook in IG `## Caption` first line — e.g. ❌ `周末 12 件免费玩｜0 元也好玩`, ❌ `9 free things to do — every single one $0`)
+- Caption opening hook (first non-heading paragraph of the body — e.g. ❌ `12 件活动，11 件免费 👇`)
+- Closing CTA (e.g. ❌ `📌 0 元党看过来！`)
+- Hashtag-cluster dominance (more than ~2 free-related tags out of 7-10 — ❌ `#SGFree #FreeInSG #SaveMoneyInSG` as a cluster)
+
+Free IS appropriate in these medium-level positions (keep these):
+
+- Per-event price line on each slide (e.g. ✅ `💰 免费` row at 36-40px, next to time/venue)
+- Per-event price marker in the caption listing (e.g. ✅ `4️⃣ 青年书缘《第七天》... 💰 免费 · 17–25 岁`)
+- 1-2 free-related hashtags in the wider discovery tag block (✅ `#新加坡免费` once, alongside `#新加坡周末` `#新加坡亲子` etc.)
+
+The hero copy MUST reflect what the carousel *discovers* — multi-angle variety, marquee venues, cluster diversity ("演唱会 + 华文 + 自然 + 社区"), not a price-point claim. This protects against two failure modes: (a) price-claim hero copy reads as a budget-list and undersells the marquee pick (e.g. a "0 元周末" caption with G.E.M. at $168-$358 in slot 1 reads contradictory); (b) when next week's mix shifts to 50/50 paid/free, the price-claim template breaks and the post looks off-brand.
+
+Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `周末免费玩 / 12 件 0 元` + caption hook `12 件活动，11 件免费 👇 省钱又出片` was shipped despite slot 1 being a $168-$358 G.E.M. concert. The hero framing fought the actual content. Discovery framing (`本周末新加坡 12 件好玩` / `9 ways to spend your weekend`) handles any mix without breaking.
+
 ### Xiaohongshu (小红书) Plan
 
 **Account setup:**
