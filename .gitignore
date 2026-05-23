@@ -64,6 +64,9 @@ apps/scraper/scripts/_render-*.mjs
 apps/scraper/scripts/_prep-*.mjs
 apps/scraper/scripts/_fix-*.mjs
 apps/scraper/scripts/_download-*.mjs
+apps/scraper/scripts/_dl-*.mjs
+apps/scraper/scripts/_write-*.mjs
+apps/scraper/scripts/_aspect-*.mjs
 apps/scraper/scripts/_*-selected.json
 apps/scraper/scripts/_*-events.json
 apps/scraper/scripts/_selected-*/

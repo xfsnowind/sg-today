@@ -1,39 +1,43 @@
-## Caption (Page)
+## Page post
 
-Looking ahead to next week in Singapore — 9 free events to pencil into your calendar 🗓️
+**Body (Page post):**
 
-The Mon–Tue stretch (25–26 May) is unusually loaded: NLB has tai chi running back-to-back across Central and Geylang East, Punggol Library is hosting a hands-on hologram lab, and there's a free legal-literacy session on Wills + CPF Nomination on Zoom. Plus a community dance class, a board-games afternoon, an indie game-designers meetup, a family music programme, and a quiet reading hour to cap Tuesday. All free.
+Looking ahead to next week in Singapore — 9 picks across food, music, heritage and outdoors to put on the calendar 🗓️
 
-💃 **Mon 2:00pm — Let's Dance Learning Community** (Geylang East Library · free)
-🧘 **Mon 2:00pm — Tai Chi For Healthy Longevity** (Central Public Library · free)
-🎲 **Mon 2:00pm — Board Games B.F.F.** (Punggol Library · free)
-📜 **Mon 2:00pm — Upon Passing: Wills & CPF Nomination (Part 2 of 4)** (NLB Zoom · free)
-🎮 **Mon 7:45pm — #laiplayleow Game Designers Meetup** (Central Singapore · free)
-🎵 **Tue 10:30am — The Queentessentials (Run 2)** (Bishan Public Library · free)
-🧘 **Tue 2:00pm — Tai Chi For Healthy Longevity** (Geylang East Library · free)
-🔬 **Tue 2:00pm — Project Hololab** (Punggol Library Makers Space · free)
-📖 **Tue 7:00pm — Tuesday Reading @ Clementi** (Clementi · free)
+Mon 25 May rolls into a full week: a hands-on fish ball production tour to start the week (yes, you roll your own), a free heritage walk around Bishan, a Kranji coast walk with live-band dinner on Wednesday, hands-on bookbinding inside the WWII-era Former Ford Factory on Thursday, and a free indie afternoon concert at Central Arts Library on Saturday. Plus a community dance class, a family storytime, an evening reading meetup, and a Wednesday morning movement series. Mostly free, all save-worthy.
+
+🐟 **Mon 10:00am — DoDo Fish Ball Tour** (TSG Building · $35–$39)
+💃 **Mon 2:00pm — Let's Dance · Time of Your Life** (Geylang East Library · free)
+🚶 **Tue 10:30am — The Queentessentials Run 2** (Bishan Library walking tour · free)
+📚 **Tue 7:00pm — Tuesday Reading @ Clementi** (Clementi book meetup · free)
+🏃 **Wed 9:00am — RUMBLE (May Series)** (Adventures Unlimited · free)
+🌅 **Wed 4:30pm — Kranji Walk & Northern Chill** (Kranji coast + dinner · free)
+📒 **Thu 9:00am — Stamp Booklet @ Former Ford Factory** (National Archives · free)
+👶 **Thu 4:00pm — Storytime at Harbourfront** (Harbourfront Library · free)
+🎶 **Sat 4:30pm — D'Jam (afternoon of music)** (Central Arts Library · free)
 
 Full guide with venue addresses, times, and registration links: **https://sgtoday.sg/?utm_source=facebook&utm_medium=page&utm_campaign=next-week**
 
-Save this for the week ahead and share it with the friend who plans Monday over Sunday coffee.
+Save this for the week ahead and share with the friend who plans Monday over Sunday coffee ☕
 
-## Group variant
+## Group post
 
-Saving this one for the group — 9 free events on the calendar for next week (25–31 May) 🗓️
+**Body (Group post):**
 
-Hi everyone! Putting together a short, save-able list of 9 free programmes happening next Mon and Tue, mostly across NLB libraries — useful if you're plotting the week with family, friends, or after-work plans, especially if you're new to Singapore and still learning your way around the heartland branches.
+Saving this one for the group — 9 things to plan into next week (25–31 May) 🗓️
 
-Highlights for the group:
-- 💃 Let's Dance Learning Community at Geylang East Library — community dance, no partner needed
-- 🧘 Tai Chi For Healthy Longevity — running Mon at Central, Tue at Geylang East (pick whichever's closer)
-- 🎲 Board Games B.F.F. at Punggol Library — drop-in afternoon, all skill levels
-- 📜 Upon Passing: Wills & CPF Nomination (Part 2/4) — free legal-literacy session on Zoom, NLB
-- 🎮 #laiplayleow Game Designers Meetup — indie / aspiring devs, central Singapore evening
-- 🎵 The Queentessentials (Run 2) at Bishan Library — family-friendly music programme
-- 🔬 Project Hololab at Punggol Makers Space — hands-on hologram workshop
-- 📖 Tuesday Reading @ Clementi — quiet community reading hour
+Hi everyone! A short, save-able list of 9 events happening across next week in Singapore — mix of free and paid, mostly NLB / community / heritage with one nice paid food experience. Useful if you're plotting the week with kids, with parents-in-from-out-of-town, or just want to escape the WFH cabin fever.
+
+Group highlights:
+- 🐟 **DoDo Fish Ball Tour** Mon morning — hands-on, ages 5+, $35–$39 includes the tour
+- 💃 **Let's Dance · Time of Your Life** Mon afternoon — 55+ friendly community dance at Geylang East Library
+- 🚶 **The Queentessentials walking tour** Tue morning — free heritage walk anchored at Bishan Library
+- 🏃 **RUMBLE (May Series)** Wed morning — free group movement, open to all fitness levels
+- 🌅 **Kranji Walk & Northern Chill** Wed late-afternoon — free coast walk + farm dinner with live music
+- 📒 **Stamp Booklet @ Former Ford Factory** Thu morning — bind a souvenir booklet inside the WWII heritage site
+- 👶 **Harbourfront Storytime** Thu late-afternoon — drop-in English picture-book hour for ages 3–7
+- 🎶 **D'Jam at Central Arts Library** Sat afternoon — free indie acoustic set
 
 Full guide with venues + registration: **https://sgtoday.sg/?utm_source=facebook&utm_medium=group&utm_campaign=next-week**
 
-Feel free to share with your own group / cross-post — and reply with which one you're penciling in so we can spot each other 👋
+Cross-post welcome — reply with which one you're penciling in so we can spot each other 👋

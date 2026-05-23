@@ -1,42 +1,44 @@
-## Caption (Page)
+## Page post
 
-9 Free Picks This Weekend in Singapore — your no-spend short list 🌿
+**Body (Page post):**
+Your SG weekend, sorted: 9 picks from outdoors to creative. Tap "See more" for the full list.
 
-A morning of heritage walks at the Botanic Gardens, mobile-library pop-ups in the heartlands, beginner-friendly storytime, and a couple of mindful community moments. Every single one is free and bookable. Saturday is doing the heavy lifting — chain a heritage walk in the morning with a library storytime after lunch and you've covered two completely different Singapores in one day.
+From a 7 km dawn hike up Bukit Timah, to crocs at Sungei Buloh, karaoke on Liang Seah Street, a six-seat Sunday brunch, and a Catcher-in-the-Rye book club at the National Library — there's something here for solo wanderers, parents with little kids, and friend groups looking to meet new people.
 
-🌿 **Sat 9am — Race Against Time Tour** (NParks heritage walk, Singapore Botanic Gardens)
-🌱 **Sat 11am — Nature & Sustainability Tours** (Gardens by the Bay · Kingfisher Wetlands)
-🚶 **Sat 8am — Live Share Care Walk for Pack2Treat** (Adventures Unlimited community walk)
-👋 **Sat 8:30am — Walk & Conversation: Career Networking** (casual meetup walk)
-⚓ **Sat 9am — SHF2026: Behind the Scenes of SG's Port Legacy** (Singapore Heritage Festival)
-📚 **Sat 9am — MOLLY Weekend Outreach @ Teck Ghee View** (NLB community mobile library)
-🏠 **Sat 10am — Godrej Properties NRI Expo** (India real-estate showcase, free entry)
-📖 **Sat 10:30am — Storytime at Queenstown Library** (early-reader drop-in)
-🧘 **Sat 10:30am — Little Moments, Big Connection** (parent-kid mindfulness, Bedok Library)
+Highlights:
+• Bukit Timah Training Hike — Sun 9 AM · 7 km ruck loop
+• Croc & Friends at the Lookout — Sun 11:30 AM · Sungei Buloh
+• Fast Friending Evening — Sat 8 PM · ladies' entry free
+• Eat & Sing, Liang Seah St — Sat 7:30 PM · karaoke + grills
+• WBS Sunday Brunch Social — Sun 12 PM · 6 seats, real talk
+• Sketches & Stories with Joon — Sun 10 AM · drop-in art
+• Gateway Kids Club Storytime — Sat 10 AM · ages 3–8
+• Sama-Sama Book Club (Catcher in the Rye) — Sun 11 AM · NLB
+• Sat Games Night, Clark Quay — Sat 7:15 PM · boardgames
 
-Full guide with addresses, times, and registration links: **https://sgtoday.sg/?utm_source=facebook&utm_medium=page&utm_campaign=weekend-essentials**
+Save the post, send it to a friend, see you out there →
+https://sgtoday.sg/?utm_source=facebook&utm_medium=page&utm_campaign=weekend-essentials
 
-Save this and tag the friend who's always asking "what's on this weekend that won't cost anything?"
+#SGWeekend #ThingsToDoSG #SingaporeEvents
 
-## Group variant
+## Group post
 
-This weekend in Singapore — 9 completely free things, sharing for the group 🌿
+**Body (Group post):**
+Sharing in case it's useful — pulled together 9 things to do in Singapore this weekend covering hike, brunch, kids' storytime, book club, karaoke and a boardgame night.
 
-Hi everyone! Pulling together a save-able list of 9 free things happening this Saturday — useful if you're planning the weekend with family, friends, or new arrivals still learning the city. Heritage walks, library storytimes, community walks, mindful family sessions — all bookable, all $0.
+Picked these because they're low-commitment and beginner-friendly (drop-in, no big group commitment). Most are free admission, a couple are paid.
 
-Highlights for the group:
-- 🌿 Race Against Time heritage walk at Singapore Botanic Gardens — NParks-led, 9am Sat
-- 🌱 Nature & Sustainability Tour at Gardens by the Bay (Kingfisher Wetlands) — 11am Sat
-- 🚶 Live Share Care Walk for Pack2Treat — community-organised, 8am start
-- 👋 Walk & Conversation career networking meetup — 8:30am, central
-- ⚓ Singapore Heritage Festival: Behind the Scenes of SG's Port Legacy — 9am
-- 📚 MOLLY mobile library outreach @ Teck Ghee View — 9am, NLB community
-- 📖 Storytime at Queenstown Library — early-reader drop-in, 10:30am
-- 🧘 Little Moments, Big Connection mindfulness at Bedok Library — parent + kid, 10:30am
-- 🏠 Godrej Properties NRI Expo — free-entry showcase, 10am
+• Bukit Timah hike — Sun 9 AM · 7 km loop
+• Croc walk at Sungei Buloh — Sun 11:30 AM
+• Fast Friending — Sat 8 PM · ladies free entry
+• Karaoke + grill at Liang Seah St — Sat 7:30 PM
+• 6-seat Sunday brunch — Sun 12 PM
+• Drop-in sketching session — Sun 10 AM
+• Gateway Kids Storytime — Sat 10 AM · ages 3–8
+• Catcher in the Rye book club — Sun 11 AM · NLB
+• Clark Quay games night — Sat 7:15 PM
 
-Local tip: chain the 9am Race Against Time walk at SBG with the 10:30am Storytime at Queenstown — two completely different Singapores in one Saturday, both free.
+Full list with venue + RSVP links:
+https://sgtoday.sg/?utm_source=facebook&utm_medium=group&utm_campaign=weekend-essentials
 
-Full guide with venues + booking links: **https://sgtoday.sg/?utm_source=facebook&utm_medium=group&utm_campaign=weekend-essentials**
-
-Feel free to share with your own group / cross-post — and reply with which one you're locking in so we can spot each other 👋
+(I run sgtoday.sg — a free Singapore events directory, no ads. Happy to take this down if it's off-topic.)
