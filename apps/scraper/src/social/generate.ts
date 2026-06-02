@@ -1,3 +1,27 @@
+// =============================================================================
+// DEPRECATED — do not use this CLI for shipping social posts.
+//
+// This script always falls through to the LAYOUTS module (one-size-fits-all
+// templated chassis), which produces visibly "templated" carousels. The
+// /sg-today-rednote and /sg-today-instagram skills are the supported path —
+// they orchestrate the bespoke P×S SVG pipeline (one slide = one self-contained
+// SVG drawing from .agents/skills/sg-today/_shared/single-image-templates.md).
+//
+// This file is kept ONLY for:
+//   - legacy reference / git blame
+//   - scraper-side smoke tests
+//   - existing imports from apps/scraper/src/social/templates/* tests
+//
+// The `generate:social` package.json script has been removed. If you must run
+// this directly (e.g. to repro a historical render), use:
+//   pnpm exec tsx --env-file=../../.env src/social/generate.ts [args]
+//
+// See:
+//   - .agents/skills/sg-today/sg-today-rednote/SKILL.md
+//   - .agents/skills/sg-today/sg-today-instagram/SKILL.md
+//   - CLAUDE.md → "Social Media Post Generator"
+// =============================================================================
+
 import { THEMES, BATCH_THEMES } from "./types.js";
 import type { Platform, ThemeKey } from "./types.js";
 import { queryEvents, toSelectedEvent } from "./query.js";
@@ -112,6 +136,13 @@ async function generateSinglePost(
 }
 
 async function main(): Promise<void> {
+  console.warn(
+    "\n⚠️  DEPRECATED: src/social/generate.ts (the LAYOUTS-template path).\n" +
+      "   Use the /sg-today-rednote or /sg-today-instagram skill instead.\n" +
+      "   The skill orchestrates the bespoke P×S SVG render pipeline.\n" +
+      "   See .agents/skills/sg-today/sg-today-{rednote,instagram}/SKILL.md\n",
+  );
+
   const { platform, themes, date, maxEvents } = parseArgs(process.argv);
 
   console.log(`Platform: ${platform}`);

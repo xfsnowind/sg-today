@@ -2,7 +2,7 @@
 
 Source: `docs/social-design-references/solution-design/` and `docs/social-design-references/style-designs/` — wireframe instructions for the Photo Treatments (`P01–P16`) and finished poster examples for the Style Examples (`S01–S14`).
 
-This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. The deterministic `LAYOUTS` module in `apps/scraper/src/social/layouts/` is the fallback path for image-unusable cases only.
+This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. The legacy `LAYOUTS` module in `apps/scraper/src/social/layouts/` is **deprecated** and should not be used for new posts; image-unusable events are either dropped from the carousel or rendered with a photo-light P×S combo (`P14-encircled × S05-mega-letter-frame`, `P10-centered × S13-industrial-top-text`).
 
 ## Two-layer model
 
@@ -110,7 +110,7 @@ Prefer the **most specific** treatment that fits — only fall back to a general
 **Frame ratio rule:** Each frame matches its own source aspect (contain on both). Inter-frame gutter ≥ 40px on a 1200px canvas.
 **Best when:** You have two genuinely complementary photos for the same event — e.g. a workshop poster + the workshop's output, a venue exterior + an interior detail, a chef + the dish.
 **Avoid when:** You only have one source photo (don't synthesize a fake second image). Also avoid when the two photos clash in palette or subject scale — they need to read as siblings, not strangers.
-**Pipeline caveat:** The deterministic `LAYOUTS` module is single-image. P03 requires the bespoke path with two `image_url` inputs. Persist both on `events[i]` (e.g. `image_url_a`, `image_url_b`) so reruns reproduce.
+**Pipeline caveat:** P03 requires the bespoke P×S path with two `image_url` inputs. Persist both on `events[i]` (e.g. `image_url_a`, `image_url_b`) so reruns reproduce. (The legacy `LAYOUTS` module was single-image only; it is now deprecated, so this caveat is mostly historical — but the two-image data shape is still the right thing to persist.)
 
 ### P04 — Strip-Cut
 **Thumb:** `template-thumbs/P04-strip-cut.jpg`

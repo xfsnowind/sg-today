@@ -29,9 +29,11 @@ cd apps/scraper && pnpm test      # Run scraper tests
 cd apps/scraper && pnpm test:coverage  # Run with coverage report
 cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 
-# Social media post generation
-cd apps/scraper && pnpm generate:social -- --platform rednote --theme weekend-essentials
-cd apps/scraper && pnpm generate:social -- --platform instagram --batch
+# Social media post generation — ALWAYS via skill, never the CLI below.
+# Invoke the skill from Claude Code:
+#   /sg-today-rednote weekend essentials
+#   /sg-today-instagram family
+# The skill orchestrates Step 1-6 (query → bespoke P×S SVG render → caption → post.json → self-audit).
 ```
 
 **Test coverage (1,545+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 39 Playwright tests across 12 specs (split desktop/mobile via `testMatch`/`testIgnore`; test11 covers markdown content negotiation). Date accuracy: 99.1% verifiable (audit 2026-04-20). Category accuracy: 92.7% (round 6).
@@ -168,8 +170,8 @@ Frontend features:
 
 ## Social Media Post Generator
 
-- **Skills:** `/sg-today-rednote`, `/sg-today-instagram`
-- **CLI:** `cd apps/scraper && pnpm generate:social -- --platform <rednote|instagram> --theme <theme> [--batch] [--max-events N]`
+- **ALWAYS use the skills** — `/sg-today-rednote` and `/sg-today-instagram`. They orchestrate Step 1-6 of the bespoke P×S SVG render pipeline (one slide = one self-contained SVG picking from 16 Photo Treatments × 14 Style Examples in `_shared/single-image-templates.md`). **Do NOT call `pnpm generate:social` directly** — the underlying `apps/scraper/src/social/generate.ts` always falls back to the deprecated `LAYOUTS` template path (one-size-fits-all chassis) and produces visibly stale "templated" carousels that the skills are specifically designed to avoid. The script is kept only for legacy reference / scraper-side smoke tests; see Phase 3 in `apps/scraper/src/social/generate.ts` deprecation header.
+- **Skills:** `/sg-today-rednote` (Chinese caption + RN audience persona), `/sg-today-instagram` (English caption + general audience).
 - **Themes:** `week-preview`, `family`, `weekend-essentials`, `weekend-guide`, `next-week`
 - **Output:** `apps/scraper/output/social/{date}/{platform}/{theme}/` — cover.png, event-*.png, cta.png, post.json
 - **Asset storage:** Hand-written `caption.md` stays in git (tracked, reviewed). PNG + `post.json` live in Cloudflare R2 (`r2://${R2_BUCKET}/{date}/{platform}/{theme}/`) — large/regeneratable, not worth carrying in repo history. Sync with `pnpm --filter @sg-today/scraper social:r2-push -- --date YYYY-MM-DD [--platform X --theme Y --dry-run]` and `… social:r2-pull -- --date YYYY-MM-DD [--force]`. Env vars: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Scripts in `apps/scraper/scripts/social-r2-{push,pull,shared}.ts`.

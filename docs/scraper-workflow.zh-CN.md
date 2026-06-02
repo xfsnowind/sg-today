@@ -1019,14 +1019,18 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 
 ### 4.4 社交媒体海报生成器（相关但独立）
 
-- **Skills:** `/sg-today-rednote`、`/sg-today-instagram`
-- **CLI:** `cd apps/scraper && pnpm generate:social --
-  --platform <rednote|instagram> --theme <theme> [--batch] [--max-events N]`
+- **必须通过 skill** —— `/sg-today-rednote` 和 `/sg-today-instagram`。
+  Skill 编排 P×S 定制 SVG pipeline（每张 slide 是一个独立 SVG，
+  从 `_shared/single-image-templates.md` 选 Photo Treatment × Style Example）。
+- **不要使用 `pnpm generate:social`。** 底层的
+  `apps/scraper/src/social/generate.ts` 会回退到已废弃的
+  `LAYOUTS` 模板路径，产出同模板 carousel。
+  脚本 + LAYOUTS 模块仅保留作历史参考。
 - **输出：** `apps/scraper/output/social/{date}/{platform}/{theme}/`
-  （cover.png、event-*.png、cta.png、post.json）
-- **依赖：** `sharp`（图像合成）、`@napi-rs/canvas`（文本）、
-  Anthropic Claude API（caption 生成）。
-- **不写 DB。** 纯读端；可以放心迭代而不担心限流。
+  （cover.png、event-*.png、post.json、caption.md）。
+- **依赖：** `sharp`（图像合成）、`@napi-rs/canvas`（文本）。
+  Caption 由 skill 手写，不调 Claude API。
+- **不写 DB。** 纯读端。
 
 ### 4.5 相关文档
 

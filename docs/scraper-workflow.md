@@ -1103,15 +1103,18 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 
 ### 4.4 Social media post generator (related but separate)
 
-- **Skills:** `/sg-today-rednote`, `/sg-today-instagram`
-- **CLI:** `cd apps/scraper && pnpm generate:social --
-  --platform <rednote|instagram> --theme <theme> [--batch] [--max-events N]`
+- **ALWAYS via skill** — `/sg-today-rednote` and `/sg-today-instagram`.
+  These orchestrate the bespoke P×S SVG pipeline (one slide = one
+  self-contained SVG drawing from `_shared/single-image-templates.md`).
+- **Do NOT use `pnpm generate:social`.** The underlying
+  `apps/scraper/src/social/generate.ts` falls back to the deprecated
+  `LAYOUTS` template path, producing same-template carousels. The
+  script + LAYOUTS module are kept only for legacy reference.
 - **Output:** `apps/scraper/output/social/{date}/{platform}/{theme}/`
-  (cover.png, event-*.png, cta.png, post.json)
-- **Deps:** `sharp` (image composition), `@napi-rs/canvas` (text),
-  Anthropic Claude API for caption generation.
-- **No DB writes.** Pure read-side; safe to iterate without
-  rate-limit concerns.
+  (cover.png, event-*.png, post.json, caption.md).
+- **Deps:** `sharp` (image composition), `@napi-rs/canvas` (text).
+  Caption is hand-written by the skill, not Claude API.
+- **No DB writes.** Pure read-side.
 
 ### 4.5 Related docs
 

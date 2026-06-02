@@ -1,6 +1,6 @@
 ---
 name: sg-today-rednote
-description: Generate Xiaohongshu (RedNote) posts by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md`, with a deterministic LAYOUTS-module fallback only when the source image is unusable. Writes a Chinese caption — no AI image generation.
+description: Generate Xiaohongshu (RedNote) posts by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md`. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes a Chinese caption — no AI image generation.
 ---
 
 # SG Today — Xiaohongshu Post Generator
@@ -11,7 +11,7 @@ Produces ready-to-publish Xiaohongshu carousel slides — one slide per selected
 
 1. Fetch events from Supabase (Chinese-flavoured selection, venue extraction, hi-res image enrichment).
 2. **For every event, render a bespoke P×S catalog SVG → PNG.** Pick a Photo Treatment `P01-P16` from the source photo's aspect/subject and a Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Each slide is its own complete SVG string (no shared header / footer / pill helpers across slides) with palette from `derivePaletteFromImage(base)`. Vary combos across the carousel so adjacent slides don't share both P and S.
-3. **Fall back to the `LAYOUTS` module only when the source image is unusable** (null / 404 / `< 1KB` / placeholder filename) or its aspect is pathological (`> 3.0` ultra-wide or `< 0.4` ultra-tall). Compose via `LAYOUTS[layoutKey](base, ctx)`.
+3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
 4. Write the Chinese caption + tags (and companion captions for instagram / facebook / threads).
 5. Write `post.json`.
 6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
@@ -575,9 +575,18 @@ The `renderers` map is the **only** place that grows: you add a new entry the fi
 
 Persist `palette_preset` and `palette_brand` on `events[i]` in `post.json` for retrospective analysis.
 
-#### Step 2.E — Fallback: deterministic `LAYOUTS` module (image-unusable case only)
+#### Step 2.E — `LAYOUTS` module fallback (DEPRECATED — do not use for new posts)
 
-**Fire this path only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered** — i.e. `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`. Do NOT fall through here because "the photo doesn't fit a P treatment perfectly" or "the event tone is too generic" — `P10-centered × S01-cover-classic` is a valid universal P×S choice and always wins aesthetically over a `LAYOUTS` render.
+> **DEPRECATED.** The `LAYOUTS` module path is kept only for historical reference and existing scraper-side smoke tests. **Do not use it for new posts.** Its template-driven chassis produces visibly "same-template" carousels that are exactly what the P×S catalog path is designed to replace. The `pnpm generate:social` CLI that drove this path is also deprecated — see `apps/scraper/package.json` and the deprecation warning at the top of `apps/scraper/src/social/generate.ts`.
+>
+> **Replacement for image-unusable events.** When `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`, do ONE of the following — never fall through to `LAYOUTS`:
+>
+> 1. **Drop the event from the carousel** (preferred). `selectEvents` in `query.ts` already filters `image_url=null` at line 115. If your event got past that and the image still won't load, drop it from the candidate list and re-query for a backfill — never rendering it is better than rendering it badly.
+> 2. **Pick a photo-light P×S combo** that treats the photo as a small decorative element rather than the canvas. Recommended pairs: `P14-encircled × S05-mega-letter-frame` (small circular photo, four corner glyphs do the design work), `P10-centered × S13-industrial-top-text` (small middle photo band, oversized type carries the slide), `P01-flat × S10-handwriting-note` (paper bg, handwritten title + meta — photo is incidental).
+>
+> The "Image is unusable" / "Aspect is pathological" rows in Step 2.A still apply — they now route to one of the above two responses, not to `LAYOUTS`.
+>
+> The catalog reference below is preserved so you can read what the LAYOUTS chassis was supposed to express. If you find yourself reaching for one of these keys for a new post, stop and pick the P×S equivalent instead.
 
 `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven.
 

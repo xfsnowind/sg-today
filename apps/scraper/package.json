@@ -18,7 +18,6 @@
     "audit:dump-sidecars": "tsx --env-file=../../.env scripts/dump-audit-sidecars.ts",
     "audit:dump-sidecars-local": "tsx --env-file=../../.env.audit scripts/dump-audit-sidecars.ts",
     "audit:diff": "tsx scripts/diff-audit-reports.ts",
-    "generate:social": "tsx --env-file=../../.env src/social/generate.ts",
     "generate:brand": "tsx scripts/generate-brand-images.ts",
     "generate:carousel": "tsx scripts/generate-ig-final.ts",
     "generate:rednote": "tsx scripts/generate-rednote-carousel.ts",
