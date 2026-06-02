@@ -1,0 +1,15 @@
+{
+  "name": "guizang-social-card-skill",
+  "version": "1.0.0",
+  "description": "",
+  "keywords": [],
+  "license": "ISC",
+  "author": "",
+  "main": "index.js",
+  "scripts": {
+    "validate": "node validate-social-deck.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.60.0"
+  }
+}
