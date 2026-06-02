@@ -1,0 +1,269 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Event } from "@sg-today/types";
+import { computeDateWindow, loadRecentSelectedUrls, scoreEvent, selectEvents } from "../query.js";
+import { THEMES } from "../types.js";
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "1",
+    title: "Test Event",
+    description: null,
+    language: "en",
+    start_time: "2026-06-10T19:30:00+08:00",
+    end_time: "2026-06-10T21:30:00+08:00",
+    venue_id: null,
+    category: ["music"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: false,
+    is_sold_out: false,
+    ticket_url: null,
+    image_url: "https://example.com/hero.jpg",
+    source: "test",
+    source_id: "t1",
+    source_url: "https://example.com/event-1",
+    status: "active",
+    created_at: "2026-06-01T00:00:00Z",
+    updated_at: "2026-06-01T00:00:00Z",
+    raw_date_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    venue: {
+      id: "v1",
+      name: "Esplanade",
+      address: null,
+      area: null,
+      location: null,
+      website: null,
+    },
+    _occurrence_date: "",
+    _occurrences: [],
+    ...overrides,
+  } as Event;
+}
+
+describe("computeDateWindow — weekend-lookahead", () => {
+  const theme = THEMES.family;
+
+  it("uses weekend-lookahead dateFilter (was 'week')", () => {
+    expect(theme.dateFilter).toBe("weekend-lookahead");
+  });
+
+  it("Wed release → [Wed, next Mon) = 5 days", () => {
+    // 2026-06-03 is a Wednesday.
+    const w = computeDateWindow(theme, "2026-06-03");
+    expect(w.start.slice(0, 10)).toBe("2026-06-03");
+    expect(w.end.slice(0, 10)).toBe("2026-06-08"); // next Monday
+  });
+
+  it("Mon release → [Mon, next Mon) = 7 days (full week ahead)", () => {
+    // 2026-06-01 is a Monday.
+    const w = computeDateWindow(theme, "2026-06-01");
+    expect(w.start.slice(0, 10)).toBe("2026-06-01");
+    expect(w.end.slice(0, 10)).toBe("2026-06-08");
+  });
+
+  it("Fri release → [Fri, next Mon) = 3 days", () => {
+    // 2026-06-05 is a Friday.
+    const w = computeDateWindow(theme, "2026-06-05");
+    expect(w.start.slice(0, 10)).toBe("2026-06-05");
+    expect(w.end.slice(0, 10)).toBe("2026-06-08");
+  });
+
+  it("Sat release → [Sat, next Mon) = 2 days", () => {
+    // 2026-06-06 is a Saturday.
+    const w = computeDateWindow(theme, "2026-06-06");
+    expect(w.start.slice(0, 10)).toBe("2026-06-06");
+    expect(w.end.slice(0, 10)).toBe("2026-06-08");
+  });
+
+  it("Sun release → [Sun, next Mon) = 1 day", () => {
+    // 2026-06-07 is a Sunday.
+    const w = computeDateWindow(theme, "2026-06-07");
+    expect(w.start.slice(0, 10)).toBe("2026-06-07");
+    expect(w.end.slice(0, 10)).toBe("2026-06-08");
+  });
+
+  it("never returns a window with start < release date", () => {
+    // Iterate over a full week of releases — verifies the no-past-events
+    // invariant that the 2026-05-20 incident regressed.
+    for (const release of [
+      "2026-06-01",
+      "2026-06-02",
+      "2026-06-03",
+      "2026-06-04",
+      "2026-06-05",
+      "2026-06-06",
+      "2026-06-07",
+    ]) {
+      const w = computeDateWindow(theme, release);
+      expect(w.start.slice(0, 10)).toBe(release);
+    }
+  });
+});
+
+describe("scoreEvent — dedup penalty", () => {
+  it("subtracts 5 when event's source_url is in dedupUrls", () => {
+    const e = makeEvent({ source_url: "https://example.com/marquee" });
+    const baseline = scoreEvent(e, "balanced", "general", null);
+    const penalised = scoreEvent(
+      e,
+      "balanced",
+      "general",
+      new Set(["https://example.com/marquee"]),
+    );
+    expect(penalised).toBe(baseline - 5);
+  });
+
+  it("no penalty when dedupUrls is null", () => {
+    const e = makeEvent({ source_url: "https://example.com/x" });
+    expect(scoreEvent(e, "balanced", "general", null)).toBe(scoreEvent(e, "balanced", "general"));
+  });
+
+  it("no penalty when source_url not in set", () => {
+    const e = makeEvent({ source_url: "https://example.com/fresh" });
+    const baseline = scoreEvent(e, "balanced", "general", null);
+    const withSet = scoreEvent(
+      e,
+      "balanced",
+      "general",
+      new Set(["https://example.com/something-else"]),
+    );
+    expect(withSet).toBe(baseline);
+  });
+
+  it("marquee event can survive penalty when bias + signature stack high", () => {
+    // image (+3) + value bias paid ≥80 (+3) + signature venue (+3) = 9, then
+    // -5 dedup penalty = 4. Should still beat a generic fresh event.
+    const marqueeRepeat = makeEvent({
+      title: "G.E.M. World Tour",
+      is_free: false,
+      price_min: 168,
+      source_url: "https://example.com/marquee",
+    });
+    const freshGeneric = makeEvent({
+      id: "2",
+      title: "Generic library workshop",
+      is_free: true,
+      image_url: "https://example.com/x.jpg",
+      source_url: "https://example.com/generic",
+      venue: { ...makeEvent().venue!, name: "Random Library" },
+    });
+    const dedup = new Set(["https://example.com/marquee"]);
+    expect(scoreEvent(marqueeRepeat, "value", "general", dedup)).toBeGreaterThan(
+      scoreEvent(freshGeneric, "value", "general", dedup),
+    );
+  });
+});
+
+describe("selectEvents — dedup behaviour", () => {
+  it("prefers fresh events when scores would otherwise be equal", () => {
+    const seen = makeEvent({
+      id: "seen",
+      title: "Same-tier seen",
+      source_url: "https://example.com/seen",
+      category: ["music"],
+    });
+    const fresh = makeEvent({
+      id: "fresh",
+      title: "Same-tier fresh",
+      source_url: "https://example.com/fresh",
+      category: ["arts"],
+    });
+    const events = [seen, fresh];
+    const selected = selectEvents(
+      events,
+      1,
+      "balanced",
+      "general",
+      new Set(["https://example.com/seen"]),
+    );
+    expect(selected[0]!.id).toBe("fresh");
+  });
+});
+
+describe("loadRecentSelectedUrls", () => {
+  let tmpRoot: string;
+
+  beforeEach(() => {
+    tmpRoot = mkdtempSync(join(tmpdir(), "sg-social-dedup-"));
+  });
+
+  afterEach(() => {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  function writePost(
+    date: string,
+    platform: string,
+    theme: string,
+    events: Array<{ source_url: string }>,
+  ): void {
+    const dir = join(tmpRoot, date, platform, theme);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "post.json"), JSON.stringify({ events }, null, 2));
+  }
+
+  it("returns empty set when no prior posts exist", () => {
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(0);
+  });
+
+  it("collects source_urls from posts in past 6 days, same platform", () => {
+    writePost("2026-06-01", "rednote", "week-preview", [
+      { source_url: "https://example.com/a" },
+      { source_url: "https://example.com/b" },
+    ]);
+    writePost("2026-06-02", "rednote", "weekend-guide", [{ source_url: "https://example.com/c" }]);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(3);
+    expect(urls.has("https://example.com/a")).toBe(true);
+    expect(urls.has("https://example.com/c")).toBe(true);
+  });
+
+  it("ignores other platform's posts", () => {
+    writePost("2026-06-01", "instagram", "week-preview", [
+      { source_url: "https://example.com/ig-only" },
+    ]);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(0);
+  });
+
+  it("ignores posts older than 6 days", () => {
+    writePost("2026-05-25", "rednote", "week-preview", [
+      { source_url: "https://example.com/too-old" },
+    ]);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(0);
+  });
+
+  it("ignores the release date's own folder (only past days)", () => {
+    writePost("2026-06-03", "rednote", "week-preview", [
+      { source_url: "https://example.com/today" },
+    ]);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(0);
+  });
+
+  it("survives malformed post.json without throwing", () => {
+    const dir = join(tmpRoot, "2026-06-01", "rednote", "week-preview");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "post.json"), "{ not valid json");
+    expect(() => loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot)).not.toThrow();
+  });
+
+  it("survives missing events array", () => {
+    const dir = join(tmpRoot, "2026-06-01", "rednote", "week-preview");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "post.json"), JSON.stringify({ platform: "rednote" }));
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(0);
+  });
+});

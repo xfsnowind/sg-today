@@ -26,7 +26,12 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     valueBias: "balanced",
   },
   family: {
-    dateFilter: "week",
+    // family posts ship on Wed in the marketing cadence; the audience is
+    // parents planning the upcoming weekend. The window "weekend-lookahead"
+    // covers [release, next Mon) so Wed→Sun-night events surface, but a Mon
+    // release would also catch the full week including weekend. See
+    // computeDateWindow for per-DoW behaviour.
+    dateFilter: "weekend-lookahead",
     categoryFilter: "family",
     rednoteTitleHint: "亲子活动推荐",
     instagramTitleHint: "Family Events This Week",

@@ -1,5 +1,11 @@
 import type { Event } from "@sg-today/types";
 import type { SelectedEvent, ThemeConfig } from "./types.js";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const WELL_KNOWN_VENUES = new Set([
   "esplanade",
@@ -62,10 +68,22 @@ function chineseFriendlyBonus(event: Event): number {
 export type ValueBias = "free" | "value" | "balanced";
 export type Audience = "general" | "cn";
 
+/**
+ * Score an event for social-post selection.
+ *
+ * `dedupUrls` is the cross-post dedup set: events whose `source_url` is in
+ * this set were already featured by another post in the same release week,
+ * so this score gets a -5 penalty. The penalty is soft — a strong marquee
+ * pick (image=+3, free=+1, signature=+1, cn-bonus=+2) can still survive
+ * the deduction and re-appear if no other event in this theme's pool tops
+ * it. The fix is intentional: we'd rather repeat a marquee than ship a
+ * second-rate event just to avoid overlap.
+ */
 export function scoreEvent(
   event: Event,
   bias: ValueBias = "free",
   audience: Audience = "general",
+  dedupUrls: Set<string> | null = null,
 ): number {
   let score = 0;
   if (event.image_url) score += 3;
@@ -103,6 +121,12 @@ export function scoreEvent(
   // Xiaohongshu / mainland tourism viewers.
   if (audience === "cn") score += chineseFriendlyBonus(event);
 
+  // Cross-post dedup penalty. Applied last so it competes with audience +
+  // signature bonuses on equal footing. See JSDoc on scoreEvent.
+  if (dedupUrls && event.source_url && dedupUrls.has(event.source_url)) {
+    score -= 5;
+  }
+
   return score;
 }
 
@@ -111,9 +135,10 @@ export function selectEvents(
   maxEvents: number,
   bias: ValueBias = "free",
   audience: Audience = "general",
+  dedupUrls: Set<string> | null = null,
 ): Event[] {
   const active = events.filter((e) => !e.is_sold_out && e.status === "active" && e.image_url);
-  const scored = active.map((e) => ({ event: e, score: scoreEvent(e, bias, audience) }));
+  const scored = active.map((e) => ({ event: e, score: scoreEvent(e, bias, audience, dedupUrls) }));
   scored.sort((a, b) => b.score - a.score);
 
   const selected: Event[] = [];
@@ -305,6 +330,78 @@ function toSgtIso(d: Date): string {
 }
 
 /**
+ * Build a dedup set of `source_url`s from posts already shipped in the same
+ * release week (release date and the 6 calendar days before it).
+ *
+ * Why: the marketing cadence publishes 5 themes across Mon/Wed/Fri/Sat/Sun.
+ * Without memory, week-preview (Mon) and family (Wed) and weekend-guide (Fri)
+ * all rank against the same event pool and pick the same marquee shows. The
+ * scoring penalty (-5 in `scoreEvent`) lets the next theme bypass already-
+ * featured events unless the marquee is so strong it outscores even with the
+ * penalty.
+ *
+ * Reads `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*\/post.json` for
+ * every date in the window, harvesting events[].source_url. The function is
+ * tolerant — missing files, malformed JSON, unreadable dirs all return empty
+ * rather than throwing. We never want dedup-discovery to break a generator
+ * run.
+ *
+ * Scope notes:
+ * - Per-platform: rednote post.json on Mon doesn't suppress instagram on Wed.
+ *   The audiences don't see each other.
+ * - 7-day rolling window: chosen because the marketing cadence is weekly.
+ *   ISO-week boundary would be more correct but adds DoW math; rolling 7 is
+ *   simpler and the failure mode (Sun post sees Mon-Sat of same calendar week)
+ *   is the desired behaviour anyway.
+ */
+export function loadRecentSelectedUrls(
+  releaseDate: string,
+  platform: "rednote" | "instagram",
+  outputBase?: string,
+): Set<string> {
+  const urls = new Set<string>();
+  const base = outputBase ?? join(__dirname, "..", "..", "output", "social");
+  if (!existsSync(base)) return urls;
+
+  // Anchor at noon SGT (04:00 UTC) so the UTC date matches the SGT calendar
+  // date and `getUTCDate()` walks the right day. Anchoring at 00:00 SGT means
+  // the UTC repr is 16:00 prior-day, which breaks the offset arithmetic on
+  // UTC-based hosts (the case in CI / GitHub Actions / vitest under Linux).
+  const releaseDay = new Date(`${releaseDate}T12:00:00+08:00`);
+  for (let offset = 1; offset <= 6; offset++) {
+    const d = new Date(releaseDay);
+    d.setUTCDate(d.getUTCDate() - offset);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const dateDir = `${yyyy}-${mm}-${dd}`;
+    const platformDir = join(base, dateDir, platform);
+    if (!existsSync(platformDir)) continue;
+
+    let themes: string[];
+    try {
+      themes = readdirSync(platformDir);
+    } catch {
+      continue;
+    }
+    for (const theme of themes) {
+      const postPath = join(platformDir, theme, "post.json");
+      if (!existsSync(postPath)) continue;
+      try {
+        const raw = readFileSync(postPath, "utf8");
+        const post = JSON.parse(raw) as { events?: Array<{ source_url?: string }> };
+        for (const ev of post.events ?? []) {
+          if (ev.source_url) urls.add(ev.source_url);
+        }
+      } catch {
+        // Malformed post.json — skip, don't fail the generator.
+      }
+    }
+  }
+  return urls;
+}
+
+/**
  * Compute the SGT-anchored `[start, end)` window for a theme's date filter,
  * relative to a release date (post publish date, NOT today).
  *
@@ -374,6 +471,20 @@ export function computeDateWindow(
       end.setDate(end.getDate() + 7);
       break;
     }
+    case "weekend-lookahead": {
+      // [release, next Monday) — gives 3-7 days of lookahead depending on DoW.
+      // Used by `family` (publishes Wed in the marketing cadence). On Sat/Sun
+      // this is equivalent to "weekend"; on Mon-Fri it stretches forward to
+      // cover the upcoming weekend without including past Mon-Tue days. The
+      // window collapses to 1 day on Sun release (next Mon = tomorrow).
+      start = new Date(sod);
+      // daysToNextMon: how many days from release date to the upcoming Monday.
+      // Mon → 7, Tue → 6, …, Sat → 2, Sun → 1.
+      const daysToNextMon = sgtDow === 0 ? 1 : 8 - sgtDow;
+      end = new Date(sod);
+      end.setDate(end.getDate() + daysToNextMon);
+      break;
+    }
     default: {
       start = new Date(sod);
       end = new Date(sod);
@@ -388,7 +499,12 @@ export async function queryEvents(
   theme: ThemeConfig,
   maxEvents: number,
   audience: Audience = "general",
-  options: { enrichImages?: boolean; releaseDate?: string } = {},
+  options: {
+    enrichImages?: boolean;
+    releaseDate?: string;
+    platform?: "rednote" | "instagram";
+    dedupUrls?: Set<string> | null;
+  } = {},
 ): Promise<{ events: Event[]; dateRange: string }> {
   const { enrichImages = true } = options;
   // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
@@ -435,11 +551,30 @@ export async function queryEvents(
   // when they bypass queryEvents (Fix #5).
   assertEventsAreFuture(data ?? [], releaseDate, `queryEvents (window [${start}, ${end}))`);
 
+  // Cross-post dedup: if the caller didn't say anything (`dedupUrls` absent
+  // from options entirely) and `platform` is set, auto-scan the 6 prior days
+  // of post.json files for events the same platform already shipped this
+  // release week. The -5 penalty in scoreEvent lets a strong marquee still
+  // win; weak repeats drop in favour of fresh picks.
+  //
+  // Caller can pass `dedupUrls: null` to explicitly disable, or pass a Set
+  // to override (used by tests + future batch loops that need cross-theme
+  // memory inside a single process).
+  let dedupUrls: Set<string> | null;
+  if ("dedupUrls" in options) {
+    dedupUrls = options.dedupUrls ?? null;
+  } else if (options.platform) {
+    dedupUrls = loadRecentSelectedUrls(releaseDate, options.platform);
+  } else {
+    dedupUrls = null;
+  }
+
   const selected = selectEvents(
     (data ?? []) as Event[],
     maxEvents,
     theme.valueBias ?? "free",
     audience,
+    dedupUrls,
   );
 
   // Compute date range string from the events. `selected` was re-ranked by

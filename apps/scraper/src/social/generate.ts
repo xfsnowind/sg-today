@@ -82,6 +82,7 @@ async function generateSinglePost(
   // RN incident where a Tue-generated post shipped a Mon event.
   const { events, dateRange } = await queryEvents(themeConfig, maxEvents, audience, {
     releaseDate: date,
+    platform,
   });
 
   if (events.length === 0) {
