@@ -3,7 +3,13 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Event } from "@sg-today/types";
-import { computeDateWindow, loadRecentSelectedUrls, scoreEvent, selectEvents } from "../query.js";
+import {
+  assertEventsAreFuture,
+  computeDateWindow,
+  loadRecentSelectedUrls,
+  scoreEvent,
+  selectEvents,
+} from "../query.js";
 import { THEMES } from "../types.js";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -265,5 +271,35 @@ describe("loadRecentSelectedUrls", () => {
     writeFileSync(join(dir, "post.json"), JSON.stringify({ platform: "rednote" }));
     const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
     expect(urls.size).toBe(0);
+  });
+});
+
+describe("assertEventsAreFuture — timezone-aware compare", () => {
+  it("treats SGT midnight as not-past for same-day release (regression: Sat-midnight false-flag)", () => {
+    // DB stores SGT 2026-06-06 00:00 as UTC 2026-06-05 16:00. The old lexicographic
+    // compare false-flagged this as past relative to releaseDate 2026-06-06.
+    const events = [{ start_time: "2026-06-05T16:00:00+00:00", title: "Sat midnight SGT event" }];
+    expect(() => assertEventsAreFuture(events, "2026-06-06")).not.toThrow();
+  });
+
+  it("still throws for genuinely past events", () => {
+    const events = [{ start_time: "2026-05-30T08:00:00+00:00", title: "Last week event" }];
+    expect(() => assertEventsAreFuture(events, "2026-06-06")).toThrow(/start_time < release/);
+  });
+
+  it("accepts events strictly later than release start", () => {
+    const events = [
+      { start_time: "2026-06-06T02:00:00+08:00", title: "Sat 2am SGT" },
+      { start_time: "2026-06-07T12:00:00+08:00", title: "Sun noon SGT" },
+    ];
+    expect(() => assertEventsAreFuture(events, "2026-06-06")).not.toThrow();
+  });
+
+  it("ignores events with missing/null start_time", () => {
+    const events = [
+      { start_time: null, title: "Bad row" },
+      { start_time: "2026-06-06T02:00:00+08:00", title: "Good row" },
+    ];
+    expect(() => assertEventsAreFuture(events, "2026-06-06")).not.toThrow();
   });
 });

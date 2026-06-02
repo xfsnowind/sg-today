@@ -286,7 +286,11 @@ export function toSelectedEvent(event: Event): SelectedEvent {
  * incident slipped past the SKILL's "future-events-only" rule.
  *
  * Pass any object with `start_time?: string` and `title?: string`; the helper
- * checks lexicographic ISO order so any consistent ISO encoding works.
+ * compares parsed instants (Date.parse), so DB rows encoded as `+00:00` and a
+ * release date encoded as SGT midnight compare correctly. Previously this used
+ * lexicographic string compare and false-flagged Sat-midnight SGT events that
+ * Supabase returns as the prior calendar day in UTC (e.g. SGT 2026-06-06 00:00
+ * → DB `2026-06-05T16:00:00+00:00`).
  *
  * @throws Error with detail (count + first 3 violations) if any event is past.
  */
@@ -295,10 +299,12 @@ export function assertEventsAreFuture(
   releaseDate: string,
   source = "assertEventsAreFuture",
 ): void {
-  const releaseStart = `${releaseDate}T00:00:00+08:00`;
-  const violations = events.filter(
-    (e) => typeof e.start_time === "string" && e.start_time < releaseStart,
-  );
+  const releaseMs = Date.parse(`${releaseDate}T00:00:00+08:00`);
+  const violations = events.filter((e) => {
+    if (typeof e.start_time !== "string") return false;
+    const ms = Date.parse(e.start_time);
+    return Number.isFinite(ms) && ms < releaseMs;
+  });
   if (violations.length === 0) return;
   const sample = violations
     .slice(0, 3)
