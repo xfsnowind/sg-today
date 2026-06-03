@@ -16,13 +16,13 @@ Produces ready-to-publish Instagram carousel slides — one slide per selected e
 5. Write `post.json`.
 6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
 
-**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides plus a leading `cover.png` (mandatory for every multi-event compilation — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → PNG render — identical inputs produce identical output across runs.
+**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides plus a leading `cover.jpg` (mandatory for every multi-event compilation — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → JPG render (sharp `.jpeg({ quality: 85, progressive: true, mozjpeg: true })`) — identical inputs produce identical output across runs.
 
 ## Output Location
 
 `apps/scraper/output/social/{YYYY-MM-DD}/instagram/{theme}/`
 
-Files written: `event-1.png` … `event-N.png`, `caption.md`, `post.json` (plus `cover.png` for multi-event themes).
+Files written: `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` (plus `cover.jpg` for multi-event themes).
 
 ## Themes
 
@@ -174,7 +174,7 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 4. Cross-check incompatibility per Step 2.C; reroll if the combo clashes.
 5. **Compose the editorial body slot** (see "Editorial body slot" below) — extract 3-5 hooks / cast list / pull-quote from the event's `description` / `category` / `venue`. This is mandatory content, not optional flourish.
 6. Write a complete, self-contained SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
-7. Save as `event-{i+1}.png`.
+7. Save as `event-{i+1}.jpg`.
 
 **P×S combos can repeat across the carousel — and often should.** If 3 events naturally want `P10-centered × S01-cover-classic` (saturated marquee treatment), use it 3 times. As long as each slide carries different event-specific bullets (`WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?`) + pull-quotes, the chassis can repeat. **The constraint is "no shared visual skeleton" (Pre-flight #5), not "no repeated P×S".** Force-diversifying chassis when the cargo can carry the variety wastes render budget and degrades each slide.
 
@@ -277,7 +277,7 @@ The only documented exception: a single reverse-text element layered on a photo 
 
 Every event poster image MUST be rendered with `preserveAspectRatio="xMidYMid meet"` so the entire poster is visible (zero-crop). When the frame aspect doesn't match the source, **letterbox with `palette.paper` or `palette.ink`** — never crop. `slice` is only allowed on:
 
-- The `cover.png` mosaic (multi-event cover slide).
+- The `cover.jpg` mosaic (multi-event cover slide).
 - Pure decorative backdrop / blur layers, when the main photo is ALSO rendered on the same slide with `meet`.
 
 Per-slide event renderers using `slice` to fit a square poster into a tall band cut off the artist names / dates / cast strip at the top or bottom — the reader loses the source poster's burned-in metadata.
@@ -545,7 +545,7 @@ for (let i = 0; i < events.length; i++) {
     renderer = `LAYOUTS fallback: bubble`;
   }
 
-  writeFileSync(`${OUT}/event-${i + 1}.png`, buf);
+  writeFileSync(`${OUT}/event-${i + 1}.jpg`, buf);
   // Persist comp + renderer + preset + brand on events[i] for post.json.
 }
 ```
@@ -625,7 +625,7 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 ### Step 2.F — Render a cover slide (mandatory for multi-event compilations)
 
-Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.png` as **slide 0** of the carousel. Skip only for single-event posts.
+Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.jpg` as **slide 0** of the carousel. Skip only for single-event posts.
 
 The cover is NOT a P×S composition. It uses the **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). The current canonical layout is **`C02-grid-overlay`** — a full-bleed 3×3 photo grid with a centred title block layered on top:
 
@@ -656,7 +656,7 @@ Latin titles cap at **140px** (vs 156px on rednote) because Latin glyphs run wid
 
 **Date range — MANDATORY (cover schedule must start on or after the publish date):**
 
-The schedule subtitle's range MUST start on or after the post's publish date — never before. The publish date is the `YYYY-MM-DD` folder under `apps/scraper/output/social/`: e.g. `2026-05-20/instagram/family/cover.png` publishes on Wed 2026-05-20, so the cover schedule cannot include Tue 2026-05-19 or anything earlier. The cover's job is to anchor the viewer on what is **ahead**, not recap a window that has already partly closed.
+The schedule subtitle's range MUST start on or after the post's publish date — never before. The publish date is the `YYYY-MM-DD` folder under `apps/scraper/output/social/`: e.g. `2026-05-20/instagram/family/cover.jpg` publishes on Wed 2026-05-20, so the cover schedule cannot include Tue 2026-05-19 or anything earlier. The cover's job is to anchor the viewer on what is **ahead**, not recap a window that has already partly closed.
 
 | Folder | Publish day | ✅ Valid schedule subtitle | ❌ Invalid (starts in the past) |
 |---|---|---|---|
@@ -676,7 +676,7 @@ The schedule subtitle's range MUST start on or after the post's publish date —
 
 **Photo selection:** pass all event-N.jpg files in carousel order (event-1 → event-N where N = max_events, default 9). The first photo seeds the palette via `derivePaletteFromImage`, so put the visually strongest event at index 0.
 
-**Persist `cover: "cover.png"` on `post.json`** to mark its presence.
+**Persist `cover: "cover.jpg"` on `post.json`** to mark its presence.
 
 **Reference**: `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run) — implements C02 for both rednote and instagram in the same file.
 
@@ -770,13 +770,13 @@ If ANY check fails (main > 500c OR any variant > 500c), rewrite the offending bl
 
 ### Step 4 — Write post.json
 
-Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "instagram"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.png", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/query.ts`).
+Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "instagram"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/query.ts`).
 
 **Why `source_url` is mandatory.** `queryEvents` auto-scans the prior 6 days of post.json files on the same platform and feeds the union of `events[].source_url` into `scoreEvent` as a `-5` penalty (cross-post dedup). A post.json that omits `source_url` is invisible to the dedup scan — the next post still happily reselects the same marquee event. The penalty is soft (a strong marquee survives) but the scan must HAVE the keys to make the decision.
 
 ### Step 5 — Self-audit every rendered slide
 
-Before reporting success, audit each `event-N.png` against the checklist in `../_shared/social-post-self-audit.md`. The checklist has two phases:
+Before reporting success, audit each `event-N.jpg` against the checklist in `../_shared/social-post-self-audit.md`. The checklist has two phases:
 
 1. **Pre-flight (all BLOCKING)** — event-driven palette · `contain` photo with no `slice` · source-image identity · lead-time buffer · per-combo independent SVG · persona / cluster fit · editorial body slot.
 2. **Six post-render axes (A–F)** — font size · collisions (incl. B.1 text-bbox ≠ photo-bbox) · empty space · spacing rhythm · salience of title / schedule / `sgtoday.sg` · line-height ≥ 1.4×.

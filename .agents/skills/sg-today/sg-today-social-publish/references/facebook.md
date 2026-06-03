@@ -2,7 +2,7 @@
 
 Start URL: `https://www.facebook.com/profile.php?id=61589266501043`
 Caption source: `apps/scraper/output/social/{DATE}/facebook/{theme}/caption.md`
-Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — `cover.png` + `event-1.png` … `event-8.png` (9 files). FB has no FB-specific images; reuses IG slides.
+Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — `cover.jpg` + `event-1.jpg` … `event-8.jpg` (9 files). FB has no FB-specific images; reuses IG slides.
 
 ## Reality check — FB Pages have NO inline "Save as draft" (verified 2026-05-13)
 
@@ -54,10 +54,10 @@ Useful labels (verified 2026-05-13):
 curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
   "selector": "[role=dialog] input[type=file][multiple]",
   "files": [
-    "/abs/path/instagram/family/cover.png",
-    "/abs/path/instagram/family/event-1.png",
+    "/abs/path/instagram/family/cover.jpg",
+    "/abs/path/instagram/family/event-1.jpg",
     "...",
-    "/abs/path/instagram/family/event-8.png"
+    "/abs/path/instagram/family/event-8.jpg"
   ]
 }'
 ```

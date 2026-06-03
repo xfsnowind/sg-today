@@ -5,7 +5,7 @@ Start URL: `https://creator.xiaohongshu.com/publish/publish?source=official`
 
 Caption source: `apps/scraper/output/social/{DATE}/rednote/{theme}/caption.md` — parser returns JSON `{"title": "…", "body": "…"}`. The body section in caption.md typically ends with a `#tag1 #tag2 …` line. **Strip that line from the body before pasting** and extract the tags into a separate array — they're attached via the 话题 button as real topic chips (see "Tags → 话题 chips" below).
 
-Image source: `apps/scraper/output/social/{DATE}/rednote/{theme}/` — `cover.png` + `event-1.png` … `event-8.png` (9 files; cover first → becomes slide 1).
+Image source: `apps/scraper/output/social/{DATE}/rednote/{theme}/` — `cover.jpg` + `event-1.jpg` … `event-8.jpg` (9 files; cover first → becomes slide 1).
 
 ## Native draft exists — but with rules
 
@@ -74,10 +74,10 @@ After switching, verify the image-accept file input is present:
 curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
   "selector": "input[type=file][accept*=jpg]",
   "files": [
-    "/abs/path/rednote/family/cover.png",
-    "/abs/path/rednote/family/event-1.png",
+    "/abs/path/rednote/family/cover.jpg",
+    "/abs/path/rednote/family/event-1.jpg",
     "...",
-    "/abs/path/rednote/family/event-8.png"
+    "/abs/path/rednote/family/event-8.jpg"
   ]
 }'
 ```

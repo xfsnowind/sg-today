@@ -21,6 +21,8 @@ export const SOCIAL_ROOT = path.resolve(
 
 const MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
   ".json": "application/json",
 };
 

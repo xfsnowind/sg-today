@@ -2,7 +2,7 @@
 
 Start URL: `https://www.instagram.com/sgtoday.sg/`
 Caption source: `apps/scraper/output/social/{DATE}/instagram/{theme}/caption.md` — parser returns ONLY the `## Caption` section (no hashtags). Hashtags are pasted manually into the first comment by the user after publishing — IG's ranking treats first-comment hashtags identically to caption hashtags but keeps the visible post body clean. The `## Hashtags` section is available separately via `--platform instagram-hashtags`.
-Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — `cover.png` + `event-1.png` … `event-8.png` (9 files; uploaded in this order so cover is slide 1).
+Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — `cover.jpg` + `event-1.jpg` … `event-8.jpg` (9 files; uploaded in this order so cover is slide 1).
 
 ## No native draft — but we can pre-fill location + aspect ratio
 
@@ -72,15 +72,15 @@ Do NOT navigate to `https://www.instagram.com/create/style/` — IG redirects th
 curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
   "selector": "[role=dialog] input[type=file][multiple]",
   "files": [
-    "/abs/path/instagram/family/cover.png",
-    "/abs/path/instagram/family/event-1.png",
+    "/abs/path/instagram/family/cover.jpg",
+    "/abs/path/instagram/family/event-1.jpg",
     "...",
-    "/abs/path/instagram/family/event-8.png"
+    "/abs/path/instagram/family/event-8.jpg"
   ]
 }'
 ```
 
-Order matters: cover.png first → it becomes slide 1 (the carousel cover/profile thumbnail).
+Order matters: cover.jpg first → it becomes slide 1 (the carousel cover/profile thumbnail).
 
 ## Selecting Original aspect ratio
 

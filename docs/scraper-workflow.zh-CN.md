@@ -1027,7 +1027,8 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
   `LAYOUTS` 模板路径，产出同模板 carousel。
   脚本 + LAYOUTS 模块仅保留作历史参考。
 - **输出：** `apps/scraper/output/social/{date}/{platform}/{theme}/`
-  （cover.png、event-*.png、post.json、caption.md）。
+  （cover.jpg、event-*.jpg、post.json、caption.md —— 2026-06-03 起改用 JPG，
+  q=85 progressive mozjpeg；R2 同步同时支持遗留 .png）。
 - **依赖：** `sharp`（图像合成）、`@napi-rs/canvas`（文本）。
   Caption 由 skill 手写，不调 Claude API。
 - **不写 DB。** 纯读端。

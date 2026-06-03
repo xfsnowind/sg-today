@@ -336,7 +336,7 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 ### C01 — Photo Mosaic (legacy — kept for reference, prefer C02)
 
-Earlier cover layout: 9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip. Documented at `apps/scraper/output/social/{date}/{platform}/family/cover.png` from prior runs.
+Earlier cover layout: 9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip. Documented at `apps/scraper/output/social/{date}/{platform}/family/cover.jpg` (was `.png` before 2026-06-03).
 
 C01 is preserved as the fallback when C02's clean grid fails (e.g. 8 visually-identical posters), but C02 is the launch default for new posts. Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retrospective analysis.
 

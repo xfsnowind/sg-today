@@ -1111,7 +1111,8 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
   `LAYOUTS` template path, producing same-template carousels. The
   script + LAYOUTS module are kept only for legacy reference.
 - **Output:** `apps/scraper/output/social/{date}/{platform}/{theme}/`
-  (cover.png, event-*.png, post.json, caption.md).
+  (cover.jpg, event-*.jpg, post.json, caption.md — JPG since 2026-06-03,
+  q=85 progressive mozjpeg; R2 sync supports legacy .png too).
 - **Deps:** `sharp` (image composition), `@napi-rs/canvas` (text).
   Caption is hand-written by the skill, not Claude API.
 - **No DB writes.** Pure read-side.

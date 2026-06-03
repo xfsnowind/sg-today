@@ -42,9 +42,9 @@ Read from `apps/scraper/output/social/{DATE}/`:
 | Platform | Folder | Files used |
 |---|---|---|
 | Facebook | `facebook/{theme}/` | `caption.md` only. Images reused from `instagram/{theme}/`. |
-| Instagram | `instagram/{theme}/` | `caption.md`, `cover.png`, `event-1.png` … `event-8.png` |
-| Threads | `threads/{theme}/` | `caption.md`. **Also attaches** `instagram/{theme}/cover.png` + `event-1.png` … `event-8.png` (Threads supports up to 10 images per post). |
-| RedNote | `rednote/{theme}/` | `caption.md`, `cover.png`, `event-1.png` … `event-8.png` |
+| Instagram | `instagram/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-8.jpg` |
+| Threads | `threads/{theme}/` | `caption.md`. **Also attaches** `instagram/{theme}/cover.jpg` + `event-1.jpg` … `event-8.jpg` (Threads supports up to 10 images per post). |
+| RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-8.jpg` |
 
 **Refuse to run** if any of the four `caption.md` files is missing — list the missing paths and exit.
 
@@ -246,9 +246,9 @@ If the parser output looks wrong, fix the upstream caption generator before runn
 ```
 2026-05-13/
 ├── facebook/family/caption.md
-├── instagram/family/{caption.md, cover.png, event-1..8.png, post.json}
+├── instagram/family/{caption.md, cover.jpg, event-1..8.jpg, post.json}
 ├── threads/family/caption.md
-└── rednote/family/{caption.md, cover.png, event-1..8.png, post.json}
+└── rednote/family/{caption.md, cover.jpg, event-1..8.jpg, post.json}
 ```
 
 ## Output to the user
