@@ -34,11 +34,24 @@ function mockToken() {
 }
 
 function makeEvent(overrides: Record<string, unknown> = {}) {
+  const topLevel: Record<string, unknown> = {};
+  const xp: Record<string, unknown> = {};
+  // Partition overrides between top-level (shareUrl, ID, Name, Active) and xp
+  // so tests can express both shapes cleanly.
+  const topLevelKeys = new Set(["ID", "Name", "Description", "Active", "shareUrl"]);
+  for (const [k, v] of Object.entries(overrides)) {
+    if (topLevelKeys.has(k)) topLevel[k] = v;
+    else xp[k] = v;
+  }
   return {
     ID: "PA-Event-12345",
     Name: "Yoga at the Park",
     Description: null,
     Active: true,
+    // OnePA list API's shareUrl is the only authoritative path to the live
+    // detail page; xp.Slug is an internal slug that 404s on the SPA.
+    shareUrl: "events/yoga-at-the-park-e12345",
+    ...topLevel,
     xp: {
       Outlet: { Id: "abc", Name: "Tampines CC", Phone: "12345678", Email: "x@y" },
       Venue: "Studio A",
@@ -47,6 +60,7 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
       StartDate: "2026-05-20T10:00:00+00:00",
       EndDate: "2026-05-20T11:30:00+00:00",
       Slug: "yoga-at-the-park-12345",
+      ProductCode: 12345,
       CategoriesLevel1: ["Health & Fitness"],
       MinPrice: 12,
       MaxPrice: 12,
@@ -54,7 +68,7 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
       Published: 1,
       SummaryBox: "<p>Join us for a relaxing yoga session.</p>",
       Timezone: "8.0",
-      ...overrides,
+      ...xp,
     },
   };
 }
@@ -135,7 +149,9 @@ describe("scrapeOnePA", () => {
     expect(ev.currency).toBe("SGD");
     expect(ev.is_free).toBe(false);
     expect(ev.is_sold_out).toBe(false);
-    expect(ev.source_url).toBe("https://www.onepa.gov.sg/event/yoga-at-the-park-12345");
+    // Use the shareUrl-derived path (events/{slug}-e{ProductCode}), NOT the
+    // legacy /event/{xp.Slug} form which 404s on the live OnePA SPA.
+    expect(ev.source_url).toBe("https://www.onepa.gov.sg/events/yoga-at-the-park-e12345");
     expect(ev.description).toContain("relaxing yoga session");
     expect(ev.description).toContain("Tampines CC");
   });
@@ -232,6 +248,109 @@ describe("scrapeOnePA", () => {
     expect(result.found).toBe(0);
     // Only the token request was made — no events fetch.
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("source_url / ticket_url shape", () => {
+    it("prefers item.shareUrl when present (the live OnePA detail path)", async () => {
+      // 2026-06-05: the live OnePA SPA serves detail pages at
+      //   /events/{share-slug}-e{ProductCode}
+      // — NOT the legacy /event/{xp.Slug} we used pre-fix. Many xp.Slug values
+      // (e.g. "jalan-kayu-youth-network---visit-...-65253391", note the triple
+      // hyphen + numeric trailing ID) 404 because they don't match the live
+      // slug shape. shareUrl is the only field returned by the list API that
+      // OnePA itself uses internally to link to the detail page.
+      mockFetch
+        .mockResolvedValueOnce(mockToken())
+        .mockResolvedValueOnce(
+          mockPage([
+            makeEvent({
+              shareUrl: "events/planet-playlab-tinkerers-e44976856",
+              Slug: "planet-playlab-tinkerers-44976856",
+              ProductCode: 44976856,
+              ID: "PA-Event-44976856",
+            }),
+          ]),
+        )
+        .mockResolvedValueOnce(mockEmptyPage());
+
+      await scrapeOnePA();
+      const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+      expect(ev.source_url).toBe(
+        "https://www.onepa.gov.sg/events/planet-playlab-tinkerers-e44976856",
+      );
+      expect(ev.ticket_url).toBe(ev.source_url);
+    });
+
+    it("falls back to reconstructed events/{slug}-e{ProductCode} when shareUrl is missing", async () => {
+      // Defensive: if OnePA ever drops shareUrl from a row, reconstruct the
+      // live form from xp.Slug + ProductCode by stripping the numeric trailing
+      // ID + triple-hyphen artefacts, and re-attaching the `e{ProductCode}`
+      // suffix that the live SPA route expects.
+      mockFetch
+        .mockResolvedValueOnce(mockToken())
+        .mockResolvedValueOnce(
+          mockPage([
+            makeEvent({
+              shareUrl: undefined as unknown as string,
+              Slug: "smg-k-ok-may-2026-28211726",
+              ProductCode: 28211726,
+              ID: "PA-Event-28211726",
+            }),
+          ]),
+        )
+        .mockResolvedValueOnce(mockEmptyPage());
+
+      await scrapeOnePA();
+      const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+      expect(ev.source_url).toBe("https://www.onepa.gov.sg/events/smg-k-ok-may-2026-e28211726");
+    });
+
+    it("collapses triple hyphens in xp.Slug when reconstructing the URL", async () => {
+      // xp.Slug for Jalan Kayu events contains "youth-network---visit-..."
+      // (three hyphens). The live OnePA URL is "youth-network-visit-..."
+      // (single hyphen). Reconstruction must normalise this.
+      mockFetch
+        .mockResolvedValueOnce(mockToken())
+        .mockResolvedValueOnce(
+          mockPage([
+            makeEvent({
+              shareUrl: undefined as unknown as string,
+              Slug: "jalan-kayu-youth-network---visit-to-singapore-youth-flying-club-65253391",
+              ProductCode: 65253391,
+              ID: "PA-Event-65253391",
+            }),
+          ]),
+        )
+        .mockResolvedValueOnce(mockEmptyPage());
+
+      await scrapeOnePA();
+      const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+      expect(ev.source_url).toBe(
+        "https://www.onepa.gov.sg/events/jalan-kayu-youth-network-visit-to-singapore-youth-flying-club-e65253391",
+      );
+    });
+
+    it("returns null source_url when both shareUrl and ProductCode are missing", async () => {
+      // Don't fabricate a half-broken URL; let the row carry null and surface
+      // as a no-link card on the frontend.
+      mockFetch
+        .mockResolvedValueOnce(mockToken())
+        .mockResolvedValueOnce(
+          mockPage([
+            makeEvent({
+              shareUrl: undefined as unknown as string,
+              Slug: "something-without-id",
+              ProductCode: undefined as unknown as number,
+            }),
+          ]),
+        )
+        .mockResolvedValueOnce(mockEmptyPage());
+
+      await scrapeOnePA();
+      const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+      expect(ev.source_url).toBeNull();
+      expect(ev.ticket_url).toBeNull();
+    });
   });
 
   it("uses SummaryBox HTML stripped as description with venue appended", async () => {

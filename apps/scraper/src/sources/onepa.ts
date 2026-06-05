@@ -28,6 +28,7 @@ interface OnepaXp {
   StartDate?: string | null;
   EndDate?: string | null;
   Slug?: string;
+  ProductCode?: number;
   CategoriesLevel1?: string[];
   MinPrice?: number;
   MaxPrice?: number;
@@ -43,6 +44,7 @@ interface OnepaItem {
   Name?: string;
   Description?: string | null;
   Active?: boolean;
+  shareUrl?: string;
   xp?: OnepaXp;
 }
 
@@ -83,6 +85,42 @@ export function stripOnepaHtml(html: string | null | undefined): string {
     out = out.split(entity).join(replacement);
   }
   return out.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Build the live OnePA detail URL for a list-API item.
+ *
+ * Why this isn't trivial: the OnePA list API ships TWO different slugs and
+ * only one of them actually resolves on the live SPA.
+ *
+ *   - `xp.Slug` looks like `planet-playlab-tinkerers-44976856` — internal,
+ *     uses a numeric trailing ID, and serves a 404 when used as a URL path.
+ *     Triple-hyphen artefacts (`youth-network---visit-...`) also appear here.
+ *   - `shareUrl` looks like `events/planet-playlab-tinkerers-e44976856` —
+ *     plural `events/`, single hyphens, and the trailing ID is prefixed `e`.
+ *     This IS the route the OnePA SPA itself uses when you click a card.
+ *
+ * Prefer `shareUrl` whenever the API provides it (currently every row we've
+ * seen). Fall back to reconstructing it from `xp.Slug` + `ProductCode`,
+ * normalising hyphen runs and swapping the trailing numeric ID for `e{ID}`.
+ * Return null only when neither path is available — better a no-link card
+ * than a confidently-broken one.
+ */
+export function buildSourceUrl(item: OnepaItem): string | null {
+  const share = typeof item.shareUrl === "string" ? item.shareUrl.trim() : "";
+  if (share) return `${BASE_URL}/${share.replace(/^\/+/, "")}`;
+
+  const productCode = item.xp?.ProductCode;
+  if (typeof productCode !== "number" || !Number.isFinite(productCode)) return null;
+
+  const rawSlug = typeof item.xp?.Slug === "string" ? item.xp.Slug : "";
+  // Drop the legacy trailing numeric ID (e.g. "-44976856") so we don't end up
+  // with both "-44976856-e44976856" tails after reattaching the `e{ID}` form.
+  const slugNoId = rawSlug.replace(new RegExp(`-${productCode}$`), "");
+  // Collapse 2+ consecutive hyphens (xp.Slug occasionally contains `---`).
+  const cleaned = slugNoId.replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "");
+  const base = cleaned ? `${cleaned}-e${productCode}` : `e${productCode}`;
+  return `${BASE_URL}/events/${base}`;
 }
 
 async function fetchAnonymousToken(): Promise<string | null> {
@@ -144,8 +182,7 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   const composed = venueLabel ? `${summaryText} (${venueLabel})`.trim() : summaryText;
   const description = composed.length > 0 ? composed.slice(0, 500) : null;
 
-  const slug = xp.Slug;
-  const sourceUrl = slug ? `${BASE_URL}/event/${slug}` : null;
+  const sourceUrl = buildSourceUrl(item);
 
   const title = item.Name;
   const category = categorizeEvent(title, description, isFree, "onepa", minPrice, maxPrice);
