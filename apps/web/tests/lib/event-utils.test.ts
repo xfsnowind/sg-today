@@ -3,14 +3,22 @@ import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent } from "@/lib/event-utils
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
-    const expected = ["esplanade", "natgallery", "sportshub", "visitsg", "onepa", "mandai"];
+    const expected = ["esplanade", "natgallery", "sportshub", "visitsg", "mandai"];
     for (const source of expected) {
       expect(NO_TIME_SOURCES.has(source)).toBe(true);
     }
   });
 
-  it("has exactly 6 sources", () => {
-    expect(NO_TIME_SOURCES.size).toBe(6);
+  it("has exactly 5 sources", () => {
+    expect(NO_TIME_SOURCES.size).toBe(5);
+  });
+
+  it("does not contain onepa (carousel API gives real hours, multi-day rows are courses not exhibitions)", () => {
+    // 2026-06-05: OnePA list API distribution shows 94% of upcoming rows have
+    // span < 2 days and start hours are concrete (e.g. 09:00 yoga, 18:00
+    // basketball training). The few multi-day rows are course/league enrolment
+    // windows, not all-day attractions — keep them in time-of-day buckets.
+    expect(NO_TIME_SOURCES.has("onepa")).toBe(false);
   });
 
   it("does not contain unknown sources", () => {
@@ -243,6 +251,32 @@ describe("isAllDayEvent", () => {
       isAllDayEvent({
         start_time: "2026-04-29T18:30:00+08:00",
         end_time: "2026-04-29T19:30:00+08:00",
+        source: "onepa",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for multi-day OnePA course (training academy / weekly class)", () => {
+    // OnePA TE Football Academy: April → June enrolment window with daily 8am
+    // training. Before 2026-06-05, multi-day OnePA rows were swept into
+    // /exhibitions; they're courses, not attractions — show them in time-of-day
+    // buckets so visitors see the concrete start hour.
+    expect(
+      isAllDayEvent({
+        start_time: "2026-04-04T08:00:00+08:00",
+        end_time: "2026-06-06T09:30:00+08:00",
+        source: "onepa",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false for OnePA event with morning placeholder hour + null end_time", () => {
+    // Even when end_time is null + start hour is below the placeholder
+    // threshold, OnePA rows should not be classified as all-day exhibitions.
+    expect(
+      isAllDayEvent({
+        start_time: "2026-06-10T09:00:00+08:00",
+        end_time: null,
         source: "onepa",
       }),
     ).toBe(false);

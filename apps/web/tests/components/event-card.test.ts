@@ -19,12 +19,20 @@ afterEach(() => {
 describe("formatTime", () => {
   // ---- SGT midnight + NO_TIME_SOURCES => null (placeholder/all-day events) ----
   describe("returns null for SGT midnight from NO_TIME_SOURCES", () => {
-    const noTimeSources = ["esplanade", "natgallery", "sportshub", "visitsg", "onepa"];
+    const noTimeSources = ["esplanade", "natgallery", "sportshub", "visitsg"];
     for (const source of noTimeSources) {
       it(`returns null for source "${source}"`, () => {
         expect(formatTime("2026-04-15T00:00:00+08:00", null, source)).toBeNull();
       });
     }
+  });
+
+  it("returns a time string for SGT midnight from onepa (no longer a NO_TIME source)", () => {
+    // Bandaid: if a real OnePA event ever hits SGT midnight (the carousel
+    // doesn't generate this shape today), surface the broken time visibly in
+    // a time bucket — same treatment as eventbrite/meetup — instead of
+    // hiding it in /exhibitions.
+    expect(formatTime("2026-04-15T00:00:00+08:00", null, "onepa")).toBeTruthy();
   });
 
   it("returns null for SGT midnight from sistic", () => {

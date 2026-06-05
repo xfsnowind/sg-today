@@ -238,10 +238,16 @@ export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string
     if (dow === 6) return toKey(sod); // Saturday: today
     return toKey(addDays(sod, 6 - dow)); // weekday: this Saturday
   }
-  // week / next-week — Mon of (this | next) week
+  // week / next-week — Mon of (this | next) week, BUT for the current week
+  // we clamp to max(today, Monday) so we don't render a "Monday" section on
+  // Wed/Thu/Fri (those days are already past). next-week always lives in the
+  // future so no clamp is needed.
   const daysSinceMon = (dow - 1 + 7) % 7;
   const thisMon = addDays(sod, -daysSinceMon);
-  return dateFilter === "week" ? toKey(thisMon) : toKey(addDays(thisMon, 7));
+  if (dateFilter === "next-week") return toKey(addDays(thisMon, 7));
+  const todayKey = toKey(sod);
+  const monKey = toKey(thisMon);
+  return todayKey > monKey ? todayKey : monKey;
 }
 
 export function TimeSections({

@@ -39,7 +39,14 @@ export const NO_TIME_SOURCES = new Set([
   "natgallery",
   "sportshub",
   "visitsg",
-  "onepa",
+  // OnePA was here pre-2026-06-05. The carousel API actually reports concrete
+  // start hours (yoga at 09:00, basketball at 18:00, courses at 08:00) and
+  // 94% of upcoming rows have span < 2 days. The remaining ~6% multi-day rows
+  // are course/league enrolment windows (e.g. "TE Football Academy 4 Apr to
+  // 6 Jun"), not all-day attractions — they belong in time-of-day buckets so
+  // the start hour stays visible. Removing OnePA also stops surfacing rows
+  // whose detail page has already 404'd on the OnePA SPA but is still pinned
+  // in the list endpoint.
   // Mandai's CMS rarely publishes timeLabels — most events store SGT-midnight
   // start_time as a placeholder (campaigns "open during park hours"). Treating
   // mandai as a no-time source suppresses the misleading "12:00 am" badge on

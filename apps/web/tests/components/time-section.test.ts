@@ -78,14 +78,36 @@ describe("getRangeStartDateKey", () => {
     expect(getRangeStartDateKey("weekend", sun)).toBe("2026-05-03");
   });
 
-  it("week on Wednesday returns this Monday", () => {
+  it("week on Wednesday returns today (clamped past Monday)", () => {
+    // Range start clamps to max(today, Monday) so events whose start_time is
+    // earlier in the week don't generate a "Monday" section on Wed/Thu/Fri —
+    // those days are already past from the user's perspective. Long-running
+    // events that started before today get folded under today's bucket
+    // instead. (Past behaviour was "always Monday" which surfaced a Monday
+    // section on Friday when multi-day events fell back to range start.)
     const wed = new Date("2026-04-22T10:00:00+08:00"); // Wed Apr 22
-    expect(getRangeStartDateKey("week", wed)).toBe("2026-04-20"); // Mon Apr 20
+    expect(getRangeStartDateKey("week", wed)).toBe("2026-04-22");
   });
 
-  it("week on Sunday returns this Monday", () => {
+  it("week on Friday returns today (Friday)", () => {
+    // Regression: previously returned Mon Apr 20 which let multi-day events
+    // with start_time before this Monday show up under a Monday section even
+    // though Mon-Thu are already past.
+    const fri = new Date("2026-04-24T14:00:00+08:00"); // Fri Apr 24
+    expect(getRangeStartDateKey("week", fri)).toBe("2026-04-24");
+  });
+
+  it("week on Monday returns Monday (today === range start)", () => {
+    const mon = new Date("2026-04-20T10:00:00+08:00"); // Mon Apr 20
+    expect(getRangeStartDateKey("week", mon)).toBe("2026-04-20");
+  });
+
+  it("week on Sunday returns this Monday (today is the week's Sun = end)", () => {
+    // dow=0 → daysSinceMon=(0-1+7)%7=6 → thisMon=today-6=Mon. today=Sunday is
+    // chronologically AFTER Monday, so the clamp picks today (Sunday). The
+    // user looking at "This Week" on Sunday wants only Sunday to show.
     const sun = new Date("2026-04-26T10:00:00+08:00"); // Sun Apr 26
-    expect(getRangeStartDateKey("week", sun)).toBe("2026-04-20"); // Mon Apr 20
+    expect(getRangeStartDateKey("week", sun)).toBe("2026-04-26");
   });
 
   it("next-week on Wednesday returns next Monday", () => {
