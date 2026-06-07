@@ -62,6 +62,7 @@ apps/scraper/scripts/generate-ig-style-samples-v3.ts
 # (regenerated per post run)
 apps/scraper/scripts/_render-*.mjs
 apps/scraper/scripts/_prep-*.mjs
+apps/scraper/scripts/_phase-a-*.mjs
 apps/scraper/scripts/_fix-*.mjs
 apps/scraper/scripts/_download-*.mjs
 apps/scraper/scripts/_dl-*.mjs

@@ -1,0 +1,418 @@
+---
+name: sg-today-weekly-batch
+description: Batch-generate SG Today social posts for the entire upcoming week — all FIVE themes (week-preview + family + weekend-essentials + weekend-guide + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C architecture — Phase A picks events for all 10 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 10 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 5 FB + 5 Threads captions in the main thread reusing IG image sets. Each theme is written to its own publish-date directory matching the `overview.md` §2 cadence (week-preview→Mon, family→Wed, weekend-essentials→Fri, weekend-guide→Sat, next-week→Sun) — NOT all under one folder. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
+---
+
+# SG Today — Weekly Four-Platform × Five-Theme Batch
+
+One-shot wrapper that produces the entire weekly social cadence for **all four platforms × all five themes** in a single invocation, following the strategy in `docs/marketing/strategy/overview.md` §2 Social Media Strategy.
+
+**Total output per run:** 5 themes × 4 platforms = **20 caption.md files** + 5 RN image sets + 5 IG image sets (FB and Threads reuse IG images at publish time).
+
+**Architecture — three phases:**
+
+```
+Phase A  (main thread, serial)    Pick events for all 10 (theme × {RN, IG}) posts.
+                                  Each iteration writes a placeholder post.json with
+                                  source_url list so the NEXT theme's selection sees
+                                  it via loadRecentSelectedUrls and applies −5 dedup.
+
+Phase B  (10 parallel sub-agents) One sub-agent per (theme × platform). Each renders
+                                  its slides + cover + writes caption.md + finalizes
+                                  post.json + 6-axis self-audit. Sub-agents do NOT
+                                  re-query Supabase — they read the pre-selected
+                                  list from /tmp/{platform}-{theme}.json.
+
+Phase C  (main thread, serial)    Write 5 facebook/{theme}/caption.md + 5
+                                  threads/{theme}/caption.md by reading each IG
+                                  caption + post.json. Pure text — no rendering.
+
+Verify   (main thread)            Check all 20 caption files + 10 image sets exist.
+                                  Soft warnings: cross-theme URL overlap, RN↔IG
+                                  persona separation.
+```
+
+**Why this split — the design rationale (DO NOT change without re-reading this).**
+
+- *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 10 sub-agents started selection in parallel, all 10 would see an empty dedup set → all 10 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
+- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~10-15 min job (download 9-12 raw images, write 9-12 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes). 10 in parallel finishes in ~the same wall-clock as 1, saving roughly an order of magnitude.
+- *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. Total ~10 caption files of ~250 words each = light writing, faster done in the main thread than dispatched.
+
+**Output stops at "drafts ready for human review." This skill never calls `social:r2-push` and never invokes `sg-today-social-publish`.** Sync + publish are deliberately separate so the user can read every caption before anything goes near R2 or a platform composer.
+
+## Output Directories — by publish date, NOT release date
+
+**Each theme writes to its own publish-date directory, matching the `overview.md` §2 weekly cadence.** This mirrors all prior weekly runs in `apps/scraper/output/social/` and is what `sg-today-social-publish` expects when it walks the directory tree.
+
+Given the "release date = next Monday" anchor (see "Resolving the dates" below), the five themes map to five different publish-date directories:
+
+| Theme | Publish weekday | Publish date (e.g. release=Mon 2026-06-08) | Directory |
+|---|---|---|---|
+| `week-preview` | Mon | 2026-06-08 | `apps/scraper/output/social/2026-06-08/{platform}/week-preview/` |
+| `family` | Wed | 2026-06-10 | `apps/scraper/output/social/2026-06-10/{platform}/family/` |
+| `weekend-essentials` | Fri | 2026-06-12 | `apps/scraper/output/social/2026-06-12/{platform}/weekend-essentials/` |
+| `weekend-guide` | Sat | 2026-06-13 | `apps/scraper/output/social/2026-06-13/{platform}/weekend-guide/` |
+| `next-week` | Sun | 2026-06-14 | `apps/scraper/output/social/2026-06-14/{platform}/next-week/` |
+
+**Common mistakes to avoid (these have happened — don't repeat):**
+
+- ❌ Writing all 5 themes under one folder (`2026-06-08/{platform}/{theme}/`). This breaks `sg-today-social-publish`'s date-walking convention.
+- ❌ Anchoring family/weekend-essentials/etc. to today's date when running the script mid-week. Always anchor to the upcoming Monday + theme offset.
+- ❌ Using the file's `date_range` field as the directory. The directory IS the publish date; `date_range` is what the post talks about (a future event window).
+
+**Per-platform per-theme files written:**
+
+| Platform | Files |
+|---|---|
+| Xiaohongshu (`rednote/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` |
+| Instagram (`instagram/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` |
+| Facebook (`facebook/`) | `caption.md` only (reuses IG images at publish time — see `sg-today-social-publish` SKILL) |
+| Threads (`threads/`) | `caption.md` only (reuses IG images at publish time) |
+
+## Resolving the dates
+
+Compute these once in Step 0 and pass them through every subsequent step. Use `Asia/Singapore` for all date math.
+
+```
+release_date  = next Monday in SGT  (today if today == Mon, else next Mon)
+publish_dates = {
+  week-preview:        release_date            // Mon
+  family:              release_date + 2 days   // Wed
+  weekend-essentials:  release_date + 4 days   // Fri
+  weekend-guide:       release_date + 5 days   // Sat
+  next-week:           release_date + 6 days   // Sun
+}
+```
+
+**Rule for `release_date`:** today + 1 day, then keep adding 1 day until `weekday === 1` (Monday). When today IS Sunday, next Monday is tomorrow. When today IS Monday, next Monday is 7 days out.
+
+| Today (SGT) | Weekday | release_date | week-preview pub | next-week pub |
+|---|---|---|---|---|
+| 2026-06-07 (Sun) | Sunday | 2026-06-08 | 2026-06-08 | 2026-06-14 |
+| 2026-06-08 (Mon) | Monday | 2026-06-15 | 2026-06-15 | 2026-06-21 |
+| 2026-06-10 (Wed) | Wednesday | 2026-06-15 | 2026-06-15 | 2026-06-21 |
+| 2026-06-14 (Sun) | Sunday | 2026-06-15 | 2026-06-15 | 2026-06-21 |
+
+**Each theme's selection uses its own publish_date as the releaseDate argument to `queryEvents`** — NOT the global `release_date`. This is what keeps the dateFilter window aligned with what the reader sees ("future" relative to the day the post lands in their feed, not relative to the wrapper's Monday anchor).
+
+`week-preview` published Mon needs to surface events from Mon onwards. `family` published Wed needs events from Wed onwards. `next-week` published Sun needs events from the next Mon onwards. Each theme's `queryEvents({ releaseDate: publish_dates[theme], platform })` resolves this automatically — DO NOT pass the global Monday as releaseDate for all 5 themes.
+
+## Cross-theme event dedup — automatic via `loadRecentSelectedUrls`
+
+`loadRecentSelectedUrls(publish_date, platform)` in `apps/scraper/src/social/query.ts:363` scans `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*/post.json` for `publish_date` AND the 6 prior calendar days, collects every `events[].source_url`, returns them as `Set<string>`. `queryEvents` passes the set to `scoreEvent` which applies `-5` for each match.
+
+For weekly-batch the dedup chain works out as:
+
+| Theme | Publish | Sees post.json from |
+|---|---|---|
+| week-preview | Mon | (none from same week — first to run) |
+| family | Wed | Mon (week-preview, 2 days back) ✓ |
+| weekend-essentials | Fri | Mon + Wed ✓ |
+| weekend-guide | Sat | Mon + Wed + Fri ✓ |
+| next-week | Sun | Mon + Wed + Fri + Sat ✓ |
+
+The 6-day window perfectly covers the weekly cadence. **No same-day cluster — every theme's post.json sits in a different directory, so dedup is read-after-write across dates, not within a date.**
+
+**Phase A's serial discipline is what makes this work.** If Phase A wrote week-preview and family in parallel, family's `queryEvents` would scan its 6-day window before week-preview's post.json existed → dedup empty for family → same marquee picked twice. Strict serial order in Phase A guarantees each theme's placeholder post.json (containing `events[].source_url`) is on disk before the next theme's selection runs.
+
+## Workflow
+
+### Step 0 — Resolve dates and sanity checks
+
+1. **Compute `release_date` and `publish_dates`** per the table above.
+2. **Apply `--date` override if provided.** Reject if `release_date` would be a past date (must be `>= today`). Soft-reject if `--date` is not a Monday — print "release date should be a Monday for weekly-batch; got {weekday}. Use --date {next-monday} or drop the flag."
+3. **Resolve theme set.** Default = all 5 themes in canonical order (week-preview → family → weekend-essentials → weekend-guide → next-week). If `--themes a,b,c` is given, filter the canonical order. Reject invalid names.
+4. **Check for existing output.** For each `(platform, theme)` pair, check if `{publish_dates[theme]}/{platform}/{theme}/caption.md` already exists. If any exist, list them and ask the user:
+   - **Skip existing.** Run only themes where all 4 platforms are empty for that publish date.
+   - **Overwrite all.** Delete the existing target directories and regenerate.
+   - **Cancel.** Don't write anything.
+   Default if the user shrugs: cancel.
+5. **Echo the resolved plan.** Show the 20 target directories (5 themes × 4 platforms) with their dates so the user can confirm before kicking off. This skill writes a lot — a typo on `--date` would clobber a lot.
+
+### Step 1 — Phase A: pick events for all 10 posts (serial, main thread)
+
+For each theme in canonical broad→narrow order, AND for each platform in `[rednote, instagram]`:
+
+```ts
+// Pseudocode — actually executed via a single tsx script
+const jobs = [
+  { platform: "rednote",   theme: "week-preview",       audience: "cn",      max: 12 },
+  { platform: "rednote",   theme: "family",             audience: "cn",      max: 12 },
+  { platform: "rednote",   theme: "weekend-essentials", audience: "cn",      max: 12 },
+  { platform: "rednote",   theme: "weekend-guide",      audience: "cn",      max: 12 },
+  { platform: "rednote",   theme: "next-week",          audience: "cn",      max: 12 },
+  { platform: "instagram", theme: "week-preview",       audience: "general", max:  9 },
+  { platform: "instagram", theme: "family",             audience: "general", max:  9 },
+  { platform: "instagram", theme: "weekend-essentials", audience: "general", max:  9 },
+  { platform: "instagram", theme: "weekend-guide",      audience: "general", max:  9 },
+  { platform: "instagram", theme: "next-week",          audience: "general", max:  9 },
+];
+
+for (const j of jobs) {
+  const pub = publish_dates[j.theme];                        // theme's own publish date
+  const candidates = await queryEvents(THEMES[j.theme], j.max * 3, j.audience,
+                                       { releaseDate: pub, platform: j.platform });
+  // Local filters: drop cancelled / networking / Vietnamese-online / learn-Mandarin
+  // Local dedup: collapse same-activity-different-occurrence
+  // Cluster cap walk: ≤ 2 per cluster (see clusterOf() helper)
+  const picked = clusterCapWalk(candidates, j.max);
+  const enriched = await enrichImages(picked);               // resolveBestImage per event
+  fs.writeFileSync(`/tmp/${j.platform}-${j.theme}.json`,     // for sub-agents
+                   JSON.stringify({ events: enriched, dateRange, releaseDate: pub }));
+  fs.mkdirSync(`output/social/${pub}/${j.platform}/${j.theme}`, { recursive: true });
+  fs.writeFileSync(                                          // placeholder for cross-post dedup
+    `output/social/${pub}/${j.platform}/${j.theme}/post.json`,
+    JSON.stringify({
+      platform: j.platform, theme: j.theme, generated_at: new Date().toISOString(),
+      date_range: dateRange, _placeholder: true,
+      events: enriched.map(e => ({ source_url: e.source_url, title: e.title, image_url: e.image_url })),
+    })
+  );
+}
+```
+
+Implementation lives in `apps/scraper/scripts/_phase-a-{release-date}.mjs` (gitignored). Use the existing `_phase-a-2026-06-08.mjs` as a template — adapt the date constant and verify the publish_dates map matches.
+
+**Outputs after Phase A (for a run with release_date = 2026-06-08):**
+
+```
+/tmp/rednote-week-preview.json
+/tmp/rednote-family.json
+/tmp/rednote-weekend-essentials.json
+/tmp/rednote-weekend-guide.json
+/tmp/rednote-next-week.json
+/tmp/instagram-week-preview.json
+/tmp/instagram-family.json
+/tmp/instagram-weekend-essentials.json
+/tmp/instagram-weekend-guide.json
+/tmp/instagram-next-week.json
+
+output/social/2026-06-08/rednote/week-preview/post.json        (placeholder)
+output/social/2026-06-08/instagram/week-preview/post.json      (placeholder)
+output/social/2026-06-10/rednote/family/post.json              (placeholder)
+output/social/2026-06-10/instagram/family/post.json            (placeholder)
+output/social/2026-06-12/rednote/weekend-essentials/post.json  (placeholder)
+output/social/2026-06-12/instagram/weekend-essentials/post.json
+output/social/2026-06-13/rednote/weekend-guide/post.json       (placeholder)
+output/social/2026-06-13/instagram/weekend-guide/post.json     (placeholder)
+output/social/2026-06-14/rednote/next-week/post.json           (placeholder)
+output/social/2026-06-14/instagram/next-week/post.json         (placeholder)
+```
+
+**Local cluster cap walk + filters that Phase A applies on top of the query.ts scoring:**
+
+Drop these BEFORE cluster cap walk:
+- `isCancelled(e)` — `^\[CANCELLED\]|cancelled` in title
+- `isNetworking(e)` — `BNI|Networking Meeting|business meeting` (RN persona doesn't read these)
+- `isVietnameseOrOnline(e)` — `miễn phí|online.*conversation practice|🌎.*online` (these are not Singapore-physical)
+- `isLearnLang(e)` — `learn mandarin|learn chinese|mandarin practice|...` (RN audience already speaks Mandarin; this is offensive promotion)
+
+Then collapse same-activity-different-occurrence:
+```ts
+function activityKey(e) {
+  return (e.title || "")
+    .replace(/^\[.*?\]\s*/, "")
+    .replace(/\s*\(\d+\/\d+\)\s*/g, "")          // strip "(10/06)" type suffix
+    .replace(/\s*\|.*$/g, "")
+    .replace(/\s*[-—–]\s*Singapore.*$/i, "")
+    .replace(/\s*\(Wed.*?\)|\s*\(Thu.*?\)|.../gi, "")
+    .replace(/[^a-zA-Z0-9一-龥]/g, "")
+    .toLowerCase().slice(0, 30);
+}
+```
+
+Then cluster cap walk (≤ 2 per cluster). Cluster taxonomy in `_phase-a-{release-date}.mjs`'s `clusterOf()`. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
+
+### Step 2 — Phase B: dispatch 10 parallel sub-agents
+
+Once Phase A is complete, fan out 10 `Agent` calls in a **single message** (so they run concurrently). Each sub-agent gets a self-contained brief:
+
+**Sub-agent prompt template** (adapt platform + theme + publish_date + max):
+
+```
+You are sub-agent **{platform}/{theme}** in an SG Today weekly-batch run. Produce the
+complete {platform-name} `{theme}` post for publish date **{publish_date}** under
+`apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
+
+## Working directory
+/Users/josephfeng/Projects/Private/Typescript/sg-today
+All pnpm/tsx from apps/scraper/.
+
+## What's already done — DO NOT redo
+Event list pre-selected, cluster-cap-walked, image-enriched, persisted to
+`/tmp/{platform}-{theme}.json`. AUTHORITATIVE — do NOT re-query Supabase, do NOT
+re-rank, do NOT drop/add events.
+
+A placeholder post.json is already at output/social/{publish_date}/{platform}/{theme}/post.json.
+OVERWRITE it with the final shape at Step 4.
+
+## Read first
+- .claude/skills/sg-today-{rednote,instagram}/SKILL.md
+- .agents/skills/sg-today/_shared/single-image-templates.md
+- .agents/skills/sg-today/_shared/social-post-self-audit.md
+
+## Reference template
+- Recent matching post under apps/scraper/scripts/_render-...
+- Reference: apps/scraper/scripts/_prep-2026-06-07-rednote-next-week.mjs (prep skeleton)
+
+## Steps
+1. Write scripts/_prep-{publish_date}-{platform}-{theme}.mjs: read /tmp/{platform}-{theme}.json,
+   download images to output/.../raw/event-{i}.{ext}, normalize webp→jpg, write _persist.json,
+   assertEventsAreFuture(events, "{publish_date}", "_prep-...").
+2. Write scripts/_render-{publish_date}-{platform}-{theme}.mjs:
+   - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
+   - Each renderer bespoke 80-140 LOC, no shared chrome
+   - Mandatory: editorial body slot, ≥40px schedule, LH≥1.4×, B.1 (text≠photo bbox),
+     preserveAspectRatio="meet", source-photo vetoes
+   - {Chinese/English}-localised everything
+   - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
+   - Render cover.jpg C02-grid-overlay with {Chinese/English} title band
+   - Schedule subtitle: actual dateRange from /tmp/...json (verify format)
+3. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
+4. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
+5. Use Read tool to view EACH PNG. Verify pre-flight + six axes A-F. Fix + re-render
+   until all pass.
+6. Return ≤ 250 words: output path, per-slide P×S, cover subtitle, caption title + tags,
+   1-line per axis pass/fail, any re-renders + why.
+
+## Constraints
+- Audience persona: {RN CN persona | IG general persona}
+- ≤ 10 tags on RN, NEVER #SGToday on RN. ≤ 20 hashtags on IG, #SGToday OK.
+- Hero copy MUST NOT claim "免费"/"0元"/"$0" per overview.md §2 (medium-level signal only)
+- Use Asia/Singapore for date math.
+
+9 other sub-agents running in parallel.
+```
+
+Dispatch all 10 in a single message. Each runs in the background; the harness notifies as each completes.
+
+### Step 3 — Phase C: write FB + Threads captions (main thread, serial)
+
+After ALL 10 sub-agents complete (or as IG sub-agents complete — FB/Threads only need IG output, not RN), for each theme:
+
+1. Read `output/social/{publish_dates[theme]}/instagram/{theme}/caption.md` + `post.json`.
+2. Write `output/social/{publish_dates[theme]}/facebook/{theme}/caption.md`:
+   ```
+   ## Page post
+   **Body (Page post):**
+   {Hook 60-80 chars}
+   {Body 2-4 sentences, lead with free/family/marquee}
+   🆓 Free this week
+   • ...
+   🎤 Stage shows / 🎨 Hands-on / 🌳 Outdoor
+   • ...
+   Full details → https://sgtoday.sg/events/{date-filter}?utm_source=facebook&utm_medium=page&utm_campaign={theme}
+   {Engagement prompt}
+
+   ## Group post
+   **Body (Group post):**
+   {Softer "quick share" reframe, same events, ~150-250 words}
+   {URL with utm_medium=group}
+   ```
+3. Write `output/social/{publish_dates[theme]}/threads/{theme}/caption.md`:
+   ```
+   ## Threads post
+   **Main thread:**
+   {Hook ≤ 280 chars, conversational}
+   {1-3 bullet paragraphs, each ≤ 280 chars}
+   Full list → sgtoday.sg/events/{filter}?utm_source=threads&utm_medium=post
+
+   ## Reply-bait variants
+   **Variant A (curiosity):**
+   {A/B/C/D choice framing, encourage replies}
+
+   **Variant B (practical):**
+   {"If you need a {scenario} plan" framing with 2-3 events}
+   ```
+
+Tone rules (from `overview.md` §2):
+- FB: SG parent + expat group audience. No emoji-heavy opener. Lead with value. Native link post.
+- Threads: conversational, NOT marketing copy. Variant A is structured for reply traffic.
+
+### Step 4 — Verification + report
+
+Verify all 20 caption files + 10 image sets:
+
+| Per theme | Required files |
+|---|---|
+| RN | `cover.jpg`, ≥1 `event-*.jpg`, non-empty `caption.md` with `## 标题`+`## 正文`, valid JSON `post.json` |
+| IG | `cover.jpg`, ≥1 `event-*.jpg`, non-empty `caption.md` with `## Caption`+`## Hashtags`, valid JSON `post.json` |
+| FB | non-empty `caption.md` with `## Page post`+`## Group post` |
+| Threads | non-empty `caption.md` with `## Threads post`+`## Reply-bait variants` |
+
+Two soft cross-checks (warn, don't block):
+
+1. **Cross-theme URL overlap per platform.** Collect `events[].source_url` from all 5 RN `post.json` files; if any URL appears in ≥ 4 themes, warn — the −5 dedup penalty was overridden by an unusually strong marquee 4 times, usually a thin-pool signal. Same check for IG.
+2. **RN ↔ IG persona separation per theme.** For each theme, compare RN's and IG's event sets. If they share > 70% of `source_url` values, warn — RN's CN persona and IG's general persona should produce different rankings; high overlap means the event pool that week is so narrow that persona signal can't differentiate. Soft fail.
+
+**Report:**
+
+```
+✅ Weekly batch complete — release {RELEASE_DATE} (Mon-Sun: {Mon} → {Sun})
+
+📁 Generated (5 themes × 4 platforms = 20 directories):
+  week-preview        ({Mon date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
+  family              ({Wed date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
+  weekend-essentials  ({Fri date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
+  weekend-guide       ({Sat date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
+  next-week           ({Sun date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
+
+⚠️  Soft warnings (if any):
+  ...
+
+📝 Review checklist:
+  1. Read each caption.md (4 files per theme × 5 themes = 20 files)
+  2. Verify RN is Chinese, IG/FB/Threads English
+  3. Verify FB Group post is rewritten enough vs Page post (FB groups have strict no-spam)
+  4. Verify Threads main thread sounds conversational
+
+🚀 Next steps when ready:
+  pnpm --filter @sg-today/scraper social:r2-push -- --date {Mon}    # week-preview assets
+  pnpm --filter @sg-today/scraper social:r2-push -- --date {Wed}    # family assets
+  ...etc per theme date
+  /sg-today-social-publish {Mon date} week-preview                  # publish week-preview
+  ...etc per theme
+```
+
+## Optional flags
+
+| Flag | Effect |
+|---|---|
+| `--date YYYY-MM-DD` | Override `release_date`. Must be a Monday. publish_dates derive from this. |
+| `--max-events N` | Cap events per post. Passed to ALL 10 jobs in Phase A. Default: rednote 12 / instagram 9 — leave unset unless you have a reason. |
+| `--themes a,b,c` | Restrict to a subset. Phase A still iterates in canonical order; this flag drops names. Useful for partial retries. |
+
+**No single-theme positional arg.** This skill is `weekly-batch` — name commits to batch semantics. For single-theme, use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
+
+## Failure modes
+
+| Failure | Where | What to do |
+|---|---|---|
+| `loadRecentSelectedUrls` returns empty for a non-first theme | Phase A | Means the previous theme's placeholder post.json wasn't written. Check that the previous job actually completed and wrote `output/social/{prev_pub_date}/{platform}/{prev_theme}/post.json`. |
+| Sub-agent runs `queryEvents` itself instead of reading /tmp file | Phase B | Sub-agent prompt didn't make AUTHORITATIVE clear enough. Re-dispatch with stronger framing. |
+| Two sub-agents pick the same marquee | Phase B output | Phase A dedup failed (probably parallel Phase A iteration somehow). Re-run Phase A serially. |
+| FB Group post reads as copy-paste of Page post | Phase C | Rewrite that theme's FB caption. FB groups have explicit "no-spam" rules. |
+| Cross-theme URL appears in ≥ 4 themes | Verify | Thin pool. Acceptable for the weakest week of a month. Don't auto-fix. |
+| RN↔IG overlap > 70% for a theme | Verify | Persona separation failed. Usually pool-thinness; sometimes a bug in `audience: "cn"` vs `audience: "general"`. Inspect events; rarely require manual intervention. |
+
+## What this skill explicitly does NOT do
+
+- **Does not call `pnpm generate:social`.** That hits the deprecated LAYOUTS fallback (memory rule `feedback_social_skill_usage`).
+- **Does not render new images for FB or Threads.** They reuse `instagram/{theme}/` images at publish time (`sg-today-social-publish` SKILL).
+- **Does not push to R2.** Use `pnpm social:r2-push` or `/sg-today-social-sync` after captions are reviewed.
+- **Does not publish to any platform.** Use `/sg-today-social-publish` per theme.
+- **Does not parallelise Phase A theme generation.** Sub-agents running selection in parallel would all see an empty dedup set → defeat the −5 penalty entirely. Phase A is mandatorily serial.
+- **Does not run a single theme.** Use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
+- **Does not anchor to today.** Release date is always next Monday in SGT. Each theme's publish date is derived from that anchor + theme offset.
+- **Does not pile all 5 themes into one folder.** Each theme writes to its own publish-date directory matching the `overview.md` §2 cadence and `sg-today-social-publish`'s date-walking convention.
+
+## Source of truth
+
+- Theme set + cadence: `docs/marketing/strategy/overview.md` §2 Social Media Strategy "Content schedule" table.
+- Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
+- Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` `loadRecentSelectedUrls` (line 363) + `scoreEvent` (line 126, the `-5` branch). Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
+- Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
+- FB / Threads caption.md file format: `sg-today-social-publish` SKILL.md "Caption parsing" table.
+- Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
+- Phase A reference implementation: `apps/scraper/scripts/_phase-a-2026-06-08.mjs`.
+- Memory rules that constrain this skill: `feedback_caption_platforms` (4-platform coverage required), `feedback_social_skill_usage` (skill path mandatory, no `pnpm generate:social`), `feedback_rednote_tags` (≤10 tags, no `#SGToday` on RN).
