@@ -3,9 +3,10 @@
 //
 // This script always falls through to the LAYOUTS module (one-size-fits-all
 // templated chassis), which produces visibly "templated" carousels. The
-// /sg-today-rednote and /sg-today-instagram skills are the supported path —
-// they orchestrate the bespoke P×S SVG pipeline (one slide = one self-contained
-// SVG drawing from .agents/skills/sg-today/_shared/single-image-templates.md).
+// /sg-today-rednote, /sg-today-instagram, and /sg-today-weekly-batch skills
+// are the supported path — they orchestrate the bespoke P×S SVG pipeline
+// (one slide = one self-contained SVG drawing from
+// .agents/skills/sg-today/_shared/single-image-templates.md).
 //
 // This file is kept ONLY for:
 //   - legacy reference / git blame
@@ -17,8 +18,9 @@
 //   pnpm exec tsx --env-file=../../.env src/social/generate.ts [args]
 //
 // See:
-//   - .agents/skills/sg-today/sg-today-rednote/SKILL.md
-//   - .agents/skills/sg-today/sg-today-instagram/SKILL.md
+//   - .agents/skills/sg-today/sg-today-rednote/SKILL.md       — single theme, Chinese
+//   - .agents/skills/sg-today/sg-today-instagram/SKILL.md     — single theme, English
+//   - .agents/skills/sg-today/sg-today-weekly-batch/SKILL.md  — full week, 5×4 in one shot
 //   - CLAUDE.md → "Social Media Post Generator"
 // =============================================================================
 

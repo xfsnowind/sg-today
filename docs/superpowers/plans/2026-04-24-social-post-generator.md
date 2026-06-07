@@ -1,5 +1,28 @@
 # Social Media Post Generator — Implementation Plan
 
+> **⚠️ HISTORICAL DOC (2026-04-24).** This plan describes the **original**
+> social-post pipeline — a CLI at `apps/scraper/src/social/generate.ts`
+> driving the `LAYOUTS` template module. That path is now **deprecated**.
+>
+> **Current architecture:** the bespoke P×S SVG render path inside each
+> skill (one slide = one self-contained SVG), see:
+>
+> - `.agents/skills/sg-today/sg-today-rednote/SKILL.md` — single-theme Chinese post
+> - `.agents/skills/sg-today/sg-today-instagram/SKILL.md` — single-theme English post
+> - `.agents/skills/sg-today/sg-today-weekly-batch/SKILL.md` — full weekly cadence
+>   (5 themes × 4 platforms via Phase A serial selection → Phase B parallel
+>   sub-agents → Phase C FB+Threads captions)
+>
+> Cross-post dedup mechanism (`loadRecentSelectedUrls`, `-5` score penalty)
+> documented in `apps/scraper/src/social/query.ts` and CLAUDE.md "Social
+> Media Post Generator" section.
+>
+> The original `generate.ts` + `LAYOUTS` module are kept for legacy reference
+> only. Do NOT run `pnpm generate:social` for new posts — use the skills.
+>
+> This doc is preserved as implementation history for the early
+> 2026-04-24 → 2026-05 phase. The checkbox tasks below are all completed.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build two Claude Code skills (`/sg-today-rednote`, `/sg-today-instagram`) that auto-generate social media posts with composed images and dynamic text from Supabase event data.
