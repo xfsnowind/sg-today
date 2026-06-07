@@ -250,12 +250,35 @@ describe("loadRecentSelectedUrls", () => {
     expect(urls.size).toBe(0);
   });
 
-  it("ignores the release date's own folder (only past days)", () => {
+  it("includes the release date's own folder so same-day batch posts dedup against each other", () => {
+    // Weekly-batch writes 5 themes under the same release date. The earlier-written
+    // themes' post.json must be visible to later themes so the -5 cross-post penalty
+    // in scoreEvent fires and the same marquee event doesn't get reselected.
     writePost("2026-06-03", "rednote", "week-preview", [
       { source_url: "https://example.com/today" },
     ]);
     const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(1);
+    expect(urls.has("https://example.com/today")).toBe(true);
+  });
+
+  it("same-day cross-platform isolation: rednote same-day post does not bleed into instagram", () => {
+    writePost("2026-06-03", "rednote", "week-preview", [
+      { source_url: "https://example.com/rn-pick" },
+    ]);
+    const urls = loadRecentSelectedUrls("2026-06-03", "instagram", tmpRoot);
     expect(urls.size).toBe(0);
+  });
+
+  it("combined same-day + prior-day window: walks today + last 6 days", () => {
+    writePost("2026-06-01", "rednote", "week-preview", [{ source_url: "https://example.com/d1" }]);
+    writePost("2026-06-03", "rednote", "weekend-guide", [{ source_url: "https://example.com/d3" }]);
+    writePost("2026-06-03", "rednote", "family", [{ source_url: "https://example.com/d3b" }]);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    expect(urls.size).toBe(3);
+    expect(urls.has("https://example.com/d1")).toBe(true);
+    expect(urls.has("https://example.com/d3")).toBe(true);
+    expect(urls.has("https://example.com/d3b")).toBe(true);
   });
 
   it("survives malformed post.json without throwing", () => {

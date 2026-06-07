@@ -337,7 +337,7 @@ function toSgtIso(d: Date): string {
 
 /**
  * Build a dedup set of `source_url`s from posts already shipped in the same
- * release week (release date and the 6 calendar days before it).
+ * release window (release date itself and the 6 calendar days before it).
  *
  * Why: the marketing cadence publishes 5 themes across Mon/Wed/Fri/Sat/Sun.
  * Without memory, week-preview (Mon) and family (Wed) and weekend-guide (Fri)
@@ -346,6 +346,15 @@ function toSgtIso(d: Date): string {
  * featured events unless the marquee is so strong it outscores even with the
  * penalty.
  *
+ * The release-date directory itself is **included** in the window. This is
+ * defence-in-depth: weekly-batch (since the publish-date-per-theme rewrite)
+ * writes each theme to its OWN publish-date directory (Mon/Wed/Fri/Sat/Sun),
+ * so cross-theme dedup is read from the 6 prior days, not the release day
+ * itself. But if a future caller writes two themes under the same date —
+ * e.g. a hotfix that re-renders one theme alongside an existing same-day
+ * post — the same-day scan catches it. Cost: one extra readdir per call,
+ * usually finding zero files.
+ *
  * Reads `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*\/post.json` for
  * every date in the window, harvesting events[].source_url. The function is
  * tolerant — missing files, malformed JSON, unreadable dirs all return empty
@@ -353,12 +362,12 @@ function toSgtIso(d: Date): string {
  * run.
  *
  * Scope notes:
- * - Per-platform: rednote post.json on Mon doesn't suppress instagram on Wed.
- *   The audiences don't see each other.
- * - 7-day rolling window: chosen because the marketing cadence is weekly.
- *   ISO-week boundary would be more correct but adds DoW math; rolling 7 is
- *   simpler and the failure mode (Sun post sees Mon-Sat of same calendar week)
- *   is the desired behaviour anyway.
+ * - Per-platform: rednote post.json doesn't suppress instagram and vice versa
+ *   — the audiences don't see each other.
+ * - 7-day window (today + 6 prior): chosen because the marketing cadence is
+ *   weekly. ISO-week boundary would be more correct but adds DoW math; rolling
+ *   7 is simpler and the failure mode (Sun post sees Mon-Sat of same calendar
+ *   week) is the desired behaviour anyway.
  */
 export function loadRecentSelectedUrls(
   releaseDate: string,
@@ -374,7 +383,7 @@ export function loadRecentSelectedUrls(
   // the UTC repr is 16:00 prior-day, which breaks the offset arithmetic on
   // UTC-based hosts (the case in CI / GitHub Actions / vitest under Linux).
   const releaseDay = new Date(`${releaseDate}T12:00:00+08:00`);
-  for (let offset = 1; offset <= 6; offset++) {
+  for (let offset = 0; offset <= 6; offset++) {
     const d = new Date(releaseDay);
     d.setUTCDate(d.getUTCDate() - offset);
     const yyyy = d.getUTCFullYear();
