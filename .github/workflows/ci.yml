@@ -23,7 +23,17 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+
+    # Run inside Playwright's official image: it ships the browsers AND their
+    # system libraries pre-installed, matched to @playwright/test. This avoids
+    # `playwright install --with-deps`, whose apt/system-deps phase regressed
+    # on the bare ubuntu-latest runner — it hung ~13 min after the chromium
+    # download (which itself finished in ~2s) and tripped the job timeout four
+    # runs in a row. Historically that step took ~25s. The image tag MUST track
+    # the @playwright/test version in apps/web/package.json (currently 1.59.1).
+    container:
+      image: mcr.microsoft.com/playwright:v1.59.1-noble
 
     steps:
       - uses: actions/checkout@v4
@@ -49,9 +59,8 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Install Playwright browsers
-        run: pnpm --filter @sg-today/web exec playwright install --with-deps chromium
-
+      # No `playwright install` step — the container already has the matching
+      # chromium build and its system libraries.
       - name: E2E tests
         run: pnpm --filter @sg-today/web test:e2e
         env:
