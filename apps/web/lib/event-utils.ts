@@ -52,6 +52,14 @@ export const NO_TIME_SOURCES = new Set([
   // mandai as a no-time source suppresses the misleading "12:00 am" badge on
   // event cards and lets multi-day Mandai exhibitions appear on /exhibitions.
   "mandai",
+  // Sentosa's structured time fields are an unreliable feature-window, not the
+  // real session time. The APIM endpoint went 500/null (2026-06-17), so the
+  // scraper falls back to the page __JSS_STATE__, whose startDate/endDate never
+  // match the detail prose: K-POP's JSS 10:00Z (=18:00 SGT) vs prose 8:30pm;
+  // Coastes' 02:00Z (=10:00 SGT) vs flyer 10:30am; Street Entertainment is a
+  // multi-month 1 Apr→27 Jun operating window. Like STB's feature-window trap —
+  // surface Sentosa as an all-day card rather than a misleading time-of-day.
+  "sentosa",
 ]);
 
 const MULTI_DAY_THRESHOLD_MS = 2 * 86_400_000; // ≥ 2 days

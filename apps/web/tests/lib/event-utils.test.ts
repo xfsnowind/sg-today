@@ -3,14 +3,25 @@ import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent } from "@/lib/event-utils
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
-    const expected = ["esplanade", "natgallery", "sportshub", "visitsg", "mandai"];
+    const expected = ["esplanade", "natgallery", "sportshub", "visitsg", "mandai", "sentosa"];
     for (const source of expected) {
       expect(NO_TIME_SOURCES.has(source)).toBe(true);
     }
   });
 
-  it("has exactly 5 sources", () => {
-    expect(NO_TIME_SOURCES.size).toBe(5);
+  it("has exactly 6 sources", () => {
+    expect(NO_TIME_SOURCES.size).toBe(6);
+  });
+
+  it("contains sentosa (JSS startDate/endDate is an unreliable feature-window, not the real session time)", () => {
+    // 2026-06-17: the APIM endpoint went 500/null, so the scraper fell back to
+    // the page __JSS_STATE__. Cross-checking JSS startDate against the detail
+    // prose showed the structured field never matches the real session: K-POP's
+    // JSS says 10:00Z (=18:00 SGT) but the prose says 8:30pm; Coastes says
+    // 02:00Z (=10:00 SGT) but the flyer says 10:30am; Street Entertainment is a
+    // multi-month 1 Apr→27 Jun operating window, not a time. Like STB's
+    // feature-window trap — treat sentosa as a no-time / all-day source.
+    expect(NO_TIME_SOURCES.has("sentosa")).toBe(true);
   });
 
   it("does not contain onepa (carousel API gives real hours, multi-day rows are courses not exhibitions)", () => {
