@@ -63,13 +63,10 @@ describe("dedup", () => {
 
     await dedup();
 
-    // sistic has higher priority than eventbrite, so eventbrite (a2) stays and sistic doesn't actually
-    // Actually looking at SOURCE_PRIORITY, sistic is at index 14, eventbrite at 13
-    // so sistic has higher priority — eventbrite should be marked as duplicate
-    // Wait, the code says: const inferior = prioA >= prioB ? b : a;
-    // prioA (sistic=14) >= prioB (eventbrite=13) → inferior = b (eventbrite a2)
-    // But actually b is the second event, let me trace: a=a1(sistic,14), b=a2(eventbrite,13)
-    // prioA=14 >= prioB=13 → inferior = b = a2
+    // SOURCE_PRIORITY: sistic ranks above eventbrite (luma sits between them).
+    // sistic has higher priority, so eventbrite (a2) is the inferior row and
+    // gets marked. (const inferior = prioA >= prioB ? b : a;
+    // prioA=sistic >= prioB=eventbrite → inferior = b = a2.)
     expect(updateMock).toHaveBeenCalled();
   });
 
@@ -495,8 +492,10 @@ describe("dedup", () => {
 });
 
 describe("sourcePriority", () => {
-  it("returns correct index for sistic (index 13)", () => {
-    expect(sourcePriority("sistic")).toBe(13);
+  it("ranks sistic at the top of the priority list", () => {
+    // sistic is the last (highest-priority) entry in SOURCE_PRIORITY.
+    expect(sourcePriority("sistic")).toBeGreaterThan(sourcePriority("eventbrite"));
+    expect(sourcePriority("sistic")).toBeGreaterThan(sourcePriority("luma"));
   });
 
   it("returns correct index for activesg (index 0)", () => {
@@ -505,6 +504,18 @@ describe("sourcePriority", () => {
 
   it("returns -1 for unknown source", () => {
     expect(sourcePriority("unknown")).toBe(-1);
+  });
+
+  it("ranks luma above eventbrite and meetup (luma wins on cross-source dedup)", () => {
+    expect(sourcePriority("luma")).toBeGreaterThan(sourcePriority("eventbrite"));
+    expect(sourcePriority("luma")).toBeGreaterThan(sourcePriority("meetup"));
+    // ...but sistic still tops luma (unchanged ticketing-source precedence).
+    expect(sourcePriority("sistic")).toBeGreaterThan(sourcePriority("luma"));
+  });
+
+  it("registers both heritage slugs (not -1 — they must win/lose dedup deterministically)", () => {
+    expect(sourcePriority("heritage-museum")).toBeGreaterThanOrEqual(0);
+    expect(sourcePriority("heritage-fest")).toBeGreaterThanOrEqual(0);
   });
 });
 

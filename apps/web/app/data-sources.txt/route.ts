@@ -29,6 +29,7 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 | sistic        | https://www.sistic.com.sg               | HTML scrape + DeepSeek     | 6h       |
 | onepa         | https://www.onepa.gov.sg                | Public list API + detail   | 6h       |
 | meetup        | https://www.meetup.com                  | Public GraphQL endpoint    | 6h       |
+| luma          | https://luma.com                        | Public hydration JSON      | 6h       |
 | reddit        | https://www.reddit.com/r/singapore      | Public JSON listing        | 6h       |
 | nparks        | https://www.nparks.gov.sg               | Card scrape                | 24h      |
 | nlb           | https://www.nlb.gov.sg                  | Public events API          | 24h      |
@@ -40,6 +41,8 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 | sportshub     | https://www.kallangalive.sg             | HTML scrape + price panel  | 24h      |
 | stb           | https://www.visitsingapore.com          | Public events API          | 24h      |
 | activesg      | https://www.activesgcircle.gov.sg       | HTML scrape                | 24h      |
+| heritage-museum | https://www.heritage.sg               | HTML card scrape           | 24h      |
+| heritage-fest | https://www.heritage.sg/sgheritagefest  | HTML scrape + DeepSeek date | 24h     |
 
 ## Re-running and freshness
 

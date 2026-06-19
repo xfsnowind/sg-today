@@ -11,7 +11,7 @@
  * SOURCE_LABELS / SOURCE_URLS / data-sources.txt — when a scraper is added
  * or removed.
  */
-export const SOURCE_COUNT = 15;
+export const SOURCE_COUNT = 18;
 
 export const SOURCE_LABELS: Record<string, string> = {
   eventbrite: "Eventbrite",
@@ -28,6 +28,9 @@ export const SOURCE_LABELS: Record<string, string> = {
   sportshub: "Singapore Sports Hub",
   visitsg: "Visit Singapore",
   activesg: "ActiveSG",
+  luma: "Luma",
+  "heritage-museum": "Heritage SG — Museums",
+  "heritage-fest": "Singapore HeritageFest",
 };
 
 export const SOURCE_URLS: Record<string, string> = {
@@ -45,6 +48,9 @@ export const SOURCE_URLS: Record<string, string> = {
   sportshub: "https://www.thekallang.com.sg",
   visitsg: "https://www.visitsingapore.com",
   activesg: "https://activesgcircle.gov.sg",
+  luma: "https://luma.com",
+  "heritage-museum": "https://www.heritage.sg",
+  "heritage-fest": "https://www.heritage.sg/sgheritagefest",
 };
 
 export function prettySourceName(slug: string): string {

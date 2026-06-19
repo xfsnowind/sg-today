@@ -29,6 +29,8 @@ import { scrapeSistic } from "../sources/sistic.js";
 import { scrapeNLB } from "../sources/nlb.js";
 import { scrapeMandai } from "../sources/mandai.js";
 import { scrapeActiveSG } from "../sources/activesg.js";
+import { scrapeLuma } from "../sources/luma.js";
+import { scrapeHeritageMuseum, scrapeHeritageFest } from "../sources/heritage.js";
 import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
 import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
@@ -137,6 +139,7 @@ export async function runFastScrapers(): Promise<void> {
     runScraper("eventbrite", scrapeEventbrite),
     runScraper("sistic", scrapeSistic),
     runScraper("onepa", scrapeOnePA),
+    runScraper("luma", scrapeLuma),
   ]);
   // Eventbrite ToS §3.1: must purge past-event data on each refresh.
   await purgePastEventbriteEvents();
@@ -180,6 +183,8 @@ export async function runSlowScrapers(): Promise<void> {
     runScraper("mandai", scrapeMandai),
     runScraper("activesg", scrapeActiveSG),
     runScraper("meetup", scrapeMeetup),
+    runScraper("heritage-museum", scrapeHeritageMuseum),
+    runScraper("heritage-fest", scrapeHeritageFest),
     // runScraper("reddit", scrapeReddit), // Temporarily disabled
   ]);
   // Drain any residual category-fix buffer entries (sub-batch < 20).
