@@ -1,18 +1,24 @@
 import { supabase } from "./lib/supabase.js";
 import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
 
-// Source priority — higher index = higher priority (keep this one when duplicating)
+// Source priority — higher index = higher priority (keep this one when duplicating).
+// Heritage sources sit just above visitsg: NHB is the canonical organizer for
+// HeritageFest programmes and NHB museum sub-sites are canonical for those
+// specific exhibitions, so when STB's visitsg syndicates the same row the NHB
+// metadata wins. Still kept below gbtb / sportshub / nlb / meetup / eventbrite /
+// luma / sistic — those have richer per-event detail than heritage.gov.sg in the
+// rare cross-overlap.
 const SOURCE_PRIORITY: string[] = [
   "activesg",
   "sentosa",
   "mandai",
   "natgallery",
-  "heritage-museum",
   "esplanade",
   "onepa",
-  "heritage-fest",
   "nparks",
   "visitsg",
+  "heritage-museum",
+  "heritage-fest",
   "gbtb",
   "sportshub",
   "nlb",

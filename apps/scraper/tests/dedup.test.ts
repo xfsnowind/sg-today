@@ -167,6 +167,164 @@ describe("dedup", () => {
     expect(capturedIds).toHaveLength(1);
   });
 
+  it("luma wins over eventbrite when same title + same day (luma is canonical AI/tech meetup host)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "luma-1",
+                  title: "Claude for Finance — Singapore",
+                  source: "luma",
+                  start_time: "2026-07-10T11:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "eb-1",
+                  title: "Claude for Finance — Singapore",
+                  source: "eventbrite",
+                  start_time: "2026-07-10T11:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["eb-1"]);
+  });
+
+  it("luma wins over meetup when same canonical URL (luma > meetup despite Meetup syndication)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "luma-2",
+                  title: "Singapore AI Builders Meetup",
+                  source: "luma",
+                  source_url: "https://luma.com/sg-ai-builders?utm_source=sgtoday",
+                  start_time: "2026-07-15T19:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "meetup-2",
+                  title: "SG AI Builders — Monthly",
+                  source: "meetup",
+                  source_url: "https://luma.com/sg-ai-builders?utm_medium=meetup_x",
+                  start_time: "2026-07-15T19:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["meetup-2"]);
+  });
+
+  it("heritage-fest wins over visitsg when same title + same day (NHB is canonical for HeritageFest)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "hf-1",
+                  title: "Singapore HeritageFest 2026 Opening",
+                  source: "heritage-fest",
+                  start_time: "2026-05-09T02:30:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-1",
+                  title: "Singapore HeritageFest 2026 Opening",
+                  source: "visitsg",
+                  start_time: "2026-05-09T02:30:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-1"]);
+  });
+
+  it("heritage-museum wins over visitsg when same title + same day (NHB sub-sites are canonical for museum exhibits)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "hm-1",
+                  title: "Changi Chapel and Museum Exhibition",
+                  source: "heritage-museum",
+                  start_time: "2026-08-01T00:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-2",
+                  title: "Changi Chapel and Museum Exhibition",
+                  source: "visitsg",
+                  start_time: "2026-08-01T00:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-2"]);
+  });
+
   it("does nothing when no events exist", async () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
@@ -516,6 +674,14 @@ describe("sourcePriority", () => {
   it("registers both heritage slugs (not -1 — they must win/lose dedup deterministically)", () => {
     expect(sourcePriority("heritage-museum")).toBeGreaterThanOrEqual(0);
     expect(sourcePriority("heritage-fest")).toBeGreaterThanOrEqual(0);
+  });
+
+  it("ranks heritage-fest above visitsg (NHB is canonical organizer of HeritageFest; visitsg is syndicator)", () => {
+    expect(sourcePriority("heritage-fest")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks heritage-museum above visitsg (NHB sub-sites are canonical for museum exhibitions)", () => {
+    expect(sourcePriority("heritage-museum")).toBeGreaterThan(sourcePriority("visitsg"));
   });
 });
 
