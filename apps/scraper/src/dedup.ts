@@ -2,21 +2,28 @@ import { supabase } from "./lib/supabase.js";
 import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
 
 // Source priority — higher index = higher priority (keep this one when duplicating).
-// Heritage sources sit just above visitsg: NHB is the canonical organizer for
-// HeritageFest programmes and NHB museum sub-sites are canonical for those
-// specific exhibitions, so when STB's visitsg syndicates the same row the NHB
-// metadata wins. Still kept below gbtb / sportshub / nlb / meetup / eventbrite /
-// luma / sistic — those have richer per-event detail than heritage.gov.sg in the
-// rare cross-overlap.
+//
+// Rule: canonical organiser / venue source > visitsg syndicator.
+// visitsg (STB) aggregates events surfaced from venues; whenever the same row
+// is published by the venue's own canonical source, the canonical row wins
+// because it has richer / more accurate metadata (real start_time, ticket-tier
+// price ranges, structured occurrences). The 2026-06-20 audit captured two
+// concrete natgallery vs visitsg matches via the same canonical URL where
+// visitsg was still winning — this ordering closes that gap.
+//
+// activesg / onepa / nparks stay below visitsg because they tend to surface
+// only when STB doesn't, so cross-overlap is rare and the visitsg row often
+// carries a curated description we'd rather keep. Revisit if real-world data
+// surfaces overlaps where the canonical source is clearly better.
 const SOURCE_PRIORITY: string[] = [
   "activesg",
+  "onepa",
+  "nparks",
+  "visitsg",
   "sentosa",
   "mandai",
   "natgallery",
   "esplanade",
-  "onepa",
-  "nparks",
-  "visitsg",
   "heritage-museum",
   "heritage-fest",
   "gbtb",

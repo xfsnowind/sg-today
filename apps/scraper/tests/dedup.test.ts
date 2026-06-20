@@ -325,6 +325,92 @@ describe("dedup", () => {
     expect(capturedIds).toEqual(["vsg-2"]);
   });
 
+  it("natgallery wins over visitsg when same canonical URL (canonical-venue rule applies via URL match)", async () => {
+    // Real-world case from 2026-06-20 audit: visitsg's "He Xiangning: Ink &
+    // Intent ... at National Gallery Singapore" links to the same natgallery
+    // detail URL as the natgallery row. Without this rule, visitsg syndication
+    // was winning over the canonical natgallery row.
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "ng-1",
+                  title: "He Xiangning: Ink & Intent",
+                  source: "natgallery",
+                  source_url:
+                    "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=natgallery",
+                  start_time: "2026-04-01T02:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-3",
+                  title: "He Xiangning: Ink & Intent at National Gallery Singapore",
+                  source: "visitsg",
+                  source_url:
+                    "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
+                  start_time: "2026-04-01T02:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-3"]);
+  });
+
+  it("esplanade wins over visitsg when same title + same day (esplanade owns its venue programmes)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "esp-1",
+                  title: "Esplanade Presents: Pesta Raya 2026",
+                  source: "esplanade",
+                  start_time: "2026-05-30T11:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-4",
+                  title: "Esplanade Presents: Pesta Raya 2026",
+                  source: "visitsg",
+                  start_time: "2026-05-30T11:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-4"]);
+  });
+
   it("does nothing when no events exist", async () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
@@ -682,6 +768,22 @@ describe("sourcePriority", () => {
 
   it("ranks heritage-museum above visitsg (NHB sub-sites are canonical for museum exhibitions)", () => {
     expect(sourcePriority("heritage-museum")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks natgallery above visitsg (natgallery is canonical organizer of its own exhibitions)", () => {
+    expect(sourcePriority("natgallery")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks esplanade above visitsg (esplanade is canonical for its venue programmes)", () => {
+    expect(sourcePriority("esplanade")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks mandai above visitsg (mandai is canonical for its zoo / river-wonders / bird-paradise events)", () => {
+    expect(sourcePriority("mandai")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks sentosa above visitsg (sentosa is canonical for events on Sentosa Island)", () => {
+    expect(sourcePriority("sentosa")).toBeGreaterThan(sourcePriority("visitsg"));
   });
 });
 
