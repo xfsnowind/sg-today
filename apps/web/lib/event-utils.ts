@@ -39,6 +39,10 @@ export const NO_TIME_SOURCES = new Set([
   "natgallery",
   "sportshub",
   "visitsg",
+  // Heritage museum exhibitions are permanent/ongoing displays with no start
+  // time — treat as all-day so the UI doesn't render a misleading "12:00 am".
+  // (heritage-fest is NOT here: it carries real dated/timed sessions.)
+  "heritage-museum",
   // OnePA was here pre-2026-06-05. The carousel API actually reports concrete
   // start hours (yoga at 09:00, basketball at 18:00, courses at 08:00) and
   // 94% of upcoming rows have span < 2 days. The remaining ~6% multi-day rows

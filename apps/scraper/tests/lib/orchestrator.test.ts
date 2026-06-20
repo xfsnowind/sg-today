@@ -114,6 +114,11 @@ vi.mock("../../src/sources/sistic.js", () => ({ scrapeSistic: stubScrape }));
 vi.mock("../../src/sources/nlb.js", () => ({ scrapeNLB: stubScrape }));
 vi.mock("../../src/sources/mandai.js", () => ({ scrapeMandai: stubScrape }));
 vi.mock("../../src/sources/activesg.js", () => ({ scrapeActiveSG: stubScrape }));
+vi.mock("../../src/sources/luma.js", () => ({ scrapeLuma: stubScrape }));
+vi.mock("../../src/sources/heritage.js", () => ({
+  scrapeHeritageMuseum: stubScrape,
+  scrapeHeritageFest: stubScrape,
+}));
 
 import { runFastScrapers, runSlowScrapers } from "../../src/lib/orchestrator.js";
 
@@ -167,15 +172,15 @@ describe("runFastScrapers", () => {
     expect(flushIdx).toBeGreaterThan(lastScrapeIdx);
   });
 
-  it("runs the 3 fast sources via runScraper", async () => {
+  it("runs the 4 fast sources via runScraper", async () => {
     await runFastScrapers();
 
     const scraperNames = callOrder
       .filter((s) => s.startsWith("runScraper:"))
       .map((s) => s.replace("runScraper:", ""));
 
-    expect(scraperNames).toEqual(expect.arrayContaining(["eventbrite", "sistic", "onepa"]));
-    expect(scraperNames).toHaveLength(3);
+    expect(scraperNames).toEqual(expect.arrayContaining(["eventbrite", "sistic", "onepa", "luma"]));
+    expect(scraperNames).toHaveLength(4);
   });
 
   it("flushes the buffer even if an individual scraper fails (Promise.allSettled)", async () => {
@@ -233,7 +238,7 @@ describe("runSlowScrapers", () => {
     expect(flushIdx).toBeGreaterThan(lastScrapeIdx);
   });
 
-  it("runs all 11 slow sources", async () => {
+  it("runs all 13 slow sources", async () => {
     await runSlowScrapers();
 
     const scraperNames = callOrder
@@ -253,6 +258,8 @@ describe("runSlowScrapers", () => {
         "mandai",
         "activesg",
         "meetup",
+        "heritage-museum",
+        "heritage-fest",
       ]),
     );
   });

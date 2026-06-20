@@ -20,8 +20,10 @@ This document is a research summary produced for internal risk-assessment purpos
 | Tier | Sources | Recommended action |
 |------|---------|---------------------|
 | 🔴 **HIGH** | Meetup, ActiveSG, National Gallery, Mandai, NParks, SISTIC, Reddit | Stop or obtain written permission before continued use |
-| 🟡 **MEDIUM** | NLB, OnePA, STB/VisitSingapore, Esplanade, Sports Hub (The Kallang) | Continue with mitigation; email operators in parallel |
-| 🟢 **LOW** | Eventbrite (official API), Gardens by the Bay, Sentosa | Continue; minor compliance fixes |
+| 🟡 **MEDIUM** | NLB, OnePA, STB/VisitSingapore, Esplanade, Sports Hub (The Kallang), Luma | Continue with mitigation; email operators in parallel |
+| 🟢 **LOW** | Eventbrite (official API), Gardens by the Bay, Sentosa, HeritageSG (heritage.sg) | Continue; minor compliance fixes |
+
+**Evaluated and rejected:** Singapore EXPO (singaporeexpo.com.sg) — 🔴 HIGH, not onboarded. Its operator Constellar's ToS (`constellar.co/sg/terms`) explicitly bans `robot, spider, scraper`, `data mining / extraction methods`, and any commercial use of content without prior written consent. See GitHub issue #12. Yong Siew Toh Conservatory (ystmusic.nus.edu.sg) — not onboarded: Incapsula WAF hard-blocks every detail page (HTTP 200 + ~956-byte `_Incapsula_Resource` challenge); §7 forbids bypassing WAF challenges / fingerprint simulation.
 
 ### Top 5 immediate actions
 
@@ -94,6 +96,14 @@ robots.txt is **not legally binding** in Singapore — it is a voluntary protoco
 - **APIM key (`26789059376f45f887c4ecea04fab146`)**: this is the public/anonymous tier subscription key for the Azure APIM gateway that backs the public events listing. It is **intentionally public** (visible in any browser's DevTools network tab; the same XHR powers the consumer site). It is an **anti-abuse rate-limit token, not an authentication credential**. Reusing it for the same read purpose does not amount to "unauthorised access" under CMA s.3.
 - **Risk**: LOW. Action: send identifying `User-Agent`, rate-limit ≤ 1 req/sec, refresh key from frontend if rotated, optionally email `webmaster@sentosa.com.sg` disclosing usage.
 
+#### 3a. HeritageSG (heritage.sg) — `heritage-museum` + `heritage-fest`
+- **Operator**: HeritageSG Pte Ltd (subsidiary of the National Heritage Board).
+- **robots.txt**: `User-agent: *` with **zero `Disallow`** — fully permissive.
+- **ToS**: **none published** — the site has no terms-of-use page (`/terms*` all 404); only a `/privacy-statement` personal-data notice with no acceptable-use / anti-scraping / commercial / copyright-reuse clauses.
+- **Contrast with NParks / National Gallery (both 🔴)**: those sit at HIGH *solely* because their ToS carry an explicit "robots/spiders … without prior written consent" clause. HeritageSG has no such ToS, so the contract risk that drives the NHB-sibling 🔴 ratings is absent here.
+- **Tech**: Next.js SSR (server HTML emits all detail links — no JS/WAF). No sitemap.xml. CloudFront + S3, no WAF challenge.
+- **Risk**: LOW. Action: identifying `User-Agent`, rate-limit, factual metadata + paraphrased/truncated descriptions, link-back, hotlink images (`www.heritage.sg`), no rehost. Copyright in content still subsists (default) — standard mitigation applies.
+
 ### 🟡 MEDIUM RISK
 
 #### 4. NLB (National Library Board)
@@ -129,6 +139,13 @@ robots.txt is **not legally binding** in Singapore — it is a voluntary protoco
 - **robots.txt**: `/events` is implicitly allowed.
 - **Action**: email Marketing Department, The Kallang Group Pte. Ltd., 1 Stadium Drive Singapore 397629 requesting permission. Restrict to titles/dates/venue/short-description + deep link; do not rehost images (fetch via hotlink or omit).
 - **Risk**: MEDIUM-HIGH (copyright/contract). LOW CMA risk.
+
+#### 8a. Luma (lu.ma / luma.com)
+- **Operator**: Luma Labs, Inc. (California, US; ToS governed by California law / San Francisco courts).
+- **[ToS](https://luma.com/terms)** (verified verbatim): **no** robot / spider / scraper / crawler / data-mining / "automated means" clause; **no** scraping or commercial-use restriction beyond the generic "must not use the Service in any unlawful or fraudulent manner"; **no** caching/framing/hyperlinking restriction. Event content is user-generated and hosts grant Luma a broad license; the listing data itself is publicly published factual event info.
+- **robots.txt**: only a `User-agent: Googlebot` block (Disallow `/social-share /in/ /company/ /session-*`); event/discover pages allowed. SG entry is `luma.com/singapore` (Next.js `__NEXT_DATA__` hydration JSON).
+- **Overlap**: heavy AI/tech/startup meetup overlap with Eventbrite + Meetup → dedup priority `luma > eventbrite > meetup`.
+- **Risk**: LOW-MEDIUM. Action: identifying `User-Agent`, factual metadata + link-back, hotlink images (`images.lumacdn.com`), no rehost.
 
 ### 🔴 HIGH RISK
 

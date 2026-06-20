@@ -32,6 +32,8 @@ const ALLOWED_HOSTS = new Set([
   "www.esplanade.com",
   "www.visitsingapore.com",
   "dtvrvhzaa8b2y.cloudfront.net",
+  "images.lumacdn.com",
+  "www.heritage.sg",
 ]);
 
 // Browser-style headers so origin CDNs (especially *.gov.sg) accept the fetch.

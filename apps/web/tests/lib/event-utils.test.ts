@@ -3,14 +3,27 @@ import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent } from "@/lib/event-utils
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
-    const expected = ["esplanade", "natgallery", "sportshub", "visitsg", "mandai", "sentosa"];
+    const expected = [
+      "esplanade",
+      "natgallery",
+      "sportshub",
+      "visitsg",
+      "mandai",
+      "sentosa",
+      "heritage-museum",
+    ];
     for (const source of expected) {
       expect(NO_TIME_SOURCES.has(source)).toBe(true);
     }
   });
 
-  it("has exactly 6 sources", () => {
-    expect(NO_TIME_SOURCES.size).toBe(6);
+  it("contains heritage-museum (ongoing exhibitions, no start time) but not heritage-fest (real dated sessions)", () => {
+    expect(NO_TIME_SOURCES.has("heritage-museum")).toBe(true);
+    expect(NO_TIME_SOURCES.has("heritage-fest")).toBe(false);
+  });
+
+  it("has exactly 7 sources", () => {
+    expect(NO_TIME_SOURCES.size).toBe(7);
   });
 
   it("contains sentosa (JSS startDate/endDate is an unreliable feature-window, not the real session time)", () => {

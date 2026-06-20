@@ -16,6 +16,8 @@ import { scrapeSistic } from "./sources/sistic.js";
 import { scrapeNLB } from "./sources/nlb.js";
 import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
+import { scrapeLuma } from "./sources/luma.js";
+import { scrapeHeritageMuseum, scrapeHeritageFest } from "./sources/heritage.js";
 import { dedup } from "./dedup.js";
 
 // ---------------------------------------------------------------------------
@@ -68,6 +70,9 @@ const SCRAPERS: Record<string, ScraperFn> = {
   mandai: scrapeMandai,
   activesg: scrapeActiveSG,
   meetup: scrapeMeetup,
+  luma: scrapeLuma,
+  "heritage-museum": scrapeHeritageMuseum,
+  "heritage-fest": scrapeHeritageFest,
 };
 
 const sourceArgIdx = process.argv.indexOf("--source");

@@ -86,6 +86,7 @@ export function classify(e: ClassifyInput): ExhibitionClassification {
   const cats = e.category ?? [];
 
   if (e.source === "natgallery") return { type: "art_galleries", indoorOutdoor: "indoor" };
+  if (e.source === "heritage-museum") return { type: "heritage_culture", indoorOutdoor: "indoor" };
   if (e.source === "esplanade") return { type: "performances", indoorOutdoor: "indoor" };
   if (e.source === "mandai") return { type: "wildlife_nature", indoorOutdoor: "outdoor" };
 

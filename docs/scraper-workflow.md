@@ -68,7 +68,7 @@ redeploy.
 
 | Aspect | Value |
 |--------|-------|
-| Active sources | 14 (3 fast + 11 slow) |
+| Active sources | 17 (4 fast + 13 slow) |
 | Active events at any time | ~1,200 across 8 categories |
 | Where it runs | `.github/workflows/scraper.yml` — three independent crons |
 | Local one-shot | `pnpm --filter @sg-today/scraper start:local` (= `--mode` unset → slow → fast → dedup) |
@@ -87,8 +87,8 @@ function and exits.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
-| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa |
-| `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup |
+| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa, luma |
+| `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
 | `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
 
 > Fast scrapers used to fire twice daily (00:00 + 12:00 SGT) but the
@@ -806,6 +806,9 @@ The 14 active sources fall into 4 ergonomic groups:
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `meetup.com/gql2` (POST) — `recommendedEvents` | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql2 stamps `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
+| **luma** | Hydration JSON | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` | `enrichFromDetailJsonLd` capped best-effort override (display-window guard); cap 30/run | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
+| **heritage-museum** | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
+| **heritage-fest** | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
 
 > **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
 > but is commented out in `lib/orchestrator.ts:182`. See

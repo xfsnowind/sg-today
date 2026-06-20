@@ -7,8 +7,10 @@ const SOURCE_PRIORITY: string[] = [
   "sentosa",
   "mandai",
   "natgallery",
+  "heritage-museum",
   "esplanade",
   "onepa",
+  "heritage-fest",
   "nparks",
   "visitsg",
   "gbtb",
@@ -16,6 +18,7 @@ const SOURCE_PRIORITY: string[] = [
   "nlb",
   "meetup",
   "eventbrite",
+  "luma",
   "sistic",
 ];
 

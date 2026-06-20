@@ -13,6 +13,8 @@ import { scrapeSistic } from "./sources/sistic.js";
 import { scrapeNLB } from "./sources/nlb.js";
 import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
+import { scrapeLuma } from "./sources/luma.js";
+import { scrapeHeritageMuseum, scrapeHeritageFest } from "./sources/heritage.js";
 import { dedup } from "./dedup.js";
 import { supabase } from "./lib/supabase.js";
 import { validateExtraction } from "./lib/validator.js";
@@ -55,6 +57,8 @@ const SLOW_SCRAPERS: Record<string, () => Promise<void>> = {
   nlb: () => runScraper("nlb", scrapeNLB),
   mandai: () => runScraper("mandai", scrapeMandai),
   activesg: () => runScraper("activesg", scrapeActiveSG),
+  "heritage-museum": () => runScraper("heritage-museum", scrapeHeritageMuseum),
+  "heritage-fest": () => runScraper("heritage-fest", scrapeHeritageFest),
 };
 
 const FAST_SCRAPERS: Record<string, () => Promise<void>> = {
@@ -62,6 +66,7 @@ const FAST_SCRAPERS: Record<string, () => Promise<void>> = {
   meetup: () => runScraper("meetup", scrapeMeetup),
   sistic: () => runScraper("sistic", scrapeSistic),
   onepa: () => runScraper("onepa", scrapeOnePA),
+  luma: () => runScraper("luma", scrapeLuma),
 };
 
 async function runSlowScrapers(filter?: Set<string>): Promise<void> {

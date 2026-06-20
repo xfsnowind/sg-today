@@ -65,7 +65,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 
 | 维度 | 取值 |
 |------|------|
-| 活跃源数 | 14 (3 fast + 11 slow) |
+| 活跃源数 | 17 (4 fast + 13 slow) |
 | 任意时刻活跃事件 | ~1,200 条，分布在 8 个分类 |
 | 运行环境 | `.github/workflows/scraper.yml` —— 三个独立 cron |
 | 本地一次性运行 | `pnpm --filter @sg-today/scraper start:local`（即 `--mode` 不传 → slow → fast → dedup） |
@@ -83,8 +83,8 @@ cron。每个调用 scraper 时带 `--mode` 标记；
 
 | SGT (Asia/Singapore) | UTC | `--mode` | 跑什么 | 源 |
 |----------------------|-----|----------|--------|-----|
-| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa |
-| `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup |
+| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa, luma |
+| `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
 | `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | 跨源 `(title, venue, day)` 折叠 |
 
 > Fast scrapers 历史上一天跑两次（00:00 + 12:00 SGT），后来废掉了
@@ -721,7 +721,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 
 ## 3. 注释与怪癖（按源）
 
-14 个活跃源分成 4 个工程上的群组：
+17 个活跃源分成 4 个工程上的群组：
 
 1. **API-first 确定性** —— 有结构化 JSON API 给出权威
    `start_date` + `start_time` + `timezone`。
@@ -749,6 +749,9 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
 | **meetup** | GraphQL | `meetup.com/gql2`（POST）—— `recommendedEvents` | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
+| **luma** | hydration JSON | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events` | `enrichFromDetailJsonLd` 限量 best-effort 覆盖（展示窗口防护）；上限 30/run | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`（多数付费事件需审批 → null，留给 backstop） | series 父容器（`event_type==="series"`）丢弃，只留子事件。去重优先级 `luma > eventbrite > meetup`。 |
+| **heritage-museum** | HTML 卡片抓取 | `heritage.sg/{museum}/whats-on/exhibitions`（changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis） | 无 —— 列表卡片含标题/图片/描述 | 无（常年展览 —— all-day，SGT 午夜占位；在 `NO_TIME_SOURCES`） | free（NHB 博物馆免费入场） | 按场馆 `source_id`（`{venue}::{slug}`）。 |
+| **heritage-fest** | HTML + 分页 | `heritage.sg/sgheritagefest/programmes?page=N`（`MAX_FEST_PAGES=20`） | 无 —— 列表卡片携带文本 | 可见文本经 `lib/handlers/heritage-fest-date.ts`（`parseHeritageFestDate`）：年份推断 + 逗号列表 occurrences + 1 年上限 + **区间放弃**。JSON-LD `startDate` 是 `0001-01-01` 占位 —— 忽略。 | `is_free=false` 默认；DeepSeek/价格文本 backstop | 区间/不可解析文本走 `applyDateAutoFix` inline（保留 raw_date_text）。 |
 
 > **Reddit（已禁用）。** `apps/scraper/src/sources/reddit.ts` 文件
 > 还在，但在 `lib/orchestrator.ts:182` 被注释掉。ToS 上下文见
