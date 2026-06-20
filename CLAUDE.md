@@ -36,7 +36,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 # The skill orchestrates Step 1-6 (query → bespoke P×S SVG render → caption → post.json → self-audit).
 ```
 
-**Test coverage (1,545+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 39 Playwright tests across 12 specs (split desktop/mobile via `testMatch`/`testIgnore`; test11 covers markdown content negotiation). Date accuracy: 99.1% verifiable (audit 2026-04-20). Category accuracy: 92.7% (round 6).
+**Test coverage (1,545+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 43 Playwright tests across 14 specs (split desktop/mobile via `testMatch`/`testIgnore`; test11 covers markdown content negotiation). Date accuracy: 94.6% verifiable (audit 2026-06-06). Category accuracy: 98.9%. Price accuracy: 94.4% verifiable. Composite health: 96.0%.
 
 ## Architecture
 
@@ -166,7 +166,7 @@ Frontend features:
 - **Config:** `apps/web/playwright.config.ts` — Chromium, desktop (1280x800) + mobile (375x812) projects. Project routing by filename: `testMatch: /test4-mobile/` for mobile, `testIgnore: /test4-mobile/` for desktop. Port + base URL configurable via `PLAYWRIGHT_PORT` / `PLAYWRIGHT_BASE_URL` env vars (when `PLAYWRIGHT_BASE_URL` is set, the auto-managed `webServer` is skipped — useful for parallel git-worktree testing on alternate ports).
 - **Spec:** `docs/e2e-test-spec.md` — comprehensive test cases covering all page states
 - **Conventions:** `apps/web/e2e/README.md` — required reading before writing/refactoring tests. Covers consolidation rules (one test() per shared setup), `test.step` naming, comment style, async router pitfalls, controlled-input helper, fixture-resilient matchers
-- **Test files:** `apps/web/e2e/test{1-8}-*.spec.ts` plus `test4-mobile-exhibitions.spec.ts`. Coverage: 1=morning, 2=evening, 3=filters/search/modal, 4=mobile (homepage), 4b=mobile-exhibitions (bottom-sheet popover), 5=SSG routes, 6=about/contact, 7=faq, 8=exhibitions home rail + page, 9=exhibitions popover. ~53 total tests.
+- **Test files:** `apps/web/e2e/test{1-11}-*.spec.ts` plus `test4-mobile-exhibitions.spec.ts`, `test10-mobile-i18n.spec.ts`, `test10-link-headers.spec.ts`. Coverage: 1=morning, 2=evening, 3=filters/search/modal, 4=mobile (homepage), 4b=mobile-exhibitions (bottom-sheet popover), 5=SSG routes, 6=about/contact, 7=faq, 8=exhibitions home rail + page, 9=exhibitions popover, 10=i18n + link headers (+ mobile-i18n), 11=markdown content negotiation. 43 total tests across 14 specs.
 - **Dev server:** Auto-started via `webServer` config on port 3000 (or `PLAYWRIGHT_PORT`); skipped when `PLAYWRIGHT_BASE_URL` is set
 - **Mock dates:** Tests use `?mockDate=YYYY-MM-DDTHH:mm:ss` to control SGT time (Wed 8am/2pm/8pm, Sat/Sun)
 - **Vitest exclusion:** `e2e/` directory excluded from vitest via `vitest.config.ts`
