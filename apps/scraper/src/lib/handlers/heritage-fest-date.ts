@@ -122,35 +122,49 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
   const timeMatch = raw.match(/[•·|]\s*(\d{1,2}(?:[.:]\d{2})?\s*[ap]m)/i);
   const hhmm = timeMatch ? parseTimeToHHMM(timeMatch[1]) : null;
 
-  // Days-and-month: one or more comma-separated day numbers, then a month.
-  const dm = raw.match(/((?:\d{1,2}\s*,\s*)*\d{1,2})\s+([A-Za-z]{3,9})/);
-  if (!dm) return null;
-  const month = MONTHS[dm[2].toLowerCase().slice(0, 3)];
-  if (month === undefined) return null;
-  const days = dm[1]
-    .split(",")
-    .map((d) => Number.parseInt(d.trim(), 10))
-    .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31);
-  if (days.length === 0) return null;
+  // D-1 (follow-up from P2a): multi-pass parsing for multi-month comma
+  // lists like "21 May, 28 May, 4, 11 Jun". The prior single-regex parser
+  // captured only the first (day-list, month) segment, dropping the rest.
+  // matchAll iterates every segment; each contributes its day list under
+  // its own month.
+  const dmRe = /((?:\d{1,2}\s*,\s*)*\d{1,2})\s+([A-Za-z]{3,9})/g;
+  const segments: { days: number[]; month: number }[] = [];
+  for (const m of raw.matchAll(dmRe)) {
+    const segMonth = MONTHS[m[2].toLowerCase().slice(0, 3)];
+    if (segMonth === undefined) continue;
+    const segDays = m[1]
+      .split(",")
+      .map((d) => Number.parseInt(d.trim(), 10))
+      .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31);
+    if (segDays.length === 0) continue;
+    segments.push({ days: segDays, month: segMonth });
+  }
+  if (segments.length === 0) return null;
 
   const oneYearOut = now.getTime() + 365 * 24 * 3600 * 1000;
 
-  // P2a (audit 2026-06-21): apply year as a CLUSTER, not per-day. If ANY day
-  // in the prose falls inside the current year's grace window, all days share
-  // the current year. Without this, "21 May, 28 May, 4, 11 Jun • 10:00am"
-  // scraped on 2026-06-21 produced [2026-05-21, 2027-05-28, 2026-06-04,
-  // 2026-06-11] — the per-day inferYear rolled 28 May to 2027 while the
-  // other three stayed at 2026, leaving a phantom 2027 occurrence.
+  // P2a (audit 2026-06-21): apply year as a CLUSTER, not per-day. If ANY
+  // (day, month) pair in the prose falls inside the current year's grace
+  // window, all entries share the current year. Without this, "21 May, 28
+  // May, 4, 11 Jun • 10:00am" scraped on 2026-06-21 produced [2026-05-21,
+  // 2027-05-28, 2026-06-04, 2026-06-11] — the per-day inferYear rolled
+  // 28 May to 2027 while the other three stayed at 2026, leaving a phantom
+  // 2027 occurrence.
   const currentYear = now.getUTCFullYear();
-  const anyDayInCurrentYear = days.some((day) => inferYear(month, day, now) === currentYear);
-  const yearForCluster = anyDayInCurrentYear ? currentYear : currentYear + 1;
+  const anyEntryInCurrentYear = segments.some((seg) =>
+    seg.days.some((day) => inferYear(seg.month, day, now) === currentYear),
+  );
+  const yearForCluster = anyEntryInCurrentYear ? currentYear : currentYear + 1;
 
-  // Build a calendar date per day with the cluster year, capping at +1yr.
-  const dated = days
-    .map((day) => {
-      const ymd = `${yearForCluster}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      return { ymd, ms: Date.UTC(yearForCluster, month, day) };
-    })
+  // Build a calendar date per (segment, day) pair with the cluster year,
+  // capping at +1yr.
+  const dated = segments
+    .flatMap((seg) =>
+      seg.days.map((day) => {
+        const ymd = `${yearForCluster}-${String(seg.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        return { ymd, ms: Date.UTC(yearForCluster, seg.month, day) };
+      }),
+    )
     .filter((d) => d.ms <= oneYearOut)
     .sort((a, b) => a.ms - b.ms);
 

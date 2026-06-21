@@ -92,6 +92,57 @@ describe("parseHeritageFestDate (P2a audit follow-ups)", () => {
       parseHeritageFestDate("15 - 16, 23 May • 10:00am", new Date("2026-06-21T00:00:00Z")),
     ).toBeNull();
   });
+
+  // D-1 (follow-up from P2a) — multi-month comma-separated date lists.
+  // The prior single-regex parser captured only the FIRST month group in
+  // prose like "21 May, 28 May, 4, 11 Jun • 10:00am", landing only "21 May"
+  // as the sole occurrence. Multi-pass parsing now picks up every
+  // (day-list + month) segment and combines into a flat occurrence list.
+  it("parses multi-month comma list (D-1 audit B2 actual prose)", () => {
+    // "Archaeology 101!" prose. Mid-schedule scrape simulated at 2026-06-02
+    // (after 28 May, before 4 Jun) — expect 4 occurrences (21+28 May,
+    // 4+11 Jun) AND start_time = first upcoming = 4 Jun.
+    const r = parseHeritageFestDate(
+      "21 May, 28 May, 4, 11 Jun • 10:00am",
+      new Date("2026-06-02T00:00:00Z"),
+    );
+    expect(r).not.toBeNull();
+    expect(r!.is_recurring).toBe(true);
+    expect(r!.occurrences).toBeDefined();
+    expect(r!.occurrences!.length).toBe(4);
+    expect(r!.occurrences!.map((o) => o.date).sort()).toEqual([
+      "2026-05-21",
+      "2026-05-28",
+      "2026-06-04",
+      "2026-06-11",
+    ]);
+    expect(r!.start_time).toBe(new Date("2026-06-04T10:00:00+08:00").toISOString());
+  });
+
+  it("parses mixed single-day + comma-list within the same prose (D-1)", () => {
+    // "9 May, 16, 23 May • 03:30pm" — first segment is "9 May" (1 day),
+    // second is "16, 23 May" (2 days). Multi-pass parser must merge into
+    // 3 occurrences sharing the same time. Scrape simulated at 2026-04-15.
+    const r = parseHeritageFestDate(
+      "9 May, 16, 23 May • 03:30pm",
+      new Date("2026-04-15T00:00:00Z"),
+    );
+    expect(r).not.toBeNull();
+    expect(r!.is_recurring).toBe(true);
+    expect(r!.occurrences!.map((o) => o.date).sort()).toEqual([
+      "2026-05-09",
+      "2026-05-16",
+      "2026-05-23",
+    ]);
+    expect(r!.start_time).toBe(new Date("2026-05-09T15:30:00+08:00").toISOString());
+  });
+
+  it("preserves single-month behaviour when prose only has one month group (D-1 regression)", () => {
+    // The classic same-month list — must still produce 3 occurrences.
+    const r = parseHeritageFestDate("9, 16, 23 May • 10:00am", new Date("2026-04-15T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.occurrences!.length).toBe(3);
+  });
 });
 
 describe("looksLikeHeritagePlaceholder", () => {
