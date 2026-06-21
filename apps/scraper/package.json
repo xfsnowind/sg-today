@@ -32,12 +32,14 @@
     "@sg-today/types": "workspace:*",
     "@supabase/supabase-js": "^2",
     "better-sqlite3": "^12.9.0",
+    "luxon": "^3.7.2",
     "node-cron": "^3",
     "qrcode": "^1.5.4",
     "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
+    "@types/luxon": "^3.7.2",
     "@types/node": "^22",
     "@types/node-cron": "^3",
     "@types/qrcode": "^1.5.6",
