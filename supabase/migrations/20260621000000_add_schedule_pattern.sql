@@ -1,0 +1,21 @@
+-- I4 — structured Schedule for recurring events.
+--
+-- Background
+-- ----------
+-- `event_occurrences` is a flat list of dates. For a weekly recurring
+-- workshop ("every Tuesday 8pm, Apr-Jun") the UI has to infer the
+-- cadence by scanning the rows, and our `<EventListJsonLd>` emits
+-- `startDate`/`endDate` instead of the canonical schema.org `eventSchedule`.
+--
+-- This column mirrors schema.org `Schedule` (`repeatFrequency`, `byDay`,
+-- `startTime`, `endTime`, `scheduleTimezone`) and is OPTIONAL — events
+-- without a recognised cadence keep `schedule_pattern = NULL` and the
+-- frontend falls back to inferring from `event_occurrences`.
+--
+-- Producers (occurrence parsers in `apps/scraper/src/lib/`) write it
+-- when they detect a cadence; consumers (`packages/supabase-client`,
+-- `apps/web` time-line rendering, JSON-LD emit) read it preferentially.
+--
+-- One nullable JSON column — no separate child table.
+alter table public.events
+  add column if not exists schedule_pattern jsonb null;
