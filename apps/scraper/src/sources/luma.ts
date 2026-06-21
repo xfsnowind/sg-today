@@ -143,14 +143,27 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
     entry.ticket_info ??
     ({ is_free: true, price: null, max_price: null, is_sold_out: false } as LumaTicketInfo);
 
-  const isFree = ti.is_free === true;
+  // Price branch — luma's payment signal is `ticket_info.price.cents`, NOT
+  // `ticket_info.is_free`. Community meetups (Google I/O Extended, AWS Kiro
+  // Workshop, Codex Meetup, Hermes AI Agent Night, etc.) carry
+  // `price: null, is_free: false, require_approval: true|false` even though
+  // they are genuinely free — the approval gate is for RSVP/capacity, not
+  // payment. Every paid event on luma carries a non-null `price.cents`
+  // (verified by CDP probe of luma.com/singapore on 2026-06-21).
+  // See docs/audits/event/2026-06-21-price-fix-plan.md §P1b.
   let priceMin: number | null = null;
   let priceMax: number | null = null;
   let currency = "SGD";
+  let isFree: boolean;
   if (ti.price && typeof ti.price.cents === "number") {
     priceMin = ti.price.cents / 100;
     priceMax = (ti.max_price?.cents ?? ti.price.cents) / 100;
     currency = (ti.price.currency ?? "sgd").toUpperCase();
+    isFree = priceMin === 0;
+  } else {
+    // No price object → free (either explicitly flagged is_free, or an
+    // approval-gated community meetup with no charge).
+    isFree = true;
   }
 
   const sourceUrl = ev.url ? `${DETAIL_BASE}/${ev.url}` : null;

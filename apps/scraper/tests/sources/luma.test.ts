@@ -155,10 +155,62 @@ describe("luma price + sold-out", () => {
     expect(ev.currency).toBe("SGD");
   });
 
-  it("approval-gated paid event (price null, is_free false) → is_free false, price left null", () => {
-    const ev = normalizeEvent(makeEntry({ ticket_info: { is_free: false, price: null } }));
-    expect(ev.is_free).toBe(false);
+  // P1b — Luma marks community-meetup RSVP events with `price: null, is_free: false`
+  // (the approval gate is for capacity/RSVP, not payment). Every genuinely paid
+  // event on luma carries a non-null `price.cents` value; conversely a null
+  // `price` always means "no charge". The `require_approval` flag is orthogonal
+  // to payment — it appears on both free RSVP meetups and on paid events that
+  // gate ticket sale on host approval.
+  // See docs/audits/event/2026-06-21-price-fix-plan.md §P1b.
+  it("approval-gated free community meetup (price null, is_free false, require_approval true) → is_free true", () => {
+    const ev = normalizeEvent(
+      makeEntry({
+        ticket_info: { is_free: false, price: null, require_approval: true },
+      }),
+    );
+    expect(ev.is_free).toBe(true);
     expect(ev.price_min).toBeNull();
+    expect(ev.price_max).toBeNull();
+  });
+
+  it("approval-not-required free meetup (price null, is_free false, require_approval false) → is_free true", () => {
+    // e.g. "Codex Community Meetup Singapore" — RSVP-only, no approval, no charge.
+    const ev = normalizeEvent(
+      makeEntry({
+        ticket_info: { is_free: false, price: null, require_approval: false },
+      }),
+    );
+    expect(ev.is_free).toBe(true);
+    expect(ev.price_min).toBeNull();
+  });
+
+  it("paid event with approval gate (price.cents > 0, is_free false, require_approval true) → is_free false, price preserved", () => {
+    // e.g. "have you met? Vol. 5" — $60 ticket gated on host approval.
+    const ev = normalizeEvent(
+      makeEntry({
+        ticket_info: {
+          is_free: false,
+          price: { cents: 6000, currency: "sgd", is_flexible: false },
+          require_approval: true,
+        },
+      }),
+    );
+    expect(ev.is_free).toBe(false);
+    expect(ev.price_min).toBe(60);
+    expect(ev.price_max).toBe(60);
+  });
+
+  it("zero-cents price (price.cents=0) → is_free true (existing behaviour)", () => {
+    const ev = normalizeEvent(
+      makeEntry({
+        ticket_info: {
+          is_free: true,
+          price: { cents: 0, currency: "sgd", is_flexible: false },
+        },
+      }),
+    );
+    expect(ev.is_free).toBe(true);
+    expect(ev.price_min).toBe(0);
   });
 
   it("sold-out flag propagates", () => {
