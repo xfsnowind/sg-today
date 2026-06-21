@@ -50,15 +50,47 @@ export function parseDateField(
           if (startParsed && endParsed && startParsed > endParsed) {
             const prevYear = parseInt(yearMatch[0], 10) - 1;
             startParsed = parseSisticDate(`${leftRaw} ${prevYear}`);
+            // P1a-Fix-4 (audit 2026-06-21): if the prevYear correction lands
+            // >6 months in the past AND structured dates are available, the
+            // event_date prose is garbage (typically reversed "X Oct - Y Aug
+            // 2026" where the real run is the structured one). Bail to
+            // structured so enrichWithDetailTimes can lift the next session.
+            if (startParsed && structuredStart && structuredEnd) {
+              const sixMoAgo = Date.now() - 180 * 86400 * 1000;
+              if (new Date(startParsed).getTime() < sixMoAgo) {
+                return [structuredStart, structuredEnd];
+              }
+            }
           }
         }
       }
+      // P1a-Fix-2 (audit 2026-06-21): when an event_date endpoint lies OUTSIDE
+      // the structured [start_date, end_date] window, event_date describes a
+      // wider listing-pre-window window or a garbage cross-year shape that
+      // even prevYear couldn't fix. Snap each out-of-bounds endpoint back to
+      // its structured counterpart. Runs BEFORE preferStructured so a snapped
+      // value gets the structured year via the month-day match path.
+      let startParsedAny: string | null = startParsed;
+      let endParsedAny: string | null = endParsed;
+      if (structuredStart && structuredEnd) {
+        if (
+          startParsedAny &&
+          (startParsedAny < structuredStart || startParsedAny > structuredEnd)
+        ) {
+          startParsedAny = structuredStart;
+        }
+        if (endParsedAny && (endParsedAny < structuredStart || endParsedAny > structuredEnd)) {
+          endParsedAny = structuredEnd;
+        }
+      }
+      startParsed = startParsedAny;
+      const endParsedFinal = endParsedAny;
       // Prefer the structured start_date when its month-day matches the
       // event_date start. The structured field always carries an explicit
       // year, while event_date's start may have lost its year to the
       // end-anchored inferred-year heuristic.
       const startOverride = preferStructured(startParsed, structuredStart);
-      const endOverride = preferStructured(endParsed, structuredEnd);
+      const endOverride = preferStructured(endParsedFinal, structuredEnd);
       if (startOverride && endOverride && endOverride < startOverride) {
         return [startOverride, null];
       }

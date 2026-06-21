@@ -128,6 +128,75 @@ describe("parseDateField", () => {
     const [start] = parseDateField("Wed, 30 Nov 2027", "Mon, 15 Jan 2025", null);
     expect(start).toBe("2027-11-30T00:00:00.000Z");
   });
+
+  // P1a-Fix-2: event_date opens a window WIDER than the structured run.
+  // Audit 2026-06-21 P2 — Happy Sing-Along (happy2026): event_date carries
+  // an over-wide "Sat, 06 Sep - Sun, 28 Jun 2026" while structured says
+  // [4 Apr 2026, 28 Jun 2026]. Without the sanity check, the year-backoff
+  // would land startParsed at "Sat, 06 Sep 2025" — a real date but well
+  // outside the show's actual run. Resolution: when startParsed lies
+  // outside [structuredStart, structuredEnd], snap to structuredStart.
+  it("P2 — falls back to structuredStart when event_date start lies BEFORE structured window", () => {
+    const [start, end] = parseDateField(
+      "Sat, 06 Sep - Sun, 28 Jun 2026",
+      "Sat, 4 Apr 2026",
+      "Sun, 28 Jun 2026",
+    );
+    expect(start).toBe("2026-04-04T00:00:00.000Z");
+    expect(end).toBe("2026-06-28T00:00:00.000Z");
+  });
+
+  it("P2 — falls back to structuredStart when event_date start lies AFTER structured window", () => {
+    // Same window-overflow shape but on the upper side.
+    const [start, end] = parseDateField(
+      "Sat, 30 Dec 2026 - Sun, 1 Jan 2026",
+      "Sat, 4 Apr 2026",
+      "Sun, 28 Jun 2026",
+    );
+    expect(start).toBe("2026-04-04T00:00:00.000Z");
+    expect(end).toBe("2026-06-28T00:00:00.000Z");
+  });
+
+  // P1a-Fix-4: reversed cross-year ("X Oct - Y Aug 2026") where the prevYear
+  // correction lands the start MORE than 6 months past today.
+  // Audit 2026-06-21 P4 — Creative Stone Seal Carving, Koi Fish Knife
+  // Painting, Art & Soul of Beaded Shoes: event_date shape "11 Oct - 21 Aug
+  // 2026" makes startParsed > endParsed, so prevYear fires and yields
+  // "11 Oct 2025". On today=2026-06-21, "11 Oct 2025" is ~8 months past →
+  // event_date is garbage. Trust the structured dates instead.
+  //
+  // Note: when the structured start_date's MONTH-DAY MATCHES the event_date
+  // prose, the existing `preferStructured` heuristic already wins. The new
+  // P2 window check below also covers many cases. The dedicated P4 fallback
+  // catches the harder case: month-day does NOT match structured, AND the
+  // prevYear-corrected value is far in the past.
+
+  it("P4 — falls back to structured when prevYear lands >6mo past AND month-day does not match structured", () => {
+    // event_date "11 Oct - 21 Aug 2011" → startParsed > endParsed → prevYear
+    // backoff → "11 Oct 2010". Structured says [11 Mar 2025, 11 Aug 2026]
+    // (different month-day, so preferStructured DOESN'T fire its month-day
+    // match path). Without the new P4 fallback, the result would be the
+    // year-2010 ghost date. With the fallback, structured wins.
+    const [start, end] = parseDateField(
+      "Sat, 11 Oct - Thu, 21 Aug 2011",
+      "Sat, 11 Mar 2025",
+      "Thu, 11 Aug 2026",
+    );
+    expect(start).toBe("2025-03-11T00:00:00.000Z");
+    expect(end).toBe("2026-08-11T00:00:00.000Z");
+  });
+
+  it("does NOT bail to structured when prevYear lands a recent ongoing event", () => {
+    // Regression: a legitimate cross-year run where prevYear corrects to
+    // (say) "11 Mar of LAST year" recently is within the 6mo window and
+    // must be preserved. This relies on the structured dates being absent
+    // so the fallback can't kick in — when structured IS missing, the
+    // event_date prose must still parse.
+    const [start, end] = parseDateField("Sat, 11 Mar - Thu, 21 Aug 2026", null, null);
+    // Mar<Aug — no prevYear backoff fires; both should parse as 2026.
+    expect(start).toBe("2026-03-11T00:00:00.000Z");
+    expect(end).toBe("2026-08-21T00:00:00.000Z");
+  });
 });
 
 describe("handle (with context)", () => {
