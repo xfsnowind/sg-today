@@ -121,8 +121,18 @@ fi
 echo "[audit-local] dumping is_recurring + occurrences sidecars..."
 pnpm --filter @sg-today/scraper run audit:dump-sidecars-local
 
+# 4b. dump date_format_rules + category_keywords from the local DB so the
+# audit reviewer can inspect rule state AFTER the Docker volume is wiped.
+# Used when a fix requires understanding what rules were in effect at scrape
+# time (e.g. P0c nparks midnight: suspected rule poisoning).
+echo "[audit-local] dumping date_format_rules + category_keywords..."
+pnpm --filter @sg-today/scraper run audit:dump-rules-local || \
+  echo "[audit-local] ⚠ rules dump failed — continuing (not critical for accuracy run)"
+
 echo "[audit-local] ✓ Phase 1 done. Artifacts in <repo-root>/tmp/:"
-echo "  - audit.db                    events snapshot"
-echo "  - audit-is-recurring.json     {[event_id]: boolean}"
-echo "  - audit-occurrences.json      {[event_id]: [{date,start_time,end_time}]}"
+echo "  - audit.db                          events snapshot"
+echo "  - audit-is-recurring.json           {[event_id]: boolean}"
+echo "  - audit-occurrences.json            {[event_id]: [{date,start_time,end_time}]}"
+echo "  - audit-date-format-rules.json      seeded rules from prod (for debugging)"
+echo "  - audit-category-keywords.json      seeded keywords from prod (for debugging)"
 echo "[audit-local] next: spawn /sg-today-event-audit Phase 2 verifier agents to compute accuracy"

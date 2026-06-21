@@ -17,6 +17,7 @@
     "audit:seed-rules": "tsx --env-file=../../.env.audit scripts/audit-seed-rules.ts",
     "audit:dump-sidecars": "tsx --env-file=../../.env scripts/dump-audit-sidecars.ts",
     "audit:dump-sidecars-local": "tsx --env-file=../../.env.audit scripts/dump-audit-sidecars.ts",
+    "audit:dump-rules-local": "tsx --env-file=../../.env.audit scripts/audit-dump-rules.ts",
     "audit:diff": "tsx scripts/diff-audit-reports.ts",
     "generate:brand": "tsx scripts/generate-brand-images.ts",
     "generate:carousel": "tsx scripts/generate-ig-final.ts",
