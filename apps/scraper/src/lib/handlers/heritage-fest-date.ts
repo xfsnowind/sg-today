@@ -18,6 +18,7 @@
  * timestamp for the earliest occurrence.
  */
 import type { OccurrenceInsert } from "@sg-today/types";
+import { fromSGTWallClock, toUtcIso } from "../sgt-time.js";
 
 const MONTHS: Record<string, number> = {
   jan: 0,
@@ -70,8 +71,10 @@ function parseTimeToHHMM(t: string): string | null {
 
 /** Build a UTC ISO from a SGT calendar date + SGT-local "HH:MM". */
 function sgtToUtcIso(dateYmd: string, hhmm: string): string {
-  // `${date}T${hhmm}:00+08:00` is an absolute instant; normalise to UTC Z.
-  return new Date(`${dateYmd}T${hhmm}:00+08:00`).toISOString();
+  // The SGT wall-clock string (date + HH:MM) is interpreted in
+  // Asia/Singapore via `fromSGTWallClock`, then mapped to UTC for the
+  // `Z`-suffix output shape upsertEvents expects.
+  return toUtcIso(fromSGTWallClock(`${dateYmd}T${hhmm}`));
 }
 
 /**
