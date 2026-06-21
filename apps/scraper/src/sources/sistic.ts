@@ -566,9 +566,17 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       if (seen.has(sourceId)) continue;
       seen.add(sourceId);
 
-      // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
-      // Use pipeline when it returns date info (even without time — scheduleToISO defaults to midnight)
-      const extracted = ev.event_date ? await extractDateTime(ev.event_date, "sistic") : null;
+      // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
+      // Pass structured start_date / end_date as context so the SISTIC handler
+      // can prefer them over event_date's end-anchored inferred year (audit
+      // 2026-06-21: 19 rows landed with year+1 because the structured fields
+      // were ignored).
+      const extracted = ev.event_date
+        ? await extractDateTime(ev.event_date, "sistic", {
+            startDate: ev.start_date,
+            endDate: ev.end_date,
+          })
+        : null;
       const fromPipeline = extracted?.start || extracted?.date ? scheduleToISO(extracted) : null;
       const fromParse = fromPipeline
         ? null

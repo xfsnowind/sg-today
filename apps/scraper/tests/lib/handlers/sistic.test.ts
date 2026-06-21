@@ -9,7 +9,7 @@ import {
   parseRecurringSchedule,
   parseMultiSessionNotes,
 } from "../../../src/lib/schedule-parser.js";
-import { parseSisticDate, parseDateField } from "../../../src/lib/handlers/sistic.js";
+import { parseSisticDate, parseDateField, handle } from "../../../src/lib/handlers/sistic.js";
 
 describe("parseSisticDate", () => {
   it("parses 'Wed, 30 Nov 2022'", () => {
@@ -74,6 +74,103 @@ describe("parseDateField", () => {
     const [start, end] = parseDateField("30 Dec 2027 - 1 Jan 2026", null, null);
     expect(start).toBe("2027-12-30T00:00:00.000Z");
     expect(end).toBeNull();
+  });
+
+  // Audit 2026-06-21: 19 SISTIC events had `event_date: "Sun, 28 Sep - Sun, 21 Jun 2026"`-shape
+  // strings (start month has NO year, end has 2026). The structured `start_date` field carries
+  // the authoritative year ("Sun, 28 Sep 2025"), but the eventDate-range path won out and
+  // stored year-2026 via the inferred-year heuristic. The fix prefers the structured
+  // `start_date` when it carries an explicit year that differs from the eventDate inference.
+  it("prefers structured start_date year over event_date inferred year (audit 2026-06-21)", () => {
+    const [start, end] = parseDateField(
+      "Sun, 28 Sep - Sun, 21 Jun 2026",
+      "Sun, 28 Sep 2025",
+      "Sun, 21 Jun 2026",
+    );
+    expect(start).toBe("2025-09-28T00:00:00.000Z");
+    expect(end).toBe("2026-06-21T00:00:00.000Z");
+  });
+
+  // Companion case — structured start_date and end_date both carry explicit years
+  // that the eventDate-range cannot recover (start year is in the past).
+  it("prefers structured start_date when event_date range is start-month-before-end-month", () => {
+    // event_date "14 Mar - 15 Nov 2026" reads in a single 2026 year; the year-backoff
+    // heuristic doesn't fire because Mar < Nov. But the structured start_date says 2025-03-14.
+    const [start, end] = parseDateField(
+      "Sat, 14 Mar - Sun, 15 Nov 2026",
+      "Sat, 14 Mar 2025",
+      "Sun, 15 Nov 2026",
+    );
+    expect(start).toBe("2025-03-14T00:00:00.000Z");
+    expect(end).toBe("2026-11-15T00:00:00.000Z");
+  });
+
+  it("still uses event_date when structured start_date is missing", () => {
+    // No structured fields — fall back to existing event_date parsing.
+    const [start, end] = parseDateField("Wed, 30 Nov - Fri, 31 Dec 2027", null, null);
+    expect(start).toBe("2027-11-30T00:00:00.000Z");
+    expect(end).toBe("2027-12-31T00:00:00.000Z");
+  });
+
+  it("structured start_date wins uniformly when month-day matches event_date (any year delta)", () => {
+    // The structured field is the AUTHORITATIVE year source — when month-day
+    // agrees with event_date, structured year wins regardless of how far it is
+    // from event_date's year. SISTIC's API never has the two fields disagree
+    // by more than year-off-by-one in practice; we still trust structured.
+    const [start] = parseDateField("Wed, 30 Nov 2027", "Wed, 30 Nov 2020", null);
+    expect(start).toBe("2020-11-30T00:00:00.000Z");
+  });
+
+  it("falls back to event_date when structured start_date has a different month-day (probably stale)", () => {
+    // If month-day disagrees between event_date and structured start_date,
+    // they describe different things — trust the event_date prose (which
+    // matches what the public-facing page actually shows).
+    const [start] = parseDateField("Wed, 30 Nov 2027", "Mon, 15 Jan 2025", null);
+    expect(start).toBe("2027-11-30T00:00:00.000Z");
+  });
+});
+
+describe("handle (with context)", () => {
+  it("threads context.startDate / context.endDate into parseDateField", () => {
+    // Repro of audit 2026-06-21 Spice Blending Workshop:
+    //   event_date  = "Sun, 28 Sep - Sun, 21 Jun 2026"
+    //   start_date  = "Sun, 28 Sep 2025"   (authoritative year)
+    //   end_date    = "Sun, 21 Jun 2026"
+    // Without context, the inferred-year heuristic picked 2026 for "28 Sep".
+    // With context threading, structured 2025 wins on month-day match.
+    const result = handle("Sun, 28 Sep - Sun, 21 Jun 2026", {
+      startDate: "Sun, 28 Sep 2025",
+      endDate: "Sun, 21 Jun 2026",
+    });
+    expect(result).toEqual({
+      date: "2025-09-28",
+      start: null,
+      endDate: "2026-06-21",
+      end: null,
+    });
+  });
+
+  it("falls back to event_date inference when no context is provided", () => {
+    // Existing callers (none today, but defensive) still get the
+    // backoff-only behaviour.
+    const result = handle("Sun, 28 Sep - Sun, 21 Jun 2026");
+    expect(result).toEqual({
+      date: "2025-09-28",
+      start: null,
+      endDate: "2026-06-21",
+      end: null,
+    });
+  });
+
+  it("threads context for the no-backoff case (Mar < Nov)", () => {
+    // start_month < end_month → year-backoff doesn't fire. Without context,
+    // we'd stamp "14 Mar" with 2026 (wrong). With structured 2025, we win.
+    const result = handle("Sat, 14 Mar - Sun, 15 Nov 2026", {
+      startDate: "Sat, 14 Mar 2025",
+      endDate: "Sun, 15 Nov 2026",
+    });
+    expect(result?.date).toBe("2025-03-14");
+    expect(result?.endDate).toBe("2026-11-15");
   });
 });
 
