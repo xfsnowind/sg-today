@@ -1,6 +1,34 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+// Stale-row sweep mock (P2b) — capture chained supabase update calls. The
+// scraper calls `supabase.from("events").update(...).eq(...).eq(...).not(...).lt(...)`;
+// each method records its arguments and returns the chain (lt resolves the
+// promise). Tests inspect `supabaseChainCalls` to assert sweep behaviour.
+const { supabaseChainCalls, mockSupabase } = vi.hoisted(() => {
+  const calls: { method: string; args: unknown[] }[] = [];
+  const chain: Record<string, (...args: unknown[]) => unknown> = {};
+  ["update", "eq", "not", "is"].forEach((m) => {
+    chain[m] = (...args: unknown[]) => {
+      calls.push({ method: m, args });
+      return chain;
+    };
+  });
+  chain.lt = (...args: unknown[]) => {
+    calls.push({ method: "lt", args });
+    return Promise.resolve({ error: null });
+  };
+  return {
+    supabaseChainCalls: calls,
+    mockSupabase: {
+      from: (table: string) => {
+        calls.push({ method: "from", args: [table] });
+        return chain;
+      },
+    },
+  };
+});
+
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: mockSupabase }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
@@ -59,6 +87,7 @@ function makeSentosaApiResponse(events: unknown[], resultCount?: number) {
 describe("scrapeSentosa", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    supabaseChainCalls.length = 0;
   });
 
   it("scrapes events from API for current and next month", async () => {
@@ -678,6 +707,113 @@ describe("scrapeSentosa", () => {
     const result = await scrapeSentosa();
 
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+  });
+
+  // Audit 2026-06-21 — P2b: sentosa stale-row sweep. The API only returns
+  // current + next month, so rows whose run ended before the queried window
+  // never reappear. Without a cleanup pass, expired rows stay `active`
+  // forever (e.g. "Movies by the Beach" 2025-11-01..2025-11-30 still flagged
+  // active in DB on 2026-06-21). The sweep deactivates rows whose
+  // source_id was NOT in the current scrape AND whose end_time is past.
+  it("sweeps stale rows after a healthy API scrape (P2b audit)", async () => {
+    // 3+ events returned → healthy-floor guard passes → sweep runs.
+    const evt1 = makeSentosaEvent({ id: "sentosa-fresh-1" });
+    const evt2 = makeSentosaEvent({ id: "sentosa-fresh-2" });
+    const evt3 = makeSentosaEvent({ id: "sentosa-fresh-3" });
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([evt1, evt2, evt3])),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([])),
+      });
+
+    await scrapeSentosa();
+
+    // Sweep chain MUST run: from("events") + update({status:"inactive"}) +
+    // eq("source","sentosa") + eq("status","active") + not("source_id","in",...) + lt("end_time", iso).
+    const methods = supabaseChainCalls.map((c) => c.method);
+    expect(methods).toContain("from");
+    expect(methods).toContain("update");
+    expect(methods).toContain("not");
+    expect(methods).toContain("lt");
+
+    const fromCall = supabaseChainCalls.find((c) => c.method === "from");
+    expect(fromCall?.args[0]).toBe("events");
+
+    const updateCall = supabaseChainCalls.find((c) => c.method === "update");
+    expect(updateCall?.args[0]).toEqual({ status: "inactive" });
+
+    // .eq("source", "sentosa") AND .eq("status", "active") must both appear.
+    const eqCalls = supabaseChainCalls.filter((c) => c.method === "eq");
+    expect(eqCalls).toEqual(
+      expect.arrayContaining([
+        { method: "eq", args: ["source", "sentosa"] },
+        { method: "eq", args: ["status", "active"] },
+      ]),
+    );
+
+    // .not("source_id", "in", "(<csv of seen ids>)") — IDs must be quoted.
+    const notCall = supabaseChainCalls.find((c) => c.method === "not");
+    expect(notCall?.args[0]).toBe("source_id");
+    expect(notCall?.args[1]).toBe("in");
+    const notList = notCall?.args[2] as string;
+    expect(notList).toContain("sentosa-fresh-1");
+    expect(notList).toContain("sentosa-fresh-2");
+    expect(notList).toContain("sentosa-fresh-3");
+
+    // .lt("end_time", "<iso>") — gate to past-end rows only.
+    const ltCall = supabaseChainCalls.find((c) => c.method === "lt");
+    expect(ltCall?.args[0]).toBe("end_time");
+    expect(typeof ltCall?.args[1]).toBe("string");
+  });
+
+  it("skips sweep when API returns fewer rows than the healthy-floor", async () => {
+    // 2 events < MIN_HEALTHY (3) — sweep MUST NOT fire so an API outage
+    // can't accidentally deactivate the whole source.
+    const evt1 = makeSentosaEvent({ id: "sentosa-low-1" });
+    const evt2 = makeSentosaEvent({ id: "sentosa-low-2" });
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([evt1, evt2])),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([])),
+      });
+
+    await scrapeSentosa();
+
+    // No `update` call → sweep skipped.
+    const methods = supabaseChainCalls.map((c) => c.method);
+    expect(methods).not.toContain("update");
+  });
+
+  it("does not sweep when API returns 0 events (JSS fallback path)", async () => {
+    // API returns 0 → JSS fallback path. No sweep — even if JSS recovers
+    // some rows, the API outage means the seen-set is unreliable.
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([])),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([])),
+      })
+      // JSS fallback fetch — returns empty HTML
+      .mockResolvedValueOnce({
+        ok: true,
+        text: () => Promise.resolve("<html></html>"),
+      });
+
+    await scrapeSentosa();
+
+    const methods = supabaseChainCalls.map((c) => c.method);
+    expect(methods).not.toContain("update");
   });
 });
 

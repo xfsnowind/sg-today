@@ -2,7 +2,58 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { supabase } from "../lib/supabase.js";
 import type { EventInsert } from "@sg-today/types";
+
+// P2b (audit 2026-06-21): minimum healthy scrape size before the stale-row
+// sweep is allowed to run. Below this, an API outage (returning 1-2
+// vestigial rows) could accidentally deactivate the entire source. The
+// sentosa eventlisting endpoint typically returns 7-9 rows per scrape, so
+// this floor is comfortably below the normal volume.
+const SENTOSA_SWEEP_MIN_HEALTHY = 3;
+
+/**
+ * Stale-row sweep — sentosa's eventlisting endpoint only returns the current
+ * and next month, so rows whose run ended before the queried window never
+ * reappear in the scrape (they have no "removed" signal). Without a sweep,
+ * past-end rows stay `status='active'` indefinitely.
+ *
+ * Behaviour: mark rows whose `source_id` is NOT in the current scrape's seen
+ * set AND whose `end_time` is in the past as `status='inactive'`. Guard
+ * against API outages via SENTOSA_SWEEP_MIN_HEALTHY — only sweep when the
+ * scrape returned enough rows to trust the seen set as representative.
+ *
+ * Affects 1 event in the 2026-06-21 audit ("Movies by the Beach", DB
+ * 2026-04-26 vs source 2025-11-01..2025-11-30 — long since past).
+ */
+async function sweepStaleSentosaRows(seenSourceIds: Set<string>): Promise<void> {
+  if (seenSourceIds.size < SENTOSA_SWEEP_MIN_HEALTHY) {
+    console.log(
+      `[sentosa] Stale-row sweep skipped — only ${seenSourceIds.size} ` +
+        `seen IDs (below SENTOSA_SWEEP_MIN_HEALTHY=${SENTOSA_SWEEP_MIN_HEALTHY}).`,
+    );
+    return;
+  }
+  // Postgres-style list expression for `.not("source_id", "in", "(...)")`.
+  // IDs are quoted to defend against ones containing commas (sentosa's IDs
+  // are GUID-like but the quoting is cheap insurance).
+  const csv = [...seenSourceIds].map((id) => `"${String(id).replace(/"/g, '\\"')}"`).join(",");
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase
+    .from("events")
+    .update({ status: "inactive" })
+    .eq("source", "sentosa")
+    .eq("status", "active")
+    .not("source_id", "in", `(${csv})`)
+    .lt("end_time", nowIso);
+  if (error) {
+    console.warn(`[sentosa] Stale-row sweep failed: ${error.message ?? String(error)}`);
+  } else {
+    console.log(
+      `[sentosa] Stale-row sweep complete (seen=${seenSourceIds.size}, threshold past=${nowIso}).`,
+    );
+  }
+}
 
 const APIM_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";
 const APIM_KEY = "26789059376f45f887c4ecea04fab146";
@@ -374,6 +425,10 @@ export async function scrapeSentosa(): Promise<{
 
     console.log(`[sentosa] Total events collected (API): ${inserts.length}`);
     const { created, updated } = await upsertEvents(inserts);
+    // Stale-row sweep: P2b (audit 2026-06-21). Runs only after a healthy
+    // API scrape — the JSS fallback path (below) is skipped because an API
+    // outage means the seen set is unreliable.
+    await sweepStaleSentosaRows(seen);
     return { found: inserts.length, created, updated };
   }
 
