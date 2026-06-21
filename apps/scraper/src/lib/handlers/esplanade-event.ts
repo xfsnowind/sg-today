@@ -1,19 +1,19 @@
 /**
- * Esplanade detail-page extraction helpers.
+ * Esplanade detail-page extraction helpers — URL filtering and date parsing.
  *
  * Esplanade's `/whats-on` listing is fully client-rendered (no events visible
  * in server HTML), so we use a sitemap + per-event JSON-LD pipeline modelled
  * on NatGallery's. Detail pages embed a `<script type="application/ld+json">`
- * Event block with name/startDate/endDate/image/description, but unlike the
- * standard NatGallery shape:
- *
- *   - dates use the US-format string "6/25/2026 12:00:00 AM +08:00" instead
- *     of the ISO/+08:00 form, so we parse them with a dedicated helper
- *   - the offers/price field is missing — price lives in body prose like
- *     "Tickets from $52.20" and we lift it via a labelled regex
+ * Event block with name/startDate/endDate/image/description, but dates use
+ * the US-format string "6/25/2026 12:00:00 AM +08:00" instead of the
+ * ISO/+08:00 form, so we parse them with a dedicated helper.
  *
  * Sitemap URLs are filtered to `/whats-on/<year>/<slug>` shape; festival/
  * series subpaths (`/whats-on/festivals-and-series/...`) are also accepted.
+ *
+ * Price extraction lives in `esplanade-price.ts` — separated because the
+ * canonical Esplanade price signal is a multi-tier <th>Price</th> table,
+ * not "Tickets from $X" prose.
  */
 
 const URL_RE =
@@ -89,29 +89,4 @@ export function parseEsplanadeDate(raw: string | null | undefined): string | nul
     `T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:` +
     `${String(second).padStart(2, "0")}.000${sign}${absH}:${tzMinutes}`
   );
-}
-
-/**
- * Extract a ticket price from an Esplanade detail page.
- *
- * Esplanade renders prices as "Tickets from $52.20" in the body, near a
- * `#tickets-and-prices` anchor. Multiple occurrences may be present (mobile
- * + desktop layouts) — we just take the smallest non-negative `Tickets from`
- * amount and treat it as `min`. No range info is exposed in the visible
- * panel, so `min === max`.
- */
-const PRICE_LABEL_RE = /Tickets?\s+from\s+\$\s*(\d+(?:\.\d+)?)/gi;
-
-export function extractEsplanadePrice(
-  html: string,
-): { min: number; max: number; currency: string } | null {
-  if (!html) return null;
-  const numbers: number[] = [];
-  for (const m of html.matchAll(PRICE_LABEL_RE)) {
-    const n = Number.parseFloat(m[1]);
-    if (Number.isFinite(n) && n > 0 && n <= 5000) numbers.push(n);
-  }
-  if (numbers.length === 0) return null;
-  const min = Math.min(...numbers);
-  return { min, max: min, currency: "SGD" };
 }

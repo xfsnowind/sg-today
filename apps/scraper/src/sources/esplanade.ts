@@ -21,11 +21,8 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseSitemapXml } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import {
-  filterEsplanadeEventUrls,
-  parseEsplanadeDate,
-  extractEsplanadePrice,
-} from "../lib/handlers/esplanade-event.js";
+import { filterEsplanadeEventUrls, parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
+import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -102,10 +99,20 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
 
   const price = extractEsplanadePrice(fetched.text);
 
-  // is_free signal — Esplanade rarely runs free shows, but free admission
-  // events do exist (Free programmes, Concourse performances).
+  // is_free signal:
+  //   - explicit free-admission detection from extractEsplanadePrice (signal 4),
+  //     OR
+  //   - title/description prose mentions "free" / "complimentary" AND we found
+  //     no paid price signal (legacy fallback for cards whose body prose is
+  //     the only marker).
   const isFree =
-    /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`) && !price;
+    price?.isFree === true ||
+    (price === null &&
+      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`));
+
+  // Only forward numeric tier prices to the DB; the isFree=true case carries
+  // 0/0 amounts which we don't want to persist as price_min/max.
+  const paidPrice = price && !price.isFree ? price : null;
 
   return {
     title,
@@ -121,7 +128,9 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     raw_date_text: ev.startDate ?? null,
     source_id: sourceId,
     source_url: finalUrl,
-    ...(price ? { price_min: price.min, price_max: price.max, currency: price.currency } : {}),
+    ...(paidPrice
+      ? { price_min: paidPrice.min, price_max: paidPrice.max, currency: paidPrice.currency }
+      : {}),
   };
 }
 
