@@ -337,6 +337,120 @@ describe("scrapeNParks", () => {
     expect(inserted[0].review_status ?? null).toBeNull();
   });
 
+  // I6 (audit 2026-06-21) — detail-page price enrichment loop.
+  // The listing card for "June School Holiday Programmes" / "Cyanotype Printing"
+  // genuinely says "Free" so the card-level isFree fallback fires; the real
+  // fee lives in the event-detail page's <strong>$X</strong> ticket panel.
+  // The scraper now fetches detail pages and overrides price_min/max + is_free
+  // when the detail page reveals a numeric fee.
+  it("enriches price from detail page when listing card says Free but detail says $60-$72 (I6)", async () => {
+    const freeCard = makeNParksCard({
+      href: "/visit/events/june-school-holiday-programmes",
+      title: "June School Holiday Programmes",
+      date: "Mon, 15 Jun 2026 09:00AM - 11:00AM",
+      imageUrl: "/images/events/junior.jpg",
+      isFree: true,
+    });
+    const listingHtml = makeNParksPage([freeCard]);
+    const detailHtml = `
+      <html><body>
+        <div class="events-header-parts">
+          <img src="/images/default-source/default-album/_system/icons/ticket.png" alt="ticket" />
+          <div><strong>$60.00 - $72.00 per Child</strong></div>
+        </div>
+      </body></html>
+    `;
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      // First call is the listing POST; second listing call returns empty
+      // (so the loop terminates); subsequent calls are detail fetches.
+      if (callCount === 1) return { ok: true, text: async () => listingHtml };
+      if (typeof url === "string" && url.includes("/visit/events/june-school-holiday-programmes")) {
+        return { ok: true, text: async () => detailHtml };
+      }
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0].title).toBe("June School Holiday Programmes");
+    // Detail page overrides the listing card's optimistic free flag.
+    expect(inserted[0].is_free).toBe(false);
+    expect(inserted[0].price_min).toBe(60);
+    expect(inserted[0].price_max).toBe(72);
+    expect(inserted[0].currency).toBe("SGD");
+  });
+
+  it("preserves card is_free when detail page also confirms Free (I6 negative control)", async () => {
+    const freeCard = makeNParksCard({
+      href: "/visit/events/free-guided-walk",
+      title: "Free Guided Walk",
+      date: "Sat, 20 Jun 2026 09:00AM - 11:00AM",
+      imageUrl: "/images/events/walk.jpg",
+      isFree: true,
+    });
+    const listingHtml = makeNParksPage([freeCard]);
+    const detailHtml = `
+      <html><body>
+        <div class="events-header-parts">
+          <img src="/images/default-source/default-album/_system/icons/ticket.png" alt="ticket" />
+          <div><strong>Free</strong></div>
+        </div>
+      </body></html>
+    `;
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => listingHtml };
+      if (typeof url === "string" && url.includes("/visit/events/free-guided-walk")) {
+        return { ok: true, text: async () => detailHtml };
+      }
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_free).toBe(true);
+    // No price should be stamped on a confirmed-free event.
+    expect(inserted[0].price_min ?? null).toBeNull();
+    expect(inserted[0].price_max ?? null).toBeNull();
+  });
+
+  it("silently skips detail-page enrichment when the detail fetch fails (I6 best-effort)", async () => {
+    const freeCard = makeNParksCard({
+      href: "/visit/events/some-event",
+      title: "Some Event",
+      date: "Sat, 20 Jun 2026 09:00AM - 11:00AM",
+      imageUrl: "/images/events/x.jpg",
+      isFree: true,
+    });
+    const listingHtml = makeNParksPage([freeCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => listingHtml };
+      if (typeof url === "string" && url.includes("/visit/events/some-event")) {
+        throw new Error("network down");
+      }
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    // Should not throw — failures swallowed per sportshub pattern.
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted).toHaveLength(1);
+    // Card-level free preserved since enrichment failed.
+    expect(inserted[0].is_free).toBe(true);
+  });
+
   it("skips applyDateAutoFix when raw_date_text is null", async () => {
     // parseEventCards normally populates raw_date_text from the
     // event-card-particular div. To simulate a card with NO date text, we
