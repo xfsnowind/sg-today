@@ -9,9 +9,22 @@
  * midnight-far-future sentinels can never reach the scraper output.
  */
 
+import { DateTime } from "luxon";
 import { MONTH_MAP } from "../date-utils.js";
 import { looksLikePlaceholderInstant } from "../jsonld-event-safe.js";
 import type { ScheduleResult } from "../schedule-parser.js";
+
+/**
+ * Build a UTC ISO instant at midnight from (year, month-index, day).
+ * Returns null when the resulting date is invalid (e.g. 30 Feb).
+ *
+ * The 1-indexed `month` argument is what Luxon expects; callers convert
+ * from the 0-indexed MONTH_MAP via `mi + 1`.
+ */
+function utcMidnightIso(year: number, month: number, day: number): string | null {
+  const dt = DateTime.fromObject({ year, month, day }, { zone: "utc" });
+  return dt.isValid ? dt.toISO() : null;
+}
 
 export function parseDateString(raw: string): [string | null, string | null] {
   const normalised = raw
@@ -27,11 +40,9 @@ export function parseDateString(raw: string): [string | null, string | null] {
     const sMi = MONTH_MAP[sMon.toLowerCase()];
     const eMi = MONTH_MAP[eMon.toLowerCase()];
     if (sMi !== undefined && eMi !== undefined) {
-      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
+      const start = utcMidnightIso(parseInt(sYear, 10), sMi + 1, parseInt(sDay, 10));
+      const end = utcMidnightIso(parseInt(eYear, 10), eMi + 1, parseInt(eDay, 10));
+      if (start && end) return [start, end];
     }
   }
 
@@ -41,11 +52,9 @@ export function parseDateString(raw: string): [string | null, string | null] {
     const [, startDay, endDay, mon, year] = compactRange;
     const mi = MONTH_MAP[mon.toLowerCase()];
     if (mi !== undefined) {
-      const startDate = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(startDay, 10)));
-      const endDate = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(endDay, 10)));
-      if (!isNaN(startDate.getTime()) && !isNaN(endDate.getTime())) {
-        return [startDate.toISOString(), endDate.toISOString()];
-      }
+      const startDate = utcMidnightIso(parseInt(year, 10), mi + 1, parseInt(startDay, 10));
+      const endDate = utcMidnightIso(parseInt(year, 10), mi + 1, parseInt(endDay, 10));
+      if (startDate && endDate) return [startDate, endDate];
     }
   }
 
@@ -54,8 +63,8 @@ export function parseDateString(raw: string): [string | null, string | null] {
     const [, day, mon, year] = singleMatch;
     const mi = MONTH_MAP[mon.toLowerCase()];
     if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) return [d.toISOString(), null];
+      const iso = utcMidnightIso(parseInt(year, 10), mi + 1, parseInt(day, 10));
+      if (iso) return [iso, null];
     }
   }
 
@@ -290,9 +299,9 @@ function toISODate(day: string, mon: string, year: string): string | null {
   const d = parseInt(day, 10);
   const y = parseInt(year, 10);
   if (!Number.isFinite(d) || !Number.isFinite(y)) return null;
-  const dt = new Date(Date.UTC(y, mi, d));
-  if (isNaN(dt.getTime())) return null;
-  return dt.toISOString().slice(0, 10);
+  const dt = DateTime.fromObject({ year: y, month: mi + 1, day: d }, { zone: "utc" });
+  if (!dt.isValid) return null;
+  return dt.toFormat("yyyy-MM-dd");
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
@@ -301,7 +310,10 @@ export function handle(rawText: string, _context?: Record<string, unknown>): Sch
   const [startISO, endISO] = parseDateString(rawText);
   if (!startISO) return null;
 
-  const date = new Date(startISO).toISOString().slice(0, 10);
-  const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
+  // The ISO output of parseDateString is already UTC midnight, so slicing
+  // the YYYY-MM-DD prefix is safe regardless of zone. Done explicitly via
+  // Luxon for symmetry with the rest of the module.
+  const date = DateTime.fromISO(startISO, { zone: "utc" }).toFormat("yyyy-MM-dd");
+  const endDate = endISO ? DateTime.fromISO(endISO, { zone: "utc" }).toFormat("yyyy-MM-dd") : null;
   return { date, start: null, endDate, end: null };
 }
