@@ -1,6 +1,6 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the entire upcoming week — all FIVE themes (week-preview + family + weekend-essentials + weekend-guide + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C architecture — Phase A picks events for all 10 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 10 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 5 FB + 5 Threads captions in the main thread reusing IG image sets. Each theme is written to its own publish-date directory matching the `overview.md` §2 cadence (week-preview→Mon, family→Wed, weekend-essentials→Fri, weekend-guide→Sat, next-week→Sun) — NOT all under one folder. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
+description: Batch-generate SG Today social posts for the entire upcoming week — all FIVE themes (week-preview + family + weekend-essentials + weekend-guide + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 10 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 10 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 5 FB + 5 Threads captions in the main thread reusing IG image sets, then Phase D fans out 10 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + caption/persona/lead-time rules — any FAIL loops back to the renderer until the post passes (renderer self-audits over-claim, so this independent pass is mandatory). Each theme is written to its own publish-date directory matching the `overview.md` §2 cadence (week-preview→Mon, family→Wed, weekend-essentials→Fri, weekend-guide→Sat, next-week→Sun) — NOT all under one folder. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
 ---
 
 # SG Today — Weekly Four-Platform × Five-Theme Batch
@@ -27,6 +27,14 @@ Phase C  (main thread, serial)    Write 5 facebook/{theme}/caption.md + 5
                                   threads/{theme}/caption.md by reading each IG
                                   caption + post.json. Pure text — no rendering.
 
+Phase D  (10 parallel sub-agents) MANDATORY independent audit. One FRESH auditor
+                                  per RN/IG post (NOT the renderer) Reads every
+                                  rendered JPG + caption and scores the 6 axes +
+                                  caption/persona/tag/lead-time rules adversarially.
+                                  Any FAIL → re-dispatch the renderer to fix, then
+                                  re-audit, until every post is PASS. The renderer's
+                                  Phase B self-audit is necessary but NOT sufficient.
+
 Verify   (main thread)            Check all 20 caption files + 10 image sets exist.
                                   Soft warnings: cross-theme URL overlap, RN↔IG
                                   persona separation.
@@ -37,6 +45,7 @@ Verify   (main thread)            Check all 20 caption files + 10 image sets exi
 - *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 10 sub-agents started selection in parallel, all 10 would see an empty dedup set → all 10 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
 - *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~10-15 min job (download 9-12 raw images, write 9-12 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes). 10 in parallel finishes in ~the same wall-clock as 1, saving roughly an order of magnitude.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. Total ~10 caption files of ~250 words each = light writing, faster done in the main thread than dispatched.
+- *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim. In the 2026-06-22 run all 10 renderers self-reported "6 axes pass", but a fresh independent audit caught 3 hard FAILs (a duplicate event padding a "12件" count, two captions headlining "free"/"$0", same-day picks breaking the 12h lead-time buffer) plus several should-fixes. A renderer has motive to declare done; an independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
 
 **Output stops at "drafts ready for human review." This skill never calls `social:r2-push` and never invokes `sg-today-social-publish`.** Sync + publish are deliberately separate so the user can read every caption before anything goes near R2 or a platform composer.
 
@@ -235,8 +244,7 @@ complete {platform-name} `{theme}` post for publish date **{publish_date}** unde
 `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
 
 ## Working directory
-/Users/josephfeng/Projects/Private/Typescript/sg-today
-All pnpm/tsx from apps/scraper/.
+The repo root (run `git rev-parse --show-toplevel` if unsure). All pnpm/tsx from apps/scraper/.
 
 ## What's already done — DO NOT redo
 Event list pre-selected, cluster-cap-walked, image-enriched, persisted to
@@ -270,8 +278,9 @@ OVERWRITE it with the final shape at Step 4.
    - Schedule subtitle: actual dateRange from /tmp/...json (verify format)
 3. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
 4. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
-5. Use Read tool to view EACH PNG. Verify pre-flight + six axes A-F. Fix + re-render
-   until all pass.
+5. Use Read tool to view EACH rendered JPG. Verify pre-flight + six axes A-F. Fix + re-render
+   until all pass. (This self-audit is necessary but NOT the final gate — Phase D runs a
+   fresh independent auditor over your output; be honest here so Phase D finds nothing.)
 6. Return ≤ 250 words: output path, per-slide P×S, cover subtitle, caption title + tags,
    1-line per axis pass/fail, any re-renders + why.
 
@@ -329,7 +338,48 @@ Tone rules (from `overview.md` §2):
 - FB: SG parent + expat group audience. No emoji-heavy opener. Lead with value. Native link post.
 - Threads: conversational, NOT marketing copy. Variant A is structured for reply traffic.
 
-### Step 4 — Verification + report
+### Step 4 — Phase D: independent visual audit (MANDATORY)
+
+The Phase B renderer audited its OWN output and will report "all axes pass." Trust nothing — **dispatch a fresh, independent auditor per RN/IG post** (10 total, one per image set) and let it look at the actual pixels. Self-audits over-claim; this pass is what makes the run trustworthy. (2026-06-22 evidence: all 10 renderers self-reported pass; the independent pass found 3 hard FAILs + several should-fixes.)
+
+Fan out 10 `Agent` calls in a **single message** (concurrent). Each auditor:
+
+```
+You are an INDEPENDENT, adversarial visual auditor for ONE SG Today post. You did NOT
+render these images — your job is to catch what the renderer's self-audit over-claimed.
+Be skeptical; default to FAIL on genuine doubt for collisions and legibility.
+
+## Post under audit
+apps/scraper/output/social/{publish_date}/{platform}/{theme}/
+Expected: cover.jpg + event-1..N.jpg + caption.md + post.json.
+
+## Read first
+- .agents/skills/sg-today/_shared/social-post-self-audit.md (the 6-axis rubric A–F + pre-flight)
+
+## Do
+1. Read-VIEW EVERY image (cover + all event-*.jpg) at full res. Trust pixels, not filenames.
+2. Per image score 6 axes: A font (schedule ≥40px, no clip, no tofu/CJK-glyph loss),
+   B collisions (B.1 text bbox ≠ photo bbox; no double-stamp of a poster's burned-in title),
+   C dead space (no band ≥ ~1/6 height), D rhythm, E salience (title largest, ONE sgtoday.sg
+   CTA), F line-height ≥1.4×. Flag any cropped/sliced source poster (event slides = "meet").
+3. Caption rules: {RN: all Chinese, ## 标题+## 正文, ≤10 tags, NEVER #SGToday |
+   IG: English, ## Caption+## Hashtags, ≤20 tags, #SGToday OK}; hero/hook MUST NOT
+   headline 免费/0元/$0/"free". Verify weekday matches the date.
+4. Count integrity: image count = caption numbered items = cover/title count; no duplicate
+   event across two slides padding the count. Lead-time: flag any pick < 12h after publish.
+5. post.json: every event has non-empty source_url; count matches images.
+
+## Return (≤350 words)
+- Overall PASS / FAIL.
+- Per-image one line — only list FAILs with the concrete defect; else "event-N: clean".
+- Caption verdict + any rule breach.
+- MUST-FIX numbered list (file + slide + exact fix). Empty if none.
+Specific + honest; don't invent issues.
+```
+
+**Resolution loop:** collect all 10 verdicts. For every post with a FAIL or a MUST-FIX, re-dispatch the original renderer sub-agent (via SendMessage to its agentId, so it keeps context) with the auditor's MUST-FIX list and instruction to fix + re-render. Then re-audit ONLY the fixed posts. Repeat until every post is independently PASS. Selection-level findings (cluster-cap breach, duplicate event, off-persona lead) that can't be fixed by re-rendering go back to Phase A logic or are surfaced to the user as a known limitation — never silently shipped. Do NOT proceed to Step 5 with an unresolved FAIL.
+
+### Step 5 — Verification + report
 
 Verify all 20 caption files + 10 image sets:
 
@@ -356,6 +406,9 @@ Two soft cross-checks (warn, don't block):
   weekend-essentials  ({Fri date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
   weekend-guide       ({Sat date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
   next-week           ({Sun date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
+
+🔍 Independent audit (Phase D): {X}/10 posts PASS on first pass; {Y} re-rendered after FAIL.
+  Per-post verdict line + any unresolved selection-level limitation surfaced here.
 
 ⚠️  Soft warnings (if any):
   ...
@@ -394,6 +447,8 @@ Two soft cross-checks (warn, don't block):
 | FB Group post reads as copy-paste of Page post | Phase C | Rewrite that theme's FB caption. FB groups have explicit "no-spam" rules. |
 | Cross-theme URL appears in ≥ 4 themes | Verify | Thin pool. Acceptable for the weakest week of a month. Don't auto-fix. |
 | RN↔IG overlap > 70% for a theme | Verify | Persona separation failed. Usually pool-thinness; sometimes a bug in `audience: "cn"` vs `audience: "general"`. Inspect events; rarely require manual intervention. |
+| Renderer self-audit said PASS but Phase D auditor finds FAIL | Phase D | Expected — self-audits over-claim. Trust the independent auditor. Re-dispatch the renderer (SendMessage to its agentId) with the MUST-FIX list, re-render, re-audit. |
+| Auditor flags a selection-level defect (cluster-cap breach, duplicate event, off-persona lead) | Phase D | Not fixable by re-render — it's a Phase A pick. Either fix the Phase A filter/cluster logic and re-run Phase A for that post, or surface it to the user as a known limitation. Never silently ship. |
 
 ## What this skill explicitly does NOT do
 
@@ -405,6 +460,7 @@ Two soft cross-checks (warn, don't block):
 - **Does not run a single theme.** Use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
 - **Does not anchor to today.** Release date is always next Monday in SGT. Each theme's publish date is derived from that anchor + theme offset.
 - **Does not pile all 5 themes into one folder.** Each theme writes to its own publish-date directory matching the `overview.md` §2 cadence and `sg-today-social-publish`'s date-walking convention.
+- **Does not treat the renderer's Phase B self-audit as the final gate.** Phase D's independent audit is mandatory; a run with an unresolved Phase D FAIL is NOT complete, regardless of what the renderer self-reported.
 
 ## Source of truth
 
