@@ -216,6 +216,83 @@ describe("scrapeSentosa", () => {
     expect(insertedEvents[0].is_free).toBe(true);
   });
 
+  // Audit 2026-06-21 — P2b: tighten Sentosa free-admission detection. The
+  // previous `descLower.includes("free")` is too loose — it fires on
+  // "free shipping", "feel free", "stress-free" etc. Three real events
+  // ("Movies by the Beach", "Movies by the Beach: Family Fest", "Coastes:
+  // Fun on the Beach") were under-detected because the API description
+  // never repeated those exact loose tokens. Tighten to phrase regex.
+  describe("free-admission detection (P2b audit 2026-06-21)", () => {
+    async function runWithDescription(description: string) {
+      const ev = makeSentosaEvent({ id: "evt-free-probe", description });
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve(makeSentosaApiResponse([ev])),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve(makeSentosaApiResponse([])),
+        });
+      await scrapeSentosa();
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      return inserted[0];
+    }
+
+    it("detects 'Free entry, no pre-bookings required' (Movies by the Beach)", async () => {
+      const evt = await runWithDescription(
+        "<p>Free entry, no pre-bookings required. Join us at Palawan Kidz City Roof Garden.</p>",
+      );
+      expect(evt.is_free).toBe(true);
+    });
+
+    it("detects 'No ticket required'", async () => {
+      const evt = await runWithDescription(
+        "<p>Drop by anytime — no ticket required for this beachside session.</p>",
+      );
+      expect(evt.is_free).toBe(true);
+    });
+
+    it("detects 'Complimentary entry'", async () => {
+      const evt = await runWithDescription(
+        "<p>All activities are complimentary for Coastes customers.</p>",
+      );
+      expect(evt.is_free).toBe(true);
+    });
+
+    it("does NOT mistake 'Free shipping with $50 purchase' for a free event", async () => {
+      const evt = await runWithDescription(
+        "<p>Ticket: $50. Free shipping with $50 purchase on souvenir bundles.</p>",
+      );
+      expect(evt.is_free).toBe(false);
+    });
+
+    it("does NOT mistake 'Feel free to bring snacks' for a free event", async () => {
+      const evt = await runWithDescription(
+        "<p>Tickets from $25. Feel free to bring snacks and drinks for the show.</p>",
+      );
+      expect(evt.is_free).toBe(false);
+    });
+
+    it("preserves is_free=false when description has no free-language", async () => {
+      const evt = await runWithDescription(
+        "<p>Ticketed performance from $30 — book early to secure your seat.</p>",
+      );
+      expect(evt.is_free).toBe(false);
+    });
+
+    // Per CLAUDE.md MODIFY discipline: prior loose check matched any token
+    // containing "free" (e.g. "stress-free", "carefree"). New phrase-anchored
+    // regex MUST reject these — assertion is deliberate to document the
+    // behaviour change for future readers.
+    it("does NOT match standalone or compound 'free' tokens (deliberate tightening)", async () => {
+      const evt = await runWithDescription(
+        "<p>Enjoy a stress-free, carefree day at the beach. Tickets from $40.</p>",
+      );
+      expect(evt.is_free).toBe(false);
+    });
+  });
+
   it("falls back to JSS scraping when API returns no events", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 

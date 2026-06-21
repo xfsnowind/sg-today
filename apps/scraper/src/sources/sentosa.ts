@@ -12,6 +12,28 @@ import type { EventInsert } from "@sg-today/types";
 // this floor is comfortably below the normal volume.
 const SENTOSA_SWEEP_MIN_HEALTHY = 3;
 
+// P2b (audit 2026-06-21): phrase-anchored free-admission detection.
+// The previous `descLower.includes("free")` was too loose — it fired on
+// "free shipping", "feel free", "stress-free", "carefree". Three real
+// audit events ("Movies by the Beach", "Movies by the Beach: Family Fest",
+// "Coastes: Fun on the Beach") use phrases like "Free entry, no
+// pre-bookings required" and "All activities are complimentary". This
+// regex matches those phrasings and rejects the false-positive tokens.
+// Anchored on word boundaries + a required following keyword so bare
+// occurrences of "free" no longer trigger.
+const SENTOSA_FREE_ADMISSION_REGEX =
+  /\b(?:free\s+(?:admission|entry|event|movie|to\s+attend)|no\s+(?:ticket|charge|pre-?booking)s?\s+(?:required|needed)|complimentary)\b/i;
+
+/**
+ * Detect free admission from event prose. Returns true when the description
+ * carries an explicit free-entry phrase. See `SENTOSA_FREE_ADMISSION_REGEX`
+ * for the matched phrasings.
+ */
+function detectSentosaFreeAdmission(...parts: (string | null | undefined)[]): boolean {
+  const haystack = parts.filter(Boolean).join(" ");
+  return SENTOSA_FREE_ADMISSION_REGEX.test(haystack);
+}
+
 /**
  * Stale-row sweep — sentosa's eventlisting endpoint only returns the current
  * and next month, so rows whose run ended before the queried window never
@@ -298,8 +320,7 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
       const rawDescription = rawDescriptionHtml
         ? stripHtml(rawDescriptionHtml).slice(0, 500)
         : null;
-      const descLower = (rawDescriptionHtml ?? "").toLowerCase();
-      const isFree = descLower.includes("free") || descLower.includes("complimentary");
+      const isFree = detectSentosaFreeAdmission(rawDescriptionHtml, title);
 
       const startRaw = firstString(f.startDate?.value ?? item.startDate);
       const endRaw = firstString(f.endDate?.value ?? item.endDate);
@@ -394,8 +415,7 @@ export async function scrapeSentosa(): Promise<{
   if (allEvents.length > 0) {
     const inserts: EventInsert[] = allEvents.map((ev) => {
       const rawDescription = stripHtml(ev.description ?? "").slice(0, 500) || null;
-      const descLower = (ev.description ?? "").toLowerCase();
-      const isFree = descLower.includes("free") || descLower.includes("complimentary");
+      const isFree = detectSentosaFreeAdmission(ev.description, ev.eventName);
 
       const sourceUrl = ev.detailPageUrl
         ? `${BASE_URL}${ev.detailPageUrl.startsWith("/") ? "" : "/"}${ev.detailPageUrl}`
