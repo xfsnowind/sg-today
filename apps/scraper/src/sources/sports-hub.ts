@@ -240,6 +240,27 @@ export async function scrapeSportsHub(): Promise<{
     return `${newDate}T${hh}:${mm}:${ss}.000Z`;
   };
 
+  // Extract SGT calendar date components from an event.start_time that may
+  // be either a UTC literal ("…T00:00:00.000Z") or an SGT-offset literal
+  // ("…T00:00:00+08:00"). Reading via getUTCDate() on the latter would shift
+  // back one day because SGT midnight equals UTC 16:00 of the previous day.
+  // Used by Strategies 0-3 below when building the final SGT-anchored
+  // start_time / end_time from a prose-derived clock time. Without this
+  // helper, autofix-set SGT-midnight inputs land the recovered show time
+  // on the previous calendar day (P0a follow-up, audit 2026-06-21).
+  const sgtDateComponents = (iso: string): { yyyy: string; mm: string; dd: string } => {
+    const sgtLiteral = iso.match(/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?\+08:00$/);
+    if (sgtLiteral) return { yyyy: sgtLiteral[1], mm: sgtLiteral[2], dd: sgtLiteral[3] };
+    const sgt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Singapore",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(iso));
+    const [yyyy, mm, dd] = sgt.split("-");
+    return { yyyy, mm, dd };
+  };
+
   const toEnrich = inserts.filter((e) => e.source_url != null).slice(0, MAX_DETAIL_FETCHES);
 
   if (toEnrich.length > 0) {
@@ -327,10 +348,7 @@ export async function scrapeSportsHub(): Promise<{
               if (pm && h !== 12) h += 12;
               if (!pm && h === 12) h = 0;
               if (h <= 23 && min <= 59) {
-                const d = new Date(event.start_time);
-                const yyyy = d.getUTCFullYear();
-                const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-                const dd = String(d.getUTCDate()).padStart(2, "0");
+                const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
                 event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
                 console.log(
                   `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
@@ -357,10 +375,7 @@ export async function scrapeSportsHub(): Promise<{
                   if (pm && h !== 12) h += 12;
                   if (!pm && h === 12) h = 0;
                   if (h > 23 || min > 59) return; // invalid time, skip
-                  const d = new Date(event.start_time);
-                  const yyyy = d.getUTCFullYear();
-                  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-                  const dd = String(d.getUTCDate()).padStart(2, "0");
+                  const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
                   event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
                   console.log(
                     `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
@@ -386,17 +401,11 @@ export async function scrapeSportsHub(): Promise<{
               const open = parseHM(hoursMatch[1], hoursMatch[2]);
               const close = parseHM(hoursMatch[3], hoursMatch[4]);
               if (open.h <= 23 && close.h <= 23) {
-                const d = new Date(event.start_time);
-                const yyyy = d.getUTCFullYear();
-                const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-                const dd = String(d.getUTCDate()).padStart(2, "0");
+                const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
                 event.start_time = `${yyyy}-${mm}-${dd}T${String(open.h).padStart(2, "0")}:${String(open.min).padStart(2, "0")}:00+08:00`;
                 // Set end_time = series end date + daily closing time
                 if (event.end_time) {
-                  const ed = new Date(event.end_time);
-                  const eYyyy = ed.getUTCFullYear();
-                  const eMm = String(ed.getUTCMonth() + 1).padStart(2, "0");
-                  const eDd = String(ed.getUTCDate()).padStart(2, "0");
+                  const { yyyy: eYyyy, mm: eMm, dd: eDd } = sgtDateComponents(event.end_time);
                   event.end_time = `${eYyyy}-${eMm}-${eDd}T${String(close.h).padStart(2, "0")}:${String(close.min).padStart(2, "0")}:00+08:00`;
                 }
                 console.log(
@@ -415,10 +424,7 @@ export async function scrapeSportsHub(): Promise<{
               const pm = descMatch[2].toLowerCase() === "pm";
               if (pm && h !== 12) h += 12;
               if (!pm && h === 12) h = 0;
-              const d = new Date(event.start_time);
-              const yyyy = d.getUTCFullYear();
-              const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-              const dd = String(d.getUTCDate()).padStart(2, "0");
+              const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
               event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:00:00+08:00`;
               console.log(
                 `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
