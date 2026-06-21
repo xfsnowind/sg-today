@@ -4,6 +4,7 @@ import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
 import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
+import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 import { extractPriceProse } from "../lib/price-prose.js";
@@ -452,10 +453,15 @@ function extractSingaporeSubEvent(
         if (sub && typeof sub === "object") {
           const s = sub as Record<string, unknown>;
           if (locationMentionsSingapore(s.location)) {
+            // Roadmap I2 (2026-06-21): strip placeholder sentinels
+            // (0001-01-01 / 2099+ / midnight-far-future) before they reach
+            // parseIsoDate downstream.
+            const rawStart = typeof s.startDate === "string" ? s.startDate : undefined;
+            const rawEnd = typeof s.endDate === "string" ? s.endDate : undefined;
             return {
               "@type": typeof s["@type"] === "string" ? (s["@type"] as string) : "Event",
-              startDate: typeof s.startDate === "string" ? s.startDate : undefined,
-              endDate: typeof s.endDate === "string" ? s.endDate : undefined,
+              startDate: rawStart && !looksLikePlaceholderInstant(rawStart) ? rawStart : undefined,
+              endDate: rawEnd && !looksLikePlaceholderInstant(rawEnd) ? rawEnd : undefined,
               offers: s.offers,
             };
           }

@@ -3,9 +3,14 @@
  * Handles: parseDateString (DD Mon YYYY ranges from card HTML) and
  * extractKallangDate (DD Mon YYYY from detail page JSON-LD or labelled prose).
  * Detail page enrichment (DOORS OPEN, exhibition hours) stays in scraper (async fetch).
+ *
+ * Roadmap I2 (2026-06-21): JSON-LD nodes are now sanitised via
+ * `safeParseEvent` before any date string is read, so 0001-01-01 / 2099+ /
+ * midnight-far-future sentinels can never reach the scraper output.
  */
 
 import { MONTH_MAP } from "../date-utils.js";
+import { looksLikePlaceholderInstant } from "../jsonld-event-safe.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
 export function parseDateString(raw: string): [string | null, string | null] {
@@ -127,10 +132,13 @@ function findEventDates(node: unknown): { start: string; end: string | null } | 
   if (matchesEvent) {
     const startRaw = obj["startDate"];
     const endRaw = obj["endDate"];
-    if (typeof startRaw === "string") {
+    if (typeof startRaw === "string" && !looksLikePlaceholderInstant(startRaw)) {
       const start = isoDateOnly(startRaw);
       if (start) {
-        const end = typeof endRaw === "string" ? isoDateOnly(endRaw) : null;
+        const end =
+          typeof endRaw === "string" && !looksLikePlaceholderInstant(endRaw)
+            ? isoDateOnly(endRaw)
+            : null;
         return { start, end };
       }
     }
@@ -195,10 +203,18 @@ function findEventInstant(node: unknown): { start: string; end: string | null } 
   const matchesEvent = Array.isArray(type) ? type.some(isEventType) : isEventType(type);
   if (matchesEvent) {
     const startRaw = obj["startDate"];
-    if (typeof startRaw === "string" && hasTimeComponent(startRaw) && isValidIsoInstant(startRaw)) {
+    if (
+      typeof startRaw === "string" &&
+      hasTimeComponent(startRaw) &&
+      isValidIsoInstant(startRaw) &&
+      !looksLikePlaceholderInstant(startRaw)
+    ) {
       const endRaw = obj["endDate"];
       const end =
-        typeof endRaw === "string" && hasTimeComponent(endRaw) && isValidIsoInstant(endRaw)
+        typeof endRaw === "string" &&
+        hasTimeComponent(endRaw) &&
+        isValidIsoInstant(endRaw) &&
+        !looksLikePlaceholderInstant(endRaw)
           ? endRaw
           : null;
       return { start: startRaw, end };

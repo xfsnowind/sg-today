@@ -18,6 +18,7 @@ import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
+import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
 import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
@@ -229,6 +230,16 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
 
   const ev = extractEventJsonLd(fetched.text);
   if (!ev || !ev.name || !ev.startDate || !ev.endDate) return null;
+
+  // Roadmap I2 — JSON-LD placeholder sanitisation. NatGallery's existing
+  // `looksLikePlaceholderEnd` only covers the 2099 / SGT-midnight-far-future
+  // shapes; the `0001-01-01` HeritageFest-style sentinel slips past it. The
+  // shared `looksLikePlaceholderInstant` predicate generalises both classes,
+  // so we apply it once here as a defence-in-depth check. If START is a
+  // sentinel we drop the event (no schedule can be recovered); if only END
+  // is a sentinel we hand off to the existing P2 prose lift, which already
+  // knows how to null end_time when prose says "Ongoing".
+  if (looksLikePlaceholderInstant(ev.startDate)) return null;
 
   const finalUrl = fetched.finalUrl;
   const sourceId = slugFromUrl(finalUrl);
