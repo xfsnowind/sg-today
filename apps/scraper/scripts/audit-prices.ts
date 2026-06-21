@@ -48,13 +48,41 @@ const FETCH_TIMEOUT_MS = 10_000;
 const CONCURRENCY = 3;
 const PRICE_TOLERANCE = 1; // SGD
 
+// Tightened from earlier `\bfree!?\b` which over-matched "feel free",
+// "free shipping", "free membership" — flipping concert pages with no
+// real free signal to isFree=true. Also dropped "no\s+admission" and
+// "complimentary" as bare alternatives because the Guns N' Roses page
+// has them in the child policy ("No admission for infants in arms")
+// and the VIP package ("Complimentary canapés"). The remaining
+// alternatives all explicitly describe the event itself being
+// free-to-attend, not isolated noun phrases. See 2026-06-21 P1a
+// Guns N' Roses audit re-run row.
 const FREE_KEYWORDS_RE =
-  /\b(?:free\s+(?:admission|entry|event|of\s+charge)|free!?|complimentary|no\s+charge|no\s+admission|FOC)\b/i;
+  /\b(?:free\s+(?:admission|entry|event|of\s+charge|to\s+attend)|complimentary\s+(?:admission|entry)|admission\s+is\s+free|no\s+charge|FOC)\b/i;
 const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
 // Phrases where a $ amount is NOT an event price — used by extractGenericFromHtml
 // to scrub footer/menu noise like "minimum spending of $50".
 const PRICE_NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|prize\s+pool|prize\s+purse|US\$|usd\s*\$|s\$\d{4,}/i;
+// Fee-context phrases that precede a `$N` amount and indicate it's a
+// deposit / booking / refund / service fee — NOT a ticket price.
+// Mirrors `SKIP_CONTEXT_RE` in apps/scraper/src/lib/handlers/sportshub-price.ts
+// so the audit verifier doesn't pick up the Stadium's boilerplate
+// "non-refundable fee of S$10 per item" (or the LiveNation `$8 booking
+// fee` tier-explanation list) as the event price.
+const FEE_CONTEXT_RE =
+  /(non[- ]?refundable|refundable|deposit|service\s+(?:charge|fee)|admin(?:istration)?\s+fee|booking\s+fee|processing\s+fee|handling\s+fee|cancellation\s+fee|fee\s+of)/i;
+
+function hasFeeContextBefore(text: string, index: number): boolean {
+  const start = Math.max(0, index - 40);
+  let window = text.slice(start, index);
+  // Stop at the nearest sentence-ending punctuation so that
+  // "A service fee of S$5 may apply. Price S$50" does NOT treat
+  // "service fee" (in the preceding sentence) as context for "S$50".
+  const lastBoundary = Math.max(window.lastIndexOf(". "), window.lastIndexOf("! "));
+  if (lastBoundary >= 0) window = window.slice(lastBoundary + 2);
+  return FEE_CONTEXT_RE.test(window);
+}
 
 export interface EventRow {
   id: string;
@@ -266,6 +294,10 @@ function scanOffersNode(
 function extractDollarsFromText(text: string): number[] {
   const out: number[] = [];
   for (const m of text.matchAll(DOLLAR_RE)) {
+    // Skip "$N" amounts immediately preceded by deposit/booking-fee
+    // context so the body-fallback path mirrors the context-priced
+    // loop's filter. See 2026-06-21 P1a sportshub re-run.
+    if (m.index !== undefined && hasFeeContextBefore(text, m.index)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n >= 0 && n <= 5000) out.push(n);
   }
@@ -588,10 +620,16 @@ export function extractGenericFromHtml(html: string): Observed | null {
   // Look for price expressed with explicit currency context (S$, SGD, "Price",
   // "Fee", "Tickets") — these are far more reliable than bare $ signs which
   // often live in footer copy ("minimum spending of $50").
+  //
+  // A `hasFeeContextBefore` guard (see 2026-06-21 P1a sportshub re-run)
+  // skips hits whose 40-char left window indicates a fee/deposit
+  // context, so "non-refundable fee of S$10 per item" no longer
+  // pollutes the min for thekallang.com.sg pages.
   const contextHits: number[] = [];
   for (const m of text.matchAll(
     /(?:S\$|SGD\s*\$?|\bPrice\b\s*[:-]?\s*S?\$?|\bFee\b\s*[:-]?\s*S?\$?|\bTickets?\b\s*[:-]?\s*\$?\s*from\s*S?\$?|\bFrom\b\s*S?\$\s*|\bAdmission\s*[:-]?\s*S?\$?|\bCost\s*[:-]?\s*S?\$?)\s*(\d+(?:\.\d+)?)\s*(?:[-–—]\s*S?\$?\s*(\d+(?:\.\d+)?))?/gi,
   )) {
+    if (m.index !== undefined && hasFeeContextBefore(text, m.index)) continue;
     const a = Number.parseFloat(m[1]);
     const b = m[2] != null ? Number.parseFloat(m[2]) : null;
     if (Number.isFinite(a) && a >= 1 && a <= 5000) contextHits.push(a);
