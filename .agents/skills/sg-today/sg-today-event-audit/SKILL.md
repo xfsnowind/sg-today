@@ -616,6 +616,41 @@ Occurrence classification (one of):
 
 ---
 
+**Price helpers must come from `_price-base.ts`** (roadmap I3 + I5 —
+`docs/audits/event/2026-06-21-improvement-roadmap.md`):
+
+The audit verifier and the per-source scraper handlers MUST share the
+same fee-context noise filter, free-admission vocabulary, and JSON-LD
+offers parser. The shared module lives at
+`apps/scraper/src/lib/handlers/_price-base.ts` and exports:
+
+- `FEE_CONTEXT_RE` — deposit / booking-fee / service-fee / voucher /
+  spend $ / minimum-spend / opening-special noise. Use via
+  `hasFeeContextBefore(text, matchIndex, windowChars=40)` which stops at
+  the nearest sentence boundary so a prior-sentence fee mention does NOT
+  contaminate a next-sentence price.
+- `FREE_ADMISSION_RE` — verb-anchored free phrases only ("free
+  admission", "complimentary entry", "no charge", "no ticket required",
+  "FOC"). Does NOT match bare `\bfree\b` — "feel free", "free shipping",
+  "free membership sign up", "Free Programmes" nav text all must NOT
+  trip the detector.
+- `extractJsonLdOffers(html)` — Event.offers / AggregateOffer parser
+  returning `{min, max, currency, isFree}`.
+
+**Mandate:** verifier price/free helpers MUST import from
+`apps/scraper/src/lib/handlers/_price-base.ts` — never re-implement
+inline. Scraper handlers MUST also use this module to keep the two
+sides aligned. Adding a new noise phrase or free marker = ADD it here
+(per the CLAUDE.md "ADD-only by default" rule); the verifier and every
+handler then pick it up for free.
+
+Why this matters: the 2026-06-21 P1a finding flagged 20 sportshub
+events as `price_wrong` because the verifier didn't have the scraper's
+"non-refundable fee" skip. Every such drift between scraper and
+verifier turns into audit-side false positives that the reviewer has
+to triage. Importing from the shared module makes that drift
+impossible by construction.
+
 **Per-source price strategy** (reuse the helpers in
 `apps/scraper/scripts/audit-prices.ts` — do NOT re-implement):
 

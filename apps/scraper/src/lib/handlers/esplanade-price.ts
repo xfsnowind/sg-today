@@ -32,7 +32,12 @@
  * `esplanade-event.ts` (which only handled signal 3), addressing the
  * 2026-06-21 audit's 48 events with `price_min=null` despite the page
  * showing a Price table.
+ *
+ * Signal 4's "free admission" detector imports `FREE_ADMISSION_RE` from
+ * `_price-base.ts` so the audit verifier sees the same vocabulary.
  */
+
+import { FREE_ADMISSION_RE as SHARED_FREE_ADMISSION_RE } from "./_price-base.js";
 
 const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
 const MAX_REASONABLE_PRICE = 5000;
@@ -182,13 +187,11 @@ function fromTicketsFrom(text: string): Price | null {
  * "Complimentary entry" / "No charge". We require the admission verb so
  * the site-wide "Free Programmes" nav link / category tag doesn't trip
  * the detector on paid event pages whose related-events rail surfaces
- * free programmes.
+ * free programmes. Vocabulary lives in `_price-base.ts` so the audit
+ * verifier shares it.
  */
-const FREE_ADMISSION_RE =
-  /\b(?:free\s+(?:admission|entry|to\s+attend)|complimentary(?:\s+(?:admission|entry))?|no\s+charge|no\s+ticket\s+required)\b/i;
-
 function isFreeAdmission(text: string): boolean {
-  return FREE_ADMISSION_RE.test(text);
+  return SHARED_FREE_ADMISSION_RE.test(text);
 }
 
 export function extractEsplanadePrice(html: string): Price | null {

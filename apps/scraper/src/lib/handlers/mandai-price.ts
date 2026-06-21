@@ -1,3 +1,5 @@
+import { FEE_CONTEXT_RE as SHARED_FEE_CONTEXT_RE } from "./_price-base.js";
+
 export interface MandaiPriceResult {
   price_min: number | null;
   price_max: number | null;
@@ -5,8 +7,19 @@ export interface MandaiPriceResult {
   is_free: boolean;
 }
 
-const FEE_CONTEXT =
-  /(fee|deposit|service charge|surcharge|cancellation|refundable|processing|donation|donate|suggested|discount|members? enjoy|members? get|off\b|rebate|voucher|gift card|saving|save \$|spend\s+(?:S\$|SGD\s*\$?|\$)?\s*\d|minimum spend|adventure\+|opening special|worth\s+(?:S\$|SGD\s*\$?|\$)\s*\d|from just|unlock admission|t&cs|attractions?\b|destination pass|each\)|valid with|souvenir|gst|inclusive of)/i;
+// Mandai-specific noise context phrases ON TOP OF the shared base
+// (`SHARED_FEE_CONTEXT_RE` already covers deposit / booking / refund /
+// service fee / voucher / spend $ / minimum spend / opening special).
+// Mandai pages add donor / discount / promo-banner / GST clarifier
+// chrome that the shared module does not need to know about.
+const MANDAI_EXTRA_FEE_CONTEXT =
+  /(fee|service charge|surcharge|cancellation|processing|donation|donate|suggested|discount|members? enjoy|members? get|off\b|rebate|gift card|saving|save \$|adventure\+|worth\s+(?:S\$|SGD\s*\$?|\$)\s*\d|from just|unlock admission|t&cs|attractions?\b|destination pass|each\)|valid with|souvenir|gst|inclusive of)/i;
+
+/** Mandai-specific noise filter — broader than the shared base, but the
+ *  shared base is still checked first so the audit verifier stays aligned. */
+function FEE_CONTEXT_test(text: string): boolean {
+  return SHARED_FEE_CONTEXT_RE.test(text) || MANDAI_EXTRA_FEE_CONTEXT.test(text);
+}
 
 const FREE_PHRASE =
   /\b(?:free admission|free entry|free event|complimentary|no charge|admission\s*:\s*free)\b/i;
@@ -44,7 +57,7 @@ const SINGLE_RE = new RegExp(DOLLAR_AMOUNT, "gi");
 
 function isFeeContext(text: string, idx: number, len: number): boolean {
   const ctx = text.slice(Math.max(0, idx - 50), idx + len + 50);
-  return FEE_CONTEXT.test(ctx);
+  return FEE_CONTEXT_test(ctx);
 }
 
 /**
@@ -54,7 +67,7 @@ function isFeeContext(text: string, idx: number, len: number): boolean {
  */
 function isLabelledFeeContext(text: string, idx: number): boolean {
   const ctx = text.slice(Math.max(0, idx - 50), idx);
-  return FEE_CONTEXT.test(ctx);
+  return FEE_CONTEXT_test(ctx);
 }
 
 export function extractMandaiPrice(

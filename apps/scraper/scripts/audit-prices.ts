@@ -18,6 +18,11 @@ import { writeFile, mkdir } from "node:fs/promises";
 import { politeFetch } from "../src/lib/fetch.js";
 import { supabase } from "../src/lib/supabase.js";
 import { extractTicketBlock, parseTicketPrice } from "../src/lib/handlers/natgallery-ticket.js";
+import {
+  FREE_ADMISSION_RE,
+  extractJsonLdOffers as sharedExtractJsonLdOffers,
+  hasFeeContextBefore as sharedHasFeeContextBefore,
+} from "../src/lib/handlers/_price-base.js";
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -48,40 +53,20 @@ const FETCH_TIMEOUT_MS = 10_000;
 const CONCURRENCY = 3;
 const PRICE_TOLERANCE = 1; // SGD
 
-// Tightened from earlier `\bfree!?\b` which over-matched "feel free",
-// "free shipping", "free membership" — flipping concert pages with no
-// real free signal to isFree=true. Also dropped "no\s+admission" and
-// "complimentary" as bare alternatives because the Guns N' Roses page
-// has them in the child policy ("No admission for infants in arms")
-// and the VIP package ("Complimentary canapés"). The remaining
-// alternatives all explicitly describe the event itself being
-// free-to-attend, not isolated noun phrases. See 2026-06-21 P1a
-// Guns N' Roses audit re-run row.
-const FREE_KEYWORDS_RE =
-  /\b(?:free\s+(?:admission|entry|event|of\s+charge|to\s+attend)|complimentary\s+(?:admission|entry)|admission\s+is\s+free|no\s+charge|FOC)\b/i;
+// Free-admission and fee-context vocabulary now lives in
+// `apps/scraper/src/lib/handlers/_price-base.ts` — see roadmap I3 + I5
+// (`docs/audits/event/2026-06-21-improvement-roadmap.md`). The audit
+// verifier MUST import from that module, never re-implement these
+// patterns inline, so the scraper and verifier stay in lock-step.
+const FREE_KEYWORDS_RE = FREE_ADMISSION_RE;
 const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
 // Phrases where a $ amount is NOT an event price — used by extractGenericFromHtml
 // to scrub footer/menu noise like "minimum spending of $50".
 const PRICE_NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|prize\s+pool|prize\s+purse|US\$|usd\s*\$|s\$\d{4,}/i;
-// Fee-context phrases that precede a `$N` amount and indicate it's a
-// deposit / booking / refund / service fee — NOT a ticket price.
-// Mirrors `SKIP_CONTEXT_RE` in apps/scraper/src/lib/handlers/sportshub-price.ts
-// so the audit verifier doesn't pick up the Stadium's boilerplate
-// "non-refundable fee of S$10 per item" (or the LiveNation `$8 booking
-// fee` tier-explanation list) as the event price.
-const FEE_CONTEXT_RE =
-  /(non[- ]?refundable|refundable|deposit|service\s+(?:charge|fee)|admin(?:istration)?\s+fee|booking\s+fee|processing\s+fee|handling\s+fee|cancellation\s+fee|fee\s+of)/i;
 
 function hasFeeContextBefore(text: string, index: number): boolean {
-  const start = Math.max(0, index - 40);
-  let window = text.slice(start, index);
-  // Stop at the nearest sentence-ending punctuation so that
-  // "A service fee of S$5 may apply. Price S$50" does NOT treat
-  // "service fee" (in the preceding sentence) as context for "S$50".
-  const lastBoundary = Math.max(window.lastIndexOf(". "), window.lastIndexOf("! "));
-  if (lastBoundary >= 0) window = window.slice(lastBoundary + 2);
-  return FEE_CONTEXT_RE.test(window);
+  return sharedHasFeeContextBefore(text, index, 40);
 }
 
 export interface EventRow {
@@ -222,73 +207,18 @@ function stripHtml(html: string): string {
     .trim();
 }
 
+/**
+ * Thin wrapper around `_price-base.ts:extractJsonLdOffers` that preserves
+ * the verifier's public return-shape contract
+ * (`{min, max, currency}` with nullable fields). Subagents (`agent-F.ts`
+ * etc.) import this; do NOT change the shape without updating callers.
+ */
 export function findJsonLdOffers(
   html: string,
 ): { min: number | null; max: number | null; currency: string | null } | null {
-  const blocks = Array.from(
-    html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi),
-  );
-  for (const [, raw] of blocks) {
-    try {
-      const json = JSON.parse(raw.trim());
-      const arr = Array.isArray(json) ? json : [json];
-      for (const node of arr) {
-        const found = scanOffersNode(node);
-        if (found) return found;
-      }
-    } catch {
-      // ignore malformed json-ld
-    }
-  }
-  return null;
-}
-
-function scanOffersNode(
-  node: unknown,
-): { min: number | null; max: number | null; currency: string | null } | null {
-  if (!node || typeof node !== "object") return null;
-  const obj = node as Record<string, unknown>;
-  const offers = obj.offers;
-  if (offers) {
-    const list = Array.isArray(offers) ? offers : [offers];
-    const prices: number[] = [];
-    let currency: string | null = null;
-    for (const o of list) {
-      if (!o || typeof o !== "object") continue;
-      const off = o as Record<string, unknown>;
-      const p = off.price ?? off.lowPrice ?? off.highPrice;
-      const lo = off.lowPrice;
-      const hi = off.highPrice;
-      const c = (typeof off.priceCurrency === "string" ? off.priceCurrency : null) ?? null;
-      if (c) currency = c;
-      for (const v of [p, lo, hi]) {
-        if (v == null) continue;
-        const n = typeof v === "number" ? v : Number.parseFloat(String(v));
-        if (Number.isFinite(n)) prices.push(n);
-      }
-    }
-    if (prices.length > 0) {
-      return {
-        min: Math.min(...prices),
-        max: Math.max(...prices),
-        currency: currency ?? "SGD",
-      };
-    }
-  }
-  // Recurse into common nested keys
-  for (const key of ["@graph", "mainEntity", "subEvent"]) {
-    const child = obj[key];
-    if (Array.isArray(child)) {
-      for (const c of child) {
-        const found = scanOffersNode(c);
-        if (found) return found;
-      }
-    } else if (child) {
-      const found = scanOffersNode(child);
-      if (found) return found;
-    }
-  }
-  return null;
+  const offers = sharedExtractJsonLdOffers(html);
+  if (!offers) return null;
+  return { min: offers.min, max: offers.max, currency: offers.currency };
 }
 
 function extractDollarsFromText(text: string): number[] {
