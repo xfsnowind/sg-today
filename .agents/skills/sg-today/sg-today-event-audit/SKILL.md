@@ -931,10 +931,29 @@ Phase-4 step. It subsumes the five specialized agents (`agent-retry`,
 `agent-sistic-recheck`) into one script that resolves every
 `permanently_unverifiable` / `occurrence_empty` candidate in a single pass:
 
+**Prefer 3-shard parallel execution** when the candidate count is >150 — the script supports `RETRY_SLICE_INDEX` / `RETRY_SLICE_TOTAL` / `RETRY_OUTPUT_PATH` env vars. Single-process wall time at ~10s/candidate × 600+ candidates = 20+ min; 3 shards in parallel finish in ~7 min (CDP proxy can multiplex across tabs; each shard opens/closes its own tabs).
+
 ```bash
-cd apps/scraper && pnpm tsx --env-file=../../.env.audit scripts/agent-retry-comprehensive.ts
-# then:
-cd apps/scraper && pnpm tsx scripts/merge-retry.ts
+cd apps/scraper
+
+# Option A — 3 parallel shards (recommended for ≥150 candidates):
+RETRY_SLICE_INDEX=0 RETRY_SLICE_TOTAL=3 RETRY_OUTPUT_PATH=../../tmp/audit-result-retry-0.json \
+  pnpm tsx --env-file=../../.env.audit scripts/agent-retry-comprehensive.ts > /tmp/retry-0.log 2>&1 &
+RETRY_SLICE_INDEX=1 RETRY_SLICE_TOTAL=3 RETRY_OUTPUT_PATH=../../tmp/audit-result-retry-1.json \
+  pnpm tsx --env-file=../../.env.audit scripts/agent-retry-comprehensive.ts > /tmp/retry-1.log 2>&1 &
+RETRY_SLICE_INDEX=2 RETRY_SLICE_TOTAL=3 RETRY_OUTPUT_PATH=../../tmp/audit-result-retry-2.json \
+  pnpm tsx --env-file=../../.env.audit scripts/agent-retry-comprehensive.ts > /tmp/retry-2.log 2>&1 &
+wait
+# Merge the three shard outputs into the single tmp/audit-result-retry.json that merge-retry.ts expects:
+jq -s '{agent_id:"retry-merged", results: (map(.results) | add)}' \
+  ../../tmp/audit-result-retry-0.json \
+  ../../tmp/audit-result-retry-1.json \
+  ../../tmp/audit-result-retry-2.json > ../../tmp/audit-result-retry.json
+pnpm tsx scripts/merge-retry.ts
+
+# Option B — single-process (small candidate counts, < 150):
+pnpm tsx --env-file=../../.env.audit scripts/agent-retry-comprehensive.ts
+pnpm tsx scripts/merge-retry.ts
 ```
 
 Pipeline inside the script:
