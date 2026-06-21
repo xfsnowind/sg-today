@@ -64,8 +64,12 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
     });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const url = String(mockFetch.mock.calls[0][0]);
+    // ticket_classes is the cost-only source-of-truth; ticket_availability
+    // is now ALSO requested as a fee-inclusive fallback when ticket_classes
+    // is empty or absent. The priceMin/priceMax assertions above guarantee
+    // cost-only still wins when both are present. P0a.
     expect(url).toContain("expand=ticket_classes");
-    expect(url).not.toContain("ticket_availability");
+    expect(url).toContain("ticket_availability");
   });
 
   it("filters out donation, hidden, and zero-cost ticket_classes", async () => {
@@ -134,6 +138,52 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
     // Note in the result tags this caveat.
     expect(observed?.priceMin).toBe(100);
     expect(observed?.priceMax).toBe(200);
+    expect(observed?.notes).toContain("fee-inclusive");
+  });
+
+  // P0a — prefer cost-only ticket_classes over fee-inclusive ticket_availability.
+  // See docs/audits/event/2026-06-21-price-fix-plan.md P0a.
+  it("prefers ticket_classes[].cost.value over ticket_availability when both present", async () => {
+    mockFetch.mockResolvedValueOnce(
+      jsonResp({
+        is_free: false,
+        ticket_classes: [
+          { cost: { value: 1000, currency: "SGD" } },
+          { cost: { value: 5000, currency: "SGD" } },
+        ],
+        // Fee-inclusive numbers EB would otherwise return — must NOT be used.
+        ticket_availability: {
+          minimum_ticket_price: { value: 1216, currency: "SGD" },
+          maximum_ticket_price: { value: 5449, currency: "SGD" },
+        },
+      }),
+    );
+
+    const observed = await extractEventbrite(baseEvent as never);
+    expect(observed?.priceMin).toBe(10);
+    expect(observed?.priceMax).toBe(50);
+    expect(observed?.isFree).toBe(false);
+    expect(observed?.notes).toContain("ticket_classes");
+  });
+
+  it("falls back to ticket_availability (fee-inclusive) when ticket_classes is absent", async () => {
+    mockFetch.mockResolvedValueOnce(
+      jsonResp({
+        is_free: false,
+        // No ticket_classes key — fallback path.
+        ticket_availability: {
+          minimum_ticket_price: { value: 1216, currency: "SGD" },
+          maximum_ticket_price: { value: 5449, currency: "SGD" },
+        },
+      }),
+    );
+
+    const observed = await extractEventbrite(baseEvent as never);
+    expect(observed?.priceMin).toBeCloseTo(12.16, 2);
+    expect(observed?.priceMax).toBeCloseTo(54.49, 2);
+    expect(observed?.currency).toBe("SGD");
+    expect(observed?.isFree).toBe(false);
+    expect(observed?.notes).toContain("ticket_availability");
     expect(observed?.notes).toContain("fee-inclusive");
   });
 });

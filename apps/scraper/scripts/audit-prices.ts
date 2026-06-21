@@ -291,17 +291,16 @@ function detectFreeSignal(text: string): boolean {
 export async function extractEventbrite(event: EventRow): Promise<Observed | null> {
   const apiKey = process.env.EVENTBRITE_API_KEY;
   if (apiKey && event.source_id) {
-    // Use /events/{id}?expand=ticket_classes (NOT ticket_availability).
-    // ticket_availability.minimum_ticket_price is fee-inclusive (cost +
-    // EB service fee) regardless of include_fee. ticket_classes[].cost.value
-    // is the user-visible cost in cents — same source the scraper now uses
-    // (see apps/scraper/src/sources/eventbrite.ts:fetchEventbritePrice).
-    // If the audit verifier kept reading ticket_availability, it would
-    // compare scraper-fee-inclusive against itself and incorrectly mark
-    // the fix as no-op.
+    // Prefer /events/{id}?expand=ticket_classes,ticket_availability.
+    // ticket_classes[].cost.value is the user-visible cost in cents — what
+    // the scraper now stores (see apps/scraper/src/sources/eventbrite.ts).
+    // ticket_availability.{min,max}imum_ticket_price is fee-inclusive (cost
+    // + EB service fee ~5-10%) and is kept ONLY as a fallback when
+    // ticket_classes is empty or absent. See docs/audits/event/
+    // 2026-06-21-price-fix-plan.md P0a.
     const apiUrl = `https://www.eventbriteapi.com/v3/events/${encodeURIComponent(
       event.source_id,
-    )}/?expand=ticket_classes`;
+    )}/?expand=ticket_classes,ticket_availability`;
     const data = (await fetchJsonWithTimeout(apiUrl, {
       Authorization: `Bearer ${apiKey}`,
     })) as {
@@ -311,6 +310,10 @@ export async function extractEventbrite(event: EventRow): Promise<Observed | nul
         hidden?: boolean;
         cost?: { value?: number; currency?: string };
       }>;
+      ticket_availability?: {
+        minimum_ticket_price?: { value?: number; currency?: string };
+        maximum_ticket_price?: { value?: number; currency?: string };
+      };
     } | null;
     if (data) {
       const apiIsFree = data.is_free === true;
@@ -344,6 +347,26 @@ export async function extractEventbrite(event: EventRow): Promise<Observed | nul
           currency: "SGD",
           isFree: true,
           notes: `EB ticket_classes: ${classes.length} class(es), all donation/hidden/zero — free`,
+        };
+      }
+
+      // No usable ticket_classes data. Fall back to ticket_availability —
+      // these are fee-inclusive numbers (cost + EB service fee), so flag
+      // the caveat in `notes` for audit reviewers.
+      const ta = data.ticket_availability;
+      const taMin = ta?.minimum_ticket_price?.value;
+      const taMax = ta?.maximum_ticket_price?.value;
+      if (taMin != null) {
+        const minN = taMin / 100;
+        const maxN = taMax != null ? taMax / 100 : minN;
+        const cur =
+          ta?.minimum_ticket_price?.currency ?? ta?.maximum_ticket_price?.currency ?? "SGD";
+        return {
+          priceMin: minN,
+          priceMax: maxN,
+          currency: cur,
+          isFree: minN === 0 && maxN === 0 ? true : false,
+          notes: `EB ticket_availability: min=${minN} max=${maxN} cur=${cur} (fee-inclusive — ticket_classes unavailable)`,
         };
       }
     }
