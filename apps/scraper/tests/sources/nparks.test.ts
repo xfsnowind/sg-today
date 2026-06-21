@@ -267,6 +267,51 @@ describe("scrapeNParks", () => {
     expect(inserted[0].review_status).toBe("auto_resolved");
   });
 
+  // Audit 2026-06-21 — P0c: 3 NParks events (Fort Canning Heritage Tour,
+  // Heritage Guided Walk Rail Corridor, Plants Sounds of Nature S2) landed
+  // with `start_time` set to SGT midnight even though raw_date_text and the
+  // card-parser HH:MM regex both matched a real morning time. Investigation
+  // suggested a poisoned `date_format_rules` DB row whose extract_logic mis-
+  // derived start while leaving end_time intact. The pipeline's overwrite at
+  // sources/nparks.ts:341 would replace the card-parser's good time with the
+  // pipeline's bad time when the pipeline returned `start: "00:00"`.
+  it("does not overwrite card-parser real time when pipeline returns midnight (audit P0c)", async () => {
+    const pageHtml = makeNParksPage([sampleCards[0]]); // card has "09:00AM - 11:00AM"
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => pageHtml };
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    const { extractDateTime, scheduleToISO } = await import("../../src/lib/date-handler.js");
+    // Simulate the suspected DB rule poisoning: extracts the date correctly
+    // but returns midnight time. Card-parser already set start 09:00 / end 11:00.
+    vi.mocked(extractDateTime).mockResolvedValueOnce({
+      start: "00:00",
+      end: "00:00",
+      date: "2026-04-18",
+      endDate: null,
+    });
+    vi.mocked(scheduleToISO).mockReturnValueOnce([
+      "2026-04-18T00:00:00+08:00",
+      "2026-04-18T00:00:00+08:00",
+    ]);
+
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Card-parser's 09:00 must survive — pipeline's midnight must NOT
+    // overwrite. Without the guard, start_time would become
+    // "2026-04-18T00:00:00+08:00" (the value scheduleToISO returns above).
+    // (end_time is null from the card-parser because parseDateRange returns
+    // [startISO, null] for a single-date card; only multi-day ranges populate
+    // end_time at the card-parser stage. Out of scope for P0c.)
+    expect(inserted[0].start_time).toBe("2026-04-18T09:00:00+08:00");
+    // applyDateAutoFix should NOT fire — card-parser data is good.
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
   it("skips applyDateAutoFix when extractDateTime pipeline succeeds", async () => {
     const pageHtml = makeNParksPage([sampleCards[0]]);
     let callCount = 0;

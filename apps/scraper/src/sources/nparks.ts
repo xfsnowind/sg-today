@@ -338,9 +338,20 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     if (!event.raw_date_text) continue;
     const extracted = await extractDateTime(event.raw_date_text, "nparks");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
-    if (fromPipeline && extracted?.start) {
+    // P0c (audit 2026-06-21): the pipeline can return `extracted.start === "00:00"`
+    // when a poisoned `date_format_rules` row matches but its extract_logic only
+    // derives the date (not the time). The card-parser at lines 218-264 may
+    // already have set a real time from the HH:MMAM regex; in that case the
+    // pipeline's midnight would overwrite the card-parser's good time. Only
+    // accept the pipeline result when it carries a non-midnight time.
+    // Affects: Fort Canning Heritage Tour, Heritage Guided Walk Rail Corridor,
+    // Plants & their Superpowers Sounds of Nature S2 (3 events). When the card
+    // had no time, the card-parser left start_time at midnight UTC and the
+    // pipeline's real time is welcome — that case still flows through as before.
+    const pipelineHasRealTime = extracted?.start && extracted.start !== "00:00";
+    if (fromPipeline && pipelineHasRealTime) {
       [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
-    } else {
+    } else if (!fromPipeline || !extracted?.start) {
       await applyDateAutoFix(event, "nparks");
     }
   }
