@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "title": "Singapore Garden Festival",
+      "detail": "Long-running biennial festival",
+      "info": "<span class=\"gbb-event\">Until 30 Jun 2026</span> <span class=\"gbb-hours\">10.00am - 9.00pm</span> <span class=\"gbb-location\">Bay East Garden</span>",
+      "imagePath16x9": "/content/dam/gbtb/sgf-16x9.jpg",
+      "url": "/en/things-to-do/calendar-of-events/sgf.html",
+      "note": "Showcasing world-class landscape design",
+      "categoryLabel": "Festival"
+    }
+  ],
+  "totalPages": 1,
+  "currentPageNum": 1,
+  "resultTotal": 1
+}
