@@ -7,7 +7,7 @@ import {
   type ScheduleResult,
 } from "../lib/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
-import { parseDateField } from "../lib/handlers/sistic.js";
+import { parseDateField, parseSisticDate } from "../lib/handlers/sistic.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -131,8 +131,18 @@ export function isScheduleText(text: string): boolean {
  *  1. parseMultiSessionNotes — handles recurring, specific sessions, grouped dates
  *  2. DeepSeek — for complex schedules that step 1 can't parse (returns full date+time)
  *  3. Simple time extraction from event_date / event_date_notes (time only, no date)
+ *
+ * @param bounds optional structured run window from the SISTIC listing API
+ *   (`start_date` + `end_date` prose like `"Sat, 1 Mar 2025"`). When
+ *   `parseMultiSessionNotes` lifts a recurring schedule date that falls
+ *   OUTSIDE this window, the date is masked (set to null) so the caller's
+ *   structured start_time wins — protects against museum gallery hours
+ *   being mistaken for the next session of an ended show.
  */
-export async function fetchDetailTime(alias: string): Promise<ScheduleResult | null> {
+export async function fetchDetailTime(
+  alias: string,
+  bounds?: { startDate?: string | null; endDate?: string | null },
+): Promise<ScheduleResult | null> {
   try {
     const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
     const res = await fetch(url, {
@@ -151,7 +161,23 @@ export async function fetchDetailTime(alias: string): Promise<ScheduleResult | n
         detail.event_date_notes,
         detail.event_date ?? undefined,
       );
-      if (multiSession) return multiSession;
+      if (multiSession) {
+        // Reject dates that fall outside the structured run window — they're
+        // either museum gallery opening hours mistakenly matched as sessions
+        // or a stale recurring schedule for an ended event. Time-only
+        // enrichment still wins because the caller will keep the existing
+        // structured start_time when result.date is null.
+        if (multiSession.date && (bounds?.startDate || bounds?.endDate)) {
+          const lo = bounds?.startDate ? parseSisticDate(bounds.startDate) : null;
+          const hi = bounds?.endDate ? parseSisticDate(bounds.endDate) : null;
+          const md = `${multiSession.date}T00:00:00.000Z`;
+          const outOfBounds = (lo && md < lo) || (hi && md > hi);
+          if (outOfBounds) {
+            return { ...multiSession, date: null, endDate: null };
+          }
+        }
+        return multiSession;
+      }
     }
 
     // 1b. Parse `event_date` for an explicit first-session date when it
@@ -335,10 +361,15 @@ export function needsTimeEnrichment(startTime: string): boolean {
  * Patch the start_time of events that have no real time or a suspicious
  * early-morning time by fetching the SISTIC detail API.
  * Processes in batches of DETAIL_BATCH_SIZE.
+ *
+ * @param boundsMap optional alias→bounds map carrying the structured
+ *   `start_date`/`end_date` prose so `fetchDetailTime` can mask
+ *   recurring-schedule dates that fall outside the structured run.
  */
 export async function enrichWithDetailTimes(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
+  boundsMap?: Map<string, { startDate?: string | null; endDate?: string | null }>,
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious early-morning SGT)
   const candidates: { idx: number; alias: string }[] = [];
@@ -356,7 +387,8 @@ export async function enrichWithDetailTimes(
     const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
     await Promise.all(
       batch.map(async ({ idx, alias }) => {
-        const result = await fetchDetailTime(alias);
+        const bounds = boundsMap?.get(alias);
+        const result = await fetchDetailTime(alias, bounds);
         if (!result || !result.start) return;
 
         const existing = inserts[idx].start_time;
@@ -524,6 +556,10 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   const seen = new Set<string>();
   // Maps alias → index in inserts array, for use by enrichWithDetailTimes
   const aliasMap = new Map<string, number>();
+  // Maps alias → structured run window prose. Threaded into fetchDetailTime
+  // so the recurring-schedule branch of parseMultiSessionNotes can be
+  // bound-masked (audit 2026-06-21 P1a-Fix-1).
+  const boundsMap = new Map<string, { startDate?: string | null; endDate?: string | null }>();
 
   let page = 0;
   let totalRecords = Infinity;
@@ -617,6 +653,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
       const genre = ev.primary_genre ?? "";
       aliasMap.set(sourceId, inserts.length);
+      boundsMap.set(sourceId, { startDate: ev.start_date, endDate: ev.end_date });
       const event: ScraperEvent = {
         title,
         description,
@@ -654,7 +691,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Enrich events that have midnight-UTC times by fetching the detail API
-  await enrichWithDetailTimes(inserts, aliasMap);
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap);
 
   // Fix A — drop events that enrichWithDetailTimes recovered a real
   // start_time for. `needsTimeEnrichment` returns true only for midnight

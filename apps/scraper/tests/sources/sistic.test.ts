@@ -2080,3 +2080,123 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
     expect(inserts[0].end_time).not.toContain("07:59");
   });
 });
+
+describe("fetchDetailTime — recurring schedule bounded by structured run", () => {
+  // P1a-Fix-1 from docs/audits/event/2026-06-21-fix-plan.md: when an event's
+  // event_date_notes carries a weekday-recurring pattern (e.g. museum gallery
+  // hours "Sun-Thu: 10am-7pm | Fri-Sat: 10am-9pm"), parseMultiSessionNotes →
+  // parseRecurringSchedule returned "today + next-matching-weekday" with NO
+  // regard for the structured [start_date, end_date] window. For museum
+  // exhibitions that ended months ago, this fabricated a fake future date.
+  //
+  // Fix: thread structured bounds through fetchDetailTime; when the recurring
+  // result lands outside the window, mask the date so the caller falls back
+  // to the structured start (time-only enrichment still wins).
+
+  it("P1 — masks recurring date when it falls AFTER the structured end (museum gallery hours)", async () => {
+    // ArtScience Museum "Into the Ocean": structured run ended 2026-02-28.
+    // event_date_notes are museum gallery opening hours (recurring weekly).
+    // Without the bound, parseRecurringSchedule returns "today's next-matching
+    // weekday" — a future date months after the show closed.
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () =>
+        makeDetailResponse({
+          eventDateNotes: "<p>Sun - Thu : 10AM - 7PM</p><p>Fri &amp; Sat : 10AM - 9PM</p>",
+        }),
+    }));
+
+    const result = await fetchDetailTime("asmito2026", {
+      startDate: "Sat, 1 Mar 2025",
+      endDate: "Sat, 28 Feb 2026",
+    });
+
+    expect(result).not.toBeNull();
+    // The recurring branch fired but its computed date is OUTSIDE [2025-03-01, 2026-02-28].
+    // Expected: mask date so caller falls back to structured start.
+    expect(result!.date).toBeNull();
+    expect(result!.endDate).toBeNull();
+    // Time enrichment from the recurring schedule still survives.
+    expect(result!.start).toBe("10:00");
+  });
+
+  it("P6 — masks recurring date when it falls BEFORE structured start (ended event)", async () => {
+    // Charlie and the Chocolate Factory: structured run ended in 2025.
+    // Recurring "Tue - Sun : 8PM" would produce "today (in 2026) + offset" —
+    // a fabricated future date for an event that closed last year.
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => makeDetailResponse({ eventDateNotes: "<p>Tue - Sun : 8PM</p>" }),
+    }));
+
+    const result = await fetchDetailTime("catcf0626", {
+      startDate: "Tue, 1 Oct 2025",
+      endDate: "Sun, 31 Oct 2025",
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.date).toBeNull();
+    expect(result!.endDate).toBeNull();
+    expect(result!.start).toBe("20:00");
+  });
+
+  it("does NOT mask date when recurring result falls inside the structured window", async () => {
+    // Regression: an actively-running recurring event where parseRecurringSchedule
+    // returns "today + offset" within [start, end] must NOT be masked.
+    // beforeAll freezes Date at 2026-04-01 SGT, so any weekday in early Apr 2026
+    // is within [2026-03-01, 2026-12-31].
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => makeDetailResponse({ eventDateNotes: "<p>Tue - Sun : 8PM</p>" }),
+    }));
+
+    const result = await fetchDetailTime("ongoing-show", {
+      startDate: "Sun, 1 Mar 2026",
+      endDate: "Thu, 31 Dec 2026",
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("20:00");
+    // Date is preserved — it's inside the structured window.
+    expect(result!.date).not.toBeNull();
+  });
+
+  it("does NOT mask date when no bounds are supplied (legacy callers)", async () => {
+    // Defensive: callers that don't thread bounds get the existing behaviour.
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => makeDetailResponse({ eventDateNotes: "<p>Tue - Sun : 8PM</p>" }),
+    }));
+
+    const result = await fetchDetailTime("unbounded");
+
+    expect(result).not.toBeNull();
+    expect(result!.date).not.toBeNull(); // legacy: date returned as computed
+  });
+
+  it("P3 — masks recurring date when notes mix recurring + dated and recurring branch wins out-of-bounds", async () => {
+    // DoDo Fish Ball Making: notes start with a recurring weekly line that
+    // fires first in parseMultiSessionNotes — but the structured run is
+    // [18 Apr 2026, 16 May 2026]. With today frozen at 2026-04-01, the
+    // recurring branch's "today + next-Saturday" lands on 2026-04-04,
+    // which is BEFORE the structured start (2026-04-18). The bounds-mask
+    // catches this and lets the structured start win.
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => makeDetailResponse({ eventDateNotes: "<p>Every Saturday : 11AM</p>" }),
+    }));
+
+    const result = await fetchDetailTime("lite_dodofishballmakingtour2026v", {
+      startDate: "Sat, 18 Apr 2026",
+      endDate: "Sat, 16 May 2026",
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("11:00");
+    // Recurring date (next Saturday from 2026-04-01 = 2026-04-04) lies BEFORE
+    // the structured start (2026-04-18). Bounds-mask kicks in → date=null,
+    // caller falls back to structured start_time.
+    expect(result!.date).toBeNull();
+    expect(result!.endDate).toBeNull();
+  });
+});
