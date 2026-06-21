@@ -77,15 +77,21 @@ function sgtToUtcIso(dateYmd: string, hhmm: string): string {
 /**
  * Infer the calendar year for a (month, day) with no year in the prose.
  * Pick the nearest edition: this year if the date is still upcoming (or only
- * recently past, within ~1 month grace so a running festival stays put);
+ * recently past, within grace so a running festival stays put);
  * otherwise roll to next year.
+ *
+ * Grace widened from 31 → 120 days (P2a audit 2026-06-21): the festival
+ * runs ~April-July annually; once a programme is listed on the site, the
+ * current edition's year is correct until the next year's programme page
+ * appears. The old 31-day grace mis-rolled "2 May" prose to year+1 when
+ * scraping in late June.
  */
+const HERITAGE_FEST_GRACE_MS = 120 * 24 * 3600 * 1000;
+
 function inferYear(month: number, day: number, now: Date): number {
   const y = now.getUTCFullYear();
   const candidate = Date.UTC(y, month, day);
-  // Grace: keep this year's edition if the date is no more than ~31 days past.
-  const graceMs = 31 * 24 * 3600 * 1000;
-  if (candidate >= now.getTime() - graceMs) return y;
+  if (candidate >= now.getTime() - HERITAGE_FEST_GRACE_MS) return y;
   return y + 1;
 }
 
@@ -129,19 +135,34 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
 
   const oneYearOut = now.getTime() + 365 * 24 * 3600 * 1000;
 
-  // Build a calendar date per day, inferring year per-day, capping at +1yr.
+  // P2a (audit 2026-06-21): apply year as a CLUSTER, not per-day. If ANY day
+  // in the prose falls inside the current year's grace window, all days share
+  // the current year. Without this, "21 May, 28 May, 4, 11 Jun • 10:00am"
+  // scraped on 2026-06-21 produced [2026-05-21, 2027-05-28, 2026-06-04,
+  // 2026-06-11] — the per-day inferYear rolled 28 May to 2027 while the
+  // other three stayed at 2026, leaving a phantom 2027 occurrence.
+  const currentYear = now.getUTCFullYear();
+  const anyDayInCurrentYear = days.some((day) => inferYear(month, day, now) === currentYear);
+  const yearForCluster = anyDayInCurrentYear ? currentYear : currentYear + 1;
+
+  // Build a calendar date per day with the cluster year, capping at +1yr.
   const dated = days
     .map((day) => {
-      const year = inferYear(month, day, now);
-      const ymd = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      return { ymd, ms: Date.UTC(year, month, day) };
+      const ymd = `${yearForCluster}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      return { ymd, ms: Date.UTC(yearForCluster, month, day) };
     })
     .filter((d) => d.ms <= oneYearOut)
     .sort((a, b) => a.ms - b.ms);
 
   if (dated.length === 0) return null;
 
-  const firstStart = sgtToUtcIso(dated[0].ymd, hhmm ?? "00:00");
+  // P2a: pick FIRST-UPCOMING session as start_time, not the earliest in the
+  // sorted list (which may already be past). One-day grace below covers
+  // "today" so a same-day event survives the filter.
+  const oneDayGraceMs = 24 * 3600 * 1000;
+  const upcoming = dated.filter((d) => d.ms >= now.getTime() - oneDayGraceMs);
+  const head = upcoming[0] ?? dated[0];
+  const firstStart = sgtToUtcIso(head.ymd, hhmm ?? "00:00");
 
   if (dated.length === 1) {
     return {

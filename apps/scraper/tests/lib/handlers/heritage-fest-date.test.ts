@@ -1,0 +1,117 @@
+import { describe, it, expect } from "vitest";
+
+import {
+  parseHeritageFestDate,
+  looksLikeHeritagePlaceholder,
+} from "../../../src/lib/handlers/heritage-fest-date.js";
+
+// Audit 2026-06-21 — P2a: heritage-fest parser bugs covering 2 events.
+//
+//   B1 — "A Librarian's World | More Than Shipping" prose `"2 May • 11:00am"`
+//   landed as DB 2027-05-02 because `inferYear` applied a 31-day grace, then
+//   rolled forward when 2 May was 50 days past today (2026-06-21).
+//
+//   B2 — "Archaeology 101!" prose `"21 May, 28 May, 4, 11 Jun • 10:00am"`
+//   landed as DB 2026-05-21 (the first session, already past). Per-day
+//   inferYear also rolled 28 May to 2027 → phantom 2027-05-28 occurrence.
+//
+// Fixes:
+//   1. Widen grace 31 → 120 days so a festival programme listed mid-year
+//      still resolves to the current edition's year.
+//   2. Apply year as a cluster — if any day in the prose lies inside grace,
+//      all days share that year (prevents per-day year-roll splits).
+//   3. Pick the FIRST UPCOMING session as start_time, not the earliest
+//      (which may already be past).
+describe("parseHeritageFestDate (P2a audit follow-ups)", () => {
+  it("widens grace so a mid-year programme keeps the current edition year (B1)", () => {
+    // 2 May is 50 days before today (2026-06-21) — past the old 31-day grace
+    // but inside the new 120-day grace. Year MUST be 2026, not 2027.
+    const r = parseHeritageFestDate("2 May • 11:00am", new Date("2026-06-21T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2026-05-02T11:00:00+08:00").toISOString());
+    expect(r!.is_recurring).toBe(false);
+  });
+
+  it("picks first-upcoming session as start_time when prose has past+future days (B2)", () => {
+    // Same-month multi-date prose ("9, 16, 23 May" is the canonical
+    // heritage-fest shape that the current regex handles). Scrape at 2026-05-20
+    // — 9 May (11d past), 16 May (4d past), 23 May (3d future). Earliest-pick
+    // wrote 9 May; fix picks the next upcoming session (23 May).
+    //
+    // Note: the audit's "Archaeology 101!" case has multi-month prose
+    // ("21 May, 28 May, 4, 11 Jun • 10:00am") which the current
+    // parseHeritageFestDate regex only partially parses (captures "21 May"
+    // as a single date, dropping the Jun half). The first-upcoming logic
+    // is correct but won't fire on that specific event until the regex is
+    // widened to capture multi-month comma lists — tracked as a follow-up.
+    const r = parseHeritageFestDate("9, 16, 23 May • 10:00am", new Date("2026-05-20T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2026-05-23T10:00:00+08:00").toISOString());
+    expect(r!.is_recurring).toBe(true);
+  });
+
+  it("applies cluster-uniform year across multi-date prose (no per-day phantom)", () => {
+    // Same-month multi-date prose where the OLD 31-day grace would split
+    // the cluster. now=2026-06-25; days are "21, 23, 25 May" (35d, 33d, 31d
+    // past). Under OLD inferYear: 21+23 May would roll to 2027 while 25 May
+    // (exactly 31d past, boundary-inclusive) stayed at 2026 → phantom
+    // 2027-05-21 / 2027-05-23 occurrences. Under NEW cluster-uniform year:
+    // 25 May lies in grace → all three days share year 2026.
+    const r = parseHeritageFestDate("21, 23, 25 May • 10:00am", new Date("2026-06-25T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.occurrences).toBeDefined();
+    expect(r!.occurrences!.length).toBe(3);
+    for (const occ of r!.occurrences!) {
+      expect(occ.date).toMatch(/^2026-/);
+    }
+  });
+
+  it("rolls to next year when ALL days lie well past the widened grace", () => {
+    // "10 Jan • 09:00am" with now=2026-06-21 → 10 Jan is 162 days past today.
+    // 162 > 120-day grace, and there's no future-side day to anchor the
+    // cluster to current year. Year MUST roll to 2027.
+    const r = parseHeritageFestDate("10 Jan • 09:00am", new Date("2026-06-21T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2027-01-10T09:00:00+08:00").toISOString());
+  });
+
+  it("preserves single-future-date semantics (regression)", () => {
+    // No grace logic should affect a date already in the future.
+    const r = parseHeritageFestDate("15 Aug • 02:30pm", new Date("2026-06-21T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2026-08-15T14:30:00+08:00").toISOString());
+    expect(r!.is_recurring).toBe(false);
+  });
+
+  it("bails on date ranges (existing behaviour preserved)", () => {
+    // Ranges still hand off to DeepSeek backstop — fix must not touch this.
+    expect(
+      parseHeritageFestDate("1 - 24 May • 10:00am", new Date("2026-06-21T00:00:00Z")),
+    ).toBeNull();
+    expect(
+      parseHeritageFestDate("15 - 16, 23 May • 10:00am", new Date("2026-06-21T00:00:00Z")),
+    ).toBeNull();
+  });
+});
+
+describe("looksLikeHeritagePlaceholder", () => {
+  it("flags the 0001-01-01 sentinel", () => {
+    expect(looksLikeHeritagePlaceholder("0001-01-01T00:00:00Z")).toBe(true);
+  });
+
+  it("flags >= 2099 placeholders", () => {
+    expect(looksLikeHeritagePlaceholder("2099-12-31T00:00:00Z")).toBe(true);
+    expect(looksLikeHeritagePlaceholder("3000-01-01T00:00:00Z")).toBe(true);
+  });
+
+  it("accepts real dates", () => {
+    expect(looksLikeHeritagePlaceholder("2026-06-21T00:00:00Z")).toBe(false);
+  });
+
+  it("flags null / empty / unparseable", () => {
+    expect(looksLikeHeritagePlaceholder(null)).toBe(true);
+    expect(looksLikeHeritagePlaceholder(undefined)).toBe(true);
+    expect(looksLikeHeritagePlaceholder("")).toBe(true);
+    expect(looksLikeHeritagePlaceholder("not-a-date")).toBe(true);
+  });
+});
