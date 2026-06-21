@@ -102,6 +102,8 @@ The bar is: ADD without ceremony; MODIFY/REMOVE only with the four-step audit ab
 
 Unified entry point: `extractDateTime()` in `date-handler.ts`, called by scrapers with `raw_date_text`.
 
+SGT↔UTC arithmetic in `lib/date-handler.ts`, `sources/sports-hub.ts`, `lib/handlers/sportshub.ts`, and `lib/handlers/heritage-fest-date.ts` goes through the Luxon wrapper at `lib/sgt-time.ts` (`fromSGTWallClock` / `fromISO` / `toUtcIso` / `sgtDateParts`). The previous mix of `new Date(...)`, `getUTCHours()`, manual `+8 * 3600 * 1000` arithmetic, `+08:00` regex, and `Intl.DateTimeFormat("en-CA")` is fully replaced in those files — DB wire format unchanged (events still store UTC ISO with `Z`). Roadmap I1 (2026-06-21) eliminated the SportsHub T+1 / SGT-midnight class by construction. Other files (`date-utils.ts`, `schedule-parser.ts`) still use raw `Date.UTC(...)` for pure millisecond math where no string↔Date zone boundary is crossed.
+
 Handler chain (in priority order):
 
 1. **DB Rules** (`rule-engine.ts`) — dynamic rules in `date_format_rules` table (regex + JS extract logic)

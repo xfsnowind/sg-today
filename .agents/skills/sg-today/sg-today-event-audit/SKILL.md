@@ -144,7 +144,12 @@ report signal high:
    concert time. Fix scope: detect placeholder-midnight JSON-LD and
    prefer the prose "Event time:" / "Show time:" labels; trace whether
    `parseDateString` or `mergeDateWithTime` is the source of the
-   double-shift.
+   double-shift. (Roadmap I1 — Luxon migration shipped 2026-06-21 —
+   routes the SGT↔UTC arithmetic in `sources/sports-hub.ts` and
+   `lib/handlers/sportshub.ts` through `lib/sgt-time.ts`, which
+   eliminates the double-shift class by construction. Verifier-side
+   detection of this signature is still useful for catching CMS-emitted
+   placeholder times.)
 10. **SISTIC year off-by-one — same month-day, year differs by 1 — is a
    known scraper bug with low display impact.** Pattern observed in the
    2026-06-21 audit on 19/33 SISTIC `wrong_date` rows: DB has e.g.
