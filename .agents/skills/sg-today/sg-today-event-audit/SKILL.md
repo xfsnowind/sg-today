@@ -57,6 +57,128 @@ report signal high:
 5. **Mark Cloudflare-blocked domains permanently_unverifiable.** Don't retry
    meetup.com 403/503 from the same machine — it will fail again. The scraper
    uses GraphQL, not HTML, so audit-side failure is not a scraper bug.
+6. **`start_time = today` is acceptable design for ongoing exhibitions —
+   compare `end_time` instead.** The platform only surfaces current/forward
+   events (`packages/supabase-client/src/events.ts:160`), so for a multi-month
+   exhibition that's already open, the scraper is allowed to store
+   `start_time = today` (refreshed by each daily scrape) instead of the
+   original opening date. The row still appears in "today" via the
+   `start_time < now AND end_time > now` ongoing branch of the filter. **Do
+   NOT flag `start_time = today` as a `wrong_date` bug for range
+   exhibitions.** What you SHOULD flag is when `end_time` is ALSO today —
+   that breaks the overlap predicate (`end_time >= range_start`) on
+   weekend / week / next-week / "Last chance" views and the event vanishes
+   tomorrow. Decision tree for range-exhibition events (raw_date_text has
+   `DD MMM YYYY - DD MMM YYYY ...`):
+   - DB `start_time` and `end_time` both = today → **wrong_end_time** (real
+     bug — Phase 2 verifier should report this as "end_time overwritten to
+     today; expected range_end from raw_date_text").
+   - DB `start_time` = today AND `end_time` = real range_end → **correct**
+     (design-intent; daily scrape refreshes start).
+   - DB `start_time` = range_start AND `end_time` = range_end → **correct**
+     (also fine; some sources do this).
+   - DB `start_time` = today AND `end_time` is NULL → **wrong_end_time** for
+     range exhibitions (NULL end_time means filter drops the row tomorrow).
+   - DB `start_time` = arbitrary date inside `[range_start, range_end]` AND
+     `end_time` past the range_end → **correct** (event genuinely runs).
+   Verifier note: when the prose has `DD MMM YYYY - DD MMM YYYY`, your
+   parser MUST capture BOTH ends. If it grabs only the LAST date (a common
+   end-anchored regex bug — observed across 10/10 NParks rows in the
+   2026-06-21 audit), it'll mislabel the END date as `actual_start` and
+   the resulting `datetime_detail` will be misleading. Always emit both
+   `actual_start` AND `actual_end` for range pages.
+7. **Sources that store ongoing-exhibition ranges correctly** (per
+   2026-06-21 audit cross-source comparison): sentosa, mandai, visitsg,
+   natgallery, gbtb (13/13 multi-month events), sportshub. These store
+   both range ends faithfully — don't flag their range exhibitions as
+   today-fallback bugs. **Sources where ongoing-exhibition `end_time` is
+   problematic:** nparks (9/10 rows with `end_time = today`),
+   heritage-museum (13/13 NULL end_time, all-day cards by design but the
+   NULL end_time means the row only shows on the start_date — flag as
+   `wrong_end_time` if you want them to keep appearing day after day),
+   heritage-fest (parser bails on ranges by design — already classified
+   `unverifiable`, not a bug).
+8. **OnePA `wrong_time` verdict is mostly verifier-side timezone confusion,
+   not a scraper bug.** Observed pattern (2026-06-21 audit, 17/17 OnePA
+   `wrong_time` rows): DB `start_time` and `raw_date_text` are the **same
+   ISO UTC string** (e.g. both `2026-06-21T08:00:00+00:00`). The scraper
+   correctly stores UTC `T08:00` (= SGT 16:00) for events whose source page
+   says "4:00 PM SGT". The verifier's bug: it converted DB `start_time` to
+   SGT for display (`16:00`) but then read `raw_date_text` as a literal
+   wall-clock string (`08:00`), producing the misleading
+   `"DB 16:00 != raw_date_text 08:00"` mismatch. The fetch failed
+   (Incapsula 403) so there was no independent source-side time to
+   compare against. Rules for OnePA:
+   - When `raw_date_text` is an ISO UTC timestamp (starts with
+     `\d{4}-\d{2}-\d{2}T`), normalise BOTH sides to SGT before comparison.
+     If `start_time == raw_date_text` byte-for-byte, classify as `correct`
+     (the scraper's own stored time equals what it captured at scrape time;
+     there is nothing to verify against).
+   - When the source fetch is blocked (Incapsula / Cloudflare) and the only
+     remaining evidence is `raw_date_text`, classify as `unverifiable`, not
+     `wrong_time` — never synthesize a wrong-time verdict from
+     scraper-internal data that the scraper itself produced.
+   - Detection rule: `source == "onepa" AND start_time == raw_date_text` →
+     `correct` (or `unverifiable` if downstream consumers prefer that).
+9. **SportsHub `T16:00:00+00:00` UTC pattern is the T+1 timezone bug.**
+   Observed (2026-06-21 audit, 14/14 SportsHub `wrong_date` rows): every
+   wrong row has DB `start_time` ending in `T16:00:00+00:00` (UTC 16:00 =
+   SGT 00:00 next day = next-day midnight in SGT). Real concert time on the
+   source page is typically 7:30–8:00 PM SGT (UTC 11:30–12:00). The
+   T16:00 UTC artifact comes from one of two scraper paths:
+   - **Venue JSON-LD with placeholder time.** The Kallang CMS sometimes
+     emits `startDate: "<date>T00:00:00+08:00"` (SGT midnight as a "no
+     time entered" placeholder) instead of the concert time. Scraper
+     reads this verbatim and stores it. The +08:00 SGT midnight gets
+     converted to UTC 16:00 on the previous day.
+   - **Double-shift in time-enrichment.** `apps/scraper/src/sources/sports-hub.ts:316-320`
+     reads `event.start_time` (which arrived as UTC midnight from
+     `parseDateString`), extracts UTC date components, then writes back
+     with `+08:00` SGT offset — but if some upstream code path has
+     already added 8h, this produces a +16h shift instead of the
+     intended +8h.
+   Detection signature: `source == "sportshub" AND start_time ends with
+   T16:00:00 UTC AND raw_date_text says concert is at evening time
+   (typically 7-9 PM)`. Classify as `wrong_date` (the SGT date is off by
+   +1 day due to the shift) with `actual_start` = the JSON-LD's real
+   concert time. Fix scope: detect placeholder-midnight JSON-LD and
+   prefer the prose "Event time:" / "Show time:" labels; trace whether
+   `parseDateString` or `mergeDateWithTime` is the source of the
+   double-shift.
+10. **SISTIC year off-by-one — same month-day, year differs by 1 — is a
+   known scraper bug with low display impact.** Pattern observed in the
+   2026-06-21 audit on 19/33 SISTIC `wrong_date` rows: DB has e.g.
+   `2026-09-28T07:00:00+00:00`, verifier's `actual_start` from API is
+   `2025-09-28`. Same calendar day (Sep 28), year off by one. Root cause:
+   `apps/scraper/src/sources/sistic.ts` reads e.g.
+   `event_date: "Sun, 28 Sep - Sun, 21 Jun 2026"` (start has no year),
+   inherits the end-anchored year (2026), applies to the start → `28 Sep
+   2026`. The real series origin was `28 Sep 2025` (from the API's
+   separate `start_date: "Sun, 28 Sep 2025"` field which the scraper
+   ignores). Verifier behaviour:
+   - Compare **full date** (year + month + day). When years differ but
+     month-day matches, classify as `wrong_year_off_by_one` (a softer
+     sub-verdict of `wrong_date`), not the generic `wrong_date`. This
+     surfaces the scraper bug pattern explicitly so the fix is easier to
+     scope (`sources/sistic.ts` year inference), and so the audit
+     reviewer can decide whether to ship a fix or live with the bug
+     (`day-of-year matches the recurring schedule, only year is off → low
+     display impact`).
+   - The platform impact for these rows is small because the workshop
+     usually does recur on the same day-of-year; the wrong-year future
+     date hits "approximately the right day" even if it doesn't land on
+     a real session. The user's framing (2026-06-21): "DB start is the
+     date with time, actual start is date — but actually they are the
+     same date" (interpreting "same date" as same calendar day).
+   - Detection rule: `dbYear ≠ actualYear AND dbMonthDay == actualMonthDay
+     AND |dbYear − actualYear| == 1 AND source == "sistic"`. The
+     bidirection check matters — sometimes DB is +1 year (Sep 2026 for a
+     2025 series), sometimes -1 (rare; would manifest if scraper
+     end-anchors a 2025 year onto a 2026 start prose).
+   - Prefer to use SISTIC's API `start_date` field (e.g.
+     `"Sun, 28 Sep 2025"`) as the year-of-record, not the year embedded
+     in `event_date` prose. The API's `start_date` carries an explicit
+     year; `event_date` often elides the start year, making it ambiguous.
 
 ## Valid Categories
 
@@ -231,10 +353,10 @@ After Phase 1 finishes, `<repo-root>/tmp/` contains all three Phase-2 inputs:
 
 #### Partitioning
 
-Hard limit: **at most 5 agents** (parallel subagent dispatch beyond this risks API stream timeouts and significant token cost).
+Hard limit: **at most 10 agents** (parallel subagent dispatch beyond this risks API stream timeouts and significant token cost).
 
-- `num_agents = min(5, ceil(total_events / 275))`
-- Minimum 3 agents, **maximum 5 agents**
+- `num_agents = min(10, ceil(total_events / 200))`
+- Minimum 3 agents, **maximum 10 agents**
 - Greedy bin-packing: sort sources by event count desc, assign each to the bin with the smallest current total
 - Sources >300 events (e.g. nlb, sistic): split across multiple agents via `tmp/unchecked-{source}-{a|b|...}.json`. Each agent reads only its assigned IDs. For SISTIC there's a committed split helper:
 
@@ -243,6 +365,8 @@ cd apps/scraper && pnpm tsx scripts/split-sistic.ts
 # writes tmp/unchecked-sistic-a.json + tmp/unchecked-sistic-b.json (half each)
 ```
 
+**Important — per-host throttle does NOT coordinate across agents.** Each agent sleeps ~2.5s between requests to a given host, but two agents fetching from the same host both run on independent clocks → combined load is `n_agents × 1 req / 2.5s` per host. This is why the partitioning rule above tries to give each agent a **distinct host pool** when possible. When you must split one host (sistic, nlb, onepa) across multiple agents, keep the split shallow (≤ 2 agents per host) to avoid WAF / 429 storms. If a single host has > 600 events you're better off accepting a longer single-agent run than splitting 3-way.
+
 Example partitioning for ~1300 events across 13 sources (sistic 350, nlb 243, natgallery 192, eventbrite 178, meetup 156, onepa 79, nparks 46, visitsg 34, gbtb 26, sportshub 24, ...):
 
 - Agent 1: sistic batch A (175)
@@ -250,6 +374,8 @@ Example partitioning for ~1300 events across 13 sources (sistic 350, nlb 243, na
 - Agent 3: nlb (243)
 - Agent 4: natgallery (192) + onepa (79) ≈ 271
 - Agent 5: eventbrite (178) + meetup (156) + nparks (46) + visitsg (34) + gbtb (26) ≈ 440
+
+For larger audits (>1500 events) at the 10-agent cap, push further on host-distinct splitting — e.g. nlb-a / nlb-b, eventbrite alone, meetup alone, natgallery alone, onepa-a / onepa-b. The wall-clock win above 5 agents is marginal (typically 20-30%, not 2×) because the bottleneck is the slowest single bin and the dominant sources are already host-bound.
 
 #### Reuse existing extractors
 
@@ -401,11 +527,34 @@ only a last resort.
 
 Date/time classification:
 - `correct` — dates match in SGT (1-day tolerance for recurring/multi-session)
-- `wrong_date` — SGT date differs
+- `wrong_date` — SGT date differs (substantive — different calendar day)
+- `wrong_year_off_by_one` — SGT month-day matches but year differs by ±1
+  (specific SISTIC year-inference bug pattern, see guardrail #8). Lower
+  display severity because the day-of-year usually aligns with the
+  workshop's recurring schedule; the fix is still real (scraper should
+  use the API's explicit `start_date` year, not the end-anchored year
+  from `event_date` prose). Emit this verdict only when the source is
+  `sistic` and the year delta is exactly ±1; otherwise fall through to
+  `wrong_date`.
 - `wrong_time` — SGT date matches but time differs by > 30 min
+- `wrong_end_time` — for ONGOING range exhibitions (raw_date_text has
+  `DD MMM YYYY - DD MMM YYYY`): DB `start_time` is acceptable (today or
+  range_start, both valid per guardrail #6) BUT `end_time` is wrong — it
+  was overwritten to today, set to start_time, or left NULL. The bug
+  surface is `end_time`, not `start_time`. Emit `actual_end` = the page's
+  real range_end. Without this verdict, a today-fallback bug like NParks'
+  10 ongoing exhibitions gets misreported as `wrong_date` with the END
+  date in `actual_start`, which produces misleading remediation guidance.
 - `unverifiable` — page has no clear date info, or returns a placeholder range
 - `fetch_failed` — HTTP error
 - `no_source_url` — source_url was null
+
+**For range exhibitions, always emit BOTH `actual_start` AND `actual_end`.**
+A common end-anchored regex bug grabs only the LAST `DD MMM YYYY` it finds
+and labels it `actual_start` — but for an `X - Y` range that's always `Y`
+(the end). The 2026-06-21 audit's RV4 + Phase 2 verifier hit this bug on
+10/10 NParks ongoing exhibitions. Use `/(\d{1,2}\s+\w{3,9}\s+\d{4})\s*-\s*(\d{1,2}\s+\w{3,9}\s+\d{4})/`
+(or equivalent for `DD MMM` patterns) to capture both ends in one match.
 
 ---
 
@@ -658,7 +807,7 @@ Write one combined JSON to `tmp/audit-result-AGENT_ID.json` (use
       "stored_end": "<ISO or null>",
       "actual_start": "<ISO or null>",
       "actual_end": "<ISO or null>",
-      "datetime_issue": "correct|wrong_date|wrong_time|unverifiable|no_source_url|fetch_failed",
+      "datetime_issue": "correct|wrong_date|wrong_year_off_by_one|wrong_time|wrong_end_time|unverifiable|no_source_url|fetch_failed",
       "datetime_detail": "<explanation, or null if correct>",
 
       "is_recurring": <boolean>,
