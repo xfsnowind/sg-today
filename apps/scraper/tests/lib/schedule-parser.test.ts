@@ -627,6 +627,37 @@ describe("parseEventDateExplicit", () => {
     expect(r!.firstDate).toBe("2026-05-15");
     expect(r!.lastDate).toBe("2026-05-16");
   });
+
+  // P1a-Fix-5: "DD & DD Month YYYY, Xpm" — compact day-list with shared month
+  // and trailing time. Audit 2026-06-21 P5 (southstar0726 — Young Moon
+  // Stand-up). The earlier compactRe path captured first/last dates but
+  // returned time=null, losing the "8pm" / "7.30pm" time. Widening the dateRe
+  // to capture compact "&"-separated day lists routes this case through the
+  // uniqueDates branch, which extracts time via timeMatch.
+
+  it("P5 — parses '24 & 25 July 2026, 8pm' with time", () => {
+    const r = parseEventDateExplicit("24 & 25 July 2026, 8pm");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-07-24");
+    expect(r!.lastDate).toBe("2026-07-25");
+    expect(r!.time).toBe("20:00");
+  });
+
+  it("P5 — parses '6 & 7 Jun 2026, 7.30pm' (3-letter month + half-hour)", () => {
+    const r = parseEventDateExplicit("6 & 7 Jun 2026, 7.30pm");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-06-06");
+    expect(r!.lastDate).toBe("2026-06-07");
+    expect(r!.time).toBe("19:30");
+  });
+
+  it("P5 — still parses '24 & 25 July 2026' without time (no regression)", () => {
+    const r = parseEventDateExplicit("24 & 25 July 2026");
+    expect(r).not.toBeNull();
+    expect(r!.firstDate).toBe("2026-07-24");
+    expect(r!.lastDate).toBe("2026-07-25");
+    expect(r!.time).toBeNull();
+  });
 });
 
 describe("parseMultiSessionNotes — full month name regression (Chinese Calligraphy)", () => {
