@@ -277,7 +277,14 @@ type VenueId =
   | "stb"
   | "eventbrite"
   | "sistic"
-  | "nhb";
+  | "nhb"
+  | "sam"
+  | "biglive"
+  | "lamc"
+  | "minecraftexperience"
+  | "scienceedu"
+  | "portalsexperience"
+  | "ruanatworkz";
 
 const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
   { id: "esplanade", re: /^https?:\/\/(www\.)?esplanade\.com\//i },
@@ -304,6 +311,21 @@ const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
   // 2026-05-03 run found visitsg `price_missing` for Let's Play (acm),
   // Peacock Power (peranakanmuseum), and Garden of Senses (acm).
   { id: "nhb", re: /^https?:\/\/(www\.)?nhb\.gov\.sg\//i },
+  // P1d (2026-06-21 audit) — third-party ticket / promoter / venue pages that
+  // visitsg's editorial team links out to. These domains ship the canonical
+  // SGD ticket price either in JSON-LD offers (biglive EventSeries with a
+  // Singapore subEvent) or in body prose (SAM "Singapore Citizens & PRs: $X
+  // | Tourists: $Y" / LAMC "Standard: S$X" / Minecraft "Price: From $X for
+  // adult" / ScienceCentre / PortalsExperience / RuanatWorkz). The visitsg
+  // STB API doesn't carry price reliably; without these patterns the rows
+  // stored `price_min = null` and the audit flagged `price_missing`.
+  { id: "sam", re: /^https?:\/\/(www\.)?singaporeartmuseum\.sg\//i },
+  { id: "biglive", re: /^https?:\/\/(www\.)?bigliveco\.com\//i },
+  { id: "lamc", re: /^https?:\/\/(www\.)?lamcpresents\.com\//i },
+  { id: "minecraftexperience", re: /^https?:\/\/(www\.)?minecraftexperience\.com\//i },
+  { id: "scienceedu", re: /^https?:\/\/(www\.)?science\.edu\.sg\//i },
+  { id: "portalsexperience", re: /^https?:\/\/(www\.)?portals-experience\.sg\//i },
+  { id: "ruanatworkz", re: /^https?:\/\/(www\.)?ruanatworkz\.com\//i },
 ];
 
 export function venueOf(url: string): VenueId | null {
@@ -380,6 +402,87 @@ function extractOfferPrice(offers: unknown): {
 }
 
 /**
+ * P1d — biglive.com style pages ship a top-level `@type: EventSeries` with a
+ * `subEvent[]` array of per-city DanceEvent objects. `extractEventJsonLd`
+ * doesn't descend into EventSeries (and shouldn't — keeping that helper
+ * conservative protects every other consumer). For visitsg / STB, we want
+ * the SINGAPORE leg, so pick the subEvent whose `location.address`
+ * mentions Singapore. Returns an Event-shaped object when found, else null.
+ */
+function extractSingaporeSubEvent(
+  html: string,
+): { startDate?: string; endDate?: string; offers?: unknown; "@type": string } | null {
+  if (!html) return null;
+  const blocks: string[] = [];
+  const scriptRe = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = scriptRe.exec(html)) !== null) {
+    const body = m[1].trim();
+    if (body) blocks.push(body);
+  }
+
+  function locationMentionsSingapore(loc: unknown): boolean {
+    if (!loc || typeof loc !== "object") return false;
+    const obj = loc as Record<string, unknown>;
+    const addr = obj.address;
+    if (addr && typeof addr === "object") {
+      const a = addr as Record<string, unknown>;
+      const fields = [a.addressLocality, a.addressCountry, a.addressRegion, a.streetAddress];
+      for (const f of fields) {
+        if (typeof f === "string" && /\bsingapore\b/i.test(f)) return true;
+      }
+    }
+    if (typeof obj.name === "string" && /\bsingapore\b/i.test(obj.name)) return true;
+    return false;
+  }
+
+  function walk(node: unknown): ReturnType<typeof extractSingaporeSubEvent> {
+    if (!node || typeof node !== "object") return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = walk(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    const obj = node as Record<string, unknown>;
+    const subEvents = obj.subEvent;
+    if (Array.isArray(subEvents)) {
+      for (const sub of subEvents) {
+        if (sub && typeof sub === "object") {
+          const s = sub as Record<string, unknown>;
+          if (locationMentionsSingapore(s.location)) {
+            return {
+              "@type": typeof s["@type"] === "string" ? (s["@type"] as string) : "Event",
+              startDate: typeof s.startDate === "string" ? s.startDate : undefined,
+              endDate: typeof s.endDate === "string" ? s.endDate : undefined,
+              offers: s.offers,
+            };
+          }
+        }
+      }
+    }
+    if (Array.isArray(obj["@graph"])) {
+      const found = walk(obj["@graph"]);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  for (const body of blocks) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      continue;
+    }
+    const found = walk(parsed);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
  * VisitSG's API often returns the editorial "feature window" rather than the
  * actual event run for events that link out to third-party venues. When the
  * ctaUrl points to a venue with reliable schema.org JSON-LD, refetch and
@@ -409,8 +512,28 @@ export async function enrichFromVenueJsonLd(
       });
       if (!res.ok) continue;
       const html = await res.text();
-      const ld = extractEventJsonLd(html);
-      if (!ld) continue;
+      // P1d — try the direct Event first, then fall back to EventSeries →
+      // Singapore subEvent for pages like bigliveco.com that wrap each city's
+      // run inside one EventSeries node.
+      const ld =
+        extractEventJsonLd(html) ??
+        (extractSingaporeSubEvent(html) as ReturnType<typeof extractEventJsonLd>);
+      if (!ld) {
+        // No JSON-LD Event at all, but we may still lift price from body
+        // prose (LAMC / SAM / Minecraft style — JSON-LD-less promoter pages).
+        const priceMissing = ev.price_min === undefined || ev.price_min === null;
+        if (priceMissing) {
+          const bodyPrice = extractBodyPrice(html);
+          if (bodyPrice) {
+            ev.price_min = bodyPrice.price_min;
+            ev.price_max = bodyPrice.price_max;
+            ev.currency = bodyPrice.currency;
+            if (bodyPrice.price_min > 0) ev.is_free = false;
+            count++;
+          }
+        }
+        continue;
+      }
 
       const newStart =
         venue === "esplanade" ? parseEsplanadeDate(ld.startDate) : parseIsoDate(ld.startDate);
@@ -488,6 +611,12 @@ interface ExtractedPrice {
 const NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|\bUS\$|usd\s*\$|s\$\d{4,}/i;
 
+// P1d — concert/event promoter pages frequently advertise "Priority Entry
+// Add-On: S$30", "Meet & Greet Add-On: S$150", "early-bird add-on", etc.
+// These are extras layered on top of a Standard ticket and must NOT be
+// treated as primary prices. Used to skip windows around `LABEL: $X` matches.
+const ADDON_PHRASES_RE = /\badd[-\s]?on\b|\bupgrade\b|\bmerchandise\b|\bmerch\b/i;
+
 const META_PRICE_RE =
   /<meta\s+(?:property|name)=["']product:price:amount["']\s+content=["'](\d+(?:\.\d+)?)["']/i;
 
@@ -496,6 +625,18 @@ const META_CURRENCY_RE =
 
 const TIER_PRICE_RE =
   /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:for|per|\/\s*)\s*(?:Singaporean|Permanent\s+Resident|PR\b|Foreign|Tourist|Local|Citizen|adult|child|participant|pax|person|head|ticket|group)/gi;
+
+// P1d — mirror of TIER_PRICE_RE but with LABEL BEFORE the price. Captures
+// patterns like "Singapore Citizens & PRs: $15", "Tourists and Foreign
+// Residents: $20", "Standard: S$158", "Adult: $30", "Child: $20". The label
+// list is intentionally tight — adding bare words like "Price" would invite
+// false positives from "Price: TBA" / "Price varies" / "Price list".
+//
+// `\b` anchors prevent prefix-matches: "Pri" inside "Priority" must NOT match
+// "PRs?". Add-on windows ("Priority Entry Add-On: S$30") are filtered
+// downstream by checking ADDON_PHRASES_RE against the match window.
+const LABEL_PRICE_RE =
+  /\b(?:Singaporeans?|Permanent\s+Residents?|PRs?|Foreigners?|Tourists?|Locals?|Citizens?|Standard|Adults?|Childrens?|Child|Members?|Concession|Students?|Seniors?)\b[^.\n:|]*:\s*(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/gi;
 
 const FROM_PRICE_RE = /(?:Tickets\s+from|From)\s+(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/gi;
 
@@ -524,9 +665,24 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   }
 
   // 2. Tier-anchored: "$12 for Singaporeans", "$25 for Foreign Residents",
-  //    "$30 per participant"
+  //    "$30 per participant", AND label-before: "Singaporeans: $15",
+  //    "Standard: S$158", "Tourists: $20".
+  //
+  // Both directions feed the same pool; the resulting min/max envelopes every
+  // tier we found. Add-on windows ("Priority Entry Add-On: S$30") are
+  // filtered out — they're add-ons layered on top of the base ticket, not a
+  // distinct tier.
   const tierAmounts: number[] = [];
   for (const m of text.matchAll(TIER_PRICE_RE)) {
+    const n = Number.parseFloat(m[1]);
+    if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
+  }
+  for (const m of text.matchAll(LABEL_PRICE_RE)) {
+    // Only check the matched label-and-price span itself for add-on noise
+    // (e.g. "Priority Entry Add-On: S$30"). Widening to ±60 chars would also
+    // strike out legitimate "Standard: S$158" when an unrelated add-on
+    // sentence sits in the same paragraph.
+    if (ADDON_PHRASES_RE.test(m[0])) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
   }
