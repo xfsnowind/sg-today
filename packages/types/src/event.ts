@@ -1,3 +1,32 @@
+/**
+ * Structured schema.org `Schedule` for recurring events (I4).
+ *
+ * When the occurrence parser detects a cadence ("Every Tuesday 8pm"),
+ * this column is set alongside the flat `event_occurrences` rows.
+ * Consumers (web UI time-line, JSON-LD emit) prefer this representation
+ * over inferring from the occurrence rows because it survives DeepSeek
+ * single-shot backstops (which only persist the next date, losing the
+ * cadence). `null` when no cadence was detected — fall back to the
+ * existing inference path.
+ *
+ * Mirrors https://schema.org/Schedule. `byDay` uses the two-letter
+ * ISO-8601 weekday codes schema.org accepts (MO/TU/WE/TH/FR/SA/SU).
+ */
+export type SchedulePatternByDay = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
+
+export interface SchedulePattern {
+  /** ISO 8601 duration. `P1D` = daily, `P1W` = weekly, `P2W` = fortnightly, `P1M` = monthly. */
+  repeatFrequency: "P1D" | "P1W" | "P2W" | "P1M";
+  /** Weekdays the event runs on (only meaningful for P1W / P2W / P1M). */
+  byDay?: SchedulePatternByDay[];
+  /** Local clock-time start, HH:MM (no timezone — see scheduleTimezone). */
+  startTime?: string;
+  /** Local clock-time end, HH:MM. */
+  endTime?: string;
+  /** IANA tz name; default `Asia/Singapore`. */
+  scheduleTimezone?: string;
+}
+
 export interface Event {
   id: string;
   title: string;
@@ -27,6 +56,8 @@ export interface Event {
   reviewed_at: string | null;
   is_recurring: boolean;
   recurrence_pattern: string | null;
+  /** Structured schema.org Schedule — see SchedulePattern. */
+  schedule_pattern: SchedulePattern | null;
   venue?: Venue | null;
   /** Set by query layer for recurring events — the matched occurrence date */
   _occurrence_date?: string;
@@ -108,6 +139,7 @@ export interface EventInsert {
   deepseek_response?: Record<string, unknown> | null;
   is_recurring?: boolean;
   recurrence_pattern?: string | null;
+  schedule_pattern?: SchedulePattern | null;
 }
 
 export interface OccurrenceInsert {

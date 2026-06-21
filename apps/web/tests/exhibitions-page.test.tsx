@@ -179,6 +179,7 @@ function makeEvent(id: string, source: string, title = `Ev ${id}`): Event {
     reviewed_at: null,
     is_recurring: false,
     recurrence_pattern: null,
+    schedule_pattern: null,
     venue: { id: "v", name: "Venue", address: null, area: null, location: null, website: null },
   };
 }
