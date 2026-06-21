@@ -788,4 +788,56 @@ describe("getEvents", () => {
       expect(orArg).toContain("2026-04-17T16:00:00.000Z"); // Apr 18 00:00 SGT
     });
   });
+
+  // I4 — schedule_pattern flows through getEvents via the `select("*")`.
+  // The consumer side (web UI time-line, JSON-LD emit) reads it
+  // preferentially over inferring from event_occurrences.
+  describe("schedule_pattern pass-through (I4)", () => {
+    it("returns schedule_pattern from non-recurring query", async () => {
+      const fakeEvent = {
+        id: "evt-sp",
+        title: "Weekly Workshop",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T21:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        recurrence_pattern: null,
+        schedule_pattern: {
+          repeatFrequency: "P1W",
+          byDay: ["WE"],
+          startTime: "19:00",
+          endTime: "21:00",
+          scheduleTimezone: "Asia/Singapore",
+        },
+      };
+      const { client } = createClient({ eventsData: [fakeEvent] });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      expect(result.data[0].schedule_pattern).toEqual({
+        repeatFrequency: "P1W",
+        byDay: ["WE"],
+        startTime: "19:00",
+        endTime: "21:00",
+        scheduleTimezone: "Asia/Singapore",
+      });
+    });
+
+    it("returns null schedule_pattern unchanged when DB has no pattern", async () => {
+      const fakeEvent = {
+        id: "evt-no-sp",
+        title: "One-off",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: null,
+        status: "active",
+        is_recurring: false,
+        schedule_pattern: null,
+      };
+      const { client } = createClient({ eventsData: [fakeEvent] });
+
+      const result = await getEvents(client as never, { date: "today" });
+
+      expect(result.data[0].schedule_pattern).toBeNull();
+    });
+  });
 });
