@@ -211,6 +211,14 @@ export async function scrapeSportsHub(): Promise<{
   //      time and the date pipeline left it at 00:00). Same 4-strategy logic
   //      as before.
   const needsTime = (e: ScraperEvent): boolean => {
+    // Treat both UTC midnight ("T00:00:00Z") AND SGT midnight ("T00:00:00+08:00")
+    // as "no time" — the autofix path (lib/auto-fix.ts) writes the latter, and
+    // converting via `new Date(...)` gives UTC 16:00 (= SGT 24:00) which would
+    // otherwise make needsTime() return false and skip JSON-LD enrichment.
+    // Audit 2026-06-21 P0a: 14 events stuck on SGT next-day midnight because
+    // of this miss.
+    if (typeof e.start_time === "string" && /T00:00:00(?:\.0+)?\+08:00$/.test(e.start_time))
+      return true;
     const d = new Date(e.start_time);
     return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
   };
@@ -218,6 +226,12 @@ export async function scrapeSportsHub(): Promise<{
   const mergeDateWithTime = (existingISO: string | null, newDate: string): string => {
     if (!existingISO) {
       return `${newDate}T00:00:00.000Z`;
+    }
+    // If the existing value is an SGT-midnight literal (from applyDateAutoFix),
+    // preserve the SGT semantics — don't read UTC hours then write a `Z`
+    // literal, which produces SGT next-day midnight (the T+1 bug).
+    if (typeof existingISO === "string" && /T00:00:00(?:\.0+)?\+08:00$/.test(existingISO)) {
+      return `${newDate}T00:00:00+08:00`;
     }
     const d = new Date(existingISO);
     const hh = String(d.getUTCHours()).padStart(2, "0");
