@@ -1,0 +1,65 @@
+{
+  "total_records": 4,
+  "data": [
+    {
+      "id": "evt-001",
+      "title": "Symphony Orchestra Spring Concert",
+      "alias": "symphony-orchestra-spring-concert",
+      "start_date": "Fri, 15 May 2026",
+      "end_date": "Sat, 16 May 2026",
+      "event_date": "Fri, 15 May 2026 - Sat, 16 May 2026",
+      "venue_name": "Esplanade Concert Hall",
+      "primary_genre": "Classical Music",
+      "min_price": "45.00",
+      "max_price": "180.00",
+      "price": "From $45",
+      "thumb_image": "https://www.sistic.com.sg/sites/default/files/symphony.jpg",
+      "tag_name": null
+    },
+    {
+      "id": "evt-002",
+      "title": "Free Community Open Day",
+      "alias": "free-community-open-day",
+      "start_date": "Sun, 28 Jun 2026",
+      "end_date": "Sun, 28 Jun 2026",
+      "event_date": "Sun, 28 Jun 2026",
+      "venue_name": "Esplanade Outdoor Theatre",
+      "primary_genre": "Family",
+      "min_price": "0",
+      "max_price": "0",
+      "price": "Free admission",
+      "thumb_image": "https://www.sistic.com.sg/sites/default/files/openday.jpg",
+      "tag_name": null
+    },
+    {
+      "id": "evt-003",
+      "title": "Year-Boundary Run (Dec → Feb)",
+      "alias": "year-boundary-run",
+      "start_date": "Wed, 30 Dec 2026",
+      "end_date": "Sun, 14 Feb 2027",
+      "event_date": "30 Dec - 14 Feb 2027",
+      "venue_name": "Sistic Theatre",
+      "primary_genre": "Theatre",
+      "min_price": "65.00",
+      "max_price": "120.00",
+      "price": "From $65",
+      "thumb_image": null,
+      "tag_name": null
+    },
+    {
+      "id": "evt-004",
+      "title": "Year-Inference Bug Decoy (Aug shown in June)",
+      "alias": "year-inference-decoy",
+      "start_date": "Sat, 22 Aug 2026",
+      "end_date": "Sun, 23 Aug 2026",
+      "event_date": "22 Aug - 23 Aug 2026",
+      "venue_name": "Drama Centre",
+      "primary_genre": "Theatre",
+      "min_price": "55.00",
+      "max_price": "85.00",
+      "price": "From $55",
+      "thumb_image": null,
+      "tag_name": null
+    }
+  ]
+}
