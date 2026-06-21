@@ -661,4 +661,47 @@ describe("parseEventCards", () => {
     expect(result[0].title).toBe("Event A");
     expect(result[1].title).toBe("Event B");
   });
+
+  // Audit 2026-06-21 — P2a Pattern A. NParks Plant-A-Tree donation events have
+  // a "$300.00" cost pill on the listing card (the suggested donation amount),
+  // but the event itself is FREE to attend / no fee charged — the $300 is a
+  // tax-deductible contribution per tree planted, not a ticket price. The
+  // event-detail page tags these as "Free Admission". Detect the literal
+  // "Donation of $X" pattern in title (or "$X per tree" / "$X per donation"
+  // in description) and force `is_free=true`, while preserving the donation
+  // amount in `price_min`/`price_max` so the UI can still surface it.
+  it("treats 'Donation of $X' titled card as free admission while preserving donation amount", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Plant A Tree">
+        <div class="event-card-type-cost"><p>WORKSHOP | ONE-OFF <span>$300.00</span></p></div>
+        <a class="event-card-title" href="/visit/events/event-detail/PAT_0013/1836_Donation-of-300-per-tree-Plant-A-Tree-Programme-at-Ang-Mo-Kio-Town-Garden-West-on-26-June-2026" title="Donation of $300 per tree: Plant-A-Tree Programme at Ang Mo Kio Town Garden West on 26 June 2026">Donation of $300 per tree: Plant-A-Tree Programme at Ang Mo Kio Town Garden West on 26 June 2026</a>
+        <div class="event-card-particular">Fri, 26 Jun 2026 09:30AM - 10:30AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].is_free).toBe(true);
+    // Preserve the donation amount so the UI can render "Donate $300" etc.
+    expect(result[0].price_min).toBe(300);
+    expect(result[0].price_max).toBe(300);
+    expect(result[0].currency).toBe("SGD");
+  });
+
+  it("does not mark non-donation paid workshops as free", () => {
+    // Regression guard: the donation override must not bleed into ordinary
+    // priced events. A normal "$55.05" workshop card stays paid.
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Nature Keeper">
+        <div class="event-card-type-cost"><p>WORKSHOP | ONE-OFF $55.05</p></div>
+        <a class="event-card-title" href="/visit/events/nature-keeper" title="Nature Keeper Workshop">Nature Keeper Workshop</a>
+        <div class="event-card-particular">19 Apr 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].is_free).toBe(false);
+    expect(result[0].price_min).toBe(55.05);
+  });
 });

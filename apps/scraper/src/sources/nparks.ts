@@ -265,7 +265,19 @@ export function parseEventCards(html: string): EventInsert[] {
     }
 
     // Free
-    const isFree = />\s*Free\s*</i.test(wrapper);
+    // Audit 2026-06-21 (P2a Pattern A): NParks "Plant-A-Tree" donation cards
+    // expose a "$300.00" cost pill on the listing but the event itself is
+    // free to attend — the $300 is a tax-deductible donation per tree planted,
+    // not an admission fee. The event-detail page tags these as "Free
+    // Admission". Detect the "Donation of $X" / "$X per tree" / "$X per
+    // donation" idiom in the title and force `is_free=true`; we still preserve
+    // `price_min`/`price_max` from the cost pill above so the UI can render
+    // the suggested donation amount ("Donate $300") if it chooses.
+    const cardSaysFree = />\s*Free\s*</i.test(wrapper);
+    const titleSaysDonation =
+      /\bdonation of\s*\$\s*\d/i.test(title) ||
+      /\$\s*\d[\d.,]*\s*per\s*(?:tree|donation|contribution)\b/i.test(title);
+    const isFree = cardSaysFree || titleSaysDonation;
 
     inserts.push({
       title,
