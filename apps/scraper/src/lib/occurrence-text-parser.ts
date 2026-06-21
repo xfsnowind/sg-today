@@ -1,4 +1,4 @@
-import type { OccurrenceInsert } from "@sg-today/types";
+import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
 
 const MONTHS: Record<string, number> = {
   jan: 0,
@@ -39,6 +39,75 @@ export interface OccurrenceTextResult {
   endTime?: string;
   startDate?: string;
   endDate?: string;
+  /**
+   * I4 — structured schema.org Schedule when the parser recognises a
+   * cadence ("Every Tuesday 8pm", "Daily", "Last Friday of the month").
+   * EXPLICIT / GROUPED formats with concrete one-off dates leave this
+   * `undefined` — the occurrence rows are the canonical source of truth.
+   */
+  schedulePattern?: SchedulePattern;
+}
+
+/** Map JS Date weekday (0=Sun..6=Sat) to schema.org byDay code. */
+const WEEKDAY_TO_BYDAY: SchedulePatternByDay[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+function weekdaysToByDay(weekdays: number[]): SchedulePatternByDay[] {
+  return weekdays.map((w) => WEEKDAY_TO_BYDAY[w]).filter((d): d is SchedulePatternByDay => !!d);
+}
+
+/**
+ * Detect the schema.org repeatFrequency from the surrounding prose. The
+ * weekday array alone can't distinguish "Every Friday" (P1W) from
+ * "Last Friday of the month" (P1M) — the cadence comes from the wording.
+ *
+ *   - "fortnight" / "every other week" / "bi-weekly" → P2W
+ *   - "of the month" / "monthly" / ordinal weeks ("2nd Friday") → P1M
+ *   - "daily" / "every day" / no weekdays + a time → P1D
+ *   - everything else with at least one weekday → P1W
+ */
+function detectFrequency(text: string, weekdays: number[]): SchedulePattern["repeatFrequency"] {
+  const lower = text.toLowerCase();
+  if (/\b(?:fortnight|fortnightly|bi[-\s]?weekly|every other week)\b/.test(lower)) return "P2W";
+  if (
+    /\bof the month\b|\bmonthly\b|\b(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?(?:first|second|third|fourth|last|1st|2nd|3rd|4th\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/.test(
+      lower,
+    )
+  )
+    return "P1M";
+  if (weekdays.length === 0 && /\b(?:daily|every day)\b/.test(lower)) return "P1D";
+  return "P1W";
+}
+
+/**
+ * Build a SchedulePattern from a recognised RECURRING parse result.
+ * Returns `undefined` when no structured cadence can be derived
+ * (e.g. weekday-less and no "daily" wording).
+ */
+function buildSchedulePattern(
+  text: string,
+  weekdays: number[],
+  startTime: string | null,
+  endTime: string | null,
+): SchedulePattern | undefined {
+  const freq = detectFrequency(text, weekdays);
+  if (freq === "P1D" && weekdays.length === 0) {
+    const sp: SchedulePattern = {
+      repeatFrequency: "P1D",
+      scheduleTimezone: "Asia/Singapore",
+    };
+    if (startTime) sp.startTime = startTime;
+    if (endTime) sp.endTime = endTime;
+    return sp;
+  }
+  if (weekdays.length === 0) return undefined;
+  const sp: SchedulePattern = {
+    repeatFrequency: freq,
+    byDay: weekdaysToByDay(weekdays),
+    scheduleTimezone: "Asia/Singapore",
+  };
+  if (startTime) sp.startTime = startTime;
+  if (endTime) sp.endTime = endTime;
+  return sp;
 }
 
 /**
@@ -536,12 +605,34 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
       weekdays.sort((a, b) => a - b);
     }
 
+    const schedulePattern = buildSchedulePattern(
+      `${plain} ${eventDate}`,
+      weekdays,
+      recurring.startTime,
+      recurring.endTime,
+    );
+
     return {
       weekdays: weekdays.length > 0 ? weekdays : undefined,
       startTime: recurring.startTime ?? undefined,
       endTime: recurring.endTime ?? undefined,
       startDate,
       endDate,
+      ...(schedulePattern ? { schedulePattern } : {}),
+    };
+  }
+
+  // Daily-only cadence (no weekdays, no time pattern) — `tryParseRecurring`
+  // returns null when there are no weekday names AND no time-range. Fall
+  // back to a P1D pattern when prose explicitly says "daily" so the
+  // canonical schema.org modeling still applies (e.g. exhibitions open
+  // every day during gallery hours).
+  if (/\b(?:daily|every day)\b/i.test(plain) || /^\s*daily\s*$/i.test(eventDate)) {
+    return {
+      schedulePattern: {
+        repeatFrequency: "P1D",
+        scheduleTimezone: "Asia/Singapore",
+      },
     };
   }
 
