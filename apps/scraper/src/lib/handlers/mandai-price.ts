@@ -6,9 +6,23 @@ export interface MandaiPriceResult {
 }
 
 const FEE_CONTEXT =
-  /(fee|deposit|service charge|surcharge|cancellation|refundable|processing|donation|donate|suggested|discount|members? enjoy|members? get|off\b|rebate|voucher|gift card|saving|save \$)/i;
+  /(fee|deposit|service charge|surcharge|cancellation|refundable|processing|donation|donate|suggested|discount|members? enjoy|members? get|off\b|rebate|voucher|gift card|saving|save \$|spend\s+(?:S\$|SGD\s*\$?|\$)?\s*\d|minimum spend|adventure\+|opening special|worth\s+(?:S\$|SGD\s*\$?|\$)\s*\d|from just|unlock admission|t&cs|attractions?\b|destination pass|each\)|valid with|souvenir|gst|inclusive of)/i;
 
-const FREE_PHRASE = /\b(free admission|free entry|free event|complimentary|no charge)\b/i;
+const FREE_PHRASE =
+  /\b(?:free admission|free entry|free event|complimentary|no charge|admission\s*:\s*free)\b/i;
+
+// Labelled price anchor — "Price:", "Admission:", "Cost:", "Fee:", "Tickets:".
+// Captures a $-amount (single or range) within ~60 chars after the label. Wins
+// over Pass 1-4 when present, because real Mandai pages use this label
+// explicitly while promo chrome ("Enjoy opening special tickets ... from $50")
+// never does.
+const LABELLED_PRICE_RE = new RegExp(
+  String.raw`\b(?:price|admission|cost|fee|tickets?)\s*:\s*` +
+    String.raw`(?:S\$|SGD\s*\$?|\$)\s*(\d+(?:\.\d+)?)` +
+    String.raw`(?:\s*(?:\+\+|\/\s*(?:person|pax|participant|adult|child)))?` +
+    String.raw`(?:\s*[-–—]\s*(?:S\$|SGD\s*\$?|\$)?\s*(\d+(?:\.\d+)?))?`,
+  "i",
+);
 
 const DOLLAR_AMOUNT = String.raw`(?:S\$|SGD\s*\$?|\$)\s*(\d+(?:\.\d+)?)`;
 
@@ -33,6 +47,16 @@ function isFeeContext(text: string, idx: number, len: number): boolean {
   return FEE_CONTEXT.test(ctx);
 }
 
+/**
+ * Labelled-pass fee check — only inspects the 50 chars BEFORE the match. Text
+ * AFTER an explicit "Price:" anchor is usually a clarifier ("$88++ inclusive
+ * of GST and service charge") and should not invalidate the captured amount.
+ */
+function isLabelledFeeContext(text: string, idx: number): boolean {
+  const ctx = text.slice(Math.max(0, idx - 50), idx);
+  return FEE_CONTEXT.test(ctx);
+}
+
 export function extractMandaiPrice(
   description: string | null | undefined,
 ): MandaiPriceResult | null {
@@ -43,6 +67,27 @@ export function extractMandaiPrice(
   // 3" and "Adult $44").
   if (FREE_PHRASE.test(description) && !/\$\s*\d/.test(description)) {
     return { price_min: null, price_max: null, currency: "SGD", is_free: true };
+  }
+
+  // Pass 0 — labelled price prose ("Price: $520", "Admission: S$88++",
+  // "Tickets: $30 - $50"). Mandai event pages use this anchor consistently,
+  // and standing on it lets us beat the page-chrome promo banner that quotes
+  // "from $50" without a label.
+  const labelledMatch = description.match(LABELLED_PRICE_RE);
+  if (labelledMatch) {
+    const idx = labelledMatch.index ?? 0;
+    if (!isLabelledFeeContext(description, idx)) {
+      const min = Number(labelledMatch[1]);
+      const max = labelledMatch[2] != null ? Number(labelledMatch[2]) : min;
+      if (Number.isFinite(min) && Number.isFinite(max)) {
+        return {
+          price_min: Math.min(min, max),
+          price_max: Math.max(min, max),
+          currency: "SGD",
+          is_free: false,
+        };
+      }
+    }
   }
 
   // Pass 1 — Adult/Child/Senior tier rows. Collect every $amount that is preceded

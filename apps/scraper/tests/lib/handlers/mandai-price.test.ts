@@ -158,4 +158,75 @@ describe("extractMandaiPrice", () => {
       is_free: false,
     });
   });
+
+  // ── P1c additions (2026-06-21 audit) ──
+
+  it("extracts labelled 'Price: $520/person' (Wild Architects ZooSchool)", () => {
+    expect(extractMandaiPrice("Price: $520/person (Includes park admission and meals)")).toEqual({
+      price_min: 520,
+      price_max: 520,
+      currency: "SGD",
+      is_free: false,
+    });
+  });
+
+  it("extracts labelled 'Price: S$88++' (Lunch In The Wild)", () => {
+    expect(
+      extractMandaiPrice(
+        "Price: S$88++ ($105.50 inclusive of GST and service charge). Includes lunch.",
+      ),
+    ).toEqual({
+      price_min: 88,
+      price_max: 88,
+      currency: "SGD",
+      is_free: false,
+    });
+  });
+
+  it("recognises 'Admission: Free' label", () => {
+    expect(extractMandaiPrice("Admission: Free. All ages welcome.")).toEqual({
+      price_min: null,
+      price_max: null,
+      currency: "SGD",
+      is_free: true,
+    });
+  });
+
+  it("ignores Mandai 'Adventure+' opening-special promo banner chrome", () => {
+    // This banner appears on multiple Mandai event pages as navigation/promo
+    // chrome — NOT the price of the event being scraped.
+    expect(
+      extractMandaiPrice(
+        "Enjoy opening special tickets with up to 9 Adventure+ activities included (worth $10 each) from $50! T&Cs apply.",
+      ),
+    ).toBeNull();
+  });
+
+  it("ignores '5 Attractions Destination Pass from just $90' nav chrome", () => {
+    expect(
+      extractMandaiPrice(
+        "Unlock admission to five wildlife attractions — Singapore Zoo, Bird Paradise, River Wonders, Rainforest Wild Adventure, and Night Safari — from just $90.",
+      ),
+    ).toBeNull();
+  });
+
+  it("prefers labelled 'Price: $520' over Adventure+ promo banner on the same page", () => {
+    // Combines real page price prose + the standard promo banner — should pick $520.
+    const desc =
+      "Be a Wild Architect! Price: $520/person (Includes park admission and meals). " +
+      "Enjoy opening special tickets with up to 9 Adventure+ activities included (worth $10 each) from $50! T&Cs apply.";
+    expect(extractMandaiPrice(desc)).toEqual({
+      price_min: 520,
+      price_max: 520,
+      currency: "SGD",
+      is_free: false,
+    });
+  });
+
+  it("ignores 'voucher' / 'spend $X' noise (Boardwalk Digital Trail)", () => {
+    // Free-to-walk public space; only $ mentions are voucher giveaway + minimum spend.
+    expect(
+      extractMandaiPrice("Get a $10 voucher when you spend $50 at participating outlets."),
+    ).toBeNull();
+  });
 });
