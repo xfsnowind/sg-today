@@ -28,6 +28,7 @@ import {
   type AuditEvent,
 } from "./lib/audit-db.js";
 import { partitionSources } from "./lib/partition.js";
+import { JSON_LD_AUTHORITATIVE_SOURCES } from "./lib/json-ld-authoritative-sources.js";
 import { dumpStats, getStats } from "./lib/deepseek-stats.js";
 import path from "node:path";
 import { mkdirSync, rmSync, existsSync } from "node:fs";
@@ -89,12 +90,21 @@ async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
   console.log("\n[audit] Running validation and auto-fix...");
   clearRuleCache();
 
+  // JSON-LD / API-driven sources are excluded: their start_time/end_time
+  // are structured ISO with year + tz, so a "validation failed" verdict
+  // (e.g. end_time < now for an exhibition that already ended) does NOT
+  // mean the row's date prose needs DeepSeek to guess a year. Sending
+  // them through autofix instead caused yearless raw_date_text prose to
+  // be re-mapped to a future year — see
+  // docs/audits/event/2026-06-21-fix-plan.md P1b.
+  const excludedSources = `(${JSON_LD_AUTHORITATIVE_SOURCES.join(",")})`;
   let query = supabase
     .from("events")
     .select("id, title, start_time, end_time, source, raw_date_text, review_status")
     .eq("status", "active")
     .is("review_status", null)
-    .not("raw_date_text", "is", null);
+    .not("raw_date_text", "is", null)
+    .not("source", "in", excludedSources);
   if (filter && filter.size > 0) {
     query = query.in("source", Array.from(filter));
   }
