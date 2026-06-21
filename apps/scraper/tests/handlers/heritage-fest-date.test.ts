@@ -70,10 +70,20 @@ describe("parseHeritageFestDate", () => {
     expect(parseHeritageFestDate("To be announced", NOW)).toBeNull();
   });
 
-  it("bails on a date RANGE (lets raw_date_text + DeepSeek handle it) rather than mis-dating", () => {
-    // "24 Apr - 24 May" must NOT be silently parsed as a single 24 Apr date.
-    expect(parseHeritageFestDate("24 Apr - 24 May • 10:00am", NOW)).toBeNull();
-    expect(parseHeritageFestDate("24 Apr – 24 May • 10:00am", NOW)).toBeNull();
+  it("parses a date RANGE as a (start_time, end_time) pair", () => {
+    // Audit 2026-06-22 P4e behaviour change — ranges no longer bail; they
+    // resolve natively so the SKIP_DEEPSEEK=1 audit path covers them and the
+    // prod path saves a DeepSeek round-trip per range row.
+    const r = parseHeritageFestDate("24 Apr - 24 May • 10:00am", NOW);
+    expect(r).not.toBeNull();
+    expect(r!.is_recurring).toBe(false);
+    expect(r!.start_time).toBe(new Date("2026-04-24T10:00:00+08:00").toISOString());
+    expect(r!.end_time).toBe(new Date("2026-05-24T23:59:00+08:00").toISOString());
+
+    // En-dash variant still works.
+    const r2 = parseHeritageFestDate("24 Apr – 24 May • 10:00am", NOW);
+    expect(r2).not.toBeNull();
+    expect(r2!.start_time).toBe(new Date("2026-04-24T10:00:00+08:00").toISOString());
   });
 
   it("still parses a discrete comma list even when a leading day-range is present", () => {

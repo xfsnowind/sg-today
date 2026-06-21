@@ -111,15 +111,66 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
   const raw = (prose ?? "").trim();
   if (!raw) return null;
 
-  // Date RANGES ("24 Apr - 24 May", "15 - 16 May") are ambiguous to expand
-  // into discrete occurrences — bail and let raw_date_text + the DeepSeek
-  // backstop handle them rather than mis-dating to a single endpoint.
-  // Match a hyphen/en-dash/em-dash flanked by digits (a day range) anywhere
-  // before the optional "• TIME" tail.
+  // Date RANGES — "24 Apr - 24 May", "1 - 24 May", "16 - 17 May" — are
+  // handled natively as (start_time, end_time) pairs.
+  //
+  // Audit 2026-06-22 P4e: previously this branch returned null and relied on
+  // the DeepSeek inline-autofix backstop to fix the row at upsert time. That
+  // worked in prod but left 3 heritage-fest rows pinned at `today` whenever
+  // the audit ran with SKIP_DEEPSEEK=1, plus a daily-scrape latency penalty
+  // in prod (an extra DeepSeek round-trip per range row). Parsing the range
+  // here removes both costs without touching the comma-list path.
+  //
+  // Mixed shapes that interleave a range with a comma list (e.g.
+  // "15 - 16, 23 May") still bail — DeepSeek owns those.
   const beforeTime = raw.split(/[•·|]/)[0];
-  // A dash flanked by date tokens (digit or month word) on both sides signals
-  // a range: "15 - 16 May", "24 Apr - 24 May".
-  if (/[\dA-Za-z]\s*[-–—]\s*\d/.test(beforeTime)) return null;
+  const isRange = /[\dA-Za-z]\s*[-–—]\s*\d/.test(beforeTime);
+  const hasCommaInsideRangePart = /,/.test(beforeTime);
+  if (isRange && !hasCommaInsideRangePart) {
+    // Strip the "• TIME" tail; sgt time is shared between start/end.
+    const timeMatchR = raw.match(/[•·|]\s*(\d{1,2}(?:[.:]\d{2})?\s*[ap]m)/i);
+    const hhmmR = timeMatchR ? parseTimeToHHMM(timeMatchR[1]) : null;
+
+    // Multi-month range: "24 Apr - 24 May" / "24 Apr - 24 May 2026".
+    let m = beforeTime.match(
+      /(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+\d{4})?\s*[-–—]\s*(\d{1,2})\s+([A-Za-z]{3,9})/,
+    );
+    let startDay: number | undefined;
+    let startMonth: number | undefined;
+    let endDay: number | undefined;
+    let endMonth: number | undefined;
+    if (m) {
+      startDay = Number.parseInt(m[1], 10);
+      startMonth = MONTHS[m[2].toLowerCase().slice(0, 3)];
+      endDay = Number.parseInt(m[3], 10);
+      endMonth = MONTHS[m[4].toLowerCase().slice(0, 3)];
+    } else {
+      // Same-month range: "1 - 24 May" / "16 - 17 May".
+      m = beforeTime.match(/(\d{1,2})\s*[-–—]\s*(\d{1,2})\s+([A-Za-z]{3,9})/);
+      if (m) {
+        startDay = Number.parseInt(m[1], 10);
+        endDay = Number.parseInt(m[2], 10);
+        endMonth = MONTHS[m[3].toLowerCase().slice(0, 3)];
+        startMonth = endMonth;
+      }
+    }
+    if (startMonth === undefined || endMonth === undefined) return null;
+    const startYear = inferYear(startMonth, startDay!, now);
+    // Across-year wrap (e.g. start Dec, end Jan): bump end year by one when
+    // end-month sorts before start-month. The festival never wraps this way in
+    // practice, but the check is cheap.
+    const endYear = endMonth >= startMonth ? startYear : startYear + 1;
+    const startYmd = `${startYear}-${String(startMonth + 1).padStart(2, "0")}-${String(startDay).padStart(2, "0")}`;
+    const endYmd = `${endYear}-${String(endMonth + 1).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`;
+    return {
+      start_time: sgtToUtcIso(startYmd, hhmmR ?? "00:00"),
+      end_time: sgtToUtcIso(endYmd, "23:59"),
+      is_recurring: false,
+      raw_date_text: raw,
+    };
+  }
+  // Range mixed with a comma list — leave for DeepSeek.
+  if (isRange) return null;
 
   // Split off an optional "• TIME" tail (bullet is U+2022 or a plain dot/pipe).
   const timeMatch = raw.match(/[•·|]\s*(\d{1,2}(?:[.:]\d{2})?\s*[ap]m)/i);

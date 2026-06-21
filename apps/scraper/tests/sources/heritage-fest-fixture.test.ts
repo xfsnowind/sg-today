@@ -97,16 +97,20 @@ describe("heritage-fest golden fixtures", () => {
     expect(parsed!.start_time).toBe("2026-05-16T16:00:00.000Z");
   });
 
-  it("returns null on a 'DD Mon - DD Mon' range so DeepSeek backstop runs", () => {
+  it("parses a 'DD Mon - DD Mon' range as a start/end pair (P4e behaviour change)", () => {
     const html = loadFixture("heritage-fest", "listing-with-date-range-2026-06-21.html");
     const cards = parseFestCards(html);
     expect(cards).toHaveLength(1);
     const longRun = cards[0];
     expect(longRun.title).toBe("Festival Long Run Exhibition");
 
+    // Audit 2026-06-22 P4e — ranges resolve natively. Fixture prose:
+    // "24 Apr - 24 May • 10:00am".
     const parsed = parseHeritageFestDate(longRun.dateProse, NOW_FROZEN);
-    // BAIL — ambiguous range, raw_date_text + DeepSeek backstop handle this.
-    expect(parsed).toBeNull();
+    expect(parsed).not.toBeNull();
+    expect(parsed!.is_recurring).toBe(false);
+    expect(parsed!.start_time).toBe("2026-04-24T02:00:00.000Z");
+    expect(parsed!.end_time).toBe("2026-05-24T15:59:00.000Z");
   });
 
   it("reads the pagination upper bound from listing markup", () => {

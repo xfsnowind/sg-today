@@ -83,11 +83,49 @@ describe("parseHeritageFestDate (P2a audit follow-ups)", () => {
     expect(r!.is_recurring).toBe(false);
   });
 
-  it("bails on date ranges (existing behaviour preserved)", () => {
-    // Ranges still hand off to DeepSeek backstop — fix must not touch this.
-    expect(
-      parseHeritageFestDate("1 - 24 May • 10:00am", new Date("2026-06-21T00:00:00Z")),
-    ).toBeNull();
+  // Audit 2026-06-22 (P4e follow-up): three heritage-fest events landed in
+  // DB with start_time = today because the parser bailed on ranges and the
+  // SKIP_DEEPSEEK=1 audit mode couldn't run the DeepSeek backstop. Behaviour
+  // change — ranges now produce a (start_time, end_time) pair natively so
+  // the hardcoded path covers them without DeepSeek dependency.
+  //
+  // The prior "bails on date ranges" assertion is intentionally REMOVED;
+  // its replacement set below documents the new contract.
+  it("parses same-month day range as start/end pair (P4e B1: 1 - 24 May)", () => {
+    const r = parseHeritageFestDate("1 - 24 May • 10:30am", new Date("2026-06-21T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2026-05-01T10:30:00+08:00").toISOString());
+    expect(r!.end_time).toBe(new Date("2026-05-24T23:59:00+08:00").toISOString());
+    expect(r!.is_recurring).toBe(false);
+    expect(r!.occurrences).toBeUndefined();
+  });
+
+  it("parses multi-month day range as start/end pair (P4e B2: 24 Apr - 24 May)", () => {
+    const r = parseHeritageFestDate("24 Apr - 24 May • 10:00am", new Date("2026-06-21T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2026-04-24T10:00:00+08:00").toISOString());
+    expect(r!.end_time).toBe(new Date("2026-05-24T23:59:00+08:00").toISOString());
+    expect(r!.is_recurring).toBe(false);
+  });
+
+  it("parses 2-day range as start/end pair (P4e B3: 16 - 17 May)", () => {
+    const r = parseHeritageFestDate("16 - 17 May • 10:00am", new Date("2026-06-21T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2026-05-16T10:00:00+08:00").toISOString());
+    expect(r!.end_time).toBe(new Date("2026-05-17T23:59:00+08:00").toISOString());
+    expect(r!.is_recurring).toBe(false);
+  });
+
+  it("range without time falls back to SGT midnight start + 23:59 end", () => {
+    const r = parseHeritageFestDate("1 - 24 May", new Date("2026-06-21T00:00:00Z"));
+    expect(r).not.toBeNull();
+    expect(r!.start_time).toBe(new Date("2026-05-01T00:00:00+08:00").toISOString());
+    expect(r!.end_time).toBe(new Date("2026-05-24T23:59:00+08:00").toISOString());
+  });
+
+  it("still bails on mixed range+list shapes the regex can't disambiguate", () => {
+    // "15 - 16, 23 May" — a range AND a comma list in the same prose isn't a
+    // pattern we expand; leave for DeepSeek backstop.
     expect(
       parseHeritageFestDate("15 - 16, 23 May • 10:00am", new Date("2026-06-21T00:00:00Z")),
     ).toBeNull();
