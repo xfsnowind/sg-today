@@ -118,6 +118,12 @@
     "daily": "每天",
     "until": "截止 {date} · 剩余 {days} 天"
   },
+  "schedulePattern": {
+    "weekly": "每{days}",
+    "fortnightly": "隔周{days}",
+    "monthly": "每月 · {days}",
+    "daily": "每天"
+  },
   "exhibitionRail": {
     "ariaLabel": "展览与景点",
     "title": "展览与景点",

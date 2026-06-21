@@ -8,6 +8,7 @@ import type { Event } from "@sg-today/types";
 import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isNew } from "@/lib/event-utils";
+import { formatSchedulePattern } from "@/lib/schedule-pattern";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
@@ -167,6 +168,7 @@ export const EventCard = memo(function EventCard({
   priority?: boolean;
 }) {
   const t = useTranslations("eventCard");
+  const tSchedule = useTranslations();
   const locale = useLocale() as Locale;
   const [reportOpen, setReportOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -295,14 +297,22 @@ export const EventCard = memo(function EventCard({
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
   const icon = CATEGORY_ICONS[cat] ?? "📅";
-  const timeDisplay = formatTime(
-    event.start_time,
-    event.end_time,
-    event.source,
-    dateFilter,
-    event.is_recurring,
-    locale,
-  );
+  // I4 — prefer the structured schedule_pattern when present. It gives an
+  // exact "Every Tue & Thu, 7-9 PM" rendering that survives DeepSeek
+  // single-shot backstops. Falls back to the existing inference path
+  // (formatTime, which inspects start_time/end_time + source) when the
+  // column is null, preserving the long-standing all-day suppression.
+  const schedulePatternDisplay = formatSchedulePattern(event.schedule_pattern, locale, tSchedule);
+  const timeDisplay =
+    schedulePatternDisplay ??
+    formatTime(
+      event.start_time,
+      event.end_time,
+      event.source,
+      dateFilter,
+      event.is_recurring,
+      locale,
+    );
 
   let priceText = "";
   if (sold) priceText = t("soldOut");

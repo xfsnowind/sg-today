@@ -98,6 +98,12 @@ function makeTFunction(ns: string) {
         daily: "Daily",
         until: `Until ${params?.date ?? ""} · ${params?.days ?? 0}d left`,
       },
+      schedulePattern: {
+        weekly: `Every ${params?.days ?? ""}`,
+        fortnightly: `Every other ${params?.days ?? ""}`,
+        monthly: `Monthly · ${params?.days ?? ""}`,
+        daily: "Daily",
+      },
       exhibitionRail: {
         ariaLabel: "Exhibitions and Attractions",
         title: "Exhibitions & Attractions",
@@ -146,6 +152,14 @@ function makeTFunction(ns: string) {
     // For parameterized keys, use the inline computed value above
     const nsMap = flat[ns];
     if (nsMap && key in nsMap) return nsMap[key];
+    // useTranslations() called with no namespace ('') — dotted key like
+    // "schedulePattern.weekly" — split and look it up in the flat catalog.
+    if (!ns && key.includes(".")) {
+      const [topNs, ...rest] = key.split(".");
+      const subKey = rest.join(".");
+      const topMap = flat[topNs];
+      if (topMap && subKey in topMap) return topMap[subKey];
+    }
     return key;
   };
 }
@@ -1640,6 +1654,24 @@ describe("EventCard", () => {
       render(<EventCard event={makeEvent({ source_url: null, ticket_url: null })} />);
       expect(screen.queryByRole("link")).toBeNull();
       expect(screen.getByText("Test Event")).toBeInTheDocument();
+    });
+
+    // I4 — schedule_pattern wins over the inferred formatTime line when set.
+    it("renders 'Every Wed' from schedule_pattern instead of inferred time", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            schedule_pattern: {
+              repeatFrequency: "P1W",
+              byDay: ["WE"],
+              startTime: "19:00",
+              endTime: "21:00",
+              scheduleTimezone: "Asia/Singapore",
+            },
+          })}
+        />,
+      );
+      expect(screen.getByText(/Every Wed/i)).toBeInTheDocument();
     });
   });
 
