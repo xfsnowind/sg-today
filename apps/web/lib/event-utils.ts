@@ -1,4 +1,4 @@
-import { isSGTMidnight, type Event } from "@sg-today/types";
+import { isSGTMidnight, type Event, type SchedulePattern } from "@sg-today/types";
 import { prettySourceName, sourceUrl } from "@/lib/source-utils";
 
 export { isSGTMidnight };
@@ -230,6 +230,7 @@ export function buildEventSchema(event: {
   is_sold_out?: boolean | null;
   price_min?: number | null;
   price_max?: number | null;
+  schedule_pattern?: SchedulePattern | null;
 }) {
   const image = event.image_url && /^https?:\/\//i.test(event.image_url) ? event.image_url : null;
   const description = event.description?.slice(0, 300).trim() || null;
@@ -268,13 +269,49 @@ export function buildEventSchema(event: {
   const geo = extractGeoCoordinates(event.venue?.location);
   const performer = buildPerformer(event);
 
+  // I4 — when a structured schedule_pattern is set, emit `eventSchedule`
+  // and OMIT the `startDate` / `endDate` properties on the parent Event
+  // per schema.org canonical recurring-event modeling (F1.2 / F3.1). The
+  // Schedule object's `repeatFrequency` / `byDay` / `startTime` / `endTime`
+  // / `scheduleTimezone` give crawlers exact cadence info; concrete dates
+  // come from each occurrence row separately. When the pattern is null we
+  // keep the long-standing startDate/endDate fields untouched so existing
+  // SEO + dateModified + Google's rich-result expectations are unaffected.
+  const sp = event.schedule_pattern ?? null;
+  const eventSchedule = sp
+    ? {
+        "@type": "Schedule" as const,
+        repeatFrequency: sp.repeatFrequency,
+        ...(sp.byDay && sp.byDay.length > 0 ? { byDay: sp.byDay } : {}),
+        ...(sp.startTime ? { startTime: sp.startTime } : {}),
+        ...(sp.endTime ? { endTime: sp.endTime } : {}),
+        ...(sp.scheduleTimezone
+          ? { scheduleTimezone: sp.scheduleTimezone }
+          : { scheduleTimezone: "Asia/Singapore" }),
+      }
+    : null;
+
+  // Build the date / schedule portion conditionally — keep startDate /
+  // endDate as plain optional fields on the union so existing tests can
+  // still assert `.endDate` shape (TS treats union-only properties as
+  // unsafe to access otherwise).
+  const dateFields: {
+    startDate?: string;
+    endDate?: string;
+    eventSchedule?: typeof eventSchedule;
+  } = sp
+    ? { eventSchedule }
+    : {
+        startDate: event.start_time,
+        ...(event.end_time ? { endDate: event.end_time } : {}),
+      };
+
   return {
     "@type": "Event",
     name: event.title,
     ...(description ? { description } : {}),
     ...(image ? { image } : {}),
-    startDate: event.start_time,
-    ...(event.end_time ? { endDate: event.end_time } : {}),
+    ...dateFields,
     location: {
       "@type": "Place",
       name: event.venue?.name ?? "Singapore",
