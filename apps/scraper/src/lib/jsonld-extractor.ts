@@ -5,6 +5,16 @@
  * containing a flat array of [Organization, BreadcrumbList, Event]. This module
  * also handles single-object payloads, `@graph` wrappers, and array-typed
  * `@type` defensively in case the CMS shape shifts.
+ *
+ * Roadmap I2 (2026-06-21): placeholder sanitisation lives in
+ * `lib/jsonld-event-safe.ts` — callers that need the structured
+ * `ParsedEvent` shape (with diagnostic placeholder flags) should import
+ * `safeParseEvent` directly. This module preserves the raw-object return
+ * shape because national-gallery / sports-hub / stb downstream already
+ * carry per-source fallback logic for placeholder dates (e.g.
+ * `looksLikePlaceholderEnd` in national-gallery, the labelled-prose
+ * fallback in sports-hub). They consult `looksLikePlaceholderInstant`
+ * themselves on the date fields, keeping this extractor side-effect-free.
  */
 
 export interface JsonLdEvent {

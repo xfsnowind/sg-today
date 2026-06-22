@@ -1,0 +1,44 @@
+{
+  "cardList": [
+    {
+      "title": "Penguin Keeper Talk",
+      "dateLabels": "Daily",
+      "timeLabels": ["11:30am"],
+      "image": { "src": "/dam/penguin-talk.jpg", "alt": "Penguin keeper" },
+      "ctaLink": "/en/bird-paradise/penguin-cove.html",
+      "shortDescription": "Watch our penguin keepers feed the colony and learn about Antarctic conservation.",
+      "filterTagPropertiesList": [{ "name": "Bird Paradise", "title": "Bird Paradise" }],
+      "locationLabels": ["Bird Paradise"]
+    },
+    {
+      "title": "PLUME Cocktail Masterclass at Crimson",
+      "dateLabels": "20 Jun 2026",
+      "timeLabels": ["7:00pm"],
+      "image": { "src": "/dam/plume.jpg", "alt": "" },
+      "ctaLink": "/en/discover-mandai/events/plume-cocktail.html",
+      "shortDescription": "An exclusive cocktail masterclass at $50 per person. Hosted at the rooftop Crimson bar.",
+      "filterTagPropertiesList": [{ "name": "Crimson", "title": "Crimson" }],
+      "locationLabels": ["Crimson"]
+    },
+    {
+      "title": "Ranger Buddies Quest",
+      "dateLabels": "5 Jun 2026 & 12 Jun 2026 & 19 Jun 2026",
+      "timeLabels": ["10:00am"],
+      "image": { "src": "/dam/ranger-quest.jpg", "alt": "" },
+      "ctaLink": "/en/discover-mandai/events/ranger-quest.html",
+      "shortDescription": "A free family-friendly conservation activity. No admission charge for park visitors.",
+      "filterTagPropertiesList": [{ "name": "Singapore Zoo", "title": "Singapore Zoo" }],
+      "locationLabels": ["Singapore Zoo"]
+    },
+    {
+      "title": "Sponsor a Park Bench",
+      "dateLabels": "",
+      "timeLabels": [],
+      "image": { "src": "/dam/bench.jpg", "alt": "" },
+      "ctaLink": "/en/sponsorship/bench.pdf",
+      "shortDescription": "Donate from $500 to help fund a new park bench. Tax-deductible donation.",
+      "filterTagPropertiesList": [{ "name": "Bird Paradise", "title": "Bird Paradise" }],
+      "locationLabels": ["Bird Paradise"]
+    }
+  ]
+}

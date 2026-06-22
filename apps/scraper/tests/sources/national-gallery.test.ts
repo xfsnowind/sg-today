@@ -373,6 +373,36 @@ describe('"When:" prose handling (P2)', () => {
     expect(e.start_time).toBe("2026-04-15T11:00:00.000+08:00");
     expect(e.is_recurring).toBeFalsy();
   });
+
+  it("does NOT overwrite raw_date_text when 'When:' prose is yearless and unparseable", async () => {
+    // Regression: prose like "Sunday 2 March, 3pm" failed parseOccurrenceText
+    // but was still lifted into raw_date_text, leaving downstream
+    // runValidationAndAutoFix to DeepSeek-guess a future year (e.g. 2031)
+    // for an exhibition whose JSON-LD startDate is 2025-03-02.
+    // See docs/audits/event/2026-06-21-fix-plan.md P1b.
+    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/the-tourist-gaze.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL) {
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(dbsTour, "Sunday 2 March, 3pm"),
+      };
+    });
+
+    await scrapeNatGallery();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const e = inserted[0];
+    // raw_date_text must keep the JSON-LD ISO date (which has a year),
+    // NOT the yearless prose.
+    expect(e.raw_date_text).not.toContain("Sunday 2 March");
+    expect(e.raw_date_text).toContain("2025-04-02");
+    // is_recurring stays unset since the parse failed.
+    expect(e.is_recurring).toBeFalsy();
+  });
 });
 
 describe("looksLikePlaceholderStart", () => {

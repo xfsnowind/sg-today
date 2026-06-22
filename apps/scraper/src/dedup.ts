@@ -1,18 +1,31 @@
 import { supabase } from "./lib/supabase.js";
 import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
 
-// Source priority — higher index = higher priority (keep this one when duplicating)
+// Source priority — higher index = higher priority (keep this one when duplicating).
+//
+// Rule: canonical organiser / venue source > visitsg syndicator.
+// visitsg (STB) aggregates events surfaced from venues; whenever the same row
+// is published by the venue's own canonical source, the canonical row wins
+// because it has richer / more accurate metadata (real start_time, ticket-tier
+// price ranges, structured occurrences). The 2026-06-20 audit captured two
+// concrete natgallery vs visitsg matches via the same canonical URL where
+// visitsg was still winning — this ordering closes that gap.
+//
+// activesg / onepa / nparks stay below visitsg because they tend to surface
+// only when STB doesn't, so cross-overlap is rare and the visitsg row often
+// carries a curated description we'd rather keep. Revisit if real-world data
+// surfaces overlaps where the canonical source is clearly better.
 const SOURCE_PRIORITY: string[] = [
   "activesg",
+  "onepa",
+  "nparks",
+  "visitsg",
   "sentosa",
   "mandai",
   "natgallery",
-  "heritage-museum",
   "esplanade",
-  "onepa",
+  "heritage-museum",
   "heritage-fest",
-  "nparks",
-  "visitsg",
   "gbtb",
   "sportshub",
   "nlb",

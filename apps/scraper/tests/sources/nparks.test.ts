@@ -267,6 +267,51 @@ describe("scrapeNParks", () => {
     expect(inserted[0].review_status).toBe("auto_resolved");
   });
 
+  // Audit 2026-06-21 — P0c: 3 NParks events (Fort Canning Heritage Tour,
+  // Heritage Guided Walk Rail Corridor, Plants Sounds of Nature S2) landed
+  // with `start_time` set to SGT midnight even though raw_date_text and the
+  // card-parser HH:MM regex both matched a real morning time. Investigation
+  // suggested a poisoned `date_format_rules` DB row whose extract_logic mis-
+  // derived start while leaving end_time intact. The pipeline's overwrite at
+  // sources/nparks.ts:341 would replace the card-parser's good time with the
+  // pipeline's bad time when the pipeline returned `start: "00:00"`.
+  it("does not overwrite card-parser real time when pipeline returns midnight (audit P0c)", async () => {
+    const pageHtml = makeNParksPage([sampleCards[0]]); // card has "09:00AM - 11:00AM"
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => pageHtml };
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    const { extractDateTime, scheduleToISO } = await import("../../src/lib/date-handler.js");
+    // Simulate the suspected DB rule poisoning: extracts the date correctly
+    // but returns midnight time. Card-parser already set start 09:00 / end 11:00.
+    vi.mocked(extractDateTime).mockResolvedValueOnce({
+      start: "00:00",
+      end: "00:00",
+      date: "2026-04-18",
+      endDate: null,
+    });
+    vi.mocked(scheduleToISO).mockReturnValueOnce([
+      "2026-04-18T00:00:00+08:00",
+      "2026-04-18T00:00:00+08:00",
+    ]);
+
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Card-parser's 09:00 must survive — pipeline's midnight must NOT
+    // overwrite. Without the guard, start_time would become
+    // "2026-04-18T00:00:00+08:00" (the value scheduleToISO returns above).
+    // (end_time is null from the card-parser because parseDateRange returns
+    // [startISO, null] for a single-date card; only multi-day ranges populate
+    // end_time at the card-parser stage. Out of scope for P0c.)
+    expect(inserted[0].start_time).toBe("2026-04-18T09:00:00+08:00");
+    // applyDateAutoFix should NOT fire — card-parser data is good.
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
   it("skips applyDateAutoFix when extractDateTime pipeline succeeds", async () => {
     const pageHtml = makeNParksPage([sampleCards[0]]);
     let callCount = 0;
@@ -290,6 +335,120 @@ describe("scrapeNParks", () => {
     expect(applyDateAutoFix).not.toHaveBeenCalled();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].review_status ?? null).toBeNull();
+  });
+
+  // I6 (audit 2026-06-21) — detail-page price enrichment loop.
+  // The listing card for "June School Holiday Programmes" / "Cyanotype Printing"
+  // genuinely says "Free" so the card-level isFree fallback fires; the real
+  // fee lives in the event-detail page's <strong>$X</strong> ticket panel.
+  // The scraper now fetches detail pages and overrides price_min/max + is_free
+  // when the detail page reveals a numeric fee.
+  it("enriches price from detail page when listing card says Free but detail says $60-$72 (I6)", async () => {
+    const freeCard = makeNParksCard({
+      href: "/visit/events/june-school-holiday-programmes",
+      title: "June School Holiday Programmes",
+      date: "Mon, 15 Jun 2026 09:00AM - 11:00AM",
+      imageUrl: "/images/events/junior.jpg",
+      isFree: true,
+    });
+    const listingHtml = makeNParksPage([freeCard]);
+    const detailHtml = `
+      <html><body>
+        <div class="events-header-parts">
+          <img src="/images/default-source/default-album/_system/icons/ticket.png" alt="ticket" />
+          <div><strong>$60.00 - $72.00 per Child</strong></div>
+        </div>
+      </body></html>
+    `;
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      // First call is the listing POST; second listing call returns empty
+      // (so the loop terminates); subsequent calls are detail fetches.
+      if (callCount === 1) return { ok: true, text: async () => listingHtml };
+      if (typeof url === "string" && url.includes("/visit/events/june-school-holiday-programmes")) {
+        return { ok: true, text: async () => detailHtml };
+      }
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0].title).toBe("June School Holiday Programmes");
+    // Detail page overrides the listing card's optimistic free flag.
+    expect(inserted[0].is_free).toBe(false);
+    expect(inserted[0].price_min).toBe(60);
+    expect(inserted[0].price_max).toBe(72);
+    expect(inserted[0].currency).toBe("SGD");
+  });
+
+  it("preserves card is_free when detail page also confirms Free (I6 negative control)", async () => {
+    const freeCard = makeNParksCard({
+      href: "/visit/events/free-guided-walk",
+      title: "Free Guided Walk",
+      date: "Sat, 20 Jun 2026 09:00AM - 11:00AM",
+      imageUrl: "/images/events/walk.jpg",
+      isFree: true,
+    });
+    const listingHtml = makeNParksPage([freeCard]);
+    const detailHtml = `
+      <html><body>
+        <div class="events-header-parts">
+          <img src="/images/default-source/default-album/_system/icons/ticket.png" alt="ticket" />
+          <div><strong>Free</strong></div>
+        </div>
+      </body></html>
+    `;
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => listingHtml };
+      if (typeof url === "string" && url.includes("/visit/events/free-guided-walk")) {
+        return { ok: true, text: async () => detailHtml };
+      }
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_free).toBe(true);
+    // No price should be stamped on a confirmed-free event.
+    expect(inserted[0].price_min ?? null).toBeNull();
+    expect(inserted[0].price_max ?? null).toBeNull();
+  });
+
+  it("silently skips detail-page enrichment when the detail fetch fails (I6 best-effort)", async () => {
+    const freeCard = makeNParksCard({
+      href: "/visit/events/some-event",
+      title: "Some Event",
+      date: "Sat, 20 Jun 2026 09:00AM - 11:00AM",
+      imageUrl: "/images/events/x.jpg",
+      isFree: true,
+    });
+    const listingHtml = makeNParksPage([freeCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => listingHtml };
+      if (typeof url === "string" && url.includes("/visit/events/some-event")) {
+        throw new Error("network down");
+      }
+      return { ok: true, text: async () => "<div>empty</div>" };
+    });
+
+    // Should not throw — failures swallowed per sportshub pattern.
+    await scrapeNParks();
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted).toHaveLength(1);
+    // Card-level free preserved since enrichment failed.
+    expect(inserted[0].is_free).toBe(true);
   });
 
   it("skips applyDateAutoFix when raw_date_text is null", async () => {
@@ -615,5 +774,48 @@ describe("parseEventCards", () => {
     expect(result).toHaveLength(2);
     expect(result[0].title).toBe("Event A");
     expect(result[1].title).toBe("Event B");
+  });
+
+  // Audit 2026-06-21 — P2a Pattern A. NParks Plant-A-Tree donation events have
+  // a "$300.00" cost pill on the listing card (the suggested donation amount),
+  // but the event itself is FREE to attend / no fee charged — the $300 is a
+  // tax-deductible contribution per tree planted, not a ticket price. The
+  // event-detail page tags these as "Free Admission". Detect the literal
+  // "Donation of $X" pattern in title (or "$X per tree" / "$X per donation"
+  // in description) and force `is_free=true`, while preserving the donation
+  // amount in `price_min`/`price_max` so the UI can still surface it.
+  it("treats 'Donation of $X' titled card as free admission while preserving donation amount", () => {
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Plant A Tree">
+        <div class="event-card-type-cost"><p>WORKSHOP | ONE-OFF <span>$300.00</span></p></div>
+        <a class="event-card-title" href="/visit/events/event-detail/PAT_0013/1836_Donation-of-300-per-tree-Plant-A-Tree-Programme-at-Ang-Mo-Kio-Town-Garden-West-on-26-June-2026" title="Donation of $300 per tree: Plant-A-Tree Programme at Ang Mo Kio Town Garden West on 26 June 2026">Donation of $300 per tree: Plant-A-Tree Programme at Ang Mo Kio Town Garden West on 26 June 2026</a>
+        <div class="event-card-particular">Fri, 26 Jun 2026 09:30AM - 10:30AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].is_free).toBe(true);
+    // Preserve the donation amount so the UI can render "Donate $300" etc.
+    expect(result[0].price_min).toBe(300);
+    expect(result[0].price_max).toBe(300);
+    expect(result[0].currency).toBe("SGD");
+  });
+
+  it("does not mark non-donation paid workshops as free", () => {
+    // Regression guard: the donation override must not bleed into ordinary
+    // priced events. A normal "$55.05" workshop card stays paid.
+    const html = `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/img.jpg" alt="Nature Keeper">
+        <div class="event-card-type-cost"><p>WORKSHOP | ONE-OFF $55.05</p></div>
+        <a class="event-card-title" href="/visit/events/nature-keeper" title="Nature Keeper Workshop">Nature Keeper Workshop</a>
+        <div class="event-card-particular">19 Apr 2026 09:00AM - 10:00AM</div>
+      </div>
+    `;
+    const result = parseEventCards(html);
+    expect(result).toHaveLength(1);
+    expect(result[0].is_free).toBe(false);
+    expect(result[0].price_min).toBe(55.05);
   });
 });

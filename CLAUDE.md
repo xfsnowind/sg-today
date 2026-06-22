@@ -36,7 +36,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 # The skill orchestrates Step 1-6 (query → bespoke P×S SVG render → caption → post.json → self-audit).
 ```
 
-**Test coverage (1,545+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 39 Playwright tests across 12 specs (split desktop/mobile via `testMatch`/`testIgnore`; test11 covers markdown content negotiation). Date accuracy: 99.1% verifiable (audit 2026-04-20). Category accuracy: 92.7% (round 6).
+**Test coverage (1,545+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 43 Playwright tests across 14 specs (split desktop/mobile via `testMatch`/`testIgnore`; test11 covers markdown content negotiation). Date accuracy: 94.6% verifiable (audit 2026-06-06). Category accuracy: 98.9%. Price accuracy: 94.4% verifiable. Composite health: 96.0%.
 
 ## Architecture
 
@@ -102,6 +102,8 @@ The bar is: ADD without ceremony; MODIFY/REMOVE only with the four-step audit ab
 
 Unified entry point: `extractDateTime()` in `date-handler.ts`, called by scrapers with `raw_date_text`.
 
+SGT↔UTC arithmetic in `lib/date-handler.ts`, `sources/sports-hub.ts`, `lib/handlers/sportshub.ts`, and `lib/handlers/heritage-fest-date.ts` goes through the Luxon wrapper at `lib/sgt-time.ts` (`fromSGTWallClock` / `fromISO` / `toUtcIso` / `sgtDateParts`). The previous mix of `new Date(...)`, `getUTCHours()`, manual `+8 * 3600 * 1000` arithmetic, `+08:00` regex, and `Intl.DateTimeFormat("en-CA")` is fully replaced in those files — DB wire format unchanged (events still store UTC ISO with `Z`). Roadmap I1 (2026-06-21) eliminated the SportsHub T+1 / SGT-midnight class by construction. Other files (`date-utils.ts`, `schedule-parser.ts`) still use raw `Date.UTC(...)` for pure millisecond math where no string↔Date zone boundary is crossed.
+
 Handler chain (in priority order):
 
 1. **DB Rules** (`rule-engine.ts`) — dynamic rules in `date_format_rules` table (regex + JS extract logic)
@@ -123,7 +125,7 @@ Mandai uses three dedicated handlers in `lib/handlers/`: `mandai-filter.ts` filt
 
 Luma (`sources/luma.ts`, fast group) reads `luma.com/singapore`'s Next.js `__NEXT_DATA__` hydration blob (`props.pageProps.initialData.data.events`). `start_at` is an absolute UTC instant — used verbatim, no timezone reconstruction (so the global-platform timezone trap doesn't bite). Series parents (`event_type === "series"`) are dropped, children kept. `enrichFromDetailJsonLd()` is a capped best-effort override (issue #12 "display window vs real start"). Price comes from `ticket_info.price.cents`; most paid events are approval-gated (`price: null`) and left for the backstop. Cross-source dedup priority: `luma > eventbrite > meetup` (in `dedup.ts SOURCE_PRIORITY`).
 
-Heritage (`sources/heritage.ts`) is two sources sharing one file: `scrapeHeritageMuseum` (source `heritage-museum`) scrapes ongoing museum exhibitions from NHB museum sub-sites (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) as all-day cards (in `NO_TIME_SOURCES`); `scrapeHeritageFest` (source `heritage-fest`) scrapes Singapore HeritageFest dated programmes (`/sgheritagefest/programmes`, paginated `?page=N`). **Date trap:** festival detail JSON-LD `startDate`/`endDate` are garbage placeholders (`0001-01-01`); `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`) parses the real schedule from visible prose ("9, 16, 23 May • 03:30pm"), infers the year (annual festival, no year in prose), expands comma-lists into occurrences, caps at one year forward, and **bails on date ranges** (→ `raw_date_text` + DeepSeek backstop). `looksLikeHeritagePlaceholder()` flags the `0001-01-01` / ≥2099 sentinels.
+Heritage (`sources/heritage.ts`) is two sources sharing one file: `scrapeHeritageMuseum` (source `heritage-museum`) scrapes ongoing museum exhibitions from NHB museum sub-sites (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) as all-day cards (in `NO_TIME_SOURCES`); `scrapeHeritageFest` (source `heritage-fest`) scrapes Singapore HeritageFest dated programmes (`/sgheritagefest/programmes`, paginated `?page=N`). **Date trap:** festival detail JSON-LD `startDate`/`endDate` are garbage placeholders (`0001-01-01`); `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`) parses the real schedule from visible prose ("9, 16, 23 May • 03:30pm"), infers the year (annual festival, no year in prose), expands comma-lists into occurrences, caps at one year forward, and **handles date ranges natively** as `(start_time, end_time)` pairs with `is_recurring=false` (supports both same-month `"1 - 24 May"` and multi-month `"24 Apr - 24 May"`; end_time is set to SGT 23:59 of the end day so the row stays visible on its last day). Mixed range+list prose (`"15 - 16, 23 May"`) still bails to the DeepSeek backstop. `looksLikeHeritagePlaceholder()` flags the `0001-01-01` / ≥2099 sentinels.
 
 `scheduleToISO()` in `date-handler.ts` converts `ScheduleResult` → ISO timestamp pair for scraper use.
 
@@ -166,7 +168,7 @@ Frontend features:
 - **Config:** `apps/web/playwright.config.ts` — Chromium, desktop (1280x800) + mobile (375x812) projects. Project routing by filename: `testMatch: /test4-mobile/` for mobile, `testIgnore: /test4-mobile/` for desktop. Port + base URL configurable via `PLAYWRIGHT_PORT` / `PLAYWRIGHT_BASE_URL` env vars (when `PLAYWRIGHT_BASE_URL` is set, the auto-managed `webServer` is skipped — useful for parallel git-worktree testing on alternate ports).
 - **Spec:** `docs/e2e-test-spec.md` — comprehensive test cases covering all page states
 - **Conventions:** `apps/web/e2e/README.md` — required reading before writing/refactoring tests. Covers consolidation rules (one test() per shared setup), `test.step` naming, comment style, async router pitfalls, controlled-input helper, fixture-resilient matchers
-- **Test files:** `apps/web/e2e/test{1-8}-*.spec.ts` plus `test4-mobile-exhibitions.spec.ts`. Coverage: 1=morning, 2=evening, 3=filters/search/modal, 4=mobile (homepage), 4b=mobile-exhibitions (bottom-sheet popover), 5=SSG routes, 6=about/contact, 7=faq, 8=exhibitions home rail + page, 9=exhibitions popover. ~53 total tests.
+- **Test files:** `apps/web/e2e/test{1-11}-*.spec.ts` plus `test4-mobile-exhibitions.spec.ts`, `test10-mobile-i18n.spec.ts`, `test10-link-headers.spec.ts`. Coverage: 1=morning, 2=evening, 3=filters/search/modal, 4=mobile (homepage), 4b=mobile-exhibitions (bottom-sheet popover), 5=SSG routes, 6=about/contact, 7=faq, 8=exhibitions home rail + page, 9=exhibitions popover, 10=i18n + link headers (+ mobile-i18n), 11=markdown content negotiation. 43 total tests across 14 specs.
 - **Dev server:** Auto-started via `webServer` config on port 3000 (or `PLAYWRIGHT_PORT`); skipped when `PLAYWRIGHT_BASE_URL` is set
 - **Mock dates:** Tests use `?mockDate=YYYY-MM-DDTHH:mm:ss` to control SGT time (Wed 8am/2pm/8pm, Sat/Sun)
 - **Vitest exclusion:** `e2e/` directory excluded from vitest via `vitest.config.ts`

@@ -340,17 +340,31 @@ export function parseEventDateExplicit(
     const yMatches = [...text.matchAll(/\b(20\d{2})\b/g)].map((m) => parseInt(m[1], 10));
     return yMatches.length > 0 ? yMatches[yMatches.length - 1] : null;
   })();
-  const dateRe = /\b(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?/gi;
+  // Widened to capture compact "DD & DD Month YYYY" — a leading day that
+  // shares its month with the next day. Audit 2026-06-21 P1a-Fix-5
+  // (Young Moon "24 & 25 July 2026, 8pm"). Without group 2, the leading
+  // "24" wouldn't match (no whitespace+month directly after it) and the
+  // string fell through to compactRe which can't extract time.
+  const dateRe = /\b(\d{1,2})(?:\s*&\s*(\d{1,2}))?\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?/gi;
   const fullDates: { dateStr: string; offset: number }[] = [];
   for (const m of text.matchAll(dateRe)) {
     const day = parseInt(m[1], 10);
-    const monStr = m[2].slice(0, 3).toLowerCase();
+    const monStr = m[3].slice(0, 3).toLowerCase();
     const mi = MONTH_MAP[monStr];
     if (mi == null || day < 1 || day > 31) continue;
-    const year = m[3] ? parseInt(m[3], 10) : inferredYear;
+    const year = m[4] ? parseInt(m[4], 10) : inferredYear;
     if (year == null || year < 2024 || year > 2030) continue;
     const dateStr = `${year}-${String(mi + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     fullDates.push({ dateStr, offset: m.index ?? 0 });
+    // Second day in a "DD & DD Month YYYY" compact list — inherits the
+    // same month + year as the first.
+    if (m[2]) {
+      const day2 = parseInt(m[2], 10);
+      if (day2 >= 1 && day2 <= 31) {
+        const dateStr2 = `${year}-${String(mi + 1).padStart(2, "0")}-${String(day2).padStart(2, "0")}`;
+        fullDates.push({ dateStr: dateStr2, offset: m.index ?? 0 });
+      }
+    }
   }
   // Dedup dates (a single literal "DD Mon YYYY" matches the regex twice if
   // the year sits at the end of a longer phrase).

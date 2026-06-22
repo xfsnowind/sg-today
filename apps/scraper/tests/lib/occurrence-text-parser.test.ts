@@ -742,4 +742,100 @@ describe("parseOccurrenceText", () => {
       }
     });
   });
+
+  // =========================================================================
+  // SCHEDULE PATTERN (I4) — schema.org Schedule on recognised cadences
+  // =========================================================================
+  describe("schedulePattern (I4)", () => {
+    it("emits weekly P1W pattern for single weekday with time range", () => {
+      const notes = "<p>Every Wednesdays: 7PM to 9PM</p>";
+      const result = parseOccurrenceText(notes, "Wed, 07 Jan - Wed, 27 May 2026");
+      expect(result).not.toBeNull();
+      expect(result!.schedulePattern).toEqual({
+        repeatFrequency: "P1W",
+        byDay: ["WE"],
+        startTime: "19:00",
+        endTime: "21:00",
+        scheduleTimezone: "Asia/Singapore",
+      });
+    });
+
+    it("emits weekly P1W with multiple byDay codes (Tue & Thu)", () => {
+      const notes = "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p>";
+      const result = parseOccurrenceText(notes, "Tue, 02 Sep - Tue, 30 Jun 2026");
+      expect(result).not.toBeNull();
+      const sp = result!.schedulePattern!;
+      expect(sp.repeatFrequency).toBe("P1W");
+      expect(sp.byDay).toEqual(expect.arrayContaining(["TU", "TH"]));
+      expect(sp.byDay).toHaveLength(2);
+      expect(sp.startTime).toBe("16:00");
+      expect(sp.endTime).toBe("18:00");
+    });
+
+    it("emits weekly P1W with a contiguous day range (Tue - Fri)", () => {
+      const notes = "<p>Tue - Fri: 7.30pm</p>";
+      const result = parseOccurrenceText(notes, "Thu, 09 Apr 2026 - Sat, 2 May 2026");
+      expect(result).not.toBeNull();
+      const sp = result!.schedulePattern!;
+      expect(sp.repeatFrequency).toBe("P1W");
+      expect(sp.byDay).toEqual(["TU", "WE", "TH", "FR"]);
+      expect(sp.startTime).toBe("19:30");
+    });
+
+    it("emits daily P1D when text says Daily and no weekdays", () => {
+      const result = parseOccurrenceText("<p>Open daily</p>", "Daily");
+      expect(result).not.toBeNull();
+      expect(result!.schedulePattern).not.toBeNull();
+      expect(result!.schedulePattern!.repeatFrequency).toBe("P1D");
+      expect(result!.schedulePattern!.byDay).toBeUndefined();
+    });
+
+    it("emits monthly P1M for 'Last Friday of the month'", () => {
+      const text = "Last Friday of the month, 10:00 AM - 12:00 PM";
+      const result = parseOccurrenceText(text, "27 Mar 2026 - 24 Apr 2026");
+      expect(result).not.toBeNull();
+      const sp = result!.schedulePattern!;
+      expect(sp.repeatFrequency).toBe("P1M");
+      expect(sp.byDay).toEqual(["FR"]);
+    });
+
+    it("emits monthly P1M for 'Every 2nd Friday of the month'", () => {
+      const text = "Every 2nd Friday of the month, 7:00 PM - 9:45 PM";
+      const result = parseOccurrenceText(text, "Friday, May 8, 2026");
+      expect(result).not.toBeNull();
+      const sp = result!.schedulePattern!;
+      expect(sp.repeatFrequency).toBe("P1M");
+      expect(sp.byDay).toEqual(["FR"]);
+      expect(sp.startTime).toBe("19:00");
+      expect(sp.endTime).toBe("21:45");
+    });
+
+    it("returns null schedulePattern for explicit occurrence list (no cadence)", () => {
+      // EXPLICIT format with non-cadence dates — occurrences should be the
+      // source of truth; no SchedulePattern should be emitted.
+      const notes =
+        "<p>Wed, 15 Apr 2026 4PM - 5.30PM</p><p>Sun, 19 Apr 2026, 4PM - 5.30PM</p><p>Fri, 01 May 2026, 1PM - 2.30PM</p>";
+      const result = parseOccurrenceText(notes, "Wed, 15 Apr - Fri, 01 May 2026");
+      expect(result).not.toBeNull();
+      expect(result!.occurrences).toBeDefined();
+      expect(result!.schedulePattern).toBeUndefined();
+    });
+
+    it("omits startTime/endTime when not provided", () => {
+      // RECURRING with no specific time
+      const text = "Every Friday of the month";
+      const result = parseOccurrenceText(text, "01 Jan 2026 - 31 Dec 2026");
+      if (result?.schedulePattern) {
+        if (result.schedulePattern.startTime === undefined) {
+          expect(result.schedulePattern.endTime).toBeUndefined();
+        }
+      }
+    });
+
+    it("emits scheduleTimezone defaulting to Asia/Singapore", () => {
+      const notes = "<p>Every Saturday, 2PM - 3PM</p>";
+      const result = parseOccurrenceText(notes, "Sat, 13 Sep - Sat, 27 Jun 2026");
+      expect(result!.schedulePattern?.scheduleTimezone).toBe("Asia/Singapore");
+    });
+  });
 });

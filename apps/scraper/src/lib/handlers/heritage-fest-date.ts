@@ -18,6 +18,7 @@
  * timestamp for the earliest occurrence.
  */
 import type { OccurrenceInsert } from "@sg-today/types";
+import { fromSGTWallClock, toUtcIso } from "../sgt-time.js";
 
 const MONTHS: Record<string, number> = {
   jan: 0,
@@ -70,22 +71,30 @@ function parseTimeToHHMM(t: string): string | null {
 
 /** Build a UTC ISO from a SGT calendar date + SGT-local "HH:MM". */
 function sgtToUtcIso(dateYmd: string, hhmm: string): string {
-  // `${date}T${hhmm}:00+08:00` is an absolute instant; normalise to UTC Z.
-  return new Date(`${dateYmd}T${hhmm}:00+08:00`).toISOString();
+  // The SGT wall-clock string (date + HH:MM) is interpreted in
+  // Asia/Singapore via `fromSGTWallClock`, then mapped to UTC for the
+  // `Z`-suffix output shape upsertEvents expects.
+  return toUtcIso(fromSGTWallClock(`${dateYmd}T${hhmm}`));
 }
 
 /**
  * Infer the calendar year for a (month, day) with no year in the prose.
  * Pick the nearest edition: this year if the date is still upcoming (or only
- * recently past, within ~1 month grace so a running festival stays put);
+ * recently past, within grace so a running festival stays put);
  * otherwise roll to next year.
+ *
+ * Grace widened from 31 → 120 days (P2a audit 2026-06-21): the festival
+ * runs ~April-July annually; once a programme is listed on the site, the
+ * current edition's year is correct until the next year's programme page
+ * appears. The old 31-day grace mis-rolled "2 May" prose to year+1 when
+ * scraping in late June.
  */
+const HERITAGE_FEST_GRACE_MS = 120 * 24 * 3600 * 1000;
+
 function inferYear(month: number, day: number, now: Date): number {
   const y = now.getUTCFullYear();
   const candidate = Date.UTC(y, month, day);
-  // Grace: keep this year's edition if the date is no more than ~31 days past.
-  const graceMs = 31 * 24 * 3600 * 1000;
-  if (candidate >= now.getTime() - graceMs) return y;
+  if (candidate >= now.getTime() - HERITAGE_FEST_GRACE_MS) return y;
   return y + 1;
 }
 
@@ -102,46 +111,126 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
   const raw = (prose ?? "").trim();
   if (!raw) return null;
 
-  // Date RANGES ("24 Apr - 24 May", "15 - 16 May") are ambiguous to expand
-  // into discrete occurrences — bail and let raw_date_text + the DeepSeek
-  // backstop handle them rather than mis-dating to a single endpoint.
-  // Match a hyphen/en-dash/em-dash flanked by digits (a day range) anywhere
-  // before the optional "• TIME" tail.
+  // Date RANGES — "24 Apr - 24 May", "1 - 24 May", "16 - 17 May" — are
+  // handled natively as (start_time, end_time) pairs.
+  //
+  // Audit 2026-06-22 P4e: previously this branch returned null and relied on
+  // the DeepSeek inline-autofix backstop to fix the row at upsert time. That
+  // worked in prod but left 3 heritage-fest rows pinned at `today` whenever
+  // the audit ran with SKIP_DEEPSEEK=1, plus a daily-scrape latency penalty
+  // in prod (an extra DeepSeek round-trip per range row). Parsing the range
+  // here removes both costs without touching the comma-list path.
+  //
+  // Mixed shapes that interleave a range with a comma list (e.g.
+  // "15 - 16, 23 May") still bail — DeepSeek owns those.
   const beforeTime = raw.split(/[•·|]/)[0];
-  // A dash flanked by date tokens (digit or month word) on both sides signals
-  // a range: "15 - 16 May", "24 Apr - 24 May".
-  if (/[\dA-Za-z]\s*[-–—]\s*\d/.test(beforeTime)) return null;
+  const isRange = /[\dA-Za-z]\s*[-–—]\s*\d/.test(beforeTime);
+  const hasCommaInsideRangePart = /,/.test(beforeTime);
+  if (isRange && !hasCommaInsideRangePart) {
+    // Strip the "• TIME" tail; sgt time is shared between start/end.
+    const timeMatchR = raw.match(/[•·|]\s*(\d{1,2}(?:[.:]\d{2})?\s*[ap]m)/i);
+    const hhmmR = timeMatchR ? parseTimeToHHMM(timeMatchR[1]) : null;
+
+    // Multi-month range: "24 Apr - 24 May" / "24 Apr - 24 May 2026".
+    let m = beforeTime.match(
+      /(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+\d{4})?\s*[-–—]\s*(\d{1,2})\s+([A-Za-z]{3,9})/,
+    );
+    let startDay: number | undefined;
+    let startMonth: number | undefined;
+    let endDay: number | undefined;
+    let endMonth: number | undefined;
+    if (m) {
+      startDay = Number.parseInt(m[1], 10);
+      startMonth = MONTHS[m[2].toLowerCase().slice(0, 3)];
+      endDay = Number.parseInt(m[3], 10);
+      endMonth = MONTHS[m[4].toLowerCase().slice(0, 3)];
+    } else {
+      // Same-month range: "1 - 24 May" / "16 - 17 May".
+      m = beforeTime.match(/(\d{1,2})\s*[-–—]\s*(\d{1,2})\s+([A-Za-z]{3,9})/);
+      if (m) {
+        startDay = Number.parseInt(m[1], 10);
+        endDay = Number.parseInt(m[2], 10);
+        endMonth = MONTHS[m[3].toLowerCase().slice(0, 3)];
+        startMonth = endMonth;
+      }
+    }
+    if (startMonth === undefined || endMonth === undefined) return null;
+    const startYear = inferYear(startMonth, startDay!, now);
+    // Across-year wrap (e.g. start Dec, end Jan): bump end year by one when
+    // end-month sorts before start-month. The festival never wraps this way in
+    // practice, but the check is cheap.
+    const endYear = endMonth >= startMonth ? startYear : startYear + 1;
+    const startYmd = `${startYear}-${String(startMonth + 1).padStart(2, "0")}-${String(startDay).padStart(2, "0")}`;
+    const endYmd = `${endYear}-${String(endMonth + 1).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`;
+    return {
+      start_time: sgtToUtcIso(startYmd, hhmmR ?? "00:00"),
+      end_time: sgtToUtcIso(endYmd, "23:59"),
+      is_recurring: false,
+      raw_date_text: raw,
+    };
+  }
+  // Range mixed with a comma list — leave for DeepSeek.
+  if (isRange) return null;
 
   // Split off an optional "• TIME" tail (bullet is U+2022 or a plain dot/pipe).
   const timeMatch = raw.match(/[•·|]\s*(\d{1,2}(?:[.:]\d{2})?\s*[ap]m)/i);
   const hhmm = timeMatch ? parseTimeToHHMM(timeMatch[1]) : null;
 
-  // Days-and-month: one or more comma-separated day numbers, then a month.
-  const dm = raw.match(/((?:\d{1,2}\s*,\s*)*\d{1,2})\s+([A-Za-z]{3,9})/);
-  if (!dm) return null;
-  const month = MONTHS[dm[2].toLowerCase().slice(0, 3)];
-  if (month === undefined) return null;
-  const days = dm[1]
-    .split(",")
-    .map((d) => Number.parseInt(d.trim(), 10))
-    .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31);
-  if (days.length === 0) return null;
+  // D-1 (follow-up from P2a): multi-pass parsing for multi-month comma
+  // lists like "21 May, 28 May, 4, 11 Jun". The prior single-regex parser
+  // captured only the first (day-list, month) segment, dropping the rest.
+  // matchAll iterates every segment; each contributes its day list under
+  // its own month.
+  const dmRe = /((?:\d{1,2}\s*,\s*)*\d{1,2})\s+([A-Za-z]{3,9})/g;
+  const segments: { days: number[]; month: number }[] = [];
+  for (const m of raw.matchAll(dmRe)) {
+    const segMonth = MONTHS[m[2].toLowerCase().slice(0, 3)];
+    if (segMonth === undefined) continue;
+    const segDays = m[1]
+      .split(",")
+      .map((d) => Number.parseInt(d.trim(), 10))
+      .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31);
+    if (segDays.length === 0) continue;
+    segments.push({ days: segDays, month: segMonth });
+  }
+  if (segments.length === 0) return null;
 
   const oneYearOut = now.getTime() + 365 * 24 * 3600 * 1000;
 
-  // Build a calendar date per day, inferring year per-day, capping at +1yr.
-  const dated = days
-    .map((day) => {
-      const year = inferYear(month, day, now);
-      const ymd = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      return { ymd, ms: Date.UTC(year, month, day) };
-    })
+  // P2a (audit 2026-06-21): apply year as a CLUSTER, not per-day. If ANY
+  // (day, month) pair in the prose falls inside the current year's grace
+  // window, all entries share the current year. Without this, "21 May, 28
+  // May, 4, 11 Jun • 10:00am" scraped on 2026-06-21 produced [2026-05-21,
+  // 2027-05-28, 2026-06-04, 2026-06-11] — the per-day inferYear rolled
+  // 28 May to 2027 while the other three stayed at 2026, leaving a phantom
+  // 2027 occurrence.
+  const currentYear = now.getUTCFullYear();
+  const anyEntryInCurrentYear = segments.some((seg) =>
+    seg.days.some((day) => inferYear(seg.month, day, now) === currentYear),
+  );
+  const yearForCluster = anyEntryInCurrentYear ? currentYear : currentYear + 1;
+
+  // Build a calendar date per (segment, day) pair with the cluster year,
+  // capping at +1yr.
+  const dated = segments
+    .flatMap((seg) =>
+      seg.days.map((day) => {
+        const ymd = `${yearForCluster}-${String(seg.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        return { ymd, ms: Date.UTC(yearForCluster, seg.month, day) };
+      }),
+    )
     .filter((d) => d.ms <= oneYearOut)
     .sort((a, b) => a.ms - b.ms);
 
   if (dated.length === 0) return null;
 
-  const firstStart = sgtToUtcIso(dated[0].ymd, hhmm ?? "00:00");
+  // P2a: pick FIRST-UPCOMING session as start_time, not the earliest in the
+  // sorted list (which may already be past). One-day grace below covers
+  // "today" so a same-day event survives the filter.
+  const oneDayGraceMs = 24 * 3600 * 1000;
+  const upcoming = dated.filter((d) => d.ms >= now.getTime() - oneDayGraceMs);
+  const head = upcoming[0] ?? dated[0];
+  const firstStart = sgtToUtcIso(head.ymd, hhmm ?? "00:00");
 
   if (dated.length === 1) {
     return {

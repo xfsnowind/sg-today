@@ -12,6 +12,8 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { DateTime } from "luxon";
+import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
 import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -210,20 +212,66 @@ export async function scrapeSportsHub(): Promise<{
   //   2. Show time (only when start_time is midnight UTC, i.e. card had no
   //      time and the date pipeline left it at 00:00). Same 4-strategy logic
   //      as before.
+  // `needsTime`: an event lacks a real clock time when its start_time is
+  // a midnight literal in either zone the upstream paths produce:
+  //   - UTC midnight (`…T00:00:00.000Z`) — the listing card had no time,
+  //     so parseDateString built a date-only UTC instant.
+  //   - SGT midnight (`…T00:00:00+08:00`) — applyDateAutoFix wrote an
+  //     SGT-anchored date-only fallback.
+  // Both carry the same "no real clock time" semantic. We ask Luxon for
+  // the input's NATIVE zone hour: a `Z` literal returns its UTC hour
+  // (0 for UTC midnight); a `+08:00` literal returns its SGT hour
+  // (0 for SGT midnight). Audit 2026-06-21 P0a: 14 events stuck on SGT
+  // next-day midnight because the previous string-shape check missed
+  // the SGT-literal form — Luxon eats both shapes in one path.
   const needsTime = (e: ScraperEvent): boolean => {
-    const d = new Date(e.start_time);
-    return d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+    if (!e.start_time) return true;
+    const native = fromISO(e.start_time);
+    return native.hour === 0 && native.minute === 0;
   };
 
+  // `mergeDateWithTime`: swap the date portion of `existingISO` to
+  // `newDate` while preserving its clock time. There are three input
+  // shapes to handle, mirroring the pre-Luxon implementation:
+  //   1. null existingISO → `newDate` at UTC midnight (`Z` suffix).
+  //   2. SGT-midnight literal (`…T00:00:00+08:00`, set by applyDateAutoFix)
+  //      → preserve the `+08:00` shape so the SGT-midnight sentinel
+  //      identity propagates (used by needsTime/sgtDateComponents).
+  //   3. Anything else → carry the existing native-zone clock time onto
+  //      `newDate`, output in the same `Z` shape as before.
   const mergeDateWithTime = (existingISO: string | null, newDate: string): string => {
     if (!existingISO) {
       return `${newDate}T00:00:00.000Z`;
     }
-    const d = new Date(existingISO);
-    const hh = String(d.getUTCHours()).padStart(2, "0");
-    const mm = String(d.getUTCMinutes()).padStart(2, "0");
-    const ss = String(d.getUTCSeconds()).padStart(2, "0");
-    return `${newDate}T${hh}:${mm}:${ss}.000Z`;
+    const native = fromISO(existingISO);
+    // SGT-midnight literal preservation — matches the pre-Luxon regex.
+    if (
+      native.zone.name === SGT &&
+      native.hour === 0 &&
+      native.minute === 0 &&
+      native.second === 0
+    ) {
+      return `${newDate}T00:00:00+08:00`;
+    }
+    // Carry the existing native-zone clock time onto the new date.
+    // .toUTC() then emits the same `Z` shape as the pre-Luxon path.
+    const merged = native.set({
+      year: parseInt(newDate.slice(0, 4), 10),
+      month: parseInt(newDate.slice(5, 7), 10),
+      day: parseInt(newDate.slice(8, 10), 10),
+    });
+    return merged.toUTC().toISO()!;
+  };
+
+  // Extract SGT calendar date components from an event.start_time. The
+  // previous implementation maintained two branches (regex-match the
+  // `+08:00` literal vs. Intl.DateTimeFormat for everything else) because
+  // a naive `getUTCDate()` shifts the day back when the input is an
+  // SGT-midnight literal (P0a follow-up, audit 2026-06-21). Luxon eats
+  // both forms via `setZone(SGT)` — one path, one bug class eliminated
+  // by construction.
+  const sgtDateComponents = (iso: string): { yyyy: string; mm: string; dd: string } => {
+    return sgtDateParts(fromISO(iso));
   };
 
   const toEnrich = inserts.filter((e) => e.source_url != null).slice(0, MAX_DETAIL_FETCHES);
@@ -252,14 +300,14 @@ export async function scrapeSportsHub(): Promise<{
             //    base.
             const detailDate = extractKallangDate(html);
             if (detailDate) {
-              const cardStart = new Date(event.start_time);
-              const detailStart = new Date(`${detailDate.start}T00:00:00Z`);
-              const cardDayUTC = Date.UTC(
-                cardStart.getUTCFullYear(),
-                cardStart.getUTCMonth(),
-                cardStart.getUTCDate(),
-              );
-              const dayDiff = Math.abs(detailStart.getTime() - cardDayUTC) / 86400000;
+              // Compare day-level dates between the listing card and the
+              // detail page. The card may be an SGT-offset literal at
+              // midnight, in which case the previous `getUTCDate()` path
+              // shifted to the previous calendar day; Luxon's `setZone`
+              // keeps the comparison in SGT regardless.
+              const cardSgt = fromISO(event.start_time).setZone(SGT).startOf("day");
+              const detailSgt = DateTime.fromISO(detailDate.start, { zone: SGT }).startOf("day");
+              const dayDiff = Math.abs(detailSgt.diff(cardSgt, "days").days);
               if (dayDiff >= 1) {
                 event.start_time = mergeDateWithTime(event.start_time, detailDate.start);
                 event.end_time = detailDate.end
@@ -313,10 +361,7 @@ export async function scrapeSportsHub(): Promise<{
               if (pm && h !== 12) h += 12;
               if (!pm && h === 12) h = 0;
               if (h <= 23 && min <= 59) {
-                const d = new Date(event.start_time);
-                const yyyy = d.getUTCFullYear();
-                const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-                const dd = String(d.getUTCDate()).padStart(2, "0");
+                const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
                 event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
                 console.log(
                   `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
@@ -343,10 +388,7 @@ export async function scrapeSportsHub(): Promise<{
                   if (pm && h !== 12) h += 12;
                   if (!pm && h === 12) h = 0;
                   if (h > 23 || min > 59) return; // invalid time, skip
-                  const d = new Date(event.start_time);
-                  const yyyy = d.getUTCFullYear();
-                  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-                  const dd = String(d.getUTCDate()).padStart(2, "0");
+                  const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
                   event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
                   console.log(
                     `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
@@ -372,17 +414,11 @@ export async function scrapeSportsHub(): Promise<{
               const open = parseHM(hoursMatch[1], hoursMatch[2]);
               const close = parseHM(hoursMatch[3], hoursMatch[4]);
               if (open.h <= 23 && close.h <= 23) {
-                const d = new Date(event.start_time);
-                const yyyy = d.getUTCFullYear();
-                const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-                const dd = String(d.getUTCDate()).padStart(2, "0");
+                const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
                 event.start_time = `${yyyy}-${mm}-${dd}T${String(open.h).padStart(2, "0")}:${String(open.min).padStart(2, "0")}:00+08:00`;
                 // Set end_time = series end date + daily closing time
                 if (event.end_time) {
-                  const ed = new Date(event.end_time);
-                  const eYyyy = ed.getUTCFullYear();
-                  const eMm = String(ed.getUTCMonth() + 1).padStart(2, "0");
-                  const eDd = String(ed.getUTCDate()).padStart(2, "0");
+                  const { yyyy: eYyyy, mm: eMm, dd: eDd } = sgtDateComponents(event.end_time);
                   event.end_time = `${eYyyy}-${eMm}-${eDd}T${String(close.h).padStart(2, "0")}:${String(close.min).padStart(2, "0")}:00+08:00`;
                 }
                 console.log(
@@ -401,10 +437,7 @@ export async function scrapeSportsHub(): Promise<{
               const pm = descMatch[2].toLowerCase() === "pm";
               if (pm && h !== 12) h += 12;
               if (!pm && h === 12) h = 0;
-              const d = new Date(event.start_time);
-              const yyyy = d.getUTCFullYear();
-              const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-              const dd = String(d.getUTCDate()).padStart(2, "0");
+              const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
               event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:00:00+08:00`;
               console.log(
                 `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
@@ -436,10 +469,16 @@ export async function scrapeSportsHub(): Promise<{
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
+        // Use the UTC calendar date of the event.start_time as the
+        // weekday-expansion range bound (preserves the pre-Luxon behaviour
+        // which sliced the UTC-ISO prefix). Luxon's fromISO + toFormat
+        // makes the zone explicit so the slicing is no longer
+        // implementation-dependent on the input string shape.
+        const startDate =
+          parsed.startDate ?? fromISO(event.start_time).toUTC().toFormat("yyyy-MM-dd");
         const endDate =
           parsed.endDate ??
-          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+          (event.end_time ? fromISO(event.end_time).toUTC().toFormat("yyyy-MM-dd") : startDate);
         const occs = generateOccurrences({
           startDate,
           endDate,

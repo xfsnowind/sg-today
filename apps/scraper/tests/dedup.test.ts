@@ -167,6 +167,250 @@ describe("dedup", () => {
     expect(capturedIds).toHaveLength(1);
   });
 
+  it("luma wins over eventbrite when same title + same day (luma is canonical AI/tech meetup host)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "luma-1",
+                  title: "Claude for Finance — Singapore",
+                  source: "luma",
+                  start_time: "2026-07-10T11:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "eb-1",
+                  title: "Claude for Finance — Singapore",
+                  source: "eventbrite",
+                  start_time: "2026-07-10T11:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["eb-1"]);
+  });
+
+  it("luma wins over meetup when same canonical URL (luma > meetup despite Meetup syndication)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "luma-2",
+                  title: "Singapore AI Builders Meetup",
+                  source: "luma",
+                  source_url: "https://luma.com/sg-ai-builders?utm_source=sgtoday",
+                  start_time: "2026-07-15T19:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "meetup-2",
+                  title: "SG AI Builders — Monthly",
+                  source: "meetup",
+                  source_url: "https://luma.com/sg-ai-builders?utm_medium=meetup_x",
+                  start_time: "2026-07-15T19:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["meetup-2"]);
+  });
+
+  it("heritage-fest wins over visitsg when same title + same day (NHB is canonical for HeritageFest)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "hf-1",
+                  title: "Singapore HeritageFest 2026 Opening",
+                  source: "heritage-fest",
+                  start_time: "2026-05-09T02:30:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-1",
+                  title: "Singapore HeritageFest 2026 Opening",
+                  source: "visitsg",
+                  start_time: "2026-05-09T02:30:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-1"]);
+  });
+
+  it("heritage-museum wins over visitsg when same title + same day (NHB sub-sites are canonical for museum exhibits)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "hm-1",
+                  title: "Changi Chapel and Museum Exhibition",
+                  source: "heritage-museum",
+                  start_time: "2026-08-01T00:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-2",
+                  title: "Changi Chapel and Museum Exhibition",
+                  source: "visitsg",
+                  start_time: "2026-08-01T00:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-2"]);
+  });
+
+  it("natgallery wins over visitsg when same canonical URL (canonical-venue rule applies via URL match)", async () => {
+    // Real-world case from 2026-06-20 audit: visitsg's "He Xiangning: Ink &
+    // Intent ... at National Gallery Singapore" links to the same natgallery
+    // detail URL as the natgallery row. Without this rule, visitsg syndication
+    // was winning over the canonical natgallery row.
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "ng-1",
+                  title: "He Xiangning: Ink & Intent",
+                  source: "natgallery",
+                  source_url:
+                    "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=natgallery",
+                  start_time: "2026-04-01T02:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-3",
+                  title: "He Xiangning: Ink & Intent at National Gallery Singapore",
+                  source: "visitsg",
+                  source_url:
+                    "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
+                  start_time: "2026-04-01T02:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-3"]);
+  });
+
+  it("esplanade wins over visitsg when same title + same day (esplanade owns its venue programmes)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "esp-1",
+                  title: "Esplanade Presents: Pesta Raya 2026",
+                  source: "esplanade",
+                  start_time: "2026-05-30T11:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-4",
+                  title: "Esplanade Presents: Pesta Raya 2026",
+                  source: "visitsg",
+                  start_time: "2026-05-30T11:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual(["vsg-4"]);
+  });
+
   it("does nothing when no events exist", async () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
@@ -516,6 +760,30 @@ describe("sourcePriority", () => {
   it("registers both heritage slugs (not -1 — they must win/lose dedup deterministically)", () => {
     expect(sourcePriority("heritage-museum")).toBeGreaterThanOrEqual(0);
     expect(sourcePriority("heritage-fest")).toBeGreaterThanOrEqual(0);
+  });
+
+  it("ranks heritage-fest above visitsg (NHB is canonical organizer of HeritageFest; visitsg is syndicator)", () => {
+    expect(sourcePriority("heritage-fest")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks heritage-museum above visitsg (NHB sub-sites are canonical for museum exhibitions)", () => {
+    expect(sourcePriority("heritage-museum")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks natgallery above visitsg (natgallery is canonical organizer of its own exhibitions)", () => {
+    expect(sourcePriority("natgallery")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks esplanade above visitsg (esplanade is canonical for its venue programmes)", () => {
+    expect(sourcePriority("esplanade")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks mandai above visitsg (mandai is canonical for its zoo / river-wonders / bird-paradise events)", () => {
+    expect(sourcePriority("mandai")).toBeGreaterThan(sourcePriority("visitsg"));
+  });
+
+  it("ranks sentosa above visitsg (sentosa is canonical for events on Sentosa Island)", () => {
+    expect(sourcePriority("sentosa")).toBeGreaterThan(sourcePriority("visitsg"));
   });
 });
 

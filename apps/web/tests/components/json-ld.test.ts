@@ -83,6 +83,7 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     reviewed_at: null,
     is_recurring: false,
     recurrence_pattern: null,
+    schedule_pattern: null,
     venue: null,
     ...overrides,
   };
@@ -632,5 +633,63 @@ describe("DatasetJsonLd component (#112)", () => {
     const schema = extractJsonLd(DatasetJsonLd());
     expect(schema.creator).toEqual({ "@id": "https://sgtoday.sg/#organization" });
     expect(schema.publisher).toEqual({ "@id": "https://sgtoday.sg/#organization" });
+  });
+});
+
+// I4 — when schedule_pattern is set on an Event, buildEventSchema MUST
+// emit `eventSchedule` and OMIT `startDate` / `endDate` per schema.org
+// canonical recurring-event modeling (F1.2 / F3.1).
+describe("buildEventSchema schedule_pattern handling (I4)", () => {
+  it("emits eventSchedule when schedule_pattern is set", () => {
+    const event = makeEvent({
+      schedule_pattern: {
+        repeatFrequency: "P1W",
+        byDay: ["TU", "TH"],
+        startTime: "19:00",
+        endTime: "21:00",
+        scheduleTimezone: "Asia/Singapore",
+      },
+    });
+    const schema = buildEventSchema(event) as Record<string, unknown>;
+    expect(schema.eventSchedule).toEqual({
+      "@type": "Schedule",
+      repeatFrequency: "P1W",
+      byDay: ["TU", "TH"],
+      startTime: "19:00",
+      endTime: "21:00",
+      scheduleTimezone: "Asia/Singapore",
+    });
+  });
+
+  it("omits startDate and endDate when schedule_pattern is set (F1.2 / F3.1)", () => {
+    const event = makeEvent({
+      end_time: "2026-12-31T22:00:00Z",
+      schedule_pattern: {
+        repeatFrequency: "P1W",
+        byDay: ["WE"],
+        startTime: "19:00",
+        scheduleTimezone: "Asia/Singapore",
+      },
+    });
+    const schema = buildEventSchema(event) as Record<string, unknown>;
+    expect(schema).not.toHaveProperty("startDate");
+    expect(schema).not.toHaveProperty("endDate");
+  });
+
+  it("keeps existing startDate/endDate behaviour when schedule_pattern is null", () => {
+    const event = makeEvent({
+      end_time: "2026-04-13T22:00:00Z",
+      schedule_pattern: null,
+    });
+    const schema = buildEventSchema(event) as Record<string, unknown>;
+    expect(schema.startDate).toBe("2026-04-13T10:00:00Z");
+    expect(schema.endDate).toBe("2026-04-13T22:00:00Z");
+    expect(schema).not.toHaveProperty("eventSchedule");
+  });
+
+  it("omits eventSchedule when schedule_pattern is null", () => {
+    const event = makeEvent({ schedule_pattern: null });
+    const schema = buildEventSchema(event) as Record<string, unknown>;
+    expect(schema).not.toHaveProperty("eventSchedule");
   });
 });

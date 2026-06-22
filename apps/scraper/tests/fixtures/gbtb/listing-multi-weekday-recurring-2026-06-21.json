@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "title": "Sakura Matsuri",
+      "detail": "Floral display celebrating cherry blossoms",
+      "info": "<span class=\"gbb-event\">Fri, 13 Mar - Wed, 15 Apr 2026</span> <span class=\"gbb-hours\">9.00am - 9.00pm</span> <span class=\"gbb-location\">Flower Dome</span>",
+      "imagePath16x9": "/content/dam/gbtb/sakura-16x9.jpg",
+      "imagePath1x1": "/content/dam/gbtb/sakura-1x1.jpg",
+      "url": "/en/things-to-do/calendar-of-events/sakura.html",
+      "note": "Experience the beauty of cherry blossoms in Flower Dome",
+      "categoryLabel": "Floral Display"
+    },
+    {
+      "title": "Mid-Autumn Festival",
+      "detail": "Lanterns and mooncakes",
+      "info": "<span class=\"gbb-event\">20 Sep 2026</span> <span class=\"gbb-hours\">6.00pm - 10.00pm</span> <span class=\"gbb-location\">Supertree Grove</span>",
+      "imagePath16x9": "/content/dam/gbtb/mid-autumn-16x9.jpg",
+      "url": "/en/things-to-do/calendar-of-events/mid-autumn.html",
+      "note": "Celebrate with lantern displays at Supertree Grove. Free admission",
+      "categoryLabel": "Festival"
+    },
+    {
+      "title": "Orchid Show",
+      "detail": "Weekend orchid showcase",
+      "info": "<span class=\"gbb-event\">Fri, 1 May - Sun, 30 Jun 2026</span> <span class=\"gbb-hours\">9.00am - 6.00pm</span>",
+      "imagePath16x9": "/content/dam/gbtb/orchid-16x9.jpg",
+      "url": "/en/things-to-do/calendar-of-events/orchid-show.html",
+      "note": "Every Friday to Sunday, orchid exhibition curated by horticulturists",
+      "categoryLabel": "Floral Display"
+    }
+  ],
+  "totalPages": 1,
+  "currentPageNum": 1,
+  "resultTotal": 3
+}

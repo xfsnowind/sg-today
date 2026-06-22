@@ -1,0 +1,82 @@
+# Scraper golden-fixture coverage
+
+**Why this exists:** the live audit (`apps/scraper/src/audit.ts`) runs once a
+day against the actual web and catches venue-template drift only after it
+breaks production. Golden fixtures pin each parser's output against a frozen
+HTML/JSON snippet so the same drift fails CI in seconds (~3.7 s for the
+full suite of 601 source tests).
+
+**When to refresh a fixture:** after a live-audit finding that the venue
+rewrote their template. Capture the new shape into the same filename — do
+NOT relax the test assertions. The whole point of the fixture is to make
+template drift visible.
+
+**Anonymisation policy** (applied at capture time):
+
+- Singapore phone numbers (`\d{8}`) → `+65 XXXX XXXX`
+- Email addresses → `redacted@example.com`
+- Real organiser / contact-person names → `[organiser name]`
+- Inline `<script>` / `<style>` stripped when fixture would exceed ~100 KB
+
+## Implemented coverage (Roadmap I7 — first cut)
+
+Tests live under `apps/scraper/tests/sources/*-fixture.test.ts`; fixtures
+under `apps/scraper/tests/fixtures/<source>/`. The shared loader is
+`tests/fixtures/_helpers/load.ts`.
+
+| Source | Fixtures | Parser entry-points pinned | Notable edge cases |
+| ------ | -------: | -------------------------- | ------------------ |
+| `gbtb` (Gardens by the Bay) | 3 JSON | `scrapeGBTB` end-to-end via mocked fetch | Multi-weekday recurring (`Every Friday to Sunday`), `Until DD Mon YYYY` collapse, single-date free show |
+| `sportshub` (The Kallang) | 3 HTML | `parseEventCards`, `extractKallangJsonLdInstant`, `extractKallangPrice` | 3-card listing, JSON-LD T00:00:00 SGT-midnight (Luxon migration preserves it verbatim, no T+1 shift), S$88-S$288 range with credit-card S$10 fee noise filter |
+| `sistic` | 2 JSON | `parseSisticDate`, `parseDateField` | Year-boundary "30 Dec - 14 Feb 2027" prevYear correction, audit-2026-06-21 year+1 bug fix (structured start_date wins), yearless `event_date` with time tail |
+| `mandai` | 1 HTML + 1 JSON | `parseDataProps`, `parseMandaiDateLabels`, `extractMandaiPrice`, `isLikelyMandaiEvent` | `data-props` entity-decoding, `Daily` → 30-day occurrence expansion, `&`-separated discrete dates, sponsorship-PDF rejection |
+| `visitsg` (STB) | 2 HTML | `extractCards`, `isVisitSgFree`, `toSourceId`, `extractEventJsonLd` (venue lift) | "Free Programmes" pill marker, "S$25" price short-circuit, "complimentary" prose, "Free shipping with $80 ticket" decoy, Esplanade venue JSON-LD lift |
+| `natgallery` (National Gallery) | 3 HTML | `extractEventJsonLd`, `extractTicketBlock`, `parseTicketPrice`, `computeIsFree`, `looksLikePlaceholderEnd`, `looksLikePlaceholderStart` | Standard $20 exhibition, free talk with "Free admission" prose, year-3000 endDate sentinel |
+| `nparks` | 3 HTML | `parseEventCards` | "Free" pill → is_free=true, "Donation of $300 per tree" title short-circuit (audit-2026-06-21 P2a Pattern A), regular paid workshop |
+| `heritage-fest` | 2 HTML | `parseFestCards`, `parseHeritageFestDate`, `maxFestPage` | Multi-month comma list "21 May, 28 May, 4, 11 Jun" (cluster year-inference fix), bare "17 May" no-time, date-range BAIL → DeepSeek backstop |
+
+**Per-commit summary:**
+
+- 8 sources × 2-3 fixtures each = 19 fixture files.
+- 4 test files added in the JSON-LD / sitemap group + 3 in the HTML-card
+  group + 2 in the API group = 9 new test files, ~46 new tests on top of
+  the existing 601-test suite.
+- Shared helper at `tests/fixtures/_helpers/load.ts` (`loadFixture` for
+  text, `loadJsonFixture<T>` for parsed JSON).
+
+## TODO — deferred sources (next pass)
+
+These sources are NOT yet covered by golden fixtures. The audit catches them
+on the live web; add fixtures when they accrue a documented regression.
+
+| Source | Why deferred | Suggested first fixture |
+| ------ | ------------ | ----------------------- |
+| `eventbrite` | API-shaped; existing detail-API mock tests already pin most edge cases | Single ticket-availability-expanded event JSON + one search-API JSON with `expand=ticket_availability` omitted (the per-event fallback path) |
+| `meetup` | GraphQL API; existing tests use synthetic shapes | Raw GraphQL response JSON for a Singapore group event |
+| `onepa` | Detail-page JSON enrichment; existing tests cover the price-lift code path | Detail-page HTML with `"minPrice":N,"maxPrice":N` inline JSON + a multi-day prose schedule |
+| `nlb` | Library calendar API; clean JSON, low drift risk | Listing JSON + one event with no end_time (drop-in workshop) |
+| `luma` | `__NEXT_DATA__` hydration blob; existing tests already pin the absolute-UTC `start_at` contract | Trimmed `__NEXT_DATA__` script blob with one series parent + two child events (series-drop behaviour) |
+| `esplanade` | Sitemap + JSON-LD; recently added | Sitemap XML excerpt + one detail-page JSON-LD with `subEvent[]` |
+| `sentosa` | Sitemap + JSON-LD; recently added | Detail page HTML with JSON-LD + the venue-strip behaviour |
+| `heritage-museum` | Ongoing exhibitions, no dated sessions, low audit signal | One museum listing page per sub-site (changichapel / reflectionsatbukitchandu / brasbasahbugis) |
+
+## Patterns established
+
+For future fixture work, follow what the first cut did:
+
+1. **Prefer the smallest pure parser.** Test `parseEventCards` or
+   `extractCards` directly when possible — they're synchronous, take a
+   single string, and need no mocks.
+2. **Mock only when the source file transitively imports supabase / upsert
+   / inline-autofix.** Three lines of `vi.mock(...)` at the top of the
+   test file are enough; never wrap the parser in a runner.
+3. **Frozen `Date` for time-dependent parsers** (e.g. `parseHeritageFestDate`).
+   The "year inference" path drifts with the system clock; pass a frozen
+   `now` rather than relying on `new Date()`.
+4. **Use UTC ISO comparisons** for date assertions where the parser writes
+   UTC strings. `2026-05-17 SGT midnight === 2026-05-16T16:00:00.000Z UTC`
+   — the canonical form is what lands in the DB.
+5. **Pin negative-shape contracts** too. "parser returns null on
+   this input" (e.g. heritage-fest date range, JSON-LD placeholder
+   sentinel) is just as important as the happy path — the DeepSeek
+   backstop only fires when the parser correctly bails.

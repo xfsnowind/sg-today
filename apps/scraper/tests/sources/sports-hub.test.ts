@@ -528,6 +528,277 @@ describe("scrapeSportsHub", () => {
     expect(inserted[0].start_time).toContain("2026-05-25");
   });
 
+  // ----------------------------------------------------------------
+  // Audit 2026-06-21 — P0a: sportshub T+1 timezone bug.
+  // When applyDateAutoFix writes start_time = "<date>T00:00:00+08:00"
+  // (SGT-midnight literal), the subsequent mergeDateWithTime helper
+  // used getUTCHours/Minutes on that value (= 16, 0) and wrote a
+  // literal Z, producing "<date>T16:00:00.000Z" = SGT next-day
+  // midnight. needsTime then saw UTC hour 16 and skipped JSON-LD
+  // enrichment, so the real 20:00 SGT show time was never recovered.
+  // Affected 14 events including Xinyao 44th Reunion, Power Station,
+  // MAMAMOO World Tour. Fix: needsTime + mergeDateWithTime treat
+  // SGT-midnight literals the same as UTC midnight — preserve the
+  // +08:00 offset rather than coercing through new Date() → UTC → Z.
+  // ----------------------------------------------------------------
+  it("preserves SGT-midnight start_time set by autofix and lets JSON-LD enrichment win (audit P0a)", async () => {
+    // Xinyao 44th Reunion Concert — card date "3 Jul 2026", autofix
+    // writes SGT-midnight literal, JSON-LD detail page advertises
+    // 20:00 SGT. Without the fix, final start_time would be the
+    // T+1 bug value "2026-07-03T16:00:00.000Z".
+    const midnightCard = makeSportsHubCard({
+      href: "/events/xinyao-44th-reunion",
+      title: "Xinyao 44th Reunion Concert",
+      date: "3 Jul 2026",
+      imageUrl: "/sites/default/files/xinyao.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("xinyao-44th-reunion")) {
+        const ld = {
+          "@context": "https://schema.org",
+          "@type": "MusicEvent",
+          name: "Xinyao 44th Reunion",
+          startDate: "2026-07-03T20:00:00+08:00",
+          endDate: "2026-07-03T22:30:00+08:00",
+        };
+        return {
+          ok: true,
+          text: async () =>
+            `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body></body></html>`,
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    // Simulate the autofix path: DeepSeek returns date-only, lib/auto-fix.ts
+    // writes start_time = "<date>T00:00:00+08:00" (literal SGT offset, not Z).
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-07-03T00:00:00+08:00";
+      ev.end_time = null;
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // JSON-LD 20:00 SGT must win. Pre-fix, this was "2026-07-03T16:00:00.000Z"
+    // (SGT 2026-07-04 00:00) because mergeDateWithTime mis-handled the
+    // SGT-midnight literal.
+    expect(inserted[0].start_time).toBe("2026-07-03T20:00:00+08:00");
+    expect(inserted[0].start_time).not.toContain("T16:00:00.000Z");
+  });
+
+  it("mergeDateWithTime preserves SGT-midnight literal instead of producing T+1 UTC (audit P0a regression)", async () => {
+    // Power Station "Life Goes On" — same autofix-set SGT midnight;
+    // detail page emits date-only JSON-LD (no time component). After
+    // the date-correction merge fires, start_time must NOT be the
+    // T+1 bug value "2026-08-22T16:00:00.000Z" — it must remain at
+    // SGT midnight so subsequent enrichment strategies can write the
+    // real show time (here: 20:00 from JSON-LD).
+    const midnightCard = makeSportsHubCard({
+      href: "/events/power-station-life-goes-on",
+      title: 'Power Station "Life Goes On"',
+      date: "22 Aug 2026",
+      imageUrl: "/sites/default/files/powerstation.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("power-station-life-goes-on")) {
+        const ld = {
+          "@context": "https://schema.org",
+          "@type": "MusicEvent",
+          name: "Power Station",
+          startDate: "2026-08-22T20:00:00+08:00",
+        };
+        return {
+          ok: true,
+          text: async () =>
+            `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body></body></html>`,
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-08-22T00:00:00+08:00";
+      ev.end_time = null;
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // The T+1 bug signature: a literal UTC string at 16:00. Must NOT happen.
+    expect(inserted[0].start_time).not.toBe("2026-08-22T16:00:00.000Z");
+    expect(inserted[0].start_time).not.toMatch(/T16:00:00\.0+Z$/);
+    // And, because the JSON-LD instant strategy reaches the event, the
+    // real 20:00 SGT show time should be written.
+    expect(inserted[0].start_time).toBe("2026-08-22T20:00:00+08:00");
+  });
+
+  it("needsTime treats SGT-midnight literal as 'no time' and triggers prose enrichment (audit P0a)", async () => {
+    // MAMAMOO World Tour — prose enrichment path. Card has only a date;
+    // autofix writes SGT-midnight literal; detail page has no date-bearing
+    // JSON-LD, just an "Event Time: 8PM" label. needsTime must return true
+    // for the SGT-midnight literal so Strategy 0 fires and writes 20:00 SGT.
+    // (Note: Strategy 0 derives the calendar date from start_time's UTC
+    // components — a separate latent issue out of scope for this fix —
+    // so the date may shift by one day when start_time is an SGT-midnight
+    // literal. The behaviour under test is purely that the time component
+    // becomes a real show time, not midnight, proving needsTime fired.)
+    const midnightCard = makeSportsHubCard({
+      href: "/events/mamamoo-2026",
+      title: "MAMAMOO 2026 World Tour",
+      date: "31 Jul 2026",
+      imageUrl: "/sites/default/files/mamamoo.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("mamamoo-2026")) {
+        return {
+          ok: true,
+          text: async () => "<html><body><p>Event Time: 8PM. Doors open at 7PM.</p></body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-07-31T00:00:00+08:00";
+      ev.end_time = null;
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Strategy 0 fires (because needsTime treats SGT-midnight as "no time")
+    // and writes 20:00 SGT on the EXACT calendar date — the prior softened
+    // assertion `/T20:00:00\+08:00$/` allowed a date-shift by one day
+    // (latent bug now fixed via the SGT-aware date-components helper).
+    expect(inserted[0].start_time).toBe("2026-07-31T20:00:00+08:00");
+    expect(inserted[0].start_time).not.toMatch(/T16:00:00\.0+Z$/);
+  });
+
+  it("Strategy 0 builds correct SGT calendar date from SGT-midnight start_time literal (audit P0a follow-up)", async () => {
+    // Regression for the latent issue called out in P0a: Strategy 0 read
+    // event.start_time via getUTCDate() on an SGT-midnight literal
+    // ("2026-08-22T00:00:00+08:00"), which resolves to UTC 2026-08-21T16:00
+    // and yields date 21 — one day BEFORE the real SGT date. Result: real
+    // show time written to the wrong calendar day.
+    const midnightCard = makeSportsHubCard({
+      href: "/events/strategy-0-date-shift",
+      title: "Strategy 0 SGT date test",
+      date: "22 Aug 2026",
+      imageUrl: "/sites/default/files/test.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("strategy-0-date-shift")) {
+        return {
+          ok: true,
+          text: async () => "<html><body><p>Event Time: 8PM</p></body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-08-22T00:00:00+08:00";
+      ev.end_time = null;
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Must be Aug 22 (the SGT date), NOT Aug 21 (UTC date).
+    expect(inserted[0].start_time).toBe("2026-08-22T20:00:00+08:00");
+  });
+
+  it("Strategy 1 (DOORS OPEN) builds correct SGT calendar date from SGT-midnight start_time", async () => {
+    // Same bug surface as Strategy 0 — Strategy 1 also reads getUTCDate().
+    const midnightCard = makeSportsHubCard({
+      href: "/events/strategy-1-date-shift",
+      title: "Strategy 1 SGT date test",
+      date: "22 Aug 2026",
+      imageUrl: "/sites/default/files/test.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("strategy-1-date-shift")) {
+        return {
+          ok: true,
+          text: async () =>
+            "<html><body>DOORS OPEN TIME: 6:30 PM. Show starts at 7:30 PM</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-08-22T00:00:00+08:00";
+      ev.end_time = null;
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toBe("2026-08-22T19:30:00+08:00");
+  });
+
+  it("Strategy 2 (operating hours range) builds correct SGT calendar date from SGT-midnight start_time", async () => {
+    const midnightCard = makeSportsHubCard({
+      href: "/events/strategy-2-date-shift",
+      title: "Strategy 2 SGT date test",
+      date: "22 Aug 2026 - 25 Aug 2026",
+      imageUrl: "/sites/default/files/test.jpg",
+    });
+    const page = makeSportsHubPage([midnightCard]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (typeof url === "string" && url.includes("strategy-2-date-shift")) {
+        return {
+          ok: true,
+          text: async () => "<html><body>Open daily 11:00AM - 10:00PM</body></html>",
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
+      ev.start_time = "2026-08-22T00:00:00+08:00";
+      ev.end_time = "2026-08-25T00:00:00+08:00";
+    });
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    // Both start AND end must use SGT dates, not UTC-shifted dates.
+    expect(inserted[0].start_time).toBe("2026-08-22T11:00:00+08:00");
+    expect(inserted[0].end_time).toBe("2026-08-25T22:00:00+08:00");
+  });
+
   it("uses JSON-LD instant to fix midnight events even when prose times disagree (G.E.M. audit)", async () => {
     // G.E.M. audit (2026-05-21): card had only a date so start_time landed
     // at SGT midnight; detail page advertises "Doors Open Time: 5:30PM"

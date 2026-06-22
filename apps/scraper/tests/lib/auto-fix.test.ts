@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
 vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule: vi.fn() }));
+vi.mock("../../src/lib/rule-validator.js", () => ({
+  validateRuleBeforePersist: vi.fn(),
+}));
 vi.mock("../../src/lib/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(),
   putCachedDeepSeekDate: vi.fn(),
@@ -11,6 +14,7 @@ vi.mock("../../src/lib/deepseek-cache.js", () => ({
 import { processAutoFix } from "../../src/lib/auto-fix.js";
 import { callDeepSeek } from "../../src/lib/deepseek.js";
 import { saveRule } from "../../src/lib/rule-engine.js";
+import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
 import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "../../src/lib/deepseek-cache.js";
 
 beforeEach(() => {
@@ -19,6 +23,9 @@ beforeEach(() => {
   // override these per-case via vi.mocked(...).mockResolvedValueOnce.
   vi.mocked(getCachedDeepSeekDate).mockResolvedValue(null);
   vi.mocked(putCachedDeepSeekDate).mockResolvedValue(undefined);
+  // I8: default — validator accepts. Tests that exercise rejection
+  // (the P0c smoking-gun scenario) override per-case via mockResolvedValueOnce.
+  vi.mocked(validateRuleBeforePersist).mockResolvedValue(true);
 });
 
 describe("processAutoFix", () => {
@@ -278,6 +285,56 @@ describe("processAutoFix", () => {
     expect(result.resolved).toBe(false);
     expect(result.ruleSaved).toBe(false);
     expect(saveRule).not.toHaveBeenCalled();
+  });
+
+  // --- I8: pre-persist rule validation wiring -------------------------------
+
+  it("I8: skips saveRule when validateRuleBeforePersist returns false (P0c poisoning guard)", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "00:00", end_date: null, end_time: null },
+      is_reusable: true,
+      confidence: 90,
+      rule: {
+        pattern_name: "poisoned_midnight",
+        regex_pattern: ".*",
+        extract_function:
+          "return { date: '2026-04-07', start: '00:00', end: null, endDate: null };",
+        examples: ["any"],
+      },
+    });
+    vi.mocked(validateRuleBeforePersist).mockResolvedValueOnce(false);
+    vi.mocked(saveRule).mockResolvedValue(undefined);
+
+    const result = await processAutoFix("nparks", "21 June 2026 10:00 AM");
+
+    // Event itself still resolves on the extracted timestamp — only the
+    // rule write is gated. Next scrape gets another DeepSeek pass.
+    expect(result.resolved).toBe(true);
+    expect(saveRule).not.toHaveBeenCalled();
+    expect(result.ruleSaved).toBe(false);
+    expect(result.ruleSaveError).toContain("rule rejected");
+  });
+
+  it("I8: calls saveRule when validateRuleBeforePersist returns true (default healthy path)", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: { start_date: "2026-04-07", start_time: "10:30", end_date: null, end_time: null },
+      is_reusable: true,
+      confidence: 90,
+      rule: {
+        pattern_name: "healthy",
+        regex_pattern: ".*",
+        extract_function: "return null;",
+        examples: [],
+      },
+    });
+    vi.mocked(validateRuleBeforePersist).mockResolvedValueOnce(true);
+    vi.mocked(saveRule).mockResolvedValue(undefined);
+
+    const result = await processAutoFix("nparks", "Sat, 07 Apr 2026 10.30AM");
+
+    expect(saveRule).toHaveBeenCalledOnce();
+    expect(result.ruleSaved).toBe(true);
+    expect(result.ruleSaveError).toBeNull();
   });
 
   it("resolves but does NOT call saveRule when DeepSeek returns rule=null", async () => {

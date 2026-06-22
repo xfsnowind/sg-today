@@ -87,6 +87,7 @@ function makeEvent(id: string, source = "natgallery"): Event {
     reviewed_at: null,
     is_recurring: false,
     recurrence_pattern: null,
+    schedule_pattern: null,
     venue: {
       id: "v",
       name: "National Gallery",

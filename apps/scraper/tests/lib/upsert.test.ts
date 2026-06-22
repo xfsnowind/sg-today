@@ -728,6 +728,104 @@ describe("upsertEvents", () => {
       expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
     });
   });
+
+  // ---- I4: schedule_pattern producer wiring ----
+  describe("schedule_pattern wiring (I4)", () => {
+    it("derives schedule_pattern from recurrence_pattern for is_recurring events", async () => {
+      const events = [
+        makeEvent({
+          source_id: "ev-recurring",
+          is_recurring: true,
+          recurrence_pattern: "Every Wednesdays: 7PM to 9PM",
+          raw_date_text: "Wed, 07 Jan - Wed, 27 May 2026",
+        }),
+      ];
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+      await upsertEvents(events);
+
+      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
+        EventInsert & { schedule_pattern: unknown }
+      >;
+      expect(upsertedData[0].schedule_pattern).toEqual({
+        repeatFrequency: "P1W",
+        byDay: ["WE"],
+        startTime: "19:00",
+        endTime: "21:00",
+        scheduleTimezone: "Asia/Singapore",
+      });
+    });
+
+    it("leaves schedule_pattern null for non-recurring events", async () => {
+      const events = [
+        makeEvent({
+          source_id: "ev-once",
+          is_recurring: false,
+          recurrence_pattern: null,
+        }),
+      ];
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+      await upsertEvents(events);
+
+      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
+        EventInsert & { schedule_pattern: unknown }
+      >;
+      expect(upsertedData[0].schedule_pattern).toBeNull();
+    });
+
+    it("leaves schedule_pattern null when cadence is not recognisable", async () => {
+      // A non-cadence "every other random Tuesday in March" style — parser
+      // can't infer a clean Schedule, should fall back to null.
+      const events = [
+        makeEvent({
+          source_id: "ev-unrecognised",
+          is_recurring: true,
+          recurrence_pattern: "Sessions to be confirmed",
+          raw_date_text: "TBC",
+        }),
+      ];
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+      await upsertEvents(events);
+
+      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
+        EventInsert & { schedule_pattern: unknown }
+      >;
+      expect(upsertedData[0].schedule_pattern).toBeNull();
+    });
+
+    it("preserves an explicit schedule_pattern when the scraper already set it", async () => {
+      // Scrapers may pre-compute the pattern themselves; upsert should not
+      // clobber it with a re-parse.
+      const explicit = {
+        repeatFrequency: "P1W" as const,
+        byDay: ["MO"] as const,
+        startTime: "10:00",
+        scheduleTimezone: "Asia/Singapore",
+      };
+      const events: EventInsert[] = [
+        makeEvent({
+          source_id: "ev-precomputed",
+          is_recurring: true,
+          recurrence_pattern: "Every Wednesdays: 7PM to 9PM",
+          schedule_pattern: explicit,
+        }),
+      ];
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+      await upsertEvents(events);
+
+      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
+        EventInsert & { schedule_pattern: unknown }
+      >;
+      expect(upsertedData[0].schedule_pattern).toEqual(explicit);
+    });
+  });
 });
 
 describe("upsertOccurrences", () => {

@@ -1,0 +1,20 @@
+{
+  "total_records": 1,
+  "data": [
+    {
+      "id": "evt-yearless",
+      "title": "Showcase With Yearless event_date",
+      "alias": "showcase-yearless",
+      "start_date": "Fri, 28 Sep 2026",
+      "end_date": "Fri, 28 Sep 2026",
+      "event_date": "Fri, 28 Sep 2026, 7:30pm",
+      "venue_name": "Drama Centre Theatre",
+      "primary_genre": "Theatre",
+      "min_price": "50.00",
+      "max_price": "90.00",
+      "price": "From $50",
+      "thumb_image": null,
+      "tag_name": null
+    }
+  ]
+}

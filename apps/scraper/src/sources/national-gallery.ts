@@ -18,6 +18,7 @@ import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
+import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
 import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
@@ -138,8 +139,11 @@ export function looksLikePlaceholderStart(start: string, end: string | null | un
  *   - raw_date_text becomes the prose
  *   - start_time becomes the first matching weekday at the parsed time
  *   - is_recurring is set true and pending occurrences are attached
- * On parse failure but with prose available, we still surface the prose in
- * raw_date_text so the UI can show the human-readable schedule.
+ * On parse failure, raw_date_text is LEFT as the JSON-LD ISO date (which
+ * has a year). Lifting yearless prose like "Sunday 2 March, 3pm" into
+ * raw_date_text on parse failure caused runValidationAndAutoFix to
+ * DeepSeek-guess a future year for the row — see
+ * docs/audits/event/2026-06-21-fix-plan.md P1b.
  */
 function applyWhenProse(event: ScraperEvent, html: string): void {
   if (!looksLikePlaceholderStart(event.start_time, event.end_time)) return;
@@ -147,11 +151,11 @@ function applyWhenProse(event: ScraperEvent, html: string): void {
   const prose = extractWhenBlock(html);
   if (!prose) return;
 
-  // Always lift the prose into raw_date_text so it shows in the UI.
-  event.raw_date_text = prose;
-
   const parsed = parseOccurrenceText(prose, prose);
-  if (!parsed) return;
+  if (!parsed) return; // keep raw_date_text = JSON-LD ISO (has year)
+
+  // Only lift the prose when we recovered a parseable schedule.
+  event.raw_date_text = prose;
 
   const fallbackStartDate = new Date().toISOString().slice(0, 10);
   // If the JSON-LD end is itself a placeholder (year 3000, 5-year span on a
@@ -226,6 +230,16 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
 
   const ev = extractEventJsonLd(fetched.text);
   if (!ev || !ev.name || !ev.startDate || !ev.endDate) return null;
+
+  // Roadmap I2 — JSON-LD placeholder sanitisation. NatGallery's existing
+  // `looksLikePlaceholderEnd` only covers the 2099 / SGT-midnight-far-future
+  // shapes; the `0001-01-01` HeritageFest-style sentinel slips past it. The
+  // shared `looksLikePlaceholderInstant` predicate generalises both classes,
+  // so we apply it once here as a defence-in-depth check. If START is a
+  // sentinel we drop the event (no schedule can be recovered); if only END
+  // is a sentinel we hand off to the existing P2 prose lift, which already
+  // knows how to null end_time when prose says "Ongoing".
+  if (looksLikePlaceholderInstant(ev.startDate)) return null;
 
   const finalUrl = fetched.finalUrl;
   const sourceId = slugFromUrl(finalUrl);

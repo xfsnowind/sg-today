@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "title": "Garden Rhapsody",
+      "detail": "Free nightly light & sound show",
+      "info": "<span class=\"gbb-event\">Mon, 04 May 2026</span><span class=\"gbb-hours\">7.45pm - 8.15pm</span><span class=\"gbb-location\">Supertree Grove</span>",
+      "imagePath16x9": "/content/dam/gbtb/rhapsody-16x9.jpg",
+      "url": "/en/things-to-do/calendar-of-events/garden-rhapsody.html",
+      "note": "A free musical and light spectacle. No tickets required",
+      "categoryLabel": "Light Show"
+    }
+  ],
+  "totalPages": 1,
+  "currentPageNum": 1,
+  "resultTotal": 1
+}

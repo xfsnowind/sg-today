@@ -7,7 +7,26 @@ import { isSuspiciousCategory } from "./category-fix.js";
 import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { recordCategoryCacheHit } from "./deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "./inline-autofix.js";
-import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
+import { parseOccurrenceText } from "./occurrence-text-parser.js";
+import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
+
+/**
+ * I4 — derive a schema.org-style SchedulePattern from the scraper-provided
+ * `recurrence_pattern` (the original cadence prose, e.g. "Every Wednesdays:
+ * 7PM to 9PM"). Called inside upsertEvents for is_recurring events that
+ * don't already carry a precomputed `schedule_pattern`. Returns `null` if
+ * no cadence can be recognised — consumers fall back to inferring from the
+ * flat `event_occurrences` rows.
+ */
+function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
+  if (ev.schedule_pattern) return ev.schedule_pattern;
+  if (!ev.is_recurring) return null;
+  const notes = ev.recurrence_pattern ?? "";
+  const dateText = ev.raw_date_text ?? notes;
+  if (!notes && !dateText) return null;
+  const parsed = parseOccurrenceText(notes || dateText, dateText);
+  return parsed?.schedulePattern ?? null;
+}
 
 /** Strip transient scraper fields (prefixed with _) before DB upsert */
 function toEventInsert(ev: EventInsert | ScraperEvent): EventInsert {
@@ -75,11 +94,18 @@ export async function upsertEvents(
       insert.price_max,
       dbKeywords,
     );
+    // I4 — derive a structured SchedulePattern from the cadence prose so
+    // the consumer side ('Every Tuesday 8pm' badges, JSON-LD eventSchedule)
+    // has a canonical signal that survives DeepSeek single-shot backstops.
+    // Honours an explicit `schedule_pattern` set by the scraper (no-clobber)
+    // and falls back to null when nothing can be recognised.
+    const schedulePattern = deriveSchedulePattern(insert);
     const row = {
       ...insert,
       is_free: isFree,
       category,
       is_recurring: insert.is_recurring ?? false,
+      schedule_pattern: schedulePattern,
       // events.currency is NOT NULL DEFAULT 'SGD'. Some scrapers (gbtb /
       // sportshub / natgallery / mandai detail-page price extractors) set
       // price_min/max but leave currency unset; explicit null defeats the

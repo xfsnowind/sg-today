@@ -12,6 +12,15 @@ export function parseDateRange(raw: string): [string, string | null] {
   const fallback = today.toISOString();
   const normalised = raw
     .replace(/[–—]/g, "-")
+    // Strip weekday prefixes ("Mon, ", "Sat, ", "Sunday, " etc.) so the
+    // range regex below sees "DD Mon YYYY - DD Mon YYYY" cleanly. Real
+    // NParks raw_date_text always carries weekday prefixes (e.g.
+    // "Wed, 06 May 2026 - Thu, 03 Sep 2026 05:00AM - 12:00AM"), which
+    // previously fell through to singleMatch and lost the end date.
+    .replace(
+      /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|nesday|sday|urday|riday|esday)?\.?,?\s+/gi,
+      "",
+    )
     .replace(/\s+/g, " ")
     .trim();
 
@@ -45,13 +54,14 @@ export function parseDateRange(raw: string): [string, string | null] {
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  const [startISO] = parseDateRange(rawText);
+  const [startISO, endISO] = parseDateRange(rawText);
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   // Reject fallback (today's date used when no date found)
   if (!startISO || startISO === today.toISOString()) return null;
 
   const dateStr = new Date(startISO).toISOString().slice(0, 10);
+  const endDateStr = endISO ? new Date(endISO).toISOString().slice(0, 10) : dateStr;
 
   // Extract time range: "09:00AM - 10:00AM" or "9AM - 4PM"
   const timeMatch = rawText.match(
@@ -78,5 +88,5 @@ export function handle(rawText: string, _context?: Record<string, unknown>): Sch
   const start = timeMatch ? parseAmPm(timeMatch[1]) : null;
   const end = timeMatch ? parseAmPm(timeMatch[2]) : null;
 
-  return { date: dateStr, start, endDate: dateStr, end };
+  return { date: dateStr, start, endDate: endDateStr, end };
 }

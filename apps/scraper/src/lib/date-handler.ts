@@ -11,6 +11,7 @@
 import { loadRules, tryRules } from "./rule-engine.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "./schedule-parser.js";
 import { parseISODateTime } from "./date-utils.js";
+import { fromSGTWallClock } from "./sgt-time.js";
 
 export type { ScheduleResult } from "./schedule-parser.js";
 
@@ -117,6 +118,12 @@ function clampHHMM(t: string | null | undefined): string | null {
 /**
  * Convert a ScheduleResult to ISO timestamp pair [startISO, endISO].
  * Returns null if the result has no date.
+ *
+ * Wire format: `YYYY-MM-DDTHH:MM:SS+08:00` — the SGT-offset literal that
+ * downstream upserts pass straight through to Postgres timestamptz. The
+ * Luxon-backed implementation goes through `fromSGTWallClock` so the
+ * "what zone is this string in?" question has exactly one answer (SGT),
+ * which is the bug class roadmap I1 set out to eliminate.
  */
 export function scheduleToISO(result: ScheduleResult): [string, string | null] | null {
   if (!result.date) return null;
@@ -124,16 +131,29 @@ export function scheduleToISO(result: ScheduleResult): [string, string | null] |
   const safeStart = clampHHMM(result.start);
   const safeEnd = clampHHMM(result.end);
 
-  const startTime = safeStart
-    ? `${result.date}T${safeStart}:00+08:00`
-    : `${result.date}T00:00:00+08:00`;
+  const startTime = formatSgtIso(result.date, safeStart);
 
   const endDate = result.endDate ?? result.date;
   const endTime = safeEnd
-    ? `${endDate}T${safeEnd}:00+08:00`
+    ? formatSgtIso(endDate, safeEnd)
     : result.endDate
-      ? `${result.endDate}T00:00:00+08:00`
+      ? formatSgtIso(result.endDate, null)
       : null;
 
   return [startTime, endTime];
+}
+
+/**
+ * Build `YYYY-MM-DDTHH:MM:SS+08:00` from a SGT calendar date + optional
+ * `HH:MM` wall-clock string. A null clock means SGT midnight.
+ *
+ * Implementation note: we deliberately preserve the SGT-offset literal
+ * shape (rather than `Z`-converting), because (a) existing tests assert
+ * the exact `+08:00` form, and (b) downstream consumers like SportsHub's
+ * `sgtDateComponents` look at the `+08:00` suffix to skip the
+ * date-shift-back-by-one path.
+ */
+function formatSgtIso(dateYmd: string, hhmm: string | null): string {
+  const wallClock = hhmm ? `${dateYmd}T${hhmm}` : `${dateYmd}T00:00`;
+  return fromSGTWallClock(wallClock).toISO({ suppressMilliseconds: true })!;
 }

@@ -6,6 +6,7 @@ import {
 } from "./deepseek-cache.js";
 import { recordDateCacheHit } from "./deepseek-stats.js";
 import { saveRule } from "./rule-engine.js";
+import { validateRuleBeforePersist } from "./rule-validator.js";
 import type { DeepSeekResponse } from "@sg-today/types";
 
 // Issue #8 — tiered confidence thresholds.
@@ -87,18 +88,30 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
     // Persist every learned rule (no longer gated on is_reusable). High-conf
     // reusable rules go in active; everything else (one-off OR confidence
     // 70-79) goes in inactive so admins can promote via /admin/rules.
+    //
+    // I8: replay the candidate against ≥2 historical raw_date_text samples
+    // for the same source BEFORE persisting. Catches the P0c failure mode
+    // where DeepSeek confidently learns a rule that mis-derives time
+    // (returns "00:00") even though it extracts the date correctly.
     let ruleSaved = false;
     let ruleSavedActive = false;
     let ruleSaveError: string | null = null;
     if (rule) {
       const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
-      try {
-        await saveRule(source, rule, { is_active: shouldBeActive });
-        ruleSaved = true;
-        ruleSavedActive = shouldBeActive;
-      } catch (err) {
-        ruleSaveError = err instanceof Error ? err.message : String(err);
-        console.error(`[autofix] saveRule failed for ${source}:`, ruleSaveError);
+      const passesValidation = await validateRuleBeforePersist(source, rule);
+      if (!passesValidation) {
+        ruleSaveError = "rule rejected by validateRuleBeforePersist (I8)";
+        // Rule write skipped; event itself is still resolved using the
+        // DeepSeek extracted timestamp. Next scrape gets another chance.
+      } else {
+        try {
+          await saveRule(source, rule, { is_active: shouldBeActive });
+          ruleSaved = true;
+          ruleSavedActive = shouldBeActive;
+        } catch (err) {
+          ruleSaveError = err instanceof Error ? err.message : String(err);
+          console.error(`[autofix] saveRule failed for ${source}:`, ruleSaveError);
+        }
       }
     }
 

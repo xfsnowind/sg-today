@@ -529,6 +529,139 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].price_max).toBe(0);
   });
 
+  // P1d (2026-06-21 audit) — visitsg cards whose ctaUrl points to third-party
+  // ticket/venue domains (SAM, bigliveco, lamcpresents, minecraftexperience,
+  // science.edu.sg, portals-experience, ruanatworkz) fall through enrichment
+  // because their domains aren't in VENUE_PATTERNS. Add them so the existing
+  // JSON-LD + body-text price extraction fires on those pages too.
+
+  it("extracts price from SAM (singaporeartmuseum.sg) body prose with LABEL: $X tiers", async () => {
+    // Regression: Hiroshi Sugimoto exhibition at SAM. JSON-LD has no offers,
+    // body has "Singapore Citizens & PRs: $15 | Tourists and Foreign
+    // Residents: $20". The original TIER_PRICE_RE only matched "$X for/per
+    // Singaporean"; the SAM page puts the LABEL before the price.
+    const card = makeVisitSGCard({
+      cardTitle_t: "Hiroshi Sugimoto: Form Is Emptiness",
+      ctaUrl: "https://www.singaporeartmuseum.sg/art-events/exhibitions/hiroshi-sugimoto",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const samHtml = `<html><body>
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Event","name":"Hiroshi Sugimoto",
+         "startDate":"2026-06-15T10:00:00+08:00","endDate":"2026-09-15T18:00:00+08:00"}
+      </script>
+      <p>Plan Your Visit. Singapore Citizens &amp; PRs: $15 | Tourists and Foreign Residents: $20.</p>
+    </body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(samHtml) });
+
+    await scrapeVisitSG();
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].price_min).toBe(15);
+    expect(insertedEvents[0].price_max).toBe(20);
+    expect(insertedEvents[0].currency).toBe("SGD");
+  });
+
+  it("extracts price from bigliveco.com EventSeries by dropping into Singapore subEvent", async () => {
+    // Regression: Dracula 2026 ships JSON-LD as @type EventSeries with a
+    // subEvent[] array. The Singapore subEvent has offers.lowPrice=69,
+    // highPrice=79 in SGD; the audit verifier was reading the San Francisco
+    // subEvent (USD 50-59.78) by mistake. extractEventJsonLd doesn't currently
+    // descend into EventSeries.subEvent — enrichFromVenueJsonLd needs the
+    // Singapore branch (matched by location.addressCountry/Locality) when the
+    // top-level node is a series.
+    const card = makeVisitSGCard({
+      cardTitle_t: "Dracula",
+      ctaUrl: "https://bigliveco.com/performances/dracula/",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const bigLiveHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"EventSeries","name":"Dracula 2026",
+       "startDate":"2026-07-03T19:00:00-07:00",
+       "subEvent":[
+         {"@type":"DanceEvent","name":"Dracula - San Francisco",
+          "startDate":"2026-07-03T19:00:00-07:00",
+          "location":{"@type":"PerformingArtsTheater","name":"Orpheum Theatre",
+            "address":{"addressLocality":"San Francisco","addressCountry":"USA"}},
+          "offers":{"@type":"AggregateOffer","lowPrice":50,"highPrice":59.78,"priceCurrency":"USD"}},
+         {"@type":"DanceEvent","name":"Singapore - Dracula",
+          "startDate":"2026-07-15T20:00:00+08:00","endDate":"2026-07-15T22:00:00+08:00",
+          "location":{"@type":"PerformingArtsTheater","name":"Esplanade Theatre - Singapore",
+            "address":{"addressLocality":"Singapore","addressCountry":"Singapore"}},
+          "offers":{"@type":"AggregateOffer","lowPrice":69,"highPrice":79,"priceCurrency":"SGD"}}
+       ]}
+    </script></body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(bigLiveHtml) });
+
+    await scrapeVisitSG();
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].price_min).toBe(69);
+    expect(insertedEvents[0].price_max).toBe(79);
+    expect(insertedEvents[0].currency).toBe("SGD");
+  });
+
+  it("extracts 'Standard: S$X' tier price from lamcpresents.com body prose", async () => {
+    // Regression: Ash 1977 30th Anniversary Tour at LAMC presents. Page has
+    // no JSON-LD offers; body prose is "Standard: S$158 (Free Standing)
+    // Priority Entry Add On: S$30 Meet & Greet Add-On: S$150". Only the
+    // Standard tier is a ticket price — the others are add-ons. The new
+    // LABEL: S$X pattern picks up the "Standard" tier; "Priority Entry Add On"
+    // and "Meet & Greet" are explicitly filtered as add-on noise.
+    const card = makeVisitSGCard({
+      cardTitle_t: "Ash 1977 30th Anniversary Tour",
+      ctaUrl: "https://lamcpresents.com/ash-live-in-singapore/",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const lamcHtml = `<html><body>
+      <p>Standard: S$158 (Free Standing). Priority Entry Add On: S$30.
+      Meet &amp; Greet Add-On: S$150.</p>
+    </body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(lamcHtml) });
+
+    await scrapeVisitSG();
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].price_min).toBe(158);
+    expect(insertedEvents[0].price_max).toBe(158);
+    expect(insertedEvents[0].currency).toBe("SGD");
+  });
+
+  it("extracts 'From $X for adult and $Y for child' price from minecraftexperience.com", async () => {
+    // Regression: Minecraft Experience Singapore at Mandai. Page emits no
+    // JSON-LD offers; body has "Price: From $46 for adult and $40 for child".
+    // The existing TIER regex matches "$46 for adult" / "$40 for child" once
+    // minecraftexperience.com is in VENUE_PATTERNS.
+    const card = makeVisitSGCard({
+      cardTitle_t: "Minecraft Experience: Villager Rescue at Mandai",
+      ctaUrl: "https://www.minecraftexperience.com/singapore/",
+    });
+    const visitSgHtml = makePageHtml([card]);
+    const minecraftHtml = `<html><body>
+      <p>Price: From $46 for adult and $40 for child.</p>
+    </body></html>`;
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(minecraftHtml) });
+
+    await scrapeVisitSG();
+    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(insertedEvents).toHaveLength(1);
+    expect(insertedEvents[0].price_min).toBe(40);
+    expect(insertedEvents[0].price_max).toBe(46);
+    expect(insertedEvents[0].currency).toBe("SGD");
+  });
+
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
       cardTitle_t: "Some Esplanade Show",

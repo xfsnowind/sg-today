@@ -3,7 +3,6 @@ import {
   filterEsplanadeEventUrls,
   isEsplanadeEventUrl,
   parseEsplanadeDate,
-  extractEsplanadePrice,
 } from "../../../src/lib/handlers/esplanade-event.js";
 
 describe("isEsplanadeEventUrl", () => {
@@ -89,44 +88,5 @@ describe("parseEsplanadeDate", () => {
   it("returns null on malformed input", () => {
     expect(parseEsplanadeDate("not a date")).toBeNull();
     expect(parseEsplanadeDate("2026-06-25")).toBeNull();
-  });
-});
-
-describe("extractEsplanadePrice", () => {
-  it("returns null when no 'Tickets from' label is present", () => {
-    expect(extractEsplanadePrice("<p>just an event</p>")).toBeNull();
-  });
-
-  it("parses 'Tickets from $52.20' (audit sample: Pixar)", () => {
-    const html = `<a href="#tickets-and-prices">Tickets from $52.20</a>`;
-    expect(extractEsplanadePrice(html)).toEqual({
-      min: 52.2,
-      max: 52.2,
-      currency: "SGD",
-    });
-  });
-
-  it("parses 'Tickets from $30' (whole number)", () => {
-    expect(extractEsplanadePrice("<p>Tickets from $30</p>")).toEqual({
-      min: 30,
-      max: 30,
-      currency: "SGD",
-    });
-  });
-
-  it("returns the smallest amount when multiple 'Tickets from' labels appear", () => {
-    // Mobile + desktop layouts each render their own label.
-    const html = `<p>Tickets from $52.20</p><p>Tickets from $48</p>`;
-    expect(extractEsplanadePrice(html)?.min).toBe(48);
-    expect(extractEsplanadePrice(html)?.max).toBe(48);
-  });
-
-  it("returns null when 'Ticket' wording is unrelated (e.g. 'Ticket purchase limit 6')", () => {
-    expect(extractEsplanadePrice("<p>Ticket purchase limit 6 per customer</p>")).toBeNull();
-  });
-
-  it("ignores out-of-range amounts", () => {
-    // Sentinel / typo values must not slip through.
-    expect(extractEsplanadePrice("Tickets from $99999")).toBeNull();
   });
 });

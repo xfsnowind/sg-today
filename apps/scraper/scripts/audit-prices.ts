@@ -18,6 +18,11 @@ import { writeFile, mkdir } from "node:fs/promises";
 import { politeFetch } from "../src/lib/fetch.js";
 import { supabase } from "../src/lib/supabase.js";
 import { extractTicketBlock, parseTicketPrice } from "../src/lib/handlers/natgallery-ticket.js";
+import {
+  FREE_ADMISSION_RE,
+  extractJsonLdOffers as sharedExtractJsonLdOffers,
+  hasFeeContextBefore as sharedHasFeeContextBefore,
+} from "../src/lib/handlers/_price-base.js";
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -48,13 +53,21 @@ const FETCH_TIMEOUT_MS = 10_000;
 const CONCURRENCY = 3;
 const PRICE_TOLERANCE = 1; // SGD
 
-const FREE_KEYWORDS_RE =
-  /\b(?:free\s+(?:admission|entry|event|of\s+charge)|free!?|complimentary|no\s+charge|no\s+admission|FOC)\b/i;
+// Free-admission and fee-context vocabulary now lives in
+// `apps/scraper/src/lib/handlers/_price-base.ts` — see roadmap I3 + I5
+// (`docs/audits/event/2026-06-21-improvement-roadmap.md`). The audit
+// verifier MUST import from that module, never re-implement these
+// patterns inline, so the scraper and verifier stay in lock-step.
+const FREE_KEYWORDS_RE = FREE_ADMISSION_RE;
 const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
 // Phrases where a $ amount is NOT an event price — used by extractGenericFromHtml
 // to scrub footer/menu noise like "minimum spending of $50".
 const PRICE_NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|prize\s+pool|prize\s+purse|US\$|usd\s*\$|s\$\d{4,}/i;
+
+function hasFeeContextBefore(text: string, index: number): boolean {
+  return sharedHasFeeContextBefore(text, index, 40);
+}
 
 export interface EventRow {
   id: string;
@@ -194,78 +207,27 @@ function stripHtml(html: string): string {
     .trim();
 }
 
+/**
+ * Thin wrapper around `_price-base.ts:extractJsonLdOffers` that preserves
+ * the verifier's public return-shape contract
+ * (`{min, max, currency}` with nullable fields). Subagents (`agent-F.ts`
+ * etc.) import this; do NOT change the shape without updating callers.
+ */
 export function findJsonLdOffers(
   html: string,
 ): { min: number | null; max: number | null; currency: string | null } | null {
-  const blocks = Array.from(
-    html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi),
-  );
-  for (const [, raw] of blocks) {
-    try {
-      const json = JSON.parse(raw.trim());
-      const arr = Array.isArray(json) ? json : [json];
-      for (const node of arr) {
-        const found = scanOffersNode(node);
-        if (found) return found;
-      }
-    } catch {
-      // ignore malformed json-ld
-    }
-  }
-  return null;
-}
-
-function scanOffersNode(
-  node: unknown,
-): { min: number | null; max: number | null; currency: string | null } | null {
-  if (!node || typeof node !== "object") return null;
-  const obj = node as Record<string, unknown>;
-  const offers = obj.offers;
-  if (offers) {
-    const list = Array.isArray(offers) ? offers : [offers];
-    const prices: number[] = [];
-    let currency: string | null = null;
-    for (const o of list) {
-      if (!o || typeof o !== "object") continue;
-      const off = o as Record<string, unknown>;
-      const p = off.price ?? off.lowPrice ?? off.highPrice;
-      const lo = off.lowPrice;
-      const hi = off.highPrice;
-      const c = (typeof off.priceCurrency === "string" ? off.priceCurrency : null) ?? null;
-      if (c) currency = c;
-      for (const v of [p, lo, hi]) {
-        if (v == null) continue;
-        const n = typeof v === "number" ? v : Number.parseFloat(String(v));
-        if (Number.isFinite(n)) prices.push(n);
-      }
-    }
-    if (prices.length > 0) {
-      return {
-        min: Math.min(...prices),
-        max: Math.max(...prices),
-        currency: currency ?? "SGD",
-      };
-    }
-  }
-  // Recurse into common nested keys
-  for (const key of ["@graph", "mainEntity", "subEvent"]) {
-    const child = obj[key];
-    if (Array.isArray(child)) {
-      for (const c of child) {
-        const found = scanOffersNode(c);
-        if (found) return found;
-      }
-    } else if (child) {
-      const found = scanOffersNode(child);
-      if (found) return found;
-    }
-  }
-  return null;
+  const offers = sharedExtractJsonLdOffers(html);
+  if (!offers) return null;
+  return { min: offers.min, max: offers.max, currency: offers.currency };
 }
 
 function extractDollarsFromText(text: string): number[] {
   const out: number[] = [];
   for (const m of text.matchAll(DOLLAR_RE)) {
+    // Skip "$N" amounts immediately preceded by deposit/booking-fee
+    // context so the body-fallback path mirrors the context-priced
+    // loop's filter. See 2026-06-21 P1a sportshub re-run.
+    if (m.index !== undefined && hasFeeContextBefore(text, m.index)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n >= 0 && n <= 5000) out.push(n);
   }
@@ -291,17 +253,16 @@ function detectFreeSignal(text: string): boolean {
 export async function extractEventbrite(event: EventRow): Promise<Observed | null> {
   const apiKey = process.env.EVENTBRITE_API_KEY;
   if (apiKey && event.source_id) {
-    // Use /events/{id}?expand=ticket_classes (NOT ticket_availability).
-    // ticket_availability.minimum_ticket_price is fee-inclusive (cost +
-    // EB service fee) regardless of include_fee. ticket_classes[].cost.value
-    // is the user-visible cost in cents — same source the scraper now uses
-    // (see apps/scraper/src/sources/eventbrite.ts:fetchEventbritePrice).
-    // If the audit verifier kept reading ticket_availability, it would
-    // compare scraper-fee-inclusive against itself and incorrectly mark
-    // the fix as no-op.
+    // Prefer /events/{id}?expand=ticket_classes,ticket_availability.
+    // ticket_classes[].cost.value is the user-visible cost in cents — what
+    // the scraper now stores (see apps/scraper/src/sources/eventbrite.ts).
+    // ticket_availability.{min,max}imum_ticket_price is fee-inclusive (cost
+    // + EB service fee ~5-10%) and is kept ONLY as a fallback when
+    // ticket_classes is empty or absent. See docs/audits/event/
+    // 2026-06-21-price-fix-plan.md P0a.
     const apiUrl = `https://www.eventbriteapi.com/v3/events/${encodeURIComponent(
       event.source_id,
-    )}/?expand=ticket_classes`;
+    )}/?expand=ticket_classes,ticket_availability`;
     const data = (await fetchJsonWithTimeout(apiUrl, {
       Authorization: `Bearer ${apiKey}`,
     })) as {
@@ -311,6 +272,10 @@ export async function extractEventbrite(event: EventRow): Promise<Observed | nul
         hidden?: boolean;
         cost?: { value?: number; currency?: string };
       }>;
+      ticket_availability?: {
+        minimum_ticket_price?: { value?: number; currency?: string };
+        maximum_ticket_price?: { value?: number; currency?: string };
+      };
     } | null;
     if (data) {
       const apiIsFree = data.is_free === true;
@@ -344,6 +309,26 @@ export async function extractEventbrite(event: EventRow): Promise<Observed | nul
           currency: "SGD",
           isFree: true,
           notes: `EB ticket_classes: ${classes.length} class(es), all donation/hidden/zero — free`,
+        };
+      }
+
+      // No usable ticket_classes data. Fall back to ticket_availability —
+      // these are fee-inclusive numbers (cost + EB service fee), so flag
+      // the caveat in `notes` for audit reviewers.
+      const ta = data.ticket_availability;
+      const taMin = ta?.minimum_ticket_price?.value;
+      const taMax = ta?.maximum_ticket_price?.value;
+      if (taMin != null) {
+        const minN = taMin / 100;
+        const maxN = taMax != null ? taMax / 100 : minN;
+        const cur =
+          ta?.minimum_ticket_price?.currency ?? ta?.maximum_ticket_price?.currency ?? "SGD";
+        return {
+          priceMin: minN,
+          priceMax: maxN,
+          currency: cur,
+          isFree: minN === 0 && maxN === 0 ? true : false,
+          notes: `EB ticket_availability: min=${minN} max=${maxN} cur=${cur} (fee-inclusive — ticket_classes unavailable)`,
         };
       }
     }
@@ -565,10 +550,16 @@ export function extractGenericFromHtml(html: string): Observed | null {
   // Look for price expressed with explicit currency context (S$, SGD, "Price",
   // "Fee", "Tickets") — these are far more reliable than bare $ signs which
   // often live in footer copy ("minimum spending of $50").
+  //
+  // A `hasFeeContextBefore` guard (see 2026-06-21 P1a sportshub re-run)
+  // skips hits whose 40-char left window indicates a fee/deposit
+  // context, so "non-refundable fee of S$10 per item" no longer
+  // pollutes the min for thekallang.com.sg pages.
   const contextHits: number[] = [];
   for (const m of text.matchAll(
     /(?:S\$|SGD\s*\$?|\bPrice\b\s*[:-]?\s*S?\$?|\bFee\b\s*[:-]?\s*S?\$?|\bTickets?\b\s*[:-]?\s*\$?\s*from\s*S?\$?|\bFrom\b\s*S?\$\s*|\bAdmission\s*[:-]?\s*S?\$?|\bCost\s*[:-]?\s*S?\$?)\s*(\d+(?:\.\d+)?)\s*(?:[-–—]\s*S?\$?\s*(\d+(?:\.\d+)?))?/gi,
   )) {
+    if (m.index !== undefined && hasFeeContextBefore(text, m.index)) continue;
     const a = Number.parseFloat(m[1]);
     const b = m[2] != null ? Number.parseFloat(m[2]) : null;
     if (Number.isFinite(a) && a >= 1 && a <= 5000) contextHits.push(a);

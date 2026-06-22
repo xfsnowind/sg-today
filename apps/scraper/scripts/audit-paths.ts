@@ -20,4 +20,10 @@ export const PATHS = {
   retryCandidates: tmp("audit-retry-candidates.json"),
   agentResult: (id: string | number) => tmp(`audit-result-${id}.json`),
   uncheckedSlice: (source: string, slice: string) => tmp(`unchecked-${source}-${slice}.json`),
+  // Pre-teardown dumps from the local supabase. Lets us inspect rule state
+  // for the audit run AFTER the Docker volume is wiped — handy when a fix
+  // requires understanding what was in date_format_rules at scrape time
+  // (e.g. P0c nparks midnight: suspected rule poisoning).
+  dateFormatRulesDump: tmp("audit-date-format-rules.json"),
+  categoryKeywordsDump: tmp("audit-category-keywords.json"),
 };

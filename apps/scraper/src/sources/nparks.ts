@@ -1,5 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
-import { extractNparksCostPrice } from "../lib/handlers/nparks-price.js";
+import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
@@ -10,6 +10,12 @@ import type { EventInsert } from "@sg-today/types";
 const BASE_URL = "https://www.nparks.gov.sg";
 const API_URL = `${BASE_URL}/visit/events/EventList/`;
 const MAX_PAGES = 5;
+// I6 (audit 2026-06-21) — detail-page price enrichment loop. Mirrors the
+// sportshub pattern (MAX_DETAIL_FETCHES + DETAIL_BATCH_SIZE) so we cap
+// outbound HTTP per scrape run and never block the whole pipeline on one
+// slow detail page.
+const MAX_DETAIL_FETCHES = 100;
+const DETAIL_BATCH_SIZE = 5;
 
 // parseDateRange imported from lib/handlers/nparks.ts
 
@@ -265,7 +271,19 @@ export function parseEventCards(html: string): EventInsert[] {
     }
 
     // Free
-    const isFree = />\s*Free\s*</i.test(wrapper);
+    // Audit 2026-06-21 (P2a Pattern A): NParks "Plant-A-Tree" donation cards
+    // expose a "$300.00" cost pill on the listing but the event itself is
+    // free to attend — the $300 is a tax-deductible donation per tree planted,
+    // not an admission fee. The event-detail page tags these as "Free
+    // Admission". Detect the "Donation of $X" / "$X per tree" / "$X per
+    // donation" idiom in the title and force `is_free=true`; we still preserve
+    // `price_min`/`price_max` from the cost pill above so the UI can render
+    // the suggested donation amount ("Donate $300") if it chooses.
+    const cardSaysFree = />\s*Free\s*</i.test(wrapper);
+    const titleSaysDonation =
+      /\bdonation of\s*\$\s*\d/i.test(title) ||
+      /\$\s*\d[\d.,]*\s*per\s*(?:tree|donation|contribution)\b/i.test(title);
+    const isFree = cardSaysFree || titleSaysDonation;
 
     inserts.push({
       title,
@@ -338,11 +356,89 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     if (!event.raw_date_text) continue;
     const extracted = await extractDateTime(event.raw_date_text, "nparks");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
-    if (fromPipeline && extracted?.start) {
+    // P0c (audit 2026-06-21): the pipeline can return `extracted.start === "00:00"`
+    // when a poisoned `date_format_rules` row matches but its extract_logic only
+    // derives the date (not the time). The card-parser at lines 218-264 may
+    // already have set a real time from the HH:MMAM regex; in that case the
+    // pipeline's midnight would overwrite the card-parser's good time. Only
+    // accept the pipeline result when it carries a non-midnight time.
+    // Affects: Fort Canning Heritage Tour, Heritage Guided Walk Rail Corridor,
+    // Plants & their Superpowers Sounds of Nature S2 (3 events). When the card
+    // had no time, the card-parser left start_time at midnight UTC and the
+    // pipeline's real time is welcome — that case still flows through as before.
+    const pipelineHasRealTime = extracted?.start && extracted.start !== "00:00";
+    if (fromPipeline && pipelineHasRealTime) {
       [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
-    } else {
+    } else if (!fromPipeline || !extracted?.start) {
       await applyDateAutoFix(event, "nparks");
     }
+  }
+
+  // I6 (audit 2026-06-21) — detail-page price enrichment.
+  // The listing card's `event-card-type-cost` pill is sometimes optimistic
+  // ("Free" tag even when the real fee lives in the detail-page ticket
+  // panel — audit P2a Pattern B: "June School Holiday Programmes" $60-$72,
+  // "Cyanotype Printing" $300). We fetch detail pages for two cohorts:
+  //   1. Card said Free → maybe the panel has a real fee that overrides
+  //   2. Card has no price at all → look for one
+  // Events with a card-level numeric price are left untouched (audit
+  // didn't flag those; ADD-only discipline).
+  //
+  // Pattern mirrors sportshub's loop (best-effort, capped, batched,
+  // silent skip on failure). Replicating the loop locally rather than
+  // hoisting to a shared helper because the eligibility filter and the
+  // override semantics are source-specific.
+  const toEnrich = allInserts
+    .filter((e) => e.source_url && (e.is_free === true || e.price_min == null))
+    .slice(0, MAX_DETAIL_FETCHES);
+
+  if (toEnrich.length > 0) {
+    console.log(`[nparks] Fetching detail pages for ${toEnrich.length} events...`);
+    if (
+      allInserts.filter((e) => e.source_url && (e.is_free === true || e.price_min == null)).length >
+      MAX_DETAIL_FETCHES
+    ) {
+      console.warn(
+        `[nparks] Detail-fetch cap hit (${MAX_DETAIL_FETCHES}); remaining events keep card-level price.`,
+      );
+    }
+    let enrichedCount = 0;
+    for (let i = 0; i < toEnrich.length; i += DETAIL_BATCH_SIZE) {
+      const batch = toEnrich.slice(i, i + DETAIL_BATCH_SIZE);
+      await Promise.allSettled(
+        batch.map(async (event) => {
+          if (!event.source_url) return;
+          try {
+            const res = await fetch(event.source_url, {
+              headers: { "User-Agent": SGTODAY_UA },
+              // 10s per fetch — matches sportshub's silent-skip-on-slow pattern.
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) return;
+            const html = await res.text();
+            const price = extractNparksDetailPrice(html);
+            if (!price) return;
+            if (price.is_free) {
+              // Confirmed-free — don't stamp price_min/max for a free event
+              // (leave them null so the UI doesn't render "$0"); just ensure
+              // is_free remains true.
+              event.is_free = true;
+              return;
+            }
+            // Real fee — override the card-level free fallback.
+            event.price_min = price.min;
+            event.price_max = price.max;
+            event.currency = price.currency;
+            event.is_free = false;
+            enrichedCount++;
+          } catch {
+            // Best-effort: per-event failures (timeout, network, parse) are
+            // swallowed so one bad detail page doesn't tank the whole scrape.
+          }
+        }),
+      );
+    }
+    console.log(`[nparks] Detail-page price enrichment: ${enrichedCount} events updated`);
   }
 
   const { created, updated } = await upsertEvents(allInserts);

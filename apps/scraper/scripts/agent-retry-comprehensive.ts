@@ -851,12 +851,41 @@ function classify(candidate: RetryCandidate, db: MergedRow, probe: SourceProbeRe
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  const candidates = JSON.parse(readFileSync(PATHS.retryCandidates, "utf8")) as RetryCandidate[];
+  const allCandidates = JSON.parse(readFileSync(PATHS.retryCandidates, "utf8")) as RetryCandidate[];
   const merged = JSON.parse(readFileSync(PATHS.merged, "utf8")) as { results: MergedRow[] };
   const dbById = new Map(merged.results.map((r) => [r.event_id, r]));
 
+  // Optional partitioning via env vars:
+  //   RETRY_SOURCE_FILTER=onepa            → only candidates whose source matches
+  //   RETRY_SOURCE_FILTER=!onepa           → everything EXCEPT onepa
+  //   RETRY_SLICE_INDEX=0  RETRY_SLICE_TOTAL=3  → take the i-th of N partitions
+  //   RETRY_OUTPUT_PATH=tmp/audit-result-retry-<id>.json  → override output
+  //
+  // Used by parallel-runner.sh to fan out CDP probes across multiple processes.
+  const filter = process.env.RETRY_SOURCE_FILTER ?? null;
+  const sliceIndex = process.env.RETRY_SLICE_INDEX
+    ? parseInt(process.env.RETRY_SLICE_INDEX, 10)
+    : null;
+  const sliceTotal = process.env.RETRY_SLICE_TOTAL
+    ? parseInt(process.env.RETRY_SLICE_TOTAL, 10)
+    : null;
+  const outputPath = process.env.RETRY_OUTPUT_PATH ?? PATHS.retryResult;
+
+  let candidates = allCandidates;
+  if (filter) {
+    if (filter.startsWith("!")) {
+      const exclude = filter.slice(1);
+      candidates = candidates.filter((c) => c.source !== exclude);
+    } else {
+      candidates = candidates.filter((c) => c.source === filter);
+    }
+  }
+  if (sliceIndex !== null && sliceTotal !== null) {
+    candidates = candidates.filter((_, i) => i % sliceTotal === sliceIndex);
+  }
+
   console.log(
-    `[retry-comprehensive] ${candidates.length} candidates, today=${TODAY_SGT}, proxy=${PROXY}`,
+    `[retry-comprehensive] ${candidates.length}/${allCandidates.length} candidates (filter=${filter ?? "none"}, slice=${sliceIndex ?? "-"}/${sliceTotal ?? "-"}), today=${TODAY_SGT}, proxy=${PROXY}`,
   );
 
   const results: RetryResult[] = [];
@@ -966,12 +995,12 @@ async function main(): Promise<void> {
     results,
   };
 
-  writeFileSync(PATHS.retryResult, JSON.stringify(output, null, 2));
+  writeFileSync(outputPath, JSON.stringify(output, null, 2));
   console.log(
     `\n[retry-comprehensive] done: ${candidates.length} events processed, dt_correct=${dtCorrect} px_correct=${pxCorrect} px_is_free_mismatch=${pxFreeMismatch} dt_perm=${dtPerm} px_perm=${pxPerm}`,
   );
   console.log(`[retry-comprehensive] dispatch counts: ${JSON.stringify(counts)}`);
-  console.log(`[retry-comprehensive] wrote ${PATHS.retryResult}`);
+  console.log(`[retry-comprehensive] wrote ${outputPath}`);
 }
 
 main().catch((err) => {

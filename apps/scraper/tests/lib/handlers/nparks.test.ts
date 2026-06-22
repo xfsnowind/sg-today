@@ -127,12 +127,12 @@ describe("nparks handler", () => {
       });
     });
 
-    it("uses start date from range for date field", () => {
+    it("uses start date from range for date field and preserves range end date", () => {
       const result = handle("10 Jan 2026 - 20 Feb 2026 09:00AM - 05:00PM");
       expect(result).toEqual({
         date: "2026-01-10",
         start: "09:00",
-        endDate: "2026-01-10",
+        endDate: "2026-02-20",
         end: "17:00",
       });
     });
@@ -165,6 +165,26 @@ describe("nparks handler", () => {
       expect(result!.date).toBe("2026-05-15");
       expect(result!.start).toBeNull();
       expect(result!.end).toBeNull();
+    });
+
+    it("preserves multi-month range end date", () => {
+      const r = handle("Sat, 14 Mar 2026 - Sun, 15 Nov 2026 09:00AM - 06:00PM");
+      expect(r).toEqual({
+        date: "2026-03-14",
+        start: "09:00",
+        endDate: "2026-11-15",
+        end: "18:00",
+      });
+    });
+
+    it("falls back to single day when no range", () => {
+      const r = handle("Sat, 20 Jun 2026 10:00AM - 11:30AM");
+      expect(r).toEqual({
+        date: "2026-06-20",
+        start: "10:00",
+        endDate: "2026-06-20",
+        end: "11:30",
+      });
     });
   });
 });

@@ -118,6 +118,12 @@
     "daily": "Daily",
     "until": "Until {date} · {days}d left"
   },
+  "schedulePattern": {
+    "weekly": "Every {days}",
+    "fortnightly": "Every other {days}",
+    "monthly": "Monthly · {days}",
+    "daily": "Daily"
+  },
   "exhibitionRail": {
     "ariaLabel": "Exhibitions and Attractions",
     "title": "Exhibitions & Attractions",

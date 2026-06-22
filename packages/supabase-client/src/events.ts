@@ -144,6 +144,9 @@ export async function getEvents(
   const isPast = date === "past";
 
   // --- Query 1: non-recurring events (existing logic + is_recurring filter) ---
+  // `select("*")` flows every column on `events` including the I4 column
+  // `schedule_pattern` — consumers (web UI time-line, JSON-LD emit) read
+  // it preferentially over inferring from event_occurrences.
   let q1 = client
     .from("events")
     .select("*, venue:venues(*)", { count: "exact" })

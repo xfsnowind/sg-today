@@ -17,11 +17,14 @@
  * extractor refuses to fire without an explicit ticket-price label
  * ("Price", "Tickets", "Admission", "From", or "priced from"), and
  * also skips any match preceded by fee-related context like "deposit",
- * "refundable fee", "service fee", etc.
+ * "refundable fee", "service fee", etc. — the noise filter is imported
+ * from `_price-base.ts` so the audit verifier shares the same allow-list.
  *
  * Tags are stripped first so that "<strong>Price</strong> <span>S$100</span>"
  * collapses to "Price S$100" before the regex runs.
  */
+
+import { hasFeeContextBefore as sharedHasFeeContextBefore } from "./_price-base.js";
 
 const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
 const DASH = String.raw`[-–—]`;
@@ -75,11 +78,6 @@ const FROM_RANGE_RE = new RegExp(
 
 const FROM_SINGLE_RE = new RegExp(String.raw`\bFrom\b\s+S\$\s*(${NUM})(?!\s*${TO}\s*S?\$)`, "gi");
 
-// If any of these phrases appear within ~30 chars before a price match,
-// the match is a fee, deposit, or other non-ticket charge — skip it.
-const SKIP_CONTEXT_RE =
-  /(non[- ]?refundable|refundable|deposit|service\s+(?:charge|fee)|admin(?:istration)?\s+fee|booking\s+fee|processing\s+fee|handling\s+fee|cancellation\s+fee|fee\s+of)/i;
-
 function toNumber(raw: string): number {
   return Number.parseFloat(raw.replace(/,/g, ""));
 }
@@ -96,9 +94,7 @@ function stripTags(html: string): string {
 }
 
 function hasFeeContextBefore(text: string, index: number): boolean {
-  const start = Math.max(0, index - 40);
-  const window = text.slice(start, index);
-  return SKIP_CONTEXT_RE.test(window);
+  return sharedHasFeeContextBefore(text, index, 40);
 }
 
 function collectRange(text: string, re: RegExp, mins: number[], maxs: number[]): void {
