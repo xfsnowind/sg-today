@@ -12,6 +12,7 @@
 import { DateTime } from "luxon";
 import { MONTH_MAP } from "../date-utils.js";
 import { looksLikePlaceholderInstant } from "../jsonld-event-safe.js";
+import { fromISO, SGT } from "../sgt-time.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
 /**
@@ -174,6 +175,40 @@ function isoDateOnly(value: string): string | null {
  *     that case extractKallangDate already covers the date side and the
  *     existing Strategy 0..3 prose heuristics cover the time side).
  */
+/**
+ * True when an event's `start_time` is a date-only midnight PLACEHOLDER that
+ * still needs detail-page time enrichment (it carries no real show clock).
+ *
+ * A "no real time" placeholder appears in THREE serialised forms, all of
+ * which must be recognised:
+ *   1. `…T00:00:00.000Z`   — UTC-literal midnight. The listing card had no
+ *      time, so `parseDateString` built a date-only UTC instant. (SGT 08:00,
+ *      but `parseDateString` never emits a genuine 08:00 — it's a sentinel.)
+ *   2. `…T00:00:00+08:00`  — SGT-midnight literal written by applyDateAutoFix.
+ *   3. `…T16:00:00+00:00` / `…T16:00:00.000Z` — the SAME SGT midnight after
+ *      it has been normalised to the UTC wire form (SGT next-day 00:00).
+ *
+ * The previous closure in sports-hub.ts read the LITERAL native-zone hour
+ * (`fromISO(...).hour`), so form 3 reported hour 16 and was wrongly treated
+ * as a real time — enrichment was skipped and concerts stayed at midnight
+ * even though the detail JSON-LD carried 20:00 (audit 2026-06-22). We now
+ * test for midnight in EITHER the UTC literal sense OR the SGT-local sense,
+ * which covers all three forms by construction.
+ */
+export function needsTimeEnrichment(startTime: string | null | undefined): boolean {
+  if (!startTime) return true;
+  const dt = fromISO(startTime);
+  if (!dt.isValid) return true;
+  // Form 1: UTC-literal midnight (parseDateString date-only sentinel).
+  const utc = dt.toUTC();
+  if (utc.hour === 0 && utc.minute === 0) return true;
+  // Forms 2 & 3: SGT-local midnight, regardless of how the offset was
+  // serialised (`+08:00` literal or normalised `+00:00`/`Z` 16:00).
+  const sgt = dt.setZone(SGT);
+  if (sgt.hour === 0 && sgt.minute === 0) return true;
+  return false;
+}
+
 export function extractKallangJsonLdInstant(
   html: string,
 ): { start: string; end: string | null } | null {

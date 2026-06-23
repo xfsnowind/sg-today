@@ -6,6 +6,7 @@ import {
   parseDateString,
   extractKallangDate,
   extractKallangJsonLdInstant,
+  needsTimeEnrichment,
 } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
@@ -212,23 +213,14 @@ export async function scrapeSportsHub(): Promise<{
   //   2. Show time (only when start_time is midnight UTC, i.e. card had no
   //      time and the date pipeline left it at 00:00). Same 4-strategy logic
   //      as before.
-  // `needsTime`: an event lacks a real clock time when its start_time is
-  // a midnight literal in either zone the upstream paths produce:
-  //   - UTC midnight (`…T00:00:00.000Z`) — the listing card had no time,
-  //     so parseDateString built a date-only UTC instant.
-  //   - SGT midnight (`…T00:00:00+08:00`) — applyDateAutoFix wrote an
-  //     SGT-anchored date-only fallback.
-  // Both carry the same "no real clock time" semantic. We ask Luxon for
-  // the input's NATIVE zone hour: a `Z` literal returns its UTC hour
-  // (0 for UTC midnight); a `+08:00` literal returns its SGT hour
-  // (0 for SGT midnight). Audit 2026-06-21 P0a: 14 events stuck on SGT
-  // next-day midnight because the previous string-shape check missed
-  // the SGT-literal form — Luxon eats both shapes in one path.
-  const needsTime = (e: ScraperEvent): boolean => {
-    if (!e.start_time) return true;
-    const native = fromISO(e.start_time);
-    return native.hour === 0 && native.minute === 0;
-  };
+  // `needsTime`: an event lacks a real clock time when its start_time is a
+  // date-only midnight placeholder. Delegates to the exported, unit-tested
+  // `needsTimeEnrichment` which recognises all three serialised midnight
+  // forms — UTC-literal `…T00:00:00Z`, SGT-literal `…T00:00:00+08:00`, AND
+  // the SGT-midnight-as-UTC `…T16:00:00+00:00` form that the old native-hour
+  // check mis-read as a real 16:00 (audit 2026-06-22 — concerts stuck at
+  // midnight despite detail JSON-LD carrying 20:00).
+  const needsTime = (e: ScraperEvent): boolean => needsTimeEnrichment(e.start_time);
 
   // `mergeDateWithTime`: swap the date portion of `existingISO` to
   // `newDate` while preserving its clock time. There are three input

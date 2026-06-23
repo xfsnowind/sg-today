@@ -4,6 +4,7 @@ import {
   handle,
   extractKallangDate,
   extractKallangJsonLdInstant,
+  needsTimeEnrichment,
 } from "../../../src/lib/handlers/sportshub.js";
 
 describe("sportshub handler", () => {
@@ -322,6 +323,43 @@ describe("sportshub handler", () => {
         start: "2026-12-13T10:00:00+08:00",
         end: null,
       });
+    });
+  });
+
+  describe("needsTimeEnrichment", () => {
+    // An event "needs" detail-page time enrichment when its start_time is a
+    // date-only midnight PLACEHOLDER (no real show clock). Three serialised
+    // forms all mean the same thing and must ALL be detected:
+
+    it("UTC-midnight literal (card had no time → parseDateString date-only)", () => {
+      expect(needsTimeEnrichment("2026-07-24T00:00:00.000Z")).toBe(true);
+    });
+
+    it("SGT-midnight literal (applyDateAutoFix +08:00 date-only fallback)", () => {
+      expect(needsTimeEnrichment("2026-07-24T00:00:00+08:00")).toBe(true);
+    });
+
+    // THE BUG (audit 2026-06-22): DeepSeek auto-resolve writes an SGT-midnight
+    // that gets normalised to the UTC wire form `…T16:00:00+00:00` (= SGT
+    // next-day 00:00). The old check read the LITERAL native hour (16) and so
+    // returned false, skipping enrichment — MAMAMOO/EXO/etc. stayed at
+    // midnight even though the detail JSON-LD carried 20:00.
+    it("SGT-midnight serialised as UTC 16:00 (+00:00) — the regression", () => {
+      expect(needsTimeEnrichment("2026-07-30T16:00:00+00:00")).toBe(true);
+      expect(needsTimeEnrichment("2026-07-30T16:00:00.000Z")).toBe(true);
+    });
+
+    it("does NOT flag a real show time (8pm SGT)", () => {
+      expect(needsTimeEnrichment("2026-07-31T20:00:00+08:00")).toBe(false);
+    });
+
+    it("does NOT flag a real show time expressed in UTC (12:00Z = 20:00 SGT)", () => {
+      expect(needsTimeEnrichment("2026-07-31T12:00:00.000Z")).toBe(false);
+    });
+
+    it("flags a null/empty start_time", () => {
+      expect(needsTimeEnrichment(null)).toBe(true);
+      expect(needsTimeEnrichment(undefined)).toBe(true);
     });
   });
 });
