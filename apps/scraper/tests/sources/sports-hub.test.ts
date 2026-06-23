@@ -289,13 +289,41 @@ describe("scrapeSportsHub", () => {
     expect(inserted[0].review_status).toBe("auto_resolved");
   });
 
-  it("does NOT call applyDateAutoFix when extractDateTime pipeline succeeds", async () => {
+  it("does NOT call applyDateAutoFix when the pipeline resolves a REAL time", async () => {
+    // The pipeline must yield a real (non-midnight) time to suppress the
+    // deferred autofix fallback. A midnight pipeline result is NOT a resolved
+    // time and still falls through (covered by the next test).
     let callCount = 0;
     mockFetch.mockImplementation(async () => {
       callCount++;
       if (callCount === 1)
         return { ok: true, text: async () => makeSportsHubPage([sampleCards[1]]) };
       return { ok: true, text: async () => "<html><body>empty</body></html>" };
+    });
+
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "19:00",
+      end: null,
+      date: "2026-04-04",
+      endDate: null,
+    });
+    mockScheduleToISO.mockReturnValueOnce(["2026-04-04T19:00:00+08:00", null]);
+
+    await scrapeSportsHub();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].review_status ?? null).toBeNull();
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
+  it("DOES call applyDateAutoFix when the pipeline result is still midnight (no real time)", async () => {
+    // Regression for audit 2026-06-23: a midnight pipeline result + a detail
+    // page with no time signal must still reach the deferred autofix fallback.
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1)
+        return { ok: true, text: async () => makeSportsHubPage([sampleCards[1]]) };
+      return { ok: true, text: async () => "<html><body>no time</body></html>" };
     });
 
     mockExtractDateTime.mockResolvedValueOnce({
@@ -307,9 +335,8 @@ describe("scrapeSportsHub", () => {
     mockScheduleToISO.mockReturnValueOnce(["2026-04-04T00:00:00+08:00", null]);
 
     await scrapeSportsHub();
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status ?? null).toBeNull();
-    expect(applyDateAutoFix).not.toHaveBeenCalled();
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(applyDateAutoFix).mock.calls[0][1]).toBe("sportshub");
   });
 
   it("skips events without parseable dates", async () => {
@@ -381,6 +408,73 @@ describe("scrapeSportsHub", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     // Should be enriched with show time from detail page
     expect(inserted[0].start_time).toContain("19:30:00+08:00");
+  });
+
+  // Audit 2026-06-23: the digest reported sportshub concerts at midnight + a
+  // daily wall of I8 "Rule Save Failures", even though the DB rows ended up
+  // correct (20:00). Root cause: applyDateAutoFix (DeepSeek) ran on the
+  // date-only card text BEFORE detail enrichment, producing a midnight
+  // answer + a midnight rule that I8 rightly rejected — pure waste, because
+  // the authoritative detail-page JSON-LD supplies the real time anyway.
+  // Fix: detail enrichment runs first; applyDateAutoFix is the LAST-RESORT
+  // fallback, invoked only for events that STILL lack a real clock time
+  // after enrichment.
+  it("does NOT call applyDateAutoFix when detail JSON-LD supplies the time (no wasteful DeepSeek / I8 noise)", async () => {
+    const card = makeSportsHubCard({
+      href: "/events/exo-2026",
+      title: "EXO PLANET #6",
+      date: "24 & 26 Jul 2026, Friday & Sunday", // date-only, no time
+      imageUrl: "/sites/default/files/exo.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+    const detailJsonLd = `<html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "MusicEvent",
+      name: "EXO PLANET #6",
+      startDate: "2026-07-24T20:00:00+08:00",
+      endDate: "2026-07-26T22:00:00+08:00",
+    })}</script></head><body>EXO</body></html>`;
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      if (callCount === 2) return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      if (typeof url === "string" && url.includes("exo-2026")) {
+        return { ok: true, text: async () => detailJsonLd };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSportsHub();
+
+    // Enrichment resolved the time → autofix must NOT have run.
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].start_time).toBe("2026-07-24T20:00:00+08:00");
+  });
+
+  it("STILL calls applyDateAutoFix as fallback when detail page has no time signal", async () => {
+    const card = makeSportsHubCard({
+      href: "/events/mystery-2026",
+      title: "Mystery Event",
+      date: "15 May 2026", // date-only
+      imageUrl: "/sites/default/files/m.jpg",
+    });
+    const page = makeSportsHubPage([card]);
+
+    let callCount = 0;
+    mockFetch.mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { ok: true, text: async () => page };
+      // every subsequent fetch (page 2 + detail) has no time signal
+      return { ok: true, text: async () => "<html><body>no time here</body></html>" };
+    });
+
+    await scrapeSportsHub();
+
+    // Detail page gave no time → event still at midnight → autofix fallback fires.
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(applyDateAutoFix).mock.calls[0][1]).toBe("sportshub");
   });
 
   it("enriches midnight-UTC events with Strategy 2: daily operating hours", async () => {
@@ -576,12 +670,16 @@ describe("scrapeSportsHub", () => {
       return { ok: false, status: 404 };
     });
 
-    // Simulate the autofix path: DeepSeek returns date-only, lib/auto-fix.ts
-    // writes start_time = "<date>T00:00:00+08:00" (literal SGT offset, not Z).
-    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
-      ev.start_time = "2026-07-03T00:00:00+08:00";
-      ev.end_time = null;
+    // Seed the pre-enrichment SGT-midnight base via the deterministic date
+    // pipeline (loop A runs before detail enrichment). Mirrors how a date-only
+    // card lands at SGT midnight; enrichment then overrides with the real time.
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "00:00",
+      end: null,
+      date: "2026-07-03",
+      endDate: null,
     });
+    mockScheduleToISO.mockReturnValueOnce(["2026-07-03T00:00:00+08:00", null]);
 
     await scrapeSportsHub();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -628,10 +726,13 @@ describe("scrapeSportsHub", () => {
       return { ok: false, status: 404 };
     });
 
-    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
-      ev.start_time = "2026-08-22T00:00:00+08:00";
-      ev.end_time = null;
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "00:00",
+      end: null,
+      date: "2026-08-22",
+      endDate: null,
     });
+    mockScheduleToISO.mockReturnValueOnce(["2026-08-22T00:00:00+08:00", null]);
 
     await scrapeSportsHub();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -675,10 +776,13 @@ describe("scrapeSportsHub", () => {
       return { ok: false, status: 404 };
     });
 
-    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
-      ev.start_time = "2026-07-31T00:00:00+08:00";
-      ev.end_time = null;
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "00:00",
+      end: null,
+      date: "2026-07-31",
+      endDate: null,
     });
+    mockScheduleToISO.mockReturnValueOnce(["2026-07-31T00:00:00+08:00", null]);
 
     await scrapeSportsHub();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -718,10 +822,13 @@ describe("scrapeSportsHub", () => {
       return { ok: false, status: 404 };
     });
 
-    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
-      ev.start_time = "2026-08-22T00:00:00+08:00";
-      ev.end_time = null;
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "00:00",
+      end: null,
+      date: "2026-08-22",
+      endDate: null,
     });
+    mockScheduleToISO.mockReturnValueOnce(["2026-08-22T00:00:00+08:00", null]);
 
     await scrapeSportsHub();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -754,10 +861,13 @@ describe("scrapeSportsHub", () => {
       return { ok: false, status: 404 };
     });
 
-    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
-      ev.start_time = "2026-08-22T00:00:00+08:00";
-      ev.end_time = null;
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "00:00",
+      end: null,
+      date: "2026-08-22",
+      endDate: null,
     });
+    mockScheduleToISO.mockReturnValueOnce(["2026-08-22T00:00:00+08:00", null]);
 
     await scrapeSportsHub();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -787,10 +897,16 @@ describe("scrapeSportsHub", () => {
       return { ok: false, status: 404 };
     });
 
-    vi.mocked(applyDateAutoFix).mockImplementationOnce(async (ev) => {
-      ev.start_time = "2026-08-22T00:00:00+08:00";
-      ev.end_time = "2026-08-25T00:00:00+08:00";
+    mockExtractDateTime.mockResolvedValueOnce({
+      start: "00:00",
+      end: null,
+      date: "2026-08-22",
+      endDate: "2026-08-25",
     });
+    mockScheduleToISO.mockReturnValueOnce([
+      "2026-08-22T00:00:00+08:00",
+      "2026-08-25T00:00:00+08:00",
+    ]);
 
     await scrapeSportsHub();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
