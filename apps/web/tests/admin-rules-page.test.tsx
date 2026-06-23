@@ -64,9 +64,21 @@ vi.mock("@/lib/supabase", () => ({
 
 const originalFetch = global.fetch;
 
+// Route fetch by URL: rule-evaluate returns a structured result so the card can
+// show what the rule produces; rule-mutation returns ok.
+function routedFetch(url: string) {
+  if (typeof url === "string" && url.includes("rule-evaluate")) {
+    return Promise.resolve({
+      ok: true,
+      json: async () => ({ result: { date: "2026-06-30", start: null, end: null }, matched: true }),
+    });
+  }
+  return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+  global.fetch = vi.fn((url: string) => routedFetch(url)) as unknown as typeof fetch;
 });
 
 afterEach(() => {
@@ -125,6 +137,25 @@ describe("/admin/rules page — issue #8 inactive distinction", () => {
     // it has a visible "needs review" / "pending" / "inactive" callout.
     const ruleText = document.body.textContent ?? "";
     expect(ruleText).toMatch(/(pending review|needs review|inactive)/i);
+  });
+
+  it("shows the rule's evaluated result against its example_input", async () => {
+    render(<AdminRulesPage />);
+    await waitFor(() => {
+      expect(screen.getByText("iso_with_timezone")).toBeInTheDocument();
+    });
+
+    // Each rule with an example_input asks the server to evaluate it.
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/admin/api/rule-evaluate",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    // The evaluated output is surfaced on the card.
+    await waitFor(() => {
+      expect(document.body.textContent ?? "").toMatch(/2026-06-30/);
+    });
   });
 
   it("offers an explicit Approve action on a pending-review rule", async () => {

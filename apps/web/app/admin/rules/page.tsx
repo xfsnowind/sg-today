@@ -4,6 +4,7 @@ export const runtime = "edge";
 
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { RuleResultPreview } from "../rule-result-preview";
 
 interface Rule {
   id: string;
@@ -194,6 +195,12 @@ export default function AdminRulesPage() {
                               Example: {rule.example_input.slice(0, 80)}
                             </p>
                           )}
+                          <RuleResultPreview
+                            table="date_format_rules"
+                            regexPattern={rule.regex_pattern}
+                            extractLogic={rule.extract_logic}
+                            exampleInput={rule.example_input}
+                          />
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {isPending && (

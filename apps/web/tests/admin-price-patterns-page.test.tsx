@@ -56,9 +56,19 @@ vi.mock("@/lib/supabase", () => ({
 
 const originalFetch = global.fetch;
 
+function routedFetch(url: string) {
+  if (typeof url === "string" && url.includes("rule-evaluate")) {
+    return Promise.resolve({
+      ok: true,
+      json: async () => ({ result: { min: 25, max: 25, currency: "SGD" }, matched: true }),
+    });
+  }
+  return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+  global.fetch = vi.fn((url: string) => routedFetch(url)) as unknown as typeof fetch;
 });
 
 afterEach(() => {
@@ -116,6 +126,23 @@ describe("/admin/price-patterns page", () => {
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/12\s*(?:hits?|matches?|fired)/i);
     expect(text).toContain("Tickets from $25");
+  });
+
+  it("shows the pattern's evaluated result against its example_input", async () => {
+    render(<AdminPricePatternsPage />);
+    await waitFor(() => {
+      expect(screen.getByText("stb_tickets_from")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/admin/api/rule-evaluate",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    await waitFor(() => {
+      const text = document.body.textContent ?? "";
+      expect(text).toMatch(/"min":\s*25/);
+    });
   });
 
   it("approves a pending pattern through the server route, not the anon client", async () => {

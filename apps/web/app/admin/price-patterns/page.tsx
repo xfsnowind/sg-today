@@ -4,6 +4,7 @@ export const runtime = "edge";
 
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { RuleResultPreview } from "../rule-result-preview";
 
 interface PricePattern {
   id: string;
@@ -194,6 +195,12 @@ export default function AdminPricePatternsPage() {
                               Example: {rule.example_input.slice(0, 80)}
                             </p>
                           )}
+                          <RuleResultPreview
+                            table="price_patterns"
+                            regexPattern={rule.regex_pattern}
+                            extractLogic={rule.extract_logic}
+                            exampleInput={rule.example_input}
+                          />
                           <p className="text-xs text-[var(--color-text-muted)] mt-1">
                             {rule.match_count} hits
                             {rule.last_matched_at && (
