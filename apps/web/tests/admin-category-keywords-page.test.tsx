@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import AdminCategoryKeywordsPage from "@/app/admin/category-keywords/page";
 
@@ -44,8 +44,10 @@ const mockRules = [
   },
 ];
 
-const mockUpdateChain = { eq: vi.fn().mockResolvedValue({ error: null }) };
-const mockDeleteChain = { eq: vi.fn().mockResolvedValue({ error: null }) };
+// Writes must go through the server route (service role), never this anon
+// client — RLS blocks anon writes on category_keywords.
+const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({
@@ -55,14 +57,21 @@ vi.mock("@/lib/supabase", () => ({
           order: () => Promise.resolve({ data: mockRules, error: null }),
         }),
       }),
-      update: () => mockUpdateChain,
-      delete: () => mockDeleteChain,
+      update: mockUpdate,
+      delete: mockDelete,
     }),
   }),
 }));
 
+const originalFetch = global.fetch;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+});
+
+afterEach(() => {
+  global.fetch = originalFetch;
 });
 
 describe("/admin/category-keywords page", () => {
@@ -119,5 +128,34 @@ describe("/admin/category-keywords page", () => {
     // The rule has source_event_count=3 — should show somewhere visible
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/3\s*(?:events?|samples?|sources?|hits?)/i);
+  });
+
+  it("approves a pending rule through the server route, not the anon client", async () => {
+    render(<AdminCategoryKeywordsPage />);
+    await waitFor(() => {
+      expect(screen.getByText("ambiguous")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/admin/api/rule-mutation",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    const call = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => c[0] === "/admin/api/rule-mutation",
+    )!;
+    const sent = JSON.parse((call[1] as RequestInit).body as string);
+    expect(sent).toMatchObject({
+      table: "category_keywords",
+      action: "setActive",
+      id: "k3",
+      active: true,
+    });
   });
 });

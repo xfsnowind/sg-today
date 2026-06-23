@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import AdminPricePatternsPage from "@/app/admin/price-patterns/page";
 
@@ -35,8 +35,10 @@ const mockRules = [
   },
 ];
 
-const mockUpdateChain = { eq: vi.fn().mockResolvedValue({ error: null }) };
-const mockDeleteChain = { eq: vi.fn().mockResolvedValue({ error: null }) };
+// Writes must go through the server route (service role), never this anon
+// client — RLS blocks anon writes on price_patterns.
+const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({
@@ -46,14 +48,21 @@ vi.mock("@/lib/supabase", () => ({
           order: () => Promise.resolve({ data: mockRules, error: null }),
         }),
       }),
-      update: () => mockUpdateChain,
-      delete: () => mockDeleteChain,
+      update: mockUpdate,
+      delete: mockDelete,
     }),
   }),
 }));
 
+const originalFetch = global.fetch;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+});
+
+afterEach(() => {
+  global.fetch = originalFetch;
 });
 
 describe("/admin/price-patterns page", () => {
@@ -107,5 +116,34 @@ describe("/admin/price-patterns page", () => {
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/12\s*(?:hits?|matches?|fired)/i);
     expect(text).toContain("Tickets from $25");
+  });
+
+  it("approves a pending pattern through the server route, not the anon client", async () => {
+    render(<AdminPricePatternsPage />);
+    await waitFor(() => {
+      expect(screen.getByText("per_pax")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/admin/api/rule-mutation",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    const call = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => c[0] === "/admin/api/rule-mutation",
+    )!;
+    const sent = JSON.parse((call[1] as RequestInit).body as string);
+    expect(sent).toMatchObject({
+      table: "price_patterns",
+      action: "setActive",
+      id: "p2",
+      active: true,
+    });
   });
 });
