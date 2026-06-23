@@ -55,6 +55,56 @@ describe("POST /admin/api/rule-evaluate", () => {
     expect(body.result).toMatchObject({ min: 25, max: 25, currency: "SGD" });
   });
 
+  // Real DB rows store extract_logic in several shapes, not just bare bodies.
+  // The majority (205 of 314 date rules) are full anonymous function defs like
+  // `function(text){ ... }` — naive `new Function("text", body)` throws
+  // "Function statements require a function name" on those. The route must
+  // handle every shape the scraper persists.
+  it("evaluates a full anonymous function definition (function(text){…})", async () => {
+    const res = await POST(
+      makeRequest({
+        table: "date_format_rules",
+        regex_pattern: "\\d{4}-\\d{2}-\\d{2}",
+        extract_logic:
+          "function(text) {\n  const m = text.match(/^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2})/);\n  if (!m) return null;\n  return { date: m[1], start: m[2], end: null, endDate: null };\n}",
+        example_input: "2026-04-21T08:00:00+08:00",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.result).toMatchObject({ date: "2026-04-21", start: "08:00" });
+  });
+
+  it("evaluates a named function definition (function parseX(text){…})", async () => {
+    const res = await POST(
+      makeRequest({
+        table: "date_format_rules",
+        regex_pattern: "\\d{4}-\\d{2}-\\d{2}",
+        extract_logic:
+          "function parseDateTime(text) {\n  const m = text.match(/^(\\d{4})-(\\d{2})-(\\d{2})\\s+(\\d{2}):(\\d{2})$/);\n  if (!m) return null;\n  return { date: `${m[1]}-${m[2]}-${m[3]}`, start: `${m[4]}:${m[5]}`, end: null, endDate: null };\n}",
+        example_input: "2026-04-21 08:00",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.result).toMatchObject({ date: "2026-04-21", start: "08:00" });
+  });
+
+  it("evaluates an arrow function definition ((text) => {…})", async () => {
+    const res = await POST(
+      makeRequest({
+        table: "price_patterns",
+        regex_pattern: "\\$\\d+",
+        extract_logic:
+          "(text) => { const m = text.match(/\\$(\\d+)/); return m ? { min: +m[1], max: +m[1], currency: 'SGD' } : null; }",
+        example_input: "Tickets from $40",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.result).toMatchObject({ min: 40, max: 40 });
+  });
+
   it("returns an error string (not a 500) when extract_logic throws", async () => {
     const res = await POST(
       makeRequest({

@@ -69,8 +69,7 @@ export async function POST(request: Request) {
 
   try {
     // SECURITY: admin-authored, server-side only. See file header.
-    const fn = new Function("text", extract_logic) as (t: string) => unknown;
-    const result = fn(example_input);
+    const result = runExtractLogic(extract_logic, example_input);
     return NextResponse.json({ result: result ?? null, matched: true });
   } catch (e) {
     return NextResponse.json({
@@ -78,4 +77,35 @@ export async function POST(request: Request) {
       error: e instanceof Error ? e.message : "extract_logic threw",
     });
   }
+}
+
+/**
+ * Run a rule's extract_logic against `text`. The DB stores it in several
+ * shapes (counted across production rows):
+ *   - bare body:        `const m = ...; return {...};`        (45)
+ *   - named fn decl:    `function parseX(text) { ... }`        (62)
+ *   - anonymous fn def: `function(text) { ... }`              (205)
+ *   - arrow fn:         `(text) => { ... }`                    (2)
+ *
+ * The naive `new Function("text", body)` only works for the bare-body shape:
+ * the anonymous-function shape even throws "Function statements require a
+ * function name" at parse time, and the named/arrow shapes parse but return
+ * undefined (the declared function is never called). Detect a full function
+ * definition and invoke it; otherwise treat the source as a function body.
+ */
+function runExtractLogic(logic: string, text: string): unknown {
+  const trimmed = logic.trim();
+  const isFunctionExpr =
+    /^function\b/.test(trimmed) || // function foo(...) {…} or function(…) {…}
+    /^\(?\s*(?:async\s+)?\([^)]*\)\s*=>/.test(trimmed) || // (a) => …  /  (a, b) => …
+    /^[A-Za-z_$][\w$]*\s*=>/.test(trimmed); // x => …
+
+  // Wrap a function definition in parens and invoke it; run a bare body
+  // directly. Wrapping `function(text){…}` as `(function(text){…})` makes the
+  // anonymous form a valid expression instead of an illegal statement.
+  const fn = isFunctionExpr
+    ? (new Function(`return (${trimmed});`)() as (t: string) => unknown)
+    : (new Function("text", logic) as (t: string) => unknown);
+
+  return fn(text);
 }
