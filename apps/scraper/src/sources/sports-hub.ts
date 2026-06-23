@@ -194,14 +194,21 @@ export async function scrapeSportsHub(): Promise<{
   // scrape tick.
   // Events with no raw_date_text have nothing to feed DeepSeek; leave
   // review_status null.
+  //
+  // Run ONLY the deterministic extractDateTime pipeline here. The DeepSeek
+  // `applyDateAutoFix` fallback is deferred until AFTER detail enrichment
+  // (below) — for sportshub the card prose carries only a date (no clock
+  // time), so feeding it to DeepSeek pre-enrichment just produced a midnight
+  // answer + a midnight rule that I8 rightly rejected, while the detail-page
+  // JSON-LD supplies the authoritative time anyway (audit 2026-06-23). Autofix
+  // now fires only as a genuine last resort for events the detail page can't
+  // resolve.
   for (const event of inserts) {
     if (!event.raw_date_text) continue;
     const extracted = await extractDateTime(event.raw_date_text, "sportshub");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
     if (fromPipeline && extracted?.start) {
       [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
-    } else {
-      await applyDateAutoFix(event, "sportshub");
     }
   }
 
@@ -441,6 +448,18 @@ export async function scrapeSportsHub(): Promise<{
         }),
       );
     }
+  }
+
+  // Deferred DeepSeek fallback (audit 2026-06-23). Detail enrichment above is
+  // the authoritative time source for sportshub; only events it could NOT
+  // resolve — still at a date-only midnight placeholder — fall through to
+  // applyDateAutoFix. This is what keeps the daily digest free of midnight
+  // snapshots + I8 rule-rejection noise for concerts whose real time the
+  // detail JSON-LD already supplied.
+  for (const event of inserts) {
+    if (!event.raw_date_text) continue;
+    if (!needsTimeEnrichment(event.start_time)) continue;
+    await applyDateAutoFix(event, "sportshub");
   }
 
   // Generate occurrences for recurring events
