@@ -8,7 +8,10 @@ const mockRules = [
     source: "sistic",
     pattern_name: "iso_with_timezone",
     regex_pattern: "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}",
-    extract_logic: "return null;",
+    // Real rules store extract_logic as a full anonymous function — the shape
+    // naive `new Function("text", body)` chokes on. The preview must run it.
+    extract_logic:
+      "function(text) {\n  const m = text.match(/^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2})/);\n  if (!m) return null;\n  return { date: m[1], start: m[2], end: null, endDate: null };\n}",
     example_input: "2026-04-15T19:00:00+08:00",
     priority: 10,
     is_active: true,
@@ -64,21 +67,10 @@ vi.mock("@/lib/supabase", () => ({
 
 const originalFetch = global.fetch;
 
-// Route fetch by URL: rule-evaluate returns a structured result so the card can
-// show what the rule produces; rule-mutation returns ok.
-function routedFetch(url: string) {
-  if (typeof url === "string" && url.includes("rule-evaluate")) {
-    return Promise.resolve({
-      ok: true,
-      json: async () => ({ result: { date: "2026-06-30", start: null, end: null }, matched: true }),
-    });
-  }
-  return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
-  global.fetch = vi.fn((url: string) => routedFetch(url)) as unknown as typeof fetch;
+  // Only rule-mutation uses fetch now; result preview evaluates in-browser.
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
 });
 
 afterEach(() => {
@@ -145,16 +137,10 @@ describe("/admin/rules page — issue #8 inactive distinction", () => {
       expect(screen.getByText("iso_with_timezone")).toBeInTheDocument();
     });
 
-    // Each rule with an example_input asks the server to evaluate it.
+    // r1 runs its anonymous-function extract_logic against the example
+    // in-browser and surfaces the produced date on the card.
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith(
-        "/admin/api/rule-evaluate",
-        expect.objectContaining({ method: "POST" }),
-      );
-    });
-    // The evaluated output is surfaced on the card.
-    await waitFor(() => {
-      expect(document.body.textContent ?? "").toMatch(/2026-06-30/);
+      expect(document.body.textContent ?? "").toMatch(/2026-04-15/);
     });
   });
 
