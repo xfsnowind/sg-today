@@ -8,7 +8,9 @@ const mockRules = [
     source: "visitsg",
     pattern_name: "stb_tickets_from",
     regex_pattern: "tickets?\\s+from\\s+\\$\\d+",
-    extract_logic: "return null;",
+    // Arrow-fn shape — the preview must evaluate it in-browser.
+    extract_logic:
+      "(text) => { const m = text.match(/\\$(\\d+)/); return m ? { min: +m[1], max: +m[1], currency: 'SGD' } : null; }",
     example_input: "Tickets from $25",
     example_output: { min: 25, max: 25, currency: "SGD" },
     priority: 5,
@@ -56,19 +58,10 @@ vi.mock("@/lib/supabase", () => ({
 
 const originalFetch = global.fetch;
 
-function routedFetch(url: string) {
-  if (typeof url === "string" && url.includes("rule-evaluate")) {
-    return Promise.resolve({
-      ok: true,
-      json: async () => ({ result: { min: 25, max: 25, currency: "SGD" }, matched: true }),
-    });
-  }
-  return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
-  global.fetch = vi.fn((url: string) => routedFetch(url)) as unknown as typeof fetch;
+  // Only rule-mutation uses fetch now; result preview evaluates in-browser.
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
 });
 
 afterEach(() => {
@@ -133,15 +126,9 @@ describe("/admin/price-patterns page", () => {
     await waitFor(() => {
       expect(screen.getByText("stb_tickets_from")).toBeInTheDocument();
     });
+    // p1 runs its arrow-fn extract_logic in-browser and surfaces the price.
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith(
-        "/admin/api/rule-evaluate",
-        expect.objectContaining({ method: "POST" }),
-      );
-    });
-    await waitFor(() => {
-      const text = document.body.textContent ?? "";
-      expect(text).toMatch(/"min":\s*25/);
+      expect(document.body.textContent ?? "").toMatch(/"min":\s*25/);
     });
   });
 
