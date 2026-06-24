@@ -42,14 +42,34 @@ export default function AdminCategoryKeywordsPage() {
     setLoading(false);
   }
 
+  // RLS only permits service_role writes on category_keywords; the anon client
+  // this page carries can read but never UPDATE/DELETE (writes silently match 0
+  // rows). Route mutations through the server endpoint and only mutate local
+  // state once the write actually lands.
   async function toggleActive(id: string, active: boolean) {
-    await getSupabase().from("category_keywords").update({ is_active: active }).eq("id", id);
+    const res = await fetch("/admin/api/rule-mutation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table: "category_keywords", action: "setActive", id, active }),
+    });
+    if (!res.ok) {
+      alert("Failed to update keyword rule. Please retry.");
+      return;
+    }
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: active } : r)));
   }
 
   async function deleteRule(id: string) {
     if (!confirm("Delete this keyword rule?")) return;
-    await getSupabase().from("category_keywords").delete().eq("id", id);
+    const res = await fetch("/admin/api/rule-mutation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table: "category_keywords", action: "delete", id }),
+    });
+    if (!res.ok) {
+      alert("Failed to delete keyword rule. Please retry.");
+      return;
+    }
     setRules((prev) => prev.filter((r) => r.id !== id));
   }
 
@@ -184,6 +204,14 @@ export default function AdminCategoryKeywordsPage() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          {isPending && (
+                            <button
+                              onClick={() => toggleActive(rule.id, true)}
+                              className="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"
+                            >
+                              Approve
+                            </button>
+                          )}
                           <button
                             onClick={() => toggleActive(rule.id, !rule.is_active)}
                             className={`text-xs px-2 py-1 rounded cursor-pointer ${rule.is_active ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-500"}`}

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import AdminRulesPage from "@/app/admin/rules/page";
 
@@ -41,12 +41,12 @@ const mockRules = [
   },
 ];
 
-const mockUpdateChain = {
-  eq: vi.fn().mockResolvedValue({ error: null }),
-};
-const mockDeleteChain = {
-  eq: vi.fn().mockResolvedValue({ error: null }),
-};
+// Reads still go through the anon client (RLS allows public SELECT). Writes
+// must NOT touch this client — they go through the /admin/api/rule-mutation
+// server route (service role). We expose update/delete spies so a test can
+// prove the page never calls them.
+const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({
@@ -56,14 +56,33 @@ vi.mock("@/lib/supabase", () => ({
           order: () => Promise.resolve({ data: mockRules, error: null }),
         }),
       }),
-      update: () => mockUpdateChain,
-      delete: () => mockDeleteChain,
+      update: mockUpdate,
+      delete: mockDelete,
     }),
   }),
 }));
 
+const originalFetch = global.fetch;
+
+// Route fetch by URL: rule-evaluate returns a structured result so the card can
+// show what the rule produces; rule-mutation returns ok.
+function routedFetch(url: string) {
+  if (typeof url === "string" && url.includes("rule-evaluate")) {
+    return Promise.resolve({
+      ok: true,
+      json: async () => ({ result: { date: "2026-06-30", start: null, end: null }, matched: true }),
+    });
+  }
+  return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  global.fetch = vi.fn((url: string) => routedFetch(url)) as unknown as typeof fetch;
+});
+
+afterEach(() => {
+  global.fetch = originalFetch;
 });
 
 describe("/admin/rules page — issue #8 inactive distinction", () => {
@@ -118,5 +137,80 @@ describe("/admin/rules page — issue #8 inactive distinction", () => {
     // it has a visible "needs review" / "pending" / "inactive" callout.
     const ruleText = document.body.textContent ?? "";
     expect(ruleText).toMatch(/(pending review|needs review|inactive)/i);
+  });
+
+  it("shows the rule's evaluated result against its example_input", async () => {
+    render(<AdminRulesPage />);
+    await waitFor(() => {
+      expect(screen.getByText("iso_with_timezone")).toBeInTheDocument();
+    });
+
+    // Each rule with an example_input asks the server to evaluate it.
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/admin/api/rule-evaluate",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    // The evaluated output is surfaced on the card.
+    await waitFor(() => {
+      expect(document.body.textContent ?? "").toMatch(/2026-06-30/);
+    });
+  });
+
+  it("offers an explicit Approve action on a pending-review rule", async () => {
+    render(<AdminRulesPage />);
+    await waitFor(() => {
+      expect(screen.getByText("until_x_format")).toBeInTheDocument();
+    });
+    // The pending-review row (r3) must surface a clear approve affordance —
+    // the bug was that its only control was a "Disabled" status pill.
+    expect(screen.getByRole("button", { name: /approve/i })).toBeInTheDocument();
+  });
+
+  it("writes through the server route, never the anon client", async () => {
+    render(<AdminRulesPage />);
+    await waitFor(() => {
+      expect(screen.getByText("until_x_format")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/admin/api/rule-mutation",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    // The anon supabase client must NOT be used for the write.
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    // Body carries the right table/action/id/active.
+    const call = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => c[0] === "/admin/api/rule-mutation",
+    )!;
+    const sent = JSON.parse((call[1] as RequestInit).body as string);
+    expect(sent).toMatchObject({
+      table: "date_format_rules",
+      action: "setActive",
+      id: "r3",
+      active: true,
+    });
+  });
+
+  it("does NOT flip local state when the server write fails", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "x" }) });
+    render(<AdminRulesPage />);
+    await waitFor(() => {
+      expect(screen.getByText("until_x_format")).toBeInTheDocument();
+    });
+
+    // r3 is pending review → Approve present. After a failed write, it stays.
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+
+    // Still pending — Approve button still there (state did not optimistically flip).
+    expect(screen.getByRole("button", { name: /approve/i })).toBeInTheDocument();
   });
 });

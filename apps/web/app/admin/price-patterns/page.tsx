@@ -4,6 +4,7 @@ export const runtime = "edge";
 
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { RuleResultPreview } from "../rule-result-preview";
 
 interface PricePattern {
   id: string;
@@ -44,14 +45,34 @@ export default function AdminPricePatternsPage() {
     setLoading(false);
   }
 
+  // RLS only permits service_role writes on price_patterns; the anon client
+  // this page carries can read but never UPDATE/DELETE (writes silently match 0
+  // rows). Route mutations through the server endpoint and only mutate local
+  // state once the write actually lands.
   async function toggleActive(id: string, active: boolean) {
-    await getSupabase().from("price_patterns").update({ is_active: active }).eq("id", id);
+    const res = await fetch("/admin/api/rule-mutation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table: "price_patterns", action: "setActive", id, active }),
+    });
+    if (!res.ok) {
+      alert("Failed to update price pattern. Please retry.");
+      return;
+    }
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: active } : r)));
   }
 
   async function deleteRule(id: string) {
     if (!confirm("Delete this price pattern?")) return;
-    await getSupabase().from("price_patterns").delete().eq("id", id);
+    const res = await fetch("/admin/api/rule-mutation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table: "price_patterns", action: "delete", id }),
+    });
+    if (!res.ok) {
+      alert("Failed to delete price pattern. Please retry.");
+      return;
+    }
     setRules((prev) => prev.filter((r) => r.id !== id));
   }
 
@@ -174,6 +195,12 @@ export default function AdminPricePatternsPage() {
                               Example: {rule.example_input.slice(0, 80)}
                             </p>
                           )}
+                          <RuleResultPreview
+                            table="price_patterns"
+                            regexPattern={rule.regex_pattern}
+                            extractLogic={rule.extract_logic}
+                            exampleInput={rule.example_input}
+                          />
                           <p className="text-xs text-[var(--color-text-muted)] mt-1">
                             {rule.match_count} hits
                             {rule.last_matched_at && (
@@ -185,6 +212,14 @@ export default function AdminPricePatternsPage() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          {isPending && (
+                            <button
+                              onClick={() => toggleActive(rule.id, true)}
+                              className="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"
+                            >
+                              Approve
+                            </button>
+                          )}
                           <button
                             onClick={() => toggleActive(rule.id, !rule.is_active)}
                             className={`text-xs px-2 py-1 rounded cursor-pointer ${rule.is_active ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-500"}`}

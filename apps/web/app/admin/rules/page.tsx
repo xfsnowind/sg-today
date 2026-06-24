@@ -4,6 +4,7 @@ export const runtime = "edge";
 
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { RuleResultPreview } from "../rule-result-preview";
 
 interface Rule {
   id: string;
@@ -41,14 +42,34 @@ export default function AdminRulesPage() {
     setLoading(false);
   }
 
+  // RLS only permits service_role writes on date_format_rules; the anon client
+  // this page carries can read but never UPDATE/DELETE (writes silently match 0
+  // rows). Route mutations through the server endpoint and only mutate local
+  // state once the write actually lands.
   async function toggleActive(id: string, active: boolean) {
-    await getSupabase().from("date_format_rules").update({ is_active: active }).eq("id", id);
+    const res = await fetch("/admin/api/rule-mutation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table: "date_format_rules", action: "setActive", id, active }),
+    });
+    if (!res.ok) {
+      alert("Failed to update rule. Please retry.");
+      return;
+    }
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: active } : r)));
   }
 
   async function deleteRule(id: string) {
     if (!confirm("Delete this rule?")) return;
-    await getSupabase().from("date_format_rules").delete().eq("id", id);
+    const res = await fetch("/admin/api/rule-mutation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table: "date_format_rules", action: "delete", id }),
+    });
+    if (!res.ok) {
+      alert("Failed to delete rule. Please retry.");
+      return;
+    }
     setRules((prev) => prev.filter((r) => r.id !== id));
   }
 
@@ -174,8 +195,22 @@ export default function AdminRulesPage() {
                               Example: {rule.example_input.slice(0, 80)}
                             </p>
                           )}
+                          <RuleResultPreview
+                            table="date_format_rules"
+                            regexPattern={rule.regex_pattern}
+                            extractLogic={rule.extract_logic}
+                            exampleInput={rule.example_input}
+                          />
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          {isPending && (
+                            <button
+                              onClick={() => toggleActive(rule.id, true)}
+                              className="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"
+                            >
+                              Approve
+                            </button>
+                          )}
                           <button
                             onClick={() => toggleActive(rule.id, !rule.is_active)}
                             className={`text-xs px-2 py-1 rounded cursor-pointer ${rule.is_active ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-500"}`}
