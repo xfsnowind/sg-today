@@ -627,27 +627,34 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.jpg` as **slide 0** of the carousel. Skip only for single-event posts.
 
-The cover is NOT a P×S composition. It uses the **C-template** from `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`). The current canonical layout is **`C02-grid-overlay`** — a full-bleed 3×3 photo grid with a centred title block layered on top:
+The cover is NOT a P×S composition. It picks ONE template from the **C-template catalog** in `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`) — full geometry, font sizes, palette-token mapping, and "best for / avoid when" notes live there. This step only covers (a) how to pick a C-template, (b) the Instagram-specific language matching, and (c) the date-range rule that applies to every C-template.
 
-**Geometry (1080×1440 canvas):**
+**C-template menu — pick one based on the post's energy:**
 
-- **Full-bleed 3×3 grid** of all 9 event photos: each cell `360 × 480`. Photo cells use `preserveAspectRatio="xMidYMid slice"` (cropping IS acceptable on a cover — the goal is a unified mosaic look across the canvas; do NOT apply the per-slide zero-crop rule here). If `max_events` is overridden to a different value, choose the closest grid (e.g. 8 events → 4×2 with cells `270 × 720`; 12 events → 4×3 with cells `270 × 480`).
-- **Paper-coloured hairline grid lines** between cells (`stroke-width=2 opacity=0.5`) to keep the photos legible.
-- **Centred title band** at `y = 420..1000` with an ink-coloured darken gradient overlay (`stop-opacity` 0.0 → 0.85 → 0.97 → 0.85 → 0.0 vertically) so the type stays high-contrast against any photo content behind it.
+| Slug | Visual signature | Best for | Avoid when |
+|---|---|---|---|
+| `C02-grid-overlay` | Full-bleed photo grid + centred title overlay | Photo-rich weeks with ≥ 8 distinct hero photos. The "show every event at once" default. | Photos visually similar (8 identical NLB posters → reads as a typo). Photos clash with the centred-title contrast. |
+| `C03-duotone-gradient` | Dark mono field + giant serif title with italic accent, NO photo | Quiet weeks, slow-news weeks, text-driven announcements, "no good photos this week" fallbacks. | Single strong hero (use C04). 4+ photogenic events (use C06). |
+| `C04-editorial-masthead` | Newspaper masthead + serif title + ONE big feature photo (event-1) | Single marquee post — one exhibition opening, one big concert, one festival headliner. Editorial / cultural voice. | No single photo strong enough to fill 936×670. Carousel has ≥ 8 photogenic events. |
+| `C05-listing-programme` | Saturated band header + paper body + 3-5 text-ONLY listing rows | Information-dense compilations (NLB programmes, library / lecture series). Calendar-actionable but visually unarresting. | Photo-led carousels (concerts, festivals, food). Single-hero posts. Saturday weekend-guide. |
+| `C06-photo-grid-stacked` | Top 60% = 2×2 photo grid (event-1..4 only); bottom 40% = solid title panel | Photo-rich weeks where 4 hero photos beat 8 cluttered ones. C02's overlay would clash with photo content. | Fewer than 4 photogenic events. You want all 8 photos on display (use C02). |
+| `C07-swiss-color-block` | Split canvas, big Swiss-style numeral + word top, bold sans title bottom | Count-driven headlines (`9 picks`, `12 free events`). Modernist / design-conscious weeks. Mixed-source photos that look bad gridded. | No clear count headline. Photo-driven post. Brand voice needs warmth (Swiss reads cool). |
+| `C01-photo-mosaic` | Legacy 3×3 with info-badge cell — kept as fallback only | Don't pick by default. Use only when C02's grid fails on visually-identical photo sets. | Default new posts — use C02 instead. |
 
-**Title block (all centred via `text-anchor="middle"`):**
+**Vary across the run.** A weekly batch (week-preview + family + weekend-essentials + weekend-guide + next-week) where every theme uses C02 produces 5 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. week-preview → C03 (quiet announcement), family → C06 (4 kid-friendly photos), weekend-essentials → C02 (full grid), weekend-guide → C07 (Swiss number), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
 
-| Element | Y | Font | Size | Style |
-|---|---|---|---|---|
-| Kicker | `BAND_Y0 + 70` | Sans, letter-spaced 10 | 26px weight 900 | `palette.brand` colour + 4px brand-coloured underline |
-| Title line 1 | `BAND_Y0 + 230` | Playfair Display serif | **140px** weight 900 | `palette.paper` fill + **6px `palette.ink` stroke** + drop-shadow |
-| Title line 2 | `BAND_Y0 + 380` | (same as L1) | **140px** italic weight 900 | `palette.brand` fill + 6px ink stroke + drop-shadow |
-| Schedule subtitle | `BAND_Y0 + 470` | Cormorant / Playfair italic | **52px** weight 700 | `palette.paper` fill + 3px ink stroke |
-| Meta tags row | `BAND_Y0 + 540` | Sans letter-spaced 8 | 24px weight 800 | `palette.accent` fill + 2px ink stroke |
+**Latin sizing — applies across every C-template that carries a serif title.** Latin glyphs run wider per character (≈ 0.55 em-width vs CJK ≈ 1.0). Cap Latin title L1/L2 sizes at the *Latin* side of the C-template's per-line spec (C02: 140px, C03: 156px, C04: 140px, C05: 116px, C06: 116px, C07: 96px sans). Strings like `8 Free Picks` / `This Weekend` need ~12 chars × 140px × 0.55 ≈ 920px and fit the 1080-wide canvas at those caps; jumping to the CJK side (156-172px) will overflow.
 
-Latin titles cap at **140px** (vs 156px on rednote) because Latin glyphs run wider per character; titles like `8 Free Picks` / `This Weekend` need ~12 chars × 140 × 0.55 ≈ 920px which fits the 1080-wide canvas. Apply `paint-order="stroke fill"` so the stroke draws behind the fill.
+**Universal title-block contract — applies to every C-template:**
 
-**Bottom CTA strip:** solid `palette.ink` band at the very bottom (`y = H − 88`, height 88px), centred `palette.paper` text with a brand-coloured `<tspan>` URL token at `+4px font-size, weight 900` (per Axis E.3).
+- **Kicker** (small uppercase eyebrow) — letter-spaced sans in `palette.brand`. Example: `THIS WEEKEND · SG TODAY`.
+- **Title L1** — roman serif (Playfair Display) in `palette.paper` or `palette.ink` per the template's geometry. The factual head — `9 Picks` / `This Weekend` / `12 Things to Do`.
+- **Title L2** — italic serif in `palette.brand`. The emotive accent — `This Weekend` / `in Singapore` / `Worth Your Time`.
+- **Schedule subtitle** — the cover-wide date range (see "Date range" rule below). Example: `Sat 16 — Sun 17 May 2026 · Singapore`.
+- **Tags row** — 3-4 category meta words, ` · ` separated, in `palette.accent` (e.g. `FOOD · ART · MARKETS · OUTDOORS`). Title-case or upper-case, never lower-case.
+- **Bottom URL band / token** — `palette.ink` band (C02 / C06) or `palette.accent` band (C07) or no band (C03 / C04 / C05) — the URL token `sgtoday.sg` ALWAYS gets `palette.accent` colour + bolder weight + 4px larger size than the surrounding "More on" prefix per Axis E.3.
+
+Apply `paint-order="stroke fill"` on stroked title glyphs (C02 / C06 only) so the stroke draws behind the fill for cleaner glyph interiors.
 
 **Language matching — MANDATORY for Instagram:**
 
@@ -674,11 +681,25 @@ The schedule subtitle's range MUST start on or after the post's publish date —
 3. If start == end (single-day post): render the single day instead of a range, e.g. `Sat 23 May 2026` rather than `Sat 23 — Sat 23 May 2026`.
 4. Individual slides DEEPER in the carousel may still include earlier sessions of recurring events (e.g. a workshop whose first run was last Saturday) — that's fine for the slide. The cover-only rule is about the *cover subtitle*, which functions as the post's headline date stamp.
 
-**Photo selection:** pass all event-N.jpg files in carousel order (event-1 → event-N where N = max_events, default 9). The first photo seeds the palette via `derivePaletteFromImage`, so put the visually strongest event at index 0.
+**Photo selection per C-template:**
 
-**Persist `cover: "cover.jpg"` on `post.json`** to mark its presence.
+| C-template | Photos consumed |
+|---|---|
+| `C02-grid-overlay` | All event-N.jpg in carousel order (N = max_events, default 9). Visually strongest at index 0 (seeds palette). |
+| `C03-duotone-gradient` | None — typographic only. Still pass `event-1.jpg` to `derivePaletteFromImage` for palette seeding even though no image is rendered. |
+| `C04-editorial-masthead` | `event-1.jpg` only — the single hero. Must be the visually strongest. If it isn't, re-rank the carousel BEFORE rendering. |
+| `C05-listing-programme` | None in the body. Still seed palette from `event-1.jpg`. |
+| `C06-photo-grid-stacked` | `event-1.jpg`..`event-4.jpg` — the 4 visually strongest. Order matters: cell (0,0) seeds palette. |
+| `C07-swiss-color-block` | None — type-led. Seed palette from `event-1.jpg`. |
+| `C01-photo-mosaic` (legacy) | First 8 events + 1 info-badge cell. |
 
-**Reference**: `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run) — implements C02 for both rednote and instagram in the same file.
+The first photo always seeds `palette.ink / paper / brand / accent` via `derivePaletteFromImage`, so **put the visually strongest event at index 0 regardless of C-template** — even templates that don't render a photo need a good palette seed.
+
+**Palette is per-render, not fixed.** Every C-template's colour fields (`palette.ink`, `palette.paper`, `palette.brand`, `palette.accent`) come from `derivePaletteFromImage(event-1.jpg)` at render time — the reference thumbnails in `_shared/template-thumbs/` show ONE colour realisation each (aubergine + amber for C03, cream + brick for C04, burgundy + gold for C05, forest + cream for C06, teal + orange for C07), but the same template lands in a different palette on a different week. If a palette derived from event-1 reads too low-contrast for the chosen template (e.g. C07's split block needs strong `ink ↔ paper` contrast; C03's italic accent needs a saturated `brand` against the `ink` field), either swap to a more contrast-friendly C-template or pin the palette manually for that one cover via the renderer's `paletteOverride` param.
+
+**Persist `cover: "cover.jpg"` on `post.json` AND `cover_template: "C0X-slug"`** to mark which template was used. The `cover_template` field lets retrospective audits compare engagement across C-templates.
+
+**Reference**: `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run) — implements the chosen C-template for both rednote and instagram in the same file. New runs should branch on a `template` argument so the script can render C02..C07 from one entry point.
 
 ### Step 3 — Generate the English caption
 
