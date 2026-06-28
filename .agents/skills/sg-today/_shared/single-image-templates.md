@@ -334,6 +334,153 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Reference renderer:** `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implements C02 for both rednote and instagram in the same script.
 
+### C03 — Duotone Type Cover (typographic-only, no photo)
+
+Reference thumb: `template-thumbs/sgtoday-duotone-gradient.jpg`.
+
+**What it instructs:** A two-tone editorial cover that uses ONLY typography — no photo cells. The canvas is a single solid `palette.ink` field (optionally a subtle vertical `linearGradient` from `palette.ink` at the top to a 4-6% darker shade at the bottom for depth). Title sits in the lower third with a saturated italic accent line. The cover sells the post on **headline weight + colour confidence** rather than photo content.
+
+**Geometry (1080×1440):**
+
+- **Background**: full-bleed `palette.ink` rect. Optional gradient — `linearGradient` vertical, top stop = `palette.ink`, bottom stop = `palette.ink` darkened 4-6% (precompute via `darken(ink, 0.05)`). Avoid hard banding.
+- **Masthead row** at `y=64..104`: small uppercase eyebrow, `palette.paper` at 60% opacity. Sans, letter-spaced 8, 22px / 700. Left-anchored at `x=72`. Format: `SG TODAY · {EYEBROW}` (e.g. `SG TODAY · THIS WEEKEND` / `SG TODAY · 本周末`).
+- **Title block** anchored at `y=860` (NOT vertically centred — sits in the bottom third for editorial weight). Left-anchored at `x=72`, max width 940px.
+- **Schedule subtitle** at `y=1235` (just below the title block), left-anchored. Sans 28px / 500, `palette.paper` at 85% opacity.
+- **Hairline rule** full-width at `y=1290`, `stroke=palette.paper` opacity 0.25, `stroke-width=1`.
+- **Footer row** at `y=1340`: left = letter-spaced category meta (`palette.accent`, sans 22px / 700, letter-spaced 6); right = URL `sgtoday.sg` (`palette.accent`, sans 22px / 800, letter-spaced 4).
+
+**Title block (left-anchored via `text-anchor="start"`):**
+
+| Element | Y offset from anchor | Font | Size | Style |
+|---|---|---|---|---|
+| Title L1 | +0 | Serif (Songti SC / Playfair) | **172px (CJK) / 156px (Latin)** / 900 | `palette.paper` fill, no stroke |
+| Title L2 (italic accent) | +180 | (same serif, italic) | (same size) / 900 italic | `palette.brand` fill, no stroke |
+
+The italic accent line is the cover's visual signature — pick the more emotive half of the title for it (`This Weekend` / `本周末` / `in Singapore` reads better in italic than `9 Picks` / `9 大精选`). One italic line max — two italic lines stack as a wash and lose the contrast.
+
+**No photo.** This template is for posts where photos are weak, contradictory, or absent (e.g. typographic announcements, slow-week recaps, "no marquee event" weeks). If you DO have a strong photo, use C02 or C04 instead — wasting a strong hero on a no-photo cover is a missed feed-stop opportunity.
+
+**Best for:** Quiet weeks (low marquee energy), text-driven announcements, "no good photos this week" fallbacks, brand-voice covers where the headline IS the product. Mid-tier weeks where C02 grids would feel busy but C05 listings would feel sparse.
+
+**Avoid when:** You have a single dominant hero photo (use C04). You have ≥ 4 photogenic events (use C02 or C06). The post is `weekend-guide` with marquee music/concerts — that audience expects the photo grid energy.
+
+**Palette customisation note.** The dark mono field is intentionally NOT locked to one colour. Each render derives `palette.ink` from `event-1.jpg` via `derivePaletteFromImage` — a deep aubergine, navy, forest green, or burgundy ink all land well. The italic accent (`palette.brand`) should be the photo's complementary warm tone (cream-amber for cool inks; muted teal for warm inks) so the two-colour pairing reads editorial, not garish.
+
+### C04 — Editorial Masthead (newspaper masthead + one feature photo)
+
+Reference thumb: `template-thumbs/sgtoday-editorial-masthead.jpg`.
+
+**What it instructs:** A classical newspaper / magazine cover. Cream-paper background, classical centred serif masthead at top with thin rules, hero title in big serif (one italic accent line in `palette.brand`), and ONE large feature photo placeholder in the lower half. Bottom rule with date + categories + "FULL GUIDE AT" line + page-number mark. This template trades the "grid of 8 photos" pitch for a "one carefully-chosen hero photo + magazine voice" pitch.
+
+**Geometry (1080×1440):**
+
+- **Background**: `palette.paper` solid (cream, not pure white — `derivePaletteFromImage` returns a paper-tone for most photos; if it returns pure white, shift to `#F4EDE3` for warmth).
+- **Masthead row** at `y=48..160` centred. Three columns:
+  - Left at `x=92`, letter-spaced 6, sans 22px / 600 `palette.ink` opacity 0.75: `SINGAPORE` (Latin) / `新 加 坡` (CJK).
+  - Centre at `x=W/2`, `text-anchor="middle"`, serif italic (Playfair / Songti SC), 64px / 700 `palette.ink`: `SG Today` (the wordmark stays Latin on both platforms — it's the brand mark, not body copy).
+  - Right at `x=W − 92`, `text-anchor="end"`, letter-spaced 6, sans 22px / 600 `palette.ink` opacity 0.75: `EST. 2024`.
+- **Sub-masthead rule + tagline**: hairline rule full-width at `y=140`, `stroke=palette.ink` opacity 0.18, `stroke-width=1`. Below the rule at `y=180`, centred letter-spaced 8 sans 22px / 700 `palette.brand`: `THE WEEKLY GUIDE · FREE` (Latin) / `周 末 指 南 · 免 费` (CJK).
+- **Hero title block** anchored at `y=300`, left-anchored at `x=72`, max width 940px:
+  - Title L1: serif (Playfair / Songti SC) **156px (CJK) / 140px (Latin)** / 900, `palette.ink` fill, no stroke. Roman (not italic).
+  - Title L2: same size & weight, italic, `palette.brand` fill, no stroke. The italic accent in `palette.brand` is the cover's signature — pick the emotive half of the title.
+- **Feature photo cell** at `y=620..1290`, `x=72..1008` (936 × 670, a generous bottom-half rectangle). Single `<image>` with `preserveAspectRatio="xMidYMid slice"`. **Always use `event-1.jpg`** — the hero must be the visually strongest event. If `event-1.jpg` is image-light or off-message, swap selection (do not split-frame to "make multiple events fit").
+- **Bottom rail row** at `y=1330`. Left at `x=72`, italic serif 36px / 700 `palette.ink`: schedule subtitle (`Sat 4 — Sun 5 Jul 2026 · Singapore`). Right at `x=W − 72`, `text-anchor="end"`, letter-spaced 8 sans 26px / 600 `palette.ink` opacity 0.75: category meta (`FOOD · ART · MARKETS · OUTDOORS`).
+- **Footer row** at `y=1390`. Three columns:
+  - Left at `x=72`, letter-spaced 6 sans 20px / 600 `palette.ink` opacity 0.55: `№ 27` (issue number — derive from week-of-year or a per-post counter, keep stable across the run).
+  - Centre at `x=W/2`, `text-anchor="middle"`, letter-spaced 8 sans 22px / 600 `palette.ink`: `FULL GUIDE AT ` + a `<tspan>` with `palette.brand` fill weight 800 for `SGTODAYSG.SG` / `sgtodaysg.sg`.
+  - Right at `x=W − 72`, `text-anchor="end"`, letter-spaced 6 sans 20px / 600 `palette.ink` opacity 0.55: weekday tail (`SAT–SUN` / `周六–周日`).
+
+**Best for:** Single marquee post where one hero photo carries the whole pitch — e.g. an art-museum exhibition opening, a single big concert, an outdoor festival headliner. `family` posts where the hero is one strong toddler-friendly venue. Posts with editorial / cultural voice (talks, literary events).
+
+**Avoid when:** No single photo is strong enough to occupy 936×670 (the cropping will look amateur). Posts with ≥ 8 photogenic events — wasting the variety on one photo is a miss; use C02 or C06. Family posts with energy-driven photo collages — those need C02's variety.
+
+**Palette customisation note.** `palette.paper` controls the page colour (cream / ivory / blush / muted-mint all work as long as the chosen colour clears the photo's brightness so the photo cell reads as a distinct panel). `palette.brand` controls the italic-title accent + footer URL token + sub-masthead tagline; it should be a saturated complementary colour to the photo's dominant tone (the reference uses brick-red against cream; an inkblue feature photo would pair with a brick-amber accent, etc.).
+
+### C05 — Programme Listing (text-only event listings, no photos in body)
+
+Reference thumb: `template-thumbs/sgtoday-listing-programme.jpg`.
+
+**What it instructs:** Programme-card layout. Saturated `palette.brand` band at the top with wordmark + issue meta; large `palette.paper` body with a kicker + serif title block (one italic accent in `palette.brand`); a circular `FREE GUIDE` stamp; then 3–5 TEXT-ONLY listing rows below (no photos in the body — this is the only C-template that intentionally hides every event photo). Each row: weekday · AM/PM | event title | venue. Dashed rule + URL at the bottom.
+
+**Geometry (1080×1440):**
+
+- **Top band** at `y=0..130`, `palette.brand` solid full-width. Left at `x=72`, `palette.paper` italic serif 56px / 700: `SG Today` wordmark. Right at `x=W − 72`, `text-anchor="end"`, letter-spaced 6 sans 22px / 600 `palette.paper`: issue meta (`NO.27 / JUL 2026` / `№27 / 7 月 2026`).
+- **Body**: `palette.paper` solid `y=130..H`.
+- **Kicker** at `y=200`, left-anchored at `x=72`, letter-spaced 6 sans 24px / 700 `palette.ink` opacity 0.75: `PROGRAMME · 04–05 JUL` (Latin) / `周末节目 · 7 月 4–5 日` (CJK).
+- **Title block** at `y=270`, left-anchored at `x=72`, max width 760px (leave room for the stamp):
+  - Title L1: serif (Playfair / Songti SC), **128px (CJK) / 116px (Latin)** / 900, `palette.brand` fill.
+  - Title L2 italic: (same size) / 900 italic, `palette.accent` fill (a warmer tone than L1 — e.g. gold against burgundy in the reference).
+- **`FREE GUIDE` stamp** — circle at `(x=W − 152, y=320)`, `r=90`. `stroke=palette.brand` opacity 0.55, `stroke-width=2`, `fill=transparent`. Two text lines stacked, both centred (`text-anchor="middle"`), letter-spaced 4 sans 22px / 800 `palette.brand` opacity 0.85: `FREE` / `GUIDE` (Latin) or `免费` / `指南` (CJK). Optional slight rotation `transform="rotate(-6 cx cy)"` for hand-stamped feel.
+- **Listing rows** at `y=620..1230`, 3-5 rows stacked, each row height 120px. Per-row layout (left → right):
+  - Day chip at `x=72..160`, letter-spaced 6 sans 22px / 800 `palette.brand`: `FRI · PM` / `SAT · AM` / `周六 · 上午`.
+  - Event title at `x=176`, serif 44px / 700 `palette.ink`. Max width 720px — truncate with `…` if longer.
+  - Venue at `x=W − 96`, `text-anchor="end"`, mono / letter-spaced 6 sans 22px / 600 `palette.ink` opacity 0.65: short venue label (e.g. `Bugis`, `Gardens`, `Kg Glam`).
+  - Dotted divider at `y=row + 96`, `stroke=palette.ink` opacity 0.25, `stroke-dasharray=2 6`, `stroke-width=1`.
+- **Bottom dashed rule** full-width at `y=1320`, `stroke=palette.brand` opacity 0.7, `stroke-dasharray=4 4`, `stroke-width=1`.
+- **Footer URL** at `y=1380`, centred, letter-spaced 6 sans 26px / 600 `palette.ink` opacity 0.75: `FULL LISTING · ` + `<tspan>` `sgtodaysg.sg` `palette.brand` weight 900.
+
+**Listing-row content.** Pick the 3-5 most reader-actionable events from the carousel (highest score + most calendarable). Format the day chip from the event's `start_time`: weekday short uppercase + AM/PM bucket (`AM` = 00:00–11:59, `PM` = 12:00–23:59). Order rows chronologically across the carousel window. **For CJK chrome** the day chip stays SGT weekday (`周五 · 下午`); the event title uses the same Chinese line copy as the per-slide title.
+
+**Best for:** Information-dense weekly compilations where every photo would be a repeat / weak / off-message (NLB programmes, library events, lecture series). Mid-week posts where the events are calendar-actionable but not visually arresting. Posts to readers who plan ahead — the listing format scans like a Friday agenda.
+
+**Avoid when:** You have a single strong hero (use C04). The carousel is photo-driven (concerts, festivals, food) — burying the photos under a listing format wastes the asset. Saturday weekend-guide posts — those readers expect photo-led teasing.
+
+**Palette customisation note.** The reference uses burgundy + warm cream + gold-italic for a print-magazine feel. The template tolerates any saturated `palette.brand` (forest green, oxblood, navy, plum) paired with a cream / paper-tone `palette.paper`. The italic accent (`palette.accent`) should be the warmer of the two photo-derived tones so the title has internal contrast. Avoid neon brands — the listing rows read body-copy at thumb scale and need editorial gravitas.
+
+### C06 — Photo Grid Stacked (2×2 photos on top half + title block on bottom half)
+
+Reference thumb: `template-thumbs/sgtoday-photo-grid.jpg`.
+
+**What it instructs:** A two-region cover — the top 60% of the canvas is a clean 2×2 photo grid (4 hero photos, not 8 or 12), and the bottom 40% is a solid `palette.ink` panel carrying a centred title block. This is the photo-grid sibling of C02 — but C02 fills the entire canvas with photos and overlays the title in the middle, while C06 separates photo and type into distinct regions. C06 is cleaner at thumbnail size (the title is never fighting photo content behind it) at the cost of fewer photos on display.
+
+**Geometry (1080×1440):**
+
+- **Photo region** at `y=64..800` (top, 736px tall). 2×2 grid: cells `468 × 348`, gaps 32px between cells, outer margin 56px (left/right/top). Each cell uses `preserveAspectRatio="xMidYMid slice"`. **Use `event-1.jpg` through `event-4.jpg`** — pick the 4 visually strongest events (the rest of the carousel is teased on per-event slides; the cover does NOT need to show all N events).
+- **Photo region background** stays `palette.ink` so any cell-gap is the same colour as the title panel below — the cover reads as one unified composition, not "photos + a separate panel".
+- **Title panel** at `y=800..H`, `palette.ink` solid, full-width. Title block centred (`text-anchor="middle"`) at `x=W/2`:
+
+| Element | Y | Font | Size | Style |
+|---|---|---|---|---|
+| Kicker | 880 | Sans letter-spaced 10 | 28px / 800 | `palette.brand` fill |
+| Title L1 + L2 inline | 1000 | Serif (Songti SC / Playfair) | **126px (CJK) / 116px (Latin)** / 900 | L1 `palette.paper` + L2 italic `palette.brand`, drawn on the same baseline using a `<tspan>` mid-line italic switch |
+| Schedule subtitle | 1160 | Sans 32px / 600 | — | `palette.paper` opacity 0.85 |
+| Hairline rule | 1210 | width 200px centred | — | `stroke=palette.paper` opacity 0.4, `stroke-width=1` |
+| Tags row | 1260 | Sans letter-spaced 10 28px / 700 | — | `palette.brand` (uppercase, ` · ` separated) |
+| CTA row | 1320 | Sans 28px / 600 | — | `palette.paper` opacity 0.75 + `<tspan>` URL `palette.accent` weight 900 — format `MORE ON sgtoday.sg` / `更多 sgtodaysg.sg` |
+
+The inline `L1 + L2` (e.g. `9 Picks This Weekend` with `This` and `Weekend` italic on the next line) is rendered as one `<text>` with two `<tspan>` children on separate `<tspan dy="...">` lines. This keeps the title visually compact since C06 only has 640px of vertical room in the title panel.
+
+**Best for:** Photo-rich weeks where 4 hero photos are stronger than 8 cluttered ones. `weekend-guide` / `weekend-essentials` posts where the top 4 events carry the pitch. Posts where C02's centred overlay would clash with photo content (busy photos, conflicting colours).
+
+**Avoid when:** You have fewer than 4 photogenic events (use C03 type-cover or C04 single-hero). You want all 8 photos on display (use C02). The post is text-heavy / programme-style (use C05).
+
+**Palette customisation note.** `palette.ink` dominates both gaps and the bottom panel — pick a colour that complements the 4 photo cells without competing. Deep forest, navy, aubergine all work; pure black reads industrial and fights warm photo content. `palette.brand` is the kicker + tags + italic accent — should be a saturated warm or gold tone for editorial pop. `palette.accent` is reserved for the URL token in the CTA.
+
+### C07 — Swiss Color Block (modernist split canvas, number-led top)
+
+Reference thumb: `template-thumbs/sgtoday-swiss-color-block.jpg`.
+
+**What it instructs:** A two-block Swiss / Bauhaus / Müller-Brockmann composition. The top 50% of the canvas is a saturated `palette.ink` field with a HUGE Swiss-style numeral + word composition (e.g. `9 PICKS` — the digit in `palette.paper`, the word in `palette.accent`); the bottom 50% is `palette.paper` with a bold modern sans title + outlined category pills + a thin `palette.accent` CTA bar at the very bottom. The cover is structurally modernist: a hard horizontal split, big number as the visual entry, type-led identity.
+
+**Geometry (1080×1440):**
+
+- **Top block** at `y=0..720`, `palette.ink` solid full-width.
+  - Top-row meta: at `y=72`, left at `x=72` — letter-spaced 6 sans 22px / 700 `palette.paper` opacity 0.85: `SG TODAY`. Right at `x=W − 72`, `text-anchor="end"` — a small `palette.accent` solid 16×16 square at `x=W − 240, y=64` followed by letter-spaced 6 sans 22px / 700 `palette.paper`: `THIS WEEKEND` / `本周末`.
+  - **Big numeral** at `x=72, y=300`, sans (Helvetica / Inter / 思源 Black) **352px / 950 condensed** `palette.paper`: the count digit (`9` / `12` / `8`). Tight `font-stretch="condensed"` if available.
+  - **Big word** on the same baseline as the numeral but immediately to the right, sans (same family) **160px / 900 letter-spaced 4** `palette.accent` uppercase: `PICKS` / `精选`. The word's baseline must align with the numeral's; the word stack-height is intentionally smaller than the numeral so the digit reads dominant.
+  - **Thin rule** full-width at `y=560`, `stroke=palette.paper` opacity 0.45, `stroke-width=1`.
+  - **Schedule subtitle** at `y=620`, left at `x=72`, sans 28px / 500 `palette.paper`: `Sat 4 — Sun 5 Jul 2026 · Singapore` / `周六 4 日 — 周日 5 日 · 7 月 2026`.
+- **Bottom block** at `y=720..H − 80`, `palette.paper` solid.
+  - **Title block** at `y=860`, left-anchored at `x=72`, max width 940px. Two lines, big bold modern sans (Inter / 思源 Black) **104px (CJK) / 96px (Latin)** / 900 `palette.ink`. Format: L1 = a strong noun phrase (`This Weekend` / `本周末看什么`); L2 = the location anchor (`in Singapore` / `就在新加坡`). NO italic — Swiss style is roman-only, no calligraphic accents.
+  - **Category pill row** at `y=1180`, left-anchored at `x=72`. 3-5 outlined oval pills, each `padding 14×28`, `rx=24`, `stroke=palette.ink` `stroke-width=2`, `fill=transparent`. Pill text sans 22px / 600 `palette.ink` (sentence case: `Food`, `Art`, `Markets`, `Outdoors`). Gap 12px between pills.
+- **CTA bar** at `y=H − 80..H`, `palette.accent` solid full-width. Centred (`text-anchor="middle"`) at `x=W/2, y=H − 32`, letter-spaced 6 sans 28px / 700 `palette.paper`: `MORE ON SGTODAYSG.SG` / `更多请访问 SGTODAYSG.SG`.
+
+**Best for:** Headline counts that drive the post — `9 picks`, `12 free events`, `8 family things`. Modernist / design-conscious weeks. Posts to readers who respond to graphic-design confidence over photo grids. Useful when the carousel's photos are inconsistent (mixed sources, mixed crops) — the Swiss block hides them on the cover entirely.
+
+**Avoid when:** No clear count headline (a `weekend-guide` of 9 events fits naturally; a `family` post that is "this Wednesday's storytime" does not — use C04). The post is photo-driven (use C02 / C06). The brand voice needs warmth — Swiss type reads cool / institutional, not friendly.
+
+**Palette customisation note.** `palette.ink` (top block) and `palette.paper` (bottom block) MUST have strong contrast — the hard horizontal split is the composition's spine; if the two colours are similar, the split disappears. `palette.accent` does double duty (the inline word colour in the top block + the CTA bar at the bottom) so it must be a single saturated tone that reads on both `palette.ink` and itself when set against `palette.paper`. Reference uses dark teal-green + cream + warm-orange — that family (saturated dark / cream paper / one warm accent) is the safest combo; bright high-key palettes break the modernist read.
+
 ### C01 — Photo Mosaic (legacy — kept for reference, prefer C02)
 
 Earlier cover layout: 9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip. Documented at `apps/scraper/output/social/{date}/{platform}/family/cover.jpg` (was `.png` before 2026-06-03).
@@ -344,4 +491,4 @@ C01 is preserved as the fallback when C02's clean grid fails (e.g. 8 visually-id
 
 ## When to expand this catalog
 
-ADD-only. New Photo Treatments (`P06+`) when a new wireframe arrives under `docs/social-design-references/`. New Style Examples (`S13+`) when a new finished reference arrives. New Cover templates (`C02+`) when you ship a successful new cover layout — current `C01-photo-mosaic` is the launch default; future contenders include `C02-grid` (uniform 4×2 grid), `C03-diagonal-strip` (tilted brick), and `C04-text-cover` (no photos, big typographic only, when photos are weak). Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retro analysis.
+ADD-only. New Photo Treatments (`P06+`) when a new wireframe arrives under `docs/social-design-references/`. New Style Examples (`S13+`) when a new finished reference arrives. New Cover templates (`C08+`) when you ship a successful new cover layout. Current landed C-templates: C01 (legacy mosaic), C02 (grid overlay — photo-led default), C03 (duotone type — typographic only), C04 (editorial masthead — single hero photo), C05 (programme listing — text-only listings), C06 (photo grid stacked — 2×2 photos + title panel), C07 (Swiss color block — modernist split canvas). Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retro analysis.
