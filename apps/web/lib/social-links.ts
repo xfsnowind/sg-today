@@ -1,7 +1,11 @@
 export const SOCIAL_LINKS = [
   {
     label: "Instagram",
-    href: "https://www.instagram.com/sgtoday.sg",
+    href: "https://www.instagram.com/sgtodaysg/",
+  },
+  {
+    label: "Facebook",
+    href: "https://www.facebook.com/profile.php?id=61589266501043",
   },
   {
     label: "小红书",

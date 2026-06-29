@@ -100,12 +100,21 @@ export default async function AboutPage() {
           <p className="text-[var(--color-text-secondary)] mt-3">
             {t("socialPre")}
             <a
-              href="https://www.instagram.com/sgtoday.sg"
+              href="https://www.instagram.com/sgtodaysg/"
               target="_blank"
               rel="me noopener noreferrer"
               className="text-[var(--color-orange)] hover:underline font-medium"
             >
               {t("socialInstagramLinkText")}
+            </a>
+            {t("socialMid1")}
+            <a
+              href="https://www.facebook.com/profile.php?id=61589266501043"
+              target="_blank"
+              rel="me noopener noreferrer"
+              className="text-[var(--color-orange)] hover:underline font-medium"
+            >
+              {t("socialFacebookLinkText")}
             </a>
             {t("socialMid")}
             <a

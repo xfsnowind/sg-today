@@ -138,17 +138,20 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         answer: (
           <p>
             Follow us on{" "}
-            <ExtLink href="https://www.instagram.com/sgtoday.sg">Instagram (@sgtoday.sg)</ExtLink>{" "}
+            <ExtLink href="https://www.instagram.com/sgtodaysg/">Instagram (@sgtodaysg)</ExtLink>,{" "}
+            <ExtLink href="https://www.facebook.com/profile.php?id=61589266501043">
+              Facebook
+            </ExtLink>{" "}
             for English weekly highlights, and on{" "}
             <ExtLink href="https://www.xiaohongshu.com/user/profile/6990235d000000002101375b">
               小红书
             </ExtLink>{" "}
-            for Chinese-language weekend picks. Both feeds are curated from the same daily-fresh
+            for Chinese-language weekend picks. All feeds are curated from the same daily-fresh
             source data you see on the homepage.
           </p>
         ),
         plainAnswer:
-          "Follow SG Today on Instagram at instagram.com/sgtoday.sg for English weekly highlights, and on 小红书 (Xiaohongshu) at xiaohongshu.com/user/profile/6990235d000000002101375b for Chinese-language weekend picks. Both feeds are curated from the same daily-fresh source data you see on the homepage.",
+          "Follow SG Today on Instagram at instagram.com/sgtodaysg/ and on Facebook for English weekly highlights, and on 小红书 (Xiaohongshu) at xiaohongshu.com/user/profile/6990235d000000002101375b for Chinese-language weekend picks. All feeds are curated from the same daily-fresh source data you see on the homepage.",
       },
     ],
   },

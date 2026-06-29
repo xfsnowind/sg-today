@@ -142,7 +142,8 @@ export function OrganizationJsonLd() {
         ],
         areaServed: { "@type": "Country", name: "Singapore" },
         sameAs: [
-          "https://www.instagram.com/sgtoday.sg",
+          "https://www.instagram.com/sgtodaysg/",
+          "https://www.facebook.com/profile.php?id=61589266501043",
           "https://www.xiaohongshu.com/user/profile/6990235d000000002101375b",
         ],
         contactPoint: {

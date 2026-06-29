@@ -32,7 +32,7 @@ How we collect data, takedown / cease-and-desist procedure, partnership inquirie
 
 For data source / takedown requests, partnerships, or press, use the [contact page](${BASE_URL}/contact). We reply within 48 hours on weekdays.
 
-Follow us on [Instagram](https://www.instagram.com/sgtoday.sg) and [小红书](https://www.xiaohongshu.com/user/profile/6990235d000000002101375b) for weekly highlights and weekend picks.
+Follow us on [Instagram](https://www.instagram.com/sgtodaysg/), [Facebook](https://www.facebook.com/profile.php?id=61589266501043) and [小红书](https://www.xiaohongshu.com/user/profile/6990235d000000002101375b) for weekly highlights and weekend picks.
 `;
 }
 

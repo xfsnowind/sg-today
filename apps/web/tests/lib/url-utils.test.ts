@@ -93,7 +93,7 @@ describe("stripQuery (audit #145)", () => {
 
 describe("buildSocialOutboundUrl", () => {
   it("stamps utm_source=sgtoday + utm_medium=footer + utm_campaign=<network>", () => {
-    const url = buildSocialOutboundUrl("https://www.instagram.com/sgtoday.sg", "instagram");
+    const url = buildSocialOutboundUrl("https://www.instagram.com/sgtodaysg/", "instagram");
     const parsed = new URL(url);
     expect(parsed.searchParams.get("utm_source")).toBe("sgtoday");
     expect(parsed.searchParams.get("utm_medium")).toBe("footer");

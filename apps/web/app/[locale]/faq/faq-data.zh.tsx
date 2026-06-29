@@ -136,16 +136,19 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         answer: (
           <p>
             关注我们的{" "}
-            <ExtLink href="https://www.instagram.com/sgtoday.sg">Instagram (@sgtoday.sg)</ExtLink>{" "}
+            <ExtLink href="https://www.instagram.com/sgtodaysg/">Instagram (@sgtodaysg)</ExtLink>、{" "}
+            <ExtLink href="https://www.facebook.com/profile.php?id=61589266501043">
+              Facebook
+            </ExtLink>{" "}
             获取英文每周精选，以及{" "}
             <ExtLink href="https://www.xiaohongshu.com/user/profile/6990235d000000002101375b">
               小红书
             </ExtLink>{" "}
-            获取中文周末推荐。两个账号的内容均来自首页每日更新的同一活动数据源。
+            获取中文周末推荐。所有账号的内容均来自首页每日更新的同一活动数据源。
           </p>
         ),
         plainAnswer:
-          "关注 SG Today 的 Instagram（instagram.com/sgtoday.sg）获取英文每周精选，以及小红书（xiaohongshu.com/user/profile/6990235d000000002101375b）获取中文周末推荐。两个账号的内容均来自首页每日更新的同一活动数据源。",
+          "关注 SG Today 的 Instagram（instagram.com/sgtodaysg/）和 Facebook 获取英文每周精选，以及小红书（xiaohongshu.com/user/profile/6990235d000000002101375b）获取中文周末推荐。所有账号的内容均来自首页每日更新的同一活动数据源。",
       },
     ],
   },
