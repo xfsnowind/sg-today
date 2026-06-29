@@ -63,7 +63,15 @@ export function parseAmPm(s: string): string | null {
  * Parse "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM"
  * Returns the next occurrence of the given weekday within the month range.
  */
-export function parseRecurringWithMonthRange(text: string): ScheduleResult | null {
+// `now` is injectable so tests can pin a deterministic clock — without it,
+// "next Thursday inside Apr-Jun" silently drifts out of range every time the
+// week-of-year passes the last in-range weekday (e.g. running on Mon
+// 2026-06-29 pushes the cursor to Thu 2026-07-02, returning null).
+// Production calls pass nothing → defaults to real time.
+export function parseRecurringWithMonthRange(
+  text: string,
+  now: Date = new Date(),
+): ScheduleResult | null {
   const m = text.match(
     /every\s+((?:mon|tue|wed|thu|fri|sat|sun)\w*)\s*,\s*([A-Za-z]+)\s+to\s+([A-Za-z]+)\s+(\d{4})\s*\|\s*(.+)/i,
   );
@@ -83,7 +91,6 @@ export function parseRecurringWithMonthRange(text: string): ScheduleResult | nul
   const end = range?.end ?? null;
 
   // Find the next occurrence of targetDow from today within the month range
-  const now = new Date();
   const sgtNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
   const rangeStart = new Date(year, startMi, 1);
   const rangeEnd = new Date(year, endMi + 1, 0); // last day of end month

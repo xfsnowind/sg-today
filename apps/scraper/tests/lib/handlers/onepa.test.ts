@@ -330,9 +330,16 @@ describe("onepa handler", () => {
   });
 
   describe("parseRecurringWithMonthRange", () => {
+    // Inject a fixed "now" so the next-Thursday search lands inside the range
+    // regardless of wall-clock time. Without this, the test breaks any day
+    // after the last in-range Thursday (e.g. running on 2026-06-29 would push
+    // the cursor to Thu 2026-07-02 → outside the Apr-Jun window → null).
+    const NOW_INSIDE_RANGE = new Date("2026-04-15T00:00:00+08:00");
+
     it("parses 'Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM'", () => {
       const result = parseRecurringWithMonthRange(
         "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM",
+        NOW_INSIDE_RANGE,
       );
       expect(result).not.toBeNull();
       expect(result!.start).toBe("19:30");
@@ -346,6 +353,7 @@ describe("onepa handler", () => {
     it("parses 'Every Saturday, July to September 2026 | 10:00 AM - 11:00 AM'", () => {
       const result = parseRecurringWithMonthRange(
         "Every Saturday, July to September 2026 | 10:00 AM - 11:00 AM",
+        new Date("2026-07-15T00:00:00+08:00"),
       );
       expect(result).not.toBeNull();
       expect(result!.start).toBe("10:00");
@@ -361,19 +369,38 @@ describe("onepa handler", () => {
 
     it("returns null for unknown day name", () => {
       expect(
-        parseRecurringWithMonthRange("Every Funday, April to June 2026 | 7:30 PM - 8:30 PM"),
+        parseRecurringWithMonthRange(
+          "Every Funday, April to June 2026 | 7:30 PM - 8:30 PM",
+          NOW_INSIDE_RANGE,
+        ),
       ).toBeNull();
     });
 
     it("returns null for unknown month", () => {
       expect(
-        parseRecurringWithMonthRange("Every Thursday, Smarch to June 2026 | 7:30 PM - 8:30 PM"),
+        parseRecurringWithMonthRange(
+          "Every Thursday, Smarch to June 2026 | 7:30 PM - 8:30 PM",
+          NOW_INSIDE_RANGE,
+        ),
       ).toBeNull();
     });
 
     it("returns null when range is entirely in the past", () => {
       const result = parseRecurringWithMonthRange(
         "Every Thursday, January to February 2020 | 7:30 PM - 8:30 PM",
+        NOW_INSIDE_RANGE,
+      );
+      expect(result).toBeNull();
+    });
+
+    it("returns null when 'now' is past the range (regression for 2026-06-29 flake)", () => {
+      // The bug we saw: running on Mon 2026-06-29 with range Apr-Jun 2026 sent
+      // the cursor to Thu 2026-07-02 (> rangeEnd 2026-06-30). Asserting that
+      // shape explicitly so a future refactor that "fixes" it by ignoring the
+      // out-of-range cursor reads as an intentional spec change.
+      const result = parseRecurringWithMonthRange(
+        "Every Thursday, April to June 2026 | 7:30 PM - 8:30 PM",
+        new Date("2026-06-29T00:00:00+08:00"),
       );
       expect(result).toBeNull();
     });
