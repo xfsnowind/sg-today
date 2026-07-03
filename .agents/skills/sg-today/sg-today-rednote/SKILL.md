@@ -105,15 +105,15 @@ Document the cluster assignment in the one-shot render script as a comment block
 - For each event, compute `weekday(event_date)` from the real ISO date — **never** infer the weekday from a free-form string like `"Mon, 1:30 pm"`. The free-form string can lie.
 - If after filtering you have fewer than `max_events` events, lower the cap or expand the date window — never backfill with past events.
 
-**How the rule is mechanically enforced (since 2026-05-19 incident).** Three layers stack so a regression at any one layer is caught by the next:
+**How the rule is mechanically enforced.** Three layers stack so a regression at any one layer is caught by the next:
 
-1. **Window math (`computeDateWindow`)** — clamps `start` to `>= releaseDate` in the `week` filter (was the original bug: Tue release returned Mon-start). Verified by `tests/social/query-date-window.test.ts`.
+1. **Window math (`computeDateWindow`)** — clamps `start` to `>= releaseDate` in the `week` filter. Verified by `tests/social/query-date-window.test.ts`.
 2. **Caller plumbing (`generate.ts`)** — passes the post directory date as `releaseDate` to `queryEvents`. NOT `new Date()` — the post date and today can differ (e.g. Tue generation for Wed publish).
 3. **Defence-in-depth assert (`queryEvents`)** — after the Supabase fetch, throws if any returned row has `start_time < releaseDate`. This is the last gate; if it ever fires, layer 1 or 2 drifted again and the SKILL claim ('future-events-only') has been silently violated.
 
 **Stop using today as the baseline.** Whenever the prep / render skill code calls `new Date()` to decide what's "future", that's the bug shape. Use the directory date instead — that's what the reader sees as "now" when they swipe the post.
 
-**Hardcoded prep scripts MUST call `assertEventsAreFuture` before writing manifest.json.** The 2026-05-20 incident affected BOTH RN and IG even though `queryEvents` is the single Supabase entry point — because the prep scripts (`apps/scraper/scripts/_prep-*.mjs`, gitignored) routinely hardcode an event list copied from a previous date's prep without revalidating dates. Those scripts BYPASS `queryEvents` and its built-in guard. Whenever you write a prep / render script that constructs an event list by hand (not via `queryEvents`), end the script with:
+**Hardcoded prep scripts MUST call `assertEventsAreFuture` before writing manifest.json.** Prep scripts (`apps/scraper/scripts/_prep-*.mjs`, gitignored) that hardcode an event list copied from a previous date's prep BYPASS `queryEvents` and its built-in guard. Whenever you write a prep / render script that constructs an event list by hand (not via `queryEvents`), end the script with:
 
 ```ts
 import { assertEventsAreFuture } from "../src/social/query.js";
@@ -361,14 +361,14 @@ Some `P × S` combos clash. Reject and reroll if any of these apply:
 - `P15-diagonal × S05-mega-letter-frame` — diagonal motion breaks the corner-glyph frame.
 - `P16-curve × S04-color-block` — saturated block fights organic flow.
 
-**Source-photo-aware vetoes (added 2026-05-20 after 3 slides shipped broken on 2026-05-18 + 2026-05-20).** The catalog rules above are P×S-only — they ignore what the photo actually contains. The following vetoes look at the SOURCE photo's content/aspect and override any earlier pick:
+**Source-photo-aware vetoes.** The catalog rules above are P×S-only — they ignore what the photo actually contains. The following vetoes look at the SOURCE photo's content/aspect and override any earlier pick:
 
 - **Wide poster with bottom-baked text** (aspect ≥ 1.4, the source illustration has its OWN title text in the lower third — e.g. NLB programme posters, library event cards with embedded copy) → REJECT `S02-oval-frame`, `S12-side-edge-photo`. The oval/side crop slices off the poster's own bottom text and produces an event card that looks broken. Use `S01-cover-classic` instead — it puts the whole poster in a full-width photo band, the source text stays readable.
 - **Very wide landscape banner** (aspect ≥ 2.0 — concert / show / festival banners that read like a movie still) → REJECT `S04-color-block`, `S12-side-edge-photo`, `P10-centered × S04` specifically. Forcing a 2:1 photo into a half-canvas column letterboxes it to a thumbnail. Use `P07-full-bleed-text × S01-cover-classic` — the photo gets the full canvas width and breathes.
 - **Information-dense hero poster** (text + illustration + date all baked into the source image — common for workshop / mindfulness / library-programme posters) → REJECT `S12-side-edge-photo`, `S07-edge-anchored`. Treating an info-dense poster as a side accent loses every piece of content the source already provided for free. Use `S01-cover-classic` to keep the poster intact and full-size.
 - **Square illustration / icon-style art** (aspect ≈ 1.0, no text, hero illustration) → S02-oval-frame, S03-quiet-grid, S05-mega-letter-frame all work well; this is the only case where `S02-oval-frame` is actually safe.
 
-**When in doubt, use `P07-full-bleed-text × S01-cover-classic`** — this combo (slide-3 in 2026-05-18 / 2026-05-20) is the most-forgiving template: full-width photo band with letterbox tolerance, title strip above, meta + body slot below. It's the canonical "fallback when nothing else fits" pairing.
+**When in doubt, use `P07-full-bleed-text × S01-cover-classic`** — the most-forgiving template: full-width photo band with letterbox tolerance, title strip above, meta + body slot below. It's the canonical "fallback when nothing else fits" pairing.
 
 **Canonical pairings** (use these unless an explicit reason to vary): `P06-stacked-dual-tone × S14-dual-tone-stack`; `P08-triptych × S05-mega-letter-frame`; `P09-mirror-symmetry × S13-industrial-top-text` for civic / museum tone.
 
@@ -686,7 +686,7 @@ The schedule subtitle's range MUST start on or after the post's publish date —
 | `2026-05-22/rednote/weekend-guide` | Fri 22 May | `周五 22 日 — 周日 24 日 · 5 月 2026` | `周四 21 日 — 周日 24 日 · 5 月 2026` |
 | `2026-05-24/rednote/next-week` | Sun 24 May | `周一 25 日 — 周日 31 日 · 5 月 2026` | `周日 24 日 — 周日 31 日 · 5 月 2026` (next-week excludes the publish day itself) |
 
-**Why this matters.** A cover that shows yesterday's date in its schedule reads as stale at first glance — readers swipe past, assuming the post is "old news". This is the failure mode behind the early-May churn (`5c6e177 cover schedule starts Mon, not Tue`, `c82729b revert cover schedule back to Tue–Fri`): the cover was rendered before the publish-day question was settled, and each fix re-introduced the opposite mistake on the next post.
+**Why this matters.** A cover that shows yesterday's date in its schedule reads as stale at first glance — readers swipe past, assuming the post is "old news".
 
 **How to compute the range.**
 

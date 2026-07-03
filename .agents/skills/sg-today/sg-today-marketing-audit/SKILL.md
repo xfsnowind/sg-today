@@ -7,13 +7,9 @@ description: Run a comprehensive marketing audit of the SG Today web app (apps/w
 
 Orchestrates **at most five** parallel marketing-audit subagents over `apps/web/` and synthesises a single timestamped report in **both English and Chinese**, saved to `docs/audits/marketing/`. Filenames include the hour-minute the audit was kicked off so re-runs the same day never overwrite each other.
 
-## Why this exists
-
-A marketing audit needs many lenses (SEO, AI SEO, CRO, copy, analytics, strategy). Running them serially burns context and time; the lenses are largely independent so they parallelise cleanly. This skill encodes the parallel split and the report structure that has worked for SG Today.
-
 ## Subagent budget
 
-**Maximum 5 parallel subagents per run.** Going beyond five rarely improves quality but reliably hits API limits. The split below combines Technical SEO and AI/LLM SEO into a single agent because their target files overlap heavily (`layout.tsx`, `page.tsx`, `robots.ts`, `json-ld.tsx`, `faq-data.tsx`) — running them as one agent saves a slot and reduces redundant file reads. The report itself still surfaces six lens sections (the SEO agent emits two sub-reports).
+**Maximum 5 parallel subagents per run.** Going beyond five rarely improves quality but reliably hits API limits. The split below combines Technical SEO and AI/LLM SEO into a single agent because their target files overlap heavily (`layout.tsx`, `page.tsx`, `robots.ts`, `json-ld.tsx`, `faq-data.tsx`) — one agent saves a slot and reduces redundant file reads. The report still surfaces six lens sections (the SEO agent emits two sub-reports).
 
 ## When to use
 
@@ -31,7 +27,7 @@ Two files in `docs/audits/marketing/`, named with the date AND hour-minute the a
 - `YYYY-MM-DD-HHMM-audit.md` — English (e.g. `2026-04-28-2347-audit.md`)
 - `YYYY-MM-DD-HHMM-audit-zh.md` — Chinese (e.g. `2026-04-28-2347-audit-zh.md`)
 
-The hour-minute prefix exists so multiple audits on the same calendar day stay side-by-side — never overwrite an existing report. A few legacy untimestamped files (`YYYY-MM-DD-audit.md`) live in the same folder from earlier runs; treat them as read-only history.
+The hour-minute prefix exists so multiple audits on the same calendar day stay side-by-side — never overwrite an existing report. Legacy untimestamped files (`YYYY-MM-DD-audit.md`) in the same folder are read-only history.
 
 Both files follow the same structure (executive summary, 6 sections, prioritised roadmap, files referenced). The Chinese version mirrors the English version — same headings, same tables, same file:line references; only natural-language prose is translated.
 
@@ -228,6 +224,4 @@ If the Chinese version drifts from the English version, the audit document loses
 
 ## Past report exemplar
 
-`docs/audits/marketing/2026-04-28-2347-audit.md` is the most recent canonical example produced by this skill. Read it once to internalise the tone, table density, section pacing, and Done/Pending/Deferred status convention before launching subagents on a fresh audit.
-
-`docs/audits/marketing/2026-04-28-audit.md` (no HHMM suffix) is a slightly older same-day version preserved as legacy reference.
+`docs/audits/marketing/2026-04-28-2347-audit.md` is a canonical example produced by this skill. Read it once to internalise the tone, table density, section pacing, and Done/Pending/Deferred status convention before launching subagents on a fresh audit.

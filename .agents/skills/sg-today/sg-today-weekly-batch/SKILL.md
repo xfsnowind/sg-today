@@ -9,7 +9,7 @@ One-shot wrapper that produces the entire weekly social cadence for **all four p
 
 **Total output per run:** 5 themes × 4 platforms = **20 caption.md files** + 5 RN image sets + 5 IG image sets (FB and Threads reuse IG images at publish time).
 
-**Architecture — three phases:**
+**Architecture — four phases (A / B / C / D) + a final verify:**
 
 ```
 Phase A  (main thread, serial)    Pick events for all 10 (theme × {RN, IG}) posts.
@@ -45,13 +45,13 @@ Verify   (main thread)            Check all 20 caption files + 10 image sets exi
 - *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 10 sub-agents started selection in parallel, all 10 would see an empty dedup set → all 10 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
 - *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~10-15 min job (download 9-12 raw images, write 9-12 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes). 10 in parallel finishes in ~the same wall-clock as 1, saving roughly an order of magnitude.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. Total ~10 caption files of ~250 words each = light writing, faster done in the main thread than dispatched.
-- *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim. In the 2026-06-22 run all 10 renderers self-reported "6 axes pass", but a fresh independent audit caught 3 hard FAILs (a duplicate event padding a "12件" count, two captions headlining "free"/"$0", same-day picks breaking the 12h lead-time buffer) plus several should-fixes. A renderer has motive to declare done; an independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
+- *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
 
 **Output stops at "drafts ready for human review." This skill never calls `social:r2-push` and never invokes `sg-today-social-publish`.** Sync + publish are deliberately separate so the user can read every caption before anything goes near R2 or a platform composer.
 
 ## Output Directories — by publish date, NOT release date
 
-**Each theme writes to its own publish-date directory, matching the `overview.md` §2 weekly cadence.** This mirrors all prior weekly runs in `apps/scraper/output/social/` and is what `sg-today-social-publish` expects when it walks the directory tree.
+**Each theme writes to its own publish-date directory, matching the `overview.md` §2 weekly cadence.** This is what `sg-today-social-publish` expects when it walks the directory tree.
 
 Given the "release date = next Monday" anchor (see "Resolving the dates" below), the five themes map to five different publish-date directories:
 
@@ -63,7 +63,7 @@ Given the "release date = next Monday" anchor (see "Resolving the dates" below),
 | `weekend-guide` | Sat | 2026-06-13 | `apps/scraper/output/social/2026-06-13/{platform}/weekend-guide/` |
 | `next-week` | Sun | 2026-06-14 | `apps/scraper/output/social/2026-06-14/{platform}/next-week/` |
 
-**Common mistakes to avoid (these have happened — don't repeat):**
+**Common mistakes to avoid:**
 
 - ❌ Writing all 5 themes under one folder (`2026-06-08/{platform}/{theme}/`). This breaks `sg-today-social-publish`'s date-walking convention.
 - ❌ Anchoring family/weekend-essentials/etc. to today's date when running the script mid-week. Always anchor to the upcoming Monday + theme offset.
@@ -351,7 +351,7 @@ Tone rules (from `overview.md` §2):
 
 ### Step 4 — Phase D: independent visual audit (MANDATORY)
 
-The Phase B renderer audited its OWN output and will report "all axes pass." Trust nothing — **dispatch a fresh, independent auditor per RN/IG post** (10 total, one per image set) and let it look at the actual pixels. Self-audits over-claim; this pass is what makes the run trustworthy. (2026-06-22 evidence: all 10 renderers self-reported pass; the independent pass found 3 hard FAILs + several should-fixes.)
+The Phase B renderer audited its OWN output and will report "all axes pass." Trust nothing — **dispatch a fresh, independent auditor per RN/IG post** (10 total, one per image set) and let it look at the actual pixels. Self-audits over-claim; this pass is what makes the run trustworthy.
 
 Fan out 10 `Agent` calls in a **single message** (concurrent). Each auditor:
 

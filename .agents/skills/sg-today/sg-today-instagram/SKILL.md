@@ -107,15 +107,15 @@ Document the cluster assignment in the one-shot render script as a comment block
 - For each event, compute `weekday(event_date)` from the real ISO date — never infer the weekday from a free-form string like `"Mon, 1:30 pm"`.
 - If after filtering you have fewer than `max_events` events, lower the cap or expand the date window — never backfill with past events.
 
-**How the rule is mechanically enforced (since 2026-05-19 incident).** Three layers stack so a regression at any one layer is caught by the next:
+**How the rule is mechanically enforced.** Three layers stack so a regression at any one layer is caught by the next:
 
-1. **Window math (`computeDateWindow`)** — clamps `start` to `>= releaseDate` in the `week` filter (was the original bug: Tue release returned Mon-start). Verified by `tests/social/query-date-window.test.ts`.
+1. **Window math (`computeDateWindow`)** — clamps `start` to `>= releaseDate` in the `week` filter. Verified by `tests/social/query-date-window.test.ts`.
 2. **Caller plumbing (`generate.ts`)** — passes the post directory date as `releaseDate` to `queryEvents`. NOT `new Date()` — the post date and today can differ (e.g. Tue generation for Wed publish).
-3. **Defence-in-depth assert (`queryEvents`)** — after the Supabase fetch, throws if any returned row has `start_time < releaseDate`. This is the last gate; if it ever fires, layer 1 or 2 drifted again and the SKILL claim ('future-events-only') has been silently violated.
+3. **Defence-in-depth assert (`queryEvents`)** — after the Supabase fetch, throws if any returned row has `start_time < releaseDate`. This is the last gate; if it ever fires, layer 1 or 2 drifted again and the future-events-only claim has been silently violated.
 
 **Stop using today as the baseline.** Whenever the prep / render skill code calls `new Date()` to decide what's "future", that's the bug shape. Use the directory date instead — that's what the reader sees as "now" when they swipe the post.
 
-**Hardcoded prep scripts MUST call `assertEventsAreFuture` before writing manifest.json.** The 2026-05-20 incident affected BOTH IG and RN even though `queryEvents` is the single Supabase entry point — because the prep scripts (`apps/scraper/scripts/_prep-*.mjs`, gitignored) routinely hardcode an event list copied from a previous date's prep without revalidating dates. Those scripts BYPASS `queryEvents` and its built-in guard. Whenever you write a prep / render script that constructs an event list by hand (not via `queryEvents`), end the script with:
+**Hardcoded prep scripts MUST call `assertEventsAreFuture` before writing manifest.json.** Prep scripts (`apps/scraper/scripts/_prep-*.mjs`, gitignored) routinely hardcode an event list copied from a previous date's prep without revalidating dates, BYPASSING `queryEvents` and its built-in guard. Whenever you write a prep / render script that constructs an event list by hand (not via `queryEvents`), end the script with:
 
 ```ts
 import { assertEventsAreFuture } from "../src/social/query.js";
@@ -563,7 +563,7 @@ Persist `palette_preset` and `palette_brand` on `events[i]` in `post.json` for r
 
 #### Step 2.E — `LAYOUTS` module fallback (DEPRECATED — do not use for new posts)
 
-> **DEPRECATED.** The `LAYOUTS` module path is kept only for historical reference and existing scraper-side smoke tests. **Do not use it for new posts.** Its template-driven chassis produces visibly "same-template" carousels that are exactly what the P×S catalog path is designed to replace. The `pnpm generate:social` CLI that drove this path is also deprecated — see `apps/scraper/package.json` and the deprecation warning at the top of `apps/scraper/src/social/generate.ts`.
+> **DEPRECATED.** The `LAYOUTS` module path is kept only for existing scraper-side smoke tests. **Do not use it for new posts.** Its template-driven chassis produces visibly "same-template" carousels that the P×S catalog path is designed to replace. Do NOT call the `pnpm generate:social` CLI that drove this path.
 >
 > **Replacement for image-unusable events.** When `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`, do ONE of the following — never fall through to `LAYOUTS`:
 >
@@ -571,8 +571,6 @@ Persist `palette_preset` and `palette_brand` on `events[i]` in `post.json` for r
 > 2. **Pick a photo-light P×S combo** that treats the photo as a small decorative element rather than the canvas. Recommended pairs: `P14-encircled × S05-mega-letter-frame` (small circular photo, four corner glyphs do the design work), `P10-centered × S13-industrial-top-text` (small middle photo band, oversized type carries the slide), `P01-flat × S10-handwriting-note` (paper bg, handwritten title + meta — photo is incidental).
 >
 > The "Image is unusable" / "Aspect is pathological" rows in Step 2.A still apply — they now route to one of the above two responses, not to `LAYOUTS`.
->
-> The catalog reference below is preserved so you can read what the LAYOUTS chassis was supposed to express. If you find yourself reaching for one of these keys for a new post, stop and pick the P×S equivalent instead.
 
 `LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven.
 
@@ -674,7 +672,7 @@ The schedule subtitle's range MUST start on or after the post's publish date —
 | `2026-05-22/instagram/weekend-guide` | Fri 22 May | `Fri 22 — Sun 24 May 2026` | `Thu 21 — Sun 24 May 2026` |
 | `2026-05-24/instagram/next-week` | Sun 24 May | `Mon 25 — Sun 31 May 2026` | `Sun 24 — Sun 31 May 2026` (next-week excludes the publish day itself) |
 
-**Why this matters.** A cover that shows yesterday's date in its schedule reads as stale at first glance — the IG feed thumbnail is the first signal, and an already-passed date in the subtitle reads as "old news" and depresses save-and-share. This is the failure mode behind the early-May churn (`5c6e177 cover schedule starts Mon, not Tue`, `c82729b revert cover schedule back to Tue–Fri`): the cover was rendered before the publish-day question was settled, and each fix re-introduced the opposite mistake on the next post.
+**Why this matters.** A cover that shows yesterday's date in its schedule reads as stale at first glance — the IG feed thumbnail is the first signal, and an already-passed date in the subtitle reads as "old news" and depresses save-and-share.
 
 **How to compute the range.**
 
@@ -741,7 +739,7 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 - `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook above the fold. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) for parent/expat groups.
 - `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Conversational, text-only, no hashtags (Threads convention). UTM: `?utm_source=threads&utm_medium=post`.
   - **Per-post char limit: 500 chars HARD** for `**Main thread:**` AND for each `**Variant X (...):**` block individually. Threads enforces 500c per post (each thread in a chain is its own post). When main > 500c, Threads silently sets `aria-disabled="true"` on the "Add to thread" button — the publish skill cannot chain the reply variants, only the main posts. Clamp aggressively in the prompt; never produce a main > 500c.
-  - **Reply variants are required, not optional.** Produce 2-4 `**Variant X (label):**` blocks under a `**Reply-bait variants:**` marker. Each variant becomes a chained reply post via the publish skill's automated Add-to-thread loop (2026-05-20 onwards). The variant body is itself ≤500c. Common flavors: `(curiosity)`, `(practical)`, `(personal)`, `(contrarian)`.
+  - **Reply variants are required, not optional.** Produce 2-4 `**Variant X (label):**` blocks under a `**Reply-bait variants:**` marker. Each variant becomes a chained reply post via the publish skill's automated Add-to-thread loop. The variant body is itself ≤500c. Common flavors: `(curiosity)`, `(practical)`, `(personal)`, `(contrarian)`.
 
 `mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md`.
 
@@ -795,7 +793,7 @@ If ANY check fails (main > 500c OR any variant > 500c), rewrite the offending bl
 
 Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "instagram"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/query.ts`).
 
-**Why `source_url` is mandatory.** `queryEvents` auto-scans a 7-day rolling window of post.json files on the same platform (the release date directory itself plus the 6 prior days — `offset 0..6` in `loadRecentSelectedUrls`) and feeds the union of `events[].source_url` into `scoreEvent` as a `-5` penalty (cross-post dedup). Per-platform isolation: instagram's post.json files never affect rednote's dedup set and vice versa. A post.json that omits `source_url` is invisible to the dedup scan — the next post still happily reselects the same marquee event. The penalty is soft (a strong marquee survives) but the scan must HAVE the keys to make the decision. The `offset=0` inclusion is what makes `/sg-today-weekly-batch`'s Phase A serial selection work even within the same calendar day (defence-in-depth — in normal weekly cadence each theme writes to a different publish date so cross-day scans pick up the prior themes).
+**Why `source_url` is mandatory.** `queryEvents` auto-scans a 7-day rolling window of post.json files on the same platform (the release date directory itself plus the 6 prior days — `offset 0..6` in `loadRecentSelectedUrls`) and feeds the union of `events[].source_url` into `scoreEvent` as a `-5` penalty (cross-post dedup). Per-platform isolation: instagram's post.json files never affect rednote's dedup set and vice versa. A post.json that omits `source_url` is invisible to the dedup scan — the next post still happily reselects the same marquee event. The penalty is soft (a strong marquee survives) but the scan must HAVE the keys to make the decision. The `offset=0` inclusion is defence-in-depth for `/sg-today-weekly-batch`'s Phase A serial selection within the same calendar day (in normal weekly cadence each theme writes to a different publish date so cross-day scans pick up the prior themes).
 
 ### Step 5 — Self-audit every rendered slide
 

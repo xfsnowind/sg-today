@@ -5,7 +5,7 @@ description: Run the full SG Today pre-commit gate — TypeScript type check, ox
 
 # SG Today — Pre-commit Checks
 
-The project's standing rule (per the user's memory `feedback_pre_commit_checks.md`) is: before every commit, run **tsc + lint + unit tests + E2E** and fix all failures before committing. This skill executes that gauntlet end-to-end.
+The project's standing rule is: before every commit, run **tsc + lint + unit tests + E2E** and fix all failures before committing. This skill executes that gauntlet end-to-end.
 
 ## What runs
 
@@ -13,8 +13,8 @@ The project's standing rule (per the user's memory `feedback_pre_commit_checks.m
 |---|---|---|
 | 1 | `npx tsc --noEmit` (from `apps/web`) | TypeScript correctness; web is the only app with strict checking that catches React/Next types. |
 | 2 | `pnpm lint` (root) | oxlint across the monorepo (web, scraper, packages). Note: web's lint script needs `--ignore-path .oxlintignore` to skip Next.js's auto-generated `next-env.d.ts` — already wired in `apps/web/package.json`. |
-| 3 | `pnpm test` (root) | vitest across web + scraper + packages (currently 1500+ tests). |
-| 4 | `pnpm test:e2e` (root alias) | Playwright (~31 specs, ~40s on a warm dev server). Auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. |
+| 3 | `pnpm test` (root) | vitest across web + scraper + packages. |
+| 4 | `pnpm test:e2e` (root alias) | Playwright, auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. |
 
 ## How to run them
 
