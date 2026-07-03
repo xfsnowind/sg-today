@@ -300,7 +300,28 @@ Cover templates do NOT follow the `P × S` two-layer model. They have their own 
 - Schedule line IS present on the cover (= the date range, e.g. `周六 16 日 — 周日 17 日 · 5 月 2026` or `Sat 16 — Sun 17 May 2026 · Singapore`). Per-event slides carry the per-event time; the cover carries the carousel-wide window.
 - `sgtoday.sg` in the bottom dark CTA strip with the URL token highlighted (Axis E.3 — accent fill + bigger size + bolder weight).
 
-### C02 — Grid Overlay (current canonical default)
+**Cover selection — dynamic, signal-driven (there is NO default template).**
+
+Do NOT reach for one template out of habit. Every cover picks its C-template *at generation time* by reading the post's own content signals. Compute these first:
+
+- `nDistinct` — count of visually **distinct**, usable hero photos (dedupe by image URL / md5; drop placeholders, blank banners, and duplicate source art).
+- `nSimilar` — size of the largest group of near-identical photos (e.g. how many share the same NLB programme-poster template).
+- `hasMarqueeHero` — is exactly one photo clearly dominant (concert / festival key art) while the rest are weak?
+- `lowPhotoAppeal` — are ≥ ⅔ of the events text-baked programme cards (library / lecture posters with the title already burned in) rather than genuine photos?
+
+Then walk this ordered decision list — **first match wins**:
+
+1. `nDistinct <= 1` → **C03** (duotone type — no photo needed).
+2. `hasMarqueeHero` and `nDistinct <= 3` → **C04** (editorial masthead, one feature photo).
+3. `lowPhotoAppeal` → **C05** (programme listing — calendar-actionable, hides the weak photos).
+4. `nDistinct >= 4` and `nSimilar >= 3` → **C06** (2×2 of the 4 most distinct — avoids the "grid of identical posters" repeat).
+5. count-headline week (`N picks`) with mixed-source photos that would grid badly → **C07** (Swiss numeral).
+6. `nDistinct >= 6` and visually varied → **C02** (full photo grid).
+7. else → **C06** (safe photo cover).
+
+**Run-level variety (layered on top of the per-cover choice).** In a multi-theme run (the `sg-today-weekly-batch` cadence), the per-cover choices are computed independently and can still collide — two themes with similar content both land on the same template. The hard rule: **no two consecutive themes in the same run (feed order = publish-date order) use the same C-template** unless the content genuinely forces it. Resolve a collision by bumping the lower-priority theme to the *next-best* template its signals allow. In `sg-today-weekly-batch` this de-collision is Phase A's job — it assigns each theme's C-template up front and passes it into the Phase B renderer prompt, so the parallel renderers never re-converge on one template.
+
+### C02 — Grid Overlay
 
 **What it instructs:** Compose ALL 8 event photos as a full-bleed 4×2 grid covering the entire canvas, then **overlay a centred title block** in the vertical middle, lifted off the photos via an ink-coloured darken band so the type stays high-contrast against any photo content.
 
@@ -326,9 +347,9 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Latin sizing exception:** Latin glyphs run wider per character (≈ 0.55 em-width vs CJK ≈ 1.0 em-width). 156px Latin titles overflow 1080-canvas margins; cap Latin Title L1/L2 at **140px** so 12-char strings like `8 Free Picks` / `This Weekend` fit. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas).
 
-**Best for:** Default cover for every multi-event compilation. The grid teases all 8 photos at once and the big centred title sells the "guide" framing.
+**Best for:** Photo-rich weeks with ≥ 6 genuinely distinct, varied hero photos. The grid teases all 8 photos at once and the big centred title sells the "guide" framing. **This is one option among C03–C07, not a default — pick it only when the signal test above lands on C02.**
 
-**Avoid when:** Photos are extremely visually similar (8 NLB posters with the same template) — the grid then looks like a typo'd repetition rather than a curated set. In that case use C01-photo-mosaic (legacy) instead, which substitutes the bottom-right cell with a dark callout panel.
+**Avoid when:** Photos are extremely visually similar (8 NLB posters with the same template) — the grid then looks like a typo'd repetition rather than a curated set. Use **C06** (2×2 of the 4 most distinct) or **C05** (listing) instead. `C01-photo-mosaic` is legacy fallback only.
 
 **Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
 

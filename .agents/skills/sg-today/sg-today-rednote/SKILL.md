@@ -643,11 +643,13 @@ Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event
 
 The cover is NOT a P×S composition. It picks ONE template from the **C-template catalog** in `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`) — full geometry, font sizes, palette-token mapping, and "best for / avoid when" notes live there. This step only covers (a) how to pick a C-template, (b) the rednote-specific language matching, and (c) the date-range rule that applies to every C-template.
 
-**C-template menu — pick one based on the post's energy:**
+**Pick dynamically — there is NO default template.** Run the signal-driven selector documented at the top of `Layer 3 — Cover Templates` (`Cover selection — dynamic, signal-driven`): compute `nDistinct` / `nSimilar` / `hasMarqueeHero` / `lowPhotoAppeal` from THIS post's photos, then walk the ordered decision list. Do not fall back to C02 by habit — C02 is one branch of the test, not the default.
+
+**C-template menu — the branch the selector lands on:**
 
 | Slug | Visual signature | Best for | Avoid when |
 |---|---|---|---|
-| `C02-grid-overlay` | Full-bleed photo grid + centred title overlay | Photo-rich weeks with ≥ 8 distinct hero photos. The "show every event at once" default. | Photos are visually similar (8 identical NLB posters → reads as a typo). Photos clash with the centred-title contrast. |
+| `C02-grid-overlay` | Full-bleed photo grid + centred title overlay | Photo-rich weeks with ≥ 6 genuinely distinct, varied hero photos (selector branch 6). | Photos are visually similar (identical NLB posters → reads as a typo; use C06/C05). Photos clash with the centred-title contrast. |
 | `C03-duotone-gradient` | Dark mono field + giant serif title with italic accent, NO photo | Quiet weeks, slow-news weeks, text-driven announcements, "no good photos this week" fallbacks. | You have a single strong hero (use C04). You have 4+ photogenic events (use C06). |
 | `C04-editorial-masthead` | Newspaper masthead + serif title + ONE big feature photo (event-1) | Single marquee post — one exhibition opening, one big concert, one festival headliner. Editorial / cultural voice. | No single photo is strong enough to occupy 936×670. Carousel has ≥ 8 photogenic events. |
 | `C05-listing-programme` | Burgundy band header + cream body + 3-5 text-ONLY listing rows | Information-dense compilations (NLB programmes, library / lecture series). Calendar-actionable but visually unarresting. | Photo-led carousels (concerts, festivals, food). Single-hero posts. Saturday weekend-guide. |

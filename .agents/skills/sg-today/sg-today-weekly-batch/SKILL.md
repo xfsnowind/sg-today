@@ -232,11 +232,19 @@ function activityKey(e) {
 
 Then cluster cap walk (≤ 2 per cluster). Cluster taxonomy in `_phase-a-{release-date}.mjs`'s `clusterOf()`. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
 
+**Assign a cover C-template per theme — Phase A's job, NOT the renderer's.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so if each picks its own cover they all converge on the same one (this is the C02-monotony failure mode — every theme rendered an identical C02 grid). Phase A owns the assignment:
+
+1. For each theme (per platform), run the **signal-driven selector** from `single-image-templates.md` → `Layer 3 — Cover Templates` → `Cover selection — dynamic, signal-driven`: compute `nDistinct` / `nSimilar` / `hasMarqueeHero` / `lowPhotoAppeal` from that theme's picked events and walk the ordered decision list to get its *preferred* C-template.
+2. **De-collide in feed order** (publish-date order: week-preview → family → weekend-essentials → weekend-guide → next-week). Walk the themes in order; if a theme's preferred template equals the previous theme's assigned template, bump it to the next-best template its signals allow. Hard rule: no two consecutive themes share a C-template unless content genuinely forces it.
+3. Persist the assignment: add `"cover_template": "C0X-..."` to each `/tmp/{platform}-{theme}.json` (and it's fine to keep the same template on RN and IG for a theme — the two feeds are separate).
+
+There is **NO default cover** — never hardcode C02. A run where all five covers are C02 is a Phase A miss, not an aesthetic choice.
+
 ### Step 2 — Phase B: dispatch 10 parallel sub-agents
 
 Once Phase A is complete, fan out 10 `Agent` calls in a **single message** (so they run concurrently). Each sub-agent gets a self-contained brief:
 
-**Sub-agent prompt template** (adapt platform + theme + publish_date + max):
+**Sub-agent prompt template** (adapt platform + theme + publish_date + max + cover_template):
 
 ```
 You are sub-agent **{platform}/{theme}** in an SG Today weekly-batch run. Produce the
@@ -274,7 +282,10 @@ OVERWRITE it with the final shape at Step 4.
      preserveAspectRatio="meet", source-photo vetoes
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
-   - Render cover.jpg C02-grid-overlay with {Chinese/English} title band
+   - Render cover.jpg using the ASSIGNED cover template **{cover_template}** (read
+     `cover_template` from /tmp/{platform}-{theme}.json — Phase A chose it via the
+     signal-driven selector). Do NOT default to C02. Implement that C-template's
+     geometry per single-image-templates.md Layer 3, with the {Chinese/English} title band.
    - Schedule subtitle: actual dateRange from /tmp/...json (verify format)
 3. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
 4. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
