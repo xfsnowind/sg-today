@@ -1,13 +1,39 @@
 "use client";
 
-import { useEffect } from "react";
-import { setProvider, createGA4Provider, setUserProperties, trackEvent } from "@sg-today/analytics";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import {
+  setProvider,
+  createGA4Provider,
+  setUserProperties,
+  trackEvent,
+  trackPageView,
+} from "@sg-today/analytics";
 import { captureInboundAttribution } from "@/lib/attribution";
 import { deriveConsentState } from "@/lib/consent-state";
 
 const VISIT_KEY = "sg-today-first-visit";
 
 export function AnalyticsInit() {
+  const pathname = usePathname();
+  // @next/third-parties' <GoogleAnalytics> injects the gtag config, which
+  // sends the ONE initial page_view on load — but it does NOT listen to the
+  // client-side router, so SPA navigations (/, /exhibitions, /faq) and locale
+  // switches (/ ↔ /zh) previously fired no page_view (#7). Fire it on pathname
+  // change, skipping the first run so we don't double-count the initial view.
+  // We intentionally key on pathname only, not the querystring: on-page filter
+  // / search state (?date=, ?category=, ?search=) already emits dedicated
+  // filter_change / view_search_results events, so counting those as page_views
+  // would double-instrument and inflate the metric.
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    trackPageView(window.location.href);
+  }, [pathname]);
+
   useEffect(() => {
     setProvider(createGA4Provider());
 
