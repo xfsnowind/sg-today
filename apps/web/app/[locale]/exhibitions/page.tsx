@@ -5,7 +5,11 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
 import { type Locale, buildAlternates } from "@/i18n/routing";
 import { BrowseAllNav } from "@/components/browse-all-nav";
-import { CollectionPageJsonLd, EventListJsonLd } from "@/components/json-ld";
+import {
+  CollectionPageJsonLd,
+  EventListJsonLd,
+  StaticBreadcrumbJsonLd,
+} from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { ExhibitionsClient } from "./exhibitions-client";
@@ -91,6 +95,14 @@ export default async function ExhibitionsPage() {
 
   return (
     <>
+      {/* Home → Exhibitions trail (#12) — parity with the [date]/[category]
+          cells, which all emit BreadcrumbList via BreadcrumbListJsonLd. */}
+      <StaticBreadcrumbJsonLd
+        items={[
+          { name: "SG Today", url: "https://sgtoday.sg" },
+          { name: "Exhibitions", url: "https://sgtoday.sg/exhibitions" },
+        ]}
+      />
       <CollectionPageJsonLd
         url="https://sgtoday.sg/exhibitions"
         name="Exhibitions & Attractions in Singapore"
