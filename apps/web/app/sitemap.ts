@@ -174,7 +174,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const path = entry.url.replace(BASE_URL, "") || "/";
     const enUrl = `${BASE_URL}${path === "/" ? "" : path}`;
     const zhUrl = path === "/" ? `${BASE_URL}/zh` : `${BASE_URL}/zh${path}`;
-    const langs = { en: enUrl, "zh-Hans": zhUrl };
+    // x-default → English URL, matching buildAlternates() in i18n/routing.ts
+    // so the sitemap and every page's <head> agree on the alternates shape (#11).
+    const langs = { en: enUrl, "zh-Hans": zhUrl, "x-default": enUrl };
     return [
       { ...entry, url: enUrl, alternates: { languages: langs } },
       { ...entry, url: zhUrl, alternates: { languages: langs } },
