@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event, DateFilter } from "@sg-today/types";
@@ -67,6 +68,7 @@ function HomeClientInner({
   // SSR still emits the full H1 + count + sr-only citation so non-JS
   // crawlers and Google's first pass see the same content. The
   // <BrowseAllNav> hub grid stays outside in the page files.
+  const t = useTranslations("home");
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -144,9 +146,10 @@ function HomeClientInner({
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     if (typeof window !== "undefined") {
-      // @next/third-parties/google auto-fires `page_view` on every route
-      // change, so emit a distinct `filter_view` here to avoid double-firing
-      // page_view while still recording filter context.
+      // Filter changes update the querystring on the same path; AnalyticsInit
+      // keys its SPA page_view on pathname only (see #7), so a querystring-only
+      // filter change fires no page_view. Record the filter context distinctly
+      // here instead.
       trackEvent("filter_view", {
         page_location: window.location.origin + (qs ? `${pathname}?${qs}` : pathname),
         filter_date: newDate,
@@ -324,7 +327,7 @@ function HomeClientInner({
                 />
               </svg>
               <span className="text-sm font-medium text-[var(--color-text-secondary)]">
-                {search ? `Searching for “${search}”…` : "Loading events…"}
+                {search ? t("searchingFor", { term: search }) : t("loadingEvents")}
               </span>
             </div>
           </div>
@@ -347,30 +350,30 @@ function HomeClientInner({
                   thread a /contact recovery link so persistent failures
                   surface as user feedback instead of just bouncing. */}
               <p className="text-[var(--color-text-muted)] text-lg">
-                Couldn’t load events. Check your connection, then retry. Still stuck?{" "}
+                {t("errorPre")}{" "}
                 <a
                   href="/contact"
                   className="underline decoration-[var(--color-orange)] underline-offset-2 hover:text-[var(--color-orange)] transition-colors"
                 >
-                  Tell us
+                  {t("errorLink")}
                 </a>
-                .
+                {t("errorPost")}
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
                   onClick={() => void fetchEvents(true)}
                   className="text-xs font-medium px-4 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
                 >
-                  Retry
+                  {t("retry")}
                 </button>
               </div>
             </div>
           ) : search ? (
             <div className="text-center py-20">
-              <p className="text-[var(--color-text-muted)] text-lg">No matches for “{search}”</p>
-              <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                Try a venue name like “Esplanade” or a keyword like “jazz”.
+              <p className="text-[var(--color-text-muted)] text-lg">
+                {t("noMatches", { term: search })}
               </p>
+              <p className="mt-2 text-sm text-[var(--color-text-muted)]">{t("noMatchesHint")}</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 {/* Audit #123: search-empty recovery chip — flips the date
                     filter to "week" so we hunt the same query across a wider
@@ -387,7 +390,7 @@ function HomeClientInner({
                     }}
                     className="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
                   >
-                    Search all dates
+                    {t("searchAllDates")}
                   </button>
                 )}
                 <button
@@ -400,16 +403,14 @@ function HomeClientInner({
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
-                  Clear search
+                  {t("clearSearch")}
                 </button>
               </div>
             </div>
           ) : (
             <div className="text-center py-20">
-              <p className="text-[var(--color-text-muted)] text-lg">Nothing here yet</p>
-              <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                No events match your filters. These usually have plenty:
-              </p>
+              <p className="text-[var(--color-text-muted)] text-lg">{t("nothingHere")}</p>
+              <p className="mt-2 text-sm text-[var(--color-text-muted)]">{t("nothingHereHint")}</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
                   onClick={() => {
@@ -423,7 +424,7 @@ function HomeClientInner({
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
-                  This weekend
+                  {t("chipWeekend")}
                 </button>
                 <button
                   onClick={() => {
@@ -437,7 +438,7 @@ function HomeClientInner({
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
-                  Today, all categories
+                  {t("chipTodayAll")}
                 </button>
                 <button
                   onClick={() => {
@@ -451,7 +452,7 @@ function HomeClientInner({
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
-                  This week
+                  {t("chipWeek")}
                 </button>
               </div>
             </div>

@@ -135,7 +135,7 @@ function makeTFunction(ns: string) {
         evening: "After Dark",
       },
       hero: {
-        whatsOnHome: `What's on in Singapore ${params?.dateLabel ?? ""}`,
+        whatsOnHome: `Things to do in Singapore ${params?.dateLabel ?? ""}`,
         singaporeEvents: `Singapore Events ${params?.dateLabel ?? ""}`,
         categoryEvents: `${params?.categoryLabel ?? ""} Events in Singapore ${params?.dateLabel ?? ""}`,
         eventCount: `${params?.count ?? 0} events`,
@@ -145,7 +145,24 @@ function makeTFunction(ns: string) {
         citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
         citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
       },
+      home: {
+        loadingEvents: "Loading events…",
+        errorPre: "Couldn’t load events. Check your connection, then retry. Still stuck?",
+        errorLink: "Tell us",
+        errorPost: ".",
+        retry: "Retry",
+        noMatchesHint: "Try a venue name like “Esplanade” or a keyword like “jazz”.",
+        searchAllDates: "Search all dates",
+        clearSearch: "Clear search",
+        nothingHere: "Nothing here yet",
+        nothingHereHint: "No events match your filters. These usually have plenty:",
+        chipWeekend: "This weekend",
+        chipTodayAll: "Today, all categories",
+        chipWeek: "This week",
+      },
     };
+    if (ns === "home" && key === "searchingFor") return `Searching for “${params?.term ?? ""}”…`;
+    if (ns === "home" && key === "noMatches") return `No matches for “${params?.term ?? ""}”`;
     if (key === "savedAria" && ns === "nav" && params)
       return `${params.count} saved event${Number(params.count) === 1 ? "" : "s"}`;
     if (key === "copyright" && params) return `© ${params.year} SG Today`;
@@ -193,7 +210,7 @@ vi.mock("@/components/hero-summary", async (importOriginal) => {
           return React.createElement(
             React.Fragment,
             null,
-            "What's on in Singapore ",
+            "Things to do in Singapore ",
             spanFn ? spanFn(String(params?.dateLabel ?? "")) : String(params?.dateLabel ?? ""),
           );
         if (key === "singaporeEvents")
@@ -729,7 +746,7 @@ describe("HeroSummary", () => {
   it("renders SSR h1 with 'Singapore' for the home variant", () => {
     render(<HeroSummary events={[]} totalCount={0} variant="home" dateLabel="today" />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1).toHaveTextContent("What's on in Singapore");
+    expect(h1).toHaveTextContent("Things to do in Singapore");
     expect(h1).toHaveTextContent("today");
   });
 

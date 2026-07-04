@@ -21,7 +21,7 @@ test.describe("Test 2: Desktop — Friday evening full audit", () => {
     // H1 is SSR'd by HeroSummary; no mockDate-derived suffix.
     await test.step("hero header + weekday pill set", async () => {
       const h1 = page.locator("h1");
-      await expect(h1).toContainText("What's on in Singapore");
+      await expect(h1).toContainText("Things to do in Singapore");
       await expect(h1).toContainText("today");
 
       const heroBody = (await page.locator("body").textContent()) ?? "";

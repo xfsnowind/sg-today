@@ -31,7 +31,7 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     // The inline stat span must share the H1's last-line baseline.
     await test.step("hero H1 + inline stat tail", async () => {
       const h1 = page.locator("h1");
-      await expect(h1).toContainText("What's on in Singapore");
+      await expect(h1).toContainText("Things to do in Singapore");
       await expect(h1).toContainText("today");
 
       const heroBody = (await page.locator("body").textContent()) ?? "";
