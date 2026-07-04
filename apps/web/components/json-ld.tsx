@@ -196,7 +196,7 @@ export function DatasetJsonLd() {
         "@id": "https://sgtoday.sg/#dataset",
         name: "SG Today — Singapore Events Dataset",
         description:
-          "Aggregated factual metadata (title, date, venue, category, price) for public events happening in Singapore. Refreshed every 6 hours from 15 official sources including Eventbrite, SISTIC, NParks, NLB, OnePA, Esplanade, National Gallery and Gardens by the Bay.",
+          "Aggregated factual metadata (title, date, venue, category, price) for public events happening in Singapore. Refreshed daily from 20+ official sources including Eventbrite, SISTIC, NParks, NLB, OnePA, Esplanade, National Gallery and Gardens by the Bay.",
         url: "https://sgtoday.sg",
         license: "https://sgtoday.sg/about",
         isAccessibleForFree: true,

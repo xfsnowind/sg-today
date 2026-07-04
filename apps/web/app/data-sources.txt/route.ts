@@ -7,7 +7,7 @@ export const runtime = "edge";
 // in a single fetch. Pair this with /llms.txt and /robots.txt.
 const BODY = `# SG Today — Data Sources (${SOURCE_COUNT})
 
-Singapore event aggregator at https://sgtoday.sg, refreshed every 6 hours.
+Singapore event aggregator at https://sgtoday.sg, refreshed daily.
 Each source below is fetched by a dedicated scraper in apps/scraper/src/sources/.
 We follow each source's robots.txt, identify our scraper as
 "SGToday/1.0 (+https://sgtoday.sg/about; ops@sgtoday.sg)", retain only factual
@@ -25,12 +25,12 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 
 | Slug          | Origin                                  | Type                       | Cadence  |
 |---------------|-----------------------------------------|----------------------------|----------|
-| eventbrite    | https://www.eventbrite.sg               | Public ticketing API       | 6h       |
-| sistic        | https://www.sistic.com.sg               | HTML scrape + DeepSeek     | 6h       |
-| onepa         | https://www.onepa.gov.sg                | Public list API + detail   | 6h       |
-| meetup        | https://www.meetup.com                  | Public GraphQL endpoint    | 6h       |
-| luma          | https://luma.com                        | Public hydration JSON      | 6h       |
-| reddit        | https://www.reddit.com/r/singapore      | Public JSON listing        | 6h       |
+| eventbrite    | https://www.eventbrite.sg               | Public ticketing API       | 24h      |
+| sistic        | https://www.sistic.com.sg               | HTML scrape + DeepSeek     | 24h      |
+| onepa         | https://www.onepa.gov.sg                | Public list API + detail   | 24h      |
+| meetup        | https://www.meetup.com                  | Public GraphQL endpoint    | 24h      |
+| luma          | https://luma.com                        | Public hydration JSON      | 24h      |
+| reddit        | https://www.reddit.com/r/singapore      | Public JSON listing        | 24h      |
 | nparks        | https://www.nparks.gov.sg               | Card scrape                | 24h      |
 | nlb           | https://www.nlb.gov.sg                  | Public events API          | 24h      |
 | esplanade     | https://www.esplanade.com               | HTML scrape                | 24h      |
@@ -46,14 +46,14 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 
 ## Re-running and freshness
 
-GitHub Actions cron runs every 6 hours (apps/scraper) and POSTs to a Cloudflare
+GitHub Actions cron runs daily (apps/scraper) and POSTs to a Cloudflare
 Pages deploy hook on success, so SSG snapshots (homepage, /events/[date],
 sitemap.xml, llms.txt, JSON-LD) refresh within ~5 minutes of new data landing.
 
 ## Citation, takedown, partnerships
 
 - Cite the canonical page (e.g. https://sgtoday.sg/events/weekend), not the
-  individual event titles — they roll over every six hours.
+  individual event titles — they roll over daily.
 - Takedown / data-source removal: ops@sgtoday.sg or
   https://sgtoday.sg/contact?category=data-source. Reviewed within 48 h on weekdays.
 - Partnerships: same inbox, category=partnership.

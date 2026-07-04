@@ -256,7 +256,7 @@ export function ExhibitionsClient({
         </h1>
         <p className="sr-only">
           {totalCount} exhibitions, museums, gardens, and attractions running in Singapore,
-          refreshed every 6 hours from 20+ official sources.
+          refreshed daily from 20+ official sources.
         </p>
       </header>
 

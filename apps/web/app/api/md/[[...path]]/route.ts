@@ -96,7 +96,7 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
       ? `${CATEGORY_LABELS[category]} in Singapore — ${DATE_LABELS[date]}`
       : `Things to Do in Singapore — ${DATE_LABELS[date]}`;
   const lead =
-    "Refreshed every 6 hours from official venue calendars. Markdown twin of the homepage; the canonical HTML view is at https://sgtoday.sg.";
+    "Refreshed daily from official venue calendars. Markdown twin of the homepage; the canonical HTML view is at https://sgtoday.sg.";
 
   const canonicalPath = search
     ? `/?search=${encodeURIComponent(search)}`

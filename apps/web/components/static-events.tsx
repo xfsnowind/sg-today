@@ -34,9 +34,9 @@ export function StaticEventsForCrawlers({
     <section className="sr-only">
       <h2>{heading}</h2>
       <p>
-        SG Today indexes {top.length}+ events refreshed every six hours from 20+ official Singapore
-        sources including Eventbrite, SISTIC, NParks, OnePA, Esplanade, NLB, Sentosa and the
-        National Gallery. Highlights:
+        SG Today indexes {top.length}+ events refreshed daily from 20+ official Singapore sources
+        including Eventbrite, SISTIC, NParks, OnePA, Esplanade, NLB, Sentosa and the National
+        Gallery. Highlights:
       </p>
       <ul>
         {top.map((e) => {

@@ -9,7 +9,7 @@ const BASE_URL = "https://sgtoday.sg";
 // reusable as a poor-man's API for newsreaders. We cap at 50 items, mirror
 // the homepage's `today` filter, and let CDN cache for 1h to keep costs low.
 export async function GET() {
-  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n<title>SG Today — What's on in Singapore today</title>\n<link>${BASE_URL}/</link>\n<atom:link href="${BASE_URL}/feed.xml" rel="self" type="application/rss+xml"/>\n<description>Today's events in Singapore from 20+ official sources. Refreshed every 6 hours.</description>\n<language>en-SG</language>\n`;
+  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n<title>SG Today — What's on in Singapore today</title>\n<link>${BASE_URL}/</link>\n<atom:link href="${BASE_URL}/feed.xml" rel="self" type="application/rss+xml"/>\n<description>Today's events in Singapore from 20+ official sources. Refreshed daily.</description>\n<language>en-SG</language>\n`;
 
   try {
     const supabase = getServerSupabase();

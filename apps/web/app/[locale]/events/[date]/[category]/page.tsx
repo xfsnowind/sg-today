@@ -68,7 +68,7 @@ export async function generateMetadata({
   const keywords = CATEGORY_KEYWORDS[category];
 
   const title = `${catLabel} Events in Singapore ${dateLabel}`;
-  const description = `Discover ${catLabel.toLowerCase()} events happening in Singapore ${dateLabel.toLowerCase()} — ${keywords}. Refreshed every 6 hours.`;
+  const description = `Discover ${catLabel.toLowerCase()} events happening in Singapore ${dateLabel.toLowerCase()} — ${keywords}. Refreshed daily.`;
 
   return {
     title,

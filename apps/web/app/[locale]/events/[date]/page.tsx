@@ -18,14 +18,14 @@ export const revalidate = 1800;
 
 const DATE_DESCRIPTIONS: Record<DateParam, string> = {
   today:
-    "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Refreshed every 6 hours from 20+ official sources.",
+    "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Refreshed daily from 20+ official sources.",
   tomorrow:
-    "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more. Refreshed every 6 hours.",
+    "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more. Refreshed daily.",
   weekend:
-    "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more. Refreshed every 6 hours.",
-  week: "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more. Refreshed every 6 hours.",
+    "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more. Refreshed daily.",
+  week: "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more. Refreshed daily.",
   "next-week":
-    "Plan ahead with events happening in Singapore next week — concerts, exhibitions, workshops, food events and more. Refreshed every 6 hours.",
+    "Plan ahead with events happening in Singapore next week — concerts, exhibitions, workshops, food events and more. Refreshed daily.",
 };
 
 function isValidDate(d: string): d is DateParam {
