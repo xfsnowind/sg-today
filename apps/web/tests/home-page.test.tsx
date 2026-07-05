@@ -817,15 +817,22 @@ describe("HomeClient", () => {
         fireEvent.click(trigger);
       });
       const dialog = screen.getByRole("dialog", { name: "Choose dates" });
+      // The home popover carries no preset shortcuts (the pill row is the
+      // fast path) — the range is typed into the From/To inputs.
+      expect(within(dialog).queryByRole("button", { name: "This weekend" })).toBeNull();
       await act(async () => {
-        fireEvent.click(within(dialog).getByRole("button", { name: "This weekend" }));
+        fireEvent.change(within(dialog).getByLabelText("From"), {
+          target: { value: "2026-04-18" },
+        });
+        fireEvent.change(within(dialog).getByLabelText("To"), {
+          target: { value: "2026-04-19" },
+        });
       });
       await act(async () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
         await vi.advanceTimersByTimeAsync(100);
       });
 
-      // FAKE_NOW is Wed 2026-04-15 SGT → this weekend = Sat 18 / Sun 19.
       const lastReplace = mockRouterReplace.mock.calls.at(-1)?.[0] as string;
       expect(lastReplace).toContain("from=2026-04-18");
       expect(lastReplace).toContain("to=2026-04-19");
@@ -2125,6 +2132,22 @@ describe("DatePills", () => {
     for (const name of ["Today", "Tomorrow", "This Weekend", "Past Events"]) {
       expect(screen.getByRole("button", { name }).className).not.toContain("bg-gradient");
     }
+  });
+
+  it("renders the trailing slot inside the pill row (issue #45 redesign)", () => {
+    render(
+      <DatePills
+        active="today"
+        onChange={vi.fn()}
+        trailing={<button type="button">Pick dates…</button>}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Pick dates…" });
+    // Same flex row as the pills — shares a parent container with them.
+    const row = trigger.closest(".flex.flex-row");
+    expect(row).not.toBeNull();
+    expect(row!.contains(screen.getByRole("button", { name: "Today" }))).toBe(true);
   });
 });
 

@@ -36,13 +36,22 @@ interface DatePillsProps {
    * primary control rather than orphaned as small caption text.
    */
   count?: number;
+  /**
+   * Issue #45 redesign: rendered inside the pill row right after the pills /
+   * overflow button (the date-range trigger lives here so it reads as a
+   * sibling of the presets, not an orphan at the far edge of the strip).
+   * Its width is reserved in the overflow measurement, so pills collapse
+   * into "More" before crowding it.
+   */
+  trailing?: React.ReactNode;
 }
 
-export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) {
+export function DatePills({ active, onChange, mockNow, count, trailing }: DatePillsProps) {
   const t = useTranslations("filters");
   const options = useMemo(() => getDateLabels(mockNow ?? new Date(), t), [mockNow, t]);
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
+  const trailingRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState(options.length);
   const [overflowOpen, setOverflowOpen] = useState(false);
 
@@ -61,15 +70,20 @@ export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) 
       const moreWidth = moreButton.offsetWidth;
       const gap = 8;
 
+      // The trailing slot (date-range trigger) shares the row — reserve its
+      // live width so pills overflow into "More" before crowding it.
+      const trailingWidth = trailingRef.current ? trailingRef.current.offsetWidth + gap : 0;
+      const available = containerWidth - trailingWidth;
+
       let total = 0;
       for (let i = 0; i < pills.length; i++) {
         total += pills[i].offsetWidth + (i > 0 ? gap : 0);
       }
-      if (total <= containerWidth) {
+      if (total <= available) {
         setVisibleCount(pills.length);
         return;
       }
-      const budget = containerWidth - moreWidth - gap;
+      const budget = available - moreWidth - gap;
       let used = 0;
       let count = 0;
       for (let i = 0; i < pills.length; i++) {
@@ -83,6 +97,9 @@ export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) 
     compute();
     const ro = new ResizeObserver(compute);
     ro.observe(container);
+    // The trigger's label grows when a range is applied ("11 Jul → 12 Jul · N")
+    // — re-measure so the pills give way.
+    if (trailingRef.current) ro.observe(trailingRef.current);
     return () => ro.disconnect();
   }, [options]);
 
@@ -156,7 +173,7 @@ export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) 
           );
         })}
         {overflow.length > 0 && (
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               onClick={() => setOverflowOpen((v) => !v)}
@@ -192,6 +209,11 @@ export function DatePills({ active, onChange, mockNow, count }: DatePillsProps) 
                 </div>
               </>
             )}
+          </div>
+        )}
+        {trailing && (
+          <div ref={trailingRef} className="shrink-0">
+            {trailing}
           </div>
         )}
       </div>

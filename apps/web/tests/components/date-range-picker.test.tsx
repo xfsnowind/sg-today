@@ -152,6 +152,56 @@ describe("<DateRangePicker>", () => {
     const trigger = screen.getByRole("button", { name: "home:aria" });
     expect(trigger).not.toHaveTextContent("42");
   });
+
+  // Issue #45 redesign: the home trigger is a sibling of the date pills —
+  // dashed "custom" pill when idle, the active-preset orange gradient when
+  // a range is applied. The default "chip" skin (exhibitions) is unchanged.
+  describe("triggerVariant", () => {
+    it("pill variant renders a dashed custom pill when idle", () => {
+      renderPicker({ triggerVariant: "pill" });
+      const trigger = screen.getByRole("button", { name: "home:aria" });
+      expect(trigger.className).toContain("border-dashed");
+      expect(trigger.className).not.toContain("bg-gradient");
+    });
+
+    it("pill variant adopts the active-pill gradient when a range is applied", () => {
+      renderPicker({
+        triggerVariant: "pill",
+        value: { from: "2026-04-18", to: "2026-04-19" },
+      });
+      const trigger = screen.getByRole("button", { name: "home:aria" });
+      expect(trigger.className).toContain("bg-gradient");
+      expect(trigger.className).not.toContain("border-dashed");
+    });
+
+    it("default chip variant keeps the exhibitions skin (no dash, no gradient)", () => {
+      renderPicker();
+      const trigger = screen.getByRole("button", { name: "home:aria" });
+      expect(trigger.className).not.toContain("border-dashed");
+      expect(trigger.className).not.toContain("bg-gradient");
+    });
+  });
+
+  // The home pill row already IS the preset fast path — the popover drops
+  // the duplicate shortcut chips there. Default (exhibitions) keeps them.
+  describe("showPresets", () => {
+    it("hides the quick-preset chips when showPresets is false", () => {
+      renderPicker({ showPresets: false });
+      openDialog();
+      for (const name of ["Today", "This weekend", "Next 7 days", "Next 30 days"]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
+      // The custom inputs remain the sole path.
+      expect(screen.getByLabelText("From")).toBeInTheDocument();
+      expect(screen.getByLabelText("To")).toBeInTheDocument();
+    });
+
+    it("keeps the presets by default", () => {
+      renderPicker();
+      openDialog();
+      expect(screen.getByRole("button", { name: "This weekend" })).toBeInTheDocument();
+    });
+  });
 });
 
 // Issue #45 bounds — the home picker only offers [today, today+30d]. The

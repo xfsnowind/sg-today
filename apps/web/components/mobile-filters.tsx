@@ -179,6 +179,8 @@ export function MobileFilters({
           mockNow={mockNow}
           disablePast
           maxAheadDays={30}
+          triggerVariant="pill"
+          showPresets={false}
         />
       )}
     </div>

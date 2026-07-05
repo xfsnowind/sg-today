@@ -76,14 +76,16 @@ test.describe("Home date-range picker (desktop)", () => {
       await expect(strip.getByRole("button", { name: "Today" })).toBeVisible();
     });
 
-    // Scaffold smoke test — presets + inputs + disabled Apply (draft == value).
+    // Scaffold smoke test — inputs + disabled Apply (draft == value). The home
+    // popover carries NO preset shortcuts: the pill row next to the trigger
+    // already is the fast path, so the dialog only offers the custom range.
     await test.step("popover scaffold + Apply initially disabled", async () => {
       const { dialog } = await openPopover(page);
       await expect(
         dialog.getByRole("heading", { name: /When are you heading out\?/ }),
       ).toBeVisible();
       for (const label of ["Today", "This weekend", "Next 7 days", "Next 30 days"]) {
-        await expect(dialog.getByRole("button", { name: label, exact: true })).toBeVisible();
+        await expect(dialog.getByRole("button", { name: label, exact: true })).toHaveCount(0);
       }
       await expect(dialog.locator('input[type="date"]')).toHaveCount(2);
       await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
@@ -110,11 +112,11 @@ test.describe("Home date-range picker (desktop)", () => {
       await expect(dialog.getByText(/Pick dates between/i)).toBeVisible();
     });
 
-    // Preset dates come from mockDate (validMockNow → picker mockNow), so the
-    // weekend preset is deterministic. Apply commits draft → URL.
-    await test.step("This weekend + Apply → ?from=&to=", async () => {
+    // Typed range (no presets on home) → Apply commits draft → URL.
+    await test.step("typed weekend range + Apply → ?from=&to=", async () => {
       const dialog = page.locator("[data-date-range-popover]");
-      await dialog.getByRole("button", { name: "This weekend", exact: true }).click();
+      await setDateInput(page, dialog.locator('input[type="date"]').first(), SAT);
+      await setDateInput(page, dialog.locator('input[type="date"]').nth(1), SUN);
       await expect(dialog.locator('input[type="date"]').first()).toHaveValue(SAT);
       await expect(dialog.locator('input[type="date"]').nth(1)).toHaveValue(SUN);
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();

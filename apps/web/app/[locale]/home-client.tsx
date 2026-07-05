@@ -334,29 +334,31 @@ function HomeClientInner({
             />
           </div>
           <div className="hidden sm:block space-y-3">
-            {/* Issue #45: the range trigger sits at the row end; DatePills keeps
-                its own overflow measurement inside the flex-1 slot, so pills
-                collapse into "More" before crowding the trigger. */}
-            <div className="flex items-start gap-2">
-              <div className="flex-1 min-w-0">
-                <DatePills
-                  active={rangeActive ? null : date}
-                  onChange={setDate}
+            {/* Issue #45: the range trigger renders INSIDE the pill row via
+                DatePills' trailing slot, directly after the presets — a
+                dashed "custom" sibling rather than an orphan pushed to the
+                far edge of the strip. DatePills reserves its width in the
+                overflow measurement, so pills collapse into "More" first. */}
+            <DatePills
+              active={rangeActive ? null : date}
+              onChange={setDate}
+              mockNow={validMockNow}
+              count={totalCount}
+              trailing={
+                <DateRangePicker
+                  value={range}
+                  onChange={setRange}
+                  i18nNamespace="dateRange"
+                  analyticsPrefix="date_range"
                   mockNow={validMockNow}
                   count={totalCount}
+                  disablePast
+                  maxAheadDays={30}
+                  triggerVariant="pill"
+                  showPresets={false}
                 />
-              </div>
-              <DateRangePicker
-                value={range}
-                onChange={setRange}
-                i18nNamespace="dateRange"
-                analyticsPrefix="date_range"
-                mockNow={validMockNow}
-                count={totalCount}
-                disablePast
-                maxAheadDays={30}
-              />
-            </div>
+              }
+            />
             <CategoryTabs active={category} onChange={setCategory} />
           </div>
         </div>

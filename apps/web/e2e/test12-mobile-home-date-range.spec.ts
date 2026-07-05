@@ -32,6 +32,25 @@ async function openSheet(page: Page) {
   return dialog;
 }
 
+/** React-aware setter for controlled <input type="date"> — see test9. */
+async function setDateInput(page: Page, input: ReturnType<Page["locator"]>, iso: string) {
+  const handle = await input.elementHandle();
+  if (!handle) throw new Error("input element not found");
+  await page.evaluate(
+    ({ el, value }) => {
+      const node = el as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(node, value);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    { el: handle, value: iso },
+  );
+}
+
 test.describe("Test 12 mobile — home date-range bottom sheet", () => {
   test("filter-row trigger, sheet Apply commits, select sentinel round-trip", async ({ page }) => {
     await gotoHome(page);
@@ -62,14 +81,19 @@ test.describe("Test 12 mobile — home date-range bottom sheet", () => {
       expect(Math.abs(m.width - m.vw)).toBeLessThanOrEqual(2);
     });
 
-    // Preset → Apply commits the range to the URL.
+    // Typed range (home popover has no preset shortcuts — the date <select>
+    // is the fast path) → Apply commits the range to the URL.
     // force: true — Apply sits at the bottom of a fixed sheet; on mobile
     // Chromium window.innerHeight exceeds the configured viewport height so
     // the button renders just below Playwright's actionability boundary even
     // though it is visually reachable on a real device.
-    await test.step("This weekend + Apply → ?from=&to=", async () => {
+    await test.step("typed weekend range + Apply → ?from=&to=", async () => {
       const dialog = page.locator("[data-date-range-popover]");
-      await dialog.getByRole("button", { name: "This weekend", exact: true }).click();
+      await expect(dialog.getByRole("button", { name: "This weekend", exact: true })).toHaveCount(
+        0,
+      );
+      await setDateInput(page, dialog.locator('input[type="date"]').first(), SAT);
+      await setDateInput(page, dialog.locator('input[type="date"]').nth(1), SUN);
       await dialog.getByRole("button", { name: "Apply", exact: true }).click({ force: true });
       await expect(page).toHaveURL(new RegExp(`from=${SAT}`));
       await expect(page).toHaveURL(new RegExp(`to=${SUN}`));

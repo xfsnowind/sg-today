@@ -110,6 +110,8 @@ export function DateRangePicker({
   count,
   disablePast = false,
   maxAheadDays,
+  triggerVariant = "chip",
+  showPresets = true,
 }: {
   value: DateRange;
   onChange: (r: DateRange) => void;
@@ -121,6 +123,20 @@ export function DateRangePicker({
   disablePast?: boolean;
   /** Cap both inputs at today + N days; out-of-bounds drafts disable Apply. */
   maxAheadDays?: number;
+  /**
+   * Trigger skin. "chip" = compact white-bordered chip (exhibitions filter
+   * strip). "pill" = home date-pill family: dashed "custom" pill when idle,
+   * the same orange gradient as an active preset pill when a range is
+   * applied — so the active thing in the row is always exactly one orange
+   * pill.
+   */
+  triggerVariant?: "chip" | "pill";
+  /**
+   * Quick-preset chips inside the popover. On when the picker is the
+   * surface's only date control (exhibitions); off on the home page, where
+   * the pill row next to the trigger already IS the preset fast path.
+   */
+  showPresets?: boolean;
 }) {
   // next-intl types namespaces against the message catalog; this shared
   // component takes the namespace as a plain string, so cast once here.
@@ -258,6 +274,19 @@ export function DateRangePicker({
     });
   };
 
+  const triggerClass =
+    triggerVariant === "pill"
+      ? `inline-flex items-center gap-1.5 shrink-0 px-3.5 sm:px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all cursor-pointer ${
+          isActive
+            ? "border border-transparent bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-md shadow-[var(--color-orange)]/25"
+            : "border border-dashed border-[var(--color-text-muted)]/50 bg-white text-[var(--color-text-secondary)] hover:border-solid hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
+        }`
+      : `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
+          isActive
+            ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
+            : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
+        }`;
+
   return (
     <div ref={rootRef} className="relative inline-block">
       <button
@@ -266,11 +295,7 @@ export function DateRangePicker({
         onClick={openPicker}
         aria-expanded={open}
         aria-label={t("ariaLabel")}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
-          isActive
-            ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
-            : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
-        }`}
+        className={triggerClass}
       >
         <span aria-hidden>📅</span>
         <span>{triggerLabel}</span>
@@ -295,7 +320,7 @@ export function DateRangePicker({
             <div
               aria-hidden
               onClick={() => setOpen(false)}
-              className="fixed inset-0 z-[60] bg-black/40 sm:hidden"
+              className="fixed inset-0 z-[60] bg-black/40 sm:hidden motion-safe:animate-[picker-fade_200ms_ease-out_both]"
             />
             <div
               ref={(el) => {
@@ -312,8 +337,8 @@ export function DateRangePicker({
               }
               className={`bg-white border border-[var(--color-border)] shadow-2xl fixed z-[70] flex flex-col ${
                 isDesktop
-                  ? "w-[320px] max-h-none rounded-2xl overflow-hidden"
-                  : "inset-x-0 bottom-0 rounded-t-2xl border-x-0 border-b-0 max-h-[85vh] overflow-hidden"
+                  ? "w-[320px] max-h-none rounded-2xl overflow-hidden origin-top-left motion-safe:animate-[picker-pop_220ms_cubic-bezier(0.16,1,0.3,1)_both]"
+                  : "inset-x-0 bottom-0 rounded-t-2xl border-x-0 border-b-0 max-h-[85vh] overflow-hidden motion-safe:animate-[picker-rise_260ms_cubic-bezier(0.16,1,0.3,1)_both]"
               }`}
             >
               {/* Scrollable content area — flex-1 + overflow-y-auto so the footer
@@ -325,40 +350,54 @@ export function DateRangePicker({
                 <div aria-hidden className="sm:hidden flex justify-center pt-2.5 pb-1">
                   <span className="block h-1 w-10 rounded-full bg-[var(--color-border)]" />
                 </div>
-                <div className="px-4 pt-3 pb-3 border-b border-[var(--color-border)] bg-gradient-to-br from-[var(--color-surface-warm)] to-white sm:pt-4">
-                  <h3 className="font-[family-name:var(--font-display)] font-bold text-base text-[var(--color-text-primary)]">
-                    {t("heading")}
-                  </h3>
-                  <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("subtitle")}</p>
-                </div>
-
-                {/* Quick presets */}
-                <div className="px-4 pt-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {presets.map((p) => {
-                      const isPresetActive = matchingPreset === p.key;
-                      return (
-                        <button
-                          key={p.key}
-                          type="button"
-                          onClick={() => setDraft(p.build())}
-                          className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors ${
-                            isPresetActive
-                              ? "bg-[var(--color-orange)] text-white border-[var(--color-orange)]"
-                              : "bg-white text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--color-orange)] hover:text-[var(--color-orange)]"
-                          }`}
-                        >
-                          {t(p.labelKey)}
-                        </button>
-                      );
-                    })}
+                <div className="px-4 pt-3 pb-3.5 border-b border-[var(--color-border)] bg-gradient-to-br from-[var(--color-surface-warm)] to-white sm:pt-4 flex items-center gap-3">
+                  {/* Tilted calendar tile — the popover's one playful flourish,
+                      echoing the emoji-led section headers on the home page. */}
+                  <span
+                    aria-hidden
+                    className="grid h-10 w-10 shrink-0 place-items-center -rotate-6 rounded-2xl bg-gradient-to-br from-[var(--color-orange)]/15 to-[var(--color-orange-light)]/30 text-xl shadow-sm"
+                  >
+                    📅
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="font-[family-name:var(--font-display)] font-extrabold text-base leading-tight tracking-tight text-[var(--color-text-primary)]">
+                      {t("heading")}
+                    </h3>
+                    <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("subtitle")}</p>
                   </div>
                 </div>
 
+                {/* Quick presets — hidden on surfaces whose filter strip
+                    already carries preset pills (home). */}
+                {showPresets && (
+                  <div className="px-4 pt-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {presets.map((p) => {
+                        const isPresetActive = matchingPreset === p.key;
+                        return (
+                          <button
+                            key={p.key}
+                            type="button"
+                            onClick={() => setDraft(p.build())}
+                            className={`text-xs font-semibold px-3 py-1.5 rounded-full transition-all ${
+                              isPresetActive
+                                ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-md shadow-[var(--color-orange)]/25"
+                                : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-orange)]/10 hover:text-[var(--color-orange)]"
+                            }`}
+                          >
+                            {t(p.labelKey)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Date inputs — `min-w-0` on grid items lets <input type=date> shrink
                   below its native chrome's intrinsic min-width on narrow phones.
+                  Center arrow reads the two fields as one range.
                   Enter on either input commits the draft when valid+dirty (#131). */}
-                <div className="px-4 pt-3 grid grid-cols-2 gap-2">
+                <div className="px-4 pt-3 grid grid-cols-[1fr_auto_1fr] items-end gap-1.5">
                   <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
                     {t("from")}
                     <input
@@ -375,9 +414,15 @@ export function DateRangePicker({
                           apply();
                         }
                       }}
-                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
+                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] bg-[var(--color-surface)]/60 border border-[var(--color-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent focus:bg-white transition-colors"
                     />
                   </label>
+                  <span
+                    aria-hidden
+                    className="pb-2 text-sm font-semibold text-[var(--color-orange)]"
+                  >
+                    →
+                  </span>
                   <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
                     {t("to")}
                     <input
@@ -394,7 +439,7 @@ export function DateRangePicker({
                           apply();
                         }
                       }}
-                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent"
+                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] bg-[var(--color-surface)]/60 border border-[var(--color-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent focus:bg-white transition-colors"
                     />
                   </label>
                 </div>
@@ -475,7 +520,7 @@ export function DateRangePicker({
                 <div className="px-4 pb-3">
                   <button
                     type="button"
-                    className="w-full text-sm font-semibold px-4 py-2.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                    className="w-full text-sm font-semibold px-4 py-2.5 rounded-full bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-lg shadow-[var(--color-orange)]/30 hover:shadow-xl hover:shadow-[var(--color-orange)]/35 hover:brightness-105 active:scale-[0.98] disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed transition-all"
                     onClick={apply}
                     disabled={!isDirty || !draftValid}
                   >
