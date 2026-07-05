@@ -1,23 +1,22 @@
 ## Caption
 
-School holidays, sorted. 📚🦁 We've rounded up 9 free things to do with the kids across our neighbourhood libraries this Fri 10 & Sat 11 July — from storytime and craft to robots and board games.
+8 free things to do with the kids this weekend 🧡
 
-Here's the plan:
+All at your neighbourhood library, Fri to Sun — storytime in three languages, robot-building, board games and more. Save this one for the family.
 
-1. Animal World! Craft — Fri 10 Jul, 2pm @ Tampines (bookmark + origami, ages 4–12)
-2. Storytime @ Punggol — Fri 10 Jul, 3pm (walk-in, ages 4–6)
-3. Chopstick Robot Soccer — Sat 11 Jul, 1pm @ Jurong MakeIT (build + battle, register early)
-4. Little Bookworms · Read Chinese — Sat 11 Jul, 2pm @ Tampines (ages 7–9)
-5. Little Readers · Parent & Child — Sat 11 Jul, 3:30pm @ Tampines (ages 4–6)
-6. Board Game Library drop-in — Sat 11 Jul, 5pm @ Punggol (facilitators on hand)
-7. Police Pals @ Libraries — Fri 10 Jul, 3:30pm @ Pasir Ris (storytime with SPF)
-8. Storytime @ Clementi — Fri 10 Jul, 5pm (walk-in, ages 4–6)
-9. Storytime @ Bukit Panjang — Fri 10 Jul, 5pm (walk-in, ages 4–6)
+1. Tamil Storytelling — Sengkang Library · Fri 10 Jul, 7:00 pm
+2. Living with Nature Storytelling with NParks — Bedok Library · Sat 11 Jul, 11:00 am
+3. Chopstick Robot Soccer (Budding Coders) — Jurong Library · Sat 11 Jul, 1:00 pm
+4. Side Quest: Board Game Library — Punggol Library · Sat 11 Jul, 5:00 pm
+5. Storytime at Queenstown Library — Sat 11 Jul, 10:30 am
+6. 小麦茶读书会 Read-Chinese club (ages 6–10) — Clementi Library · Sun 12 Jul, 11:30 am
+7. 当小作者遇上心理学爷爷 cross-gen story chat — Bishan Library · Sat 11 Jul, 11:00 am
+8. Storytime at Toa Payoh Library — Sat 11 Jul, 11:00 am
 
-Parent tip: most library storytimes are walk-in, so you can chain a couple in one afternoon. The Chopstick Robot Soccer session needs registration — grab a slot early. 💛
+Every single one is free — and there's something in English, Tamil and Chinese for the little ones.
 
-Full details + library addresses → link in bio (sgtoday.sg)
+Full guide on sgtoday.sg — link in bio.
 
 ## Hashtags
 
-#SGToday #SGFamily #SingaporeKids #FamilyFunSG #ThingsToDoSG #ThingsToDoInSingapore #SGWeekend #SGWeekendPlans #FreeEventsSG #FreeThingsToDoSG #SingaporeLife #ExploreSingapore #SingaporeLocal #WhatToDoSG #SchoolHolidaysSG #LibrarySG #NLBSG #KidsSG #SGParenting #SGStorytime
+#SGToday #SGFamily #ThingsToDoSG #ThingsToDoInSingapore #FreeEventsSG #SGKids #SingaporeFamily #SingaporeLibraries #NLBsg #SGStorytime #FamilyFunSG #WeekendSG #SGWeekend #SGParenting #ReadChinese #SGMum #SGDad #FreeThingsToDoSG #ExploreSingapore #Singapore

@@ -2,17 +2,15 @@
 
 **Main thread:**
 
-Planning your week already? Save this one. Nine things to do in Singapore from Mon 13 to Thu 16 July — all free:
+Planning next week? Save this. 7 free things to do in Singapore, Tue 14 – Fri 17 Jul:
 
-💃 Mon — Let's Dance (50+), Geylang East
-🧘 Mon — Tai Chi, Central Library
-🎲 Mon — Board Games, Punggol
-🎵 Mon — Ukulele & sing-alongs, Choa Chu Kang
-🤖 Mon — Gen AI basics, Sembawang
-🌏 Mon — Asian Friends Social, Boat Quay
-🎤 Tue — Let's Go Bananas comedy open mic
-📚 Wed — Tamil Tales storytime, Clementi
-🚀 Thu — NUS Entrepreneurs Forum
+💻 Tue — Digital Literacy, Punggol Library
+🤝 Tue — Networking / LinkedIn SSI, online
+📷 Tue — Bite-Sized Stories (bilingual), Central Library
+📚 Wed — Photozine Network, Central Arts Library
+🤖 Wed — AgentOS Night (Airwallex × AI Capitol), city
+🧸 Thu — Storytime, Sengkang Library
+🌿 Fri — Tai Chi, Jurong West Library
 
 Full guide → https://sgtoday.sg/?utm_source=threads&utm_medium=post
 
@@ -20,8 +18,12 @@ Full guide → https://sgtoday.sg/?utm_source=threads&utm_medium=post
 
 **Variant A (curiosity):**
 
-The one I'd actually turn up to: Wellness Through Music, Mon 2pm at Choa Chu Kang Library. Ukuleles provided, no skill needed, just sing along. Free. When was the last time you played an instrument?
+The one I'd clear my Wednesday for: AgentOS Night by Airwallex × The AI Capitol. Talks, demos and mingling on where AI agents are headed in finance — and it's free. If you build in tech, this is your midweek. Going?
 
 **Variant B (practical):**
 
-If you want an easy Monday afternoon, four free library sessions all start at 2pm — Tai Chi (Central), Board Games (Punggol), Ukulele (Choa Chu Kang) and Let's Dance (Geylang East). Pick whichever's nearest, most are walk-in. Which neighbourhood are you near?
+Easiest win here: stack the three Tuesday library sessions into one afternoon — Digital Literacy (10am), Networking (12pm), Bite-Sized Stories (2pm). All free, all near the city. Which one are you starting with?
+
+**Variant C (personal):**
+
+Bringing the kids? Storytime at Sengkang Library, Thu 3:30pm — engaging tales, songs and friendly faces, just walk in. Free. When did you last read aloud to a room full of little ones?

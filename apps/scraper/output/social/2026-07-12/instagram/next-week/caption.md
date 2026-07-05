@@ -1,23 +1,19 @@
 ## Caption
 
-Planning your week already? Save this one. 📌
+Planning next week already? Here's your free-week cheat sheet 📅 Seven picks across town — Tue to Fri — and every single one costs nothing. Screenshot this and slot them into your calendar now.
 
-Here's what's worth blocking out from Mon 13 to Thu 16 Jul — nine picks across the island, and every single one is on the house.
+1. 💻 SDO Digital Literacy — Punggol Library, Tue 14 Jul, 10am
+2. 🤝 Master Professional Networking (LinkedIn SSI) — online, Tue 14 Jul, 12pm
+3. 📷 Bite-Sized Stories: Where Words Meet Pictures — Central Library, Tue 14 Jul, 2pm
+4. 📚 Photozine Distribution Network — Central Arts Library, Wed 15 Jul, 6pm
+5. 🤖 AgentOS Night (Airwallex × The AI Capitol) — city centre, Wed 15 Jul, 6pm
+6. 🧸 Storytime — Sengkang Library, Thu 16 Jul, 3:30pm
+7. 🌿 Tai Chi for Healthy Longevity — Jurong West Library, Fri 17 Jul, 2pm
 
-1) Let's Dance — social & line dancing for seniors 50+, Geylang East Library, Mon 2pm.
-2) Tai Chi for Healthy Longevity — gentle, low-impact flow, Central Library, Mon 2pm.
-3) Board Games. Friends. Fun — Monopoly, Uno & more, Punggol Library, Mon 2pm.
-4) Wellness Through Music — ukulele & sing-alongs, no skill needed, Choa Chu Kang Library, Mon 2pm.
-5) Learn Digital: Gen AI — basics, risks & spotting misinformation, Sembawang Library, Mon 3pm.
-6) Asian Friends Social — easy-English mingle for global Asians & friends, BQ Bar Boat Quay, Mon 7pm.
-7) Let's Go Bananas Open Mic — local-flavour stand-up comedy, Tue 8pm.
-8) Tamil Tales — songs, stories & fun for little ones, Clementi Library, Wed 7:30pm.
-9) NUS New Global Entrepreneurs Forum — founders & next-gen leaders, Thu 12pm.
+My tip: chain the Tuesday library trio into one afternoon, then keep Wednesday night open for AgentOS if you're in tech.
 
-My pick: the Wellness Through Music ukulele session — turn up, no instrument required, just sing along.
-
-Full guide on sgtoday.sg — link in bio. Which one's going in your calendar?
+Full guide on sgtoday.sg — link in bio 🔗
 
 ## Hashtags
 
-#SGToday #SingaporeEvents #ThingsToDoSG #ThingsToDoInSingapore #ExploreSingapore #SingaporeLife #FreeEventsSG #FreeThingsToDo #SGCommunity #SingaporeLibraries #SGFamily #WhatToDoSG #SGWeekendPlans #SingaporeLocal #VisitSingapore #SGWellness #SGComedy #SGWorkshops #NextWeekSG #Singapore
+#SGToday #SingaporeEvents #ThingsToDoSG #FreeEventsSG #SGFree #FreeThingsToDo #BudgetSingapore #ExploreSingapore #SingaporeLife #Singapore #WhatToDoSG #SGWeekendPlans #SingaporeLocal #ThingsToDoInSingapore #SGFamily #SGArts #SingaporeKids #WhatsOnSG #SGCommunity #NextWeekSG

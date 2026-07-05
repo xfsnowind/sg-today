@@ -1,21 +1,17 @@
 ## Caption
 
-Your weekend guide for 11 & 12 July is here — nine ways to fill Sat and Sun across the island. 🗓️
+Some weekends you just book the ticket. This Saturday in Singapore is one of them — seven marquee picks genuinely worth the seat 🎟️
 
-This one leans into the marquee picks. Stella Chang brings her TimeLESS 花見 concert to the Resorts World Ballroom, while BEAST/Highlight's Yang Yoseop plays his first-ever Singapore solo show, "Fade In," at The Theatre at Mediacorp. Over at De Hall, the King of Malay Pop, Dato' Jamal Abdillah, performs his new album "Pembuka" live.
+1️⃣ Centimillimental World Tour 2026 "Cafune" — Esplanade, Sat 7:00 pm · $128–248. An intimate live-house set from the Japanese star.
+2️⃣ Pradeep Kumar Unplugged — The Star Theatre, Sat 7:00 pm · $90–260. A fully acoustic evening, just voice and strings.
+3️⃣ Jacky Ng: A Headliner Comedy Night — East Coast Comedy, Sat 8:00 pm · $30. One of SG's sharpest comedians at his best.
+4️⃣ Journey to the West 《猪八戒招亲》 — Drama Centre Theatre, Sat 10:30 am · $35. A family-friendly stage classic, morning matinee.
+5️⃣ Blooming Together watercolour workshop — TCA Prologue Cafe, Sat 10:30 am · $94. Paint the Vanda Miss Joaquim, all materials provided.
+6️⃣ Dragon Kiln Excursion & Pottery Workshop — Thow Kwang Pottery Jungle, Sat 10:00 am · $74. Hands-on clay at Singapore's oldest kiln.
+7️⃣ The Glow SWAP — Central Singapore, Sat 3:30 pm · $20. A cosy gathering for ladies to trade ideas, not clothes.
 
-Prefer something quieter? Scholar Hua Tianxue decodes He Xiangning's ink art in a lecture at National Gallery Singapore, and ChennaiSixty8 brings its soul-healing concert "Nan Pesuren Ne Kelu" to Agam Theatre Lab for the first time.
-
-Feeling active? Flick for the crown at the National Carrom Championship, or drill the basics at a beginner Volleyball clinic on Sunday evening.
-
-Two freebies round it out: browse off-plan Dubai homes at a free Property Expo, and bring the little ones to Wildlife Tales storytime at Bedok Library — a gentle, walk-in pick for young listeners.
-
-Swipe through all nine 👉 and tap the link for full details, timings and tickets.
-
-Which one's making your weekend? Drop a 🎶 🎨 or 🐾 below.
-
-Full guide and more events on sgtoday.sg
+My pick: the morning matinee, then the acoustic set to wind down. Full guide on sgtoday.sg — link in bio.
 
 ## Hashtags
 
-#SGToday #ThingsToDoInSG #SingaporeEvents #WeekendInSG #WhatsOnSG #SGWeekend #SingaporeWeekend #ExploreSingapore #SGLife #SGEvents #SingaporeGuide #LiveMusicSG #SGConcerts #MandopopSG #SGArts #FamilyFunSG #VisitSingapore #SGCommunity #WeekendVibes #SupportLocalSG
+#SGToday #SingaporeEvents #ThingsToDoSG #WeekendSG #SGWeekend #SingaporeThisWeekend #LiveMusicSG #SGComedy #SGTheatre #SGWorkshops #Esplanade #TheStarTheatre #SGArts #WhatsOnSG #SGLifestyle #PotterySG #WatercolourSG #SGCraft #SingaporeWeekend #ExploreSG

@@ -1,21 +1,20 @@
 ## Caption
 
-Your Saturday, sorted. ☀️ Here are 9 ways to fill 11 July in Singapore — a mobile library rolling into Woodlands, storytime for the little ones, a free open-air youth-band concert in the Botanic Gardens, and an intimate Centimillimental world-tour set to close the night.
+Eight things to do this Saturday — and every single one is free. 🙌 Save this for the weekend:
 
-1. 🚌 The library comes to you — MOLLY Weekend Outreach, Woodlands Dr 40 · 9:00 am
-2. 📖 Book launch + live monolog — Dualog: Lidah Tidak Bertulang, National Library · 9:30 am
-3. 🏙️ Dubai Property Expo — Mandarin Oriental · 10:00 am
-4. 🧸 Storytime — Queenstown Library · 10:30 am
-5. 🛡️ Stay Safe in the GenAI Era (in Mandarin) — Woodlands Library · 10:30 am
-6. 🐘 Storytime — Toa Payoh Library · 11:00 am
-7. 🎨 Art SoHyang · 1st Anniversary Exhibition — 11–25 Jul
-8. 🎺 Australian Youth Band in Concert — Singapore Botanic Gardens · 6:00 pm
-9. 🎶 Centimillimental “Cafuné” World Tour — Esplanade Annexe Studio · 7:00 pm
+1️⃣ World Series of Board Gaming Asia — Pico Creative Center, 9am
+2️⃣ Book Ninjas Club (Tamil) — NLB, 11am
+3️⃣ From Mental Monsters to Mental Mastery — Central Library, 11am
+4️⃣ Kelab Baca Ria — Tampines Library, 11:30am
+5️⃣ Guided Tour: Shadows, Signals & the Line — 11:30am
+6️⃣ Blood on the Clocktower — Marina One, 1:30pm
+7️⃣ Sharing by Caregivers & Artists — Clementi Library, 2pm
+8️⃣ Founders Running Club — 4pm
 
-Tip: most of these are free and walk-in friendly — but the Centimillimental gig is ticketed, so grab a seat early if that's your pick.
+My pick? Start with board games at 9am, then close the day with a sunset run. A full Saturday, zero dollars spent.
 
-Save this for Saturday morning. Full details + how to register on sgtoday.sg (link in bio).
+Full guide on sgtoday.sg — link in bio.
 
 ## Hashtags
 
-#SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SingaporeLife #ExploreSingapore #SGFree #FreeThingsToDo #SGFamily #FamilyFunSG #SGArts #LiveMusicSG #WhatToDoSG #SGWeekendPlans #SingaporeLocal #ThingsToDoInSingapore #SingaporeKids #SGMusic
+#SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree #FreeEventsSG #FreeThingsToDo #BudgetSingapore #ExploreSingapore #SingaporeLife #SGFamily #FamilyFunSG #SGArts #WhatToDoSG #SGWeekendPlans #SingaporeLocal #ThingsToDoInSingapore #Singapore

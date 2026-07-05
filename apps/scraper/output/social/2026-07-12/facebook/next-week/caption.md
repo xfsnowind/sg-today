@@ -2,40 +2,32 @@
 
 **Body (Page post):**
 
-Planning ahead? Here's what's worth blocking out in Singapore from Mon 13 to Thu 16 July — nine picks across the island, and every single one is free.
+Next week's plans, sorted — and it won't cost you a cent. 💯 Seven free things to do across Singapore from Tuesday to Friday, from library skills sessions to a founders' AI night. Save this post and pick your days.
 
-🆓 Free all week:
+1. 💻 SDO Digital Literacy — Punggol Library, Tue 14 Jul, 10am
+2. 🤝 Master Professional Networking: LinkedIn SSI Algorithm — online, Tue 14 Jul, 12pm
+3. 📷 Bite-Sized Stories: Where Words Meet Pictures (bilingual) — Central Library, Tue 14 Jul, 2pm
+4. 📚 Photozine Distribution Network — Central Arts Library, Wed 15 Jul, 6pm
+5. 🤖 AgentOS Night by Airwallex × The AI Capitol — city centre, Wed 15 Jul, 6pm
+6. 🧸 Storytime — Sengkang Library, Thu 16 Jul, 3:30pm
+7. 🌿 Tai Chi for Healthy Longevity — Jurong West Library, Fri 17 Jul, 2pm
 
-💃 Mon 2pm — Let's Dance: social & line dancing for 50+, Geylang East Library
-🧘 Mon 2pm — Tai Chi for Healthy Longevity: gentle, low-impact flow, Central Library
-🎲 Mon 2pm — Board Games. Friends. Fun: Monopoly, Uno & more, Punggol Library
-🎵 Mon 2pm — Wellness Through Music: ukulele & sing-alongs, no skill needed, Choa Chu Kang Library
-🤖 Mon 3pm — Learn Digital · Gen AI: basics, risks & spotting misinformation, Sembawang Library
-🌏 Mon 7pm — Asian Friends Social: easy-English mingle, BQ Bar, Boat Quay
-🎤 Tue 8pm — Let's Go Bananas Open Mic: local-flavour stand-up comedy
-📚 Wed 7.30pm — Tamil Tales: songs, stories & fun for little ones, Clementi Library
-🚀 Thu 12pm — NUS New Global Entrepreneurs Forum: founders & next-gen leaders
-
-Bookmark this one for Sunday-night planning — most of the library sessions are walk-in.
-
-Full guide → https://sgtoday.sg/?utm_source=facebook&utm_medium=page&utm_campaign=next-week
-
-Which one's going in your calendar?
+Full guide, timings and sign-up links 👉 https://sgtoday.sg/?utm_source=facebook&utm_medium=page&utm_campaign=next-week
 
 ## Group post
 
 **Body (Group post):**
 
-Sharing next week's free things to do around Singapore — handy for planning ahead (Mon 13 – Thu 16 July) 🙂
+Sharing next week's free events for anyone planning ahead 🙌 All seven are free, spread across Punggol, Central, Sengkang and Jurong West — Tuesday to Friday.
 
-💃 Mon 2pm — Let's Dance (50+), Geylang East
-🧘 Mon 2pm — Tai Chi, Central Library
-🎲 Mon 2pm — Board Games drop-in, Punggol
-🎵 Mon 2pm — Wellness Through Music (ukulele), Choa Chu Kang
-🤖 Mon 3pm — Gen AI basics, Sembawang
-🌏 Mon 7pm — Asian Friends Social (easy English), Boat Quay
-🎤 Tue 8pm — Let's Go Bananas comedy open mic
-📚 Wed 7.30pm — Tamil Tales storytime for kids, Clementi
-🚀 Thu 12pm — NUS Global Entrepreneurs Forum
+Nice mix this week: digital literacy and Tai Chi for the older crowd, a bilingual storytelling session, kids' Storytime at Sengkang, plus a professional networking class and an AI founders' night for working folks.
 
-All free. The Monday library cluster is great if you want a gentle daytime activity — Tai Chi, board games, ukulele and dancing all start at 2pm, so pick whichever's nearest. Full details on the site.
+1. SDO Digital Literacy — Punggol Library, Tue 14 Jul, 10am
+2. Master Professional Networking (LinkedIn SSI) — online, Tue 14 Jul, 12pm
+3. Bite-Sized Stories: Where Words Meet Pictures — Central Library, Tue 14 Jul, 2pm
+4. Photozine Distribution Network — Central Arts Library, Wed 15 Jul, 6pm
+5. AgentOS Night (Airwallex × The AI Capitol) — city centre, Wed 15 Jul, 6pm
+6. Storytime — Sengkang Library, Thu 16 Jul, 3:30pm
+7. Tai Chi for Healthy Longevity — Jurong West Library, Fri 17 Jul, 2pm
+
+Full list with links 👉 https://sgtoday.sg/?utm_source=facebook&utm_medium=group&utm_campaign=next-week
