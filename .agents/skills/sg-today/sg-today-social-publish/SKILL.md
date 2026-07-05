@@ -41,10 +41,12 @@ Read from `apps/scraper/output/social/{DATE}/`:
 
 | Platform | Folder | Files used |
 |---|---|---|
-| Facebook | `facebook/{theme}/` | `caption.md` only. Images reused from `instagram/{theme}/`. |
-| Instagram | `instagram/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-8.jpg` |
-| Threads | `threads/{theme}/` | `caption.md`. **Also attaches** `instagram/{theme}/cover.jpg` + `event-1.jpg` … `event-8.jpg` (Threads supports up to 10 images per post). |
-| RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-8.jpg` |
+| Facebook | `facebook/{theme}/` | `caption.md` only. Media reused from `instagram/{theme}/` — the **reel** (`reel.mp4` / `reel/*.jpg`). |
+| Instagram | `instagram/{theme}/` | `caption.md`, and the **1080×1920 reel**: `reel.mp4` (video) + `reel/00-cover.jpg` … `reel/NN.jpg` (the vertical stills). **No top-level `cover.jpg` / `event-*.jpg`** — IG is reel-first now. |
+| Threads | `threads/{theme}/` | `caption.md`. **Also attaches** `instagram/{theme}/reel/00-cover.jpg` + `reel/01.jpg` … (vertical stills; Threads supports up to 10 images per post). |
+| RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-8.jpg` — carousel, unchanged. |
+
+> **IG/FB are reel-first (1080×1920).** Instagram and Facebook now publish a **Reel** (`reel.mp4`), not a 4:5 image carousel. Two consequences for this skill: (1) read media from `instagram/{theme}/reel/` + `reel.mp4`, not top-level `cover.jpg`/`event-*.jpg`; (2) the IG/FB **web composer cannot upload Reels** (per `docs/marketing/playbooks/social-channel-diagnosis-2026-07.md` — Reel upload needs the Graph API for business accounts). Until a Graph-API Reel-upload path is wired, the CDP web flow can only post the `reel/*.jpg` vertical stills as an image post / carousel or save `reel.mp4` for manual in-app upload. Flag this to the user rather than silently posting the wrong format.
 
 **Refuse to run** if any of the four `caption.md` files is missing — list the missing paths and exit.
 
@@ -246,7 +248,7 @@ If the parser output looks wrong, fix the upstream caption generator before runn
 ```
 2026-05-13/
 ├── facebook/family/caption.md
-├── instagram/family/{caption.md, cover.jpg, event-1..8.jpg, post.json}
+├── instagram/family/{caption.md, reel/00-cover.jpg, reel/01..NN.jpg, reel.mp4, post.json}
 ├── threads/family/caption.md
 └── rednote/family/{caption.md, cover.jpg, event-1..8.jpg, post.json}
 ```
