@@ -107,6 +107,14 @@ export type DateFilter = "today" | "tomorrow" | "weekend" | "week" | "next-week"
 export interface EventFilters {
   category?: string;
   date?: DateFilter;
+  /**
+   * Arbitrary date-range lower bound (YYYY-MM-DD, SGT day). When either
+   * `from` or `to` is set, the range takes precedence over `date`.
+   * Missing `from` defaults to today (SGT).
+   */
+  from?: string;
+  /** Arbitrary date-range upper bound (YYYY-MM-DD, SGT day, inclusive). Missing `to` = open-ended. */
+  to?: string;
   search?: string;
   offset?: number;
   limit?: number;

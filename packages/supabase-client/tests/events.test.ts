@@ -657,6 +657,130 @@ describe("getEvents", () => {
     });
   });
 
+  // Issue #45 — home page arbitrary date-range filter. `from`/`to` are
+  // YYYY-MM-DD (SGT day bounds) and take precedence over the discrete
+  // `date` preset when either bound is set.
+  describe("custom date range (from/to)", () => {
+    function getRangeStart(eventsQuery: any): string | undefined {
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("end_time.gte"));
+      const m = orArg?.match(/end_time\.gte\.([^,)]+)/);
+      return m?.[1];
+    }
+
+    it("filters events to the [from, to] window (inclusive of the to-day)", async () => {
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery, occurrencesQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { from: "2026-07-18", to: "2026-07-24" });
+
+      // start_time < Jul 25 00:00 SGT = Jul 24 16:00 UTC (to-day inclusive)
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(ltArg![1]).toBe("2026-07-24T16:00:00.000Z");
+      // overlap clause references Jul 18 00:00 SGT = Jul 17 16:00 UTC as range start
+      expect(getRangeStart(eventsQuery)).toBe("2026-07-17T16:00:00.000Z");
+
+      // Occurrence query bounded to the same SGT day window
+      expect(occurrencesQuery.gte).toHaveBeenCalledWith("date", "2026-07-18");
+      expect(occurrencesQuery.lt).toHaveBeenCalledWith("date", "2026-07-25");
+    });
+
+    it("takes precedence over the discrete date preset", async () => {
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { date: "today", from: "2026-07-18", to: "2026-07-24" });
+
+      // Bounds come from the range, not from "today" (Apr 22)
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(ltArg![1]).toBe("2026-07-24T16:00:00.000Z");
+      const orArgs = eventsQuery.or.mock.calls.map((c: unknown[]) => c[0] as string);
+      expect(orArgs.join()).not.toContain("2026-04-21T16:00:00.000Z");
+    });
+
+    it("from-only range is open-ended (no start_time upper bound)", async () => {
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery, occurrencesQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { from: "2026-07-18" });
+
+      expect(getRangeStart(eventsQuery)).toBe("2026-07-17T16:00:00.000Z");
+      const ltCalls = eventsQuery.lt.mock.calls.filter((c: unknown[]) => c[0] === "start_time");
+      expect(ltCalls).toHaveLength(0);
+      // Occurrences: lower bound only
+      expect(occurrencesQuery.gte).toHaveBeenCalledWith("date", "2026-07-18");
+      const occLt = occurrencesQuery.lt.mock.calls.filter((c: unknown[]) => c[0] === "date");
+      expect(occLt).toHaveLength(0);
+    });
+
+    it("to-only range starts from today (SGT)", async () => {
+      const wednesday = new Date("2026-04-22T10:00:00+08:00");
+      const { client, eventsQuery, occurrencesQuery } = createClient({ serverNow: wednesday });
+
+      await getEvents(client as never, { to: "2026-07-24" });
+
+      // Range start defaults to today Apr 22 00:00 SGT = Apr 21 16:00 UTC
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-21T16:00:00.000Z");
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(ltArg![1]).toBe("2026-07-24T16:00:00.000Z");
+      expect(occurrencesQuery.gte).toHaveBeenCalledWith("date", "2026-04-22");
+    });
+
+    it("drops already-ended events inside the range (like other non-today filters)", async () => {
+      const pastEvent = {
+        id: "evt-range-past",
+        title: "Yesterday Workshop",
+        start_time: "2026-04-21T02:00:00Z", // Tue 10:00 SGT
+        end_time: "2026-04-21T04:00:00Z", // Tue 12:00 SGT
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const futureEvent = {
+        id: "evt-range-future",
+        title: "Friday Workshop",
+        start_time: "2026-04-24T05:00:00Z", // Fri 13:00 SGT
+        end_time: "2026-04-24T07:00:00Z",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        eventsData: [pastEvent, futureEvent],
+        serverNow: new Date("2026-04-22T10:00:00+08:00"),
+      });
+
+      const result = await getEvents(client as never, { from: "2026-04-21", to: "2026-04-25" });
+
+      expect(result.data.find((e) => e.id === "evt-range-past")).toBeUndefined();
+      expect(result.data.find((e) => e.id === "evt-range-future")).toBeDefined();
+    });
+
+    it("ignores malformed bounds and falls back to the date preset", async () => {
+      const { client, eventsQuery } = createClient({
+        serverNow: new Date("2026-04-22T10:00:00+08:00"),
+      });
+
+      await getEvents(client as never, { date: "today", from: "18/07/2026" as never });
+
+      // Falls back to "today" (Apr 22 00:00 SGT = Apr 21 16:00 UTC)
+      const orArg = eventsQuery.or.mock.calls[0]?.[0] as string;
+      expect(orArg).toContain("2026-04-21T16:00:00.000Z");
+    });
+
+    it("mockDate drives the default start of a to-only range", async () => {
+      const { client, eventsQuery } = createClient({
+        serverNow: new Date("2026-04-18T08:00:00+08:00"),
+      });
+
+      await getEvents(client as never, { to: "2026-07-24", mockDate: "2026-04-22T14:00:00" });
+
+      // Default start comes from mockDate (Apr 22), not real now (Apr 18)
+      expect(getRangeStart(eventsQuery)).toBe("2026-04-21T16:00:00.000Z");
+    });
+  });
+
   describe("past filter", () => {
     it("does not query event_occurrences for past filter", async () => {
       const { client } = createClient({
