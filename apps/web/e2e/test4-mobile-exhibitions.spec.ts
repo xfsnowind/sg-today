@@ -14,7 +14,7 @@ async function openVisitPopover(page: import("@playwright/test").Page): Promise<
   const trigger = page.getByRole("button", { name: /Filter by visit dates/ });
   if ((await trigger.count()) === 0) return false;
   await trigger.click();
-  await page.locator("[data-visit-popover]").waitFor({ state: "visible", timeout: 3000 });
+  await page.locator("[data-date-range-popover]").waitFor({ state: "visible", timeout: 3000 });
   return true;
 }
 
@@ -99,12 +99,12 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       return;
     }
 
-    const dialog = page.locator("[data-visit-popover]");
+    const dialog = page.locator("[data-date-range-popover]");
 
     // Popover layout shape on mobile: bottom-anchored, full-bleed, ≤ 85vh tall.
     await test.step("fixed-bottom sheet metrics", async () => {
       const m = await page.evaluate(() => {
-        const el = document.querySelector("[data-visit-popover]") as HTMLElement | null;
+        const el = document.querySelector("[data-date-range-popover]") as HTMLElement | null;
         if (!el) return null;
         const r = el.getBoundingClientRect();
         return {
@@ -123,7 +123,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
 
     // The h-1 w-10 pill at the top of the sheet (inside sm:hidden wrapper).
     await test.step("drag-handle pill visible", async () => {
-      const handle = page.locator("[data-visit-popover] .h-1.w-10").first();
+      const handle = page.locator("[data-date-range-popover] .h-1.w-10").first();
       await expect(handle).toBeVisible();
       const box = await handle.boundingBox();
       expect(box).not.toBeNull();
@@ -170,7 +170,8 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
         const y = window.innerHeight - 20;
         let node = document.elementFromPoint(x, y) as Element | null;
         while (node) {
-          if (node instanceof HTMLElement && node.hasAttribute("data-visit-popover")) return true;
+          if (node instanceof HTMLElement && node.hasAttribute("data-date-range-popover"))
+            return true;
           node = node.parentElement;
         }
         return false;
@@ -199,7 +200,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       await page.goto("/exhibitions");
       await page.waitForLoadState("networkidle");
       await openVisitPopover(page);
-      const dialog = page.locator("[data-visit-popover]");
+      const dialog = page.locator("[data-date-range-popover]");
       const urlBefore = page.url();
       // (20, 20) is unambiguously inside the backdrop (sheet sits at the bottom).
       await page.mouse.click(20, 20);
@@ -212,7 +213,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       await page.goto("/exhibitions");
       await page.waitForLoadState("networkidle");
       await openVisitPopover(page);
-      const dialog = page.locator("[data-visit-popover]");
+      const dialog = page.locator("[data-date-range-popover]");
       await dialog.getByRole("button", { name: "Today" }).click();
       // force: true — Apply sits at the bottom of a fixed sheet; on mobile
       // Chromium window.innerHeight exceeds the configured viewport height
@@ -232,7 +233,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       await page.goto("/exhibitions");
       await page.waitForLoadState("networkidle");
       await openVisitPopover(page);
-      const dialog = page.locator("[data-visit-popover]");
+      const dialog = page.locator("[data-date-range-popover]");
       await dialog.getByRole("button", { name: "Next 7 days" }).click();
       // Pre-Apply: draft is local-only, URL stays clean.
       expect(page.url()).not.toMatch(/[?&](from|to)=/);

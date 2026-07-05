@@ -22,11 +22,11 @@ import { test, expect, type Page, type Locator } from "@playwright/test";
  *
  * Outside-click detection:
  * - Portalled dialog is NOT a descendant of `rootRef` (the trigger wrapper).
- * - Handler uses `target.closest('[data-visit-popover]')` to recognize "inside".
+ * - Handler uses `target.closest('[data-date-range-popover]')` to recognize "inside".
  *
  * Selectors:
  * - Trigger:  getByRole('button', { name: /Filter by visit dates/ })
- * - Dialog:   page.locator('[data-visit-popover]')
+ * - Dialog:   page.locator('[data-date-range-popover]')
  * - Children: scope queries with `dialog.getByRole(...)`.
  *
  * URL timing:
@@ -48,7 +48,7 @@ async function getTrigger(page: Page): Promise<Locator> {
 async function openPopover(page: Page): Promise<{ trigger: Locator; dialog: Locator }> {
   const trigger = await getTrigger(page);
   await trigger.click();
-  const dialog = page.locator("[data-visit-popover]");
+  const dialog = page.locator("[data-date-range-popover]");
   await expect(dialog).toBeVisible();
   return { trigger, dialog };
 }
@@ -193,7 +193,7 @@ test.describe("Visit-date popover (desktop)", () => {
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`from=${fromVal}`));
       await expect(page).toHaveURL(new RegExp(`to=${toVal}`));
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
 
       // Same-day commit renders fmtDisplay(from), e.g. "1 May".
       const label = (await (await getTrigger(page)).textContent())?.trim() ?? "";
@@ -207,12 +207,12 @@ test.describe("Visit-date popover (desktop)", () => {
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Today", exact: true }).click();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await page.waitForTimeout(150);
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
     });
 
-    // Outside click on portalled dialog uses target.closest('[data-visit-popover]')
+    // Outside click on portalled dialog uses target.closest('[data-date-range-popover]')
     // to detect "inside" — H1 click proves the false branch dismisses.
     await test.step("Outside click discards (URL clean)", async () => {
       await page.goto("/exhibitions");
@@ -220,7 +220,7 @@ test.describe("Visit-date popover (desktop)", () => {
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Today", exact: true }).click();
       await page.locator("h1").first().click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await page.waitForTimeout(150);
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
     });
@@ -232,7 +232,7 @@ test.describe("Visit-date popover (desktop)", () => {
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Today", exact: true }).click();
       await page.keyboard.press("Escape");
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await page.waitForTimeout(150);
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
     });
@@ -251,7 +251,7 @@ test.describe("Visit-date popover (desktop)", () => {
       expect(page.url()).toMatch(/from=2026-06-01/);
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Clear", exact: true }).click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await expect.poll(() => page.url(), { timeout: 5000 }).not.toMatch(/[?&]from=/);
       expect(page.url()).not.toMatch(/[?&]to=/);
     });
@@ -281,7 +281,7 @@ test.describe("Visit-date popover (desktop)", () => {
 
       // Discard via Cancel; URL must still hold the committed range.
       await opened1.dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       expect(page.url()).toMatch(/from=2026-06-01/);
       expect(page.url()).toMatch(/to=2026-06-15/);
 
