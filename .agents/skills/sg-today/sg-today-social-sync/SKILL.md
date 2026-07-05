@@ -1,13 +1,21 @@
 ---
 name: sg-today-social-sync
-description: Sync generated SG Today social-post assets (PNG slides, covers, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish.
+description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish.
 ---
 
 # SG Today — Social Asset Sync (R2)
 
-Moves generated PNG slides + `post.json` metadata between the local working
-tree and the Cloudflare R2 bucket `$R2_BUCKET` (typically `sgtoday-social-posts`).
-Hand-written `caption.md` stays in git; binary assets live in R2.
+Moves generated slide/cover images (`.jpg` / `.jpeg` / `.png`), the composed
+Instagram/Facebook `reel.mp4`, and `post.json` metadata between the local
+working tree and the Cloudflare R2 bucket `$R2_BUCKET` (typically
+`sgtoday-social-posts`). Hand-written `caption.md` stays in git; binary assets
+live in R2. The walk is recursive, so the IG **`reel/` subfolder**
+(`reel/00-cover.jpg`, `reel/01.jpg` …) is synced along with everything else.
+
+**Per-platform asset shapes** (what a whole-day push moves):
+- **rednote/{theme}/** — `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `post.json` (1080×1440 carousel).
+- **instagram/{theme}/** — `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg`, `reel.mp4`, `post.json` (reel-first, 1080×1920). No top-level `cover.jpg`/`event-*.jpg`.
+- **facebook/{theme}/**, **threads/{theme}/** — `caption.md` only (git-tracked; reuse IG's reel assets at publish time), so nothing here is pushed to R2.
 
 ## Why this skill exists
 
@@ -30,7 +38,7 @@ Trigger on phrases like:
 
 Do NOT trigger on:
 
-- "Generate the rednote slides" / "render the IG carousel" → `/sg-today-rednote`, `/sg-today-instagram`
+- "Generate the rednote slides" / "render the IG reel" → `/sg-today-rednote`, `/sg-today-instagram`
 - "Publish to RedNote / IG / FB" → `/sg-today-social-publish`
 - "Edit the caption" → that's a manual `.md` edit; this skill never touches `caption.md`
 
@@ -48,10 +56,11 @@ pass one. All paths in this skill are relative to that root.
 pnpm --filter @sg-today/scraper social:r2-push -- --date <YYYY-MM-DD> [--platform <X>] [--theme <Y>] [--dry-run]
 ```
 
-Walks `apps/scraper/output/social/<date>/[<platform>/[<theme>/]]` and uploads
-every `*.png` and `*.json` to `r2://<bucket>/<date>/<platform>/<theme>/...`
+Walks `apps/scraper/output/social/<date>/[<platform>/[<theme>/]]` (recursively,
+so the IG `reel/` subfolder is included) and uploads every `*.jpg` / `*.jpeg` /
+`*.png` / `*.mp4` / `*.json` to `r2://<bucket>/<date>/<platform>/<theme>/...`
 using the same relative path as the R2 key. `caption.md` and other extensions
-are skipped.
+are skipped. (MIME map lives in `apps/scraper/scripts/social-r2-shared.ts`.)
 
 **Flags:**
 
@@ -174,9 +183,11 @@ those verbatim, then add the summary line.
 
 ## Tracked vs synced
 
-Only `caption.md` and directory placeholders are tracked in git; `*.png` are
-gitignored. If a contributor has `*.png` in their working tree, those files are
-ignored — they can stay on disk; `git status` will not flag them.
+Only `caption.md` and directory placeholders are tracked in git; the binary
+assets (`*.jpg` / `*.png` / `*.mp4`) and the generated `post.json` are
+gitignored and live in R2. This includes the whole IG `reel/` subfolder and the
+composed `reel.mp4`. If a contributor has these in their working tree, `git
+status` will not flag them — they stay on disk and sync via this skill.
 
 ## Related skills
 
