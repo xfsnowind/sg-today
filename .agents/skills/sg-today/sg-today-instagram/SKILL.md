@@ -1,28 +1,37 @@
 ---
 name: sg-today-instagram
-description: Generate Instagram posts by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md`. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes an English caption — no AI image generation.
+description: Generate Instagram/Facebook vertical Reels by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md` at REEL SIZE (1080×1920) into a `reel/` subfolder, then composing a silent reel.mp4. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes an English caption — no AI image generation.
 ---
 
-# SG Today — Instagram Post Generator
+# SG Today — Instagram / Facebook Reel Generator
 
-Produces ready-to-publish Instagram carousel slides — one slide per selected event — and an English caption with hashtags.
+Produces a ready-to-publish **vertical Reel for Instagram and Facebook**: a set of bespoke **1080×1920 (9:16)** slides — one slide per selected event, plus a leading cover — composed into a silent `reel.mp4`, and an English caption with hashtags.
+
+**Instagram + Facebook go reel-first (1080×1920). This skill no longer produces a 4:5 carousel.** RedNote keeps its own carousel format (see `sg-today-rednote`); FB reuses this skill's 1080×1920 slide set + reel at publish time.
 
 **Pipeline at a glance:**
 
 1. Fetch events from Supabase (general-audience selection, venue extraction, hi-res image enrichment).
-2. **For every event, render a bespoke P×S catalog SVG → PNG.** Pick a Photo Treatment `P01-P16` from the source photo's aspect/subject and a Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Each slide is its own complete SVG string (no shared header / footer / pill helpers across slides) with palette from `derivePaletteFromImage(base)`. Vary combos across the carousel so adjacent slides don't share both P and S.
-3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
-4. Write the English caption + hashtags (and companion captions for rednote / facebook / threads).
-5. Write `post.json`.
-6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
+2. **For every event, render a bespoke P×S catalog SVG → JPG at 1080×1920** into the `reel/` subfolder (`reel/01.jpg` … `reel/NN.jpg`). Pick a Photo Treatment `P01-P16` from the source photo's aspect/subject and a Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Each slide is its own complete SVG string (no shared header / footer / pill helpers across slides) with palette from `derivePaletteFromImage(base)`, **re-laid-out to FILL the taller 9:16 frame** (larger title block, taller photo, editorial body uses the extra vertical room). Vary combos across the set so adjacent slides don't share both P and S.
+3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
+4. **Render the cover** as `reel/00-cover.jpg` at 1080×1920 (see Step 2.F).
+5. **Compose the reel** — run `social:reel` to stitch `reel/*.jpg` into a silent `reel.mp4` (see Step 2.G).
+6. Write the English caption + hashtags (and companion captions for rednote / facebook / threads).
+7. Write `post.json`.
+8. Self-audit every reel slide against the six-axis checklist (A–F), then report to the user.
 
-**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides plus a leading `cover.jpg` (mandatory for every multi-event compilation — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → JPG render (sharp `.jpeg({ quality: 85, progressive: true, mozjpeg: true })`) — identical inputs produce identical output across runs.
+**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides plus a leading `reel/00-cover.jpg` (mandatory for every multi-event compilation — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → JPG render (sharp `.jpeg({ quality: 85, progressive: true, mozjpeg: true })`) — identical inputs produce identical output across runs.
 
 ## Output Location
 
 `apps/scraper/output/social/{YYYY-MM-DD}/instagram/{theme}/`
 
-Files written: `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` (plus `cover.jpg` for multi-event themes).
+Files written:
+- `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg` — the bespoke 1080×1920 slides (numeric sort = play order);
+- `reel.mp4` — the composed silent Reel;
+- `caption.md`, `post.json`.
+
+No top-level 4:5 `cover.jpg` / `event-*.jpg` — Instagram/Facebook are reel-first (1080×1920). The `reel/` slides double as the Reel frames AND the vertical images you can post to the feed/stories.
 
 ## Themes
 
@@ -164,7 +173,9 @@ Capture stdout — that is the canonical event list for this run. Each `Selected
 
 Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as the base in Step 2.
 
-### Step 2 — Render each event slide as a bespoke P×S catalog SVG
+### Step 2 — Render each event slide as a bespoke P×S catalog SVG (at reel size)
+
+**Canvas is 1080×1920 (9:16, `const W = 1080; const H = 1920`) — the reel frame.** Every design rule below still applies (all the width-based sizing math is unchanged — the canvas is still 1080 wide), but you have MORE vertical room than the old 4:5 carousel: fill it. A 9:16 slide is a taller title block + a taller hero photo + the editorial body using the extra room + a footer CTA bar pinned to the bottom edge — no empty bands. The canonical worked example is `apps/scraper/scripts/_render-2026-07-05-instagram-next-week-reel.mjs` (gitignored): same design language as the 4:5 render, `H = 1920`, layout re-flowed to fill the frame.
 
 **This is the default and only rendering path for event slides whose source photo is usable.** For every event:
 
@@ -173,8 +184,8 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 3. Pick a **Style Example** `S01-S14` from Step 2.B (driven by event tone).
 4. Cross-check incompatibility per Step 2.C; reroll if the combo clashes.
 5. **Compose the editorial body slot** (see "Editorial body slot" below) — extract 3-5 hooks / cast list / pull-quote from the event's `description` / `category` / `venue`. This is mandatory content, not optional flourish.
-6. Write a complete, self-contained SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
-7. Save as `event-{i+1}.jpg`.
+6. Write a complete, self-contained 1080×1920 SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
+7. Save as `reel/{NN}.jpg` (zero-padded, 1-based — `reel/01.jpg`, `reel/02.jpg`, …).
 
 **P×S combos can repeat across the carousel — and often should.** If 3 events naturally want `P10-centered × S01-cover-classic` (saturated marquee treatment), use it 3 times. As long as each slide carries different event-specific bullets (`WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?`) + pull-quotes, the chassis can repeat. **The constraint is "no shared visual skeleton" (Pre-flight #5), not "no repeated P×S".** Force-diversifying chassis when the cargo can carry the variety wastes render budget and degrades each slide.
 
@@ -623,9 +634,11 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 ### Step 2.F — Render a cover slide (mandatory for multi-event compilations)
 
-Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.jpg` as **slide 0** of the carousel. Skip only for single-event posts.
+Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra cover as **slide 0** of the reel, saved as `reel/00-cover.jpg`. Skip only for single-event posts.
 
-The cover is NOT a P×S composition. It picks ONE template from the **C-template catalog** in `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`) — full geometry, font sizes, palette-token mapping, and "best for / avoid when" notes live there. This step only covers (a) how to pick a C-template, (b) the Instagram-specific language matching, and (c) the date-range rule that applies to every C-template.
+**The cover is 1080×1920 (9:16), same as the event slides.** The C-template catalog below still drives the cover's *style* (which visual archetype fits this week's photos), but the layout must be **re-laid-out to fill the taller 9:16 frame** — e.g. C02's photo grid becomes a full-height mosaic behind a centred title band, C04's single hero fills more vertical space, C05's listing rows get the extra room. The catalog's fixed pixel geometry (e.g. `936×670` body boxes) is 4:5-era guidance; scale it up to 1920 tall. See `apps/scraper/scripts/_render-2026-07-05-instagram-next-week-reel.mjs` `renderCover()` for a worked 9:16 cover (full-bleed 2×4 mosaic + centred ink title band).
+
+The cover is NOT a P×S composition. It picks ONE template from the **C-template catalog** in `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`) — geometry, font sizes, palette-token mapping, and "best for / avoid when" notes live there. This step only covers (a) how to pick a C-template, (b) the Instagram-specific language matching, and (c) the date-range rule that applies to every C-template.
 
 **Pick dynamically — there is NO default template.** Run the signal-driven selector documented at the top of `Layer 3 — Cover Templates` (`Cover selection — dynamic, signal-driven`): compute `nDistinct` / `nSimilar` / `hasMarqueeHero` / `lowPhotoAppeal` from THIS post's photos, then walk the ordered decision list. Do not fall back to C02 by habit — C02 is one branch of the test, not the default.
 
@@ -697,9 +710,25 @@ The first photo always seeds `palette.ink / paper / brand / accent` via `deriveP
 
 **Palette is per-render, not fixed.** Every C-template's colour fields (`palette.ink`, `palette.paper`, `palette.brand`, `palette.accent`) come from `derivePaletteFromImage(event-1.jpg)` at render time — the reference thumbnails in `_shared/template-thumbs/` show ONE colour realisation each (aubergine + amber for C03, cream + brick for C04, burgundy + gold for C05, forest + cream for C06, teal + orange for C07), but the same template lands in a different palette on a different week. If a palette derived from event-1 reads too low-contrast for the chosen template (e.g. C07's split block needs strong `ink ↔ paper` contrast; C03's italic accent needs a saturated `brand` against the `ink` field), either swap to a more contrast-friendly C-template or pin the palette manually for that one cover via the renderer's `paletteOverride` param.
 
-**Persist `cover: "cover.jpg"` on `post.json` AND `cover_template: "C0X-slug"`** to mark which template was used. The `cover_template` field lets retrospective audits compare engagement across C-templates.
+**Persist `cover: "reel/00-cover.jpg"` on `post.json` AND `cover_template: "C0X-slug"`** to mark which template was used. The `cover_template` field lets retrospective audits compare engagement across C-templates.
 
-**Reference**: `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run) — implements the chosen C-template for both rednote and instagram in the same file. New runs should branch on a `template` argument so the script can render C02..C07 from one entry point.
+**Reference**: `apps/scraper/scripts/_render-<date>-...-reel.mjs` (gitignored, one-shot per post run) — renders all `reel/*.jpg` (cover + event slides) at 1080×1920 in one file. `apps/scraper/scripts/_render-2026-07-05-instagram-next-week-reel.mjs` is the worked example.
+
+### Step 2.G — Compose the reel
+
+The event slides (Step 2) and cover (Step 2.F) are already rendered at 1080×1920 into `reel/`. This step stitches them into the video:
+
+```
+pnpm --filter @sg-today/scraper social:reel -- --date <d> --platform instagram --theme <theme>
+```
+
+`social:reel` (`apps/scraper/src/social/reel.ts`) uses the `reel/` set **verbatim** in numeric-sort order (`00-cover.jpg` → `01.jpg` → … → `NN.jpg`), static-crossfading them into a **silent** `reel.mp4`. Trending audio is added in-app at publish (it drives reach and can't be baked in server-side).
+
+Verify before reporting: every `reel/*.jpg` is exactly 1080×1920, emoji-stripped (the rasteriser has no colour-emoji font), and `reel.mp4` exists at 1080×1920 with no audio stream.
+
+(`social:reel` has a legacy fallback that pads finished 4:5 `cover.jpg`/`event-*.jpg` with edge-sampled bars when no `reel/` set exists — but this skill always renders `reel/`, so that path never fires here.)
+
+Audio is added in-app at publish (trending audio drives reach and can't be baked in server-side).
 
 ### Step 3 — Generate the English caption
 
@@ -791,13 +820,13 @@ If ANY check fails (main > 500c OR any variant > 500c), rewrite the offending bl
 
 ### Step 4 — Write post.json
 
-Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "instagram"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/query.ts`).
+Write `apps/scraper/output/social/{date}/instagram/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "instagram"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `cover: "reel/00-cover.jpg"`, `images: ["reel/01.jpg", …]` (the reel event slides in play order), `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/query.ts`).
 
 **Why `source_url` is mandatory.** `queryEvents` auto-scans a 7-day rolling window of post.json files on the same platform (the release date directory itself plus the 6 prior days — `offset 0..6` in `loadRecentSelectedUrls`) and feeds the union of `events[].source_url` into `scoreEvent` as a `-5` penalty (cross-post dedup). Per-platform isolation: instagram's post.json files never affect rednote's dedup set and vice versa. A post.json that omits `source_url` is invisible to the dedup scan — the next post still happily reselects the same marquee event. The penalty is soft (a strong marquee survives) but the scan must HAVE the keys to make the decision. The `offset=0` inclusion is defence-in-depth for `/sg-today-weekly-batch`'s Phase A serial selection within the same calendar day (in normal weekly cadence each theme writes to a different publish date so cross-day scans pick up the prior themes).
 
 ### Step 5 — Self-audit every rendered slide
 
-Before reporting success, audit each `event-N.jpg` against the checklist in `../_shared/social-post-self-audit.md`. The checklist has two phases:
+Before reporting success, audit each `reel/*.jpg` (cover + event slides, all 1080×1920) against the checklist in `../_shared/social-post-self-audit.md`. The checklist has two phases:
 
 1. **Pre-flight (all BLOCKING)** — event-driven palette · `contain` photo with no `slice` · source-image identity · lead-time buffer · per-combo independent SVG · persona / cluster fit · editorial body slot.
 2. **Six post-render axes (A–F)** — font size · collisions (incl. B.1 text-bbox ≠ photo-bbox) · empty space · spacing rhythm · salience of title / schedule / `sgtoday.sg` · line-height ≥ 1.4×.

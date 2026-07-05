@@ -73,10 +73,12 @@ Given the "release date = next Monday" anchor (see "Resolving the dates" below),
 
 | Platform | Files |
 |---|---|
-| Xiaohongshu (`rednote/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` |
-| Instagram (`instagram/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` |
-| Facebook (`facebook/`) | `caption.md` only (reuses IG images at publish time — see `sg-today-social-publish` SKILL) |
-| Threads (`threads/`) | `caption.md` only (reuses IG images at publish time) |
+| Xiaohongshu (`rednote/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` — **carousel, unchanged** |
+| Instagram (`instagram/`) | `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg` (1080×1920 slides), `reel.mp4`, `caption.md`, `post.json` — **reel-first, no 4:5 carousel** |
+| Facebook (`facebook/`) | `caption.md` only (reuses IG's `reel/` slides + `reel.mp4` at publish time — see `sg-today-social-publish` SKILL) |
+| Threads (`threads/`) | `caption.md` only (reuses IG's `reel/` images at publish time) |
+
+**Platform format split (confirmed process):** RedNote stays a **1080×1440 carousel** (existing way). Instagram + Facebook go **reel-first**: the IG renderer produces 1080×1920 slides in `reel/` and composes `reel.mp4`; FB reuses that IG reel set. RedNote and IG are still selected/rendered independently in Phases A/B; only IG's output *format* changed from 4:5 carousel to 9:16 reel.
 
 ## Resolving the dates
 
@@ -271,28 +273,42 @@ OVERWRITE it with the final shape at Step 4.
 - Recent matching post under apps/scraper/scripts/_render-...
 - Reference: apps/scraper/scripts/_prep-2026-06-07-rednote-next-week.mjs (prep skeleton)
 
+**Platform output format (READ FIRST):**
+- **rednote** → 1080×1440 **carousel** (existing way): render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.
+- **instagram** → 1080×1920 **reel** (reel-first, NO 4:5 carousel): render the cover + every event slide at 1080×1920 into `reel/00-cover.jpg` + `reel/01.jpg` … `reel/NN.jpg`, then compose `reel.mp4`. FB reuses this reel set — you do NOT render FB separately.
+
 ## Steps
 1. Write scripts/_prep-{publish_date}-{platform}-{theme}.mjs: read /tmp/{platform}-{theme}.json,
    download images to output/.../raw/event-{i}.{ext}, normalize webp→jpg, write _persist.json,
    assertEventsAreFuture(events, "{publish_date}", "_prep-...").
 2. Write scripts/_render-{publish_date}-{platform}-{theme}.mjs:
+   - Canvas + output by platform: **rednote → `W=1080 H=1440`, save `cover.jpg` + `event-{i}.jpg`;
+     instagram → `W=1080 H=1920`, save `reel/00-cover.jpg` + `reel/{NN}.jpg`** (fill the taller
+     9:16 frame — larger title block, taller photo, editorial body uses the extra room; see
+     `apps/scraper/scripts/_render-2026-07-05-instagram-next-week-reel.mjs`).
    - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
    - Each renderer bespoke 80-140 LOC, no shared chrome
    - Mandatory: editorial body slot, ≥40px schedule, LH≥1.4×, B.1 (text≠photo bbox),
      preserveAspectRatio="meet", source-photo vetoes
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
-   - Render cover.jpg using the ASSIGNED cover template **{cover_template}** (read
+   - Render the cover using the ASSIGNED cover template **{cover_template}** (read
      `cover_template` from /tmp/{platform}-{theme}.json — Phase A chose it via the
      signal-driven selector). Do NOT default to C02. Implement that C-template's
-     geometry per single-image-templates.md Layer 3, with the {Chinese/English} title band.
+     geometry per single-image-templates.md Layer 3 (scaled to fill 1920 tall on instagram),
+     with the {Chinese/English} title band.
    - Schedule subtitle: actual dateRange from /tmp/...json (verify format)
-3. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
-4. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
-5. Use Read tool to view EACH rendered JPG. Verify pre-flight + six axes A-F. Fix + re-render
+3. **instagram only — compose the reel:** run
+   `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date} --platform instagram --theme {theme}`.
+   Verify `reel.mp4` is 1080×1920 with no audio stream. (rednote: skip.)
+4. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
+5. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
+   (instagram: `cover: "reel/00-cover.jpg"`, `images: ["reel/01.jpg", …]`.)
+6. Use Read tool to view EACH rendered JPG (rednote: cover + event-*.jpg; instagram: reel/*.jpg).
+   Verify pre-flight + six axes A-F + every slide is exactly its platform size. Fix + re-render
    until all pass. (This self-audit is necessary but NOT the final gate — Phase D runs a
    fresh independent auditor over your output; be honest here so Phase D finds nothing.)
-6. Return ≤ 250 words: output path, per-slide P×S, cover subtitle, caption title + tags,
+7. Return ≤ 250 words: output path, per-slide P×S, cover subtitle, caption title + tags,
    1-line per axis pass/fail, any re-renders + why.
 
 ## Constraints
@@ -362,16 +378,21 @@ Be skeptical; default to FAIL on genuine doubt for collisions and legibility.
 
 ## Post under audit
 apps/scraper/output/social/{publish_date}/{platform}/{theme}/
-Expected: cover.jpg + event-1..N.jpg + caption.md + post.json.
+Expected — rednote: cover.jpg + event-1..N.jpg + caption.md + post.json (1080×1440 carousel).
+Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel.mp4 + caption.md + post.json
+(1080×1920 reel; NO top-level cover.jpg/event-*.jpg).
 
 ## Read first
 - .agents/skills/sg-today/_shared/social-post-self-audit.md (the 6-axis rubric A–F + pre-flight)
 
 ## Do
-1. Read-VIEW EVERY image (cover + all event-*.jpg) at full res. Trust pixels, not filenames.
+1. Read-VIEW EVERY image at full res (rednote: cover.jpg + event-*.jpg; instagram: reel/*.jpg).
+   Trust pixels, not filenames. Verify each is exactly its platform size (rednote 1080×1440,
+   instagram 1080×1920); instagram: confirm reel.mp4 exists at 1080×1920 with no audio stream.
 2. Per image score 6 axes: A font (schedule ≥40px, no clip, no tofu/CJK-glyph loss),
    B collisions (B.1 text bbox ≠ photo bbox; no double-stamp of a poster's burned-in title),
-   C dead space (no band ≥ ~1/6 height), D rhythm, E salience (title largest, ONE sgtoday.sg
+   C dead space (no band ≥ ~1/6 height — on instagram the 9:16 frame must be FILLED,
+   no empty colour bands top/bottom), D rhythm, E salience (title largest, ONE sgtoday.sg
    CTA), F line-height ≥1.4×. Flag any cropped/sliced source poster (event slides = "meet").
 3. Caption rules: {RN: all Chinese, ## 标题+## 正文, ≤10 tags, NEVER #SGToday |
    IG: English, ## Caption+## Hashtags, ≤20 tags, #SGToday OK}; hero/hook MUST NOT
@@ -397,7 +418,7 @@ Verify all 20 caption files + 10 image sets:
 | Per theme | Required files |
 |---|---|
 | RN | `cover.jpg`, ≥1 `event-*.jpg`, non-empty `caption.md` with `## 标题`+`## 正文`, valid JSON `post.json` |
-| IG | `cover.jpg`, ≥1 `event-*.jpg`, non-empty `caption.md` with `## Caption`+`## Hashtags`, valid JSON `post.json` |
+| IG | `reel/00-cover.jpg`, ≥1 `reel/NN.jpg` (all 1080×1920), `reel.mp4` (1080×1920, silent), non-empty `caption.md` with `## Caption`+`## Hashtags`, valid JSON `post.json` |
 | FB | non-empty `caption.md` with `## Page post`+`## Group post` |
 | Threads | non-empty `caption.md` with `## Threads post`+`## Reply-bait variants` |
 
