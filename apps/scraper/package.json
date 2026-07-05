@@ -23,7 +23,8 @@
     "generate:carousel": "tsx scripts/generate-ig-final.ts",
     "generate:rednote": "tsx scripts/generate-rednote-carousel.ts",
     "social:r2-push": "tsx --env-file=../../.env scripts/social-r2-push.ts",
-    "social:r2-pull": "tsx --env-file=../../.env scripts/social-r2-pull.ts"
+    "social:r2-pull": "tsx --env-file=../../.env scripts/social-r2-pull.ts",
+    "social:reel": "tsx scripts/social-reel.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",
