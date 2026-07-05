@@ -53,6 +53,20 @@ describe("walkSocialAssets", () => {
     expect(byKey["2026-05-18/instagram/family/post.json"]).toBe("application/json");
   });
 
+  it("syncs the reel/ subfolder JPGs and reel.mp4 (IG reel-first output)", async () => {
+    await touch("2026-05-18/instagram/family/reel/00-cover.jpg");
+    await touch("2026-05-18/instagram/family/reel/01.jpg");
+    await touch("2026-05-18/instagram/family/reel.mp4", "video-bytes");
+    await touch("2026-05-18/instagram/family/post.json");
+
+    const assets = await walkSocialAssets(tmpRoot, { date: "2026-05-18" });
+    const byKey = Object.fromEntries(assets.map((a) => [a.key, a.contentType]));
+
+    expect(byKey["2026-05-18/instagram/family/reel/00-cover.jpg"]).toBe("image/jpeg");
+    expect(byKey["2026-05-18/instagram/family/reel/01.jpg"]).toBe("image/jpeg");
+    expect(byKey["2026-05-18/instagram/family/reel.mp4"]).toBe("video/mp4");
+  });
+
   it("scopes to a single platform when --platform is set", async () => {
     await touch("2026-05-18/rednote/family/cover.png");
     await touch("2026-05-18/instagram/family/cover.png");

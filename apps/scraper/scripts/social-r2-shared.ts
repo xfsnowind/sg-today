@@ -1,10 +1,11 @@
 /**
  * Shared helpers for the social-post R2 sync scripts.
  *
- * R2 acts as object storage for generated social assets (PNG covers/slides
- * and post.json metadata). Hand-curated caption.md files stay in git — they
- * are small, reviewed, and worth carrying in source history. Binary assets
- * are large and regeneratable; offloading them keeps repo size flat.
+ * R2 acts as object storage for generated social assets — JPG/PNG covers &
+ * slides (incl. the IG `reel/` 1080×1920 slides), the composed `reel.mp4`, and
+ * post.json metadata. Hand-curated caption.md files stay in git — they are
+ * small, reviewed, and worth carrying in source history. Binary assets are
+ * large and regeneratable; offloading them keeps repo size flat.
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -24,6 +25,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".json": "application/json",
+  ".mp4": "video/mp4",
 };
 
 export interface SocialAsset {
