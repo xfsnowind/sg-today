@@ -12,7 +12,8 @@ import { test, expect, type Page } from "@playwright/test";
  * - day-grouped event sections while a range is active.
  *
  * mockDate pins "now" to Wed 2026-07-08 SGT so the "This weekend" preset
- * resolves deterministically to 2026-07-11 → 2026-07-12.
+ * resolves deterministically to 2026-07-11 → 2026-07-12 and the picker
+ * bounds (disablePast + maxAheadDays=30) to 2026-07-08 … 2026-08-07.
  *
  * Sister: test12-mobile-home-date-range.spec.ts.
  */
@@ -20,8 +21,33 @@ import { test, expect, type Page } from "@playwright/test";
 const MOCK_DATE = "2026-07-08T14:00:00"; // Wednesday 14:00 SGT
 const SAT = "2026-07-11";
 const SUN = "2026-07-12";
+const TODAY = "2026-07-08";
+const MAX = "2026-08-07"; // today + 30d
 
 const TRIGGER_NAME = "Filter by dates";
+
+/**
+ * Set a controlled <input type="date"> so React's onChange actually fires —
+ * and so we can force values the native min/max calendar UI would block.
+ * See test9 for the canonical implementation + rationale.
+ */
+async function setDateInput(page: Page, input: ReturnType<Page["locator"]>, iso: string) {
+  const handle = await input.elementHandle();
+  if (!handle) throw new Error("input element not found");
+  await page.evaluate(
+    ({ el, value }) => {
+      const node = el as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(node, value);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    { el: handle, value: iso },
+  );
+}
 
 async function gotoHome(page: Page, query = "") {
   await page.goto(`/?mockDate=${MOCK_DATE}${query}`);
@@ -61,6 +87,27 @@ test.describe("Home date-range picker (desktop)", () => {
       }
       await expect(dialog.locator('input[type="date"]')).toHaveCount(2);
       await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
+    });
+
+    // Bounds (issue #45): both inputs clamped to [today, today+30d] — no past
+    // dates, end at most a month out.
+    await test.step("inputs bounded to [today, today+30d]", async () => {
+      const dialog = page.locator("[data-date-range-popover]");
+      const fromInput = dialog.locator('input[type="date"]').first();
+      const toInput = dialog.locator('input[type="date"]').nth(1);
+      await expect(fromInput).toHaveAttribute("min", TODAY);
+      await expect(fromInput).toHaveAttribute("max", MAX);
+      await expect(toInput).toHaveAttribute("min", TODAY);
+      await expect(toInput).toHaveAttribute("max", MAX);
+    });
+
+    // Native min/max block the calendar UI; a forced out-of-bounds value must
+    // still invalidate the draft (Apply disabled + red bounds error).
+    await test.step("past date disables Apply with bounds error", async () => {
+      const dialog = page.locator("[data-date-range-popover]");
+      await setDateInput(page, dialog.locator('input[type="date"]').first(), "2026-07-01");
+      await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
+      await expect(dialog.getByText(/Pick dates between/i)).toBeVisible();
     });
 
     // Preset dates come from mockDate (validMockNow → picker mockNow), so the
