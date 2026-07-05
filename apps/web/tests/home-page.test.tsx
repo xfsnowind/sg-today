@@ -95,6 +95,7 @@ function makeTFunction(ns: string) {
         previewEndBy: `Anything ending by ${params?.date ?? ""}`,
         previewPickRange: "Pick a single date or a range.",
         errInvalidRange: "From must be on or before To.",
+        errOutOfBounds: `Pick dates between ${params?.min ?? ""} and ${params?.max ?? ""}.`,
       },
       search: {
         placeholder: "Search events...",

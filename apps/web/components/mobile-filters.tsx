@@ -177,6 +177,8 @@ export function MobileFilters({
           i18nNamespace="dateRange"
           analyticsPrefix="date_range"
           mockNow={mockNow}
+          disablePast
+          maxAheadDays={30}
         />
       )}
     </div>

@@ -97,7 +97,9 @@ function buildPresets(now: Date): Preset[] {
  * Per-surface knobs: `i18nNamespace` (copy), `analyticsPrefix`
  * (`{prefix}_open/apply/clear/cancel` event names), `mockNow` (dev/e2e
  * clock override for the presets), `count` (live result count suffixed
- * onto the active trigger, audit #121 pattern).
+ * onto the active trigger, audit #121 pattern), `disablePast` +
+ * `maxAheadDays` (issue #45 bounds — home clamps to [today, today+30d];
+ * exhibitions keeps its ±30d window by not passing them).
  */
 export function DateRangePicker({
   value,
@@ -106,6 +108,8 @@ export function DateRangePicker({
   analyticsPrefix,
   mockNow,
   count,
+  disablePast = false,
+  maxAheadDays,
 }: {
   value: DateRange;
   onChange: (r: DateRange) => void;
@@ -113,6 +117,10 @@ export function DateRangePicker({
   analyticsPrefix: string;
   mockNow?: Date;
   count?: number;
+  /** Floor both inputs at today (SGT) instead of the legacy today−30d. */
+  disablePast?: boolean;
+  /** Cap both inputs at today + N days; out-of-bounds drafts disable Apply. */
+  maxAheadDays?: number;
 }) {
   // next-intl types namespaces against the message catalog; this shared
   // component takes the namespace as a plain string, so cast once here.
@@ -184,10 +192,10 @@ export function DateRangePicker({
   }, [open]);
 
   const presets = useMemo(() => buildPresets(mockNow ?? new Date()), [mockNow]);
-  const minDateIso = useMemo(
-    () => fmtIso(addDays(sgtToday(mockNow ?? new Date()), -30)),
-    [mockNow],
-  );
+  const todayIso = useMemo(() => fmtIso(sgtToday(mockNow ?? new Date())), [mockNow]);
+  const minDateIso = disablePast ? todayIso : fmtIso(addDays(isoToDate(todayIso), -30));
+  const maxDateIso =
+    maxAheadDays != null ? fmtIso(addDays(isoToDate(todayIso), maxAheadDays)) : undefined;
 
   const fmtDisplay = (iso: string) => formatMonthDay(isoToDate(iso), locale);
 
@@ -207,7 +215,13 @@ export function DateRangePicker({
   const fmtCount = showCount ? count.toLocaleString("en-SG") : "";
 
   const isDirty = draft.from !== value.from || draft.to !== value.to;
-  const draftValid = !draft.from || !draft.to || draft.from <= draft.to;
+  const orderValid = !draft.from || !draft.to || draft.from <= draft.to;
+  // Bounds only apply when the corresponding prop is set, so surfaces
+  // without them (exhibitions) keep the original unvalidated behaviour.
+  const boundOk = (d: string | null) =>
+    !d || ((!disablePast || d >= todayIso) && (!maxDateIso || d <= maxDateIso));
+  const inBounds = boundOk(draft.from) && boundOk(draft.to);
+  const draftValid = orderValid && inBounds;
   const draftNights = draft.from && draft.to ? nightCount(draft.from, draft.to) : 0;
 
   const matchingPreset = presets.find(
@@ -351,7 +365,7 @@ export function DateRangePicker({
                       type="date"
                       value={draft.from ?? ""}
                       min={minDateIso}
-                      max={draft.to ?? undefined}
+                      max={draft.to ?? maxDateIso}
                       onChange={(e) =>
                         setDraft((d) => ({ from: e.target.value || null, to: d.to }))
                       }
@@ -370,6 +384,7 @@ export function DateRangePicker({
                       type="date"
                       value={draft.to ?? ""}
                       min={draft.from ?? minDateIso}
+                      max={maxDateIso}
                       onChange={(e) =>
                         setDraft((d) => ({ from: d.from, to: e.target.value || null }))
                       }
@@ -386,8 +401,15 @@ export function DateRangePicker({
 
                 {/* Range preview / validation */}
                 <div className="px-4 pt-2.5 pb-3 min-h-[2rem]">
-                  {!draftValid ? (
+                  {!orderValid ? (
                     <p className="text-xs font-semibold text-red-600">{t("errInvalidRange")}</p>
+                  ) : !inBounds ? (
+                    <p className="text-xs font-semibold text-red-600">
+                      {t("errOutOfBounds", {
+                        min: fmtDisplay(todayIso),
+                        max: maxDateIso ? fmtDisplay(maxDateIso) : "",
+                      })}
+                    </p>
                   ) : draft.from && draft.to ? (
                     <p className="text-xs text-[var(--color-text-secondary)]">
                       {draftNights === 0 ? (

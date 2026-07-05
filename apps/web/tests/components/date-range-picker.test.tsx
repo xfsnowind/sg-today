@@ -36,6 +36,7 @@ function tTable(prefix: string): Record<string, string> {
     previewEndBy: "Anything ending by {date}",
     previewPickRange: "Pick a single date or a range.",
     errInvalidRange: "From must be on or before To.",
+    errOutOfBounds: "Pick dates between {min} and {max}.",
   };
 }
 
@@ -150,6 +151,60 @@ describe("<DateRangePicker>", () => {
     renderPicker({ count: 42 });
     const trigger = screen.getByRole("button", { name: "home:aria" });
     expect(trigger).not.toHaveTextContent("42");
+  });
+});
+
+// Issue #45 bounds — the home picker only offers [today, today+30d]. The
+// props are opt-in so the exhibitions wrapper keeps its ±30d window.
+describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
+  const bounded = { disablePast: true, maxAheadDays: 30 } as const;
+
+  it("clamps both inputs to [today, today+30d]", () => {
+    renderPicker(bounded);
+    openDialog();
+    // FAKE_NOW is Wed 2026-04-15 SGT → window is 2026-04-15 … 2026-05-15.
+    const from = screen.getByLabelText("From") as HTMLInputElement;
+    const to = screen.getByLabelText("To") as HTMLInputElement;
+    expect(from.min).toBe("2026-04-15");
+    expect(from.max).toBe("2026-05-15");
+    expect(to.min).toBe("2026-04-15");
+    expect(to.max).toBe("2026-05-15");
+  });
+
+  it("keeps the legacy 30-days-back floor and open end without the props", () => {
+    renderPicker();
+    openDialog();
+    const from = screen.getByLabelText("From") as HTMLInputElement;
+    const to = screen.getByLabelText("To") as HTMLInputElement;
+    expect(from.min).toBe("2026-03-16");
+    expect(to.max).toBe("");
+  });
+
+  it("rejects past dates: Apply disabled + bounds error", () => {
+    renderPicker(bounded);
+    openDialog();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-04-10" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-04-16" } });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
+  });
+
+  it("rejects an end date beyond today+30d", () => {
+    renderPicker(bounded);
+    openDialog();
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-05-16" } });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
+  });
+
+  it("keeps the Next 30 days preset applyable (boundary case)", () => {
+    const { onChange } = renderPicker(bounded);
+    openDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Next 30 days" }));
+    const apply = screen.getByRole("button", { name: "Apply" });
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+    expect(onChange).toHaveBeenCalledWith({ from: "2026-04-15", to: "2026-05-15" });
   });
 });
 

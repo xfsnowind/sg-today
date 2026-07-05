@@ -76,7 +76,8 @@
     "previewOpenFrom": "Open-ended from {date}",
     "previewEndBy": "Anything ending by {date}",
     "previewPickRange": "Pick a single date or a range.",
-    "errInvalidRange": "\"From\" must be on or before \"To\"."
+    "errInvalidRange": "\"From\" must be on or before \"To\".",
+    "errOutOfBounds": "Pick dates between {min} and {max}."
   },
   "search": {
     "placeholder": "Search events...",

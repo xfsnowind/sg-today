@@ -353,6 +353,8 @@ function HomeClientInner({
                 analyticsPrefix="date_range"
                 mockNow={validMockNow}
                 count={totalCount}
+                disablePast
+                maxAheadDays={30}
               />
             </div>
             <CategoryTabs active={category} onChange={setCategory} />
