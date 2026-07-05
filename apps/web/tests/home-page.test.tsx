@@ -68,6 +68,33 @@ function makeTFunction(ns: string) {
         family: "Family & Kids",
         workshops: "Workshops & Classes",
         others: "Others",
+        customRange: "Custom dates",
+      },
+      dateRange: {
+        trigger: "Pick dates…",
+        triggerFrom: `From ${params?.date ?? ""}`,
+        triggerUntil: `Until ${params?.date ?? ""}`,
+        triggerRange: `${params?.from ?? ""} → ${params?.to ?? ""}`,
+        triggerSingleDay: `${params?.date ?? ""}`,
+        ariaLabel: "Filter by dates",
+        ariaDialog: "Choose dates",
+        heading: "When are you heading out?",
+        subtitle: "We'll show only events happening during your dates.",
+        from: "From",
+        to: "To",
+        today: "Today",
+        thisWeekend: "This weekend",
+        next7days: "Next 7 days",
+        next30days: "Next 30 days",
+        apply: "Apply",
+        cancel: "Cancel",
+        clear: "Clear",
+        preview: `${params?.from ?? ""} → ${params?.to ?? ""} · ${params?.nights ?? 0} nights`,
+        previewSameDay: "same day",
+        previewOpenFrom: `Open-ended from ${params?.date ?? ""}`,
+        previewEndBy: `Anything ending by ${params?.date ?? ""}`,
+        previewPickRange: "Pick a single date or a range.",
+        errInvalidRange: "From must be on or before To.",
       },
       search: {
         placeholder: "Search events...",
@@ -736,6 +763,97 @@ describe("HomeClient", () => {
       );
     });
   });
+
+  // Issue #45 — arbitrary date-range filter on the home page. The shared
+  // <DateRangePicker> renders twice (mobile + desktop branches both exist in
+  // the DOM; CSS hides one) so trigger queries use getAllByRole()[0].
+  describe("date-range filter (issue #45)", () => {
+    it("initializes the range from ?from=&to= and passes it to getEvents", async () => {
+      mockSearchParams.set("from", "2026-04-18");
+      mockSearchParams.set("to", "2026-04-19");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ from: "2026-04-18", to: "2026-04-19" }),
+      );
+    });
+
+    it("ignores malformed ?from= values", async () => {
+      mockSearchParams.set("from", "18/04/2026");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ from: undefined, to: undefined }),
+      );
+    });
+
+    it("deselects the discrete pills while a range is active", () => {
+      mockSearchParams.set("from", "2026-04-18");
+      mockSearchParams.set("to", "2026-04-19");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      // No date pill carries the active gradient while the range is applied.
+      for (const name of ["Today", "Tomorrow", "This Weekend"]) {
+        expect(screen.getByRole("button", { name }).className).not.toContain("bg-gradient");
+      }
+    });
+
+    it("applying a range writes ?from=&to= to the URL and refetches", async () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const trigger = screen.getAllByRole("button", { name: "Filter by dates" })[0];
+      await act(async () => {
+        fireEvent.click(trigger);
+      });
+      const dialog = screen.getByRole("dialog", { name: "Choose dates" });
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "This weekend" }));
+      });
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      // FAKE_NOW is Wed 2026-04-15 SGT → this weekend = Sat 18 / Sun 19.
+      const lastReplace = mockRouterReplace.mock.calls.at(-1)?.[0] as string;
+      expect(lastReplace).toContain("from=2026-04-18");
+      expect(lastReplace).toContain("to=2026-04-19");
+      expect(mockGetEvents).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ from: "2026-04-18", to: "2026-04-19" }),
+      );
+    });
+
+    it("picking a discrete pill clears the active range (mutual exclusion)", async () => {
+      mockSearchParams.set("from", "2026-04-18");
+      mockSearchParams.set("to", "2026-04-19");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      const lastReplace = mockRouterReplace.mock.calls.at(-1)?.[0] as string;
+      expect(lastReplace).toContain("date=tomorrow");
+      expect(lastReplace).not.toContain("from=");
+      expect(lastReplace).not.toContain("to=");
+      expect(mockGetEvents).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ date: "tomorrow", from: undefined, to: undefined }),
+      );
+    });
+  });
 });
 
 // ==========================================================================
@@ -830,6 +948,46 @@ describe("HeroSummary", () => {
 // TimeSections
 // ==========================================================================
 describe("TimeSections", () => {
+  // Issue #45 — a custom from/to range renders like the other multi-day
+  // filters: grouped by day, with events that started before the range
+  // clamped into the first visible day via rangeStartKey.
+  describe("custom range (issue #45)", () => {
+    it("renders date-grouped sections for dateFilter='range' (no time-of-day buckets)", () => {
+      const events = [
+        makeEvent({
+          id: "range-thu",
+          start_time: "2026-04-16T06:00:00Z", // Thu 14:00 SGT (tomorrow)
+          end_time: "2026-04-16T08:00:00Z",
+        }),
+        makeEvent({
+          id: "range-fri",
+          start_time: "2026-04-17T06:00:00Z", // Fri 14:00 SGT
+          end_time: "2026-04-17T08:00:00Z",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="range" />);
+
+      expect(screen.queryByText("Afternoon Plans")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Tomorrow/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Friday, 17 Apr/ })).toBeInTheDocument();
+    });
+
+    it("clamps events starting before rangeStartKey into the first visible day", () => {
+      const events = [
+        makeEvent({
+          id: "long-runner",
+          start_time: "2026-04-10T06:00:00Z", // started last week
+          end_time: "2026-04-20T08:00:00Z",
+        }),
+      ];
+      render(<TimeSections events={events} dateFilter="range" rangeStartKey="2026-04-16" />);
+
+      // Bucketed under Apr 16 (tomorrow), not its literal Apr 10 start date.
+      expect(screen.getByRole("heading", { name: /Tomorrow/ })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: /10 Apr/ })).not.toBeInTheDocument();
+    });
+  });
+
   describe("time bucketing", () => {
     it("groups events into morning/afternoon/evening sections", () => {
       const events = [
@@ -1958,6 +2116,14 @@ describe("DatePills", () => {
     // Active pill should have gradient/orange classes
     expect(weekendBtn.className).toContain("bg-gradient");
     expect(todayBtn.className).not.toContain("bg-gradient");
+  });
+
+  it("highlights no pill when active is null (custom range selected, issue #45)", () => {
+    render(<DatePills active={null} onChange={vi.fn()} />);
+
+    for (const name of ["Today", "Tomorrow", "This Weekend", "Past Events"]) {
+      expect(screen.getByRole("button", { name }).className).not.toContain("bg-gradient");
+    }
   });
 });
 

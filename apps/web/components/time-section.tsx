@@ -254,10 +254,17 @@ export function TimeSections({
   events,
   dateFilter = "today",
   mockNow,
+  rangeStartKey,
 }: {
   events: Event[];
   dateFilter?: string;
   mockNow?: Date;
+  /**
+   * Issue #45: first visible SGT day (YYYY-MM-DD) of a custom from/to range.
+   * Events whose start_time falls before it are bucketed under this day —
+   * the custom-range analogue of getRangeStartDateKey's weekend/week clamp.
+   */
+  rangeStartKey?: string;
 }) {
   const t = useTranslations("timeSection");
   const locale = useLocale() as Locale;
@@ -268,7 +275,8 @@ export function TimeSections({
     dateFilter === "weekend" ||
     dateFilter === "week" ||
     dateFilter === "next-week" ||
-    dateFilter === "past";
+    dateFilter === "past" ||
+    dateFilter === "range";
 
   const timeSections = useMemo(() => {
     if (isMultiDay) return [];
@@ -308,12 +316,13 @@ export function TimeSections({
     // Events whose start_time falls before the range start should be shown
     // under the first day of the range (e.g., a multi-week festival starting
     // last Friday should appear under Saturday when on the "weekend" filter).
-    const rangeStartKey = getRangeStartDateKey(dateFilter, mockNow);
+    // Custom ranges pass their own boundary via the rangeStartKey prop.
+    const rangeStart = rangeStartKey ?? getRangeStartDateKey(dateFilter, mockNow);
 
     const grouped = new Map<string, Event[]>();
     for (const e of timedEvents) {
       const eventKey = getSGTDateKey(e.start_time);
-      const key = rangeStartKey && eventKey < rangeStartKey ? rangeStartKey : eventKey;
+      const key = rangeStart && eventKey < rangeStart ? rangeStart : eventKey;
       const list = grouped.get(key);
       if (list) list.push(e);
       else grouped.set(key, [e]);
@@ -333,7 +342,7 @@ export function TimeSections({
           events: dateEvents,
         };
       });
-  }, [events, isMultiDay, dateFilter, mockNow, todayLabel, tomorrowLabel, locale]);
+  }, [events, isMultiDay, dateFilter, mockNow, rangeStartKey, todayLabel, tomorrowLabel, locale]);
 
   if (isMultiDay) {
     if (dateSections.length === 0) return null;

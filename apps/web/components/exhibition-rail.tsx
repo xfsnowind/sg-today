@@ -54,7 +54,8 @@ export function ExhibitionRail({
 }: {
   events: Event[];
   mockNow?: Date;
-  dateFilter?: DateFilter;
+  /** "range" = custom from/to window (issue #45) — treated like any non-today filter (no status pill). */
+  dateFilter?: DateFilter | "range";
 }) {
   const t = useTranslations("exhibitionRail");
   const [tick, setTick] = useState(0);

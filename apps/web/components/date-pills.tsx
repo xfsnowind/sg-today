@@ -23,7 +23,8 @@ export function getDateLabels(now: Date, t?: TFunc): { value: DateFilter; label:
 }
 
 interface DatePillsProps {
-  active: DateFilter;
+  /** Active preset — null when a custom from/to range is applied (issue #45), which deselects every pill. */
+  active: DateFilter | null;
   onChange: (filter: DateFilter) => void;
   mockNow?: Date;
   /**

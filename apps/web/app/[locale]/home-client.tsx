@@ -8,6 +8,7 @@ import { trackEvent } from "@sg-today/analytics";
 import type { Event, DateFilter } from "@sg-today/types";
 import { HeroSummary } from "@/components/hero-summary";
 import { DatePills } from "@/components/date-pills";
+import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
 import { CategoryTabs } from "@/components/category-tabs";
 import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
@@ -27,6 +28,13 @@ async function loadSupabase() {
 
 const PAGE_SIZE = 200;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
+
+const EMPTY_RANGE: DateRange = { from: null, to: null };
+
+/** Issue #45: `?from=`/`?to=` must be strict YYYY-MM-DD — hand-edited URLs are ignored. */
+function parseDayParam(s: string | null): string | null {
+  return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+}
 
 function deviceBreakpoint(): "mobile" | "desktop" {
   if (typeof window === "undefined") return "desktop";
@@ -84,6 +92,14 @@ function HomeClientInner({
   const [category, setCategoryState] = useState(
     () => initialCategory ?? searchParams.get("category") ?? "all",
   );
+  // Issue #45: arbitrary from/to window. When either bound is set the range
+  // wins over the discrete `date` preset (pills deselect; getEvents gives
+  // the range precedence) — and picking a pill clears the range again.
+  const [range, setRangeState] = useState<DateRange>(() => ({
+    from: parseDayParam(searchParams.get("from")),
+    to: parseDayParam(searchParams.get("to")),
+  }));
+  const rangeActive = !!(range.from || range.to);
   const [search, setSearchState] = useState(() => searchParams.get("search") ?? "");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -137,11 +153,18 @@ function HomeClientInner({
     trackEvent("sticky_filter_engaged", {});
   }
 
-  function updateURL(newDate: DateFilter, newCategory: string, newSearch: string) {
+  function updateURL(
+    newDate: DateFilter,
+    newCategory: string,
+    newSearch: string,
+    newRange: DateRange,
+  ) {
     const params = new URLSearchParams();
     if (newDate !== "today") params.set("date", newDate);
     if (newCategory !== "all") params.set("category", newCategory);
     if (newSearch) params.set("search", newSearch);
+    if (newRange.from) params.set("from", newRange.from);
+    if (newRange.to) params.set("to", newRange.to);
     if (mockDateParam) params.set("mockDate", mockDateParam);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
@@ -152,7 +175,7 @@ function HomeClientInner({
       // here instead.
       trackEvent("filter_view", {
         page_location: window.location.origin + (qs ? `${pathname}?${qs}` : pathname),
-        filter_date: newDate,
+        filter_date: newRange.from || newRange.to ? "range" : newDate,
         filter_category: newCategory,
       });
     }
@@ -161,13 +184,27 @@ function HomeClientInner({
   function setDate(newDate: DateFilter) {
     trackEvent("filter_change", {
       filter_type: "date",
-      old_value: date,
+      old_value: rangeActive ? "range" : date,
       new_value: newDate,
       device: deviceBreakpoint(),
     });
     maybeFireStickyEngaged();
     setDateState(newDate);
-    updateURL(newDate, category, search);
+    // Mutual exclusion (issue #45): a discrete preset replaces any range.
+    if (rangeActive) setRangeState(EMPTY_RANGE);
+    updateURL(newDate, category, search, EMPTY_RANGE);
+  }
+
+  function setRange(r: DateRange) {
+    // The picker itself fires date_range_open/apply/clear/cancel — here we
+    // only sync state + URL.
+    maybeFireStickyEngaged();
+    setRangeState(r);
+    const active = !!(r.from || r.to);
+    // A range replaces the discrete preset; reset it so clearing the range
+    // later lands back on the default "Today" view.
+    if (active && date !== "today") setDateState("today");
+    updateURL(active ? "today" : date, category, search, r);
   }
 
   function setCategory(newCategory: string) {
@@ -179,12 +216,12 @@ function HomeClientInner({
     });
     maybeFireStickyEngaged();
     setCategoryState(newCategory);
-    updateURL(date, newCategory, search);
+    updateURL(date, newCategory, search, range);
   }
 
   function setSearch(newSearch: string) {
     setSearchState(newSearch);
-    updateURL(date, category, newSearch);
+    updateURL(date, category, newSearch, range);
   }
 
   const fetchEvents = useCallback(
@@ -195,6 +232,8 @@ function HomeClientInner({
       try {
         const { data, count } = await getEvents(await loadSupabase(), {
           date,
+          from: range.from ?? undefined,
+          to: range.to ?? undefined,
           category: search || category === "all" ? undefined : category,
           search: search || undefined,
           offset: newOffset,
@@ -224,7 +263,7 @@ function HomeClientInner({
         setLoading(false);
       }
     },
-    [date, category, search, offset, mockDateParam],
+    [date, range, category, search, offset, mockDateParam],
   );
 
   // Always fetch fresh data on mount and when filters change.
@@ -236,7 +275,7 @@ function HomeClientInner({
       hasMounted.current = true;
     }
     fetchEvents(true);
-  }, [date, category, search]);
+  }, [date, category, search, range.from, range.to]);
 
   // Scroll-depth milestones (25/50/75/100). Fires once per filter combo.
   useEffect(() => {
@@ -290,10 +329,32 @@ function HomeClientInner({
               onCategoryChange={setCategory}
               mockNow={validMockNow}
               count={totalCount}
+              range={range}
+              onRangeChange={setRange}
             />
           </div>
           <div className="hidden sm:block space-y-3">
-            <DatePills active={date} onChange={setDate} mockNow={validMockNow} count={totalCount} />
+            {/* Issue #45: the range trigger sits at the row end; DatePills keeps
+                its own overflow measurement inside the flex-1 slot, so pills
+                collapse into "More" before crowding the trigger. */}
+            <div className="flex items-start gap-2">
+              <div className="flex-1 min-w-0">
+                <DatePills
+                  active={rangeActive ? null : date}
+                  onChange={setDate}
+                  mockNow={validMockNow}
+                  count={totalCount}
+                />
+              </div>
+              <DateRangePicker
+                value={range}
+                onChange={setRange}
+                i18nNamespace="dateRange"
+                analyticsPrefix="date_range"
+                mockNow={validMockNow}
+                count={totalCount}
+              />
+            </div>
             <CategoryTabs active={category} onChange={setCategory} />
           </div>
         </div>
@@ -341,8 +402,25 @@ function HomeClientInner({
         >
           {events.length > 0 ? (
             <>
-              <ExhibitionRail events={events} mockNow={validMockNow} dateFilter={date} />
-              <TimeSections events={events} dateFilter={date} mockNow={validMockNow} />
+              <ExhibitionRail
+                events={events}
+                mockNow={validMockNow}
+                dateFilter={rangeActive ? "range" : date}
+              />
+              <TimeSections
+                events={events}
+                dateFilter={rangeActive ? "range" : date}
+                mockNow={validMockNow}
+                rangeStartKey={
+                  rangeActive
+                    ? (range.from ??
+                      // to-only range starts "today" (matches getEvents default)
+                      (validMockNow ?? new Date()).toLocaleDateString("en-CA", {
+                        timeZone: "Asia/Singapore",
+                      }))
+                    : undefined
+                }
+              />
             </>
           ) : loading ? null : fetchError ? (
             <div className="text-center py-20">
