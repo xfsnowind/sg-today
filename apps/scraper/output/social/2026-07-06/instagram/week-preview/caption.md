@@ -1,24 +1,20 @@
 ## Caption
 
-Wondering how to fill your week? 🗓️
+8 free things to do in Singapore this week — Tue to Thu, mostly at your neighbourhood library. Save this one 👇
 
-We lined up nine easy things to do from Tuesday to Saturday — libraries, gardens, a live concert and more, and every single one is free to join.
+1. The Queentessentials — group singing for wellbeing · Bishan Library · Tue 10.30am
+2. Simply Meditate — free 30-min lunchtime reset · Tue 1pm
+3. Tai Chi for Healthy Longevity · Geylang East Library · Tue 2pm
+4. Line Dance — easy community workout · Choa Chu Kang Library · Tue 3pm
+5. Founders' Dinner (SEN × Startup Ecosystem Asia) · Wed 6.30pm
+6. Gen AI: Basics, Risks & Misinformation · Woodlands Library · Thu 10.30am
+7. Storytime for ages 4–6 · Harbourfront Library · Thu 4pm
+8. The Big Picture — fortnightly film screening · Central Arts Library · Thu 6.30pm
 
-Here's what's on:
-🖥️ Tue — Library Learning Journey, master the NLB app (Tampines)
-📖 Tue — Read Together evening meet-up, bring a book (Marina Square)
-🌇 Thu — Sunset Walk by the Bay, golden hour stroll (Gardens by the Bay)
-🧘 Fri — Tai Chi for Longevity, gentle movement (Jurong West)
-🎨 Fri — Animal World! kids craft for ages 4–12 (Tampines)
-💬 Fri — TGIF Business & Economy Catchup, relaxed chat (city centre)
-📚 Sat — Dualog: Lidah Tidak Bertulang, Malay book launch (National Library)
-🏙️ Sat — Dubai Property Expo, overseas real-estate showcase (Singapore)
-🎺 Sat — Australian Youth Band in Concert, live & outdoors (Botanic Gardens)
+Every one is free. My pick: The Big Picture — a free 1930s musical comedy on the big screen to close the week.
 
-Most are walk-in — no sign-up needed. Pick one, bring a friend, make it a good week.
-
-Full details + more events → sgtoday.sg
+Full guide on sgtoday.sg — link in bio.
 
 ## Hashtags
 
-#SGToday #ThingsToDoSG #SingaporeEvents #WhatsOnSG #ExploreSingapore #FreeEventsSG #FreeThingsToDo #SingaporeLife #WhatToDoSG #SGThisWeek #SingaporeLocal #SGFamily #FamilyFunSG #ThingsToDoInSingapore #Singapore #SGLibraries #SGMusic #SingaporeKids #LiveMusicSG #VisitSingapore
+#SGToday #SingaporeEvents #ThingsToDoSG #ThingsToDoInSingapore #FreeEventsSG #SGFree #WhatToDoSG #SingaporeLibraries #NLBsg #SGCommunity #ExploreSingapore #SingaporeLife #SGFamily #SingaporeThisWeek #VisitSingapore #SGWellness #FreeThingsToDoSG #SingaporeLocal #SGWorkshops #Singapore
