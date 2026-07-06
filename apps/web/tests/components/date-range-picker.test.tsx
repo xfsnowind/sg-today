@@ -21,8 +21,6 @@ function tTable(prefix: string): Record<string, string> {
     ariaDialog: `${prefix}:dialog`,
     heading: `${prefix}:heading`,
     subtitle: "subtitle",
-    from: "From",
-    to: "To",
     today: "Today",
     thisWeekend: "This weekend",
     next7days: "Next 7 days",
@@ -193,9 +191,8 @@ describe("<DateRangePicker>", () => {
       for (const name of ["Today", "This weekend", "Next 7 days", "Next 30 days"]) {
         expect(screen.queryByRole("button", { name })).toBeNull();
       }
-      // The custom inputs remain the sole path.
-      expect(screen.getByLabelText("From")).toBeInTheDocument();
-      expect(screen.getByLabelText("To")).toBeInTheDocument();
+      // The calendar remains the sole path.
+      expect(screen.getByText("April 2026")).toBeInTheDocument();
     });
 
     it("keeps the presets by default", () => {
@@ -207,9 +204,8 @@ describe("<DateRangePicker>", () => {
 
   // Range-calendar selection (home UX): tap start, tap end — no separate
   // native date inputs. Day aria-labels are Intl full dates (en-SG).
-  describe("calendar selection mode", () => {
+  describe("range calendar", () => {
     const calendar = {
-      selectionMode: "calendar",
       disablePast: true,
       maxAheadDays: 30,
       showPresets: false,
@@ -291,11 +287,47 @@ describe("<DateRangePicker>", () => {
       expect(screen.getByRole("button", { name: "15 May 2026" })).toBeEnabled();
     });
 
-    it("default inputs mode still renders the two date inputs", () => {
+    it("renders the calendar unconditionally — the legacy inputs mode is gone (review F10)", () => {
       renderPicker();
-      openDialog();
-      expect(screen.getByLabelText("From")).toBeInTheDocument();
-      expect(screen.getByLabelText("To")).toBeInTheDocument();
+      const dialog = openDialog();
+      expect(dialog.querySelectorAll('input[type="date"]')).toHaveLength(0);
+      expect(screen.getByText("April 2026")).toBeInTheDocument();
+    });
+
+    // Review F10 — audit #131's keyboard fast-commit, re-created at dialog
+    // level now that the calendar replaced the two native inputs (whose
+    // per-input Enter handlers carried the original fix).
+    describe("Enter fast-commit (#131)", () => {
+      it("Enter applies a dirty, valid draft from anywhere in the dialog", () => {
+        const { onChange } = renderPicker(calendar);
+        openDialog();
+        fireEvent.click(screen.getByRole("button", { name: "18 April 2026" }));
+        fireEvent.click(screen.getByRole("button", { name: "19 April 2026" }));
+        fireEvent.keyDown(screen.getByRole("button", { name: "19 April 2026" }), {
+          key: "Enter",
+        });
+        expect(onChange).toHaveBeenCalledWith({ from: "2026-04-18", to: "2026-04-19" });
+        expect(trackEventMock).toHaveBeenCalledWith(
+          "date_range_apply",
+          expect.objectContaining({ from: "2026-04-18", to: "2026-04-19" }),
+        );
+      });
+
+      it("Enter with a pristine draft neither commits nor closes", () => {
+        const { onChange } = renderPicker(calendar);
+        const dialog = openDialog();
+        fireEvent.keyDown(dialog, { key: "Enter" });
+        expect(onChange).not.toHaveBeenCalled();
+        expect(dialog).toBeInTheDocument();
+      });
+
+      it("Enter focused on a non-day button keeps native activation (no hijack)", () => {
+        const { onChange } = renderPicker(calendar);
+        openDialog();
+        fireEvent.click(screen.getByRole("button", { name: "18 April 2026" }));
+        fireEvent.keyDown(screen.getByRole("button", { name: "Cancel" }), { key: "Enter" });
+        expect(onChange).not.toHaveBeenCalled();
+      });
     });
 
     it("clamps the desktop popover to the right viewport edge (review F7)", () => {
@@ -354,7 +386,6 @@ describe("<DateRangePicker>", () => {
       // 2026-05-02/03, which lives in NEXT month. Without the jump the
       // selection would be applied invisibly off-screen.
       renderPicker({
-        selectionMode: "calendar",
         mockNow: new Date("2026-04-30T06:00:00Z"),
       });
       openDialog();
@@ -375,40 +406,44 @@ describe("<DateRangePicker>", () => {
 describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
   const bounded = { disablePast: true, maxAheadDays: 30 } as const;
 
-  it("clamps both inputs to [today, today+30d]", () => {
+  it("clamps the calendar to [today, today+30d]", () => {
     renderPicker(bounded);
     openDialog();
     // FAKE_NOW is Wed 2026-04-15 SGT → window is 2026-04-15 … 2026-05-15.
-    const from = screen.getByLabelText("From") as HTMLInputElement;
-    const to = screen.getByLabelText("To") as HTMLInputElement;
-    expect(from.min).toBe("2026-04-15");
-    expect(from.max).toBe("2026-05-15");
-    expect(to.min).toBe("2026-04-15");
-    expect(to.max).toBe("2026-05-15");
+    expect(screen.getByRole("button", { name: "14 April 2026" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "15 April 2026" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("button", { name: "15 May 2026" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "16 May 2026" })).toBeDisabled();
   });
 
-  it("keeps the legacy 30-days-back floor and open end without the props", () => {
+  it("keeps the legacy 30-days-back floor and open forward end without the props", () => {
     renderPicker();
     openDialog();
-    const from = screen.getByLabelText("From") as HTMLInputElement;
-    const to = screen.getByLabelText("To") as HTMLInputElement;
-    expect(from.min).toBe("2026-03-16");
-    expect(to.max).toBe("");
+    // Floor is today−30d = 2026-03-16: March is reachable and split there.
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByRole("button", { name: "16 March 2026" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "15 March 2026" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
+    // No forward cap → next-month nav never clamps.
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("button", { name: "Next month" })).toBeEnabled();
   });
 
-  it("rejects past dates: Apply disabled + bounds error", () => {
-    renderPicker(bounded);
+  it("surfaces the bounds error for an out-of-bounds committed value (stale URL)", () => {
+    // The calendar can't PRODUCE an out-of-bounds draft (those days are
+    // disabled), but URL params are not clamped — a stale shared link loads
+    // and opening the picker must show the error with Apply disabled.
+    renderPicker({ ...bounded, value: { from: "2026-04-10", to: "2026-04-16" } });
     openDialog();
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-04-10" } });
-    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-04-16" } });
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
   });
 
-  it("rejects an end date beyond today+30d", () => {
-    renderPicker(bounded);
+  it("surfaces the bounds error for an end date beyond today+30d", () => {
+    renderPicker({ ...bounded, value: { from: "2026-04-16", to: "2026-05-16" } });
     openDialog();
-    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-05-16" } });
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
   });

@@ -14,7 +14,7 @@ import { test, expect, type Page, type Locator } from "@playwright/test";
  * - We compute top/left from `trigger.getBoundingClientRect()` in JS,
  *   re-running on window scroll/resize so the dialog tracks the trigger.
  *
- * Selection is the shared range CALENDAR (selectionMode="calendar", same as
+ * Selection is the shared range CALENDAR (same as
  * home): tap start → tap end, tapping earlier restarts — from > to is
  * unrepresentable, so there is no invalid-range error path to test. The
  * preset chips stay (this page has no date-pill row) and reflect straight

@@ -34,7 +34,6 @@ export function VisitDatePicker({
       onChange={onChange}
       i18nNamespace="exhibitions.visitDate"
       analyticsPrefix="visit_date"
-      selectionMode="calendar"
       disablePast
       maxAheadDays={30}
     />

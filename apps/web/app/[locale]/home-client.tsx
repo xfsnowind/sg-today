@@ -363,7 +363,6 @@ function HomeClientInner({
                   maxAheadDays={30}
                   triggerVariant="pill"
                   showPresets={false}
-                  selectionMode="calendar"
                 />
               }
             />

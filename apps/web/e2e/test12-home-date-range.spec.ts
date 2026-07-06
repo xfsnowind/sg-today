@@ -11,7 +11,7 @@ import { test, expect, type Page } from "@playwright/test";
  * - mutual exclusion with the discrete date pills;
  * - day-grouped event sections while a range is active.
  *
- * Selection is an inline range calendar (selectionMode="calendar"): tap
+ * Selection is an inline range calendar: tap
  * start, tap end — no native date inputs, no preset chips (the pill row is
  * the fast path), out-of-bounds days disabled up front.
  *
