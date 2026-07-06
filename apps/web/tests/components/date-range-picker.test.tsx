@@ -291,11 +291,29 @@ describe("<DateRangePicker>", () => {
       expect(screen.getByRole("button", { name: "15 May 2026" })).toBeEnabled();
     });
 
-    it("default inputs mode still renders the two date inputs (exhibitions)", () => {
+    it("default inputs mode still renders the two date inputs", () => {
       renderPicker();
       openDialog();
       expect(screen.getByLabelText("From")).toBeInTheDocument();
       expect(screen.getByLabelText("To")).toBeInTheDocument();
+    });
+
+    it("a preset click jumps the calendar to the range's month", () => {
+      // Thu 2026-04-30 SGT (month end) — "This weekend" resolves to
+      // 2026-05-02/03, which lives in NEXT month. Without the jump the
+      // selection would be applied invisibly off-screen.
+      renderPicker({
+        selectionMode: "calendar",
+        mockNow: new Date("2026-04-30T06:00:00Z"),
+      });
+      openDialog();
+      expect(screen.getByText("April 2026")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "This weekend" }));
+      expect(screen.getByText("May 2026")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "2 May 2026" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
     });
   });
 });
@@ -363,5 +381,32 @@ describe("<VisitDatePicker> (exhibitions wrapper)", () => {
     fireEvent.click(trigger);
     expect(trackEventMock).toHaveBeenCalledWith("visit_date_open", {});
     expect(screen.getByRole("dialog", { name: "exhibitions:dialog" })).toBeInTheDocument();
+  });
+
+  it("uses the range calendar with presets and no bounds", () => {
+    // The wrapper takes no mockNow prop — freeze the clock so the calendar
+    // month is deterministic (Wed 2026-04-15 SGT, same as FAKE_NOW).
+    vi.useFakeTimers();
+    vi.setSystemTime(FAKE_NOW);
+    render(<VisitDatePicker value={{ from: null, to: null }} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "exhibitions:aria" }));
+    const dialog = screen.getByRole("dialog", { name: "exhibitions:dialog" });
+
+    // Calendar replaces the two native inputs (same UX as home)…
+    expect(dialog.querySelectorAll('input[type="date"]')).toHaveLength(0);
+    expect(screen.getByText("April 2026")).toBeInTheDocument();
+    // …but the presets stay: they're this surface's only fast path.
+    expect(screen.getByRole("button", { name: "This weekend" })).toBeInTheDocument();
+    // And no home bounds — recent-past days (legacy −30d floor) stay
+    // pickable, matching the Recently ended archive semantics.
+    expect(screen.getByRole("button", { name: "10 April 2026" })).toBeEnabled();
+
+    // A preset click reflects straight onto the calendar.
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByRole("button", { name: "15 April 2026" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    vi.useRealTimers();
   });
 });

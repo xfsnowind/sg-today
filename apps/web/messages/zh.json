@@ -230,7 +230,9 @@
       "previewOpenFrom": "从 {date} 起不限结束日期",
       "previewEndBy": "截至 {date} 结束的展览",
       "previewPickRange": "选择单个日期或日期范围。",
-      "errInvalidRange": "「开始日期」必须早于或等于「结束日期」。"
+      "errInvalidRange": "「开始日期」必须早于或等于「结束日期」。",
+      "prevMonth": "上个月",
+      "nextMonth": "下个月"
     },
     "lastChance": "最后机会",
     "lastChanceSubtitle": "7 天内闭幕 · {count} 场",

@@ -459,7 +459,14 @@ export function DateRangePicker({
                           <button
                             key={p.key}
                             type="button"
-                            onClick={() => setDraft(p.build())}
+                            onClick={() => {
+                              const built = p.build();
+                              setDraft(built);
+                              // Keep the calendar in view of what was just
+                              // selected — at month end "This weekend" can
+                              // land in the next month.
+                              if (built.from) setViewMonth(monthOf(built.from));
+                            }}
                             className={`text-xs font-semibold px-3 py-1.5 rounded-full transition-all ${
                               isPresetActive
                                 ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-md shadow-[var(--color-orange)]/25"

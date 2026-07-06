@@ -230,7 +230,9 @@
       "previewOpenFrom": "Open-ended from {date}",
       "previewEndBy": "Anything ending by {date}",
       "previewPickRange": "Pick a single date or a range.",
-      "errInvalidRange": "\"From\" must be on or before \"To\"."
+      "errInvalidRange": "\"From\" must be on or before \"To\".",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month"
     },
     "lastChance": "Last chance",
     "lastChanceSubtitle": "closing within 7 days · {count}",
