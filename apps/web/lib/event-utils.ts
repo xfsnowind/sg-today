@@ -1,5 +1,6 @@
 import { isSGTMidnight, type Event, type SchedulePattern } from "@sg-today/types";
 import { prettySourceName, sourceUrl } from "@/lib/source-utils";
+import { localeToBCP47 } from "@/lib/format-date";
 
 export { isSGTMidnight };
 
@@ -195,8 +196,8 @@ export function formatTime(
   // toLocaleTimeString / toLocaleDateString so weekday + month names and
   // digit grouping render in the active locale's conventions.
   const useChinese = locale === "zh";
-  const timeLocale = useChinese ? "zh-Hans-SG" : "en-SG";
-  const dateLocale = useChinese ? "zh-Hans-SG" : "en-SG";
+  const timeLocale = localeToBCP47(locale ?? "en");
+  const dateLocale = timeLocale;
 
   const timeFmt = (s: string) =>
     new Date(s).toLocaleTimeString(timeLocale, {

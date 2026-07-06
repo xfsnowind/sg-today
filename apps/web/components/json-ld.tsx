@@ -1,6 +1,7 @@
 import type { Event } from "@sg-today/types";
 import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/event-utils";
 import type { Locale } from "@/i18n/routing";
+import { localeToBCP47 } from "@/lib/format-date";
 
 // JSON-LD helpers for Google Rich Results structured data.
 // Content is server-generated from our own data (not user input) — no XSS risk.
@@ -18,7 +19,7 @@ function JsonLd({ schema }: { schema: object }) {
 }
 
 export function WebsiteJsonLd({ locale = "en" }: { locale?: Locale } = {}) {
-  const inLanguage = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const inLanguage = localeToBCP47(locale);
   const searchPathPrefix = locale === "en" ? "" : `/${locale}`;
   return (
     <JsonLd
@@ -66,7 +67,7 @@ export function EventListJsonLd({
   // Speakable schema flags the citation paragraph rendered by <HeroSummary>
   // (`p[data-speakable]`) so voice assistants and AI overviews can surface
   // the answer-shaped sentence (#102).
-  const pageInLanguage = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const pageInLanguage = localeToBCP47(locale);
   const schema: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",

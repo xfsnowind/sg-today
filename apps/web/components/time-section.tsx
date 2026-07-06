@@ -8,6 +8,7 @@ import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
 import { getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
+import { localeToBCP47 } from "@/lib/format-date";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
@@ -179,7 +180,7 @@ function formatDateLabel(
   if (dateKey === tomorrowStr) return tomorrowLabel;
 
   // zh: "周六，6月14日"; en: "Saturday, 14 Jun".
-  const tag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const tag = localeToBCP47(locale);
   const weekday = d.toLocaleDateString(tag, { weekday: "long" });
   const dayMonth = d.toLocaleDateString(tag, { day: "numeric", month: "short" });
   return locale === "zh" ? `${weekday}，${dayMonth}` : `${weekday}, ${dayMonth}`;

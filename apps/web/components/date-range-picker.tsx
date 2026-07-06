@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
-import { formatMonthDay } from "@/lib/format-date";
+import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
 import type { Locale } from "@/i18n/routing";
 
 export interface DateRange {
@@ -308,7 +308,7 @@ export function DateRangePicker({
   // instants, so the browser's local zone would shift every label one day
   // west of SGT (June header over a July grid, aria-labels a day early) for
   // overseas visitors. Review F2.
-  const localeTag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const localeTag = localeToBCP47(locale);
   const fmtFullDate = (iso: string) =>
     new Intl.DateTimeFormat(localeTag, {
       day: "numeric",
