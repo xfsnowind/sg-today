@@ -129,15 +129,17 @@ test.describe("footer locale switcher", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Group 5: locale switch drops query string (current behaviour).
-// - LocaleSwitcher uses router.replace(pathname, { locale }) where pathname
-//   comes from next-intl's usePathname() — no search params included.
-// - This test documents the current behaviour: query string is NOT preserved.
-// - If query-string preservation is added to LocaleSwitcher in future, update
-//   this test to assert /zh/exhibitions?from=... instead.
+// Group 5: locale switch preserves the query string.
+// - Filters live in the URL (?from/?to/?date/?category/?search) — switching
+//   language must not reset the visitor's view.
+// - LocaleSwitcher appends window.location.search at click time (read in the
+//   handler rather than useSearchParams(), which would demand a Suspense
+//   boundary in the root layout).
+// - Deliberately REVERSES the pre-2026-07-06 "drops query string" behaviour
+//   this group used to document.
 // ─────────────────────────────────────────────────────────────────────────────
-test.describe("locale switch drops query string (current behaviour)", () => {
-  test("switching locale from /exhibitions?from=... lands on /zh/exhibitions without query", async ({
+test.describe("locale switch preserves query string", () => {
+  test("switching locale from /exhibitions?from=... lands on /zh/exhibitions with the query intact", async ({
     page,
   }) => {
     await page.goto("/exhibitions?from=2099-09-01");
@@ -145,10 +147,7 @@ test.describe("locale switch drops query string (current behaviour)", () => {
 
     await page.locator('[aria-label="Switch to Chinese"]').first().click();
 
-    // Routes to /zh/exhibitions — query string dropped by LocaleSwitcher.
-    await expect(page).toHaveURL(/\/zh\/exhibitions\/?$/);
-    // Confirm: the from= param is absent (current behaviour).
-    expect(page.url()).not.toMatch(/from=2099-09-01/);
+    await expect(page).toHaveURL(/\/zh\/exhibitions\?from=2099-09-01/);
   });
 });
 
