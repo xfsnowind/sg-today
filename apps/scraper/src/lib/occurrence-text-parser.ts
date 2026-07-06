@@ -100,6 +100,19 @@ function buildSchedulePattern(
     return sp;
   }
   if (weekdays.length === 0) return undefined;
+  // A weekly pattern naming all 7 days IS a daily pattern — e.g. GBTB
+  // two-band opening hours ("Mon–Thu: … / Fri–Sun & PH: …") whose union
+  // covers the whole week. P1D without byDay renders as "Daily" instead of
+  // an "Every Mon, Tue, …" mouthful.
+  if (freq === "P1W" && weekdays.length === 7) {
+    const sp: SchedulePattern = {
+      repeatFrequency: "P1D",
+      scheduleTimezone: "Asia/Singapore",
+    };
+    if (startTime) sp.startTime = startTime;
+    if (endTime) sp.endTime = endTime;
+    return sp;
+  }
   const sp: SchedulePattern = {
     repeatFrequency: freq,
     byDay: weekdaysToByDay(weekdays),
@@ -250,8 +263,9 @@ function extractWeekdaysFromDaysPart(daysPart: string): number[] {
     }
   }
 
-  // Handle "to" / "-" ranges between days: "Tue to Fri" → [2,3,4,5]
-  const rangeRe = new RegExp(String.raw`(${DAY_NAME_RE})\s*(?:to|-)\s*(${DAY_NAME_RE})`, "gi");
+  // Handle "to" / "-" ranges between days: "Tue to Fri" → [2,3,4,5].
+  // En/em dashes included — GBTB opening-hours prose writes "Mon–Thu".
+  const rangeRe = new RegExp(String.raw`(${DAY_NAME_RE})\s*(?:to|[-–—])\s*(${DAY_NAME_RE})`, "gi");
   let rm: RegExpExecArray | null;
   while ((rm = rangeRe.exec(lower)) !== null) {
     const from = DAY_MAP[cleanDayName(rm[1])];
@@ -290,12 +304,17 @@ function tryParseRecurring(
   let found = false;
 
   // Pattern 1: "DayNames [: ,] TIME [to/- TIME]"
-  // Matches: "Every Thursdays : 8PM to 10.30PM", "Mon & Tue: 1pm", "Friday, 2PM to 5PM"
+  // Matches: "Every Thursdays : 8PM to 10.30PM", "Mon & Tue: 1pm", "Friday, 2PM to 5PM",
+  // and en-dash day ranges with an optional public-holiday suffix:
+  // "Mon–Thu: 10.00am - 7.00pm", "Fri–Sun & PH: 10.00am - 8.00pm" (GBTB
+  // opening hours — without the en-dash in the connector set, the range's
+  // trailing day alone matched and "Botero" showed as "Every Thu").
   const dayPattern = new RegExp(
     String.raw`(?:every\s+(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)*)?` +
-      String.raw`((?:${DAY_NAME_RE})(?:\s*(?:,|&|and|to|-)\s*(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)*(?:${DAY_NAME_RE}))*)` +
+      String.raw`((?:${DAY_NAME_RE})(?:\s*(?:,|&|and|to|[-–—])\s*(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)*(?:${DAY_NAME_RE}))*)` +
       String.raw`(?:\s+of\s+the\s+month)?` +
       String.raw`(?:\s*\([^)]*\))?` + // skip parenthesized clauses like "(1 January 2026 to 30 June 2026)"
+      String.raw`(?:\s*&\s*PH)?` + // "Fri–Sun & PH" — public holidays ride along with the day range
       String.raw`\s*[,:]\s*(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
     "gi",
   );
@@ -599,9 +618,17 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
     let weekdays = recurring.weekdays;
 
     // If no weekdays found in notes, try extracting from eventDate
-    // e.g., "Opens on all Tuesdays to Sundays" or "Daily"
+    // e.g., "Opens on all Tuesdays to Sundays" or "Daily".
+    // Weekday names that merely PREFIX a concrete date ("Mon, 8 Jun") name
+    // that date, not a weekly cadence — strip them first so a plain range
+    // like "Mon, 8 Jun 2026 - Sun, 14 Mar 2027" doesn't fabricate an
+    // "Every Sun & Mon" pattern (gbtb/Disney Garden of Wonder).
     if (weekdays.length === 0 && eventDate) {
-      weekdays = extractWeekdaysFromDaysPart(eventDate);
+      const cadenceText = eventDate.replace(
+        new RegExp(String.raw`\b(?:${DAY_NAME_RE})\b,?\s*(?=\d{1,2}\s+[A-Za-z]{3})`, "gi"),
+        "",
+      );
+      weekdays = extractWeekdaysFromDaysPart(cadenceText);
       weekdays.sort((a, b) => a - b);
     }
 

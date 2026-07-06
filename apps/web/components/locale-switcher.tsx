@@ -16,7 +16,13 @@ export function LocaleSwitcher({ variant }: Props) {
 
   const handleClick = () => {
     document.cookie = `sg-locale=${target};path=/;max-age=31536000;SameSite=Lax`;
-    router.replace(pathname, { locale: target, scroll: false });
+    // Filters live in the query string (?from/?to/?date/?category/?search) —
+    // carry it (and any hash) across the locale switch instead of resetting
+    // the view. Read at click time from location rather than
+    // useSearchParams(), which would demand a Suspense boundary in the root
+    // layout for a value only needed inside this handler.
+    const qs = typeof window === "undefined" ? "" : window.location.search + window.location.hash;
+    router.replace(`${pathname}${qs}`, { locale: target, scroll: false });
   };
 
   const label = target === "zh" ? "Switch to Chinese" : "Switch to English";

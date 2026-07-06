@@ -102,6 +102,12 @@ export function ExhibitionsClient({
     to: searchParams.get("to"),
   }));
 
+  // Nav search on this page filters IN PLACE: the layout <SearchBar> writes
+  // ?search= onto /exhibitions instead of bouncing to the home page, and we
+  // read it reactively here (no local state — the URL is the source of truth,
+  // so back/forward and the SearchBar clear button all just work).
+  const search = (searchParams.get("search") ?? "").trim().toLowerCase();
+
   const setVisit = (r: VisitRange) => {
     setVisitState(r);
     const params = new URLSearchParams(searchParams.toString());
@@ -180,6 +186,17 @@ export function ExhibitionsClient({
       });
     }
 
+    // In-page search — narrows the current view (stacks with chip + visit
+    // filters) across title, venue name, and description.
+    if (search) {
+      list = list.filter(
+        (e) =>
+          e.title.toLowerCase().includes(search) ||
+          (e.venue?.name ?? "").toLowerCase().includes(search) ||
+          (e.description ?? "").toLowerCase().includes(search),
+      );
+    }
+
     if (active === null) return list;
     return list.filter((e) => {
       if (active === "free") return e.is_free;
@@ -191,7 +208,7 @@ export function ExhibitionsClient({
       }
       return true;
     });
-  }, [exhibitions, active, visit, now]);
+  }, [exhibitions, active, visit, search, now]);
 
   const buckets = useMemo(() => bucketByType(filtered), [filtered]);
 
@@ -300,7 +317,7 @@ export function ExhibitionsClient({
       <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
         {showLastChance && <LastChanceRail events={filtered} now={now} />}
 
-        {(active !== null || visit.from || visit.to) && (
+        {(active !== null || visit.from || visit.to || search) && (
           <p className="text-sm text-[var(--color-text-muted)] mb-4">
             {t("matchingCount", { count: filtered.length })}
           </p>

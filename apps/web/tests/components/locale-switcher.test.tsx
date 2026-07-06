@@ -46,4 +46,21 @@ describe("<LocaleSwitcher />", () => {
     expect(replace).toHaveBeenCalledWith("/about", { locale: "en", scroll: false });
     expect(document.cookie).toMatch(/sg-locale=en/);
   });
+
+  it("keeps the current query string when switching locale", async () => {
+    // Filters live in the URL (?from/?to/?category/?search) — switching
+    // language must not reset them.
+    window.history.replaceState({}, "", "/about?from=2026-07-11&to=2026-07-12&category=music");
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <LocaleSwitcher variant="nav" />
+      </NextIntlClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /switch to chinese/i }));
+    expect(replace).toHaveBeenCalledWith("/about?from=2026-07-11&to=2026-07-12&category=music", {
+      locale: "zh",
+      scroll: false,
+    });
+    window.history.replaceState({}, "", "/");
+  });
 });

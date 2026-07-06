@@ -40,8 +40,11 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   }, [onSearch, urlSearch]);
 
   // Default router-based search applier — used when no `onSearch` callback
-  // is supplied. Routes search-bearing queries to `/` (only the home page
-  // surfaces results) while preserving the rest of the search params.
+  // is supplied. /exhibitions owns its own client-side search, so searching
+  // there filters IN PLACE (?search= on the same path) instead of bouncing
+  // to the home page. Every other page routes to the locale-aware home page
+  // (the only other results surface) — keeping the /zh prefix, which the
+  // old hardcoded `/` target silently dropped. Other params are preserved.
   const applyRouteSearch = useCallback(
     (next: string) => {
       lastEmittedRef.current = next;
@@ -49,7 +52,11 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
       if (next) params.set("search", next);
       else params.delete("search");
       const qs = params.toString();
-      const target = pathname === "/" ? `/${qs ? `?${qs}` : ""}` : `/${qs ? `?${qs}` : ""}`;
+      // next/navigation's usePathname includes the locale prefix.
+      const localeHome = pathname === "/zh" || pathname.startsWith("/zh/") ? "/zh" : "/";
+      const isExhibitions = /\/exhibitions\/?$/.test(pathname);
+      const base = isExhibitions ? pathname.replace(/\/+$/, "") : localeHome;
+      const target = base === "/" ? `/${qs ? `?${qs}` : ""}` : `${base}${qs ? `?${qs}` : ""}`;
       router.replace(target, { scroll: false });
     },
     [router, pathname, searchParams],

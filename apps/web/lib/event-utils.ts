@@ -96,7 +96,34 @@ export function isAllDayEvent(e: {
   end_time: string | null | undefined;
   source: string;
   is_recurring?: boolean | null;
+  schedule_pattern?: { repeatFrequency?: string } | null;
+  /** Series window on expanded recurring occurrence rows (see getEvents). */
+  _parent_start_time?: string;
+  _parent_end_time?: string | null;
 }): boolean {
+  // GBTB daily long-runners (Botero, David Hockney, Disney Garden of
+  // Wonder, the flower-field shows): open EVERY day for weeks/months with
+  // real opening hours — exhibitions, not time-bucket events. gbtb can't
+  // join NO_TIME_SOURCES wholesale (it also lists genuinely timed concerts
+  // and evening-only shows like Borealis), so the gate is: recurring, a
+  // multi-day series window, and NO explicit weekly cadence — gbtb's own
+  // occurrence generation treats "no Every-weekday wording" as open-daily,
+  // so a P1W byDay pattern is precisely what separates fixed-day shows
+  // (Borealis, Get Crafty workshops) from daily attractions. Recurring rows
+  // arrive as per-day occurrences, so the window lives in _parent_*.
+  if (
+    e.source === "gbtb" &&
+    e.is_recurring &&
+    (e.schedule_pattern == null || e.schedule_pattern.repeatFrequency === "P1D")
+  ) {
+    const windowStart = e._parent_start_time ?? e.start_time;
+    const windowEnd = e._parent_end_time ?? e.end_time;
+    if (windowEnd) {
+      const span = new Date(windowEnd).getTime() - new Date(windowStart).getTime();
+      if (Number.isFinite(span) && span >= MULTI_DAY_THRESHOLD_MS) return true;
+    }
+  }
+
   const noTimeSource = NO_TIME_SOURCES.has(e.source) || e.source === "sistic";
   if (!noTimeSource) return false;
   if (isSGTMidnight(e.start_time)) {

@@ -656,6 +656,49 @@ describe("parseOccurrenceText", () => {
       expect(result!.weekdays).toEqual([0, 6]); // Sun, Sat
       expect(result!.startTime).toBe("10:30");
     });
+
+    // Source: gbtb/Botero: A Life in Fullness (IMBA Theatre) — venue open
+    // EVERY day with two opening-hour bands. The en-dash weekday ranges
+    // previously matched only the trailing "Thu:" → byDay ["TH"] ("Every
+    // Thu") and the "Fri–Sun & PH" band was dropped entirely. The union of
+    // Mon–Thu and Fri–Sun covers the whole week → canonical cadence is P1D.
+    it("parses en-dash weekday-range opening hours (Mon–Thu / Fri–Sun & PH) as daily", () => {
+      const text =
+        "Sun, 26 Apr - Mon, 31 Aug 2026  \n  Mon–Thu: 10.00am - 7.00pm \n Fri–Sun &amp; PH: 10.00am - 08.00pm  \n  IMBA Theatre (West Lawn, beside Bayfront Plaza)";
+      const result = parseOccurrenceText(text, text);
+      expect(result).not.toBeNull();
+      expect(result!.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      expect(result!.startTime).toBe("10:00");
+      expect(result!.startDate).toBe("2026-04-26");
+      expect(result!.endDate).toBe("2026-08-31");
+      expect(result!.schedulePattern!.repeatFrequency).toBe("P1D");
+      expect(result!.schedulePattern!.byDay).toBeUndefined();
+    });
+
+    // Source: gbtb/Disney Garden of Wonder — plain date range + one daily
+    // time band. The "Mon,"/"Sun," tokens are date PREFIXES ("Mon, 8 Jun"),
+    // not a weekly cadence — previously they leaked into byDay ["SU","MO"]
+    // ("Every Sun & Mon") via the eventDate fallback.
+    it("does not mistake date-range weekday prefixes for a weekly cadence", () => {
+      const text = "Mon, 8 Jun 2026 - Sun, 14 Mar 2027  \n  10.00am - 9.00pm  \n  Floral Fantasy";
+      const result = parseOccurrenceText(text, text);
+      expect(result).not.toBeNull();
+      expect(result!.weekdays).toBeUndefined();
+      expect(result!.startTime).toBe("10:00");
+      expect(result!.endTime).toBe("21:00");
+      expect(result!.schedulePattern?.byDay).toBeUndefined();
+    });
+
+    // Regression lock: genuine weekday lists ("Every Sat, Sun & Mon" —
+    // gbtb/Borealis) must keep their P1W byDay untouched by the fixes above.
+    it("keeps 'Every Sat, Sun & Mon' weekday lists intact (Borealis)", () => {
+      const text = "Every Sat, Sun &amp; Mon \n  \n  8.00pm - 8.30pm  \n  Supertree Grove";
+      const result = parseOccurrenceText(text, text);
+      expect(result).not.toBeNull();
+      expect(result!.weekdays).toEqual([0, 1, 6]);
+      expect(result!.schedulePattern!.repeatFrequency).toBe("P1W");
+      expect(result!.schedulePattern!.byDay).toEqual(["SU", "MO", "SA"]);
+    });
   });
 
   describe("Meetup patterns", () => {
