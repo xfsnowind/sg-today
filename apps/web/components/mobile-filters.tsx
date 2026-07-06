@@ -181,6 +181,7 @@ export function MobileFilters({
           maxAheadDays={30}
           triggerVariant="pill"
           showPresets={false}
+          selectionMode="calendar"
         />
       )}
     </div>

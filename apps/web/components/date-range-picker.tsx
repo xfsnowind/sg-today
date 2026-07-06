@@ -44,6 +44,39 @@ function nightCount(from: string, to: string): number {
   return Math.max(0, Math.round((b.getTime() - a.getTime()) / 86_400_000));
 }
 
+// --- Range-calendar helpers (selectionMode="calendar") -----------------
+
+/** YYYY-MM of an ISO day. */
+function monthOf(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+function firstOfMonth(ym: string): Date {
+  return new Date(`${ym}-01T00:00:00Z`);
+}
+
+function addMonths(ym: string, n: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const total = y * 12 + (m - 1) + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Month cells as ISO days padded with nulls to full Monday-start weeks
+ * (Monday-start matches the site's Mon→Sun "This Week" filter).
+ */
+function buildMonthGrid(ym: string): (string | null)[] {
+  const first = firstOfMonth(ym);
+  const daysInMonth = new Date(
+    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const lead = (first.getUTCDay() + 6) % 7;
+  const cells: (string | null)[] = Array(lead).fill(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(`${ym}-${String(d).padStart(2, "0")}`);
+  while (cells.length % 7 !== 0) cells.push(null);
+  return cells;
+}
+
 interface Preset {
   key: string;
   labelKey: string;
@@ -112,6 +145,7 @@ export function DateRangePicker({
   maxAheadDays,
   triggerVariant = "chip",
   showPresets = true,
+  selectionMode = "inputs",
 }: {
   value: DateRange;
   onChange: (r: DateRange) => void;
@@ -137,6 +171,13 @@ export function DateRangePicker({
    * the pill row next to the trigger already IS the preset fast path.
    */
   showPresets?: boolean;
+  /**
+   * "inputs" = the original two native <input type="date"> fields
+   * (exhibitions). "calendar" = an inline range calendar (home): tap start,
+   * tap end — the range highlights in between, hovering previews it, and
+   * out-of-bounds days are disabled up front instead of erroring after.
+   */
+  selectionMode?: "inputs" | "calendar";
 }) {
   // next-intl types namespaces against the message catalog; this shared
   // component takes the namespace as a plain string, so cast once here.
@@ -213,7 +254,47 @@ export function DateRangePicker({
   const maxDateIso =
     maxAheadDays != null ? fmtIso(addDays(isoToDate(todayIso), maxAheadDays)) : undefined;
 
+  // Calendar state — which month is on screen, and the hovered day for the
+  // live range preview between "start picked" and "end picked".
+  const [viewMonth, setViewMonth] = useState(() => monthOf(value.from ?? todayIso));
+  const [hoverIso, setHoverIso] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      setViewMonth(monthOf(value.from ?? todayIso));
+      setHoverIso(null);
+    }
+  }, [open, value, todayIso]);
+
   const fmtDisplay = (iso: string) => formatMonthDay(isoToDate(iso), locale);
+
+  // Calendar derivations (only rendered in selectionMode="calendar").
+  const localeTag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const fmtFullDate = (iso: string) =>
+    new Intl.DateTimeFormat(localeTag, { day: "numeric", month: "long", year: "numeric" }).format(
+      isoToDate(iso),
+    );
+  const monthLabel = new Intl.DateTimeFormat(localeTag, {
+    month: "long",
+    year: "numeric",
+  }).format(firstOfMonth(viewMonth));
+  const weekdayInitials = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(localeTag, { weekday: "narrow" });
+    // 2026-04-06 is a Monday — the grid is Monday-start like the site's
+    // Mon→Sun "This Week" filter.
+    return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2026, 3, 6 + i))));
+  }, [localeTag]);
+  const prevMonthDisabled = viewMonth <= monthOf(minDateIso);
+  const nextMonthDisabled = !!maxDateIso && viewMonth >= monthOf(maxDateIso);
+
+  // Tap start → tap end. Tapping earlier than the pending start restarts the
+  // range, so an invalid from > to draft is unrepresentable here.
+  const onDayClick = (iso: string) => {
+    setDraft((d) => {
+      if (!d.from || d.to) return { from: iso, to: null };
+      if (iso < d.from) return { from: iso, to: null };
+      return { from: d.from, to: iso };
+    });
+  };
 
   const isActive = !!value.from || !!value.to;
   const triggerLabel =
@@ -393,56 +474,147 @@ export function DateRangePicker({
                   </div>
                 )}
 
-                {/* Date inputs — `min-w-0` on grid items lets <input type=date> shrink
+                {selectionMode === "calendar" ? (
+                  /* Range calendar (home) — tap start, tap end; the band in
+                     between fills live (hover previews it before the second
+                     tap) and out-of-bounds days are disabled up front. */
+                  <div className="px-4 pt-3 select-none">
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        aria-label={t("prevMonth")}
+                        disabled={prevMonthDisabled}
+                        onClick={() => setViewMonth((m) => addMonths(m, -1))}
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-base text-[var(--color-text-secondary)] hover:bg-[var(--color-orange)]/10 hover:text-[var(--color-orange)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        ‹
+                      </button>
+                      <span className="text-sm font-bold font-[family-name:var(--font-display)] text-[var(--color-text-primary)]">
+                        {monthLabel}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={t("nextMonth")}
+                        disabled={nextMonthDisabled}
+                        onClick={() => setViewMonth((m) => addMonths(m, 1))}
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-base text-[var(--color-text-secondary)] hover:bg-[var(--color-orange)]/10 hover:text-[var(--color-orange)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        ›
+                      </button>
+                    </div>
+                    <div className="mt-2 grid grid-cols-7 text-center text-[10px] font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
+                      {weekdayInitials.map((w, i) => (
+                        <span key={i}>{w}</span>
+                      ))}
+                    </div>
+                    <div className="mt-1 grid grid-cols-7 gap-y-1">
+                      {buildMonthGrid(viewMonth).map((iso, i) => {
+                        if (!iso) return <div key={`pad-${i}`} />;
+                        const isEndpoint = iso === draft.from || iso === draft.to;
+                        // Band end: committed `to`, else the hovered day while
+                        // the second tap is pending.
+                        const bandEnd =
+                          draft.to ??
+                          (draft.from && hoverIso && hoverIso > draft.from ? hoverIso : null);
+                        const inBand =
+                          !!draft.from &&
+                          !!bandEnd &&
+                          draft.from !== bandEnd &&
+                          iso >= draft.from &&
+                          iso <= bandEnd;
+                        const disabled = iso < minDateIso || (!!maxDateIso && iso > maxDateIso);
+                        return (
+                          <div
+                            key={iso}
+                            className={
+                              inBand
+                                ? `bg-[var(--color-orange)]/10 ${iso === draft.from ? "rounded-l-full" : ""} ${
+                                    iso === bandEnd ? "rounded-r-full" : ""
+                                  }`
+                                : ""
+                            }
+                          >
+                            <button
+                              type="button"
+                              aria-label={fmtFullDate(iso)}
+                              aria-pressed={isEndpoint}
+                              disabled={disabled}
+                              onClick={() => onDayClick(iso)}
+                              onMouseEnter={() => setHoverIso(iso)}
+                              onMouseLeave={() => setHoverIso((h) => (h === iso ? null : h))}
+                              className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm transition-colors ${
+                                isEndpoint
+                                  ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] font-semibold text-white shadow-md shadow-[var(--color-orange)]/25"
+                                  : disabled
+                                    ? "text-[var(--color-text-muted)]/40 cursor-not-allowed"
+                                    : `text-[var(--color-text-primary)] hover:bg-[var(--color-orange)]/15 ${
+                                        iso === todayIso
+                                          ? "font-semibold ring-1 ring-inset ring-[var(--color-orange)]/40"
+                                          : ""
+                                      }`
+                              }`}
+                            >
+                              {Number(iso.slice(8))}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {/* Date inputs — `min-w-0` on grid items lets <input type=date> shrink
                   below its native chrome's intrinsic min-width on narrow phones.
                   Center arrow reads the two fields as one range.
                   Enter on either input commits the draft when valid+dirty (#131). */}
-                <div className="px-4 pt-3 grid grid-cols-[1fr_auto_1fr] items-end gap-1.5">
-                  <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
-                    {t("from")}
-                    <input
-                      type="date"
-                      value={draft.from ?? ""}
-                      min={minDateIso}
-                      max={draft.to ?? maxDateIso}
-                      onChange={(e) =>
-                        setDraft((d) => ({ from: e.target.value || null, to: d.to }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && draftValid && isDirty) {
-                          e.preventDefault();
-                          apply();
-                        }
-                      }}
-                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] bg-[var(--color-surface)]/60 border border-[var(--color-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent focus:bg-white transition-colors"
-                    />
-                  </label>
-                  <span
-                    aria-hidden
-                    className="pb-2 text-sm font-semibold text-[var(--color-orange)]"
-                  >
-                    →
-                  </span>
-                  <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
-                    {t("to")}
-                    <input
-                      type="date"
-                      value={draft.to ?? ""}
-                      min={draft.from ?? minDateIso}
-                      max={maxDateIso}
-                      onChange={(e) =>
-                        setDraft((d) => ({ from: d.from, to: e.target.value || null }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && draftValid && isDirty) {
-                          e.preventDefault();
-                          apply();
-                        }
-                      }}
-                      className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] bg-[var(--color-surface)]/60 border border-[var(--color-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent focus:bg-white transition-colors"
-                    />
-                  </label>
-                </div>
+                    <div className="px-4 pt-3 grid grid-cols-[1fr_auto_1fr] items-end gap-1.5">
+                      <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+                        {t("from")}
+                        <input
+                          type="date"
+                          value={draft.from ?? ""}
+                          min={minDateIso}
+                          max={draft.to ?? maxDateIso}
+                          onChange={(e) =>
+                            setDraft((d) => ({ from: e.target.value || null, to: d.to }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && draftValid && isDirty) {
+                              e.preventDefault();
+                              apply();
+                            }
+                          }}
+                          className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] bg-[var(--color-surface)]/60 border border-[var(--color-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent focus:bg-white transition-colors"
+                        />
+                      </label>
+                      <span
+                        aria-hidden
+                        className="pb-2 text-sm font-semibold text-[var(--color-orange)]"
+                      >
+                        →
+                      </span>
+                      <label className="min-w-0 text-[11px] uppercase tracking-wide font-bold text-[var(--color-text-muted)]">
+                        {t("to")}
+                        <input
+                          type="date"
+                          value={draft.to ?? ""}
+                          min={draft.from ?? minDateIso}
+                          max={maxDateIso}
+                          onChange={(e) =>
+                            setDraft((d) => ({ from: d.from, to: e.target.value || null }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && draftValid && isDirty) {
+                              e.preventDefault();
+                              apply();
+                            }
+                          }}
+                          className="block mt-1 w-full px-2 py-1.5 text-sm font-medium normal-case tracking-normal text-[var(--color-text-primary)] bg-[var(--color-surface)]/60 border border-[var(--color-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-orange)] focus:border-transparent focus:bg-white transition-colors"
+                        />
+                      </label>
+                    </div>
+                  </>
+                )}
 
                 {/* Range preview / validation */}
                 <div className="px-4 pt-2.5 pb-3 min-h-[2rem]">

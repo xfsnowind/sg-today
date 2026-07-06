@@ -37,6 +37,8 @@ function tTable(prefix: string): Record<string, string> {
     previewPickRange: "Pick a single date or a range.",
     errInvalidRange: "From must be on or before To.",
     errOutOfBounds: "Pick dates between {min} and {max}.",
+    prevMonth: "Previous month",
+    nextMonth: "Next month",
   };
 }
 
@@ -200,6 +202,100 @@ describe("<DateRangePicker>", () => {
       renderPicker();
       openDialog();
       expect(screen.getByRole("button", { name: "This weekend" })).toBeInTheDocument();
+    });
+  });
+
+  // Range-calendar selection (home UX): tap start, tap end — no separate
+  // native date inputs. Day aria-labels are Intl full dates (en-SG).
+  describe("calendar selection mode", () => {
+    const calendar = {
+      selectionMode: "calendar",
+      disablePast: true,
+      maxAheadDays: 30,
+      showPresets: false,
+    } as const;
+
+    it("renders the current month grid instead of date inputs", () => {
+      renderPicker(calendar);
+      const dialog = openDialog();
+      expect(screen.getByText("April 2026")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "15 April 2026" })).toBeInTheDocument();
+      expect(dialog.querySelectorAll('input[type="date"]')).toHaveLength(0);
+    });
+
+    it("click-click selects a range and Apply commits it", () => {
+      const { onChange } = renderPicker(calendar);
+      openDialog();
+      fireEvent.click(screen.getByRole("button", { name: "18 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "19 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(onChange).toHaveBeenCalledWith({ from: "2026-04-18", to: "2026-04-19" });
+    });
+
+    it("marks the selected endpoints with aria-pressed", () => {
+      renderPicker(calendar);
+      openDialog();
+      fireEvent.click(screen.getByRole("button", { name: "18 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "19 April 2026" }));
+      expect(screen.getByRole("button", { name: "18 April 2026" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByRole("button", { name: "19 April 2026" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByRole("button", { name: "16 April 2026" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    });
+
+    it("clicking an earlier day restarts the range", () => {
+      const { onChange } = renderPicker(calendar);
+      openDialog();
+      fireEvent.click(screen.getByRole("button", { name: "20 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "17 April 2026" }));
+      // 17 < 20 → new start, end cleared → open-ended draft
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(onChange).toHaveBeenCalledWith({ from: "2026-04-17", to: null });
+    });
+
+    it("clicking the same day twice makes a single-day range", () => {
+      const { onChange } = renderPicker(calendar);
+      openDialog();
+      fireEvent.click(screen.getByRole("button", { name: "18 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "18 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(onChange).toHaveBeenCalledWith({ from: "2026-04-18", to: "2026-04-18" });
+    });
+
+    it("disables out-of-bounds days instead of erroring after the fact", () => {
+      renderPicker(calendar);
+      openDialog();
+      // FAKE_NOW is Wed 2026-04-15 → window [2026-04-15, 2026-05-15]
+      expect(screen.getByRole("button", { name: "14 April 2026" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "15 April 2026" })).toBeEnabled();
+    });
+
+    it("month nav clamps to the bounds window", () => {
+      renderPicker(calendar);
+      openDialog();
+      // April is the min month → prev disabled
+      expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+      expect(screen.getByText("May 2026")).toBeInTheDocument();
+      // May holds the max (2026-05-15) → next disabled, 16 May disabled
+      expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "16 May 2026" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "15 May 2026" })).toBeEnabled();
+    });
+
+    it("default inputs mode still renders the two date inputs (exhibitions)", () => {
+      renderPicker();
+      openDialog();
+      expect(screen.getByLabelText("From")).toBeInTheDocument();
+      expect(screen.getByLabelText("To")).toBeInTheDocument();
     });
   });
 });

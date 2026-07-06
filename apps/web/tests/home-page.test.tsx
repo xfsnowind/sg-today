@@ -96,6 +96,8 @@ function makeTFunction(ns: string) {
         previewPickRange: "Pick a single date or a range.",
         errInvalidRange: "From must be on or before To.",
         errOutOfBounds: `Pick dates between ${params?.min ?? ""} and ${params?.max ?? ""}.`,
+        prevMonth: "Previous month",
+        nextMonth: "Next month",
       },
       search: {
         placeholder: "Search events...",
@@ -818,15 +820,13 @@ describe("HomeClient", () => {
       });
       const dialog = screen.getByRole("dialog", { name: "Choose dates" });
       // The home popover carries no preset shortcuts (the pill row is the
-      // fast path) — the range is typed into the From/To inputs.
+      // fast path) and no native date inputs — the range is picked on the
+      // inline calendar: tap start, tap end.
       expect(within(dialog).queryByRole("button", { name: "This weekend" })).toBeNull();
+      expect(dialog.querySelectorAll('input[type="date"]')).toHaveLength(0);
       await act(async () => {
-        fireEvent.change(within(dialog).getByLabelText("From"), {
-          target: { value: "2026-04-18" },
-        });
-        fireEvent.change(within(dialog).getByLabelText("To"), {
-          target: { value: "2026-04-19" },
-        });
+        fireEvent.click(within(dialog).getByRole("button", { name: "18 April 2026" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "19 April 2026" }));
       });
       await act(async () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));

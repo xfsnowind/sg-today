@@ -11,9 +11,13 @@ import { test, expect, type Page } from "@playwright/test";
  * - mutual exclusion with the discrete date pills;
  * - day-grouped event sections while a range is active.
  *
- * mockDate pins "now" to Wed 2026-07-08 SGT so the "This weekend" preset
- * resolves deterministically to 2026-07-11 → 2026-07-12 and the picker
- * bounds (disablePast + maxAheadDays=30) to 2026-07-08 … 2026-08-07.
+ * Selection is an inline range calendar (selectionMode="calendar"): tap
+ * start, tap end — no native date inputs, no preset chips (the pill row is
+ * the fast path), out-of-bounds days disabled up front.
+ *
+ * mockDate pins "now" to Wed 2026-07-08 SGT so the calendar month and the
+ * picker bounds (disablePast + maxAheadDays=30 → 2026-07-08 … 2026-08-07)
+ * are deterministic.
  *
  * Sister: test12-mobile-home-date-range.spec.ts.
  */
@@ -21,33 +25,8 @@ import { test, expect, type Page } from "@playwright/test";
 const MOCK_DATE = "2026-07-08T14:00:00"; // Wednesday 14:00 SGT
 const SAT = "2026-07-11";
 const SUN = "2026-07-12";
-const TODAY = "2026-07-08";
-const MAX = "2026-08-07"; // today + 30d
 
 const TRIGGER_NAME = "Filter by dates";
-
-/**
- * Set a controlled <input type="date"> so React's onChange actually fires —
- * and so we can force values the native min/max calendar UI would block.
- * See test9 for the canonical implementation + rationale.
- */
-async function setDateInput(page: Page, input: ReturnType<Page["locator"]>, iso: string) {
-  const handle = await input.elementHandle();
-  if (!handle) throw new Error("input element not found");
-  await page.evaluate(
-    ({ el, value }) => {
-      const node = el as HTMLInputElement;
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      setter?.call(node, value);
-      node.dispatchEvent(new Event("input", { bubbles: true }));
-      node.dispatchEvent(new Event("change", { bubbles: true }));
-    },
-    { el: handle, value: iso },
-  );
-}
 
 async function gotoHome(page: Page, query = "") {
   await page.goto(`/?mockDate=${MOCK_DATE}${query}`);
@@ -59,6 +38,11 @@ async function openPopover(page: Page) {
   await trigger.click();
   const dialog = page.locator("[data-date-range-popover]");
   await expect(dialog).toBeVisible();
+  // The picker-pop entrance animation moves the dialog — wait for it to
+  // finish so geometry assertions and clicks see the settled position.
+  await dialog.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
   return { trigger, dialog };
 }
 
@@ -76,10 +60,10 @@ test.describe("Home date-range picker (desktop)", () => {
       await expect(strip.getByRole("button", { name: "Today" })).toBeVisible();
     });
 
-    // Scaffold smoke test — inputs + disabled Apply (draft == value). The home
-    // popover carries NO preset shortcuts: the pill row next to the trigger
-    // already is the fast path, so the dialog only offers the custom range.
-    await test.step("popover scaffold + Apply initially disabled", async () => {
+    // Scaffold smoke test — range calendar + disabled Apply (draft == value).
+    // The home popover carries NO preset shortcuts (the pill row is the fast
+    // path) and NO native date inputs (the inline calendar replaces them).
+    await test.step("popover scaffold: calendar, no presets, Apply disabled", async () => {
       const { dialog } = await openPopover(page);
       await expect(
         dialog.getByRole("heading", { name: /When are you heading out\?/ }),
@@ -87,38 +71,41 @@ test.describe("Home date-range picker (desktop)", () => {
       for (const label of ["Today", "This weekend", "Next 7 days", "Next 30 days"]) {
         await expect(dialog.getByRole("button", { name: label, exact: true })).toHaveCount(0);
       }
-      await expect(dialog.locator('input[type="date"]')).toHaveCount(2);
+      await expect(dialog.locator('input[type="date"]')).toHaveCount(0);
+      await expect(dialog.getByText("July 2026")).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
     });
 
-    // Bounds (issue #45): both inputs clamped to [today, today+30d] — no past
-    // dates, end at most a month out.
-    await test.step("inputs bounded to [today, today+30d]", async () => {
+    // Bounds (issue #45): out-of-window days are disabled up front and the
+    // month navigation clamps to [today's month, max month].
+    await test.step("past days disabled + month nav clamps to the window", async () => {
       const dialog = page.locator("[data-date-range-popover]");
-      const fromInput = dialog.locator('input[type="date"]').first();
-      const toInput = dialog.locator('input[type="date"]').nth(1);
-      await expect(fromInput).toHaveAttribute("min", TODAY);
-      await expect(fromInput).toHaveAttribute("max", MAX);
-      await expect(toInput).toHaveAttribute("min", TODAY);
-      await expect(toInput).toHaveAttribute("max", MAX);
+      await expect(dialog.getByRole("button", { name: "7 July 2026", exact: true })).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: "8 July 2026", exact: true })).toBeEnabled();
+      await expect(dialog.getByRole("button", { name: "Previous month" })).toBeDisabled();
+
+      await dialog.getByRole("button", { name: "Next month" }).click();
+      await expect(dialog.getByText("August 2026")).toBeVisible();
+      // Window max is 2026-08-07 (today + 30d).
+      await expect(
+        dialog.getByRole("button", { name: "7 August 2026", exact: true }),
+      ).toBeEnabled();
+      await expect(
+        dialog.getByRole("button", { name: "8 August 2026", exact: true }),
+      ).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: "Next month" })).toBeDisabled();
+      await dialog.getByRole("button", { name: "Previous month" }).click();
+      await expect(dialog.getByText("July 2026")).toBeVisible();
     });
 
-    // Native min/max block the calendar UI; a forced out-of-bounds value must
-    // still invalidate the draft (Apply disabled + red bounds error).
-    await test.step("past date disables Apply with bounds error", async () => {
+    // Tap-tap range on the calendar → Apply commits draft → URL.
+    await test.step("tap start + tap end + Apply → ?from=&to=", async () => {
       const dialog = page.locator("[data-date-range-popover]");
-      await setDateInput(page, dialog.locator('input[type="date"]').first(), "2026-07-01");
-      await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
-      await expect(dialog.getByText(/Pick dates between/i)).toBeVisible();
-    });
-
-    // Typed range (no presets on home) → Apply commits draft → URL.
-    await test.step("typed weekend range + Apply → ?from=&to=", async () => {
-      const dialog = page.locator("[data-date-range-popover]");
-      await setDateInput(page, dialog.locator('input[type="date"]').first(), SAT);
-      await setDateInput(page, dialog.locator('input[type="date"]').nth(1), SUN);
-      await expect(dialog.locator('input[type="date"]').first()).toHaveValue(SAT);
-      await expect(dialog.locator('input[type="date"]').nth(1)).toHaveValue(SUN);
+      await dialog.getByRole("button", { name: "11 July 2026", exact: true }).click();
+      await dialog.getByRole("button", { name: "12 July 2026", exact: true }).click();
+      await expect(
+        dialog.getByRole("button", { name: "11 July 2026", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`from=${SAT}`));
       await expect(page).toHaveURL(new RegExp(`to=${SUN}`));
@@ -174,9 +161,16 @@ test.describe("Home date-range picker (desktop)", () => {
         /bg-gradient/,
       );
 
+      // Reopening shows the committed range selected on the calendar
+      // (viewMonth follows `from`), with Apply disabled (draft == value).
       const { dialog } = await openPopover(page);
-      await expect(dialog.locator('input[type="date"]').first()).toHaveValue(SAT);
-      await expect(dialog.locator('input[type="date"]').nth(1)).toHaveValue(SUN);
+      await expect(dialog.getByText("July 2026")).toBeVisible();
+      await expect(
+        dialog.getByRole("button", { name: "11 July 2026", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        dialog.getByRole("button", { name: "12 July 2026", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
       await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
     });
 
