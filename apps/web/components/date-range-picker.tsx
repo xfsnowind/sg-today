@@ -363,10 +363,12 @@ export function DateRangePicker({
 
   const isDirty = draft.from !== value.from || draft.to !== value.to;
   const orderValid = !draft.from || !draft.to || draft.from <= draft.to;
-  // Bounds only apply when the corresponding prop is set; bare usage keeps
-  // the original unvalidated behaviour.
-  const boundOk = (d: string | null) =>
-    !d || ((!disablePast || d >= todayIso) && (!maxDateIso || d <= maxDateIso));
+  // One bounds predicate for the day cells AND the draft validation (review
+  // F15 — the two had drifted: the draft check skipped the floor when
+  // disablePast was off, silently accepting a stale URL value older than
+  // any day the calendar can display).
+  const selectableDay = (d: string) => d >= minDateIso && (!maxDateIso || d <= maxDateIso);
+  const boundOk = (d: string | null) => !d || selectableDay(d);
   const inBounds = boundOk(draft.from) && boundOk(draft.to);
   const draftValid = orderValid && inBounds;
   const draftNights = draft.from && draft.to ? nightCount(draft.from, draft.to) : 0;
@@ -592,7 +594,7 @@ export function DateRangePicker({
                         draft.from !== bandEnd &&
                         iso >= draft.from &&
                         iso <= bandEnd;
-                      const disabled = iso < minDateIso || (!!maxDateIso && iso > maxDateIso);
+                      const disabled = !selectableDay(iso);
                       return (
                         <div
                           key={iso}
@@ -640,7 +642,7 @@ export function DateRangePicker({
                   ) : !inBounds ? (
                     <p className="text-xs font-semibold text-red-600">
                       {t("errOutOfBounds", {
-                        min: fmtDisplay(todayIso),
+                        min: fmtDisplay(minDateIso),
                         max: maxDateIso ? fmtDisplay(maxDateIso) : "",
                       })}
                     </p>

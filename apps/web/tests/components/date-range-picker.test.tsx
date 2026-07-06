@@ -487,6 +487,16 @@ describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
   });
 
+  it("the −30d floor now applies to committed values too — one bounds predicate (review F15)", () => {
+    // Deliberate change: the draft validation used to skip the floor when
+    // disablePast was off, silently accepting a stale URL value older than
+    // any day the calendar can even display. Day cells and validation now
+    // share one predicate, so such a value surfaces the bounds error.
+    renderPicker({ value: { from: "2026-01-01", to: "2026-04-16" } }); // floor: 2026-03-16
+    openDialog();
+    expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
+  });
+
   it("keeps the Next 30 days preset applyable (boundary case)", () => {
     const { onChange } = renderPicker(bounded);
     openDialog();
