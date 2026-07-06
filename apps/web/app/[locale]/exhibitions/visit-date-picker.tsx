@@ -10,13 +10,15 @@ export type VisitRange = DateRange;
  * same draft-pattern popover). Keeps the original `exhibitions.visitDate`
  * copy and the `visit_date_*` analytics event names unchanged.
  *
- * Same tap-tap range calendar as the home picker, with the per-surface
+ * Same tap-tap range calendar AND the same bounds as the home picker —
+ * visit dates clamp to [today, today+30d] (past days disabled, one-month
+ * horizon). Planning a visit is inherently forward-looking; the Recently
+ * ended archive still surfaces past closures on its own (it only hides
+ * while a from-today range is active), and stale ?from=/?to= URLs keep
+ * filtering — the bounds gate the picker UI, not the URL. Per-surface
  * differences kept:
  * - presets stay (this page has no date-pill row — they're the only fast
  *   path) and reflect straight onto the calendar;
- * - no disablePast/maxAheadDays bounds — recent-past visit windows stay
- *   pickable (Recently ended archive) and long-run exhibitions have no
- *   30-day horizon; the calendar floor is the legacy today−30d;
  * - "chip" trigger skin, matching the exhibition filter chips.
  */
 export function VisitDatePicker({
@@ -33,6 +35,8 @@ export function VisitDatePicker({
       i18nNamespace="exhibitions.visitDate"
       analyticsPrefix="visit_date"
       selectionMode="calendar"
+      disablePast
+      maxAheadDays={30}
     />
   );
 }

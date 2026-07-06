@@ -131,8 +131,8 @@ function buildPresets(now: Date): Preset[] {
  * (`{prefix}_open/apply/clear/cancel` event names), `mockNow` (dev/e2e
  * clock override for the presets), `count` (live result count suffixed
  * onto the active trigger, audit #121 pattern), `disablePast` +
- * `maxAheadDays` (issue #45 bounds — home clamps to [today, today+30d];
- * exhibitions keeps its ±30d window by not passing them).
+ * `maxAheadDays` (issue #45 bounds — both surfaces clamp to
+ * [today, today+30d]; omitting them keeps the legacy −30d floor).
  */
 export function DateRangePicker({
   value,
@@ -313,8 +313,8 @@ export function DateRangePicker({
 
   const isDirty = draft.from !== value.from || draft.to !== value.to;
   const orderValid = !draft.from || !draft.to || draft.from <= draft.to;
-  // Bounds only apply when the corresponding prop is set, so surfaces
-  // without them (exhibitions) keep the original unvalidated behaviour.
+  // Bounds only apply when the corresponding prop is set; bare usage keeps
+  // the original unvalidated behaviour.
   const boundOk = (d: string | null) =>
     !d || ((!disablePast || d >= todayIso) && (!maxDateIso || d <= maxDateIso));
   const inBounds = boundOk(draft.from) && boundOk(draft.to);

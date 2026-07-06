@@ -231,6 +231,7 @@
       "previewEndBy": "截至 {date} 结束的展览",
       "previewPickRange": "选择单个日期或日期范围。",
       "errInvalidRange": "「开始日期」必须早于或等于「结束日期」。",
+      "errOutOfBounds": "请选择 {min} 至 {max} 之间的日期。",
       "prevMonth": "上个月",
       "nextMonth": "下个月"
     },

@@ -318,8 +318,9 @@ describe("<DateRangePicker>", () => {
   });
 });
 
-// Issue #45 bounds — the home picker only offers [today, today+30d]. The
-// props are opt-in so the exhibitions wrapper keeps its ±30d window.
+// Issue #45 bounds — both surfaces clamp to [today, today+30d]; the props
+// stay opt-in on the shared component (the bare default keeps the legacy
+// −30d floor + open end, covered below).
 describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
   const bounded = { disablePast: true, maxAheadDays: 30 } as const;
 
@@ -383,7 +384,7 @@ describe("<VisitDatePicker> (exhibitions wrapper)", () => {
     expect(screen.getByRole("dialog", { name: "exhibitions:dialog" })).toBeInTheDocument();
   });
 
-  it("uses the range calendar with presets and no bounds", () => {
+  it("uses the range calendar with presets and the home bounds", () => {
     // The wrapper takes no mockNow prop — freeze the clock so the calendar
     // month is deterministic (Wed 2026-04-15 SGT, same as FAKE_NOW).
     vi.useFakeTimers();
@@ -397,9 +398,14 @@ describe("<VisitDatePicker> (exhibitions wrapper)", () => {
     expect(screen.getByText("April 2026")).toBeInTheDocument();
     // …but the presets stay: they're this surface's only fast path.
     expect(screen.getByRole("button", { name: "This weekend" })).toBeInTheDocument();
-    // And no home bounds — recent-past days (legacy −30d floor) stay
-    // pickable, matching the Recently ended archive semantics.
-    expect(screen.getByRole("button", { name: "10 April 2026" })).toBeEnabled();
+
+    // Bounds now match the home picker ([today, today+30d]) — the legacy
+    // −30d past floor is deliberately gone: past visit dates are disabled.
+    expect(screen.getByRole("button", { name: "10 April 2026" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "14 April 2026" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "15 April 2026" })).toBeEnabled();
+    // Current month is the min month → no navigating into the past.
+    expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
 
     // A preset click reflects straight onto the calendar.
     fireEvent.click(screen.getByRole("button", { name: "Today" }));
@@ -407,6 +413,28 @@ describe("<VisitDatePicker> (exhibitions wrapper)", () => {
       "aria-pressed",
       "true",
     );
+    vi.useRealTimers();
+  });
+
+  it("caps the visit window at today+30d (Next 30 days stays applyable)", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FAKE_NOW);
+    const onChange = vi.fn();
+    render(<VisitDatePicker value={{ from: null, to: null }} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "exhibitions:aria" }));
+
+    // Max is 2026-05-15 → May is the last reachable month; 16 May disabled.
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "16 May 2026" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "15 May 2026" })).toBeEnabled();
+
+    // The Next 30 days preset lands exactly on the cap and must still commit.
+    fireEvent.click(screen.getByRole("button", { name: "Next 30 days" }));
+    const apply = screen.getByRole("button", { name: "Apply" });
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+    expect(onChange).toHaveBeenCalledWith({ from: "2026-04-15", to: "2026-05-15" });
     vi.useRealTimers();
   });
 });
