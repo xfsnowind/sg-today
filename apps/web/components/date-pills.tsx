@@ -98,10 +98,11 @@ export function DatePills({ active, onChange, mockNow, count, trailing }: DatePi
     const ro = new ResizeObserver(compute);
     ro.observe(container);
     // The trigger's label grows when a range is applied ("11 Jul → 12 Jul · N")
-    // — re-measure so the pills give way.
+    // — re-measure so the pills give way. `trailing` sits in the deps so a
+    // slot that mounts on a later render still gets observed (review F14).
     if (trailingRef.current) ro.observe(trailingRef.current);
     return () => ro.disconnect();
-  }, [options]);
+  }, [options, trailing]);
 
   // Always make sure the active pill is visible. If it's been pushed into the
   // overflow group, swap it with the last visible pill so users see their

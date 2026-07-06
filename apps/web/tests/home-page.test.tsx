@@ -211,11 +211,23 @@ function makeTFunction(ns: string) {
   };
 }
 
-// Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
+// Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer).
+// The t function is cached per namespace — the real useTranslations returns a
+// referentially-stable t across renders, and components key memos/effects on
+// it (a fresh closure per render masked the DatePills deps bug, review F14).
+const tFunctionCache = new Map<string, ReturnType<typeof makeTFunction>>();
+function cachedTFunction(ns: string) {
+  let t = tFunctionCache.get(ns);
+  if (!t) {
+    t = makeTFunction(ns);
+    tFunctionCache.set(ns, t);
+  }
+  return t;
+}
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
   NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => children,
-  useTranslations: (ns: string) => makeTFunction(ns),
+  useTranslations: (ns: string) => cachedTFunction(ns),
 }));
 
 // Mock next-intl/server for any remaining server components that may use getTranslations
@@ -2291,6 +2303,37 @@ describe("DatePills", () => {
     const row = trigger.closest(".flex.flex-row");
     expect(row).not.toBeNull();
     expect(row!.contains(screen.getByRole("button", { name: "Today" }))).toBe(true);
+  });
+
+  it("observes a trailing slot that mounts after the first render (review F14)", () => {
+    // The measurement effect used to observe trailingRef once, keyed only on
+    // [options] — a caller rendering `trailing` conditionally mounted the
+    // slot after the effect ran, so label growth never re-measured the row.
+    const observed: Element[] = [];
+    const OrigRO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      observe(el: Element) {
+        observed.push(el);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const { rerender } = render(<DatePills active="today" onChange={vi.fn()} />);
+      rerender(
+        <DatePills
+          active="today"
+          onChange={vi.fn()}
+          trailing={<button type="button">Pick dates…</button>}
+        />,
+      );
+      const trigger = screen.getByRole("button", { name: "Pick dates…" });
+      // The trailing wrapper itself must be under observation — the row
+      // container is observed anyway and would mask a missing observe.
+      expect(observed).toContain(trigger.parentElement);
+    } finally {
+      globalThis.ResizeObserver = OrigRO;
+    }
   });
 });
 
