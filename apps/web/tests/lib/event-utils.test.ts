@@ -131,6 +131,69 @@ describe("isSGTMidnight", () => {
 });
 
 describe("isAllDayEvent", () => {
+  // GBTB daily long-runners (Botero / David Hockney / Disney Garden of
+  // Wonder) — open every day for months with real opening hours. They are
+  // exhibitions, not time-bucket events, but gbtb can't join
+  // NO_TIME_SOURCES wholesale: it also lists genuinely timed one-offs
+  // (concerts) and evening-only shows (Borealis).
+  describe("gbtb daily long-runners", () => {
+    const boteroOccurrence = {
+      // getEvents expands recurring rows per-day: start/end are the DAY's
+      // session, the series window lives in _parent_*.
+      start_time: "2026-07-11T10:00:00+08:00",
+      end_time: "2026-07-11T19:00:00+08:00",
+      source: "gbtb",
+      is_recurring: true,
+      schedule_pattern: { repeatFrequency: "P1D" as const },
+      _parent_start_time: "2026-04-26T10:00:00+08:00",
+      _parent_end_time: "2026-08-31T19:00:00+08:00",
+    };
+
+    it("treats a P1D multi-month gbtb run as an exhibition", () => {
+      expect(isAllDayEvent(boteroOccurrence)).toBe(true);
+    });
+
+    it("treats a pattern-less recurring multi-month gbtb run as an exhibition (flower shows)", () => {
+      // Date-range-only prose ("Mon, 8 Jun 2026 - Sun, 14 Mar 2027") yields
+      // no schedule_pattern; gbtb generates daily occurrences for these, so
+      // the absence of a weekly byDay means "open every day".
+      expect(isAllDayEvent({ ...boteroOccurrence, schedule_pattern: null })).toBe(true);
+    });
+
+    it("keeps gbtb weekly evening shows (Borealis) in their time bucket", () => {
+      expect(
+        isAllDayEvent({
+          ...boteroOccurrence,
+          start_time: "2026-07-11T20:00:00+08:00",
+          end_time: "2026-07-11T20:30:00+08:00",
+          schedule_pattern: { repeatFrequency: "P1W" },
+        }),
+      ).toBe(false);
+    });
+
+    it("keeps gbtb one-off timed events (concerts) in their time bucket", () => {
+      expect(
+        isAllDayEvent({
+          start_time: "2026-05-27T15:00:00+08:00",
+          end_time: "2026-05-27T16:30:00+08:00",
+          source: "gbtb",
+          is_recurring: false,
+          schedule_pattern: null,
+        }),
+      ).toBe(false);
+    });
+
+    it("requires a multi-day window — a short P1D run stays in the grid", () => {
+      expect(
+        isAllDayEvent({
+          ...boteroOccurrence,
+          _parent_start_time: "2026-07-11T10:00:00+08:00",
+          _parent_end_time: "2026-07-12T19:00:00+08:00",
+        }),
+      ).toBe(false);
+    });
+  });
+
   it("returns true for SGT midnight start from a NO_TIME_SOURCES source", () => {
     expect(
       isAllDayEvent({
