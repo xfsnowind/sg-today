@@ -111,7 +111,8 @@ export function middleware(req: NextRequest): NextResponse {
   res.headers.append("Link", '</llms.txt>; rel="describedby"; type="text/markdown"');
 
   // 6) Keep *.pages.dev hosts out of search indexes. That covers PR preview
-  //    deployments (.github/workflows/preview.yml) AND the bare
+  //    deployments (created by the Cloudflare Pages GitHub integration —
+  //    dashboard-side, not a workflow in this repo) AND the bare
   //    sg-today.pages.dev production alias — both serve the same content as
   //    the canonical sgtoday.sg. Cloudflare does NOT stamp X-Robots-Tag on
   //    preview deployments (verified against a live preview 2026-07-06,
