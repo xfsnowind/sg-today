@@ -342,6 +342,12 @@ export function DateRangePicker({
   // range, so an invalid from > to draft is unrepresentable here.
   const onDayClick = (iso: string) => {
     setDraft((d) => {
+      // A to-only draft (shared "?to=" URL) keeps its committed upper bound:
+      // the first tap fills the missing start when it fits, instead of
+      // silently discarding `to` (review F13). A tap past `to` restarts.
+      if (!d.from && d.to) {
+        return iso <= d.to ? { from: iso, to: d.to } : { from: iso, to: null };
+      }
       if (!d.from || d.to) return { from: iso, to: null };
       if (iso < d.from) return { from: iso, to: null };
       return { from: d.from, to: iso };

@@ -247,6 +247,24 @@ describe("<DateRangePicker>", () => {
       );
     });
 
+    it("first tap on a to-only draft fills `from` and keeps the committed `to` (review F13)", () => {
+      // ?to= URLs are a supported state — a user opening a shared "until X"
+      // link to add a start date must not silently lose the upper bound.
+      const { onChange } = renderPicker({ ...calendar, value: { from: null, to: "2026-04-20" } });
+      openDialog();
+      fireEvent.click(screen.getByRole("button", { name: "17 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(onChange).toHaveBeenCalledWith({ from: "2026-04-17", to: "2026-04-20" });
+    });
+
+    it("a tap past a to-only draft's upper bound restarts the range", () => {
+      const { onChange } = renderPicker({ ...calendar, value: { from: null, to: "2026-04-20" } });
+      openDialog();
+      fireEvent.click(screen.getByRole("button", { name: "25 April 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(onChange).toHaveBeenCalledWith({ from: "2026-04-25", to: null });
+    });
+
     it("clicking an earlier day restarts the range", () => {
       const { onChange } = renderPicker(calendar);
       openDialog();
