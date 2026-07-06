@@ -28,6 +28,22 @@ test.describe("Test 10: Link response headers", () => {
     expect(joined).toMatch(/<\/llms\.txt>;\s*rel="describedby";\s*type="text\/markdown"/);
   });
 
+  test("pages.dev hosts are noindexed; the canonical host is not", async ({ request }) => {
+    // Cloudflare Pages does NOT stamp X-Robots-Tag on preview deployments
+    // (verified against a live preview 2026-07-06, contrary to its docs), and
+    // the preview's robots.txt is the app's own Allow: / — so previews (and
+    // the bare sg-today.pages.dev production alias) would be indexable
+    // duplicate content. middleware.ts adds the header for *.pages.dev hosts.
+    const preview = await request.get("/", {
+      headers: { Host: "ci-preview-deployments.sg-today.pages.dev" },
+    });
+    expect(preview.headers()["x-robots-tag"]).toBe("noindex");
+
+    // The canonical host (localhost here, sgtoday.sg in prod) stays indexable.
+    const canonical = await request.get("/");
+    expect(canonical.headers()["x-robots-tag"]).toBeUndefined();
+  });
+
   test("robots.txt declares Content-Signal preferences", async ({ request }) => {
     // contentsignals.org / draft-romm-aipref-contentsignals — declares
     // ai-train / search / ai-input preferences. Verifies the handler is

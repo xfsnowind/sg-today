@@ -6,8 +6,8 @@ name: Preview
 # same-repo PR a Cloudflare Pages preview — note previews are SUBDOMAINS,
 # not subpaths: each deploy gets https://<hash>.sg-today.pages.dev plus a
 # stable per-branch alias https://<branch-slug>.sg-today.pages.dev.
-# Cloudflare serves previews with X-Robots-Tag: noindex, so they don't
-# leak into search.
+# Cloudflare does NOT stamp X-Robots-Tag on these (verified 2026-07-06,
+# contrary to its docs) — middleware.ts noindexes *.pages.dev hosts itself.
 on:
   pull_request:
 
@@ -70,7 +70,7 @@ jobs:
           BODY="$MARKER
           🔍 **Preview deployed:** ${{ steps.deploy.outputs.url }}
 
-          Redeployed on every push to this PR (commit $(git rev-parse --short HEAD)). Previews are \`*.sg-today.pages.dev\` subdomains served with \`noindex\`; production sgtoday.sg is unaffected."
+          Redeployed on every push to this PR (commit $(git rev-parse --short HEAD)). Previews are \`*.sg-today.pages.dev\` subdomains (noindexed by the app middleware); production sgtoday.sg is unaffected."
           PR=${{ github.event.pull_request.number }}
           CID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" \
             --jq "[.[] | select(.body | startswith(\"$MARKER\"))][0].id // empty")
