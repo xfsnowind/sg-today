@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
-import { isSGTMidnight, isValidIsoDay } from "@sg-today/types";
+import { isSGTMidnight, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 // Issue #31: previously we called `client.rpc("now")` to read the database
 // clock, but PostgREST doesn't expose Postgres built-ins like `now()` —
@@ -30,14 +30,14 @@ function extractSGTTime(isoTimestamp: string | null): string | null {
 
 /** Convert an ISO timestamp to a YYYY-MM-DD date string in SGT */
 function toSGTDate(isoStr: string): string {
-  return new Date(isoStr).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  return sgtDayOf(new Date(isoStr));
 }
 
 function getDateRange(filter: string, serverNow: Date): { start: string; end: string } {
-  // Compute SGT start-of-day as a timezone-independent UTC timestamp.
-  // Using toLocaleDateString with "en-CA" gives YYYY-MM-DD format in SGT,
-  // then we parse with explicit +08:00 so it works regardless of machine timezone.
-  const sgtDateStr = serverNow.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  // Compute SGT start-of-day as a timezone-independent UTC timestamp:
+  // sgtDayOf gives the SGT YYYY-MM-DD, then we parse with explicit +08:00
+  // so it works regardless of machine timezone.
+  const sgtDateStr = sgtDayOf(serverNow);
   const sod = new Date(sgtDateStr + "T00:00:00+08:00");
   // SGT day-of-week: parse from sgtDateStr (YYYY-MM-DD) to avoid local TZ issues
   const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
@@ -133,12 +133,23 @@ function getCustomRange(
   to: string | undefined,
   serverNow: Date,
 ): { start: string; end: string } {
-  const sgtToday = serverNow.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  const sgtToday = sgtDayOf(serverNow);
   const start = new Date(`${from ?? sgtToday}T00:00:00+08:00`);
   const end = to
     ? new Date(new Date(`${to}T00:00:00+08:00`).getTime() + DAY_MS)
     : new Date(start.getTime() + 31 * DAY_MS);
   return { start: start.toISOString(), end: end.toISOString() };
+}
+
+/**
+ * PostgREST OR-clause: the event's [start_time, end_time] interval overlaps
+ * a window starting at `start` — end_time past the window start, or no
+ * end_time and the event starts inside the window. One definition for the
+ * preset AND custom-range branches (review F15: the string was duplicated
+ * verbatim, a ready-made drift trap for the next null-end_time fix).
+ */
+function overlapsFrom(start: string): string {
+  return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
 }
 
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
@@ -201,25 +212,18 @@ export async function getEvents(
   if (isPast) {
     // Preset ranges always carry an upper bound.
     q1 = q1.lt("start_time", end);
-  } else if (hasRange) {
-    // Arbitrary range: same overlap test as weekend/week below (from-only
-    // ranges carry the implicit +30d horizon from getCustomRange).
-    q1 = q1
-      .lt("start_time", end)
-      .or(`end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`);
-  } else if (date === "today" || date === "tomorrow") {
+  } else if (!hasRange && (date === "today" || date === "tomorrow")) {
     // Include ongoing events (started before now, still running)
     const nowIso = serverNow.toISOString();
     q1 = q1.or(
       `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
     );
   } else {
-    // weekend / week / next-week: include any event whose [start_time, end_time]
-    // interval overlaps the range. An event overlaps [start, end) if its
-    // start_time < end AND (end_time >= start OR end_time is null and start_time falls in range).
-    q1 = q1
-      .lt("start_time", end)
-      .or(`end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`);
+    // Multi-day windows — weekend / week / next-week presets and custom
+    // from/to ranges alike: any event whose [start_time, end_time] interval
+    // overlaps [start, end). Custom from-only ranges carry the implicit
+    // +30d horizon from getCustomRange, so `end` is always concrete.
+    q1 = q1.lt("start_time", end).or(overlapsFrom(start));
   }
 
   if (category && category !== "all") {

@@ -22,6 +22,16 @@ export function isValidIsoDay(s: string | null | undefined): s is string {
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
+/**
+ * YYYY-MM-DD of an instant in Asia/Singapore. SGT is UTC+8 with no DST, so
+ * plain arithmetic is exact. The one canonical derivation — PR #46 review
+ * F15 found three copies (the range picker's manual +8h math, getCustomRange
+ * and the home rangeStartKey both via toLocaleDateString("en-CA")).
+ */
+export function sgtDayOf(instant: Date): string {
+  return new Date(instant.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 export function isSGTMidnight(iso: string | null | undefined): boolean {
   if (!iso) return false;
   const d = new Date(iso);
