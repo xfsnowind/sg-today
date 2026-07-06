@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-import { isValidIsoDay } from "@sg-today/types";
+import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
 import { formatMonthDay } from "@/lib/format-date";
 import type { Locale } from "@/i18n/routing";
 
@@ -28,18 +28,10 @@ export function parseRangeParams(from: string | null, to: string | null): DateRa
   return { from: f, to: t };
 }
 
-const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
-
 // Desktop dialog geometry — POPOVER_WIDTH must match the w-[320px] class on
 // the dialog. Used to clamp the fixed-position anchor to the viewport.
 const POPOVER_WIDTH = 320;
 const VIEWPORT_GUTTER = 8;
-
-function sgtToday(base: Date): Date {
-  const sgt = new Date(base.getTime() + SGT_OFFSET_MS);
-  sgt.setUTCHours(0, 0, 0, 0);
-  return sgt;
-}
 
 function fmtIso(d: Date): string {
   const y = d.getUTCFullYear();
@@ -105,8 +97,8 @@ interface Preset {
 }
 
 function buildPresets(now: Date): Preset[] {
-  const today = sgtToday(now);
-  const todayIso = fmtIso(today);
+  const todayIso = sgtDayOf(now);
+  const today = isoToDate(todayIso);
   const dow = today.getUTCDay(); // 0 = Sun
   const daysToSat = (6 - dow + 7) % 7;
   const sat = addDays(today, daysToSat);
@@ -293,7 +285,7 @@ export function DateRangePicker({
     if (open) setClockNow(mockNow ?? new Date());
   }, [open, mockNow]);
   const presets = useMemo(() => buildPresets(clockNow), [clockNow]);
-  const todayIso = useMemo(() => fmtIso(sgtToday(clockNow)), [clockNow]);
+  const todayIso = useMemo(() => sgtDayOf(clockNow), [clockNow]);
   const minDateIso = disablePast ? todayIso : fmtIso(addDays(isoToDate(todayIso), -30));
   const maxDateIso =
     maxAheadDays != null ? fmtIso(addDays(isoToDate(todayIso), maxAheadDays)) : undefined;

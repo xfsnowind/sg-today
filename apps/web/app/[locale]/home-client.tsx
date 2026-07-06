@@ -5,6 +5,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
+import { sgtDayOf } from "@sg-today/types";
 import type { Event, DateFilter } from "@sg-today/types";
 import { HeroSummary } from "@/components/hero-summary";
 import { DatePills } from "@/components/date-pills";
@@ -424,11 +425,8 @@ function HomeClientInner({
                 mockNow={validMockNow}
                 rangeStartKey={
                   rangeActive
-                    ? (range.from ??
-                      // to-only range starts "today" (matches getEvents default)
-                      (validMockNow ?? new Date()).toLocaleDateString("en-CA", {
-                        timeZone: "Asia/Singapore",
-                      }))
+                    ? // to-only range starts "today" (matches getEvents default)
+                      (range.from ?? sgtDayOf(validMockNow ?? new Date()))
                     : undefined
                 }
               />
