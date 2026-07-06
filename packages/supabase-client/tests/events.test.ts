@@ -699,19 +699,56 @@ describe("getEvents", () => {
       expect(orArgs.join()).not.toContain("2026-04-21T16:00:00.000Z");
     });
 
-    it("from-only range is open-ended (no start_time upper bound)", async () => {
+    it("from-only range gets an implicit 30-day horizon — NOT open-ended (review F3)", async () => {
+      // Deliberate behaviour change: a from-only range used to drop the
+      // upper bound entirely, which made q2 fetch every future occurrence
+      // of every recurring event unordered — past PostgREST's max-rows cap
+      // that silently truncates to non-deterministic missing days. The open
+      // end now caps at from+30d, matching the picker's maxAheadDays.
       const wednesday = new Date("2026-04-22T10:00:00+08:00");
       const { client, eventsQuery, occurrencesQuery } = createClient({ serverNow: wednesday });
 
       await getEvents(client as never, { from: "2026-07-18" });
 
       expect(getRangeStart(eventsQuery)).toBe("2026-07-17T16:00:00.000Z");
-      const ltCalls = eventsQuery.lt.mock.calls.filter((c: unknown[]) => c[0] === "start_time");
-      expect(ltCalls).toHaveLength(0);
-      // Occurrences: lower bound only
+      // Upper bound = Jul 18 + 31d midnight SGT (day window Jul 18…Aug 17
+      // inclusive — the same shape as the Next 30 days preset).
+      const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+      expect(ltArg![1]).toBe("2026-08-17T16:00:00.000Z");
       expect(occurrencesQuery.gte).toHaveBeenCalledWith("date", "2026-07-18");
-      const occLt = occurrencesQuery.lt.mock.calls.filter((c: unknown[]) => c[0] === "date");
-      expect(occLt).toHaveLength(0);
+      expect(occurrencesQuery.lt).toHaveBeenCalledWith("date", "2026-08-18");
+    });
+
+    it("orders the occurrence query by date so any row-cap truncation is deterministic (review F3)", async () => {
+      const { client, occurrencesQuery } = createClient({
+        serverNow: new Date("2026-04-22T10:00:00+08:00"),
+      });
+
+      await getEvents(client as never, { from: "2026-07-18" });
+
+      expect(occurrencesQuery.order).toHaveBeenCalledWith("date", { ascending: true });
+    });
+
+    it("computes the to+1d upper bound with UTC day math — immune to browser DST (review F4)", async () => {
+      // 2026-03-08 is the US spring-forward day. Browser-local setDate made
+      // "+1 day" 23h in America/New_York, landing the bound at 15:00Z
+      // instead of 16:00Z and excluding every recurring occurrence on the
+      // last selected day. SGT has no DST; the browser zone does.
+      const origTZ = process.env.TZ;
+      process.env.TZ = "America/New_York";
+      try {
+        const { client, eventsQuery, occurrencesQuery } = createClient({
+          serverNow: new Date("2026-03-02T10:00:00+08:00"),
+        });
+
+        await getEvents(client as never, { from: "2026-03-05", to: "2026-03-08" });
+
+        const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+        expect(ltArg![1]).toBe("2026-03-08T16:00:00.000Z");
+        expect(occurrencesQuery.lt).toHaveBeenCalledWith("date", "2026-03-09");
+      } finally {
+        process.env.TZ = origTZ;
+      }
     });
 
     it("to-only range starts from today (SGT)", async () => {

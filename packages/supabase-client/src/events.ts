@@ -110,26 +110,35 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings
  * (YYYY-MM-DD); `to` is inclusive so the upper bound is to+1d midnight SGT.
  * Missing `from` defaults to today (the home page is a "what's on" surface —
  * an "until X" range shouldn't dredge up long-finished events); missing `to`
- * leaves the range open-ended (end = null → no upper-bound clause).
+ * caps at from+30d, the same window the picker's maxAheadDays allows — a
+ * truly open end let the occurrence query fetch every future occurrence of
+ * every recurring event, unordered, past PostgREST's max-rows cap
+ * (review F3).
+ *
+ * Day arithmetic is millisecond-based on the +08:00-anchored instants:
+ * SGT has no DST, but getEvents runs in the browser, and a local setDate()
+ * "+1 day" is 23h/25h on the browser zone's transition days — which shifted
+ * the bound an hour and dropped the last selected day's occurrences
+ * (review F4).
  */
 function getCustomRange(
   from: string | undefined,
   to: string | undefined,
   serverNow: Date,
-): { start: string; end: string | null } {
+): { start: string; end: string } {
   const sgtToday = serverNow.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
   const start = new Date(`${from ?? sgtToday}T00:00:00+08:00`);
-  let end: Date | null = null;
-  if (to) {
-    end = new Date(`${to}T00:00:00+08:00`);
-    end.setDate(end.getDate() + 1);
-  }
-  return { start: start.toISOString(), end: end ? end.toISOString() : null };
+  const end = to
+    ? new Date(new Date(`${to}T00:00:00+08:00`).getTime() + DAY_MS)
+    : new Date(start.getTime() + 31 * DAY_MS);
+  return { start: start.toISOString(), end: end.toISOString() };
 }
 
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
@@ -191,12 +200,13 @@ export async function getEvents(
 
   if (isPast) {
     // Preset ranges always carry an upper bound.
-    q1 = q1.lt("start_time", end!);
+    q1 = q1.lt("start_time", end);
   } else if (hasRange) {
-    // Arbitrary range: same overlap test as weekend/week below, but the
-    // upper bound is optional (from-only ranges are open-ended).
-    if (end) q1 = q1.lt("start_time", end);
-    q1 = q1.or(`end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`);
+    // Arbitrary range: same overlap test as weekend/week below (from-only
+    // ranges carry the implicit +30d horizon from getCustomRange).
+    q1 = q1
+      .lt("start_time", end)
+      .or(`end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`);
   } else if (date === "today" || date === "tomorrow") {
     // Include ongoing events (started before now, still running)
     const nowIso = serverNow.toISOString();
@@ -208,7 +218,7 @@ export async function getEvents(
     // interval overlaps the range. An event overlaps [start, end) if its
     // start_time < end AND (end_time >= start OR end_time is null and start_time falls in range).
     q1 = q1
-      .lt("start_time", end!)
+      .lt("start_time", end)
       .or(`end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`);
   }
 
@@ -231,13 +241,16 @@ export async function getEvents(
   }
 
   const startDate = toSGTDate(start);
+  // Ordered by date so that if the window ever exceeds PostgREST's max-rows
+  // cap, truncation drops the furthest days deterministically instead of
+  // random ones (review F3).
   let q2 = client
     .from("event_occurrences")
     .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))")
     .gte("date", startDate)
-    .eq("event.status", "active");
-  // Open-ended custom ranges (from-only) have no upper day bound.
-  if (end) q2 = q2.lt("date", toSGTDate(end));
+    .lt("date", toSGTDate(end))
+    .eq("event.status", "active")
+    .order("date", { ascending: true });
 
   if (category && category !== "all") {
     q2 = q2.contains("event.category", [category]);
