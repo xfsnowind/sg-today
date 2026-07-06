@@ -80,6 +80,11 @@ function HomeClientInner({
   const [totalCount, setTotalCount] = useState(initialCount);
   const [fetchError, setFetchError] = useState(false);
   const [date, setDateState] = useState<DateFilter>(() => {
+    // Mutual exclusion also applies on load (review F6): when a valid range
+    // rides in the URL it wins, so the preset must reset to the default —
+    // otherwise a hidden ?date= survives in state and Clear re-activates it.
+    const preloaded = parseRangeParams(searchParams.get("from"), searchParams.get("to"));
+    if (preloaded.from || preloaded.to) return "today";
     if (initialDate) return initialDate;
     const d = searchParams.get("date") as DateFilter;
     return VALID_DATES.includes(d) ? d : "today";

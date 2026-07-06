@@ -876,6 +876,33 @@ describe("HomeClient", () => {
       );
     });
 
+    it("Clear after a URL-preloaded range lands on Today — not a hidden ?date= preset (review F6)", async () => {
+      // /?date=weekend&from=…&to=… — the range wins on load, but the stale
+      // `date` state used to survive and Clear re-activated the Weekend pill.
+      mockSearchParams.set("date", "weekend");
+      mockSearchParams.set("from", "2026-04-18");
+      mockSearchParams.set("to", "2026-04-19");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      const trigger = screen.getAllByRole("button", { name: "Filter by dates" })[0];
+      await act(async () => {
+        fireEvent.click(trigger);
+      });
+      const dialog = screen.getByRole("dialog", { name: "Choose dates" });
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Clear" }));
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      const lastReplace = mockRouterReplace.mock.calls.at(-1)?.[0] as string;
+      expect(lastReplace).not.toContain("date=weekend");
+      expect(mockGetEvents).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ date: "today", from: undefined, to: undefined }),
+      );
+      expect(screen.getByRole("button", { name: "Today" }).className).toContain("bg-gradient");
+    });
+
     it("picking a discrete pill clears the active range (mutual exclusion)", async () => {
       mockSearchParams.set("from", "2026-04-18");
       mockSearchParams.set("to", "2026-04-19");
