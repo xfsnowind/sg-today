@@ -146,7 +146,7 @@ Frontend features:
 - Sold-out cards shown at 70% opacity with gray badge (not hidden)
 - "Ended" badge on past time sections — only shown for "Today" filter, not future dates
 - Same-source venue-suffix dedup (e.g., "Workshop @ Tampines" vs "Workshop @ Novena")
-- Search is global — bypasses category filter to search across all categories
+- Search is global — bypasses category filter to search across all categories. Scope by page: on `/exhibitions` the nav SearchBar filters IN PLACE (`?search=` on the same path, stacking with chip + visit filters over title/venue/description); everywhere else it routes to the locale-aware home page (the `/zh` prefix is preserved)
 - Loading spinner overlay when switching category/date/search filters
 - **Sticky filter bar:** Date pills + category tabs stick below nav (top-14, z-40) with glassmorphism (bg-white/90 backdrop-blur-md) on scroll
 - **Mobile filters:** Two compact `<select>` dropdowns in a single row (date: orange gradient, category: dark bg) replace desktop pill/tab strips on <640px. Component: `MobileFilters` in `mobile-filters.tsx`
