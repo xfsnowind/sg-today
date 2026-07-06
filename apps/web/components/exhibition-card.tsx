@@ -6,6 +6,7 @@ import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { getOpenStatus, type OpenStatus } from "@/lib/museum-hours";
 import { getTimeDisplay } from "@/lib/exhibition-time";
+import { prettySourceName } from "@/lib/source-utils";
 import { ExhibitionTimeLine } from "./exhibition-time-line";
 
 const STATUS_TONE: Record<OpenStatus, string> = {
@@ -54,6 +55,12 @@ export function ExhibitionCard({
       ...(placement ? { placement } : {}),
     });
 
+  // Audit #89 parity with EventCard: never show the country-wide "Singapore"
+  // placeholder. Exhibition sources are mostly the venues themselves, so the
+  // source label doubles as the venue name (natgallery → "National Gallery
+  // Singapore", gbtb → "Gardens by the Bay", …).
+  const venueLine = event.venue?.name || prettySourceName(event.source);
+
   if (variant === "rail") {
     const widthClass = "w-[200px] sm:w-[220px] shrink-0";
     const borderClass = bordered ? "border border-[var(--color-border)]" : "";
@@ -93,9 +100,7 @@ export function ExhibitionCard({
           <h3 className="font-semibold leading-snug line-clamp-2 text-[13px] text-[var(--color-text-primary)] group-hover:text-[var(--color-orange)] transition-colors">
             {event.title}
           </h3>
-          <p className="text-[10px] text-[var(--color-text-muted)] mt-0.5 truncate">
-            {event.venue?.name || "Singapore"}
-          </p>
+          <p className="text-[10px] text-[var(--color-text-muted)] mt-0.5 truncate">{venueLine}</p>
           <div className="mt-1">
             <ExhibitionTimeLine display={display} />
           </div>
@@ -150,7 +155,7 @@ export function ExhibitionCard({
           {event.title}
         </h3>
         <p className="text-[11px] sm:text-xs text-[var(--color-text-muted)] mt-1 truncate">
-          {event.venue?.name || "Singapore"}
+          {venueLine}
         </p>
         <div className="mt-1.5">
           <ExhibitionTimeLine display={display} />
