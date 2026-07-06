@@ -769,6 +769,30 @@ describe("getEvents", () => {
       expect(orArg).toContain("2026-04-21T16:00:00.000Z");
     });
 
+    it("ignores shape-valid but semantically-invalid bounds (2026-13-01)", async () => {
+      const { client, eventsQuery } = createClient({
+        serverNow: new Date("2026-04-22T10:00:00+08:00"),
+      });
+
+      // Passes a YYYY-MM-DD shape check but is not a real calendar date —
+      // must not reach getCustomRange (whose toISOString would throw).
+      await getEvents(client as never, { date: "today", from: "2026-13-01", to: "2026-02-30" });
+
+      const orArg = eventsQuery.or.mock.calls[0]?.[0] as string;
+      expect(orArg).toContain("2026-04-21T16:00:00.000Z");
+    });
+
+    it("ignores an inverted from > to window and falls back to the date preset", async () => {
+      const { client, eventsQuery } = createClient({
+        serverNow: new Date("2026-04-22T10:00:00+08:00"),
+      });
+
+      await getEvents(client as never, { date: "today", from: "2026-07-20", to: "2026-07-10" });
+
+      const orArg = eventsQuery.or.mock.calls[0]?.[0] as string;
+      expect(orArg).toContain("2026-04-21T16:00:00.000Z");
+    });
+
     it("mockDate drives the default start of a to-only range", async () => {
       const { client, eventsQuery } = createClient({
         serverNow: new Date("2026-04-18T08:00:00+08:00"),

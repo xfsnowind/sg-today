@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { DateRangePicker } from "@/components/date-range-picker";
+import { DateRangePicker, parseRangeParams } from "@/components/date-range-picker";
 import { VisitDatePicker } from "@/app/[locale]/exhibitions/visit-date-picker";
 
 const trackEventMock = vi.fn();
@@ -436,5 +436,41 @@ describe("<VisitDatePicker> (exhibitions wrapper)", () => {
     fireEvent.click(apply);
     expect(onChange).toHaveBeenCalledWith({ from: "2026-04-15", to: "2026-05-15" });
     vi.useRealTimers();
+  });
+});
+
+// Review F1/F9 — the shared URL-param parser both surfaces (home,
+// exhibitions) run before a raw ?from=/?to= can reach the picker or
+// getEvents. Shape AND semantics are checked: "2026-13-01" passed the old
+// shape-only regex and crashed the month-label Intl formatter on first
+// render; "2026-7-5" (exhibitions passed params unvalidated) did the same.
+describe("parseRangeParams", () => {
+  it("accepts a valid pair", () => {
+    expect(parseRangeParams("2026-04-18", "2026-04-19")).toEqual({
+      from: "2026-04-18",
+      to: "2026-04-19",
+    });
+  });
+
+  it("nulls each malformed bound independently (shape)", () => {
+    expect(parseRangeParams("18/04/2026", "2026-04-19")).toEqual({
+      from: null,
+      to: "2026-04-19",
+    });
+    expect(parseRangeParams("2026-7-5", null)).toEqual({ from: null, to: null });
+  });
+
+  it("rejects shape-valid but semantically-invalid days", () => {
+    expect(parseRangeParams("2026-13-01", null)).toEqual({ from: null, to: null });
+    expect(parseRangeParams(null, "2026-02-30")).toEqual({ from: null, to: null });
+  });
+
+  it("drops an inverted pair whole (from > to)", () => {
+    expect(parseRangeParams("2026-07-20", "2026-07-10")).toEqual({ from: null, to: null });
+  });
+
+  it("keeps one-sided ranges", () => {
+    expect(parseRangeParams("2026-04-18", null)).toEqual({ from: "2026-04-18", to: null });
+    expect(parseRangeParams(null, "2026-04-19")).toEqual({ from: null, to: "2026-04-19" });
   });
 });

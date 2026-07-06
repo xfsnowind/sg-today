@@ -8,7 +8,7 @@ import { trackEvent } from "@sg-today/analytics";
 import type { Event, DateFilter } from "@sg-today/types";
 import { HeroSummary } from "@/components/hero-summary";
 import { DatePills } from "@/components/date-pills";
-import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
+import { DateRangePicker, parseRangeParams, type DateRange } from "@/components/date-range-picker";
 import { CategoryTabs } from "@/components/category-tabs";
 import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
@@ -30,11 +30,6 @@ const PAGE_SIZE = 200;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
 
 const EMPTY_RANGE: DateRange = { from: null, to: null };
-
-/** Issue #45: `?from=`/`?to=` must be strict YYYY-MM-DD — hand-edited URLs are ignored. */
-function parseDayParam(s: string | null): string | null {
-  return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
-}
 
 function deviceBreakpoint(): "mobile" | "desktop" {
   if (typeof window === "undefined") return "desktop";
@@ -95,10 +90,9 @@ function HomeClientInner({
   // Issue #45: arbitrary from/to window. When either bound is set the range
   // wins over the discrete `date` preset (pills deselect; getEvents gives
   // the range precedence) — and picking a pill clears the range again.
-  const [range, setRangeState] = useState<DateRange>(() => ({
-    from: parseDayParam(searchParams.get("from")),
-    to: parseDayParam(searchParams.get("to")),
-  }));
+  const [range, setRangeState] = useState<DateRange>(() =>
+    parseRangeParams(searchParams.get("from"), searchParams.get("to")),
+  );
   const rangeActive = !!(range.from || range.to);
   const [search, setSearchState] = useState(() => searchParams.get("search") ?? "");
   const [offset, setOffset] = useState(0);

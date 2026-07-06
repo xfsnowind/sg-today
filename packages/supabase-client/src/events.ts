@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
-import { isSGTMidnight } from "@sg-today/types";
+import { isSGTMidnight, isValidIsoDay } from "@sg-today/types";
 
 // Issue #31: previously we called `client.rpc("now")` to read the database
 // clock, but PostgREST doesn't expose Postgres built-ins like `now()` —
@@ -132,11 +132,6 @@ function getCustomRange(
   return { start: start.toISOString(), end: end ? end.toISOString() : null };
 }
 
-/** Strictly YYYY-MM-DD — anything else (hand-edited URLs) is ignored. */
-function isIsoDay(s: string | undefined): s is string {
-  return !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
-}
-
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
 
 function isEventOver(e: Event, nowMs: number): boolean {
@@ -169,10 +164,13 @@ export async function getEvents(
   const nowMs = serverNow.getTime();
 
   // Issue #45: an arbitrary from/to range (either bound) wins over the
-  // discrete `date` preset. Malformed bounds are dropped rather than parsed.
-  const rangeFrom = isIsoDay(from) ? from : undefined;
-  const rangeTo = isIsoDay(to) ? to : undefined;
-  const hasRange = !!(rangeFrom || rangeTo);
+  // discrete `date` preset. Malformed bounds are dropped rather than parsed —
+  // including shape-valid non-dates ("2026-13-01") and inverted windows
+  // (from > to), which would otherwise build a self-contradictory query.
+  const rangeFrom = isValidIsoDay(from) ? from : undefined;
+  const rangeTo = isValidIsoDay(to) ? to : undefined;
+  const rangeInverted = !!rangeFrom && !!rangeTo && rangeFrom > rangeTo;
+  const hasRange = !rangeInverted && !!(rangeFrom || rangeTo);
 
   const { start, end } = hasRange
     ? getCustomRange(rangeFrom, rangeTo, serverNow)

@@ -800,6 +800,40 @@ describe("HomeClient", () => {
       );
     });
 
+    it("ignores shape-valid but semantically-invalid ?from= without crashing (review F1)", async () => {
+      // "2026-13-01" passes a shape-only YYYY-MM-DD regex; before validation
+      // it reached the picker's month-label Intl formatter as an Invalid Date
+      // and threw RangeError during the first render.
+      mockSearchParams.set("from", "2026-13-01");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ from: undefined, to: undefined }),
+      );
+    });
+
+    it("drops an inverted ?from=&to= pair whole (review F9)", async () => {
+      mockSearchParams.set("from", "2026-07-20");
+      mockSearchParams.set("to", "2026-07-10");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      // The nonsense window never reaches getEvents and the pills stay on Today.
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ from: undefined, to: undefined }),
+      );
+      expect(screen.getByRole("button", { name: "Today" }).className).toContain("bg-gradient");
+    });
+
     it("deselects the discrete pills while a range is active", () => {
       mockSearchParams.set("from", "2026-04-18");
       mockSearchParams.set("to", "2026-04-19");

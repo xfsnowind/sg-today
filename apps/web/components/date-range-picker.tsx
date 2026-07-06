@@ -4,12 +4,28 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
+import { isValidIsoDay } from "@sg-today/types";
 import { formatMonthDay } from "@/lib/format-date";
 import type { Locale } from "@/i18n/routing";
 
 export interface DateRange {
   from: string | null; // YYYY-MM-DD
   to: string | null;
+}
+
+/**
+ * Parse raw `?from=`/`?to=` URL params into a DateRange (issue #45 —
+ * "malformed params are ignored on load"). Each bound must be a real
+ * calendar day (shape-valid non-dates like "2026-13-01" reach Invalid Date
+ * and throw in the calendar's Intl formatters), and an inverted pair
+ * (from > to) is dropped whole — it describes an empty window the picker
+ * can't even represent.
+ */
+export function parseRangeParams(from: string | null, to: string | null): DateRange {
+  const f = isValidIsoDay(from) ? from : null;
+  const t = isValidIsoDay(to) ? to : null;
+  if (f && t && f > t) return { from: null, to: null };
+  return { from: f, to: t };
 }
 
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
