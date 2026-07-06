@@ -99,6 +99,11 @@ function HomeClientInner({
     parseRangeParams(searchParams.get("from"), searchParams.get("to")),
   );
   const rangeActive = !!(range.from || range.to);
+  // What sibling analytics events report as date_filter (review F8): while a
+  // range is active the discrete `date` state is a meaningless "today" —
+  // scroll_depth / fetch_error / load_more_click must attribute to "range"
+  // like filter_view does, or range engagement pollutes the Today funnel.
+  const dateFilterLabel = rangeActive ? "range" : date;
   const [search, setSearchState] = useState(() => searchParams.get("search") ?? "");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -254,7 +259,7 @@ function HomeClientInner({
         trackEvent("fetch_error", {
           source: "events",
           message: err instanceof Error ? err.message : String(err),
-          date_filter: date,
+          date_filter: range.from || range.to ? "range" : date,
           category,
           has_search: !!search,
         });
@@ -276,7 +281,10 @@ function HomeClientInner({
     fetchEvents(true);
   }, [date, category, search, range.from, range.to]);
 
-  // Scroll-depth milestones (25/50/75/100). Fires once per filter combo.
+  // Scroll-depth milestones (25/50/75/100). Fires once per filter combo —
+  // a range change is a filter change too, so the range bounds sit in the
+  // deps (re-arming the milestone set) and the label attributes to "range"
+  // while one is active (review F8).
   useEffect(() => {
     const fired = new Set<number>();
     const onScroll = () => {
@@ -287,13 +295,13 @@ function HomeClientInner({
       for (const m of [25, 50, 75, 100]) {
         if (pct >= m && !fired.has(m)) {
           fired.add(m);
-          trackEvent("scroll_depth", { percent: m, date_filter: date, category });
+          trackEvent("scroll_depth", { percent: m, date_filter: dateFilterLabel, category });
         }
       }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [date, category]);
+  }, [date, category, range.from, range.to, dateFilterLabel]);
 
   return (
     <div className="min-h-screen bg-white">
@@ -549,7 +557,7 @@ function HomeClientInner({
               trackEvent("load_more_click", {
                 current_offset: offset,
                 total_count: totalCount,
-                date_filter: date,
+                date_filter: dateFilterLabel,
                 category,
               });
               void fetchEvents(false);

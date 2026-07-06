@@ -346,6 +346,13 @@ vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockGetEvents(...args),
 }));
 
+// Analytics — assert the date_filter label the sibling events report while
+// a range is active (review F8).
+const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }));
+vi.mock("@sg-today/analytics", () => ({
+  trackEvent: (...args: unknown[]) => mockTrackEvent(...args),
+}));
+
 // Mock museum-hours — default to "open", overridable per-test
 const { mockGetOpenStatus } = vi.hoisted(() => ({
   mockGetOpenStatus: vi.fn(() => "open" as "open" | "opening_soon" | "closing_soon" | "closed"),
@@ -379,6 +386,7 @@ beforeEach(() => {
   vi.setSystemTime(FAKE_NOW);
   mockRouterReplace.mockClear();
   mockGetEvents.mockClear();
+  mockTrackEvent.mockClear();
   mockGetEvents.mockResolvedValue({ data: [], count: 0 });
   mockGetOpenStatus.mockReturnValue("open");
   // Reset URL params between tests so one test's ?search=foo doesn't leak.
@@ -874,6 +882,80 @@ describe("HomeClient", () => {
         expect.anything(),
         expect.objectContaining({ from: "2026-04-18", to: "2026-04-19" }),
       );
+    });
+
+    it("load_more_click reports date_filter 'range' while a range is active (review F8)", async () => {
+      mockSearchParams.set("from", "2026-04-18");
+      mockSearchParams.set("to", "2026-04-19");
+      const events = Array.from({ length: 5 }, (_, i) =>
+        makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
+      );
+      mockGetEvents.mockResolvedValue({ data: events, count: 50 });
+      render(<HomeClient initialEvents={events} initialCount={50} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /show more/i }));
+      });
+
+      const call = mockTrackEvent.mock.calls.find((c) => c[0] === "load_more_click");
+      expect(call?.[1]).toMatchObject({ date_filter: "range" });
+    });
+
+    it("scroll_depth re-arms and reports 'range' when a range is applied (review F8)", async () => {
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      // Shadow the scroll geometry, remembering the original descriptors so
+      // the finally block restores the exact pre-test shape (a bare delete
+      // would leave e.g. window.scrollY undefined for later tests).
+      const geometry: Array<[object, string, PropertyDescriptor | undefined, number]> = [
+        [document.documentElement, "scrollHeight", undefined, 2000],
+        [window, "innerHeight", undefined, 800],
+        [window, "scrollY", undefined, 1200],
+      ];
+      for (const entry of geometry) {
+        entry[2] = Object.getOwnPropertyDescriptor(entry[0], entry[1]);
+        Object.defineProperty(entry[0], entry[1], { value: entry[3], configurable: true });
+      }
+      try {
+        await act(async () => {
+          fireEvent.scroll(window);
+        });
+        let depthCalls = mockTrackEvent.mock.calls.filter((c) => c[0] === "scroll_depth");
+        expect(depthCalls.at(-1)?.[1]).toMatchObject({ date_filter: "today" });
+
+        // Apply a range on the calendar — the milestone set must re-arm (the
+        // effect re-runs) and subsequent milestones must attribute to "range".
+        mockTrackEvent.mockClear();
+        const trigger = screen.getAllByRole("button", { name: "Filter by dates" })[0];
+        await act(async () => {
+          fireEvent.click(trigger);
+        });
+        const dialog = screen.getByRole("dialog", { name: "Choose dates" });
+        // Day clicks and Apply live in separate act blocks: Apply's disabled
+        // state only re-renders once the draft updates flush.
+        await act(async () => {
+          fireEvent.click(within(dialog).getByRole("button", { name: "18 April 2026" }));
+          fireEvent.click(within(dialog).getByRole("button", { name: "19 April 2026" }));
+        });
+        await act(async () => {
+          fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
+          await vi.advanceTimersByTimeAsync(100);
+        });
+
+        await act(async () => {
+          fireEvent.scroll(window);
+        });
+        depthCalls = mockTrackEvent.mock.calls.filter((c) => c[0] === "scroll_depth");
+        expect(depthCalls.length).toBeGreaterThan(0);
+        expect(depthCalls.at(-1)?.[1]).toMatchObject({ date_filter: "range" });
+      } finally {
+        for (const [target, prop, desc] of geometry) {
+          if (desc) Object.defineProperty(target, prop, desc);
+          else delete (target as Record<string, unknown>)[prop];
+        }
+      }
     });
 
     it("Clear after a URL-preloaded range lands on Today — not a hidden ?date= preset (review F6)", async () => {
