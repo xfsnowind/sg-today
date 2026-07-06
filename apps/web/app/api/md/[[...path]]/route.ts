@@ -11,6 +11,7 @@ import { renderEventsMarkdown } from "@/lib/markdown/events";
 import { renderExhibitionsMarkdown } from "@/lib/markdown/exhibitions";
 import { DATES, CATEGORIES, DATE_LABELS, CATEGORY_LABELS } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
+import { isValidIsoDay } from "@sg-today/types";
 import type { Event } from "@sg-today/types";
 
 export const runtime = "edge";
@@ -57,6 +58,7 @@ async function fetchEventsForDate(
   date: DateParam,
   category?: CategoryParam,
   search?: string,
+  range?: { from?: string; to?: string },
 ): Promise<{ events: Event[]; total: number }> {
   try {
     const supabase = getServerSupabase();
@@ -64,6 +66,8 @@ async function fetchEventsForDate(
       date,
       category,
       search,
+      from: range?.from,
+      to: range?.to,
       limit: 200,
     });
     return { events: data, total: count };
@@ -88,23 +92,45 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
   const search = searchParams.get("search") ?? undefined;
   const date = dateParam && isDate(dateParam) ? dateParam : "today";
   const category = categoryParam && isCategory(categoryParam) ? categoryParam : undefined;
-  const { events, total } = await fetchEventsForDate(date, category, search);
+  // Review F12: the markdown twin honours ?from=/?to= like the HTML page
+  // (the middleware rewrite preserves the query). Same rules as the client:
+  // real calendar days only, an inverted pair is dropped whole.
+  let from = isValidIsoDay(searchParams.get("from")) ? searchParams.get("from")! : undefined;
+  let to = isValidIsoDay(searchParams.get("to")) ? searchParams.get("to")! : undefined;
+  if (from && to && from > to) {
+    from = undefined;
+    to = undefined;
+  }
+  const hasRange = !!(from || to);
+  const { events, total } = await fetchEventsForDate(date, category, search, { from, to });
 
+  const rangeLabel = hasRange
+    ? from && to
+      ? `${from} → ${to}`
+      : from
+        ? `From ${from}`
+        : `Until ${to}`
+    : null;
   const heading = search
     ? `Search results for "${search}" — Singapore`
     : category
-      ? `${CATEGORY_LABELS[category]} in Singapore — ${DATE_LABELS[date]}`
-      : `Things to Do in Singapore — ${DATE_LABELS[date]}`;
+      ? `${CATEGORY_LABELS[category]} in Singapore — ${rangeLabel ?? DATE_LABELS[date]}`
+      : `Things to Do in Singapore — ${rangeLabel ?? DATE_LABELS[date]}`;
   const lead =
     "Refreshed daily from official venue calendars. Markdown twin of the homepage; the canonical HTML view is at https://sgtoday.sg.";
 
+  const rangeQs = hasRange
+    ? [from && `from=${from}`, to && `to=${to}`].filter(Boolean).join("&")
+    : "";
   const canonicalPath = search
     ? `/?search=${encodeURIComponent(search)}`
-    : category
-      ? `/events/${date}/${category}`
-      : date === "today"
-        ? "/"
-        : `/events/${date}`;
+    : hasRange
+      ? `/?${rangeQs}`
+      : category
+        ? `/events/${date}/${category}`
+        : date === "today"
+          ? "/"
+          : `/events/${date}`;
 
   return renderEventsMarkdown({
     heading,
@@ -112,7 +138,8 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
     events,
     totalCount: total,
     limit: 50,
-    groupByDay: date === "week" || date === "next-week" || date === "weekend",
+    // A custom window spans days like the multi-day presets do.
+    groupByDay: hasRange || date === "week" || date === "next-week" || date === "weekend",
     canonicalPath,
   });
 }

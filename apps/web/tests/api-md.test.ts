@@ -102,6 +102,36 @@ describe("GET /api/md", () => {
     expect(tokens).toBeGreaterThan(0);
   });
 
+  it("passes validated ?from=&to= through to getEvents on the homepage (review F12)", async () => {
+    // The middleware rewrite preserves the query — a range URL fetched with
+    // Accept: text/markdown must show the range view, not silently Today.
+    const res = await callGet("/api/md?from=2026-07-10&to=2026-07-12", undefined);
+    expect(res.status).toBe(200);
+    expect(mockedGetEvents).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ from: "2026-07-10", to: "2026-07-12" }),
+    );
+    const body = await res.text();
+    expect(body).toContain("2026-07-10");
+    // Canonical link keeps the shareable range params.
+    expect(body).toContain("from=2026-07-10");
+    expect(body).toContain("to=2026-07-12");
+  });
+
+  it("drops malformed or inverted range params like the HTML page (review F12)", async () => {
+    await callGet("/api/md?from=2026-13-01&to=2026-07-12", undefined);
+    let args = mockedGetEvents.mock.calls[0]?.[1] as { from?: string; to?: string };
+    expect(args.from).toBeUndefined();
+    expect(args.to).toBe("2026-07-12");
+
+    mockedGetEvents.mockClear();
+    mockedGetEvents.mockResolvedValue({ data: [makeEvent()], count: 1 });
+    await callGet("/api/md?from=2026-07-20&to=2026-07-10", undefined);
+    args = mockedGetEvents.mock.calls[0]?.[1] as { from?: string; to?: string };
+    expect(args.from).toBeUndefined();
+    expect(args.to).toBeUndefined();
+  });
+
   it("returns 404 markdown for unknown paths", async () => {
     const res = await callGet("/api/md/totally-bogus", ["totally-bogus"]);
     expect(res.status).toBe(404);
