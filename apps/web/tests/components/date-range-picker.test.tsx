@@ -298,6 +298,37 @@ describe("<DateRangePicker>", () => {
       expect(screen.getByLabelText("To")).toBeInTheDocument();
     });
 
+    it("clamps the desktop popover to the right viewport edge (review F7)", () => {
+      // The home trigger sits at the END of a non-wrapping pill row; at
+      // 640–930px viewports (still the isDesktop branch) a raw r.left pushed
+      // the fixed-position dialog off-screen — no scrollbar reaches it.
+      // JSDOM has no matchMedia — stub a desktop-reporting one.
+      const origMatchMedia = window.matchMedia;
+      const origInnerWidth = window.innerWidth;
+      window.matchMedia = vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as typeof window.matchMedia;
+      Object.defineProperty(window, "innerWidth", { value: 700, configurable: true });
+      try {
+        renderPicker(calendar);
+        const trigger = screen.getByRole("button", { name: "home:aria" });
+        trigger.getBoundingClientRect = () =>
+          ({ left: 500, right: 620, bottom: 100, top: 70, width: 120, height: 30 }) as DOMRect;
+        const dialog = openDialog();
+        // 700 − 320 (dialog) − 8 (gutter) = 372 — not the raw 500.
+        expect(dialog.style.left).toBe("372px");
+        expect(dialog.style.top).toBe("108px");
+      } finally {
+        window.matchMedia = origMatchMedia;
+        Object.defineProperty(window, "innerWidth", {
+          value: origInnerWidth,
+          configurable: true,
+        });
+      }
+    });
+
     it("pins the month label, weekday row and day aria-labels to UTC in any browser timezone (review F2)", () => {
       // The calendar's day cells are UTC-midnight instants; formatting them
       // in the browser's local zone shifts everything one day west of SGT —

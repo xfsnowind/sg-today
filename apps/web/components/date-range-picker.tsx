@@ -30,6 +30,11 @@ export function parseRangeParams(from: string | null, to: string | null): DateRa
 
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
+// Desktop dialog geometry — POPOVER_WIDTH must match the w-[320px] class on
+// the dialog. Used to clamp the fixed-position anchor to the viewport.
+const POPOVER_WIDTH = 320;
+const VIEWPORT_GUTTER = 8;
+
 function sgtToday(base: Date): Date {
   const sgt = new Date(base.getTime() + SGT_OFFSET_MS);
   sgt.setUTCHours(0, 0, 0, 0);
@@ -228,7 +233,15 @@ export function DateRangePicker({
     const update = () => {
       if (!triggerRef.current) return;
       const r = triggerRef.current.getBoundingClientRect();
-      setAnchor({ top: r.bottom + 8, left: r.left });
+      // Clamp to the right viewport edge (review F7): the home trigger sits
+      // at the END of a non-wrapping pill row, so at 640–930px viewports a
+      // raw r.left pushes the dialog off-screen — fixed-position overflow
+      // creates no scrollbar, leaving the far columns unreachable.
+      const left = Math.max(
+        VIEWPORT_GUTTER,
+        Math.min(r.left, window.innerWidth - POPOVER_WIDTH - VIEWPORT_GUTTER),
+      );
+      setAnchor({ top: r.bottom + 8, left });
     };
     update();
     window.addEventListener("resize", update);
