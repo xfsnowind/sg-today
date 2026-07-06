@@ -153,8 +153,10 @@ test.describe("/exhibitions page — hero + structure", () => {
       await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
     });
 
-    // Path-back-home #3: search bar redirects to home /?search= (no local index).
-    await test.step("search → /?search=", async () => {
+    // Search no longer bounces home — /exhibitions filters in place (see the
+    // dedicated "nav search filters in place" test below). This step used to
+    // assert the old /?search= redirect; it now pins the opposite.
+    await test.step("search stays on /exhibitions (no home redirect)", async () => {
       await page.goto("/exhibitions");
       await page.waitForLoadState("networkidle");
       const searchInput = page
@@ -164,8 +166,7 @@ test.describe("/exhibitions page — hero + structure", () => {
       if (!(await searchInput.isVisible().catch(() => false))) return; // mobile collapses
       await searchInput.fill("orchid");
       // SearchBar debounces 300ms; waitForURL is debounce-safe.
-      await page.waitForURL(/\/\?search=/, { timeout: 3000 });
-      expect(page.url()).toMatch(/\/\?search=/);
+      await page.waitForURL(/\/exhibitions\?(?:.*&)?search=orchid/, { timeout: 3000 });
     });
   });
 });
@@ -386,6 +387,32 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
       return;
     }
     await expect(lc.first()).toBeVisible();
+  });
+
+  // Nav search on /exhibitions filters IN PLACE — no bounce to the home
+  // page. Fixture-resilient: a guaranteed-no-match term proves the URL stays
+  // put + the empty state renders; clearing restores the full page. (What a
+  // match looks like is covered by unit tests against controlled fixtures.)
+  test("nav search filters in place instead of bouncing home", async ({ page }) => {
+    await page.goto("/exhibitions");
+    await page.waitForLoadState("networkidle");
+    const input = page.getByRole("searchbox", { name: /search events/i });
+    test.skip((await input.count()) === 0, "No search input rendered.");
+
+    // Type a no-match term → URL gains ?search= on /exhibitions (NOT /).
+    await test.step("search stays on /exhibitions", async () => {
+      await input.fill("zzz-no-match-term");
+      await page.waitForURL(/\/exhibitions\?(?:.*&)?search=zzz-no-match-term/, { timeout: 5000 });
+      await expect(page.getByText(/No exhibitions match/)).toBeVisible();
+    });
+
+    // Clear → param removed, same page, full list restored.
+    await test.step("clearing restores the unfiltered page", async () => {
+      await page.getByRole("button", { name: /clear search/i }).click();
+      await expect.poll(() => page.url(), { timeout: 5000 }).not.toMatch(/[?&]search=/);
+      expect(page.url()).toMatch(/\/exhibitions/);
+      await expect(page.getByText(/No exhibitions match/)).toHaveCount(0);
+    });
   });
 });
 

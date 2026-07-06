@@ -1,9 +1,10 @@
 import React from "react";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const mockSearchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mockSearchParams,
 }));
 
 // Mock next-intl and i18n navigation (required by LocaleSwitcher in Nav/Footer)
@@ -185,6 +186,54 @@ function makeEvent(id: string, source: string, title = `Ev ${id}`): Event {
 }
 
 describe("<ExhibitionsClient>", () => {
+  beforeEach(() => {
+    // Reset URL params between tests (snapshot keys before deleting —
+    // mutating while iterating skips entries).
+    for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+  });
+
+  // Nav search on /exhibitions filters IN PLACE via ?search= — it must not
+  // bounce back to the home page (the SearchBar side is covered in
+  // tests/components/search-bar.test.tsx; this covers the consumer).
+  describe("?search= in-page filtering", () => {
+    const searchable = () => [
+      ...Array.from({ length: 3 }, (_, i) => makeEvent(`a${i}`, "natgallery", `Gallery ${i}`)),
+      { ...makeEvent("zoo", "visitsg", "Singapore Zoo Lights"), venue: null },
+      {
+        ...makeEvent("garden", "esplanade", "Evening Concert"),
+        venue: {
+          id: "v2",
+          name: "Flower Dome",
+          address: null,
+          area: null,
+          location: null,
+          website: null,
+        },
+      },
+    ];
+
+    it("filters by title (case-insensitive) and shows the matching count", () => {
+      mockSearchParams.set("search", "zoo");
+      render(<ExhibitionsClient events={searchable()} />);
+      expect(screen.getByText("Singapore Zoo Lights")).toBeInTheDocument();
+      expect(screen.queryByText("Gallery 0")).toBeNull();
+      expect(screen.getByText("1 matching")).toBeInTheDocument();
+    });
+
+    it("matches venue names too", () => {
+      mockSearchParams.set("search", "flower dome");
+      render(<ExhibitionsClient events={searchable()} />);
+      expect(screen.getByText("Evening Concert")).toBeInTheDocument();
+      expect(screen.queryByText("Singapore Zoo Lights")).toBeNull();
+    });
+
+    it("shows the no-results copy when nothing matches", () => {
+      mockSearchParams.set("search", "zzz-no-match");
+      render(<ExhibitionsClient events={searchable()} />);
+      expect(screen.getByText(/No exhibitions match/)).toBeInTheDocument();
+    });
+  });
+
   it("renders type sections for each non-empty type (>=3 events)", () => {
     // Use sources that are in NO_TIME_SOURCES so isAllDayEvent() keeps them.
     // visitsg + zoo title is the supported path into wildlife_nature.
