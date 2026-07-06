@@ -284,8 +284,16 @@ export function DateRangePicker({
   // its view of the draft fresh without re-subscribing on every keystroke.
   const enterApplyRef = useRef<() => boolean>(() => false);
 
-  const presets = useMemo(() => buildPresets(mockNow ?? new Date()), [mockNow]);
-  const todayIso = useMemo(() => fmtIso(sgtToday(mockNow ?? new Date())), [mockNow]);
+  // Clock snapshot — re-derived every time the popover opens (review F11):
+  // memoizing on mockNow alone froze todayIso/presets at mount, so a tab
+  // left open across SGT midnight kept yesterday as the disablePast floor
+  // (yesterday stayed pickable, the today-ring sat on the wrong cell).
+  const [clockNow, setClockNow] = useState(() => mockNow ?? new Date());
+  useEffect(() => {
+    if (open) setClockNow(mockNow ?? new Date());
+  }, [open, mockNow]);
+  const presets = useMemo(() => buildPresets(clockNow), [clockNow]);
+  const todayIso = useMemo(() => fmtIso(sgtToday(clockNow)), [clockNow]);
   const minDateIso = disablePast ? todayIso : fmtIso(addDays(isoToDate(todayIso), -30));
   const maxDateIso =
     maxAheadDays != null ? fmtIso(addDays(isoToDate(todayIso), maxAheadDays)) : undefined;

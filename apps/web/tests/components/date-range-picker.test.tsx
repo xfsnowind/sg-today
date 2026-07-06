@@ -330,6 +330,27 @@ describe("<DateRangePicker>", () => {
       });
     });
 
+    it("re-derives the clock when the popover reopens across SGT midnight (review F11)", () => {
+      // Without mockNow the clock is the real one — a tab left open past
+      // midnight used to keep yesterday as the disablePast floor (yesterday
+      // stayed pickable) because todayIso/presets froze at mount.
+      vi.useFakeTimers();
+      vi.setSystemTime(FAKE_NOW); // Wed 2026-04-15 SGT
+      try {
+        renderPicker({ ...calendar, mockNow: undefined });
+        openDialog();
+        expect(screen.getByRole("button", { name: "15 April 2026" })).toBeEnabled();
+        fireEvent.keyDown(document, { key: "Escape" });
+
+        vi.setSystemTime(new Date("2026-04-16T06:00:00Z")); // Thu — next SGT day
+        openDialog();
+        expect(screen.getByRole("button", { name: "15 April 2026" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "16 April 2026" })).toBeEnabled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("clamps the desktop popover to the right viewport edge (review F7)", () => {
       // The home trigger sits at the END of a non-wrapping pill row; at
       // 640–930px viewports (still the isDesktop branch) a raw r.left pushed
