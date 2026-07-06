@@ -14,7 +14,13 @@ async function openVisitPopover(page: import("@playwright/test").Page): Promise<
   const trigger = page.getByRole("button", { name: /Filter by visit dates/ });
   if ((await trigger.count()) === 0) return false;
   await trigger.click();
-  await page.locator("[data-date-range-popover]").waitFor({ state: "visible", timeout: 3000 });
+  const dialog = page.locator("[data-date-range-popover]");
+  await dialog.waitFor({ state: "visible", timeout: 3000 });
+  // The picker-rise entrance animation moves the sheet — wait for it to
+  // finish so geometry assertions and taps see the settled position.
+  await dialog.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
   return true;
 }
 

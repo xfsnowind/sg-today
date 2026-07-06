@@ -50,6 +50,11 @@ async function openPopover(page: Page): Promise<{ trigger: Locator; dialog: Loca
   await trigger.click();
   const dialog = page.locator("[data-date-range-popover]");
   await expect(dialog).toBeVisible();
+  // The picker-pop entrance animation moves the dialog — wait for it to
+  // finish so the anchor-geometry assertions see the settled position.
+  await dialog.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
   return { trigger, dialog };
 }
 
