@@ -73,6 +73,43 @@ export async function dedup(): Promise<void> {
     return;
   }
 
+  const toMark: string[] = []; // ids to mark as duplicate
+
+  // Pass 1 (global) — same canonical URL across sources, regardless of date.
+  // The strongest duplicate signal must not be fenced by the start-date
+  // buckets below: syndicators routinely disagree with the canonical source
+  // on a long-runner's opening day, and even "the same SGT day" splits into
+  // two adjacent UTC dateKey buckets when one source stores SGT midnight
+  // (= 16:00 UTC the day before) and the other UTC midnight — the 2026-07-07
+  // Pango-pup mandai/visitsg pair on /exhibitions. Same-source rows are left
+  // alone here: those are a scraper-side concern (UNIQUE(source, source_id),
+  // venue-suffix pass) and folding them on URL alone would eat genuine
+  // multi-session series pages.
+  const byCanonUrl = new Map<string, ActiveEvent[]>();
+  for (const ev of events as ActiveEvent[]) {
+    const canon = canonicalUrl(ev.source_url);
+    if (!canon) continue;
+    if (!byCanonUrl.has(canon)) byCanonUrl.set(canon, []);
+    byCanonUrl.get(canon)!.push(ev);
+  }
+  for (const [canon, group] of byCanonUrl) {
+    if (group.length < 2) continue;
+    if (!group.some((ev) => ev.source !== group[0].source)) continue; // all same source
+    // Keep the highest-priority row (first wins on ties — the list is
+    // start_time-ordered, so the earliest listing survives).
+    let keeper = group[0];
+    for (const ev of group) {
+      if (sourcePriority(ev.source) > sourcePriority(keeper.source)) keeper = ev;
+    }
+    for (const ev of group) {
+      if (ev.id === keeper.id || ev.source === keeper.source) continue;
+      console.log(
+        `[dedup] Duplicate (same canonical url ${canon}): "${keeper.title}" (${keeper.source}) ≈ "${ev.title}" (${ev.source}) — marking ${ev.source}/${ev.id}`,
+      );
+      toMark.push(ev.id);
+    }
+  }
+
   // Group events by date
   const byDate = new Map<string, ActiveEvent[]>();
   for (const ev of events as ActiveEvent[]) {
@@ -80,8 +117,6 @@ export async function dedup(): Promise<void> {
     if (!byDate.has(key)) byDate.set(key, []);
     byDate.get(key)!.push(ev);
   }
-
-  const toMark: string[] = []; // ids to mark as duplicate
 
   for (const [date, group] of byDate) {
     if (group.length < 2) continue;

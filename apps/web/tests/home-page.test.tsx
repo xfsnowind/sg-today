@@ -1477,11 +1477,14 @@ describe("ExhibitionRail", () => {
     expect(screen.getByText("National Gallery Singapore")).toBeInTheDocument();
   });
 
-  it("shows 'Singapore' when venue is null", () => {
+  it("shows the pretty source name (not 'Singapore') when venue is null", () => {
+    // Deliberate spec flip: the old country-wide "Singapore" placeholder is
+    // gone — the source label is the venue for exhibition sources.
     const events = [makeAllDayEvent({ venue: null })];
     render(<ExhibitionRail events={events} />);
 
-    expect(screen.getByText("Singapore")).toBeInTheDocument();
+    expect(screen.getByText("National Gallery Singapore")).toBeInTheDocument();
+    expect(screen.queryByText("Singapore")).toBeNull();
   });
 
   it("renders image when image_url is provided", () => {

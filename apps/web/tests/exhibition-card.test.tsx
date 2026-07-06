@@ -80,6 +80,30 @@ describe("<ExhibitionCard>", () => {
     expect(screen.getByText(/National Gallery/)).toBeInTheDocument();
   });
 
+  // Audit #89 parity with EventCard: a missing venue must not surface the
+  // country-wide "Singapore" placeholder — the source name (which for venue
+  // sources IS the venue: National Gallery, Gardens by the Bay, …) says
+  // something useful instead.
+  it("falls back to the pretty source name when venue is missing (grid variant)", () => {
+    render(
+      <ExhibitionCard event={makeEvent({ venue: null })} now={new Date("2026-05-01T02:00:00Z")} />,
+    );
+    expect(screen.getByText("National Gallery Singapore")).toBeInTheDocument();
+    expect(screen.queryByText("Singapore")).toBeNull();
+  });
+
+  it("falls back to the pretty source name when venue is missing (rail variant)", () => {
+    render(
+      <ExhibitionCard
+        event={makeEvent({ venue: null, source: "gbtb" })}
+        now={new Date("2026-05-01T02:00:00Z")}
+        variant="rail"
+      />,
+    );
+    expect(screen.getByText("Gardens by the Bay")).toBeInTheDocument();
+    expect(screen.queryByText("Singapore")).toBeNull();
+  });
+
   it("renders Free pill when is_free", () => {
     render(
       <ExhibitionCard

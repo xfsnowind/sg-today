@@ -121,6 +121,149 @@ describe("dedup", () => {
     void updateMock;
   });
 
+  // Canonical-URL matching must NOT be fenced by the start-date bucket.
+  // Real-world case (2026-07-07): mandai stores all-day starts at SGT
+  // midnight (= previous day 16:00 UTC) while visitsg stores UTC midnight,
+  // so the same SGT opening day lands in two adjacent UTC dateKey buckets
+  // and the pairwise comparison never ran — "Meet Our Pango-pup!" showed
+  // twice on /exhibitions despite identical canonical URLs.
+  it("marks same-canonical-URL duplicates even when start dates differ (Pango-pup case)", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "mandai-1",
+                  title: "Meet Our Pango-pup!",
+                  source: "mandai",
+                  start_time: "2026-03-31T16:00:00.000Z", // SGT midnight 1 Apr
+                  source_url:
+                    "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=mandai",
+                }),
+                makeEvent({
+                  id: "visitsg-1",
+                  title: "Meet Our Pango-pup! at Night Safari",
+                  source: "visitsg",
+                  start_time: "2026-04-01T00:00:00.000Z", // UTC midnight 1 Apr
+                  source_url:
+                    "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+
+    // mandai outranks visitsg → the syndicated visitsg row gets marked,
+    // even though dateKey(start_time) differs (2026-03-31 vs 2026-04-01).
+    expect(capturedIds).toEqual(["visitsg-1"]);
+  });
+
+  it("keeps only the top-priority row when 3+ sources share one canonical URL", async () => {
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "onepa-1",
+                  source: "onepa",
+                  start_time: "2026-04-20T02:00:00.000Z",
+                  source_url: "https://www.minecraftexperience.com/singapore/?utm_campaign=onepa",
+                }),
+                makeEvent({
+                  id: "mandai-1",
+                  source: "mandai",
+                  start_time: "2026-04-23T16:00:00.000Z",
+                  source_url: "https://www.minecraftexperience.com/singapore/?utm_campaign=mandai",
+                }),
+                makeEvent({
+                  id: "visitsg-1",
+                  source: "visitsg",
+                  start_time: "2026-04-24T00:00:00.000Z",
+                  source_url: "https://www.minecraftexperience.com/singapore/?utm_campaign=visitsg",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+
+    // mandai is the top-priority holder of this URL; onepa + visitsg fold in.
+    expect(capturedIds.sort()).toEqual(["onepa-1", "visitsg-1"]);
+  });
+
+  it("does NOT fold same-source rows via the global URL pass", async () => {
+    // Two rows from ONE source sharing a URL are a scraper-side concern
+    // (UNIQUE(source, source_id) / venue-suffix pass) — the cross-source
+    // URL pass must leave them alone.
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "m1",
+                  title: "Ranger Buddies Quest",
+                  source: "mandai",
+                  start_time: "2026-04-01T16:00:00.000Z",
+                  source_url: "https://www.mandai.com/rbq.html?utm_campaign=a",
+                }),
+                makeEvent({
+                  id: "m2",
+                  title: "Ranger Buddies Quest — Holiday Edition",
+                  source: "mandai",
+                  start_time: "2026-06-01T16:00:00.000Z",
+                  source_url: "https://www.mandai.com/rbq.html?utm_campaign=b",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual([]);
+  });
+
   it("does NOT cross-source dedupe when canonical URLs differ", async () => {
     // Same title but different actual events at different URLs — must keep both.
     const capturedIds: string[] = [];
