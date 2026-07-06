@@ -298,6 +298,26 @@ describe("<DateRangePicker>", () => {
       expect(screen.getByLabelText("To")).toBeInTheDocument();
     });
 
+    it("pins the month label, weekday row and day aria-labels to UTC in any browser timezone (review F2)", () => {
+      // The calendar's day cells are UTC-midnight instants; formatting them
+      // in the browser's local zone shifts everything one day west of SGT —
+      // a June header over a July grid, Sun-first initials over the
+      // Monday-start grid, and every aria-label announcing the previous day.
+      const origTZ = process.env.TZ;
+      process.env.TZ = "America/New_York";
+      try {
+        renderPicker(calendar);
+        const dialog = openDialog();
+        expect(screen.getByText("April 2026")).toBeInTheDocument();
+        // Monday-start initials (en-SG narrow): M T W T F S S.
+        expect(dialog.querySelector(".grid-cols-7")?.textContent).toBe("MTWTFSS");
+        // 2026-04-18 is announced as the 18th, not NY's 17th.
+        expect(screen.getByRole("button", { name: "18 April 2026" })).toBeInTheDocument();
+      } finally {
+        process.env.TZ = origTZ;
+      }
+    });
+
     it("a preset click jumps the calendar to the range's month", () => {
       // Thu 2026-04-30 SGT (month end) — "This weekend" resolves to
       // 2026-05-02/03, which lives in NEXT month. Without the jump the

@@ -284,17 +284,25 @@ export function DateRangePicker({
   const fmtDisplay = (iso: string) => formatMonthDay(isoToDate(iso), locale);
 
   // Calendar derivations (only rendered in selectionMode="calendar").
+  // All three formatters pin timeZone to UTC: the day cells are UTC-midnight
+  // instants, so the browser's local zone would shift every label one day
+  // west of SGT (June header over a July grid, aria-labels a day early) for
+  // overseas visitors. Review F2.
   const localeTag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
   const fmtFullDate = (iso: string) =>
-    new Intl.DateTimeFormat(localeTag, { day: "numeric", month: "long", year: "numeric" }).format(
-      isoToDate(iso),
-    );
+    new Intl.DateTimeFormat(localeTag, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(isoToDate(iso));
   const monthLabel = new Intl.DateTimeFormat(localeTag, {
     month: "long",
     year: "numeric",
+    timeZone: "UTC",
   }).format(firstOfMonth(viewMonth));
   const weekdayInitials = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(localeTag, { weekday: "narrow" });
+    const fmt = new Intl.DateTimeFormat(localeTag, { weekday: "narrow", timeZone: "UTC" });
     // 2026-04-06 is a Monday — the grid is Monday-start like the site's
     // Mon→Sun "This Week" filter.
     return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2026, 3, 6 + i))));
