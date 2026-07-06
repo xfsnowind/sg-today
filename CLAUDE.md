@@ -269,6 +269,7 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
   - Build: `pnpm --filter @sg-today/web build:cf`
   - Config: `wrangler.toml` at project root
   - Env: `apps/web/.env.production` for `NEXT_PUBLIC_*` (baked at build time)
+  - **PR previews** (`.github/workflows/preview.yml`): every same-repo PR deploys a Cloudflare Pages **preview** via `wrangler pages deploy --branch=<head_ref>` and upserts a sticky PR comment with the URL. Previews are **subdomains**, not subpaths — `https://<hash>.sg-today.pages.dev` + branch alias `https://<branch-slug>.sg-today.pages.dev` — served with `X-Robots-Tag: noindex`; production only moves via `deploy.yml` (`--branch=main`, gated on main CI). Fork PRs are skipped (no secrets access).
 - **Scraper**: GitHub Actions — three cron jobs in `Asia/Singapore`
   - Workflow: `.github/workflows/scraper.yml`
   - `00:00 SGT` — `runFastScrapers` (eventbrite / sistic / onepa / luma) — also flushes the category-fix buffer and sends a per-group email digest. Was twice-daily (00:00 + 12:00 SGT); collapsed to once after the 12:00 slot was judged redundant — event listings rarely move enough mid-day to justify a second scrape, and the second run roughly doubled DeepSeek + Supabase write load for marginal freshness gain.
