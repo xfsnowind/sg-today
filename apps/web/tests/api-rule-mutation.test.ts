@@ -15,8 +15,17 @@ vi.mock("@/lib/supabase-admin", () => ({
   getAdminSupabase: () => ({ from }),
 }));
 
+// requireAdmin is exercised in its own suite (tests/require-admin.test.ts).
+// Here we mock it: default resolves (authenticated), and one test flips it to
+// throw a 401 Response to assert the route gates before touching the DB.
+const requireAdmin = vi.fn<(request: Request) => Promise<{ email: string }>>();
+vi.mock("@/lib/require-admin", () => ({
+  requireAdmin: (request: Request) => requireAdmin(request),
+}));
+
 beforeEach(() => {
   vi.clearAllMocks();
+  requireAdmin.mockResolvedValue({ email: "admin@example.com" });
 });
 
 function makeRequest(body: unknown): Request {
@@ -28,6 +37,15 @@ function makeRequest(body: unknown): Request {
 }
 
 describe("POST /admin/api/rule-mutation", () => {
+  it("returns 401 and never touches the DB when unauthenticated", async () => {
+    requireAdmin.mockRejectedValueOnce(
+      new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
+    );
+    const res = await POST(makeRequest({ table: "date_format_rules", action: "delete", id: "r1" }));
+    expect(res.status).toBe(401);
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it("rejects an unknown table", async () => {
     const res = await POST(makeRequest({ table: "events", action: "delete", id: "x" }));
     expect(res.status).toBe(400);

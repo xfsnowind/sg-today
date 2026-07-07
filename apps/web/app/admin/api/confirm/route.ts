@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
+import { requireAdmin } from "@/lib/require-admin";
 
 export const runtime = "edge";
 
 export async function POST(request: Request) {
+  try {
+    await requireAdmin(request);
+  } catch (r) {
+    return r as Response;
+  }
   const supabase = getAdminSupabase();
   const body = await request.json();
   const { eventId, startTime, endTime, saveRule, rule } = body;

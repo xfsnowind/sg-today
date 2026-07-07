@@ -10,6 +10,7 @@ export const runtime = "edge";
 import { NextResponse } from "next/server";
 import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
+import { requireAdmin } from "@/lib/require-admin";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
@@ -84,6 +85,11 @@ interface RunReport {
 }
 
 export async function POST(request: Request) {
+  try {
+    await requireAdmin(request);
+  } catch (r) {
+    return r as Response;
+  }
   const body = (await request.json()) as { run_ids: string[] };
   const { run_ids } = body;
   if (!run_ids?.length) {
