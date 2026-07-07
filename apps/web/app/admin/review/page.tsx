@@ -5,6 +5,7 @@ export const runtime = "edge";
 import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { adminFetch } from "@/lib/admin-fetch";
 import { normalizeExtractLogic } from "@/lib/extract-logic";
 
 interface ReviewEvent {
@@ -97,7 +98,7 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
           ? `${endDate}T00:00:00+08:00`
           : null;
 
-    await fetch("/admin/api/confirm", {
+    await adminFetch("/admin/api/confirm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

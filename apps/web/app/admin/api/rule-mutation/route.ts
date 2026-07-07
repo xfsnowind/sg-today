@@ -14,12 +14,19 @@
 
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
+import { requireAdmin } from "@/lib/require-admin";
 
 export const runtime = "edge";
 
 const ALLOWED_TABLES = new Set(["date_format_rules", "category_keywords", "price_patterns"]);
 
 export async function POST(request: Request) {
+  try {
+    await requireAdmin(request);
+  } catch (r) {
+    return r as Response;
+  }
+
   let body: { table?: string; action?: string; id?: string; active?: boolean };
   try {
     body = await request.json();

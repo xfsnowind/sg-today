@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
+import { requireAdmin } from "@/lib/require-admin";
 
 export const runtime = "edge";
 
@@ -66,6 +67,11 @@ Extract the next upcoming event session. Return JSON only:
 }
 
 export async function POST(request: Request) {
+  try {
+    await requireAdmin(request);
+  } catch (r) {
+    return r as Response;
+  }
   const supabase = getAdminSupabase();
   const body = (await request.json()) as { run_id: string };
   const { run_id } = body;

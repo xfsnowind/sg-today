@@ -4,6 +4,7 @@ export const runtime = "edge";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { adminFetch } from "@/lib/admin-fetch";
 
 interface FailedEvent {
   id: string;
@@ -328,7 +329,7 @@ function RunCard({ run }: { run: MergedRun }) {
     setFixing(true);
     setFixResult(null);
     try {
-      const res = await fetch("/admin/api/ai-fix", {
+      const res = await adminFetch("/admin/api/ai-fix", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run_id: run.id }),
@@ -544,7 +545,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     setAuditState("running");
     setAuditError(null);
     try {
-      const res = await fetch("/admin/api/session-audit", {
+      const res = await adminFetch("/admin/api/session-audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run_ids: session.runs.map((r) => r.id) }),
@@ -891,7 +892,9 @@ function RunsPageContent() {
   const loadRuns = useCallback(async (quiet = false) => {
     if (!quiet) setRefreshing(true);
     try {
-      const d = (await fetch("/admin/api/runs").then((r) => r.json())) as { runs: ScraperRun[] };
+      const d = (await adminFetch("/admin/api/runs").then((r) => r.json())) as {
+        runs: ScraperRun[];
+      };
       setRuns(d.runs ?? []);
       setLastRefreshed(new Date());
     } finally {
@@ -908,7 +911,7 @@ function RunsPageContent() {
     setTriggerState("triggering");
     setTriggerError(null);
     try {
-      const res = await fetch("/admin/api/trigger", { method: "POST" });
+      const res = await adminFetch("/admin/api/trigger", { method: "POST" });
       const body = (await res.json()) as { success?: boolean; error?: string };
       if (res.ok) {
         setTriggerState("triggered");

@@ -4,6 +4,7 @@ export const runtime = "edge";
 
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { adminFetch } from "@/lib/admin-fetch";
 import { RuleResultPreview } from "../rule-result-preview";
 
 interface PricePattern {
@@ -50,7 +51,7 @@ export default function AdminPricePatternsPage() {
   // rows). Route mutations through the server endpoint and only mutate local
   // state once the write actually lands.
   async function toggleActive(id: string, active: boolean) {
-    const res = await fetch("/admin/api/rule-mutation", {
+    const res = await adminFetch("/admin/api/rule-mutation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ table: "price_patterns", action: "setActive", id, active }),
@@ -64,7 +65,7 @@ export default function AdminPricePatternsPage() {
 
   async function deleteRule(id: string) {
     if (!confirm("Delete this price pattern?")) return;
-    const res = await fetch("/admin/api/rule-mutation", {
+    const res = await adminFetch("/admin/api/rule-mutation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ table: "price_patterns", action: "delete", id }),
