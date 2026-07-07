@@ -53,6 +53,8 @@ const mockDelete = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({
+    // adminFetch() reads the session to attach the Bearer token.
+    auth: { getSession: async () => ({ data: { session: { access_token: "test-token" } } }) },
     from: () => ({
       select: () => ({
         order: () => ({

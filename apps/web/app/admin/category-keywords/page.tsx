@@ -4,6 +4,7 @@ export const runtime = "edge";
 
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { adminFetch } from "@/lib/admin-fetch";
 
 interface CategoryKeyword {
   id: string;
@@ -47,7 +48,7 @@ export default function AdminCategoryKeywordsPage() {
   // rows). Route mutations through the server endpoint and only mutate local
   // state once the write actually lands.
   async function toggleActive(id: string, active: boolean) {
-    const res = await fetch("/admin/api/rule-mutation", {
+    const res = await adminFetch("/admin/api/rule-mutation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ table: "category_keywords", action: "setActive", id, active }),
@@ -61,7 +62,7 @@ export default function AdminCategoryKeywordsPage() {
 
   async function deleteRule(id: string) {
     if (!confirm("Delete this keyword rule?")) return;
-    const res = await fetch("/admin/api/rule-mutation", {
+    const res = await adminFetch("/admin/api/rule-mutation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ table: "category_keywords", action: "delete", id }),
