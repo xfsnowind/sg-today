@@ -27,9 +27,12 @@ beforeEach(() => {
 
 describe("dedup", () => {
   it("marks cross-source duplicates based on title similarity", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+        in: vi.fn().mockResolvedValue({ error: null }),
+      });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -74,9 +77,12 @@ describe("dedup", () => {
     // Real-world case: GBTB's tulipmania page is republished by visitsg under
     // a longer title. Title-based comparison fails (Jaccard < 0.8) but the
     // source_url collapses to the same canonical URL after stripping utm_*.
-    const updateMock = vi.fn().mockReturnValue({
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+        in: vi.fn().mockResolvedValue({ error: null }),
+      });
 
     const capturedIds: string[] = [];
     mockFrom.mockImplementation((table: string) => {
@@ -106,6 +112,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -158,6 +165,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -206,6 +214,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -252,6 +261,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -292,6 +302,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -337,6 +348,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -378,6 +390,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -417,6 +430,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -456,6 +470,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -503,6 +518,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -542,6 +558,7 @@ describe("dedup", () => {
           }),
         }),
         update: () => ({
+          eq: () => Promise.resolve({ error: null }),
           in: (_col: string, ids: string[]) => {
             capturedIds.push(...ids);
             return Promise.resolve({ error: null });
@@ -561,11 +578,13 @@ describe("dedup", () => {
           order: vi.fn().mockResolvedValue({ data: [], error: null }),
         }),
       }),
+      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
     });
 
     await dedup();
-    // update should not be called — no duplicates
-    expect(mockFrom).toHaveBeenCalledTimes(1);
+    // Two from("events") calls: the up-front duplicate revival + the fetch.
+    // No marking happens on an empty set.
+    expect(mockFrom).toHaveBeenCalledTimes(2);
   });
 
   it("handles supabase fetch error gracefully", async () => {
@@ -578,15 +597,19 @@ describe("dedup", () => {
           }),
         }),
       }),
+      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
     });
 
     await dedup(); // Should not throw
   });
 
   it("does not mark events on different dates as duplicates", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+        in: vi.fn().mockResolvedValue({ error: null }),
+      });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -620,13 +643,16 @@ describe("dedup", () => {
 
     await dedup();
     // Different dates — should not be marked as duplicates
-    expect(updateMock).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalledWith({ status: "duplicate" });
   });
 
   it("marks same-source venue-suffix variants as duplicates", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+        in: vi.fn().mockResolvedValue({ error: null }),
+      });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -663,9 +689,12 @@ describe("dedup", () => {
   });
 
   it("marks same-source same-start_time near-duplicate titles as duplicates", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+        in: vi.fn().mockResolvedValue({ error: null }),
+      });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -704,9 +733,12 @@ describe("dedup", () => {
   it("does NOT mark same-source near-duplicate titles at different start_times", async () => {
     // Different start_time and titles aren't *identical* — should be left alone
     // (multi-session series with slightly different titles like "Wed" vs "Sat").
-    const updateMock = vi.fn().mockReturnValue({
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+        in: vi.fn().mockResolvedValue({ error: null }),
+      });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -739,11 +771,11 @@ describe("dedup", () => {
     });
 
     await dedup();
-    expect(updateMock).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalledWith({ status: "duplicate" });
   });
 
   it("does nothing when only one event per date", async () => {
-    const updateMock = vi.fn();
+    const updateMock = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -776,7 +808,7 @@ describe("dedup", () => {
     });
 
     await dedup();
-    expect(updateMock).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalledWith({ status: "duplicate" });
   });
 
   it("handles null events data", async () => {
@@ -786,6 +818,7 @@ describe("dedup", () => {
           order: vi.fn().mockResolvedValue({ data: null, error: null }),
         }),
       }),
+      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
     });
 
     await dedup(); // Should not throw
@@ -795,7 +828,9 @@ describe("dedup", () => {
     const inMock = vi.fn().mockResolvedValue({
       error: { message: "Update failed" },
     });
-    const updateMock = vi.fn().mockReturnValue({ in: inMock });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }), in: inMock });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -855,7 +890,9 @@ describe("dedup", () => {
     }
 
     const inMock = vi.fn().mockResolvedValue({ error: null });
-    const updateMock = vi.fn().mockReturnValue({ in: inMock });
+    const updateMock = vi
+      .fn()
+      .mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }), in: inMock });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -873,8 +910,36 @@ describe("dedup", () => {
 
     await dedup();
 
-    // Should batch: 100 + 50 = 2 batches
-    expect(updateMock).toHaveBeenCalledTimes(2);
+    // Should batch: 100 + 50 = 2 marking batches (revival reset uses .eq, not .in)
+    expect(inMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("revives previously-marked duplicates before recomputing (F7)", async () => {
+    // New behaviour: dedup resets every status='duplicate' row back to active
+    // up front so a re-listed / still-valid row that lost its keeper can
+    // resurface, then re-decides from scratch. Previously the mark was sticky
+    // forever (fetch filters .neq duplicate, upsert never resets it).
+    const eqMock = vi.fn().mockResolvedValue({ error: null });
+    const updateMock = vi.fn().mockReturnValue({
+      eq: eqMock,
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: [makeEvent()], error: null }),
+          }),
+        }),
+        update: updateMock,
+      };
+    });
+
+    await dedup();
+
+    expect(updateMock).toHaveBeenCalledWith({ status: "active" });
+    expect(eqMock).toHaveBeenCalledWith("status", "duplicate");
   });
 });
 

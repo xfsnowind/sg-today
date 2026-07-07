@@ -56,6 +56,21 @@ export function dateKey(isoTime: string): string {
 export async function dedup(): Promise<void> {
   console.log("[dedup] Starting cross-source deduplication...");
 
+  // Revive previously-marked duplicates before recomputing. dedup is otherwise
+  // sticky-forever: a row marked `status='duplicate'` is excluded from every
+  // future run (the fetch below filters `.neq("status","duplicate")`) and
+  // upsertEvents never resets it — so once the keeper delists, the still-valid
+  // duplicate stays hidden from the site permanently. Reset all duplicates to
+  // active up front and let this run re-decide from scratch. Best-effort: on
+  // error we log and continue (degrades to the previous, non-reviving path).
+  const { error: reviveError } = await supabase
+    .from("events")
+    .update({ status: "active" })
+    .eq("status", "duplicate");
+  if (reviveError) {
+    console.error(`[dedup] Failed to revive duplicates (continuing): ${reviveError.message}`);
+  }
+
   // Fetch all active (non-duplicate) events
   const { data: events, error } = await supabase
     .from("events")

@@ -175,6 +175,35 @@ describe("generateOccurrences", () => {
     expect(result).toHaveLength(3);
     expect(result[0]).toEqual({ date: "2026-04-10", start_time: "16:00", end_time: "17:30" });
   });
+
+  it("caps a far-future daily range at ~12 months (mis-parsed end_time guard)", () => {
+    // A 2099 sentinel end_time would otherwise generate ~27,000 rows.
+    const input: OccurrenceInput = {
+      startDate: "2026-01-01",
+      endDate: "2099-01-01",
+      weekdays: [0, 1, 2, 3, 4, 5, 6], // daily
+    };
+    const result = generateOccurrences(input);
+    // start + 366 days inclusive → 367 daily rows, never tens of thousands.
+    expect(result.length).toBeLessThanOrEqual(367);
+    expect(result[0].date).toBe("2026-01-01");
+    expect(result[result.length - 1].date <= "2027-01-02").toBe(true);
+  });
+
+  it("does not clamp a normal within-a-year range", () => {
+    const input: OccurrenceInput = {
+      startDate: "2026-01-05", // Monday
+      endDate: "2026-01-26",
+      weekdays: [1], // Mondays
+    };
+    const result = generateOccurrences(input);
+    expect(result.map((o) => o.date)).toEqual([
+      "2026-01-05",
+      "2026-01-12",
+      "2026-01-19",
+      "2026-01-26",
+    ]);
+  });
 });
 
 describe("extractTimeFromISO", () => {

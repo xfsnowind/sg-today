@@ -212,16 +212,11 @@ export async function upsertOccurrences(
   eventId: string,
   occurrences: OccurrenceInsert[],
 ): Promise<{ created: number }> {
-  await supabase.from("event_occurrences").delete().eq("event_id", eventId);
-
-  if (occurrences.length === 0) return { created: 0 };
-
   // Defensive dedup by (date, start_time). The DB constraint is
   // UNIQUE(event_id, date, start_time) (see migration
   // 20260501000000_widen_event_occurrences_unique.sql) so multi-show days
   // with distinct times INSERT cleanly, but parsers occasionally emit the
-  // same (date, time) pair twice. Without dedup the bulk INSERT would
-  // 23505 and the surrounding DELETE would leave zero rows.
+  // same (date, time) pair twice, which would 23505 the bulk insert.
   const seen = new Set<string>();
   const rows: Array<{
     event_id: string;
@@ -241,8 +236,26 @@ export async function upsertOccurrences(
     });
   }
 
+  // Atomic replace: delete the event's old occurrences and insert the new set
+  // inside ONE transaction (see migration replace_event_occurrences RPC). The
+  // previous delete-then-insert was two round-trips — a failure between them
+  // (crash / timeout / insert error) left the event with ZERO occurrences, and
+  // since getEvents surfaces recurring events only via event_occurrences, the
+  // event silently vanished from the site until the next successful scrape.
+  const { error: rpcError } = await supabase.rpc("replace_event_occurrences", {
+    p_event_id: eventId,
+    p_rows: rows,
+  });
+  if (!rpcError) return { created: rows.length };
+
+  // Fallback for when the migration hasn't been applied yet: the old,
+  // non-atomic path. Loud warn so the gap is visible rather than silent.
+  console.warn(
+    `[occurrences] replace_event_occurrences RPC unavailable (${rpcError.message}); falling back to non-atomic delete+insert`,
+  );
+  await supabase.from("event_occurrences").delete().eq("event_id", eventId);
+  if (rows.length === 0) return { created: 0 };
   const { error } = await supabase.from("event_occurrences").insert(rows);
   if (error) throw error;
-
   return { created: rows.length };
 }

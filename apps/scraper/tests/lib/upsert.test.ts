@@ -11,6 +11,7 @@ const mockDeleteEq = vi.fn();
 const mockDelete = vi.fn();
 const mockUpdateEq = vi.fn();
 const mockUpdate = vi.fn();
+const mockRpc = vi.fn();
 
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
@@ -30,6 +31,10 @@ vi.mock("../../src/lib/supabase.js", () => ({
       insert: mockInsert,
       delete: mockDelete.mockReturnValue({ eq: mockDeleteEq }),
     })),
+    // F6: occurrence replacement is now an atomic RPC (delete+insert in one tx).
+    // Lazy wrapper — the factory is hoisted above the const, so reference
+    // mockRpc at call-time (same pattern as `from` above), not eagerly.
+    rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }));
 
@@ -831,18 +836,38 @@ describe("upsertEvents", () => {
 describe("upsertOccurrences", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Primary path: the atomic replace RPC succeeds.
+    mockRpc.mockResolvedValue({ error: null });
     mockDeleteEq.mockResolvedValue({ error: null });
     mockInsert.mockResolvedValue({ error: null });
   });
 
-  it("returns 0 when occurrences array is empty (no insert call)", async () => {
-    const result = await upsertOccurrences("event-1", []);
+  // Helper: the deduped rows the primary path hands to the RPC as p_rows.
+  const rpcRows = () =>
+    (mockRpc.mock.calls[0][1] as { p_rows: Array<Record<string, unknown>> }).p_rows;
 
-    expect(result).toEqual({ created: 0 });
+  it("replaces via the atomic RPC — no separate delete+insert on the happy path", async () => {
+    await upsertOccurrences("event-1", [
+      { date: "2026-05-09", start_time: "10:00", end_time: null },
+    ]);
+
+    expect(mockRpc).toHaveBeenCalledWith("replace_event_occurrences", {
+      p_event_id: "event-1",
+      p_rows: expect.any(Array),
+    });
+    // The old non-atomic path must not run when the RPC succeeds.
+    expect(mockDelete).not.toHaveBeenCalled();
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it("inserts unique (date, start_time) pairs once", async () => {
+  it("returns 0 when occurrences array is empty (RPC clears with an empty set)", async () => {
+    const result = await upsertOccurrences("event-1", []);
+
+    expect(result).toEqual({ created: 0 });
+    expect(rpcRows()).toEqual([]);
+  });
+
+  it("passes unique (date, start_time) pairs once to the RPC", async () => {
     const occurrences: OccurrenceInsert[] = [
       { date: "2026-05-09", start_time: "09:30", end_time: "12:00" },
       { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
@@ -852,18 +877,14 @@ describe("upsertOccurrences", () => {
     const result = await upsertOccurrences("event-1", occurrences);
 
     expect(result).toEqual({ created: 3 });
-    const inserted = mockInsert.mock.calls[0][0] as Array<{
-      event_id: string;
-      date: string;
-      start_time: string | null;
-    }>;
-    expect(inserted).toHaveLength(3);
-    expect(inserted.every((r) => r.event_id === "event-1")).toBe(true);
+    const rows = rpcRows();
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.event_id === "event-1")).toBe(true);
   });
 
-  it("deduplicates exact (date, start_time) duplicates before insert", async () => {
+  it("deduplicates exact (date, start_time) duplicates before the RPC", async () => {
     // Two parser branches that emit the same occurrence twice should not
-    // 23505 the bulk INSERT and wipe the row set.
+    // 23505 inside the RPC insert.
     const occurrences: OccurrenceInsert[] = [
       { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
       { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
@@ -873,13 +894,10 @@ describe("upsertOccurrences", () => {
     const result = await upsertOccurrences("event-1", occurrences);
 
     expect(result).toEqual({ created: 2 });
-    const inserted = mockInsert.mock.calls[0][0] as Array<{
-      date: string;
-      start_time: string | null;
-    }>;
-    expect(inserted).toHaveLength(2);
-    expect(inserted[0].start_time).toBe("09:30");
-    expect(inserted[1].start_time).toBe("15:00");
+    const rows = rpcRows();
+    expect(rows).toHaveLength(2);
+    expect(rows[0].start_time).toBe("09:30");
+    expect(rows[1].start_time).toBe("15:00");
   });
 
   it("preserves multi-show same-day rows when start_time differs", async () => {
@@ -894,8 +912,7 @@ describe("upsertOccurrences", () => {
     const result = await upsertOccurrences("event-1", occurrences);
 
     expect(result).toEqual({ created: 4 });
-    const inserted = mockInsert.mock.calls[0][0] as Array<unknown>;
-    expect(inserted).toHaveLength(4);
+    expect(rpcRows()).toHaveLength(4);
   });
 
   it("treats a null start_time as its own dedup key", async () => {
@@ -910,7 +927,21 @@ describe("upsertOccurrences", () => {
     expect(result).toEqual({ created: 2 });
   });
 
-  it("throws when supabase insert fails", async () => {
+  it("falls back to non-atomic delete+insert when the RPC is unavailable", async () => {
+    // Migration not applied yet: rpc returns an error → legacy path runs.
+    mockRpc.mockResolvedValue({ error: { message: "function does not exist" } });
+
+    const result = await upsertOccurrences("event-1", [
+      { date: "2026-05-09", start_time: "10:00", end_time: null },
+    ]);
+
+    expect(result).toEqual({ created: 1 });
+    expect(mockDelete).toHaveBeenCalled();
+    expect(mockInsert).toHaveBeenCalled();
+  });
+
+  it("throws when both the RPC and the fallback insert fail", async () => {
+    mockRpc.mockResolvedValue({ error: { message: "function does not exist" } });
     mockInsert.mockResolvedValue({ error: { message: "constraint violation" } });
 
     await expect(
