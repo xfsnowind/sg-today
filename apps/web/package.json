@@ -44,6 +44,7 @@
     "postcss": "^8",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "vercel": "54.20.1",
     "vitest": "^2",
     "wrangler": "^4.80.0"
   },
