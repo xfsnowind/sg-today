@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
@@ -22,7 +23,7 @@ const PRICE_FETCH_BATCH = 5;
 
 export async function fetchImageUrl(imageId: string | number): Promise<string | null> {
   try {
-    const res = await fetch(`${MEDIA_URL}/${imageId}/?token=${API_KEY}`);
+    const res = await politeFetch(`${MEDIA_URL}/${imageId}/?token=${API_KEY}`);
     if (!res.ok) return null;
     const data = await res.json();
     // Prefer the pre-signed `large` (w=1024) variant. The bare `url` field is
@@ -48,7 +49,7 @@ export async function fetchImageUrl(imageId: string | number): Promise<string | 
 export async function fetchEventbriteDescription(id: string): Promise<string | null> {
   if (!API_KEY) return null;
   try {
-    const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}`, {
+    const res = await politeFetch(`${EVENT_URL}/${id}/?token=${API_KEY}`, {
       headers: { Accept: "application/json" },
     });
     if (!res.ok) return null;
@@ -85,7 +86,7 @@ export async function fetchEventbritePrice(
   try {
     // Single event call surfaces both `is_free` (top-level) and the full
     // `ticket_classes` array via expand.
-    const res = await fetch(`${EVENT_URL}/${id}/?token=${API_KEY}&expand=ticket_classes`, {
+    const res = await politeFetch(`${EVENT_URL}/${id}/?token=${API_KEY}&expand=ticket_classes`, {
       headers: { Accept: "application/json" },
     });
     if (!res.ok) return null;
@@ -175,7 +176,7 @@ export async function scrapeEventbrite(): Promise<{
       },
     };
 
-    const res = await fetch(`${SEARCH_URL}?token=${API_KEY}&expand=ticket_availability`, {
+    const res = await politeFetch(`${SEARCH_URL}?token=${API_KEY}&expand=ticket_availability`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

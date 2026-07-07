@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { supabase } from "../lib/supabase.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
@@ -130,7 +131,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   let html: string;
 
   try {
-    const res = await fetch(EVENTS_URL, { headers: BROWSER_HEADERS });
+    const res = await politeFetch(EVENTS_URL, { headers: BROWSER_HEADERS });
 
     if (res.status === 403 || res.status === 429) {
       console.warn(`[mandai] HTTP ${res.status} (likely Cloudflare protected) — skipping`);

@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
@@ -161,7 +162,7 @@ export async function scrapeVisitSG(): Promise<{
 }> {
   let html: string;
   try {
-    const res = await fetch(PAGE_URL, { headers: BROWSER_HEADERS });
+    const res = await politeFetch(PAGE_URL, { headers: BROWSER_HEADERS });
     if (!res.ok) {
       throw new Error(`[visitsg] HTTP ${res.status}`);
     }

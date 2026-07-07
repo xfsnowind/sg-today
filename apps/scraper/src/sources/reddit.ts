@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -10,7 +11,7 @@ export async function scrapeReddit(): Promise<{ found: number; created: number; 
 
   for (const sub of SUBREDDITS) {
     const url = `https://www.reddit.com/r/${sub}/search.json?q=${KEYWORDS}&restrict_sr=1&sort=new&limit=50`;
-    const res = await fetch(url, { headers: { "User-Agent": "SGToday/1.0" } });
+    const res = await politeFetch(url, { headers: { "User-Agent": "SGToday/1.0" } });
     if (!res.ok) continue;
 
     const data = await res.json();

@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -150,7 +151,7 @@ export async function scrapeSportsHub(): Promise<{
 
     let html: string;
     try {
-      const res = await fetch(url, {
+      const res = await politeFetch(url, {
         headers: {
           "User-Agent": SGTODAY_UA,
           Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -283,7 +284,7 @@ export async function scrapeSportsHub(): Promise<{
         batch.map(async (event) => {
           if (!event.source_url) return;
           try {
-            const res = await fetch(event.source_url, {
+            const res = await politeFetch(event.source_url, {
               headers: { "User-Agent": SGTODAY_UA },
             });
             if (!res.ok) return;

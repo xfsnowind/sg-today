@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
@@ -98,7 +99,7 @@ async function fetchPage(
     },
   });
 
-  const res = await fetch(GQL_ENDPOINT, {
+  const res = await politeFetch(GQL_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body,

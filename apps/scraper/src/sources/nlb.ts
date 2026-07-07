@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -61,7 +62,7 @@ async function fetchPage(
   offset: number,
 ): Promise<NLBResponse | null> {
   try {
-    const res = await fetch(API_URL, {
+    const res = await politeFetch(API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

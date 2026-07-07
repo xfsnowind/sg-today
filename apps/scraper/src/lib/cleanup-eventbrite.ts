@@ -11,6 +11,7 @@
  */
 
 import { supabase } from "./supabase.js";
+import { politeFetch } from "./fetch.js";
 
 const PRUNE_CONCURRENCY = 5;
 const PRUNE_LIMIT = 500;
@@ -58,7 +59,7 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
         // and we want to verify the canonical URL only.
         const cleanUrl = e.source_url.split("?")[0] ?? e.source_url;
         try {
-          const res = await fetch(cleanUrl, {
+          const res = await politeFetch(cleanUrl, {
             method: "HEAD",
             redirect: "follow",
             signal: AbortSignal.timeout(PRUNE_FETCH_TIMEOUT_MS),
