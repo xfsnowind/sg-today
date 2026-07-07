@@ -80,7 +80,15 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
   }
 
   const start = new Date(startDate + "T00:00:00Z");
-  const end = new Date(endDate + "T00:00:00Z");
+  // Guard against a mis-parsed / far-future endDate expanding into tens of
+  // thousands of rows: a single bad end_time (e.g. a 2099 sentinel on a
+  // "Daily" event) would bloat event_occurrences and the unpaginated recurring
+  // read in getEvents. Cap the span at ~12 months — real recurring events fit
+  // well within a year, and each scrape re-derives from the current window.
+  const MAX_SPAN_DAYS = 366;
+  const rawEnd = new Date(endDate + "T00:00:00Z");
+  const maxEnd = new Date(start.getTime() + MAX_SPAN_DAYS * 24 * 60 * 60 * 1000);
+  const end = rawEnd.getTime() > maxEnd.getTime() ? maxEnd : rawEnd;
 
   if (input.nthWeekday) {
     const { n: nths, weekday } = input.nthWeekday;
