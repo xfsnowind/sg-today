@@ -4,11 +4,12 @@
  * Mirrors lib/rule-engine.ts (date_format_rules) but for prices. Each
  * rule is a regex_pattern (used as a quick filter) + extract_logic
  * (a JS function body that takes `text` and returns `{ min, max,
- * currency, isFree? } | null`). The JS body runs in-process via
- * `new Function("text", body)` — admin-authored, server-side only,
- * never user input.
+ * currency, isFree? } | null`). The body is DeepSeek-generated (see
+ * price-auto-fix.ts), NOT human-reviewed — so it runs in an isolated
+ * node:vm sandbox (runExtractSandboxed) with no host globals + a timeout.
  */
 import { supabase } from "./supabase.js";
+import { runExtractSandboxed } from "./rule-safety.js";
 
 export interface PricePattern {
   id: string;
@@ -49,15 +50,12 @@ export function clearPricePatternCache(): void {
 }
 
 /**
- * Run admin-authored extract_logic against text. extract_logic is server-side
- * code stored in DB; it is NEVER user input. Sandboxing is process-level.
+ * Run DeepSeek-generated extract_logic against text inside an isolated node:vm
+ * sandbox (no process/require/fetch, wall-clock timeout). See rule-safety.ts.
  */
 function runExtract(rule: PricePattern, text: string): PriceResult | null {
   try {
-    const fn = new Function("text", rule.extract_logic) as (
-      t: string,
-    ) => Partial<PriceResult> | null;
-    const raw = fn(text);
+    const raw = runExtractSandboxed<Partial<PriceResult> | null>(rule.extract_logic, text);
     if (!raw) return null;
     const min = typeof raw.min === "number" ? raw.min : NaN;
     const max = typeof raw.max === "number" ? raw.max : NaN;

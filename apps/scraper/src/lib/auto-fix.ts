@@ -7,6 +7,7 @@ import {
 import { recordDateCacheHit } from "./deepseek-stats.js";
 import { saveRule } from "./rule-engine.js";
 import { validateRuleBeforePersist } from "./rule-validator.js";
+import { isRuleBodySafe } from "./rule-safety.js";
 import type { DeepSeekResponse } from "@sg-today/types";
 
 // Issue #8 — tiered confidence thresholds.
@@ -98,19 +99,27 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
     let ruleSaveError: string | null = null;
     if (rule) {
       const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
-      const passesValidation = await validateRuleBeforePersist(source, rule);
-      if (!passesValidation) {
-        ruleSaveError = "rule rejected by validateRuleBeforePersist (I8)";
-        // Rule write skipped; event itself is still resolved using the
-        // DeepSeek extracted timestamp. Next scrape gets another chance.
+      // SECURITY: reject bodies that reference host-escape tokens (process,
+      // require, fetch, Function, …) before they ever reach the DB, since the
+      // executor (rule-engine.tryRules) will run them on every scrape. The
+      // vm sandbox is the runtime backstop; this stops persistence up front.
+      if (!isRuleBodySafe(rule.extract_function)) {
+        ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
       } else {
-        try {
-          await saveRule(source, rule, { is_active: shouldBeActive });
-          ruleSaved = true;
-          ruleSavedActive = shouldBeActive;
-        } catch (err) {
-          ruleSaveError = err instanceof Error ? err.message : String(err);
-          console.error(`[autofix] saveRule failed for ${source}:`, ruleSaveError);
+        const passesValidation = await validateRuleBeforePersist(source, rule);
+        if (!passesValidation) {
+          ruleSaveError = "rule rejected by validateRuleBeforePersist (I8)";
+          // Rule write skipped; event itself is still resolved using the
+          // DeepSeek extracted timestamp. Next scrape gets another chance.
+        } else {
+          try {
+            await saveRule(source, rule, { is_active: shouldBeActive });
+            ruleSaved = true;
+            ruleSavedActive = shouldBeActive;
+          } catch (err) {
+            ruleSaveError = err instanceof Error ? err.message : String(err);
+            console.error(`[autofix] saveRule failed for ${source}:`, ruleSaveError);
+          }
         }
       }
     }

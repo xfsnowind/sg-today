@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import type { DateFormatRule } from "@sg-today/types";
+import { runExtractSandboxed } from "./rule-safety.js";
 
 export interface RuleResult {
   start: string | null;
@@ -32,8 +33,12 @@ export function clearRuleCache(): void {
 /**
  * Try each rule against rawText in priority order.
  * Rules contain regex_pattern (to identify format) and extract_logic (JS function body).
- * extract_logic is admin-authored server-side code, NOT user input.
- * It runs only in the scraper process (Node.js server), never in the browser.
+ *
+ * SECURITY: extract_logic is DeepSeek-generated (see auto-fix.ts), NOT
+ * human-reviewed before activation — treat it as semi-trusted. It is executed
+ * in an isolated node:vm context (runExtractSandboxed) with no access to
+ * process/require/fetch and a wall-clock timeout, so a malicious or
+ * hallucinated body cannot reach host globals or hang the scrape.
  */
 export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult | null {
   for (const rule of rules) {
@@ -41,9 +46,7 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
     try {
       const regex = new RegExp(rule.regex_pattern, "i");
       if (!regex.test(rawText)) continue;
-      // SECURITY: extract_logic is admin-authored, stored in DB, server-side only
-      const fn = new Function("text", rule.extract_logic) as (text: string) => RuleResult | null;
-      const result = fn(rawText);
+      const result = runExtractSandboxed<RuleResult | null>(rule.extract_logic, rawText);
       // Require at least a date. start/end being null is fine — all-day
       // events legitimately omit time (sistic exhibitions, NParks dailies);
       // scheduleToISO promotes a date-only result to T00:00:00+08:00.

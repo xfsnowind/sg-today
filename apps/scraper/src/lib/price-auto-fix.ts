@@ -12,6 +12,7 @@
 import { supabase } from "./supabase.js";
 import { callDeepSeekPrice, type DeepSeekPriceResponse } from "./deepseek.js";
 import { savePricePattern, clearPricePatternCache } from "./price-runner.js";
+import { isRuleBodySafe } from "./rule-safety.js";
 
 function isDeepSeekSkipped(): boolean {
   return process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
@@ -62,13 +63,19 @@ export async function processPriceAutoFix(
     let ruleSaveError: string | null = null;
     if (rule) {
       const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
-      try {
-        await savePricePattern(source, rule, { is_active: shouldBeActive });
-        ruleSaved = true;
-        ruleSavedActive = shouldBeActive;
-      } catch (err) {
-        ruleSaveError = err instanceof Error ? err.message : String(err);
-        console.error(`[price-autofix] savePricePattern failed for ${source}:`, ruleSaveError);
+      // SECURITY: reject host-escape bodies before they reach price_patterns;
+      // price-runner.runExtract executes them (sandboxed) on every scrape.
+      if (!isRuleBodySafe(rule.extract_function)) {
+        ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
+      } else {
+        try {
+          await savePricePattern(source, rule, { is_active: shouldBeActive });
+          ruleSaved = true;
+          ruleSavedActive = shouldBeActive;
+        } catch (err) {
+          ruleSaveError = err instanceof Error ? err.message : String(err);
+          console.error(`[price-autofix] savePricePattern failed for ${source}:`, ruleSaveError);
+        }
       }
     }
 
