@@ -2,6 +2,15 @@ import type { Locale } from "@/i18n/routing";
 
 const SGT = "Asia/Singapore";
 
+/**
+ * BCP-47 tag for Intl formatting — the site's two locales map onto the
+ * Singapore variants. One definition for the ternary that had been
+ * copy-pasted across the codebase (PR #46 review F15).
+ */
+export function localeToBCP47(locale: Locale): "zh-Hans-SG" | "en-SG" {
+  return locale === "zh" ? "zh-Hans-SG" : "en-SG";
+}
+
 export function formatMonthDay(date: Date, locale: Locale): string {
   if (locale === "zh") {
     // zh-Hans-SG → "6月23日"

@@ -140,6 +140,15 @@ describe("formatTime", () => {
     expect(result).toContain("\u00b7");
   });
 
+  it("adds date prefix when dateFilter is 'range' \u2014 custom windows span days too (review F5)", () => {
+    // A long-running event clamped under the range's first day section must
+    // carry the same date cue it gets under the This Weekend preset.
+    const result = formatTime("2026-04-15T06:00:00Z", null, "eventbrite", "range");
+    expect(result).toBeTruthy();
+    expect(result).toContain("\u00b7");
+    expect(result).toMatch(/Wed/i);
+  });
+
   it("no date prefix for today's events when dateFilter is 'today'", () => {
     const result = formatTime("2026-04-15T06:00:00Z", null, "eventbrite", "today");
     expect(result).toBeTruthy();

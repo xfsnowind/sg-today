@@ -234,6 +234,27 @@ describe("<ExhibitionsClient>", () => {
     });
   });
 
+  describe("?from=/?to= validation (review F1/F9)", () => {
+    it("survives malformed visit-date params instead of crashing the first render", () => {
+      // Pre-validation these flowed raw into the picker, whose month-label
+      // Intl formatter threw RangeError on the Invalid Date. "2026-7-5"
+      // rendered fine on main (Date.UTC rollover) so it must degrade to
+      // "ignored", not to a crash.
+      mockSearchParams.set("from", "2026-7-5");
+      mockSearchParams.set("to", "2026-13-01");
+      render(<ExhibitionsClient events={[makeEvent("a", "natgallery", "Gallery")]} />);
+      expect(screen.getByText("Gallery")).toBeInTheDocument();
+    });
+
+    it("drops an inverted from > to pair whole", () => {
+      mockSearchParams.set("from", "2026-07-20");
+      mockSearchParams.set("to", "2026-07-10");
+      render(<ExhibitionsClient events={[makeEvent("a", "natgallery", "Gallery")]} />);
+      // No visit window applied → the full list renders untouched.
+      expect(screen.getByText("Gallery")).toBeInTheDocument();
+    });
+  });
+
   it("renders type sections for each non-empty type (>=3 events)", () => {
     // Use sources that are in NO_TIME_SOURCES so isAllDayEvent() keeps them.
     // visitsg + zoo title is the supported path into wildlife_nature.

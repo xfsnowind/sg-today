@@ -41,3 +41,33 @@
 .scrollbar-hide {
   scrollbar-width: none;
 }
+
+/* Date-range picker entrances (used behind motion-safe:, so reduced-motion
+   users get an instant popover). Desktop pops from the trigger corner;
+   the mobile sheet rises from the bottom edge; the backdrop just fades. */
+@keyframes picker-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes picker-rise {
+  from {
+    transform: translateY(24px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes picker-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

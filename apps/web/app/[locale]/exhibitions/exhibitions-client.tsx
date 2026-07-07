@@ -20,6 +20,7 @@ import {
   type FilterCounts,
   type FilterKey,
 } from "./exhibition-filters";
+import { parseRangeParams } from "@/components/date-range-picker";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
@@ -97,10 +98,11 @@ export function ExhibitionsClient({
     parseFilterParam(searchParams.get("filter")),
   );
 
-  const [visit, setVisitState] = useState<VisitRange>(() => ({
-    from: searchParams.get("from"),
-    to: searchParams.get("to"),
-  }));
+  // Review F1/F9: raw params crash the picker's Intl formatters on Invalid
+  // Dates ("2026-7-5", "2026-13-01") — validate like the home page does.
+  const [visit, setVisitState] = useState<VisitRange>(() =>
+    parseRangeParams(searchParams.get("from"), searchParams.get("to")),
+  );
 
   // Nav search on this page filters IN PLACE: the layout <SearchBar> writes
   // ?search= onto /exhibitions instead of bouncing to the home page, and we

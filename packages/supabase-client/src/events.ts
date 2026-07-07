@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
-import { isSGTMidnight } from "@sg-today/types";
+import { isSGTMidnight, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 // Issue #31: previously we called `client.rpc("now")` to read the database
 // clock, but PostgREST doesn't expose Postgres built-ins like `now()` —
@@ -30,14 +30,14 @@ function extractSGTTime(isoTimestamp: string | null): string | null {
 
 /** Convert an ISO timestamp to a YYYY-MM-DD date string in SGT */
 function toSGTDate(isoStr: string): string {
-  return new Date(isoStr).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  return sgtDayOf(new Date(isoStr));
 }
 
 function getDateRange(filter: string, serverNow: Date): { start: string; end: string } {
-  // Compute SGT start-of-day as a timezone-independent UTC timestamp.
-  // Using toLocaleDateString with "en-CA" gives YYYY-MM-DD format in SGT,
-  // then we parse with explicit +08:00 so it works regardless of machine timezone.
-  const sgtDateStr = serverNow.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  // Compute SGT start-of-day as a timezone-independent UTC timestamp:
+  // sgtDayOf gives the SGT YYYY-MM-DD, then we parse with explicit +08:00
+  // so it works regardless of machine timezone.
+  const sgtDateStr = sgtDayOf(serverNow);
   const sod = new Date(sgtDateStr + "T00:00:00+08:00");
   // SGT day-of-week: parse from sgtDateStr (YYYY-MM-DD) to avoid local TZ issues
   const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
@@ -110,6 +110,48 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings
+ * (YYYY-MM-DD); `to` is inclusive so the upper bound is to+1d midnight SGT.
+ * Missing `from` defaults to today (the home page is a "what's on" surface —
+ * an "until X" range shouldn't dredge up long-finished events); missing `to`
+ * caps at from+30d, the same window the picker's maxAheadDays allows — a
+ * truly open end let the occurrence query fetch every future occurrence of
+ * every recurring event, unordered, past PostgREST's max-rows cap
+ * (review F3).
+ *
+ * Day arithmetic is millisecond-based on the +08:00-anchored instants:
+ * SGT has no DST, but getEvents runs in the browser, and a local setDate()
+ * "+1 day" is 23h/25h on the browser zone's transition days — which shifted
+ * the bound an hour and dropped the last selected day's occurrences
+ * (review F4).
+ */
+function getCustomRange(
+  from: string | undefined,
+  to: string | undefined,
+  serverNow: Date,
+): { start: string; end: string } {
+  const sgtToday = sgtDayOf(serverNow);
+  const start = new Date(`${from ?? sgtToday}T00:00:00+08:00`);
+  const end = to
+    ? new Date(new Date(`${to}T00:00:00+08:00`).getTime() + DAY_MS)
+    : new Date(start.getTime() + 31 * DAY_MS);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
+/**
+ * PostgREST OR-clause: the event's [start_time, end_time] interval overlaps
+ * a window starting at `start` — end_time past the window start, or no
+ * end_time and the event starts inside the window. One definition for the
+ * preset AND custom-range branches (review F15: the string was duplicated
+ * verbatim, a ready-made drift trap for the next null-end_time fix).
+ */
+function overlapsFrom(start: string): string {
+  return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
+}
+
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
 
 function isEventOver(e: Event, nowMs: number): boolean {
@@ -132,7 +174,7 @@ export async function getEvents(
   client: SupabaseClient,
   filters: EventFilters = {},
 ): Promise<{ data: Event[]; count: number }> {
-  const { category, date = "today", search, offset = 0, limit = 30, mockDate } = filters;
+  const { category, date = "today", from, to, search, offset = 0, limit = 30, mockDate } = filters;
 
   // Dev-only: allow overriding current datetime via mockDate param
   const mockNow = process.env.NODE_ENV !== "production" ? parseMockDate(mockDate) : null;
@@ -140,8 +182,20 @@ export async function getEvents(
   // Use mock time or server time for all time-based logic
   const serverNow = mockNow ?? new Date();
   const nowMs = serverNow.getTime();
-  const { start, end } = getDateRange(date, serverNow);
-  const isPast = date === "past";
+
+  // Issue #45: an arbitrary from/to range (either bound) wins over the
+  // discrete `date` preset. Malformed bounds are dropped rather than parsed —
+  // including shape-valid non-dates ("2026-13-01") and inverted windows
+  // (from > to), which would otherwise build a self-contradictory query.
+  const rangeFrom = isValidIsoDay(from) ? from : undefined;
+  const rangeTo = isValidIsoDay(to) ? to : undefined;
+  const rangeInverted = !!rangeFrom && !!rangeTo && rangeFrom > rangeTo;
+  const hasRange = !rangeInverted && !!(rangeFrom || rangeTo);
+
+  const { start, end } = hasRange
+    ? getCustomRange(rangeFrom, rangeTo, serverNow)
+    : getDateRange(date, serverNow);
+  const isPast = !hasRange && date === "past";
 
   // --- Query 1: non-recurring events (existing logic + is_recurring filter) ---
   // `select("*")` flows every column on `events` including the I4 column
@@ -156,20 +210,20 @@ export async function getEvents(
     .range(offset, offset + limit - 1);
 
   if (isPast) {
+    // Preset ranges always carry an upper bound.
     q1 = q1.lt("start_time", end);
-  } else if (date === "today" || date === "tomorrow") {
+  } else if (!hasRange && (date === "today" || date === "tomorrow")) {
     // Include ongoing events (started before now, still running)
     const nowIso = serverNow.toISOString();
     q1 = q1.or(
       `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
     );
   } else {
-    // weekend / week / next-week: include any event whose [start_time, end_time]
-    // interval overlaps the range. An event overlaps [start, end) if its
-    // start_time < end AND (end_time >= start OR end_time is null and start_time falls in range).
-    q1 = q1
-      .lt("start_time", end)
-      .or(`end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`);
+    // Multi-day windows — weekend / week / next-week presets and custom
+    // from/to ranges alike: any event whose [start_time, end_time] interval
+    // overlaps [start, end). Custom from-only ranges carry the implicit
+    // +30d horizon from getCustomRange, so `end` is always concrete.
+    q1 = q1.lt("start_time", end).or(overlapsFrom(start));
   }
 
   if (category && category !== "all") {
@@ -191,13 +245,16 @@ export async function getEvents(
   }
 
   const startDate = toSGTDate(start);
-  const endDate = toSGTDate(end);
+  // Ordered by date so that if the window ever exceeds PostgREST's max-rows
+  // cap, truncation drops the furthest days deterministically instead of
+  // random ones (review F3).
   let q2 = client
     .from("event_occurrences")
     .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))")
     .gte("date", startDate)
-    .lt("date", endDate)
-    .eq("event.status", "active");
+    .lt("date", toSGTDate(end))
+    .eq("event.status", "active")
+    .order("date", { ascending: true });
 
   if (category && category !== "all") {
     q2 = q2.contains("event.category", [category]);
@@ -268,9 +325,10 @@ export async function getEvents(
   // whose end_time has already passed — the time-section UI dims them to
   // 60% opacity and adds an "Ended" badge so the morning / afternoon
   // sections stay visible all day. Other filters (weekend / week /
-  // next-week) drop past occurrences so users only see what is still
-  // attendable in the future window.
-  const filtered = date === "today" ? allData : allData.filter((e) => !isEventOver(e, nowMs));
+  // next-week / custom ranges) drop past occurrences so users only see
+  // what is still attendable in the future window.
+  const filtered =
+    !hasRange && date === "today" ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
   return { data: filtered, count: filtered.length };
 }

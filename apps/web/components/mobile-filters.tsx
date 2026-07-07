@@ -6,6 +6,12 @@ import { CATEGORIES } from "@sg-today/types";
 import type { DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { getDateLabels } from "./date-pills";
+import { DateRangePicker, type DateRange } from "./date-range-picker";
+
+// Issue #45: a native <select> can't render "no selection", so while a
+// custom range is applied the date pill shows this sentinel option instead.
+const CUSTOM_RANGE = "custom-range";
+type DateOption = DateFilter | typeof CUSTOM_RANGE;
 
 interface MobileFiltersProps {
   date: DateFilter;
@@ -15,6 +21,9 @@ interface MobileFiltersProps {
   mockNow?: Date;
   /** Live count of events for the current filter combination (>0 → suffixed onto the date pill's visible label). */
   count?: number;
+  /** Custom from/to range (issue #45). Only rendered when onRangeChange is provided. */
+  range?: DateRange;
+  onRangeChange?: (r: DateRange) => void;
 }
 
 const chevron = (
@@ -116,24 +125,39 @@ export function MobileFilters({
   onCategoryChange,
   mockNow,
   count,
+  range,
+  onRangeChange,
 }: MobileFiltersProps) {
   const t = useTranslations("filters");
-  const dateOptions = useMemo(() => getDateLabels(mockNow ?? new Date(), t), [mockNow, t]);
+  const rangeActive = !!(range?.from || range?.to);
+  const dateOptions = useMemo<{ value: DateOption; label: string }[]>(
+    () => [
+      ...getDateLabels(mockNow ?? new Date(), t),
+      // Sentinel shown (and selected) only while a range is applied; picking
+      // any real preset routes through onDateChange, whose caller clears the
+      // range (mutual exclusion, issue #45).
+      ...(rangeActive ? [{ value: CUSTOM_RANGE as DateOption, label: t("customRange") }] : []),
+    ],
+    [mockNow, t, rangeActive],
+  );
   const categoryOptions = useMemo(
     () => CATEGORIES.map((c) => ({ value: c.id, label: `${c.icon} ${t(c.id)}` })),
     [t],
   );
 
   return (
-    <div className="flex gap-2">
-      <SelectPill
-        value={date}
+    <div className="flex gap-2 overflow-x-auto scrollbar-hide">
+      <SelectPill<DateOption>
+        value={rangeActive ? CUSTOM_RANGE : date}
         options={dateOptions}
-        onChange={onDateChange}
+        onChange={(v) => {
+          if (v !== CUSTOM_RANGE) onDateChange(v);
+        }}
         label={t("dateFilterAriaLabel")}
         variant="orange"
-        // Default date is "today" — anything else is a deliberate selection.
-        isActive={date !== "today"}
+        // Default date is "today" — anything else (incl. a custom range) is
+        // a deliberate selection.
+        isActive={date !== "today" || rangeActive}
         filterType="date"
         count={count}
       />
@@ -146,6 +170,19 @@ export function MobileFilters({
         isActive={category !== "all"}
         filterType="category"
       />
+      {range && onRangeChange && (
+        <DateRangePicker
+          value={range}
+          onChange={onRangeChange}
+          i18nNamespace="dateRange"
+          analyticsPrefix="date_range"
+          mockNow={mockNow}
+          disablePast
+          maxAheadDays={30}
+          triggerVariant="pill"
+          showPresets={false}
+        />
+      )}
     </div>
   );
 }

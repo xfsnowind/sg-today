@@ -14,20 +14,28 @@ import { test, expect, type Page, type Locator } from "@playwright/test";
  * - We compute top/left from `trigger.getBoundingClientRect()` in JS,
  *   re-running on window scroll/resize so the dialog tracks the trigger.
  *
+ * Selection is the shared range CALENDAR (same as
+ * home): tap start → tap end, tapping earlier restarts — from > to is
+ * unrepresentable, so there is no invalid-range error path to test. The
+ * preset chips stay (this page has no date-pill row) and reflect straight
+ * onto the calendar. Bounds also match home: [today, today+30d] — past days
+ * are disabled and the month nav clamps at both ends.
+ *
  * Draft pattern:
- * - Inputs and preset clicks update local `draft` state only.
+ * - Calendar taps and preset clicks update local `draft` state only.
  * - Apply commits draft → `value` → URL (only when dirty AND valid).
  * - Cancel / Escape / outside-click discard the draft.
  * - Clear is the one immediate-commit shortcut: writes {null, null} and closes.
  *
- * Outside-click detection:
- * - Portalled dialog is NOT a descendant of `rootRef` (the trigger wrapper).
- * - Handler uses `target.closest('[data-visit-popover]')` to recognize "inside".
+ * Dates: /exhibitions has no mockDate override, so tests derive dates
+ * relative to the real SGT clock — `boundedTriple()` yields three future
+ * days inside the 30-day window that share one calendar month, so every
+ * involved day is clickable and visible on a single calendar page.
  *
  * Selectors:
  * - Trigger:  getByRole('button', { name: /Filter by visit dates/ })
- * - Dialog:   page.locator('[data-visit-popover]')
- * - Children: scope queries with `dialog.getByRole(...)`.
+ * - Dialog:   page.locator('[data-date-range-popover]')
+ * - Days:     getByRole('button', { name: '12 August 2026', exact: true })
  *
  * URL timing:
  * - `setVisit` calls `router.replace`, which is async.
@@ -48,70 +56,115 @@ async function getTrigger(page: Page): Promise<Locator> {
 async function openPopover(page: Page): Promise<{ trigger: Locator; dialog: Locator }> {
   const trigger = await getTrigger(page);
   await trigger.click();
-  const dialog = page.locator("[data-visit-popover]");
+  const dialog = page.locator("[data-date-range-popover]");
   await expect(dialog).toBeVisible();
+  // The picker-pop entrance animation moves the dialog — wait for it to
+  // finish so the anchor-geometry assertions see the settled position.
+  await dialog.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
   return { trigger, dialog };
 }
 
-function isoPlusDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  dt.setUTCDate(dt.getUTCDate() + n);
-  const yy = dt.getUTCFullYear();
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(dt.getUTCDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
+/** Today's ISO day (YYYY-MM-DD) in SGT. */
+function todaySgtIso(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+}
+
+/** ISO day exactly N days after today (SGT); negative N reaches back. */
+function aheadIso(n: number): string {
+  const [y, m, d] = todaySgtIso().split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
 /**
- * Set a controlled `<input type="date">` so React's onChange actually fires.
- *
- * Plain `.value = "..."` doesn't work: React's value-tracker sees no change
- * and skips onChange. Workaround: pull the prototype value setter and call
- * it manually — bypasses the tracker. Then dispatch input + change events.
- *
- * Playwright's `.fill()` also proved unreliable for our controlled date
- * inputs (DOM updated, draft state didn't), so we use this helper instead.
+ * Three ascending ISO days that are (a) strictly inside the picker bounds
+ * [today+1, today+30] and (b) all in the SAME calendar month, so they can be
+ * clicked/asserted on one calendar page. The window spans at most two
+ * months: when today+10 and today+20 share a month, {+10, +15, +20} works;
+ * otherwise the next month starts within (today+10, today+20], so its days
+ * 2/6/10 all land on or before today+30.
  */
-async function setDateInput(page: Page, input: Locator, iso: string) {
-  const handle = await input.elementHandle();
-  if (!handle) throw new Error("input element not found");
-  await page.evaluate(
-    ({ el, value }) => {
-      const node = el as HTMLInputElement;
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      setter?.call(node, value);
-      node.dispatchEvent(new Event("input", { bubbles: true }));
-      node.dispatchEvent(new Event("change", { bubbles: true }));
-    },
-    { el: handle, value: iso },
+function boundedTriple(): [string, string, string] {
+  if (aheadIso(10).slice(0, 7) === aheadIso(20).slice(0, 7)) {
+    return [aheadIso(10), aheadIso(15), aheadIso(20)];
+  }
+  const ym = aheadIso(20).slice(0, 7);
+  return [`${ym}-02`, `${ym}-06`, `${ym}-10`];
+}
+
+/**
+ * Accessible name of a calendar day button. Mirrors the component's
+ * formatting (en-SG Intl full date over a UTC-midnight Date) so labels match
+ * regardless of the runner's timezone.
+ */
+function dayLabel(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-SG", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** Month heading (e.g. "August 2026") for an ISO day, same Intl recipe as the component. */
+function monthHeading(iso: string): string {
+  const [y, m] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-SG", { month: "long", year: "numeric" }).format(
+    new Date(Date.UTC(y, m - 1, 1)),
   );
+}
+
+/**
+ * Advance the calendar until the month holding `iso` is on screen. Forward
+ * only (the tests never need to navigate back), ≤2 hops within the bounds
+ * window; no-op when the month is already visible.
+ */
+async function showMonth(dialog: Locator, iso: string) {
+  const heading = dialog.getByText(monthHeading(iso));
+  for (let i = 0; i < 2 && !(await heading.isVisible()); i++) {
+    await dialog.getByRole("button", { name: "Next month", exact: true }).click();
+  }
+  await expect(heading).toBeVisible();
 }
 
 test.describe("Visit-date popover (desktop)", () => {
   // Group A: read-only checks. All sub-steps share one open() — none of them
   // close the dialog or commit URL.
-  test("scaffold, anchor, scroll-anchor, preset, invalid range", async ({ page }) => {
+  test("scaffold, anchor, scroll-anchor, preset on calendar, restart", async ({ page }) => {
     await gotoExhibitions(page);
     const trigger = await getTrigger(page);
     test.skip((await trigger.count()) === 0, "No date picker rendered (probably empty page).");
 
     const { trigger: t, dialog } = await openPopover(page);
 
-    // Smoke test scaffold (heading + presets + 2 date inputs + footer).
-    // Apply must start disabled (draft === value → isDirty=false).
+    // Smoke test scaffold: heading + presets + the range calendar (no native
+    // date inputs any more) + footer. Apply must start disabled
+    // (draft === value → isDirty=false).
     await test.step("scaffold present + Apply initially disabled", async () => {
       await expect(dialog.getByRole("heading", { name: /When are you visiting\?/ })).toBeVisible();
       for (const label of ["Today", "This weekend", "Next 7 days", "Next 30 days"]) {
         await expect(dialog.getByRole("button", { name: label, exact: true })).toBeVisible();
       }
-      await expect(dialog.locator('input[type="date"]')).toHaveCount(2);
+      await expect(dialog.locator('input[type="date"]')).toHaveCount(0);
+      await expect(dialog.getByText(monthHeading(todaySgtIso()))).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
+
+      // Bounds floor: the opening view is the min month — no navigating
+      // into the past, and yesterday (when on this page) is disabled.
+      await expect(
+        dialog.getByRole("button", { name: "Previous month", exact: true }),
+      ).toBeDisabled();
+      if (!todaySgtIso().endsWith("-01")) {
+        await expect(
+          dialog.getByRole("button", { name: dayLabel(aheadIso(-1)), exact: true }),
+        ).toBeDisabled();
+      }
+      await expect(
+        dialog.getByRole("button", { name: dayLabel(todaySgtIso()), exact: true }),
+      ).toBeEnabled();
     });
 
     // Anchor contract: dialog.top ≈ trigger.bottom + 8 (±4px),
@@ -141,33 +194,57 @@ test.describe("Visit-date popover (desktop)", () => {
       await page.waitForTimeout(50);
     });
 
-    // Preset writes to draft → both inputs populated + Apply enables.
-    await test.step("preset fills inputs + enables Apply", async () => {
-      const fromInput = dialog.locator('input[type="date"]').first();
-      const toInput = dialog.locator('input[type="date"]').nth(1);
+    // Preset writes to draft → the calendar reflects it + Apply enables.
+    await test.step("preset selects on the calendar + enables Apply", async () => {
       const placeholder = dialog.getByText(/Pick a single date or a range\./);
       await expect(placeholder).toBeVisible();
 
-      await dialog.getByRole("button", { name: "Next 7 days", exact: true }).click();
-      const fromVal = await fromInput.inputValue();
-      const toVal = await toInput.inputValue();
-      expect(fromVal).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(toVal).toBe(isoPlusDays(fromVal, 7));
+      await dialog.getByRole("button", { name: "Today", exact: true }).click();
+      await expect(
+        dialog.getByRole("button", { name: dayLabel(todaySgtIso()), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
       await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeEnabled();
       await expect(placeholder).toHaveCount(0);
     });
 
-    // Invalid range (from > to) disables Apply + shows red error copy.
-    // Native min/max attrs block this in the calendar UI; force via setDateInput.
-    await test.step("invalid range disables Apply", async () => {
-      const fromInput = dialog.locator('input[type="date"]').first();
-      const toInput = dialog.locator('input[type="date"]').nth(1);
-      await setDateInput(page, fromInput, "2099-12-31");
-      await expect(fromInput).toHaveValue("2099-12-31");
-      const toVal = await toInput.inputValue();
-      expect("2099-12-31" > toVal).toBe(true);
-      await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
-      await expect(dialog.getByText(/From.+must be on or before.+To/i)).toBeVisible();
+    // from > to is unrepresentable on the calendar: tapping a day EARLIER
+    // than the pending start restarts the range instead of erroring.
+    await test.step("tapping an earlier day restarts the range", async () => {
+      const [dEarly, , dLate] = boundedTriple();
+      await showMonth(dialog, dLate);
+
+      // Draft was today/today (complete) → first tap starts a new range.
+      await dialog.getByRole("button", { name: dayLabel(dLate), exact: true }).click();
+      await expect(
+        dialog.getByRole("button", { name: dayLabel(dLate), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      // Earlier tap restarts with the new start — no invalid state possible.
+      await dialog.getByRole("button", { name: dayLabel(dEarly), exact: true }).click();
+      await expect(
+        dialog.getByRole("button", { name: dayLabel(dEarly), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        dialog.getByRole("button", { name: dayLabel(dLate), exact: true }),
+      ).toHaveAttribute("aria-pressed", "false");
+      await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeEnabled();
+    });
+
+    // Bounds ceiling: today+30 is the last pickable day. Its month is the
+    // last reachable one; the day after the cap is disabled when it shares
+    // that month, and unreachable (nav clamped) when it doesn't.
+    await test.step("month nav and days clamp at today+30", async () => {
+      const maxIso = aheadIso(30);
+      const overIso = aheadIso(31);
+      await showMonth(dialog, maxIso);
+      await expect(dialog.getByRole("button", { name: "Next month", exact: true })).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: dayLabel(maxIso), exact: true }),
+      ).toBeEnabled();
+      if (overIso.slice(0, 7) === maxIso.slice(0, 7)) {
+        await expect(
+          dialog.getByRole("button", { name: dayLabel(overIso), exact: true }),
+        ).toBeDisabled();
+      }
     });
   });
 
@@ -185,15 +262,13 @@ test.describe("Visit-date popover (desktop)", () => {
       await page.waitForLoadState("networkidle");
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Today", exact: true }).click();
-
-      const fromVal = await dialog.locator('input[type="date"]').first().inputValue();
-      const toVal = await dialog.locator('input[type="date"]').nth(1).inputValue();
-      expect(fromVal).toBe(toVal);
-
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`from=${fromVal}`));
-      await expect(page).toHaveURL(new RegExp(`to=${toVal}`));
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+
+      await expect(page).toHaveURL(/[?&]from=\d{4}-\d{2}-\d{2}/);
+      const committed = new URL(page.url());
+      // "Today" preset is a same-day range.
+      expect(committed.searchParams.get("from")).toBe(committed.searchParams.get("to"));
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
 
       // Same-day commit renders fmtDisplay(from), e.g. "1 May".
       const label = (await (await getTrigger(page)).textContent())?.trim() ?? "";
@@ -207,12 +282,12 @@ test.describe("Visit-date popover (desktop)", () => {
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Today", exact: true }).click();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await page.waitForTimeout(150);
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
     });
 
-    // Outside click on portalled dialog uses target.closest('[data-visit-popover]')
+    // Outside click on portalled dialog uses target.closest('[data-date-range-popover]')
     // to detect "inside" — H1 click proves the false branch dismisses.
     await test.step("Outside click discards (URL clean)", async () => {
       await page.goto("/exhibitions");
@@ -220,7 +295,7 @@ test.describe("Visit-date popover (desktop)", () => {
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Today", exact: true }).click();
       await page.locator("h1").first().click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await page.waitForTimeout(150);
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
     });
@@ -232,26 +307,30 @@ test.describe("Visit-date popover (desktop)", () => {
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Today", exact: true }).click();
       await page.keyboard.press("Escape");
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await page.waitForTimeout(150);
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
     });
   });
 
   // Group C: pre-loaded URL behaviours. Both steps require ?from=…&to=…
-  // baked in, so they share the same goto.
+  // baked in, so they share the same goto. boundedTriple() keeps all three
+  // days inside the picker bounds AND in one month, so they're clickable
+  // and simultaneously visible when the calendar opens on FROM's month.
   test("Clear commits null + reopen resets draft", async ({ page }) => {
-    await gotoExhibitions(page, "?from=2026-06-01&to=2026-06-15");
+    const [FROM, TO, MUT] = boundedTriple();
+
+    await gotoExhibitions(page, `?from=${FROM}&to=${TO}`);
     const trigger = await getTrigger(page);
     test.skip((await trigger.count()) === 0, "No date picker rendered (probably empty page).");
 
     // Clear is the only commit-without-Apply path.
     // expect.poll because router.replace is async after setOpen(false).
     await test.step("Clear immediately commits {null, null}", async () => {
-      expect(page.url()).toMatch(/from=2026-06-01/);
+      expect(page.url()).toMatch(new RegExp(`from=${FROM}`));
       const { dialog } = await openPopover(page);
       await dialog.getByRole("button", { name: "Clear", exact: true }).click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
       await expect.poll(() => page.url(), { timeout: 5000 }).not.toMatch(/[?&]from=/);
       expect(page.url()).not.toMatch(/[?&]to=/);
     });
@@ -260,35 +339,48 @@ test.describe("Visit-date popover (desktop)", () => {
     // Without `useEffect(() => setDraft(value), [open, value])`, a discarded
     // edit would leak back into the next session.
     await test.step("reopen resets draft to committed value", async () => {
-      await page.goto("/exhibitions?from=2026-06-01&to=2026-06-15");
+      await page.goto(`/exhibitions?from=${FROM}&to=${TO}`);
       await page.waitForLoadState("networkidle");
 
+      // Calendar opens on the committed range's month with both endpoints lit.
       const opened1 = await openPopover(page);
-      const fromInput1 = opened1.dialog.locator('input[type="date"]').first();
-      const toInput1 = opened1.dialog.locator('input[type="date"]').nth(1);
-      await expect(fromInput1).toHaveValue("2026-06-01");
-      await expect(toInput1).toHaveValue("2026-06-15");
+      await expect(opened1.dialog.getByText(monthHeading(FROM))).toBeVisible();
+      await expect(
+        opened1.dialog.getByRole("button", { name: dayLabel(FROM), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        opened1.dialog.getByRole("button", { name: dayLabel(TO), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
       await expect(
         opened1.dialog.getByRole("button", { name: "Apply", exact: true }),
       ).toBeDisabled();
 
-      // Mutate draft via React-aware setter (see helper docs).
-      await setDateInput(page, fromInput1, "2026-05-15");
-      await expect(fromInput1).toHaveValue("2026-05-15");
+      // Mutate the draft: a tap on a later day restarts the range there.
+      await opened1.dialog.getByRole("button", { name: dayLabel(MUT), exact: true }).click();
+      await expect(
+        opened1.dialog.getByRole("button", { name: dayLabel(MUT), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
       await expect(
         opened1.dialog.getByRole("button", { name: "Apply", exact: true }),
       ).toBeEnabled();
 
       // Discard via Cancel; URL must still hold the committed range.
       await opened1.dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(page.locator("[data-visit-popover]")).toHaveCount(0);
-      expect(page.url()).toMatch(/from=2026-06-01/);
-      expect(page.url()).toMatch(/to=2026-06-15/);
+      await expect(page.locator("[data-date-range-popover]")).toHaveCount(0);
+      expect(page.url()).toMatch(new RegExp(`from=${FROM}`));
+      expect(page.url()).toMatch(new RegExp(`to=${TO}`));
 
       // Reopen — draft snaps back to committed.
       const opened2 = await openPopover(page);
-      await expect(opened2.dialog.locator('input[type="date"]').first()).toHaveValue("2026-06-01");
-      await expect(opened2.dialog.locator('input[type="date"]').nth(1)).toHaveValue("2026-06-15");
+      await expect(
+        opened2.dialog.getByRole("button", { name: dayLabel(FROM), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        opened2.dialog.getByRole("button", { name: dayLabel(TO), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        opened2.dialog.getByRole("button", { name: dayLabel(MUT), exact: true }),
+      ).toHaveAttribute("aria-pressed", "false");
       await expect(
         opened2.dialog.getByRole("button", { name: "Apply", exact: true }),
       ).toBeDisabled();

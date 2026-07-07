@@ -1,5 +1,6 @@
 import { isSGTMidnight, type Event, type SchedulePattern } from "@sg-today/types";
 import { prettySourceName, sourceUrl } from "@/lib/source-utils";
+import { localeToBCP47 } from "@/lib/format-date";
 
 export { isSGTMidnight };
 
@@ -195,8 +196,8 @@ export function formatTime(
   // toLocaleTimeString / toLocaleDateString so weekday + month names and
   // digit grouping render in the active locale's conventions.
   const useChinese = locale === "zh";
-  const timeLocale = useChinese ? "zh-Hans-SG" : "en-SG";
-  const dateLocale = useChinese ? "zh-Hans-SG" : "en-SG";
+  const timeLocale = localeToBCP47(locale ?? "en");
+  const dateLocale = timeLocale;
 
   const timeFmt = (s: string) =>
     new Date(s).toLocaleTimeString(timeLocale, {
@@ -214,7 +215,11 @@ export function formatTime(
       timeZone: "Asia/Singapore",
     });
 
-  const isMultiDayFilter = dateFilter === "weekend" || dateFilter === "week";
+  // Filters whose window spans multiple days always show the date cue —
+  // including custom from/to ranges (review F5: a long-running event under
+  // the range's first-day section otherwise rendered a bare "8:00 pm").
+  const isMultiDayFilter =
+    dateFilter === "weekend" || dateFilter === "week" || dateFilter === "range";
 
   const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
   const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });

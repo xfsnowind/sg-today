@@ -1,4 +1,5 @@
 import type { SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
+import { localeToBCP47 } from "./format-date";
 
 /**
  * I4 — render the structured `schedule_pattern` column as a human-readable
@@ -27,7 +28,7 @@ function weekdayShort(day: SchedulePatternByDay, locale: "en" | "zh"): string {
   // Use a fixed reference date — 2026-01-04 was a Sunday in SGT — to pull
   // a locale-formatted weekday short string. Avoids hardcoded i18n maps.
   const ref = new Date(Date.UTC(2026, 0, 4 + idx, 4, 0, 0));
-  const tag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const tag = localeToBCP47(locale);
   return ref.toLocaleDateString(tag, { weekday: "short", timeZone: "Asia/Singapore" });
 }
 
@@ -40,7 +41,7 @@ function fmtTime(hhmm: string, locale: "en" | "zh"): string {
   if (Number.isNaN(h) || Number.isNaN(mins)) return hhmm;
   // Build a reference Date at SGT (UTC+8) for locale time formatting.
   const ref = new Date(Date.UTC(2026, 0, 4, h - 8, mins, 0));
-  const tag = locale === "zh" ? "zh-Hans-SG" : "en-SG";
+  const tag = localeToBCP47(locale);
   return ref.toLocaleTimeString(tag, {
     hour: "numeric",
     minute: mins === 0 ? undefined : "2-digit",
