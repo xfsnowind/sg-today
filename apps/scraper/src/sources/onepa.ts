@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -125,7 +126,7 @@ export function buildSourceUrl(item: OnepaItem): string | null {
 
 async function fetchAnonymousToken(): Promise<string | null> {
   try {
-    const res = await fetch(TOKEN_URL, {
+    const res = await politeFetch(TOKEN_URL, {
       headers: { "User-Agent": SGTODAY_UA, Accept: "application/json" },
     });
     if (!res.ok) {
@@ -143,7 +144,7 @@ async function fetchAnonymousToken(): Promise<string | null> {
 async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]> {
   const url = EVENTS_URL.replace("{PAGE}", String(page));
   try {
-    const res = await fetch(url, {
+    const res = await politeFetch(url, {
       headers: {
         "User-Agent": SGTODAY_UA,
         Accept: "application/json",

@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -84,7 +85,7 @@ async function fetchPage(page: number): Promise<string> {
     currentPage: String(page),
   });
 
-  const res = await fetch(API_URL, {
+  const res = await politeFetch(API_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -409,7 +410,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
         batch.map(async (event) => {
           if (!event.source_url) return;
           try {
-            const res = await fetch(event.source_url, {
+            const res = await politeFetch(event.source_url, {
               headers: { "User-Agent": SGTODAY_UA },
               // 10s per fetch — matches sportshub's silent-skip-on-slow pattern.
               signal: AbortSignal.timeout(10_000),

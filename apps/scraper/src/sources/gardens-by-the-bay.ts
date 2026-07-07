@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
@@ -64,7 +65,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     let data: GBTBResponse;
 
     try {
-      const res = await fetch(url, {
+      const res = await politeFetch(url, {
         headers: {
           "User-Agent": SGTODAY_UA,
           Accept: "application/json, */*",
@@ -217,7 +218,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         batch.map(async (event) => {
           if (!event.source_url) return;
           try {
-            const res = await fetch(event.source_url, {
+            const res = await politeFetch(event.source_url, {
               headers: { "User-Agent": SGTODAY_UA },
             });
             if (!res.ok) return;

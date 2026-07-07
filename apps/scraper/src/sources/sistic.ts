@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
 import {
@@ -145,7 +146,7 @@ export async function fetchDetailTime(
 ): Promise<ScheduleResult | null> {
   try {
     const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-    const res = await fetch(url, {
+    const res = await politeFetch(url, {
       headers: {
         Accept: "application/json",
         "User-Agent": SGTODAY_UA,
@@ -484,7 +485,7 @@ export async function generateSisticOccurrences(
     let notes: string | null = null;
     try {
       const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-      const res = await fetch(url, {
+      const res = await politeFetch(url, {
         headers: {
           Accept: "application/json",
           "User-Agent": SGTODAY_UA,
@@ -570,7 +571,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
     let data: SisticResponse;
     try {
-      const res = await fetch(url, {
+      const res = await politeFetch(url, {
         headers: {
           Accept: "application/json",
           "User-Agent": SGTODAY_UA,

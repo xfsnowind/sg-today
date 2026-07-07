@@ -18,6 +18,7 @@
  */
 
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
 import { parseSitemapXml } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
@@ -55,7 +56,7 @@ export function slugFromUrl(url: string): string {
 
 async function fetchText(url: string): Promise<{ text: string; finalUrl: string } | null> {
   try {
-    const res = await fetch(url, {
+    const res = await politeFetch(url, {
       headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
       redirect: "follow",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),

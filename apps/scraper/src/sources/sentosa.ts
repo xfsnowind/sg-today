@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -146,7 +147,7 @@ export function stripHtml(html: string): string {
 
 async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
   try {
-    const res = await fetch(APIM_URL, {
+    const res = await politeFetch(APIM_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -260,7 +261,7 @@ export function findEventListingComponent(components: JssComponent[]): JssCompon
 
 async function scrapeViaJss(): Promise<EventInsert[]> {
   try {
-    const res = await fetch(EVENTS_PAGE, { headers: BROWSER_HEADERS });
+    const res = await politeFetch(EVENTS_PAGE, { headers: BROWSER_HEADERS });
     if (!res.ok) {
       console.warn(`[sentosa] JSS fallback — HTTP ${res.status}`);
       return [];
