@@ -99,6 +99,20 @@ describe("getEvents", () => {
       // The events query should have .eq("is_recurring", false) called
       expect(eventsQuery.eq).toHaveBeenCalledWith("is_recurring", false);
     });
+
+    it("sanitizes PostgREST metacharacters out of the search .or() clause (L2)", async () => {
+      const { client, eventsQuery } = createClient();
+
+      await getEvents(client as never, { date: "today", search: "foo),status.eq.cancelled(" });
+
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("title.ilike"));
+      expect(orArg).toBeDefined();
+      // The injected commas/parens must not survive into the filter grammar.
+      expect(orArg).not.toContain("),status.eq");
+      expect(orArg).toContain("title.ilike.%foo status.eq.cancelled%");
+    });
   });
 
   describe("recurring events via event_occurrences", () => {

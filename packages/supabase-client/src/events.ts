@@ -11,6 +11,21 @@ import { isSGTMidnight, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 // drift and `mockDate` keeps the dev override path.
 
 /**
+ * Strip PostgREST filter-grammar metacharacters from a user search string
+ * before it is interpolated into an `.or("title.ilike.%<search>%,...")` clause
+ * (L2). Left raw, a value like `foo),status.eq.x` could break out of the
+ * intended ilike condition and inject an arbitrary filter. Commas, parentheses,
+ * and the `*` wildcard are structural in the `.or()` grammar; we drop them and
+ * collapse whitespace. Normal search words are unaffected.
+ */
+export function sanitizeSearch(raw: string): string {
+  return raw
+    .replace(/[,()*\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * Extract the SGT time portion (HH:MM:SS) from an ISO timestamp.
  * Returns null if the timestamp is null/invalid or the time is midnight (no meaningful time).
  */
@@ -230,8 +245,9 @@ export async function getEvents(
     q1 = q1.contains("category", [category]);
   }
 
-  if (search) {
-    q1 = q1.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
+  const safeSearch = search ? sanitizeSearch(search) : "";
+  if (safeSearch) {
+    q1 = q1.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
   }
 
   // --- Query 2: recurring events via event_occurrences (skip for past filter) ---
@@ -260,8 +276,8 @@ export async function getEvents(
     q2 = q2.contains("event.category", [category]);
   }
 
-  if (search) {
-    q2 = q2.or(`title.ilike.%${search}%,description.ilike.%${search}%`, {
+  if (safeSearch) {
+    q2 = q2.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`, {
       referencedTable: "events",
     });
   }

@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/contact/route";
+import { __resetRateLimit } from "@/lib/rate-limit";
 
 const originalFetch = global.fetch;
 
 beforeEach(() => {
   process.env.RESEND_API_KEY = "test-key";
   process.env.ADMIN_EMAIL = "admin@example.com";
+  __resetRateLimit(); // per-IP limiter state must not bleed across tests
   global.fetch = vi.fn().mockResolvedValue({
     ok: true,
     text: async () => "{}",
@@ -102,5 +104,38 @@ describe("POST /api/contact", () => {
     });
     const res = await POST(req);
     expect(res.status).toBe(400);
+  });
+
+  it("returns 503 when ADMIN_EMAIL is unset (I1: no hardcoded fallback recipient)", async () => {
+    delete process.env.ADMIN_EMAIL;
+    const res = await POST(
+      makeRequest({ email: "u@example.com", message: "hi", category: "general" }),
+    );
+    expect(res.status).toBe(503);
+  });
+
+  it("returns 400 for a malformed email (L1)", async () => {
+    const res = await POST(
+      makeRequest({ email: "not-an-email", message: "hi", category: "general" }),
+    );
+    expect(res.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("rate-limits repeat submissions from the same IP with 429 (H3)", async () => {
+    const body = { email: "u@example.com", message: "hi", category: "general" };
+    const ip = { "Content-Type": "application/json", "cf-connecting-ip": "1.2.3.4" };
+    const send = () =>
+      POST(
+        new Request("https://sgtoday.sg/api/contact", {
+          method: "POST",
+          headers: ip,
+          body: JSON.stringify(body),
+        }),
+      );
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(429); // 4th within the window
   });
 });

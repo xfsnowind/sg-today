@@ -5,13 +5,18 @@
  */
 
 import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { isValidEmail } from "@/lib/email-validation";
 
 export const runtime = "edge";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "xfsnowind@gmail.com";
 const FROM_EMAIL = "SG Today Feedback <onboarding@resend.dev>";
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB total (Resend limit: 40 MB)
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 async function fileToBase64(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
@@ -25,8 +30,15 @@ async function fileToBase64(file: File): Promise<string> {
 
 export async function POST(request: Request) {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (!apiKey || !adminEmail) {
+    // Fail-closed (I1): no hardcoded personal fallback recipient.
     return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
+  }
+
+  // H3: the attachment endpoint is the most abusable (30 MB per call) — cap it.
+  if (!rateLimit(`feedback:${clientIp(request)}`, 3, 60_000)) {
+    return NextResponse.json({ error: "too many requests" }, { status: 429 });
   }
 
   let formData: FormData;
@@ -43,6 +55,9 @@ export async function POST(request: Request) {
 
   if (!email || !message) {
     return NextResponse.json({ error: "email and message are required" }, { status: 400 });
+  }
+  if (!isValidEmail(email)) {
+    return NextResponse.json({ error: "invalid email" }, { status: 400 });
   }
 
   // Collect and validate uploaded files
@@ -73,17 +88,20 @@ export async function POST(request: Request) {
     })),
   );
 
+  // M1: escape all user-controlled fields before interpolating into the admin
+  // HTML email. Previously name/email/subject were injected raw, letting a
+  // submitter plant arbitrary HTML (phishing links) in the admin's inbox.
   const htmlBody = `
-<p><strong>From:</strong> ${name || "Anonymous"} &lt;${email}&gt;</p>
-<p><strong>Subject:</strong> ${subject}</p>
+<p><strong>From:</strong> ${escapeHtml(name || "Anonymous")} &lt;${escapeHtml(email)}&gt;</p>
+<p><strong>Subject:</strong> ${escapeHtml(subject)}</p>
 <hr/>
-<div style="white-space:pre-wrap">${message.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
+<div style="white-space:pre-wrap">${escapeHtml(message)}</div>
 ${attachments.length > 0 ? `<hr/><p><em>${attachments.length} attachment(s) included.</em></p>` : ""}
 `.trim();
 
   const payload: Record<string, unknown> = {
     from: FROM_EMAIL,
-    to: ADMIN_EMAIL,
+    to: adminEmail,
     reply_to: email,
     subject: `[SG Today Feedback] ${subject}`,
     html: htmlBody,

@@ -5,10 +5,10 @@
  */
 
 import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "edge";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "xfsnowind@gmail.com";
 const FROM_EMAIL = "SG Today Reports <onboarding@resend.dev>";
 
 const ISSUE_LABELS: Record<string, string> = {
@@ -57,8 +57,15 @@ function formatDate(iso: string): string {
 
 export async function POST(request: Request) {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (!apiKey || !adminEmail) {
+    // Fail-closed (I1): no hardcoded personal fallback recipient.
     return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
+  }
+
+  // H3: cap public report submissions per IP.
+  if (!rateLimit(`report-event:${clientIp(request)}`, 5, 60_000)) {
+    return NextResponse.json({ error: "too many requests" }, { status: 429 });
   }
 
   let body: ReportPayload;
@@ -130,7 +137,7 @@ export async function POST(request: Request) {
     },
     body: JSON.stringify({
       from: FROM_EMAIL,
-      to: ADMIN_EMAIL,
+      to: adminEmail,
       subject: `[Event Report] ${issueLabels} — ${body.event_title}`,
       html: htmlBody,
     }),
