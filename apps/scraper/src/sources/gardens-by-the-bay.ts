@@ -271,19 +271,15 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         // When time is available, use explicitDates so every occurrence has the time.
         // When time is missing, use weekday-based generation (frontend extracts time from parent).
         if (startTime) {
-          const explicitDates: { date: string; start: string; end?: string }[] = [];
-          const cursor = new Date(startDate + "T00:00:00Z");
-          const endD = new Date(endDate + "T00:00:00Z");
-          const wdSet = new Set(weekdays);
-          while (cursor <= endD) {
-            if (wdSet.has(cursor.getUTCDay())) {
-              const d = `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, "0")}-${String(cursor.getUTCDate()).padStart(2, "0")}`;
-              explicitDates.push({ date: d, start: startTime, end: endTime });
-            }
-            cursor.setUTCDate(cursor.getUTCDate() + 1);
-          }
-          if (explicitDates.length > 0) {
-            event._pendingOccurrences = generateOccurrences({ startDate, endDate, explicitDates });
+          // Let generateOccurrences expand the weekday range. This produces the
+          // same { date, start_time, end_time } rows as the previous manual
+          // explicitDates loop (weekday filter + fixed start/end time), but it
+          // applies the MAX_SPAN_DAYS cap — the old manual loop was unbounded and
+          // a mis-parsed far-future endDate expanded into tens of thousands of
+          // rows, silently bypassing the occurrence cap (H4).
+          const occs = generateOccurrences({ startDate, endDate, weekdays, startTime, endTime });
+          if (occs.length > 0) {
+            event._pendingOccurrences = occs;
           }
         } else {
           const occs = generateOccurrences({
@@ -303,18 +299,27 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   const { created, updated } = await upsertEvents(inserts);
 
-  // Persist occurrences for recurring events
+  // Persist occurrences for recurring events. Wrap per-event so one failing
+  // upsertOccurrences (which throws when both the RPC and the fallback fail)
+  // does not abort the occurrences of every later event in the batch — matches
+  // the fault-tolerant loop in sistic.ts (L6).
   for (const ev of inserts) {
     const pending = ev._pendingOccurrences;
     if (pending?.length && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "gbtb")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) {
-        await upsertOccurrences(data.id, pending);
+      try {
+        const { data } = await supabase
+          .from("events")
+          .select("id")
+          .eq("source", "gbtb")
+          .eq("source_id", ev.source_id)
+          .single();
+        if (data?.id) {
+          await upsertOccurrences(data.id, pending);
+        }
+      } catch (err) {
+        console.warn(
+          `[gbtb] Failed to persist occurrences for ${ev.source_id} (continuing): ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
   }

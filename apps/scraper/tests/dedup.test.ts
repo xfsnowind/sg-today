@@ -27,12 +27,10 @@ beforeEach(() => {
 
 describe("dedup", () => {
   it("marks cross-source duplicates based on title similarity", async () => {
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-        in: vi.fn().mockResolvedValue({ error: null }),
-      });
+    const updateMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -77,12 +75,10 @@ describe("dedup", () => {
     // Real-world case: GBTB's tulipmania page is republished by visitsg under
     // a longer title. Title-based comparison fails (Jaccard < 0.8) but the
     // source_url collapses to the same canonical URL after stripping utm_*.
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-        in: vi.fn().mockResolvedValue({ error: null }),
-      });
+    const updateMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
 
     const capturedIds: string[] = [];
     mockFrom.mockImplementation((table: string) => {
@@ -571,6 +567,55 @@ describe("dedup", () => {
     expect(capturedIds).toEqual(["vsg-4"]);
   });
 
+  it("does not let a stale cancelled higher-priority row bury an active lower-priority row (M5)", async () => {
+    // sistic is the highest-priority source. If a stale sistic row is
+    // `cancelled` (e.g. its event 404'd) but still shares a canonical URL with
+    // an active visitsg row, keeper selection (sourcePriority-only) would pick
+    // the cancelled sistic and mark the active visitsg as duplicate — hiding a
+    // valid event. Only active rows must participate.
+    const capturedIds: string[] = [];
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== "events") return {};
+      return {
+        select: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                makeEvent({
+                  id: "sis-dead",
+                  title: "Some Show",
+                  source: "sistic",
+                  status: "cancelled",
+                  source_url: "https://example.com/e/1",
+                  start_time: "2026-05-30T11:00:00.000Z",
+                }),
+                makeEvent({
+                  id: "vsg-live",
+                  title: "Some Show",
+                  source: "visitsg",
+                  status: "active",
+                  source_url: "https://example.com/e/1",
+                  start_time: "2026-05-30T11:00:00.000Z",
+                }),
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        update: () => ({
+          eq: () => Promise.resolve({ error: null }),
+          in: (_col: string, ids: string[]) => {
+            capturedIds.push(...ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    });
+
+    await dedup();
+    expect(capturedIds).toEqual([]); // active visitsg row must NOT be marked
+  });
+
   it("does nothing when no events exist", async () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
@@ -604,12 +649,10 @@ describe("dedup", () => {
   });
 
   it("does not mark events on different dates as duplicates", async () => {
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-        in: vi.fn().mockResolvedValue({ error: null }),
-      });
+    const updateMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -647,12 +690,10 @@ describe("dedup", () => {
   });
 
   it("marks same-source venue-suffix variants as duplicates", async () => {
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-        in: vi.fn().mockResolvedValue({ error: null }),
-      });
+    const updateMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -689,12 +730,10 @@ describe("dedup", () => {
   });
 
   it("marks same-source same-start_time near-duplicate titles as duplicates", async () => {
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-        in: vi.fn().mockResolvedValue({ error: null }),
-      });
+    const updateMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
@@ -733,12 +772,10 @@ describe("dedup", () => {
   it("does NOT mark same-source near-duplicate titles at different start_times", async () => {
     // Different start_time and titles aren't *identical* — should be left alone
     // (multi-session series with slightly different titles like "Wed" vs "Sat").
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-        in: vi.fn().mockResolvedValue({ error: null }),
-      });
+    const updateMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+      in: vi.fn().mockResolvedValue({ error: null }),
+    });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {

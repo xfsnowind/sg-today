@@ -190,6 +190,29 @@ describe("generateOccurrences", () => {
     expect(result[result.length - 1].date <= "2027-01-02").toBe(true);
   });
 
+  it("caps explicitDates spanning a far-future endDate (H4: cap is an invariant, not a branch special-case)", () => {
+    // Regression for the gbtb explicitDates path: previously the explicitDates
+    // branch returned BEFORE the MAX_SPAN_DAYS clamp, so a mis-parsed 2099
+    // endDate expanded into tens of thousands of rows. The cap must apply here too.
+    const explicitDates: { date: string; start: string; end?: string }[] = [];
+    const cursor = new Date("2026-01-01T00:00:00Z");
+    const endD = new Date("2099-01-01T00:00:00Z");
+    while (cursor <= endD) {
+      const d = `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, "0")}-${String(cursor.getUTCDate()).padStart(2, "0")}`;
+      explicitDates.push({ date: d, start: "10:00", end: "18:00" });
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    const input: OccurrenceInput = {
+      startDate: "2026-01-01",
+      endDate: "2099-01-01",
+      explicitDates,
+    };
+    const result = generateOccurrences(input);
+    expect(result.length).toBeLessThanOrEqual(367);
+    expect(result[0]).toEqual({ date: "2026-01-01", start_time: "10:00", end_time: "18:00" });
+    expect(result[result.length - 1].date <= "2027-01-02").toBe(true);
+  });
+
   it("does not clamp a normal within-a-year range", () => {
     const input: OccurrenceInput = {
       startDate: "2026-01-05", // Monday
