@@ -4,7 +4,14 @@ import { recordTotalProcessed } from "./lib/autofix-buffer.js";
 
 export type ScraperFn = () => Promise<{ found: number; created: number; updated: number }>;
 
-export async function runScraper(source: string, fn: ScraperFn): Promise<void> {
+/** Per-source outcome the orchestrator uses to build the digest health section. */
+export interface ScraperRunSummary {
+  source: string;
+  status: "success" | "failed";
+  found: number;
+}
+
+export async function runScraper(source: string, fn: ScraperFn): Promise<ScraperRunSummary> {
   console.log(`[${source}] Starting...`);
 
   const startedAt = new Date().toISOString();
@@ -44,6 +51,7 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<void> {
         })
         .eq("id", run.id);
     }
+    return { source, status: "success", found: result.found };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error(`[${source}] Failed: ${msg}`);
@@ -58,5 +66,6 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<void> {
         })
         .eq("id", run.id);
     }
+    return { source, status: "failed", found: 0 };
   }
 }

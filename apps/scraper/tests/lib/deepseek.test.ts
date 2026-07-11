@@ -148,6 +148,26 @@ describe("callDeepSeek", () => {
     expect(result).toBeNull();
   });
 
+  it("returns null when the JSON is well-formed but omits `extracted` (M4 shape guard)", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          // valid JSON object, but no `extracted` key — reading
+          // result.extracted.start_date downstream would throw.
+          choices: [{ message: { content: JSON.stringify({ confidence: 90 }) } }],
+        }),
+      }),
+    );
+
+    const result = await callDeepSeek("sistic", "some text");
+
+    expect(result).toBeNull();
+  });
+
   it("returns null on network error", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
 

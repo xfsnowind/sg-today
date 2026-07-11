@@ -69,6 +69,51 @@ describe("sendScrapeDigest", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it("sends and renders a Scraper Health section for failed / zero-found sources (M7/L7)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    // Otherwise-empty digest — health alone must force the send.
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: { fixed: [], rulesSaved: 0 },
+        price: { fixed: [], rulesSaved: 0 },
+        ruleSaveFailures: [],
+        health: {
+          failedSources: ["sportshub"],
+          zeroFoundSources: ["nparks"],
+          occurrenceFallbackHits: 3,
+        },
+      }),
+    );
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("Scraper Health");
+    expect(body.text).toContain("sportshub");
+    expect(body.text).toContain("nparks");
+    expect(body.text).toContain("Occurrence RPC fallback hits: 3");
+  });
+
+  it("does not render a health section when all sources are healthy", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        health: { failedSources: [], zeroFoundSources: [], occurrenceFallbackHits: 0 },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toContain("Scraper Health");
+  });
+
   it("sends email via Resend API on success", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });

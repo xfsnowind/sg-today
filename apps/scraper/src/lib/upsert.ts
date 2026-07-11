@@ -7,6 +7,7 @@ import { isSuspiciousCategory } from "./category-fix.js";
 import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { recordCategoryCacheHit } from "./deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "./inline-autofix.js";
+import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
 import { parseOccurrenceText } from "./occurrence-text-parser.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
 
@@ -249,7 +250,10 @@ export async function upsertOccurrences(
   if (!rpcError) return { created: rows.length };
 
   // Fallback for when the migration hasn't been applied yet: the old,
-  // non-atomic path. Loud warn so the gap is visible rather than silent.
+  // non-atomic path. Loud warn AND count the hit (L7) so a prod DB missing the
+  // RPC — which silently defeats the atomicity fix be9e6463 was meant to ship —
+  // shows up in the digest health section rather than only in CI logs.
+  recordOccurrenceFallback();
   console.warn(
     `[occurrences] replace_event_occurrences RPC unavailable (${rpcError.message}); falling back to non-atomic delete+insert`,
   );

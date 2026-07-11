@@ -266,6 +266,17 @@ describe("scrapeLuma", () => {
     await expect(scrapeLuma()).rejects.toThrow(/503/);
   });
 
+  it("bounds the listing fetch with an abort signal (M6: no hang stalls the fast group)", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve(makeListingHtml([makeEntry()])),
+    });
+    await scrapeLuma();
+    const [, init] = mockFetch.mock.calls[0];
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("throws when the events node is missing (schema drift surfaces loudly)", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,

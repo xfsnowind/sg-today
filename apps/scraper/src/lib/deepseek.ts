@@ -180,6 +180,19 @@ Return JSON:
 }`;
 }
 
+/**
+ * Runtime shape guard for the LLM JSON (M4). `response_format: json_object`
+ * only guarantees valid JSON, not our schema. Downstream code reads
+ * `response.extracted.start_date` / `.min` immediately, so a response that
+ * omits `extracted` (model/provider drift) would throw a TypeError mid-upsert.
+ * Callers treat a failed guard as a miss (return null) instead.
+ */
+function hasExtracted(x: unknown): boolean {
+  if (!x || typeof x !== "object") return false;
+  const o = x as Record<string, unknown>;
+  return typeof o.extracted === "object" && o.extracted !== null && "confidence" in o;
+}
+
 export async function callDeepSeek(
   source: string,
   rawText: string,
@@ -202,7 +215,7 @@ export async function callDeepSeek(
   // fetch so HTTP errors / timeouts still appear in the API quota tally.
   recordDateCall(source);
 
-  return (await fetchDeepSeekJson(
+  const raw = await fetchDeepSeekJson(
     {
       model: LLM_MODEL,
       messages: [
@@ -214,7 +227,8 @@ export async function callDeepSeek(
     },
     apiKey,
     "deepseek",
-  )) as DeepSeekResponse | null;
+  );
+  return hasExtracted(raw) ? (raw as DeepSeekResponse) : null;
 }
 
 /**
@@ -290,7 +304,7 @@ export async function callDeepSeekPrice(
   // section can break out date / category / price separately.
   recordPriceCall(source);
 
-  return (await fetchDeepSeekJson(
+  const raw = await fetchDeepSeekJson(
     {
       model: LLM_MODEL,
       messages: [
@@ -302,5 +316,6 @@ export async function callDeepSeekPrice(
     },
     apiKey,
     "deepseek-price",
-  )) as DeepSeekPriceResponse | null;
+  );
+  return hasExtracted(raw) ? (raw as DeepSeekPriceResponse) : null;
 }

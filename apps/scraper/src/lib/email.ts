@@ -73,6 +73,19 @@ export interface ScrapeDigest {
    * absent or when total_api_calls is 0 (typical SKIP_DEEPSEEK runs).
    */
   deepseek?: DeepSeekStats;
+  /**
+   * Scraper health (M7/L7). `failedSources` threw during the run;
+   * `zeroFoundSources` completed but returned 0 events (a likely silent
+   * selector break — the hardest failure to notice, since 0-found looks like
+   * "success"); `occurrenceFallbackHits` counts non-atomic occurrence writes
+   * (prod DB missing the replace_event_occurrences RPC). Any non-empty value
+   * forces the digest to send and renders a "Scraper Health" section.
+   */
+  health?: {
+    failedSources: string[];
+    zeroFoundSources: string[];
+    occurrenceFallbackHits: number;
+  };
 }
 
 function renderAll<T>(items: T[], render: (x: T) => string): string {
@@ -235,6 +248,28 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
   return lines.join("\n");
 }
 
+function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): string | null {
+  const { failedSources, zeroFoundSources, occurrenceFallbackHits } = health;
+  if (failedSources.length === 0 && zeroFoundSources.length === 0 && occurrenceFallbackHits === 0) {
+    return null;
+  }
+  const lines = ["⚠️  Scraper Health ⚠️", "════════════════════"];
+  if (failedSources.length > 0) {
+    lines.push(`FAILED (threw): ${failedSources.join(", ")}`);
+  }
+  if (zeroFoundSources.length > 0) {
+    lines.push(
+      `ZERO events found (possible silent selector break): ${zeroFoundSources.join(", ")}`,
+    );
+  }
+  if (occurrenceFallbackHits > 0) {
+    lines.push(
+      `Occurrence RPC fallback hits: ${occurrenceFallbackHits} — prod DB may be missing the replace_event_occurrences migration (non-atomic writes).`,
+    );
+  }
+  return lines.join("\n");
+}
+
 export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
@@ -242,7 +277,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     return;
   }
 
-  const { totalProcessed, date, category, price, ruleSaveFailures, deepseek } = digest;
+  const { totalProcessed, date, category, price, ruleSaveFailures, deepseek, health } = digest;
 
   const deepseekTotal = deepseek?.total_api_calls ?? 0;
   const dateCacheTotal = deepseek
@@ -257,6 +292,8 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // DeepSeek usage (real calls OR cache hits that saved real calls) also
   // counts as content so the operator can verify the cache is paying off
   // and spot a runaway loop that spent calls without producing fixes.
+  const healthSection = health ? renderHealthSection(health) : null;
+
   const hasContent =
     date.autoResolved.length > 0 ||
     date.needsReview.length > 0 ||
@@ -265,7 +302,8 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     ruleSaveFailures.length > 0 ||
     deepseekTotal > 0 ||
     dateCacheTotal > 0 ||
-    categoryCacheTotal > 0;
+    categoryCacheTotal > 0 ||
+    healthSection !== null;
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";
@@ -280,13 +318,22 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     "SG Today Scraper Report",
     "========================",
     `Total processed: ${totalProcessed}`,
+  ];
+
+  // Health first — a failed / silently-empty source is the most urgent thing
+  // for an operator to see, above the autofix accounting.
+  if (healthSection) {
+    sections.push("", healthSection);
+  }
+
+  sections.push(
     "",
     renderDateSection(date),
     "",
     renderCategorySection(category),
     "",
     renderPriceSection(price),
-  ];
+  );
 
   // Render the DeepSeek section whenever the run did anything DeepSeek-
   // related — real HTTP calls OR cache hits that saved a real call. Mirror

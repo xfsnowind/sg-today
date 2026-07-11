@@ -47,7 +47,7 @@ const DEEPSEEK_STATS_PATH = path.resolve(TMP_DIR, "deepseek-stats.json");
 // Scraper groups (mirrored from index.ts)
 // ---------------------------------------------------------------------------
 
-const SLOW_SCRAPERS: Record<string, () => Promise<void>> = {
+const SLOW_SCRAPERS: Record<string, () => Promise<unknown>> = {
   visitsg: () => runScraper("visitsg", scrapeVisitSG),
   gbtb: () => runScraper("gbtb", scrapeGBTB),
   natgallery: () => runScraper("natgallery", scrapeNatGallery),
@@ -62,7 +62,7 @@ const SLOW_SCRAPERS: Record<string, () => Promise<void>> = {
   "heritage-fest": () => runScraper("heritage-fest", scrapeHeritageFest),
 };
 
-const FAST_SCRAPERS: Record<string, () => Promise<void>> = {
+const FAST_SCRAPERS: Record<string, () => Promise<unknown>> = {
   eventbrite: () => runScraper("eventbrite", scrapeEventbrite),
   meetup: () => runScraper("meetup", scrapeMeetup),
   sistic: () => runScraper("sistic", scrapeSistic),

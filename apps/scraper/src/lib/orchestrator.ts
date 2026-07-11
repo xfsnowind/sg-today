@@ -14,7 +14,7 @@
  *     category-fix buffer (any sub-batch < 20 still pending).
  */
 
-import { runScraper } from "../runner.js";
+import { runScraper, type ScraperRunSummary } from "../runner.js";
 import { scrapeEventbrite } from "../sources/eventbrite.js";
 import { scrapeVisitSG } from "../sources/stb.js";
 import { scrapeMeetup } from "../sources/meetup.js";
@@ -38,6 +38,10 @@ import { sendScrapeDigest, type RuleSaveFailure, type ScrapeDigest } from "./ema
 import { getStats, resetStats } from "./deepseek-stats.js";
 import { drainAutoFix, type AutoFixSnapshot } from "./autofix-buffer.js";
 import { getActiveRuleCount } from "./active-rules.js";
+import {
+  getOccurrenceFallbackHits,
+  resetOccurrenceFallbackHits,
+} from "./occurrence-fallback-stats.js";
 
 /**
  * Walk the drained autofix-buffer and surface every `ruleSaveError`
@@ -103,7 +107,17 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
  * non-decreasing baseline that lets the operator spot rule-save
  * regressions over time even when individual items don't error.
  */
-async function buildPerGroupDigest(): Promise<ScrapeDigest> {
+function buildHealth(summaries: ScraperRunSummary[]): ScrapeDigest["health"] {
+  return {
+    failedSources: summaries.filter((s) => s.status === "failed").map((s) => s.source),
+    zeroFoundSources: summaries
+      .filter((s) => s.status === "success" && s.found === 0)
+      .map((s) => s.source),
+    occurrenceFallbackHits: getOccurrenceFallbackHits(),
+  };
+}
+
+async function buildPerGroupDigest(summaries: ScraperRunSummary[]): Promise<ScrapeDigest> {
   const drained = drainAutoFix();
   const ruleCount = await getActiveRuleCount();
   return {
@@ -125,7 +139,17 @@ async function buildPerGroupDigest(): Promise<ScrapeDigest> {
     },
     ruleSaveFailures: collectRuleSaveFailures(drained),
     deepseek: getStats(),
+    health: buildHealth(summaries),
   };
+}
+
+/** Collect the fulfilled per-source summaries from a settled scraper batch. */
+function summarize(settled: PromiseSettledResult<ScraperRunSummary>[]): ScraperRunSummary[] {
+  return settled.flatMap((s) =>
+    s.status === "fulfilled" && s.value != null && typeof s.value.status === "string"
+      ? [s.value]
+      : [],
+  );
 }
 
 /** Fast scrapers: lightweight paginated APIs — run twice a day */
@@ -135,7 +159,8 @@ export async function runFastScrapers(): Promise<void> {
   // scrape group so failed DeepSeek promises from prior cron ticks
   // don't poison the cache.
   clearScrapeSessionDedup();
-  await Promise.allSettled([
+  resetOccurrenceFallbackHits();
+  const fastSettled = await Promise.allSettled([
     runScraper("eventbrite", scrapeEventbrite),
     runScraper("sistic", scrapeSistic),
     runScraper("onepa", scrapeOnePA),
@@ -156,7 +181,7 @@ export async function runFastScrapers(): Promise<void> {
   // 2 emails/day (fast 00:00 + slow 03:00) instead of the legacy daily
   // 5:00 SGT roll-up. (Fast was originally twice-daily at 00:00 + 12:00
   // SGT before the 12:00 slot was dropped.)
-  await sendScrapeDigest(await buildPerGroupDigest(), "Fast scrape");
+  await sendScrapeDigest(await buildPerGroupDigest(summarize(fastSettled)), "Fast scrape");
   resetStats();
   console.log("[scheduler] Fast scrapers complete.");
 }
@@ -171,7 +196,8 @@ export async function runSlowScrapers(): Promise<void> {
   console.log("\n[scheduler] Running slow scrapers...");
   // R7 closure: see runFastScrapers for the rationale.
   clearScrapeSessionDedup();
-  await Promise.allSettled([
+  resetOccurrenceFallbackHits();
+  const slowSettled = await Promise.allSettled([
     runScraper("visitsg", scrapeVisitSG),
     runScraper("gbtb", scrapeGBTB),
     runScraper("natgallery", scrapeNatGallery),
@@ -191,7 +217,7 @@ export async function runSlowScrapers(): Promise<void> {
   await flushCategoryBuffer();
   // PR 6c step 1: per-group email digest + DeepSeek stats reset; see
   // runFastScrapers for rationale.
-  await sendScrapeDigest(await buildPerGroupDigest(), "Slow scrape");
+  await sendScrapeDigest(await buildPerGroupDigest(summarize(slowSettled)), "Slow scrape");
   resetStats();
   console.log("[scheduler] Slow scrapers complete.");
 }
