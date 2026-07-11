@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import type { DateFormatRule } from "@sg-today/types";
+import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed } from "./rule-safety.js";
 
 export interface RuleResult {
@@ -43,6 +44,10 @@ export function clearRuleCache(): void {
 export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult | null {
   for (const rule of rules) {
     if (!rule.is_active) continue;
+    // M2: skip regexes with catastrophic-backtracking shapes — .test() runs on
+    // the main thread with no timeout, so a bad learned pattern could pin the
+    // scrape on adversarial page text.
+    if (!isRegexPatternSafe(rule.regex_pattern)) continue;
     try {
       const regex = new RegExp(rule.regex_pattern, "i");
       if (!regex.test(rawText)) continue;

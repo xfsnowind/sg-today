@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rule-safety.js";
+import { isRegexPatternSafe } from "@sg-today/rule-safety";
 
 describe("isRuleBodySafe", () => {
   it("accepts a legitimate date-parser body (uses parseInt/match/String)", () => {
@@ -23,6 +24,26 @@ describe("isRuleBodySafe", () => {
     expect(isRuleBodySafe(null)).toBe(false);
     expect(isRuleBodySafe(123)).toBe(false);
     expect(isRuleBodySafe("x".repeat(5000))).toBe(false);
+  });
+});
+
+describe("isRegexPatternSafe (M2)", () => {
+  it("accepts ordinary format-detector patterns", () => {
+    expect(isRegexPatternSafe("\\d{1,2}:\\d{2}\\s*(AM|PM)")).toBe(true);
+    expect(isRegexPatternSafe("S\\$\\d+")).toBe(true);
+    expect(isRegexPatternSafe(".*")).toBe(true);
+  });
+
+  it("rejects catastrophic-backtracking nested quantifiers", () => {
+    expect(isRegexPatternSafe("(a+)+$")).toBe(false);
+    expect(isRegexPatternSafe("(\\d+\\s*)+")).toBe(false);
+    expect(isRegexPatternSafe("(a*)*")).toBe(false);
+  });
+
+  it("rejects non-strings and over-long patterns", () => {
+    expect(isRegexPatternSafe(null)).toBe(false);
+    expect(isRegexPatternSafe(123)).toBe(false);
+    expect(isRegexPatternSafe("a".repeat(500))).toBe(false);
   });
 });
 

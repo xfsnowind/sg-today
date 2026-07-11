@@ -9,6 +9,7 @@
  * node:vm sandbox (runExtractSandboxed) with no host globals + a timeout.
  */
 import { supabase } from "./supabase.js";
+import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed } from "./rule-safety.js";
 
 export interface PricePattern {
@@ -120,6 +121,8 @@ export async function tryPricePatterns(
   if (!rawText || !rawText.trim()) return null;
   const rules = await loadPricePatterns(source);
   for (const rule of rules) {
+    // M2: skip catastrophic-backtracking regex shapes (no-timeout .test()).
+    if (!isRegexPatternSafe(rule.regex_pattern)) continue;
     let regex: RegExp;
     try {
       regex = new RegExp(rule.regex_pattern, "i");
