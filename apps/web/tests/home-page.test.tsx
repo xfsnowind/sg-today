@@ -394,6 +394,12 @@ import { HeroSummary } from "@/components/hero-summary";
 const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
 
 beforeEach(() => {
+  // NEXT_PUBLIC_* are build-time-inlined in the browser, so they are always
+  // present in production. getSupabase() now fail-fasts (requireEnv, M12) when
+  // they're missing, and home-client reaches the real getSupabase on a code
+  // path that bypasses the module mock — so provide them here.
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
   vi.useFakeTimers();
   vi.setSystemTime(FAKE_NOW);
   mockRouterReplace.mockClear();

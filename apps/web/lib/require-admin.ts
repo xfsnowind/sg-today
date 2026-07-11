@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { requireEnv } from "./require-env";
 
 /**
  * Server-side admin guard for /admin/api/* route handlers.
@@ -46,8 +47,8 @@ export async function requireAdmin(request: Request): Promise<{ email: string }>
   if (!token) throw unauthorized();
 
   const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   );
 
   const { data, error } = await supabase.auth.getUser(token);

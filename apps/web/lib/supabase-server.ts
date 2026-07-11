@@ -1,8 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
+import { requireEnv } from "./require-env";
 
 export function getServerSupabase() {
   return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   );
 }

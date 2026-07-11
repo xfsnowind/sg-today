@@ -360,7 +360,10 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        from: "SG Today <onboarding@resend.dev>",
+        // L15: default remains the Resend sandbox sender for zero-config local
+        // runs, but a verified domain sender can be set via RESEND_FROM so
+        // production digests don't hit the sandbox's quota / spam filtering.
+        from: process.env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
         to: ADMIN_EMAIL,
         subject,
         text: body,

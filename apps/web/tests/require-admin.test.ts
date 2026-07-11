@@ -13,6 +13,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
   delete process.env.ADMIN_EMAILS;
+  // requireEnv (M12) now throws if these are unset; the createClient call is
+  // mocked, but the guard still runs, so give it satisfiable values.
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
 });
 
 function req(headers: Record<string, string> = {}): Request {
