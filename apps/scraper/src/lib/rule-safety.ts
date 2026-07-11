@@ -17,29 +17,20 @@
  *   2. isRuleBodySafe() — a cheap static reject-list applied BEFORE a learned
  *      body is persisted, so obviously dangerous bodies never reach the DB.
  *      Loops are intentionally allowed (the sandbox timeout handles runaways);
- *      only host-escape tokens are rejected.
+ *      only host-escape tokens are rejected. It now lives in the shared
+ *      @sg-today/rule-safety leaf package so the admin panel's edge route can
+ *      apply the SAME gate before it writes a rule (H2) — re-exported here so
+ *      existing scraper call sites keep working.
  */
 
 import vm from "node:vm";
 
+// Single source of truth for the static reject-list. Kept in a shared leaf
+// package so both the scraper and the edge-runtime admin routes gate writes
+// against identical rules.
+export { isRuleBodySafe } from "@sg-today/rule-safety";
+
 const EXEC_TIMEOUT_MS = 50;
-const MAX_BODY_LENGTH = 4000;
-
-// Host-escape / side-effect tokens. Deliberately does NOT include `while`/`for`
-// — legitimate date parsers iterate, and the vm timeout guards infinite loops.
-const FORBIDDEN =
-  /\b(process|require|module|exports|globalThis|global|eval|Function|constructor|__proto__|import|Buffer|fetch|XMLHttpRequest|setTimeout|setInterval|queueMicrotask)\b/;
-
-/**
- * Static pre-persist gate. Returns false for bodies that are non-strings,
- * over-long, or reference a host-escape token. Callers should skip the DB
- * write (and surface it) rather than throw.
- */
-export function isRuleBodySafe(body: unknown): body is string {
-  if (typeof body !== "string") return false;
-  if (body.length === 0 || body.length > MAX_BODY_LENGTH) return false;
-  return !FORBIDDEN.test(body);
-}
 
 /**
  * Execute a learned extract_logic body `(function(text){<body>})(text)` inside

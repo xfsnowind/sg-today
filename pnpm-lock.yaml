@@ -41,6 +41,9 @@ importers:
       '@napi-rs/canvas':
         specifier: ^0.1.99
         version: 0.1.99
+      '@sg-today/rule-safety':
+        specifier: workspace:*
+        version: link:../../packages/rule-safety
       '@sg-today/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -108,6 +111,9 @@ importers:
       '@sg-today/analytics':
         specifier: workspace:*
         version: link:../../packages/analytics
+      '@sg-today/rule-safety':
+        specifier: workspace:*
+        version: link:../../packages/rule-safety
       '@sg-today/supabase-client':
         specifier: workspace:*
         version: link:../../packages/supabase-client
@@ -186,6 +192,12 @@ importers:
         version: 4.80.0(@cloudflare/workers-types@4.20260426.1)
 
   packages/analytics:
+    devDependencies:
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  packages/rule-safety:
     devDependencies:
       typescript:
         specifier: ^5

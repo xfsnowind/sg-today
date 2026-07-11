@@ -12,6 +12,7 @@ import { requireAdmin } from "@/lib/require-admin";
 beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
+  delete process.env.ADMIN_EMAILS;
 });
 
 function req(headers: Record<string, string> = {}): Request {
@@ -45,7 +46,22 @@ describe("requireAdmin", () => {
     expect(getUserMock).toHaveBeenCalledWith("deadbeef");
   });
 
-  it("resolves with the email for a valid token (no allow-list configured)", async () => {
+  it("fail-closed: rejects a valid token when ADMIN_EMAILS is unset (H1 — no longer grants admin to any authenticated user)", async () => {
+    // Deliberate spec change: previously an unset allow-list granted admin to
+    // ANY authenticated Supabase user (fail-open). With public signup enabled,
+    // that let an anonymous attacker self-register and reach the service-role
+    // endpoints. The allow-list is now mandatory.
+    getUserMock.mockResolvedValue({
+      data: { user: { email: "someone@example.com" } },
+      error: null,
+    });
+    await expect(requireAdmin(req({ authorization: "Bearer good" }))).rejects.toBeInstanceOf(
+      Response,
+    );
+  });
+
+  it("resolves for a valid token whose email is in ADMIN_EMAILS", async () => {
+    process.env.ADMIN_EMAILS = "owner@example.com, second@example.com";
     getUserMock.mockResolvedValue({
       data: { user: { email: "OWNER@Example.com" } },
       error: null,
@@ -53,5 +69,16 @@ describe("requireAdmin", () => {
     await expect(requireAdmin(req({ authorization: "Bearer good" }))).resolves.toEqual({
       email: "owner@example.com",
     });
+  });
+
+  it("rejects a valid token whose email is NOT in ADMIN_EMAILS", async () => {
+    process.env.ADMIN_EMAILS = "owner@example.com";
+    getUserMock.mockResolvedValue({
+      data: { user: { email: "attacker@example.com" } },
+      error: null,
+    });
+    await expect(requireAdmin(req({ authorization: "Bearer good" }))).rejects.toBeInstanceOf(
+      Response,
+    );
   });
 });

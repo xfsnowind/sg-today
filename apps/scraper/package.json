@@ -30,6 +30,7 @@
     "@anthropic-ai/sdk": "^0.90.0",
     "@aws-sdk/client-s3": "^3.1049.0",
     "@napi-rs/canvas": "^0.1.99",
+    "@sg-today/rule-safety": "workspace:*",
     "@sg-today/types": "workspace:*",
     "@supabase/supabase-js": "^2",
     "better-sqlite3": "^12.9.0",

@@ -13,18 +13,25 @@ import { createClient } from "@supabase/supabase-js";
  * app/admin/layout.tsx, which does not protect the route handlers at all —
  * any anonymous client could POST to the service-role-backed endpoints.
  *
- * Optional allow-list: set ADMIN_EMAILS to a comma-separated list to restrict
- * to specific accounts. Unset = any authenticated Supabase user is admin
- * (matches the single-operator setup today).
+ * Mandatory allow-list: ADMIN_EMAILS must be set to a comma-separated list of
+ * admin accounts. It is read per-call (not at module load) so deployments can
+ * set it without a rebuild and so it is testable.
+ *
+ * FAIL-CLOSED (H1): an unset/empty ADMIN_EMAILS rejects everyone. Previously an
+ * empty list granted admin to ANY authenticated Supabase user — with public
+ * signup enabled, an anonymous attacker could self-register and reach the
+ * service-role-backed /admin/api/* endpoints. The allow-list is now required.
  *
  * Throws a 401 `Response` on failure so callers can `return` it directly:
  *   try { await requireAdmin(request); } catch (r) { return r as Response; }
  */
 
-const ALLOWLIST = (process.env.ADMIN_EMAILS ?? "")
-  .split(",")
-  .map((s) => s.trim().toLowerCase())
-  .filter(Boolean);
+function adminAllowlist(): string[] {
+  return (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
 
 function unauthorized(): Response {
   return new Response(JSON.stringify({ error: "unauthorized" }), {
@@ -46,7 +53,9 @@ export async function requireAdmin(request: Request): Promise<{ email: string }>
   const { data, error } = await supabase.auth.getUser(token);
   const email = data.user?.email?.toLowerCase();
   if (error || !email) throw unauthorized();
-  if (ALLOWLIST.length > 0 && !ALLOWLIST.includes(email)) throw unauthorized();
+
+  const allowlist = adminAllowlist();
+  if (allowlist.length === 0 || !allowlist.includes(email)) throw unauthorized();
 
   return { email };
 }

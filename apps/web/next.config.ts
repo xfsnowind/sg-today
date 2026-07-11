@@ -4,7 +4,12 @@ import createNextIntlPlugin from "next-intl/plugin";
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const config: NextConfig = {
-  transpilePackages: ["@sg-today/types", "@sg-today/supabase-client", "@sg-today/analytics"],
+  transpilePackages: [
+    "@sg-today/types",
+    "@sg-today/supabase-client",
+    "@sg-today/analytics",
+    "@sg-today/rule-safety",
+  ],
   images: {
     // Custom loader → workers/image-proxy on img.sgtoday.sg. The Worker
     // resizes via Photon WASM, returns WebP, and edge-caches at Cloudflare.

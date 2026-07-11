@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { isRuleBodySafe } from "@sg-today/rule-safety";
 
 interface Props {
   table: "date_format_rules" | "price_patterns";
@@ -52,6 +53,13 @@ function evaluate(regexPattern: string, extractLogic: string, exampleInput: stri
     }
   }
   if (!extractLogic) return { kind: "error", message: "no extract_logic" };
+  // Defense-in-depth (H2): refuse to execute a body that fails the shared
+  // static reject-list, even in the admin browser. Bodies are learned by
+  // DeepSeek / accepted via the confirm route, so a pre-gate row could carry a
+  // host-escape token; never run it in a context that holds the admin session.
+  if (!isRuleBodySafe(extractLogic)) {
+    return { kind: "error", message: "unsafe rule body — not executed" };
+  }
   try {
     const value = runExtractLogic(extractLogic, exampleInput);
     return value == null ? { kind: "nomatch" } : { kind: "result", value };
@@ -64,15 +72,14 @@ function evaluate(regexPattern: string, extractLogic: string, exampleInput: stri
  * Shows what a rule actually produces when run against its stored
  * `example_input`.
  *
- * SECURITY: `extract_logic` is admin-authored code stored in the DB — the
- * date_format_rules / price_patterns write policy is service_role-only, so it
- * is never attacker-controlled, and this page is admin-auth gated. The scraper
- * keeps rule execution server-side (rule-engine.ts / price-runner.ts), but
- * that invariant exists to keep rule code out of the scrape data path; this is
- * an admin review tool evaluating trusted code against a trusted example.
- * Browser evaluation is required here because the deploy target (Cloudflare
- * Pages, edge runtime) forbids `new Function`/`eval` server-side
- * ("Code generation from strings disallowed").
+ * SECURITY: `extract_logic` is SEMI-TRUSTED, not "admin-authored" — it is
+ * learned by DeepSeek (auto-fix.ts / price-auto-fix.ts) or accepted via the
+ * confirm route. The DB write policy is service_role-only and this page is
+ * admin-auth gated, but a learned body can still carry a host-escape token, so
+ * `evaluate()` runs the shared `isRuleBodySafe` gate before executing it in the
+ * admin browser (which holds the admin session). Browser evaluation is used
+ * because the deploy target (Cloudflare Pages, edge runtime) forbids
+ * `new Function`/`eval` server-side ("Code generation from strings disallowed").
  */
 export function RuleResultPreview({
   table: _table,
