@@ -36,7 +36,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 # The skill orchestrates Step 1-6 (query → bespoke P×S SVG render → caption → post.json → self-audit).
 ```
 
-**Test coverage (1,545+ tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web 100%. E2E: 53 Playwright tests across 16 specs (split desktop/mobile via `testMatch`/`testIgnore`; test11 covers markdown content negotiation, test12 the home date-range picker). Date accuracy: 94.6% verifiable (audit 2026-06-06). Category accuracy: 98.9%. Price accuracy: 94.4% verifiable. Composite health: 96.0%.
+**Test coverage (3,200+ unit tests):** Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100% (component/page/route-handler `.tsx` are now included in the coverage report too, but there is no CI threshold gate yet). E2E: 53 Playwright tests across 16 specs (split desktop/mobile via `testMatch`/`testIgnore`; test11 covers markdown content negotiation, test12 the home date-range picker). Date accuracy: 94.6% verifiable (audit 2026-06-06). Category accuracy: 98.9%. Price accuracy: 94.4% verifiable. Composite health: 96.0%.
 
 ## Architecture
 

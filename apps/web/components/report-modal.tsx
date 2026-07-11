@@ -74,6 +74,16 @@ export function ReportModal({
     };
   }, [open]);
 
+  // Focus management (M9): move focus into the dialog on open so the screen
+  // reader enters it, and restore focus to the trigger (the flag button) on
+  // close so keyboard users aren't dumped at the top of the page.
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    return () => previouslyFocused?.focus?.();
+  }, [open]);
+
   const toggle = useCallback((id: IssueType) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -148,7 +158,11 @@ export function ReportModal({
       {/* Panel */}
       <div
         ref={panelRef}
-        className="relative w-full sm:max-w-[440px] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="report-modal-title"
+        tabIndex={-1}
+        className="relative w-full sm:max-w-[440px] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden outline-none"
         style={{ animation: "slideUp 250ms cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
         {/* Drag handle (mobile) */}
@@ -159,7 +173,10 @@ export function ReportModal({
         {/* Header */}
         <div className="px-5 pt-4 pb-3 flex items-start justify-between">
           <div>
-            <h2 className="font-[family-name:var(--font-display)] font-bold text-lg text-[var(--color-text-primary)]">
+            <h2
+              id="report-modal-title"
+              className="font-[family-name:var(--font-display)] font-bold text-lg text-[var(--color-text-primary)]"
+            >
               {t("modalTitle")}
             </h2>
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("modalSubtitle")}</p>

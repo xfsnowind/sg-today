@@ -11,6 +11,20 @@ import { isSGTMidnight, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 // drift and `mockDate` keeps the dev override path.
 
 /**
+ * Shape of one row from the recurring-events query (Query 2): an
+ * event_occurrences row with its parent `events` row joined in. Typed here so
+ * the flatten step below is checked at compile time — if the `.select()` ever
+ * drops `event(start_time)` etc., tsc flags it instead of silently producing
+ * wrong timestamps (L13, replacing an `any` cast).
+ */
+interface OccurrenceJoinRow {
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  event: Event & { start_time: string; end_time: string | null };
+}
+
+/**
  * Strip PostgREST filter-grammar metacharacters from a user search string
  * before it is interpolated into an `.or("title.ilike.%<search>%,...")` clause
  * (L2). Left raw, a value like `foo),status.eq.x` could break out of the
@@ -296,7 +310,10 @@ export async function getEvents(
   // end_time is the SERIES boundary (e.g., Dec 29 for a year-long tour), not a per-session
   // end. Carrying it onto a single occurrence would defeat isEventOver and let past
   // sessions linger in upcoming-date filters.
-  const recurringEvents = ((r2.data as unknown[]) ?? []).map((occ: any) => {
+  // PostgREST types an embedded relation as an array; the runtime shape here is
+  // a single joined object (FK -> one parent), so cast through unknown.
+  const recurringRows = (r2.data as unknown as OccurrenceJoinRow[] | null) ?? [];
+  const recurringEvents = recurringRows.map((occ) => {
     const parentStartTime = extractSGTTime(occ.event.start_time);
     const parentEndTime = extractSGTTime(occ.event.end_time);
     return {
