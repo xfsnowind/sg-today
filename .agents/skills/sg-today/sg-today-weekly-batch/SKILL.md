@@ -244,7 +244,7 @@ There is **NO default cover** — never hardcode C02. A run where all five cover
 
 ### Step 2 — Phase B: dispatch 10 parallel sub-agents
 
-Once Phase A is complete, fan out 10 `Agent` calls in a **single message** (so they run concurrently). Each sub-agent gets a self-contained brief:
+Once Phase A is complete, fan out 10 `Agent` calls in a **single message** (so they run concurrently). **Every one of these `Agent` calls MUST set `model: "sonnet"`** (the Phase D auditors below too). Rendering is high-volume templated work; dispatching 10 renderers on the session's default Opus-class model burns the account session limit mid-run — on 2026-07-12 four of ten renderers died on "session limit" before writing any output. Each sub-agent gets a self-contained brief:
 
 **Sub-agent prompt template** (adapt platform + theme + publish_date + max + cover_template):
 
@@ -320,7 +320,7 @@ OVERWRITE it with the final shape at Step 4.
 9 other sub-agents running in parallel.
 ```
 
-Dispatch all 10 in a single message. Each runs in the background; the harness notifies as each completes.
+Dispatch all 10 in a single message, each with `model: "sonnet"`. Each runs in the background; the harness notifies as each completes.
 
 ### Step 3 — Phase C: write FB + Threads captions (main thread, serial)
 
@@ -369,7 +369,7 @@ Tone rules (from `overview.md` §2):
 
 The Phase B renderer audited its OWN output and will report "all axes pass." Trust nothing — **dispatch a fresh, independent auditor per RN/IG post** (10 total, one per image set) and let it look at the actual pixels. Self-audits over-claim; this pass is what makes the run trustworthy.
 
-Fan out 10 `Agent` calls in a **single message** (concurrent). Each auditor:
+Fan out 10 `Agent` calls in a **single message** (concurrent), **each with `model: "sonnet"`** (same session-limit rationale as Phase B). Each auditor:
 
 ```
 You are an INDEPENDENT, adversarial visual auditor for ONE SG Today post. You did NOT

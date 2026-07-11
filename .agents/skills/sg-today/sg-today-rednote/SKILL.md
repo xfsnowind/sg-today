@@ -874,5 +874,6 @@ Display:
 
 ## Notes
 
+- **Sub-agent model: always `sonnet`.** Whenever this skill's generation work is delegated to sub-agents — parallel slide-render chunks, or the whole post as a Phase B renderer inside `/sg-today-weekly-batch` — every `Agent` call MUST set `model: "sonnet"`. Post generation is high-volume templated work; running it on the session's default Opus-class model exhausts the account session limit mid-run (2026-07-12: 4 of 10 weekly-batch renderers died on the session limit before writing any output).
 - **Bases are official source posters/photos** from `events.image_url`. The image-enricher upgrades each to its hi-res variant before composition.
 - **The render script is a one-shot per post** (`apps/scraper/scripts/_render-<date>-<theme>.mjs`, gitignored). Each run picks whatever combos this event list needs and writes only those renderers. The script is regenerated per post, not committed.
