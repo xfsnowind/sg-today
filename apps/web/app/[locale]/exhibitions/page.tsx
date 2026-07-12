@@ -55,11 +55,13 @@ export default async function ExhibitionsPage() {
     // start_time sorted past the cutoff (G.E.M. on 23 May 2026).
     //
     // `offset` here paginates the non-recurring query (q1) inside
-    // `getEvents`; the recurring-occurrences query (q2) is re-run each
-    // page and produces duplicates across pages — `dedupExhibitionEvents`
-    // below collapses them by event.id, so duplicates are harmless. The
-    // stop condition is "this page added zero NEW non-recurring ids" so
-    // re-emitted recurring rows don't keep the loop spinning.
+    // `getEvents`; the recurring-occurrences query (q2) now returns rows only
+    // on the first page (offset 0) and runs count-only on later pages
+    // (round-3 H4), so occurrences appear exactly once — no cross-page
+    // duplicates to collapse. `dedupExhibitionEvents` below still folds the
+    // multiple occurrences of one recurring event into a single row. The stop
+    // condition is "this page added fewer than PAGE_SIZE NEW non-recurring
+    // ids", driven purely by q1's pagination.
     //
     // MAX_PAGES is a safety valve, not a feature cap.
     const PAGE_SIZE = 200;

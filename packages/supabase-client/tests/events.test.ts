@@ -16,8 +16,13 @@ afterEach(() => {
 // Helpers to build a mock Supabase query-builder chain
 // ---------------------------------------------------------------------------
 
-/** Creates a chainable query mock that records calls and returns provided data */
-function createQueryMock(resolvedData: unknown[], count: number | null = null) {
+/**
+ * Creates a chainable query mock that records calls and returns provided data.
+ * `count` defaults to the returned rows' length — mirroring an un-truncated,
+ * un-paginated query — so callers only pass an explicit count when they want to
+ * model a DB total that differs from the page slice (H3 pagination tests).
+ */
+function createQueryMock(resolvedData: unknown[], count: number = resolvedData.length) {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {};
   const methods = ["select", "eq", "gte", "lt", "or", "contains", "textSearch", "order", "range"];
   for (const m of methods) {
@@ -42,10 +47,14 @@ function createQueryMock(resolvedData: unknown[], count: number | null = null) {
 function createClient({
   eventsData = [] as unknown[],
   occurrencesData = [] as unknown[],
+  eventsCount,
+  occurrencesCount,
   serverNow = new Date("2026-04-18T08:00:00+08:00"),
 }: {
   eventsData?: unknown[];
   occurrencesData?: unknown[];
+  eventsCount?: number;
+  occurrencesCount?: number;
   serverNow?: Date;
 } = {}) {
   // Issue #31: getEvents now reads `new Date()` directly instead of an
@@ -53,8 +62,8 @@ function createClient({
   // each scenario. Tests reset the clock in afterEach.
   vi.setSystemTime(serverNow);
 
-  const eventsQuery = createQueryMock(eventsData);
-  const occurrencesQuery = createQueryMock(occurrencesData);
+  const eventsQuery = createQueryMock(eventsData, eventsCount ?? eventsData.length);
+  const occurrencesQuery = createQueryMock(occurrencesData, occurrencesCount ?? occurrencesData.length);
 
   const client = {
     from: vi.fn().mockImplementation((table: string) => {
@@ -424,7 +433,7 @@ describe("getEvents", () => {
       expect(matches[0]._occurrence_date).toBeUndefined();
     });
 
-    it("count reflects total merged results", async () => {
+    it("count reflects the true DB total of both queries (non-recurring + occurrences)", async () => {
       const nonRecurring = {
         id: "evt-1",
         title: "Concert",
@@ -456,7 +465,85 @@ describe("getEvents", () => {
 
       const result = await getEvents(client as never, { date: "today" });
 
-      expect(result.count).toBe(result.data.length);
+      // Both fully returned this page → count == data length here.
+      expect(result.count).toBe(2);
+      expect(result.data.length).toBe(2);
+    });
+
+    it("count returns the true DB total, not the page slice, so load-more can trigger (H3)", async () => {
+      // The page returns one row but 50 non-recurring events match in the DB.
+      // Before the round-3 fix, getEvents returned count = filtered.length (=1),
+      // making the home load-more gate `events.length < totalCount` permanently
+      // false. count must reflect the real total so pagination works.
+      const oneEvent = {
+        id: "evt-page1",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        eventsData: [oneEvent],
+        eventsCount: 50,
+        occurrencesData: [],
+        occurrencesCount: 0,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
+
+      expect(result.count).toBe(50);
+      expect(result.count).toBeGreaterThan(result.data.length);
+    });
+
+    it("does not re-fetch recurring occurrences on load-more (offset>0), avoiding duplicates (H4)", async () => {
+      // q2 has no offset — before the fix, every load-more re-pulled the whole
+      // window's occurrences and appended them again. Recurring occurrences
+      // belong only on the first page; later pages extend the non-recurring
+      // (q1) list. The occurrence table must be queried count-only (head) on
+      // offset>0 so no duplicate occurrence rows are emitted.
+      const nonRecurring = {
+        id: "evt-page2",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: "10:00:00",
+        end_time: "11:00:00",
+        event: {
+          id: "evt-rec-dup",
+          title: "Morning Yoga",
+          start_time: "2026-04-11T10:00:00+08:00",
+          end_time: "2026-04-11T11:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+      const { client, occurrencesQuery } = createClient({
+        eventsData: [nonRecurring],
+        eventsCount: 50,
+        occurrencesData: [recurringOcc],
+        occurrencesCount: 10,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 30, limit: 30 });
+
+      // No recurring occurrence entries on a load-more page.
+      expect(result.data.some((e) => e._occurrence_date)).toBe(false);
+      // The occurrence table is queried count-only (head:true) on offset>0.
+      const selectOpts = occurrencesQuery.select.mock.calls[0]?.[1] as
+        | { head?: boolean }
+        | undefined;
+      expect(selectOpts?.head).toBe(true);
+      // Total still counts the recurring occurrences (stable across pages).
+      expect(result.count).toBe(60);
     });
   });
 

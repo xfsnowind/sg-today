@@ -276,10 +276,20 @@ export async function getEvents(
 
     let filtered = (r1.data ?? []) as Event[];
     filtered = filtered.filter((e) => isEventOver(e, nowMs));
-    return { data: filtered, count: filtered.length };
+    // H3: true DB total (not the filtered page slice) so past-filter load-more
+    // works too. r1 has count:"exact"; fall back to the slice length only if
+    // the driver omitted it.
+    return { data: filtered, count: r1.count ?? filtered.length };
   }
 
   const startDate = toSGTDate(start);
+  // Recurring occurrences belong on the FIRST page only (round-3 H4). Query 2
+  // has no offset, so re-running it on every load-more re-pulled the whole
+  // window's occurrences and appended them again — duplicate rows + clashing
+  // React keys. Pagination is driven by Query 1 (non-recurring); on load-more
+  // (offset>0) we fetch the occurrence table count-only (`head: true`) so the
+  // total stays stable across pages without re-emitting any occurrence rows.
+  const isFirstPage = offset === 0;
   // Ordered by date so that if the window's occurrence rows exceed the cap,
   // truncation drops the furthest days deterministically instead of random
   // ones (review F3). An explicit `.limit()` makes the previously-implicit
@@ -291,6 +301,7 @@ export async function getEvents(
     .from("event_occurrences")
     .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))", {
       count: "exact",
+      head: !isFirstPage,
     })
     .gte("date", startDate)
     .lt("date", toSGTDate(end))
@@ -316,12 +327,16 @@ export async function getEvents(
   // H5: surface truncation instead of silently dropping the window's tail. When
   // the true match count exceeds what came back, the furthest days were cut —
   // log it so the gap is diagnosable (a full fix is per-day pagination of q2).
+  // Only meaningful on the first page: on load-more q2 runs head-only, so
+  // r2.data is null by design and would otherwise look "truncated".
   const r2count = r2.count ?? 0;
-  const r2len = (r2.data as unknown[] | null)?.length ?? 0;
-  if (r2count > r2len) {
-    console.warn(
-      `[getEvents] recurring-occurrence query truncated: ${r2len}/${r2count} rows returned (cap ${RECURRING_OCCURRENCE_CAP}). Furthest days in the window are dropped; consider paginating q2.`,
-    );
+  if (isFirstPage) {
+    const r2len = (r2.data as unknown[] | null)?.length ?? 0;
+    if (r2count > r2len) {
+      console.warn(
+        `[getEvents] recurring-occurrence query truncated: ${r2len}/${r2count} rows returned (cap ${RECURRING_OCCURRENCE_CAP}). Furthest days in the window are dropped; consider paginating q2.`,
+      );
+    }
   }
 
   // Flatten recurring results — assemble full ISO timestamps from occurrence date + time.
@@ -335,7 +350,11 @@ export async function getEvents(
   // sessions linger in upcoming-date filters.
   // PostgREST types an embedded relation as an array; the runtime shape here is
   // a single joined object (FK -> one parent), so cast through unknown.
-  const recurringRows = (r2.data as unknown as OccurrenceJoinRow[] | null) ?? [];
+  // Only the first page carries occurrence rows (H4) — later pages run q2
+  // head-only, so ignore any rows a mock might still hand back.
+  const recurringRows = isFirstPage
+    ? ((r2.data as unknown as OccurrenceJoinRow[] | null) ?? [])
+    : [];
   const recurringEvents = recurringRows.map((occ) => {
     const parentStartTime = extractSGTTime(occ.event.start_time);
     const parentEndTime = extractSGTTime(occ.event.end_time);
@@ -386,5 +405,16 @@ export async function getEvents(
   const filtered =
     !hasRange && date === "today" ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
-  return { data: filtered, count: filtered.length };
+  // H3: return the TRUE match total (non-recurring DB count + occurrence DB
+  // count), not this page's filtered.length. The home load-more gate is
+  // `events.length < totalCount`; returning filtered.length made it always
+  // false so pagination never triggered. Both counts are DB totals independent
+  // of offset, so the value is stable across pages. It is a mild OVER-count
+  // relative to what renders (display-time isEventOver filtering + r1/r2 dedup
+  // are not reflected), which at worst keeps the button for one extra page —
+  // acceptable versus never showing it. A fully exact total would need q2
+  // per-day pagination (tracked as the H5/M1 follow-up).
+  const total = (r1.count ?? 0) + r2count;
+
+  return { data: filtered, count: total };
 }
