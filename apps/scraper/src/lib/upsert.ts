@@ -134,7 +134,20 @@ export async function upsertEvents(
     if (!ev.raw_date_text) continue;
     const pending = (ev as ScraperEvent)._pendingOccurrences;
     if (pending?.length) continue;
-    await applyOccurrenceAutoFix(ev as ScraperEvent, ev.source);
+    // STAB-2 (round-7): isolate the backstop. It runs BEFORE the main upsert
+    // and issues Supabase reads that THROW on a transport-level failure
+    // (DNS/connection), which would otherwise abort upsertEvents and drop the
+    // source's ENTIRE batch (recurring + non-recurring) for that tick. A
+    // failed single-occurrence backstop must never cost the whole batch.
+    try {
+      await applyOccurrenceAutoFix(ev as ScraperEvent, ev.source);
+    } catch (err) {
+      console.warn(
+        `[${ev.source}] occurrence auto-fix failed for "${ev.title?.slice(0, 60)}" (continuing): ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   }
 
   // PR 5 of inline-autofix-removal: chain `.select(...)` so we get back
