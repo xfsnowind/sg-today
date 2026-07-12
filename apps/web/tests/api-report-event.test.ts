@@ -71,6 +71,23 @@ describe("POST /api/report-event", () => {
     expect(html).not.toContain('href="javascript:');
   });
 
+  it("rejects an over-length details field with 400 (M3)", async () => {
+    const res = await POST(makeRequest({ ...valid, details: "x".repeat(5001) }, "1.2.3.4"));
+    expect(res.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects an over-length event_title with 400 (M3)", async () => {
+    const res = await POST(makeRequest({ ...valid, event_title: "T".repeat(501) }, "1.2.3.5"));
+    expect(res.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts details at the boundary length (M3)", async () => {
+    const res = await POST(makeRequest({ ...valid, details: "x".repeat(5000) }, "1.2.3.6"));
+    expect(res.status).toBe(200);
+  });
+
   it("rate-limits the 6th submission from the same IP (H3, limit 5/min)", async () => {
     const send = () => POST(makeRequest(valid, "7.7.7.7"));
     for (let i = 0; i < 5; i++) expect((await send()).status).toBe(200);

@@ -49,6 +49,11 @@ export async function POST(request: Request) {
   if (!email) return NextResponse.json({ error: "email is required" }, { status: 400 });
   if (!isValidEmail(email)) return NextResponse.json({ error: "invalid email" }, { status: 400 });
   if (!message) return NextResponse.json({ error: "message is required" }, { status: 400 });
+  // M3: bound the free-text fields. escapeHtml stops XSS but not volume — a cap
+  // blunts multi-MB submissions that would burn the Resend quota / flood the inbox.
+  if (message.length > 5000 || name.length > 500) {
+    return NextResponse.json({ error: "field too long" }, { status: 400 });
+  }
   if (!isValidIssueCategory(category)) {
     return NextResponse.json({ error: "invalid category" }, { status: 400 });
   }

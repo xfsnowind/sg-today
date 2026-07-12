@@ -76,6 +76,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
 
+  // M3: bound every user-influenced field. escapeHtml stops XSS but not volume;
+  // without a cap a script could POST multi-MB bodies within the rate window,
+  // burning the Resend quota and flooding the admin inbox.
+  const tooLong =
+    (body.details?.length ?? 0) > 5000 ||
+    (body.event_title?.length ?? 0) > 500 ||
+    (body.event_venue?.length ?? 0) > 500 ||
+    (body.event_source?.length ?? 0) > 200 ||
+    (body.event_source_url?.length ?? 0) > 2000 ||
+    (body.event_id?.length ?? 0) > 200 ||
+    body.issues.length > 20;
+  if (tooLong) {
+    return NextResponse.json({ error: "Field too long" }, { status: 400 });
+  }
+
   const issueLabels = body.issues.map((id) => ISSUE_LABELS[id] ?? id).join(", ");
 
   const issueBadges = body.issues

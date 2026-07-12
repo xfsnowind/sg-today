@@ -53,6 +53,31 @@ describe("POST /api/contact", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 when message exceeds the length cap (M3)", async () => {
+    const res = await POST(
+      makeRequest({
+        email: "u@example.com",
+        message: "x".repeat(5001),
+        category: "general",
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when name exceeds the length cap (M3)", async () => {
+    const res = await POST(
+      makeRequest({
+        email: "u@example.com",
+        name: "N".repeat(501),
+        message: "hi",
+        category: "general",
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("calls Resend API with payload including category in subject", async () => {
     const res = await POST(
       makeRequest({
