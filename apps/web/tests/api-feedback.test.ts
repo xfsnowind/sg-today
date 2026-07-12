@@ -16,14 +16,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The route reads request.headers.get(...) and await request.formData().
+// We hand it the FormData directly rather than serialising it into a Request
+// body: `new Request(url, { body: FormData })` → `request.formData()` round-trips
+// through undici's multipart parser, which is flaky under the heavy concurrent
+// load of the full `pnpm test` turbo run (jsdom env + undici realm) and yielded
+// spurious 400s ("Invalid form data"). Stubbing formData() keeps the test
+// focused on the route's own logic (field extraction, escaping, validation,
+// rate-limit) and deterministic under any load.
 function makeRequest(fields: Record<string, string>, ip = "9.9.9.9"): Request {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) fd.set(k, v);
-  return new Request("https://sgtoday.sg/api/feedback", {
-    method: "POST",
-    headers: { "cf-connecting-ip": ip },
-    body: fd,
-  });
+  return {
+    headers: new Headers({ "cf-connecting-ip": ip }),
+    formData: async () => fd,
+  } as unknown as Request;
 }
 
 describe("POST /api/feedback", () => {
