@@ -102,6 +102,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@cloudflare/next-on-pages':
+        specifier: ^1.13.16
+        version: 1.13.16(@cloudflare/workers-types@4.20260426.1)(next@15.5.14(@babel/core@7.29.0)(@playwright/test@1.59.1)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(vercel@54.20.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.9.2)(rollup@4.60.1))(wrangler@4.80.0(@cloudflare/workers-types@4.20260426.1))
       '@next/third-parties':
         specifier: ^16.2.3
         version: 16.2.3(next@15.5.14(@babel/core@7.29.0)(@playwright/test@1.59.1)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)
@@ -136,9 +139,6 @@ importers:
         specifier: ^19
         version: 19.2.4(react@19.2.4)
     devDependencies:
-      '@cloudflare/next-on-pages':
-        specifier: ^1.13.16
-        version: 1.13.16(@cloudflare/workers-types@4.20260426.1)(next@15.5.14(@babel/core@7.29.0)(@playwright/test@1.59.1)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(vercel@54.20.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.9.2)(rollup@4.60.1))(wrangler@4.80.0(@cloudflare/workers-types@4.20260426.1))
       '@playwright/test':
         specifier: ^1.59.1
         version: 1.59.1
