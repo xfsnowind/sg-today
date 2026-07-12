@@ -70,6 +70,23 @@ describe("isRegexPatternSafe (M2)", () => {
     expect(isRegexPatternSafe("\\d*\\d*")).toBe(false);
   });
 
+  it("rejects open-ended brace-quantifier nested backtracking (round-3 H2 bypass)", () => {
+    // The prior heuristic only looked for a literal [+*] inside the group, so an
+    // open-ended brace quantifier {n,} as the inner repetition slipped through.
+    // (a{1,})+ hung regex.test() >55s on a crafted input in the round-3 audit.
+    expect(isRegexPatternSafe("(a{1,})+$")).toBe(false);
+    expect(isRegexPatternSafe("(\\d{1,}){1,}")).toBe(false);
+    expect(isRegexPatternSafe("([a-z]{2,})+")).toBe(false);
+    expect(isRegexPatternSafe("(a{2,})*")).toBe(false);
+  });
+
+  it("does not false-positive on bounded brace quantifiers (fixed inner width is linear)", () => {
+    // {n} and {n,m} inner widths are bounded → no catastrophic backtracking.
+    expect(isRegexPatternSafe("(\\d{4})+")).toBe(true);
+    expect(isRegexPatternSafe("(\\d{2,4})+")).toBe(true);
+    expect(isRegexPatternSafe("(ab){1,3}")).toBe(true);
+  });
+
   it("does not false-positive on legitimate multi-atom patterns", () => {
     expect(isRegexPatternSafe("\\d{1,2}\\s+\\w+\\s+\\d{4}")).toBe(true);
     expect(isRegexPatternSafe("(Jan|Feb|Mar)\\s+\\d{4}")).toBe(true); // alternation, not quantified

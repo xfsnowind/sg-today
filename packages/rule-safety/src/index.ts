@@ -55,9 +55,14 @@ export const MAX_REGEX_PATTERN_LENGTH = 400;
 // detectors (e.g. `\d{1,2}:\d{2}\s*(AM|PM)`), so none of these shapes is
 // legitimate for a learned rule.
 const REDOS_PATTERNS: RegExp[] = [
-  // 1. Nested quantifier: a quantified group whose body also contains a
-  //    quantifier, then quantified again — (a+)+, (a*)*, (\d+\s*)+, (.*,)*, (a+){10}.
-  /\([^()]*[+*][^()]*\)\s*[*+{]/,
+  // 1. Nested quantifier: a quantified group whose body also contains an
+  //    UNBOUNDED quantifier, then quantified again — (a+)+, (a*)*, (\d+\s*)+,
+  //    (.*,)*, (a+){10}, and the open-ended brace form (a{1,})+ / (\d{2,})*.
+  //    The inner alternation covers [+*] AND {n,} (open-ended); bounded inner
+  //    widths ({n}, {n,m}) are linear and deliberately NOT matched here so
+  //    legitimate patterns like (\d{4})+ / (\d{2,4})+ still pass. The outer
+  //    quantifier stays [*+{] (any repetition of the group amplifies).
+  /\([^()]*(?:[+*]|\{\d+,\})[^()]*\)\s*[*+{]/,
   // 2. Alternation-under-quantifier with overlapping branches — (a|a)*, (a|ab)+,
   //    (\d+|\d+)* — the classic exponential-backtracking shape the nested-quantifier
   //    rule misses because the inner branches carry no quantifier themselves.
