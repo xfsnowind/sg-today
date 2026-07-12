@@ -157,6 +157,21 @@ describe("runScraper", () => {
     expect(supabase.from).toHaveBeenCalledTimes(1);
   });
 
+  it("returns a failed summary (not a rejection) when the scraper_runs insert itself throws (M3)", async () => {
+    // A transport-level failure of the insert (DNS/connection) rejects the
+    // promise rather than returning {error}. runScraper must catch it and still
+    // resolve to {status:"failed"} so the orchestrator's summarize() keeps the
+    // source in the digest health section instead of silently dropping it.
+    mockInsertChain.single.mockRejectedValueOnce(new Error("DNS resolution failed"));
+    const fn = vi.fn().mockResolvedValue({ found: 5, created: 2, updated: 3 });
+
+    const summary = await runScraper("nparks", fn);
+
+    expect(summary).toEqual({ source: "nparks", status: "failed", found: 0 });
+    // fn never ran (insert failed first), and the source is reported failed.
+    expect(fn).not.toHaveBeenCalled();
+  });
+
   it("does not update run on failure if insert returned no data", async () => {
     mockInsertChain.single.mockResolvedValue({ data: null, error: null });
 

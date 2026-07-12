@@ -368,6 +368,11 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
         subject,
         text: body,
       }),
+      // L3: sendScrapeDigest is the last step of each orchestrator group; undici
+      // fetch has no default timeout, so a hung Resend connection would stall
+      // the whole group (and, in runOnce, skip the dedup step) until the CI
+      // wall-clock kills it. Bound it — the existing catch handles the reject.
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (res.ok) {
