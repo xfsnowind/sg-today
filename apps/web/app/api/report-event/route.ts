@@ -5,10 +5,13 @@
  */
 
 import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { escapeHtml, httpUrlOrNull } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "xfsnowind@gmail.com";
+// Default sender; overridable via RESEND_FROM (round-5 DOC-1), read at request
+// time below.
 const FROM_EMAIL = "SG Today Reports <onboarding@resend.dev>";
 
 const ISSUE_LABELS: Record<string, string> = {
@@ -33,10 +36,6 @@ interface ReportPayload {
   details: string | null;
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 function formatDate(iso: string): string {
   try {
     const d = new Date(iso);
@@ -57,8 +56,15 @@ function formatDate(iso: string): string {
 
 export async function POST(request: Request) {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (!apiKey || !adminEmail) {
+    // Fail-closed (I1): no hardcoded personal fallback recipient.
     return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
+  }
+
+  // H3: cap public report submissions per IP.
+  if (!rateLimit(`report-event:${clientIp(request)}`, 5, 60_000)) {
+    return NextResponse.json({ error: "too many requests" }, { status: 429 });
   }
 
   let body: ReportPayload;
@@ -72,6 +78,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
 
+  // M3: bound every user-influenced field. escapeHtml stops XSS but not volume;
+  // without a cap a script could POST multi-MB bodies within the rate window,
+  // burning the Resend quota and flooding the admin inbox.
+  const tooLong =
+    (body.details?.length ?? 0) > 5000 ||
+    (body.event_title?.length ?? 0) > 500 ||
+    (body.event_venue?.length ?? 0) > 500 ||
+    (body.event_source?.length ?? 0) > 200 ||
+    (body.event_source_url?.length ?? 0) > 2000 ||
+    (body.event_id?.length ?? 0) > 200 ||
+    body.issues.length > 20;
+  if (tooLong) {
+    return NextResponse.json({ error: "Field too long" }, { status: 400 });
+  }
+
   const issueLabels = body.issues.map((id) => ISSUE_LABELS[id] ?? id).join(", ");
 
   const issueBadges = body.issues
@@ -81,9 +102,15 @@ export async function POST(request: Request) {
     })
     .join("");
 
-  const sourceLink = body.event_source_url
-    ? `<a href="${escapeHtml(body.event_source_url)}" style="color:#ff6b35;text-decoration:underline">${escapeHtml(body.event_source_url)}</a>`
-    : "N/A";
+  // Only render a link for an http(s) URL (M1): a scraped source_url carrying
+  // `javascript:`/`data:` must never become an href, and escapeHtml now escapes
+  // quotes so the value can't break out of the href attribute.
+  const safeUrl = httpUrlOrNull(body.event_source_url);
+  const sourceLink = safeUrl
+    ? `<a href="${escapeHtml(safeUrl)}" style="color:#ff6b35;text-decoration:underline">${escapeHtml(safeUrl)}</a>`
+    : body.event_source_url
+      ? escapeHtml(body.event_source_url)
+      : "N/A";
 
   const htmlBody = `
 <div style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:560px;margin:0 auto;padding:20px">
@@ -129,8 +156,8 @@ export async function POST(request: Request) {
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      from: FROM_EMAIL,
-      to: ADMIN_EMAIL,
+      from: process.env.RESEND_FROM ?? FROM_EMAIL,
+      to: adminEmail,
       subject: `[Event Report] ${issueLabels} — ${body.event_title}`,
       html: htmlBody,
     }),

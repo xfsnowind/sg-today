@@ -15,7 +15,8 @@
 
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
@@ -24,7 +25,6 @@ import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
-import { supabase } from "../lib/supabase.js";
 import { isSGTMidnight } from "@sg-today/types";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -334,17 +334,8 @@ export async function scrapeNatGallery(): Promise<{
 
   // Persist pending occurrences for events whose "When:" prose parsed into a
   // recurring schedule (P2 — see lib/handlers/natgallery-when.ts).
-  for (const ev of unique) {
-    const pending = ev._pendingOccurrences;
-    if (!pending?.length || !ev.source_id) continue;
-    const { data } = await supabase
-      .from("events")
-      .select("id")
-      .eq("source", "natgallery")
-      .eq("source_id", ev.source_id)
-      .single();
-    if (data?.id) await upsertOccurrences(data.id, pending);
-  }
+  // Fault-tolerant per event (H5).
+  await persistPendingOccurrences("natgallery", unique);
 
   return { found: unique.length, created, updated };
 }

@@ -8,6 +8,7 @@ import { recordDateCacheHit } from "./deepseek-stats.js";
 import { saveRule } from "./rule-engine.js";
 import { validateRuleBeforePersist } from "./rule-validator.js";
 import { isRuleBodySafe } from "./rule-safety.js";
+import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import type { DeepSeekResponse } from "@sg-today/types";
 
 // Issue #8 — tiered confidence thresholds.
@@ -105,6 +106,11 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
       // vm sandbox is the runtime backstop; this stops persistence up front.
       if (!isRuleBodySafe(rule.extract_function)) {
         ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
+      } else if (!isRegexPatternSafe(rule.regex_pattern)) {
+        // Gate the regex on WRITE too, not just at execute time (H3): a
+        // ReDoS-prone pattern that slips past a future read-side change would
+        // otherwise persist and hang `regex.test()` on the scraper main thread.
+        ruleSaveError = "rule rejected by isRegexPatternSafe (ReDoS-prone regex_pattern)";
       } else {
         const passesValidation = await validateRuleBeforePersist(source, rule);
         if (!passesValidation) {

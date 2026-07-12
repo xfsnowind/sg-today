@@ -71,23 +71,28 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
   const excludeSet = new Set(excludeDates ?? []);
   const results: OccurrenceInsert[] = [];
 
-  if (explicitDates && explicitDates.length > 0) {
-    for (const ed of explicitDates) {
-      if (excludeSet.has(ed.date)) continue;
-      results.push({ date: ed.date, start_time: ed.start, end_time: ed.end ?? null });
-    }
-    return results;
-  }
-
-  const start = new Date(startDate + "T00:00:00Z");
   // Guard against a mis-parsed / far-future endDate expanding into tens of
   // thousands of rows: a single bad end_time (e.g. a 2099 sentinel on a
   // "Daily" event) would bloat event_occurrences and the unpaginated recurring
   // read in getEvents. Cap the span at ~12 months — real recurring events fit
   // well within a year, and each scrape re-derives from the current window.
+  // The cap is hoisted above every branch so it is an INVARIANT, not a
+  // weekday/nthWeekday special-case: the explicitDates branch (used by gbtb)
+  // must be capped too, otherwise a bad endDate slips straight through (H4).
   const MAX_SPAN_DAYS = 366;
-  const rawEnd = new Date(endDate + "T00:00:00Z");
+  const start = new Date(startDate + "T00:00:00Z");
   const maxEnd = new Date(start.getTime() + MAX_SPAN_DAYS * 24 * 60 * 60 * 1000);
+
+  if (explicitDates && explicitDates.length > 0) {
+    for (const ed of explicitDates) {
+      if (excludeSet.has(ed.date)) continue;
+      if (new Date(ed.date + "T00:00:00Z").getTime() > maxEnd.getTime()) continue;
+      results.push({ date: ed.date, start_time: ed.start, end_time: ed.end ?? null });
+    }
+    return results;
+  }
+
+  const rawEnd = new Date(endDate + "T00:00:00Z");
   const end = rawEnd.getTime() > maxEnd.getTime() ? maxEnd : rawEnd;
 
   if (input.nthWeekday) {

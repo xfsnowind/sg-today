@@ -95,7 +95,18 @@ export function toR2Key(rootDir: string, absPath: string): string {
 }
 
 export function keyToLocalPath(rootDir: string, key: string): string {
-  return path.join(rootDir, ...key.split("/"));
+  const localPath = path.join(rootDir, ...key.split("/"));
+  // Containment guard (round-9 L9-2): a remote R2 object key with `../`
+  // segments must not let a pull write outside rootDir. Reject any key whose
+  // resolved path escapes the root.
+  const resolvedRoot = path.resolve(rootDir);
+  if (
+    path.resolve(localPath) !== resolvedRoot &&
+    !path.resolve(localPath).startsWith(resolvedRoot + path.sep)
+  ) {
+    throw new Error(`R2 key escapes root dir: ${key}`);
+  }
+  return localPath;
 }
 
 export function contentTypeForKey(key: string): string {

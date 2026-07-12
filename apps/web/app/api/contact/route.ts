@@ -6,11 +6,16 @@
 
 import { NextResponse } from "next/server";
 import { isValidIssueCategory, labelForCategory } from "@/app/[locale]/contact/issue-categories";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { isValidEmail } from "@/lib/email-validation";
+import { escapeHtml } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
+// Default sender; overridable via RESEND_FROM so a deploy can send from its
+// verified domain instead of the Resend sandbox (round-5 DOC-1). Read at
+// request time (below), not module load, so it picks up per-env config.
 const FROM_EMAIL = "SG Today Contact <onboarding@resend.dev>";
-const ADMIN_EMAIL_DEFAULT = "xfsnowind@gmail.com";
 
 interface ContactPayload {
   name?: string;
@@ -19,14 +24,17 @@ interface ContactPayload {
   message?: string;
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 export async function POST(request: Request) {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (!apiKey || !adminEmail) {
+    // Fail-closed (I1): no hardcoded personal fallback recipient.
     return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
+  }
+
+  // H3: cap public submissions per IP to blunt Resend quota abuse / inbox flooding.
+  if (!rateLimit(`contact:${clientIp(request)}`, 3, 60_000)) {
+    return NextResponse.json({ error: "too many requests" }, { status: 429 });
   }
 
   let body: ContactPayload;
@@ -42,12 +50,17 @@ export async function POST(request: Request) {
   const name = body.name?.trim() ?? "";
 
   if (!email) return NextResponse.json({ error: "email is required" }, { status: 400 });
+  if (!isValidEmail(email)) return NextResponse.json({ error: "invalid email" }, { status: 400 });
   if (!message) return NextResponse.json({ error: "message is required" }, { status: 400 });
+  // M3: bound the free-text fields. escapeHtml stops XSS but not volume — a cap
+  // blunts multi-MB submissions that would burn the Resend quota / flood the inbox.
+  if (message.length > 5000 || name.length > 500) {
+    return NextResponse.json({ error: "field too long" }, { status: 400 });
+  }
   if (!isValidIssueCategory(category)) {
     return NextResponse.json({ error: "invalid category" }, { status: 400 });
   }
 
-  const adminEmail = process.env.ADMIN_EMAIL ?? ADMIN_EMAIL_DEFAULT;
   const categoryLabel = labelForCategory(category);
 
   const html = `
@@ -58,7 +71,7 @@ export async function POST(request: Request) {
 `.trim();
 
   const payload = {
-    from: FROM_EMAIL,
+    from: process.env.RESEND_FROM ?? FROM_EMAIL,
     to: adminEmail,
     reply_to: email,
     subject: `[SG Today Contact / ${category}] ${categoryLabel}`,

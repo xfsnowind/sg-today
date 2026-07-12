@@ -3,7 +3,7 @@ import { supabase } from "./supabase.js";
 import { recordCategoryCall } from "./deepseek-stats.js";
 import { putCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
-import { fetchDeepSeekJson } from "./deepseek.js";
+import { fetchDeepSeekJson, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
 
 /**
@@ -116,16 +116,21 @@ Valid categories: music, arts, food, sports, family, workshops, others
 - others: networking, social meetups, flea markets, conferences, summits
 
 An event can have multiple categories (e.g., a kids workshop = ["workshops", "family"]).
-Do NOT include "free" — that is handled separately.`;
+Do NOT include "free" — that is handled separately.${UNTRUSTED_NOTE}`;
 
-function buildCategoryPrompt(
+export function buildCategoryPrompt(
   events: Array<{ id: string; title: string; description: string | null; source: string }>,
 ): string {
+  // SEC-3 (round-5): the scraped title/description are untrusted — wrap them in
+  // <untrusted_data> and strip any embedded delimiter (sanitizeUntrusted), the
+  // same defense the date/price/ai-fix prompts already apply. The id/source are
+  // internal values, left as-is.
   const eventList = events
-    .map(
-      (e) =>
-        `- id="${e.id}" [${e.source}] "${e.title}"${e.description ? ` — ${e.description.substring(0, 200)}` : ""}`,
-    )
+    .map((e) => {
+      const title = sanitizeUntrusted(e.title, 200);
+      const desc = e.description ? ` — ${sanitizeUntrusted(e.description, 200)}` : "";
+      return `- id="${e.id}" [${e.source}] <untrusted_data>"${title}"${desc}</untrusted_data>`;
+    })
     .join("\n");
 
   return `Classify these Singapore events into categories. For each event, return the most appropriate category array.

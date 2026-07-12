@@ -11,7 +11,10 @@ export default defineConfig({
     exclude: ["e2e/**", "node_modules/**"],
     coverage: {
       provider: "v8",
-      include: ["lib/**/*.ts"],
+      // M11: measure route handlers, components, and pages — not just lib/ — so
+      // the coverage number reflects the whole app surface rather than a slice.
+      // (No hard thresholds yet: gating needs a measured baseline first.)
+      include: ["lib/**/*.ts", "app/**/*.{ts,tsx}", "components/**/*.tsx"],
       exclude: ["**/*.test.*", "lib/supabase*.ts"],
     },
   },

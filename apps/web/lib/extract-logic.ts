@@ -1,7 +1,10 @@
 // `date_format_rules.extract_logic` is the BODY of a function, not a function
-// expression. The scraper executes it via `new Function("text", body)` (see
-// apps/scraper/src/lib/rule-engine.ts), which wraps the body in its own
-// `function (text) { ... }` shell.
+// expression. The scraper executes it inside a `node:vm` sandbox
+// (runExtractSandboxed in apps/scraper/src/lib/rule-safety.ts — no host globals,
+// wall-clock timeout), which wraps the body in its own `function (text) { ... }`
+// shell. `new Function` is only used in the admin browser preview
+// (rule-result-preview.tsx), because the Cloudflare edge runtime forbids
+// server-side eval — the scraper does NOT use `new Function`.
 //
 // DeepSeek's prompt asks for "a JavaScript function body" but the model
 // frequently returns a full `function (text) { ... }` or `function name(text)

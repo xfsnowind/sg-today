@@ -3,7 +3,11 @@
 
 import type { DeepSeekStats } from "./deepseek-stats.js";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "xfsnowind@gmail.com";
+// Read at send time (not module load) with NO hardcoded fallback (round-8
+// R8-1): a personal-address default silently shipped digests — event data +
+// DeepSeek usage stats — to one inbox on any fork/misconfig. sendScrapeDigest
+// now skips-and-warns when ADMIN_EMAIL is unset, matching the fail-closed
+// policy the public web email routes use.
 
 export interface AutoResolvedItem {
   title: string;
@@ -73,6 +77,19 @@ export interface ScrapeDigest {
    * absent or when total_api_calls is 0 (typical SKIP_DEEPSEEK runs).
    */
   deepseek?: DeepSeekStats;
+  /**
+   * Scraper health (M7/L7). `failedSources` threw during the run;
+   * `zeroFoundSources` completed but returned 0 events (a likely silent
+   * selector break — the hardest failure to notice, since 0-found looks like
+   * "success"); `occurrenceFallbackHits` counts non-atomic occurrence writes
+   * (prod DB missing the replace_event_occurrences RPC). Any non-empty value
+   * forces the digest to send and renders a "Scraper Health" section.
+   */
+  health?: {
+    failedSources: string[];
+    zeroFoundSources: string[];
+    occurrenceFallbackHits: number;
+  };
 }
 
 function renderAll<T>(items: T[], render: (x: T) => string): string {
@@ -235,14 +252,41 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
   return lines.join("\n");
 }
 
+function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): string | null {
+  const { failedSources, zeroFoundSources, occurrenceFallbackHits } = health;
+  if (failedSources.length === 0 && zeroFoundSources.length === 0 && occurrenceFallbackHits === 0) {
+    return null;
+  }
+  const lines = ["⚠️  Scraper Health ⚠️", "════════════════════"];
+  if (failedSources.length > 0) {
+    lines.push(`FAILED (threw): ${failedSources.join(", ")}`);
+  }
+  if (zeroFoundSources.length > 0) {
+    lines.push(
+      `ZERO events found (possible silent selector break): ${zeroFoundSources.join(", ")}`,
+    );
+  }
+  if (occurrenceFallbackHits > 0) {
+    lines.push(
+      `Occurrence RPC fallback hits: ${occurrenceFallbackHits} — prod DB may be missing the replace_event_occurrences migration (non-atomic writes).`,
+    );
+  }
+  return lines.join("\n");
+}
+
 export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.warn("[email] RESEND_API_KEY not set, skipping email");
     return;
   }
+  const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+  if (!ADMIN_EMAIL) {
+    console.warn("[email] ADMIN_EMAIL not set, skipping digest (no hardcoded fallback)");
+    return;
+  }
 
-  const { totalProcessed, date, category, price, ruleSaveFailures, deepseek } = digest;
+  const { totalProcessed, date, category, price, ruleSaveFailures, deepseek, health } = digest;
 
   const deepseekTotal = deepseek?.total_api_calls ?? 0;
   const dateCacheTotal = deepseek
@@ -257,6 +301,8 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // DeepSeek usage (real calls OR cache hits that saved real calls) also
   // counts as content so the operator can verify the cache is paying off
   // and spot a runaway loop that spent calls without producing fixes.
+  const healthSection = health ? renderHealthSection(health) : null;
+
   const hasContent =
     date.autoResolved.length > 0 ||
     date.needsReview.length > 0 ||
@@ -265,7 +311,8 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     ruleSaveFailures.length > 0 ||
     deepseekTotal > 0 ||
     dateCacheTotal > 0 ||
-    categoryCacheTotal > 0;
+    categoryCacheTotal > 0 ||
+    healthSection !== null;
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";
@@ -280,13 +327,22 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     "SG Today Scraper Report",
     "========================",
     `Total processed: ${totalProcessed}`,
+  ];
+
+  // Health first — a failed / silently-empty source is the most urgent thing
+  // for an operator to see, above the autofix accounting.
+  if (healthSection) {
+    sections.push("", healthSection);
+  }
+
+  sections.push(
     "",
     renderDateSection(date),
     "",
     renderCategorySection(category),
     "",
     renderPriceSection(price),
-  ];
+  );
 
   // Render the DeepSeek section whenever the run did anything DeepSeek-
   // related — real HTTP calls OR cache hits that saved a real call. Mirror
@@ -313,11 +369,19 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        from: "SG Today <onboarding@resend.dev>",
+        // L15: default remains the Resend sandbox sender for zero-config local
+        // runs, but a verified domain sender can be set via RESEND_FROM so
+        // production digests don't hit the sandbox's quota / spam filtering.
+        from: process.env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
         to: ADMIN_EMAIL,
         subject,
         text: body,
       }),
+      // L3: sendScrapeDigest is the last step of each orchestrator group; undici
+      // fetch has no default timeout, so a hung Resend connection would stall
+      // the whole group (and, in runOnce, skip the dedup step) until the CI
+      // wall-clock kills it. Bound it — the existing catch handles the reject.
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (res.ok) {

@@ -88,6 +88,15 @@ export async function dedup(): Promise<void> {
     return;
   }
 
+  // Only active rows participate in dedup. The fetch above uses
+  // `.neq("status","duplicate")`, which also pulls in `cancelled` / `inactive`
+  // rows (e.g. a 404'd eventbrite event, or a purged past row). Left in the
+  // pool, a stale higher-priority `cancelled` row could win keeper selection
+  // (which ranks by sourcePriority only) and bury a still-valid `active` row
+  // from a lower-priority source as a duplicate (M5). Revived duplicates were
+  // just reset to `active` above, so they are correctly included here.
+  const activeEvents = (events as ActiveEvent[]).filter((ev) => ev.status === "active");
+
   const toMark: string[] = []; // ids to mark as duplicate
 
   // Pass 1 (global) — same canonical URL across sources, regardless of date.
@@ -101,7 +110,7 @@ export async function dedup(): Promise<void> {
   // venue-suffix pass) and folding them on URL alone would eat genuine
   // multi-session series pages.
   const byCanonUrl = new Map<string, ActiveEvent[]>();
-  for (const ev of events as ActiveEvent[]) {
+  for (const ev of activeEvents) {
     const canon = canonicalUrl(ev.source_url);
     if (!canon) continue;
     if (!byCanonUrl.has(canon)) byCanonUrl.set(canon, []);
@@ -127,7 +136,7 @@ export async function dedup(): Promise<void> {
 
   // Group events by date
   const byDate = new Map<string, ActiveEvent[]>();
-  for (const ev of events as ActiveEvent[]) {
+  for (const ev of activeEvents) {
     const key = dateKey(ev.start_time);
     if (!byDate.has(key)) byDate.set(key, []);
     byDate.get(key)!.push(ev);

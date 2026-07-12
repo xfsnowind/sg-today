@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
 import {
   parseMultiSessionNotes,
@@ -12,7 +13,6 @@ import { parseDateField, parseSisticDate } from "../lib/handlers/sistic.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -733,29 +733,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   const { created, updated } = await upsertEvents(validInserts);
 
-  // Persist occurrences for recurring events. Wrap each call so a single
-  // failing event (e.g. an unexpected DB constraint regression) doesn't
-  // abort the per-event loop and silently leave the rest unpersisted.
-  for (const ev of validInserts) {
-    const pending = ev._pendingOccurrences;
-    if (pending && pending.length > 0 && ev.source_id) {
-      try {
-        const { data } = await supabase
-          .from("events")
-          .select("id")
-          .eq("source", "sistic")
-          .eq("source_id", ev.source_id)
-          .single();
-        if (data?.id) {
-          await upsertOccurrences(data.id, pending);
-        }
-      } catch (err) {
-        console.warn(
-          `[sistic] upsertOccurrences failed for ${ev.source_id} ("${ev.title?.slice(0, 60)}"): ${formatErrorReason(err)}`,
-        );
-      }
-    }
-  }
+  // Fault-isolated per-event occurrence persistence via the shared helper
+  // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
+  await persistPendingOccurrences("sistic", validInserts);
 
   return { found: validInserts.length, created, updated };
 }

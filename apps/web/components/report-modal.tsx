@@ -19,6 +19,38 @@ const ISSUE_TYPES = [
 
 type IssueType = (typeof ISSUE_TYPES)[number]["id"];
 
+/**
+ * Decide where a Tab keypress should move focus to keep it trapped in the
+ * dialog, or null to let native Tab order proceed. On open, focus sits on the
+ * panel itself (tabIndex -1), so BOTH the panel and the last control must wrap
+ * forward to the first control — the round-3 M2 bug was that the forward branch
+ * only handled `last`, so the first Tab after open escaped the dialog.
+ */
+export function computeTrapTarget({
+  active,
+  first,
+  last,
+  panel,
+  shiftKey,
+  insidePanel = true,
+}: {
+  active: Element | null;
+  first: HTMLElement;
+  last: HTMLElement;
+  panel: HTMLElement | null;
+  shiftKey: boolean;
+  insidePanel?: boolean;
+}): HTMLElement | null {
+  // M6 (round-4): focus escaped the dialog — an async re-render (e.g. the
+  // success view removing the chips/textarea the user had focused) can drop
+  // focus to <body>, which is neither first/last/panel, so the old code
+  // returned null and the NEXT Tab left the dialog entirely, defeating
+  // aria-modal. When focus is outside the panel, pull it back to the near edge.
+  if (!insidePanel) return shiftKey ? last : first;
+  if (shiftKey) return active === first || active === panel ? last : null;
+  return active === last || active === panel ? first : null;
+}
+
 export function ReportModal({
   event,
   open,
@@ -55,11 +87,39 @@ export function ReportModal({
     onClose();
   }, [event.title, event.source, status, onClose]);
 
-  // Close on Escape
+  // Close on Escape + trap Tab focus within the dialog (M4). aria-modal="true"
+  // promises focus stays inside; without a trap, Tab off the last control lands
+  // on the backdrop-covered page behind the modal. Wrap focus at both ends.
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeWithTracking();
+      if (e.key === "Escape") {
+        closeWithTracking();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const insidePanel = active === panel || (!!active && panel.contains(active));
+      const target = computeTrapTarget({
+        active,
+        first,
+        last,
+        panel,
+        shiftKey: e.shiftKey,
+        insidePanel,
+      });
+      if (target) {
+        e.preventDefault();
+        target.focus();
+      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -73,6 +133,26 @@ export function ReportModal({
       document.body.style.overflow = "";
     };
   }, [open]);
+
+  // Focus management (M9): move focus into the dialog on open so the screen
+  // reader enters it, and restore focus to the trigger (the flag button) on
+  // close so keyboard users aren't dumped at the top of the page.
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    return () => previouslyFocused?.focus?.();
+  }, [open]);
+
+  // M6 (round-4): when `status` changes the panel content swaps (idle form →
+  // sending → success/error view), which can unmount the focused control and
+  // drop focus to <body>. Re-assert focus into the panel whenever the content
+  // changes if focus has fallen outside it, so the trap keeps working.
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus();
+  }, [open, status]);
 
   const toggle = useCallback((id: IssueType) => {
     setSelected((prev) => {
@@ -148,7 +228,11 @@ export function ReportModal({
       {/* Panel */}
       <div
         ref={panelRef}
-        className="relative w-full sm:max-w-[440px] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="report-modal-title"
+        tabIndex={-1}
+        className="relative w-full sm:max-w-[440px] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden outline-none"
         style={{ animation: "slideUp 250ms cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
         {/* Drag handle (mobile) */}
@@ -159,7 +243,10 @@ export function ReportModal({
         {/* Header */}
         <div className="px-5 pt-4 pb-3 flex items-start justify-between">
           <div>
-            <h2 className="font-[family-name:var(--font-display)] font-bold text-lg text-[var(--color-text-primary)]">
+            <h2
+              id="report-modal-title"
+              className="font-[family-name:var(--font-display)] font-bold text-lg text-[var(--color-text-primary)]"
+            >
               {t("modalTitle")}
             </h2>
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{t("modalSubtitle")}</p>

@@ -11,9 +11,10 @@ import { formatTime, isNew } from "@/lib/event-utils";
 import { formatSchedulePattern } from "@/lib/schedule-pattern";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
+import { httpUrlOrNull } from "@/lib/escape-html";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { isSaved as readIsSaved, toggleSaved, subscribeSaved } from "@/lib/saved-events";
-import { ReportModal } from "./report-modal";
+import { ReportModal, computeTrapTarget } from "./report-modal";
 
 function handleShare(e: React.MouseEvent, event: Event) {
   e.preventDefault();
@@ -24,7 +25,10 @@ function handleShare(e: React.MouseEvent, event: Event) {
     event_category: event.category[0] ?? "unknown",
     method: typeof navigator !== "undefined" && "share" in navigator ? "native" : "whatsapp",
   });
-  const url = buildShareUrl(event.source_url, event.title);
+  // Round-5 SEC-4/FE-5: gate the scraped source_url to http(s) before it is
+  // shared (matches the card href); buildShareUrl falls back to the search URL
+  // on null, so a javascript:/data: URL never becomes a shared link.
+  const url = buildShareUrl(httpUrlOrNull(event.source_url), event.title);
   const text = `${event.title}\n${url}`;
   if (typeof navigator !== "undefined" && navigator.share) {
     // navigator.share rejects when the user dismisses the native share sheet
@@ -37,6 +41,10 @@ function handleShare(e: React.MouseEvent, event: Event) {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   }
 }
+
+// Focusable-element selector for the mobile overflow sheet's focus trap (L3).
+const SHEET_FOCUSABLE =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const CATEGORY_ICONS: Record<string, string> = {
   music: "🎵",
@@ -175,6 +183,7 @@ export const EventCard = memo(function EventCard({
   const [overflowOpen, setOverflowOpen] = useState(false);
   const calendarRef = useRef<HTMLDivElement>(null);
   const overflowRef = useRef<HTMLDivElement>(null);
+  const overflowTriggerRef = useRef<HTMLButtonElement>(null);
 
   // useSyncExternalStore + saved-events store keeps the bookmark icon
   // reactive to changes from any other card / nav badge in the same tab.
@@ -272,15 +281,43 @@ export const EventCard = memo(function EventCard({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [calendarOpen]);
 
-  // Close mobile overflow menu (•••) on Escape so the bottom-sheet matches
-  // the report-modal / search-overlay dismissal contract.
+  // Mobile overflow menu (•••): Escape to close, and a full focus trap so the
+  // aria-modal bottom-sheet actually behaves like a modal (L3). Without this,
+  // Tab fell straight through to the backdrop-covered list, and focus never
+  // entered the sheet on open nor returned to the ••• trigger on close.
   useEffect(() => {
     if (!overflowOpen) return;
+    const trigger = overflowTriggerRef.current;
+    // Move focus into the sheet so a screen reader / keyboard enters it.
+    overflowRef.current?.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE)[0]?.focus();
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOverflowOpen(false);
+      if (e.key === "Escape") {
+        setOverflowOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const panel = overflowRef.current;
+      if (!panel) return;
+      const f = panel.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE);
+      if (f.length === 0) return;
+      const target = computeTrapTarget({
+        active: document.activeElement,
+        first: f[0],
+        last: f[f.length - 1],
+        panel,
+        shiftKey: e.shiftKey,
+      });
+      if (target) {
+        e.preventDefault();
+        target.focus();
+      }
     }
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      // Restore focus to the trigger so keyboard users aren't dumped at the top.
+      trigger?.focus?.();
+    };
   }, [overflowOpen]);
 
   const closeOverflow = useCallback(() => setOverflowOpen(false), []);
@@ -292,7 +329,11 @@ export const EventCard = memo(function EventCard({
   }, []);
 
   const sold = event.is_sold_out;
-  const rawHref = event.source_url ?? event.ticket_url ?? null;
+  // M7 (round-4): scraped source_url / ticket_url are untrusted — gate the
+  // scheme to http(s) BEFORE it becomes an href, so a `javascript:` / `data:`
+  // URL can't ride into the link (the server email route already distrusts
+  // these via httpUrlOrNull; the card must too). null → renders as a non-link.
+  const rawHref = httpUrlOrNull(event.source_url ?? event.ticket_url ?? null);
   const href = rawHref ? buildOutboundUrl(rawHref, event.source) : null;
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];
@@ -481,6 +522,7 @@ export const EventCard = memo(function EventCard({
               <BookmarkIcon filled={saved} />
             </button>
             <button
+              ref={overflowTriggerRef}
               onClick={openOverflow}
               aria-label={t("moreActionsAria")}
               aria-haspopup="menu"

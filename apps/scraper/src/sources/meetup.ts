@@ -1,13 +1,13 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import { supabase } from "../lib/supabase.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const GQL_ENDPOINT = "https://www.meetup.com/gql2";
@@ -335,21 +335,8 @@ export async function scrapeMeetup(): Promise<{
 
   const { created, updated } = await upsertEvents(allEvents);
 
-  // Persist occurrences for recurring events
-  for (const ev of allEvents) {
-    const pending = ev._pendingOccurrences;
-    if (pending?.length && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "meetup")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) {
-        await upsertOccurrences(data.id, pending);
-      }
-    }
-  }
+  // Persist occurrences for recurring events (fault-tolerant per event — H5).
+  await persistPendingOccurrences("meetup", allEvents);
 
   return { found: allEvents.length, created, updated };
 }

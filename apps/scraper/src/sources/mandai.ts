@@ -1,7 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
-import { supabase } from "../lib/supabase.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
@@ -218,17 +218,11 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
 
   const { created, updated } = await upsertEvents(inserts);
 
-  for (const ev of inserts) {
-    const pending = ev._pendingOccurrences;
-    if (!pending?.length || !ev.source_id) continue;
-    const { data } = await supabase
-      .from("events")
-      .select("id")
-      .eq("source", "mandai")
-      .eq("source_id", ev.source_id)
-      .single();
-    if (data?.id) await upsertOccurrences(data.id, pending);
-  }
+  // Fault-isolated per-event occurrence persistence (round-4 M3). The prior
+  // bare loop let one upsertOccurrences throw abort every LATER event's
+  // occurrences in the batch — silently dropping recurring rows until the next
+  // slow-group run. The shared helper wraps each event in try/catch.
+  await persistPendingOccurrences("mandai", inserts);
 
   return { found: inserts.length, created, updated };
 }

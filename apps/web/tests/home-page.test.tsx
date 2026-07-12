@@ -352,8 +352,9 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({}),
 }));
 
-// Mock getEvents — controlled via mockGetEvents
-const mockGetEvents = vi.fn().mockResolvedValue({ data: [], count: 0 });
+// Mock getEvents — controlled via mockGetEvents. hasMore drives the Load More
+// gate (M4); default false so tests that don't set it hide the button.
+const mockGetEvents = vi.fn().mockResolvedValue({ data: [], count: 0, hasMore: false });
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockGetEvents(...args),
 }));
@@ -394,12 +395,18 @@ import { HeroSummary } from "@/components/hero-summary";
 const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
 
 beforeEach(() => {
+  // NEXT_PUBLIC_* are build-time-inlined in the browser, so they are always
+  // present in production. getSupabase() now fail-fasts (requireEnv, M12) when
+  // they're missing, and home-client reaches the real getSupabase on a code
+  // path that bypasses the module mock — so provide them here.
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
   vi.useFakeTimers();
   vi.setSystemTime(FAKE_NOW);
   mockRouterReplace.mockClear();
   mockGetEvents.mockClear();
   mockTrackEvent.mockClear();
-  mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+  mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
   mockGetOpenStatus.mockReturnValue("open");
   // Reset URL params between tests so one test's ?search=foo doesn't leak.
   // Snapshot the keys via Array.from before deleting — iterating
@@ -517,7 +524,7 @@ function makeAllDayEvent(overrides: Partial<Event> = {}): Event {
 describe("HomeClient", () => {
   describe("initial render", () => {
     it("shows 'Nothing here yet' when no events and not loading", async () => {
-      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
@@ -575,11 +582,11 @@ describe("HomeClient", () => {
   });
 
   describe("Load More button", () => {
-    it("shows Load More when events.length < totalCount", async () => {
+    it("shows Load More when getEvents reports hasMore", async () => {
       const events = Array.from({ length: 5 }, (_, i) =>
         makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
       );
-      mockGetEvents.mockResolvedValue({ data: events, count: 50 });
+      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: true });
       render(<HomeClient initialEvents={events} initialCount={50} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
@@ -591,6 +598,22 @@ describe("HomeClient", () => {
     it("hides Load More when all events are loaded", () => {
       const events = [makeAfternoonEvent()];
       render(<HomeClient initialEvents={events} initialCount={1} />);
+
+      expect(screen.queryByRole("button", { name: /show more/i })).not.toBeInTheDocument();
+    });
+
+    it("hides Load More when hasMore is false even though count over-counts (M4)", async () => {
+      // The over-counted DB total (count=50) with only a few displayed rows used
+      // to keep the `events.length < totalCount` gate true, showing a button
+      // that only fetched empty pages. Now the gate is hasMore.
+      const events = Array.from({ length: 3 }, (_, i) =>
+        makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
+      );
+      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: false });
+      render(<HomeClient initialEvents={events} initialCount={50} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
 
       expect(screen.queryByRole("button", { name: /show more/i })).not.toBeInTheDocument();
     });
@@ -690,7 +713,7 @@ describe("HomeClient", () => {
 
     it("uses ?search= to fetch events on initial mount", async () => {
       mockSearchParams.set("search", "festival");
-      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
 
       await act(async () => {
@@ -753,7 +776,7 @@ describe("HomeClient", () => {
     });
 
     it("fetches when category changes", async () => {
-      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
 
       render(<HomeClient initialEvents={[]} initialCount={0} />);
 
@@ -770,7 +793,7 @@ describe("HomeClient", () => {
     });
 
     it("passes undefined category when 'all' is selected", async () => {
-      mockGetEvents.mockResolvedValue({ data: [], count: 0 });
+      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
 
       render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
 
@@ -902,7 +925,7 @@ describe("HomeClient", () => {
       const events = Array.from({ length: 5 }, (_, i) =>
         makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
       );
-      mockGetEvents.mockResolvedValue({ data: events, count: 50 });
+      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: true });
       render(<HomeClient initialEvents={events} initialCount={50} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);

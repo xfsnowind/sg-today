@@ -23,13 +23,13 @@
  * event pages. Tier 🟢/🟡 LOW-MEDIUM. See docs/legal-compliance-audit.md.
  */
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import { supabase } from "../lib/supabase.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";
@@ -113,7 +113,15 @@ function parseNextData(html: string): NextData {
 }
 
 export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaEventEntry[]> {
-  const res = await fetchFn(LISTING_URL, { headers: BROWSER_HEADERS });
+  // M6: bound the listing fetch. undici's fetch has no default timeout, so a
+  // luma.com connection that accepts but never returns would hang this promise
+  // forever — and because runFastScrapers awaits Promise.allSettled, that would
+  // stall the entire fast group until the 90-minute CI wall-clock kills it,
+  // losing the other sources' results. Matches the detail-page enrich timeout.
+  const res = await fetchFn(LISTING_URL, {
+    headers: BROWSER_HEADERS,
+    signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`Luma fetch error: ${res.status}`);
   const html = await res.text();
   const data = parseNextData(html);
@@ -283,18 +291,8 @@ export async function scrapeLuma(): Promise<{
 
   const { created, updated } = await upsertEvents(allEvents);
 
-  for (const ev of allEvents) {
-    const pending = ev._pendingOccurrences;
-    if (pending?.length && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "luma")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) await upsertOccurrences(data.id, pending);
-    }
-  }
+  // Persist occurrences for recurring events (fault-tolerant per event — H5).
+  await persistPendingOccurrences("luma", allEvents);
 
   return { found: allEvents.length, created, updated };
 }

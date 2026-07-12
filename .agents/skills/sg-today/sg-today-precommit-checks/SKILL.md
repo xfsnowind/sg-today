@@ -16,39 +16,49 @@ The project's standing rule is: before every commit, run **tsc + lint + unit tes
 | 3 | `pnpm test` (root) | vitest across web + scraper + packages. |
 | 4 | `pnpm test:e2e` (root alias) | Playwright, auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. |
 
-## How to run them
+## How to run them — one sub-agent per check
 
-Steps 1–3 are independent and can be **launched in parallel** in a single message with three Bash tool calls. Step 4 must run after the dev server is free (no other E2E running on `:3000`). Typical parallel layout:
+Each check runs in its **own sub-agent**, dispatched via the Agent tool with **`model: "sonnet"`** (run-and-report work; don't burn the session's Opus-class budget on watching a compiler). Sub-agents RUN and REPORT only — they must NOT edit any file. Fixing stays in the main thread: fix, then re-dispatch only the failed check's sub-agent.
+
+Steps 1–3 are independent — dispatch those three sub-agents in a **single message** so they run concurrently. Dispatch step 4 (E2E) only after 1–3 all report green: port `:3000` is exclusive, and E2E on top of a broken type check or failing unit test just cascades.
 
 ```
-[parallel] tsc      ← runs in apps/web
-[parallel] lint     ← runs at repo root
-[parallel] tests    ← runs at repo root
-        ↓
-[sequential] e2e    ← runs via root `test:e2e` script (filter wrapper)
+[single message, 3 parallel sub-agents]
+  agent: tsc      ← npx tsc --noEmit, cwd apps/web
+  agent: lint     ← pnpm lint, repo root
+  agent: unit     ← pnpm test, repo root
+        ↓ all green
+[one sub-agent]
+  agent: e2e      ← pnpm test:e2e, repo root (root alias → --filter @sg-today/web test:e2e)
 ```
 
-If any of steps 1–3 fail, fix first and re-run only the failed step. Don't proceed to E2E with a broken type check or failing unit test — E2E will likely cascade.
+### Sub-agent brief template
 
-### Concrete commands
+Adapt `{check}` / `{command}` / `{cwd}` / the FAIL-detail line per the table below:
 
-```bash
-# Step 1 — type check (from apps/web; tsc needs tsconfig.json in cwd)
-cd apps/web && npx tsc --noEmit
-
-# Step 2 — lint (from anywhere; turbo dispatches per package)
-pnpm lint
-
-# Step 3 — unit tests (from anywhere)
-pnpm test
-
-# Step 4 — E2E (root alias forwards to --filter @sg-today/web test:e2e)
-pnpm test:e2e
 ```
+You are the {check} runner for the SG Today pre-commit gate.
+Repo root: <absolute repo path>. Run exactly: {command} (from {cwd}).
+Do NOT edit, format, or fix anything — run and report only.
+Return ≤150 words:
+- VERDICT: PASS / FAIL (with exit code)
+- If FAIL: {fail-detail} — enough detail that the orchestrator can fix
+  without re-running the command.
+- Wall-clock time.
+```
+
+| Sub-agent | Command | cwd | `{fail-detail}` to return on FAIL |
+|---|---|---|---|
+| tsc | `npx tsc --noEmit` | `apps/web` | every error's `file:line` + one-line message (cap at 20) |
+| lint | `pnpm lint` | repo root | rule + `file:line` per **error**; warnings as counts only |
+| unit | `pnpm test` | repo root | failed test file + test name + the assertion diff |
+| e2e | `pnpm test:e2e` | repo root | failed spec + step name + screenshot paths under `apps/web/test-results/` |
+
+E2E sub-agent gets one extra instruction: *"If a failure looks like a Turbopack first-compile race (timeout on first navigation to a cold route), say so explicitly instead of reporting it as a regression — the canonical fix is test6's `/contact` prewarm pattern."*
 
 ## Reporting
 
-After all four steps, give the user a one-table summary:
+The main thread aggregates the four sub-agent verdicts into a one-table summary:
 
 | Check | Result |
 |---|---|
@@ -60,6 +70,8 @@ After all four steps, give the user a one-table summary:
 Then a single sentence: "All green — safe to commit" OR "X step failed — see output".
 
 ## Failure handling
+
+Sub-agents only report; the **main thread** applies fixes, then re-dispatches ONLY the failed check's sub-agent (the green ones don't need re-running — turbo caching makes re-dispatch cheap anyway).
 
 - **tsc failure:** show the offending file:line, propose the minimal fix.
 - **lint failure:** if it's a pre-existing warning the change didn't introduce, surface it but don't block (warnings ≠ errors). Real errors → fix.

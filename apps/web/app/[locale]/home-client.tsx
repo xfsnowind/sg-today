@@ -40,6 +40,11 @@ function deviceBreakpoint(): "mobile" | "desktop" {
 interface HomeClientProps {
   initialEvents: Event[];
   initialCount: number;
+  // Server's real page-fullness signal from getEvents (round-5 FE-1). Used as
+  // the initial "Load more" gate instead of the discredited
+  // `events.length < initialCount` formula (which over-counts and could flash a
+  // wrong button before the mount refetch corrects it).
+  initialHasMore?: boolean;
   initialDate?: DateFilter;
   initialCategory?: string;
   // HeroSummary is rendered inside HomeClient (not above) so its inline
@@ -59,6 +64,7 @@ let stickyFilterEngagedFired = false;
 function HomeClientInner({
   initialEvents,
   initialCount,
+  initialHasMore,
   initialDate,
   initialCategory,
   heroVariant,
@@ -79,6 +85,13 @@ function HomeClientInner({
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
   const [totalCount, setTotalCount] = useState(initialCount);
+  // M4: whether another page exists. Driven by getEvents' `hasMore` (Query 1
+  // page-fullness), NOT `events.length < totalCount` — `totalCount` is a DB
+  // count that ignores display-time filtering + dedup, so it can stay above
+  // events.length and keep a "Load more" that only fetches empty pages.
+  // FE-1: seed from the server's real hasMore when provided, falling back to the
+  // legacy formula only when a page didn't pass it (kept for back-compat).
+  const [hasMore, setHasMore] = useState(initialHasMore ?? initialEvents.length < initialCount);
   const [fetchError, setFetchError] = useState(false);
   const [date, setDateState] = useState<DateFilter>(() => {
     // Mutual exclusion also applies on load (review F6): when a valid range
@@ -125,6 +138,10 @@ function HomeClientInner({
 
   // Skip first fetch — initial data is pre-loaded from server
   const hasMounted = useRef(false);
+  // Monotonic id per fetch so a slow earlier request can't overwrite a newer
+  // one's results (M5): rapidly switching date→category fires two fetches with
+  // no last-write-wins guard, and whichever resolves last used to win.
+  const fetchSeq = useRef(0);
 
   // Audit #141: the sticky filter strip lives below the nav and only enters
   // its sticky state once the page is scrolled. We measure "engagement" as
@@ -231,11 +248,17 @@ function HomeClientInner({
 
   const fetchEvents = useCallback(
     async (reset: boolean) => {
+      const seq = ++fetchSeq.current;
+      const isStale = () => seq !== fetchSeq.current;
       setLoading(true);
       setFetchError(false);
       const newOffset = reset ? 0 : offset;
       try {
-        const { data, count } = await getEvents(await loadSupabase(), {
+        const {
+          data,
+          count,
+          hasMore: more,
+        } = await getEvents(await loadSupabase(), {
           date,
           from: range.from ?? undefined,
           to: range.to ?? undefined,
@@ -245,6 +268,9 @@ function HomeClientInner({
           limit: PAGE_SIZE,
           mockDate: mockDateParam,
         });
+        // A newer fetch superseded this one (filter changed mid-flight) — drop
+        // this result so a slow earlier request can't clobber the current view.
+        if (isStale()) return;
         if (reset) {
           setEvents(data);
           setOffset(PAGE_SIZE);
@@ -253,8 +279,10 @@ function HomeClientInner({
           setOffset(newOffset + PAGE_SIZE);
         }
         setTotalCount(count);
+        setHasMore(more);
         if (search) trackEvent("view_search_results", { search_term: search, result_count: count });
       } catch (err) {
+        if (isStale()) return;
         console.error("Failed to fetch events:", err);
         setFetchError(true);
         trackEvent("fetch_error", {
@@ -265,7 +293,7 @@ function HomeClientInner({
           has_search: !!search,
         });
       } finally {
-        setLoading(false);
+        if (!isStale()) setLoading(false);
       }
     },
     [date, range, category, search, offset, mockDateParam],
@@ -547,7 +575,7 @@ function HomeClientInner({
         </div>
       </div>
 
-      {events.length < totalCount && (
+      {hasMore && (
         <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pb-12">
           <LoadMore
             onClick={() => {

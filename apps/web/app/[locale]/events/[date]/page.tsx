@@ -63,12 +63,14 @@ export default async function DatePage({ params }: { params: Promise<{ date: str
 
   let initialEvents: Event[] = [];
   let initialCount = 0;
+  let initialHasMore = false;
 
   try {
     const supabase = getServerSupabase();
-    const { data, count } = await getEvents(supabase, { date, limit: 200 });
+    const { data, count, hasMore } = await getEvents(supabase, { date, limit: 200 });
     initialEvents = data;
     initialCount = count;
+    initialHasMore = hasMore;
   } catch {
     // Client will fetch on mount if server-side prefetch fails
   }
@@ -83,6 +85,7 @@ export default async function DatePage({ params }: { params: Promise<{ date: str
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
+        initialHasMore={initialHasMore}
         initialDate={date}
         heroVariant="date"
         heroDateLabel={DATE_LABELS[date]}

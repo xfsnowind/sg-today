@@ -674,6 +674,24 @@ describe("upsertEvents", () => {
       expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
     });
 
+    it("still performs the main upsert when applyOccurrenceAutoFix throws (STAB-2)", async () => {
+      // A transport-level failure in the occurrence backstop must NOT abort the
+      // whole batch — the main upsert (non-recurring + recurring events alike)
+      // still has to land.
+      mockApplyOccurrenceAutoFix.mockRejectedValueOnce(new Error("connection reset"));
+      const events = [
+        makeEvent({
+          source_id: "ev-recurring",
+          source: "esplanade",
+          is_recurring: true,
+          raw_date_text: "Every Saturday",
+        }),
+      ];
+
+      await expect(upsertEvents(events)).resolves.toBeDefined();
+      expect(mockUpsert).toHaveBeenCalled(); // main upsert not skipped
+    });
+
     it("does NOT call applyOccurrenceAutoFix when event already has _pendingOccurrences", async () => {
       const events = [
         Object.assign(

@@ -6,6 +6,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
 import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
+import { computeTrapTarget } from "./report-modal";
 import type { Locale } from "@/i18n/routing";
 
 export interface DateRange {
@@ -197,6 +198,7 @@ export function DateRangePicker({
   const [draft, setDraft] = useState<DateRange>(value);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
@@ -253,6 +255,35 @@ export function DateRangePicker({
     }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
+      // FE-1 (round-7): trap Tab within the dialog. `role="dialog"` +
+      // `aria-modal` promise focus stays inside; without a trap, Tab walks the
+      // page behind the (mobile-backdropped) sheet. Reuses the report-modal
+      // trap decision — pulls focus back to the near edge if it escaped.
+      if (e.key === "Tab") {
+        const panel = dialogRef.current;
+        if (!panel) return;
+        const focusables = panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        const insidePanel = active === panel || (!!active && panel.contains(active));
+        const target = computeTrapTarget({
+          active,
+          first,
+          last,
+          panel,
+          shiftKey: e.shiftKey,
+          insidePanel,
+        });
+        if (target) {
+          e.preventDefault();
+          target.focus();
+        }
+        return;
+      }
       if (e.key === "Enter") {
         // #131 keyboard fast-commit, re-created at dialog level now that the
         // calendar replaced the two native inputs (review F10). Non-day
@@ -269,6 +300,20 @@ export function DateRangePicker({
     return () => {
       document.removeEventListener("pointerdown", onDocPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  // FE-1 (round-7): move focus INTO the dialog when it opens (so the screen
+  // reader enters it and Tab is trapped there, not on the page behind the
+  // sheet), and restore focus to the trigger on close.
+  useEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    // Defer to the tick after the portal mounts so dialogRef is populated.
+    const id = setTimeout(() => dialogRef.current?.focus(), 0);
+    return () => {
+      clearTimeout(id);
+      trigger?.focus?.();
     };
   }, [open]);
 
@@ -439,6 +484,7 @@ export function DateRangePicker({
         type="button"
         onClick={openPicker}
         aria-expanded={open}
+        aria-haspopup="dialog"
         aria-label={t("ariaLabel")}
         className={triggerClass}
       >
@@ -469,11 +515,14 @@ export function DateRangePicker({
             />
             <div
               ref={(el) => {
+                dialogRef.current = el;
                 // Allow outside-click handler to recognize the portalled dialog
                 // as "inside" by mirroring it onto rootRef's data attribute.
                 if (el) el.setAttribute("data-date-range-popover", "");
               }}
               role="dialog"
+              aria-modal="true"
+              tabIndex={-1}
               aria-label={t("ariaDialog")}
               style={
                 isDesktop && anchor

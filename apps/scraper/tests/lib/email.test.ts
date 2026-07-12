@@ -8,7 +8,10 @@ describe("sendScrapeDigest", () => {
     vi.clearAllMocks();
     vi.resetModules();
     delete process.env.RESEND_API_KEY;
-    delete process.env.ADMIN_EMAIL;
+    // Recipient present by default so the "sends" cases have a target (round-8
+    // R8-1 removed the hardcoded personal-email fallback — the digest now
+    // requires ADMIN_EMAIL). The dedicated skip test below deletes it.
+    process.env.ADMIN_EMAIL = "admin@example.com";
   });
 
   afterEach(() => {
@@ -51,6 +54,18 @@ describe("sendScrapeDigest", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it("skips sending when ADMIN_EMAIL is not set — no hardcoded fallback (round-8 R8-1)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    delete process.env.ADMIN_EMAIL;
+    const mockFetch = vi.fn();
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it("skips sending when nothing happened anywhere", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn();
@@ -67,6 +82,51 @@ describe("sendScrapeDigest", () => {
     );
 
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("sends and renders a Scraper Health section for failed / zero-found sources (M7/L7)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    // Otherwise-empty digest — health alone must force the send.
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: { fixed: [], rulesSaved: 0 },
+        price: { fixed: [], rulesSaved: 0 },
+        ruleSaveFailures: [],
+        health: {
+          failedSources: ["sportshub"],
+          zeroFoundSources: ["nparks"],
+          occurrenceFallbackHits: 3,
+        },
+      }),
+    );
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("Scraper Health");
+    expect(body.text).toContain("sportshub");
+    expect(body.text).toContain("nparks");
+    expect(body.text).toContain("Occurrence RPC fallback hits: 3");
+  });
+
+  it("does not render a health section when all sources are healthy", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        health: { failedSources: [], zeroFoundSources: [], occurrenceFallbackHits: 0 },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toContain("Scraper Health");
   });
 
   it("sends email via Resend API on success", async () => {
@@ -90,7 +150,7 @@ describe("sendScrapeDigest", () => {
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
     expect(body.from).toContain("SG Today");
-    expect(body.to).toBe("xfsnowind@gmail.com");
+    expect(body.to).toBe("admin@example.com"); // ADMIN_EMAIL from beforeEach (R8-1: no hardcoded fallback)
     expect(body.subject).toContain("50 events");
     expect(body.subject).toContain("1 auto-fixed");
     expect(body.subject).toContain("1 need review");

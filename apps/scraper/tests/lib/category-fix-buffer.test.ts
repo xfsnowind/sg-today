@@ -189,7 +189,11 @@ describe("processBatch — autofix-buffer integration", () => {
       throw new Error(`unexpected table ${table}`);
     });
 
-    vi.doMock("../../src/lib/deepseek.js", () => ({ fetchDeepSeekJson: fetchDeepSeekJsonMock }));
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      fetchDeepSeekJson: fetchDeepSeekJsonMock,
+      sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
+      UNTRUSTED_NOTE: "",
+    }));
     vi.doMock("../../src/lib/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
     vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
       clearCategoryKeywordCache: vi.fn(),
@@ -228,7 +232,11 @@ describe("processBatch — autofix-buffer integration", () => {
       results: [{ id: "evt-1", category: ["arts"] }],
     });
 
-    vi.doMock("../../src/lib/deepseek.js", () => ({ fetchDeepSeekJson: fetchDeepSeekJsonMock }));
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      fetchDeepSeekJson: fetchDeepSeekJsonMock,
+      sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
+      UNTRUSTED_NOTE: "",
+    }));
     vi.doMock("../../src/lib/supabase.js", () => ({
       supabase: {
         from: vi.fn(() => ({
@@ -277,7 +285,11 @@ describe("processBatch — autofix-buffer integration", () => {
       throw new Error(`unexpected table ${table}`);
     });
 
-    vi.doMock("../../src/lib/deepseek.js", () => ({ fetchDeepSeekJson: fetchDeepSeekJsonMock }));
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      fetchDeepSeekJson: fetchDeepSeekJsonMock,
+      sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
+      UNTRUSTED_NOTE: "",
+    }));
     vi.doMock("../../src/lib/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
     vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
       clearCategoryKeywordCache: vi.fn(),

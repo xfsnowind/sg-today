@@ -1,6 +1,7 @@
 import { supabase } from "./supabase.js";
 import type { DateFormatRule } from "@sg-today/types";
-import { runExtractSandboxed } from "./rule-safety.js";
+import { isRegexPatternSafe } from "@sg-today/rule-safety";
+import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
 
 export interface RuleResult {
   start: string | null;
@@ -43,9 +44,13 @@ export function clearRuleCache(): void {
 export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult | null {
   for (const rule of rules) {
     if (!rule.is_active) continue;
+    // M2 static pre-filter + round-6 R6-H1 bounded execution: isRegexPatternSafe
+    // rejects obvious ReDoS shapes cheaply, and safeRegexTest runs the .test()
+    // under a vm wall-clock timeout so a shape that slips the static heuristic
+    // is interrupted instead of pinning the scraper's main thread.
+    if (!isRegexPatternSafe(rule.regex_pattern)) continue;
     try {
-      const regex = new RegExp(rule.regex_pattern, "i");
-      if (!regex.test(rawText)) continue;
+      if (!safeRegexTest(rule.regex_pattern, rawText)) continue;
       const result = runExtractSandboxed<RuleResult | null>(rule.extract_logic, rawText);
       // Require at least a date. start/end being null is fine — all-day
       // events legitimately omit time (sistic exhibitions, NParks dailies);

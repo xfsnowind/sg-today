@@ -88,16 +88,18 @@ export default async function DateCategoryPage({
 
   let initialEvents: Event[] = [];
   let initialCount = 0;
+  let initialHasMore = false;
 
   try {
     const supabase = getServerSupabase();
-    const { data, count } = await getEvents(supabase, {
+    const { data, count, hasMore } = await getEvents(supabase, {
       date,
       category,
       limit: 200,
     });
     initialEvents = data;
     initialCount = count;
+    initialHasMore = hasMore;
   } catch {
     // Client will fetch on mount if server-side prefetch fails
   }
@@ -114,6 +116,7 @@ export default async function DateCategoryPage({
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
+        initialHasMore={initialHasMore}
         initialDate={date}
         initialCategory={category}
         heroVariant="date-category"

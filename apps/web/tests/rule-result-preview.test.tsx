@@ -1,10 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { RuleResultPreview } from "@/app/admin/rule-result-preview";
 
 // The preview evaluates extract_logic in-browser (Cloudflare Pages forbids
 // new Function server-side). extract_logic ships in four shapes across prod;
 // the preview must run all of them. These cases lock that in.
+//
+// M2 (round-4): execution is behind an explicit "Run preview" click now (no
+// auto-run on render). renderPreview clicks it so the assertions still exercise
+// the four extract_logic shapes.
 
 function renderPreview(props: {
   table?: "date_format_rules" | "price_patterns";
@@ -12,7 +16,7 @@ function renderPreview(props: {
   extractLogic: string;
   exampleInput: string | null;
 }) {
-  return render(
+  const result = render(
     <RuleResultPreview
       table={props.table ?? "date_format_rules"}
       regexPattern={props.regexPattern ?? ""}
@@ -20,12 +24,59 @@ function renderPreview(props: {
       exampleInput={props.exampleInput}
     />,
   );
+  // Trigger the (now explicit) evaluation when the preview is enabled.
+  const runButton = screen.queryByRole("button", { name: /run preview/i });
+  if (runButton) fireEvent.click(runButton);
+  return result;
 }
 
 describe("<RuleResultPreview>", () => {
   it("renders nothing when there is no example_input", () => {
     const { container } = renderPreview({ extractLogic: "return null;", exampleInput: null });
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("resets a shown result when the rule's inputs change in place (FE-3)", () => {
+    const { rerender } = render(
+      <RuleResultPreview
+        table="date_format_rules"
+        regexPattern=""
+        extractLogic="return { date: '2026-01-01' };"
+        exampleInput="anything"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /run preview/i }));
+    expect(screen.getByText(/"date":"2026-01-01"/)).toBeInTheDocument();
+    // Rule text updated in place → the stale result must clear back to the button.
+    rerender(
+      <RuleResultPreview
+        table="date_format_rules"
+        regexPattern=""
+        extractLogic="return { date: '2099-12-31' };"
+        exampleInput="anything"
+      />,
+    );
+    expect(screen.queryByText(/"date":"2026-01-01"/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /run preview/i })).toBeInTheDocument();
+  });
+
+  it("does NOT auto-execute on render — waits for an explicit click (M2)", () => {
+    // Render without the auto-click helper: the untrusted body must not run just
+    // because an admin opened the page. A "Run preview" affordance is shown and
+    // no Result is present until it is clicked.
+    render(
+      <RuleResultPreview
+        table="date_format_rules"
+        regexPattern=""
+        extractLogic="return { date: '2026-01-01' };"
+        exampleInput="anything"
+      />,
+    );
+    expect(screen.getByRole("button", { name: /run preview/i })).toBeInTheDocument();
+    expect(screen.queryByText(/"date":"2026-01-01"/)).not.toBeInTheDocument();
+    // After the click the result appears.
+    fireEvent.click(screen.getByRole("button", { name: /run preview/i }));
+    expect(screen.getByText(/"date":"2026-01-01"/)).toBeInTheDocument();
   });
 
   it("evaluates a bare-body extract_logic", () => {

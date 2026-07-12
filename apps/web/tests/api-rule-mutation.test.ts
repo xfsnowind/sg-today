@@ -9,7 +9,13 @@ const updateEq = vi.fn().mockResolvedValue({ error: null });
 const deleteEq = vi.fn().mockResolvedValue({ error: null });
 const update = vi.fn(() => ({ eq: updateEq }));
 const del = vi.fn(() => ({ eq: deleteEq }));
-const from = vi.fn(() => ({ update, delete: del }));
+// setActive re-validation (L2/SEC-5) reads the row via select().eq().single().
+// `selectedRow` is mutable per-test; default null = no stored code to check.
+let selectedRow: { regex_pattern?: string | null; extract_logic?: string | null } | null = null;
+const single = vi.fn(async () => ({ data: selectedRow, error: null }));
+const selectEq = vi.fn(() => ({ single }));
+const select = vi.fn(() => ({ eq: selectEq }));
+const from = vi.fn(() => ({ update, delete: del, select }));
 
 vi.mock("@/lib/supabase-admin", () => ({
   getAdminSupabase: () => ({ from }),
@@ -25,6 +31,7 @@ vi.mock("@/lib/require-admin", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  selectedRow = null;
   requireAdmin.mockResolvedValue({ email: "admin@example.com" });
 });
 
@@ -98,5 +105,55 @@ describe("POST /admin/api/rule-mutation", () => {
       makeRequest({ table: "date_format_rules", action: "setActive", id: "r1", active: true }),
     );
     expect(res.status).toBe(500);
+  });
+
+  // L2/SEC-5 (round-4): activating a rule re-validates its stored code so a
+  // legacy/borderline row can't be promoted past today's safety gates.
+  describe("setActive re-validation (L2/SEC-5)", () => {
+    it("refuses to activate a row whose stored regex_pattern is ReDoS-prone", async () => {
+      selectedRow = { regex_pattern: "((a+))+", extract_logic: null };
+      const res = await POST(
+        makeRequest({ table: "date_format_rules", action: "setActive", id: "r1", active: true }),
+      );
+      expect(res.status).toBe(400);
+      expect(updateEq).not.toHaveBeenCalled();
+    });
+
+    it("refuses to activate a row whose stored extract_logic is unsafe", async () => {
+      selectedRow = { regex_pattern: null, extract_logic: "return fetch('https://evil');" };
+      const res = await POST(
+        makeRequest({ table: "price_patterns", action: "setActive", id: "p2", active: true }),
+      );
+      expect(res.status).toBe(400);
+      expect(updateEq).not.toHaveBeenCalled();
+    });
+
+    it("activates a row whose stored rule passes both gates", async () => {
+      selectedRow = {
+        regex_pattern: "(\\d{4})",
+        extract_logic: "return { start: text.slice(0,4) };",
+      };
+      const res = await POST(
+        makeRequest({ table: "date_format_rules", action: "setActive", id: "r3", active: true }),
+      );
+      expect(res.status).toBe(200);
+      expect(updateEq).toHaveBeenCalledWith("id", "r3");
+    });
+
+    it("does NOT re-validate on deactivation (active:false)", async () => {
+      const res = await POST(
+        makeRequest({ table: "date_format_rules", action: "setActive", id: "r4", active: false }),
+      );
+      expect(res.status).toBe(200);
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it("does NOT re-validate category_keywords (no executable code)", async () => {
+      const res = await POST(
+        makeRequest({ table: "category_keywords", action: "setActive", id: "k5", active: true }),
+      );
+      expect(res.status).toBe(200);
+      expect(select).not.toHaveBeenCalled();
+    });
   });
 });

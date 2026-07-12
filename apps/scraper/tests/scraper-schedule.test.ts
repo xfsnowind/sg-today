@@ -45,6 +45,15 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
       expect((sgtHour + 16) % 24).toBe(utcHour);
     }
   });
+
+  // Round-7 REL-1: a step's own env: block is NOT available to that same
+  // step's if: expression, so gating the CF redeploy on `env.CF_HOOK != ''`
+  // in the if: made it ALWAYS skip — the SSG redeploy hook never fired. The
+  // unset-secret check must live in the run script instead.
+  it("gates the Cloudflare redeploy on the secret inside the run script, not the step if:", () => {
+    expect(yaml).not.toMatch(/if:.*env\.CF_HOOK/);
+    expect(yaml).toMatch(/if \[ -z "\$CF_HOOK" \]/);
+  });
 });
 
 describe("getScraperSchedules row → group mapping", () => {

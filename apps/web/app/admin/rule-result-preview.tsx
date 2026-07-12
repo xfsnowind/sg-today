@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useState, useEffect } from "react";
+import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 
 interface Props {
   table: "date_format_rules" | "price_patterns";
@@ -41,8 +42,18 @@ function runExtractLogic(logic: string, text: string): unknown {
   return fn(text);
 }
 
-function evaluate(regexPattern: string, extractLogic: string, exampleInput: string): Evaluated {
+export function evaluate(
+  regexPattern: string,
+  extractLogic: string,
+  exampleInput: string,
+): Evaluated {
   if (regexPattern) {
+    // L1 (round-3): this was the only execute-side path that compiled a learned
+    // regex WITHOUT the shared ReDoS gate. A crafted (a{1,})+ pattern could pin
+    // the admin browser tab. Refuse an unsafe pattern before new RegExp().
+    if (!isRegexPatternSafe(regexPattern)) {
+      return { kind: "error", message: "unsafe regex_pattern — not executed" };
+    }
     try {
       if (!new RegExp(regexPattern, "i").test(exampleInput)) {
         return { kind: "nomatch" };
@@ -52,6 +63,13 @@ function evaluate(regexPattern: string, extractLogic: string, exampleInput: stri
     }
   }
   if (!extractLogic) return { kind: "error", message: "no extract_logic" };
+  // Defense-in-depth (H2): refuse to execute a body that fails the shared
+  // static reject-list, even in the admin browser. Bodies are learned by
+  // DeepSeek / accepted via the confirm route, so a pre-gate row could carry a
+  // host-escape token; never run it in a context that holds the admin session.
+  if (!isRuleBodySafe(extractLogic)) {
+    return { kind: "error", message: "unsafe rule body — not executed" };
+  }
   try {
     const value = runExtractLogic(extractLogic, exampleInput);
     return value == null ? { kind: "nomatch" } : { kind: "result", value };
@@ -64,15 +82,25 @@ function evaluate(regexPattern: string, extractLogic: string, exampleInput: stri
  * Shows what a rule actually produces when run against its stored
  * `example_input`.
  *
- * SECURITY: `extract_logic` is admin-authored code stored in the DB — the
- * date_format_rules / price_patterns write policy is service_role-only, so it
- * is never attacker-controlled, and this page is admin-auth gated. The scraper
- * keeps rule execution server-side (rule-engine.ts / price-runner.ts), but
- * that invariant exists to keep rule code out of the scrape data path; this is
- * an admin review tool evaluating trusted code against a trusted example.
- * Browser evaluation is required here because the deploy target (Cloudflare
- * Pages, edge runtime) forbids `new Function`/`eval` server-side
- * ("Code generation from strings disallowed").
+ * SECURITY: `extract_logic` is SEMI-TRUSTED, not "admin-authored" — it is
+ * learned by DeepSeek (auto-fix.ts / price-auto-fix.ts) or accepted via the
+ * confirm route. The DB write policy is service_role-only and this page is
+ * admin-auth gated, but a learned body can still carry a host-escape token, so
+ * `evaluate()` runs the shared `isRuleBodySafe` gate before executing it in the
+ * admin browser (which holds the admin session). Browser evaluation is used
+ * because the deploy target (Cloudflare Pages, edge runtime) forbids
+ * `new Function`/`eval` server-side ("Code generation from strings disallowed").
+ *
+ * M2 (round-4): execution is now behind an EXPLICIT "Run preview" click, not an
+ * auto-run on render. The static gate cannot be complete against a body that
+ * reassembles a forbidden identifier at runtime (`'rotcurtsnoc'.split('')…`),
+ * and a `new Function` body has NO wall-clock timeout on the main thread — so
+ * an obfuscated or non-terminating learned body used to execute the instant an
+ * admin merely opened the rules page. Requiring a click removes that drive-by
+ * surface (the admin deliberately previews one specific rule). Full origin
+ * isolation (a sandboxed iframe / Worker that can't reach the admin session and
+ * can be terminated on timeout) remains the complete fix and a tracked
+ * follow-up; this narrows the exposure meanwhile.
  */
 export function RuleResultPreview({
   table: _table,
@@ -80,12 +108,30 @@ export function RuleResultPreview({
   extractLogic,
   exampleInput,
 }: Props) {
-  const evaluated = useMemo<Evaluated | null>(
-    () => (exampleInput ? evaluate(regexPattern, extractLogic, exampleInput) : null),
-    [regexPattern, extractLogic, exampleInput],
-  );
+  const [evaluated, setEvaluated] = useState<Evaluated | null>(null);
 
-  if (!exampleInput || !evaluated) return null;
+  // FE-3 (round-5): invalidate a shown result when the rule's inputs change in
+  // place, so the "Result:" panel can never display a stale evaluation next to
+  // updated regex/logic/example text.
+  useEffect(() => {
+    setEvaluated(null);
+  }, [regexPattern, extractLogic, exampleInput]);
+
+  if (!exampleInput) return null;
+
+  if (!evaluated) {
+    return (
+      <p className="text-xs mt-1 flex items-start gap-1">
+        <button
+          type="button"
+          onClick={() => setEvaluated(evaluate(regexPattern, extractLogic, exampleInput))}
+          className="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80"
+        >
+          Run preview
+        </button>
+      </p>
+    );
+  }
 
   return (
     <p className="text-xs mt-1 flex items-start gap-1">

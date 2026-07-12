@@ -1,5 +1,92 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getEvents } from "../src/events";
+import { getEvents, fetchAllPages } from "../src/events";
+
+// M1 (round-3): the recurring-occurrence query used a single .limit(CAP), so a
+// window with more than CAP occurrences silently dropped its furthest days.
+// fetchAllPages walks pages until a short page proves exhaustion, only flagging
+// `truncated` if it hits the safety page cap.
+describe("fetchAllPages (M1 occurrence pagination)", () => {
+  it("accumulates across pages until the exact count is reached", async () => {
+    const all = Array.from({ length: 23 }, (_, i) => i);
+    const calls: number[] = [];
+    const { rows, truncated } = await fetchAllPages(
+      (offset, size) => {
+        calls.push(offset);
+        return Promise.resolve({ rows: all.slice(offset, offset + size), total: all.length });
+      },
+      10,
+      50,
+    );
+    expect(rows).toEqual(all); // 10 + 10 + 3
+    expect(truncated).toBe(false);
+    expect(calls).toEqual([0, 10, 20]); // stopped once rows.length reached total (23)
+  });
+
+  it("falls back to the short-page signal when no count is available", async () => {
+    const { rows, truncated } = await fetchAllPages(
+      (offset, size) => Promise.resolve({ rows: [1, 2].slice(offset, offset + size), total: null }),
+      10,
+      50,
+    );
+    expect(rows).toEqual([1, 2]);
+    expect(truncated).toBe(false);
+  });
+
+  it("flags truncation when the safety page cap is hit", async () => {
+    // Every page is full and total never reached → stops at maxPages.
+    const { rows, truncated } = await fetchAllPages(
+      (_offset, size) =>
+        Promise.resolve({ rows: Array.from({ length: size }, () => 1), total: 999 }),
+      10,
+      3,
+    );
+    expect(rows).toHaveLength(30); // 3 pages × 10
+    expect(truncated).toBe(true);
+  });
+
+  // STAB-3 (round-5): PostgREST clamps EVERY response to the project's
+  // db-max-rows. Exhaustion is driven by the exact `total` (count:"exact"),
+  // NOT page-fullness — so pagination is robust to the server clamping a page
+  // below the requested pageSize (the old `batch.length < pageSize` heuristic
+  // silently truncated whenever pageSize exceeded the server cap).
+  describe("is robust to the server clamping pages below pageSize (STAB-3)", () => {
+    const serverMaxRows = 500;
+    const clampedFetch = (total: number) => (offset: number, size: number) =>
+      Promise.resolve({
+        rows: Array.from(
+          { length: Math.min(size, serverMaxRows, Math.max(0, total - offset)) },
+          (_, i) => offset + i,
+        ),
+        total,
+      });
+
+    it("retrieves every row even when the server cap is BELOW pageSize", async () => {
+      // pageSize 1000 > server cap 500: every page clamps to 500, but the exact
+      // total drives the walk so all 1500 rows are collected (the old heuristic
+      // would have stopped after page 0 with only 500).
+      const { rows, truncated } = await fetchAllPages(clampedFetch(1500), 1000, 10);
+      expect(rows).toHaveLength(1500);
+      expect(truncated).toBe(false);
+    });
+
+    it("exits in a single round-trip when the whole window fits one page", async () => {
+      const calls: number[] = [];
+      const { rows } = await fetchAllPages(
+        (offset, size) => {
+          calls.push(offset);
+          return Promise.resolve({
+            rows: Array.from({ length: Math.min(size, 40 - offset) }, (_, i) => offset + i),
+            total: 40,
+          });
+        },
+        1000,
+        10,
+      );
+      expect(rows).toHaveLength(40);
+      expect(calls).toEqual([0]); // total (40) collected on page 0 → no extra request
+    });
+  });
+});
 
 // Issue #31: getEvents now reads the local clock instead of calling
 // `client.rpc("now")`. Tests freeze the clock per-scenario via
@@ -16,8 +103,13 @@ afterEach(() => {
 // Helpers to build a mock Supabase query-builder chain
 // ---------------------------------------------------------------------------
 
-/** Creates a chainable query mock that records calls and returns provided data */
-function createQueryMock(resolvedData: unknown[], count: number | null = null) {
+/**
+ * Creates a chainable query mock that records calls and returns provided data.
+ * `count` defaults to the returned rows' length — mirroring an un-truncated,
+ * un-paginated query — so callers only pass an explicit count when they want to
+ * model a DB total that differs from the page slice (H3 pagination tests).
+ */
+function createQueryMock(resolvedData: unknown[], count: number = resolvedData.length) {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {};
   const methods = ["select", "eq", "gte", "lt", "or", "contains", "textSearch", "order", "range"];
   for (const m of methods) {
@@ -42,10 +134,14 @@ function createQueryMock(resolvedData: unknown[], count: number | null = null) {
 function createClient({
   eventsData = [] as unknown[],
   occurrencesData = [] as unknown[],
+  eventsCount,
+  occurrencesCount,
   serverNow = new Date("2026-04-18T08:00:00+08:00"),
 }: {
   eventsData?: unknown[];
   occurrencesData?: unknown[];
+  eventsCount?: number;
+  occurrencesCount?: number;
   serverNow?: Date;
 } = {}) {
   // Issue #31: getEvents now reads `new Date()` directly instead of an
@@ -53,8 +149,11 @@ function createClient({
   // each scenario. Tests reset the clock in afterEach.
   vi.setSystemTime(serverNow);
 
-  const eventsQuery = createQueryMock(eventsData);
-  const occurrencesQuery = createQueryMock(occurrencesData);
+  const eventsQuery = createQueryMock(eventsData, eventsCount ?? eventsData.length);
+  const occurrencesQuery = createQueryMock(
+    occurrencesData,
+    occurrencesCount ?? occurrencesData.length,
+  );
 
   const client = {
     from: vi.fn().mockImplementation((table: string) => {
@@ -98,6 +197,20 @@ describe("getEvents", () => {
 
       // The events query should have .eq("is_recurring", false) called
       expect(eventsQuery.eq).toHaveBeenCalledWith("is_recurring", false);
+    });
+
+    it("sanitizes PostgREST metacharacters out of the search .or() clause (L2)", async () => {
+      const { client, eventsQuery } = createClient();
+
+      await getEvents(client as never, { date: "today", search: "foo),status.eq.cancelled(" });
+
+      const orArg = eventsQuery.or.mock.calls
+        .map((c: unknown[]) => c[0] as string)
+        .find((s: string) => s.includes("title.ilike"));
+      expect(orArg).toBeDefined();
+      // The injected commas/parens must not survive into the filter grammar.
+      expect(orArg).not.toContain("),status.eq");
+      expect(orArg).toContain("title.ilike.%foo status.eq.cancelled%");
     });
   });
 
@@ -410,7 +523,7 @@ describe("getEvents", () => {
       expect(matches[0]._occurrence_date).toBeUndefined();
     });
 
-    it("count reflects total merged results", async () => {
+    it("count reflects the true DB total of both queries (non-recurring + occurrences)", async () => {
       const nonRecurring = {
         id: "evt-1",
         title: "Concert",
@@ -442,7 +555,138 @@ describe("getEvents", () => {
 
       const result = await getEvents(client as never, { date: "today" });
 
-      expect(result.count).toBe(result.data.length);
+      // Both fully returned this page → count == data length here.
+      expect(result.count).toBe(2);
+      expect(result.data.length).toBe(2);
+    });
+
+    it("count returns the true DB total, not the page slice, so load-more can trigger (H3)", async () => {
+      // The page returns one row but 50 non-recurring events match in the DB.
+      // Before the round-3 fix, getEvents returned count = filtered.length (=1),
+      // making the home load-more gate `events.length < totalCount` permanently
+      // false. count must reflect the real total so pagination works.
+      const oneEvent = {
+        id: "evt-page1",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        eventsData: [oneEvent],
+        eventsCount: 50,
+        occurrencesData: [],
+        occurrencesCount: 0,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
+
+      expect(result.count).toBe(50);
+      expect(result.count).toBeGreaterThan(result.data.length);
+    });
+
+    it("does not re-fetch recurring occurrences on load-more (offset>0), avoiding duplicates (H4)", async () => {
+      // q2 has no offset — before the fix, every load-more re-pulled the whole
+      // window's occurrences and appended them again. Recurring occurrences
+      // belong only on the first page; later pages extend the non-recurring
+      // (q1) list. The occurrence table must be queried count-only (head) on
+      // offset>0 so no duplicate occurrence rows are emitted.
+      const nonRecurring = {
+        id: "evt-page2",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: "10:00:00",
+        end_time: "11:00:00",
+        event: {
+          id: "evt-rec-dup",
+          title: "Morning Yoga",
+          start_time: "2026-04-11T10:00:00+08:00",
+          end_time: "2026-04-11T11:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+      const { client, occurrencesQuery } = createClient({
+        eventsData: [nonRecurring],
+        eventsCount: 50,
+        occurrencesData: [recurringOcc],
+        occurrencesCount: 10,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 30, limit: 30 });
+
+      // No recurring occurrence entries on a load-more page.
+      expect(result.data.some((e) => e._occurrence_date)).toBe(false);
+      // The occurrence table is queried count-only (head:true) on offset>0.
+      const selectOpts = occurrencesQuery.select.mock.calls[0]?.[1] as
+        | { head?: boolean }
+        | undefined;
+      expect(selectOpts?.head).toBe(true);
+      // Total still counts the recurring occurrences (stable across pages).
+      expect(result.count).toBe(60);
+    });
+
+    it("hasMore is false when Query 1 returns a short page, even if count over-counts (M4)", async () => {
+      // The over-counted `total` (r1.count + r2count, ignoring display-time
+      // isEventOver filtering + dedup) previously kept the load-more gate
+      // `events.length < totalCount` true forever → repeated empty fetches.
+      // hasMore is driven by Query 1 page-fullness instead: one row < limit 30
+      // ⇒ no more pages, regardless of the inflated count.
+      const oneEvent = {
+        id: "evt-short",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        eventsData: [oneEvent],
+        eventsCount: 50,
+        occurrencesData: [],
+        occurrencesCount: 0,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
+
+      // count (50 DB total) still exceeds the single displayed row — the old
+      // `events.length < totalCount` gate would show "Load more" forever.
+      expect(result.count).toBe(50);
+      expect(result.count).toBeGreaterThan(result.data.length);
+      expect(result.hasMore).toBe(false); // but load-more stops at the true end
+    });
+
+    it("hasMore is true when Query 1 fills its page (another page may exist)", async () => {
+      const fullPage = Array.from({ length: 30 }, (_, i) => ({
+        id: `evt-${i}`,
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      }));
+      const { client } = createClient({
+        eventsData: fullPage,
+        eventsCount: 200,
+        occurrencesData: [],
+        occurrencesCount: 0,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
+
+      expect(result.hasMore).toBe(true);
     });
   });
 
@@ -599,6 +843,26 @@ describe("getEvents", () => {
         (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("end_time.gte"),
       );
       expect(hasOverlapClause).toBe(true);
+    });
+
+    it("computes preset window bounds with UTC day math — immune to browser DST (STAB-1)", async () => {
+      // SGT 2026-03-08 (Sunday) — the US spring-forward day. The "week" window's
+      // next-Monday end bound is sod+1day; browser-local setDate("+1d") in
+      // America/New_York crossed the 02:00 DST transition and landed the bound at
+      // 15:00Z (23h) instead of the correct 16:00Z (SGT midnight), dropping the
+      // last SGT hour of the window. ms-based math on the +08:00 instant is exact.
+      const origTZ = process.env.TZ;
+      process.env.TZ = "America/New_York";
+      try {
+        const { client, eventsQuery } = createClient({
+          serverNow: new Date("2026-03-08T10:00:00+08:00"),
+        });
+        await getEvents(client as never, { date: "week" });
+        const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+        expect(ltArg![1]).toBe("2026-03-08T16:00:00.000Z");
+      } finally {
+        process.env.TZ = origTZ;
+      }
     });
   });
 

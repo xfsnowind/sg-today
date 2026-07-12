@@ -11,6 +11,35 @@ import { isSGTMidnight, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 // drift and `mockDate` keeps the dev override path.
 
 /**
+ * Shape of one row from the recurring-events query (Query 2): an
+ * event_occurrences row with its parent `events` row joined in. Typed here so
+ * the flatten step below is checked at compile time — if the `.select()` ever
+ * drops `event(start_time)` etc., tsc flags it instead of silently producing
+ * wrong timestamps (L13, replacing an `any` cast).
+ */
+interface OccurrenceJoinRow {
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  event: Event & { start_time: string; end_time: string | null };
+}
+
+/**
+ * Strip PostgREST filter-grammar metacharacters from a user search string
+ * before it is interpolated into an `.or("title.ilike.%<search>%,...")` clause
+ * (L2). Left raw, a value like `foo),status.eq.x` could break out of the
+ * intended ilike condition and inject an arbitrary filter. Commas, parentheses,
+ * and the `*` wildcard are structural in the `.or()` grammar; we drop them and
+ * collapse whitespace. Normal search words are unaffected.
+ */
+export function sanitizeSearch(raw: string): string {
+  return raw
+    .replace(/[,()*\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * Extract the SGT time portion (HH:MM:SS) from an ISO timestamp.
  * Returns null if the timestamp is null/invalid or the time is midnight (no meaningful time).
  */
@@ -42,75 +71,96 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
   // SGT day-of-week: parse from sgtDateStr (YYYY-MM-DD) to avoid local TZ issues
   const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
 
+  // Day arithmetic is millisecond-based on the +08:00-anchored `sod` instant
+  // (STAB-1, mirroring the getCustomRange F4 fix). getEvents runs in the
+  // browser, and a browser-local `setDate()` "+N days" is 23h/25h on the
+  // browser zone's DST transition days — which shifted the window bound an hour
+  // and dropped the last SGT hour of the window for users in DST-observing
+  // zones. SGT has no DST, so ms math on the fixed instant is exact.
+  const day = (n: number) => new Date(sod.getTime() + n * DAY_MS);
+
   switch (filter) {
-    case "today": {
-      const e = new Date(sod);
-      e.setDate(e.getDate() + 1);
-      return { start: sod.toISOString(), end: e.toISOString() };
-    }
-    case "tomorrow": {
-      const s = new Date(sod);
-      s.setDate(s.getDate() + 1);
-      const e = new Date(s);
-      e.setDate(e.getDate() + 1);
-      return { start: s.toISOString(), end: e.toISOString() };
-    }
+    case "today":
+      return { start: sod.toISOString(), end: day(1).toISOString() };
+    case "tomorrow":
+      return { start: day(1).toISOString(), end: day(2).toISOString() };
     case "weekend": {
       const dow = sgtDow;
-      if (dow === 0) {
-        // Sunday: show today only (Sunday → Monday)
-        const e = new Date(sod);
-        e.setDate(e.getDate() + 1);
-        return { start: sod.toISOString(), end: e.toISOString() };
-      }
-      if (dow === 6) {
-        // Saturday: show Sat-Sun (Saturday → Monday)
-        const monday = new Date(sod);
-        monday.setDate(monday.getDate() + 2);
-        return { start: sod.toISOString(), end: monday.toISOString() };
-      }
-      // Weekday: show this coming Sat-Sun
+      // Sunday: show today only (Sun → Mon). Saturday: show Sat-Sun (Sat → Mon).
+      if (dow === 0) return { start: sod.toISOString(), end: day(1).toISOString() };
+      if (dow === 6) return { start: sod.toISOString(), end: day(2).toISOString() };
+      // Weekday: show this coming Sat-Sun.
       const daysToSat = 6 - dow;
-      const saturday = new Date(sod);
-      saturday.setDate(saturday.getDate() + daysToSat);
-      const monday = new Date(saturday);
-      monday.setDate(monday.getDate() + 2);
-      return { start: saturday.toISOString(), end: monday.toISOString() };
+      return { start: day(daysToSat).toISOString(), end: day(daysToSat + 2).toISOString() };
     }
     case "week": {
-      // This week: this Monday → next Monday (Mon-Sun calendar week)
-      const dow = sgtDow;
-      const daysSinceMon = (dow - 1 + 7) % 7; // 0 for Mon, 6 for Sun
-      const thisMon = new Date(sod);
-      thisMon.setDate(thisMon.getDate() - daysSinceMon);
-      const nextMon = new Date(thisMon);
-      nextMon.setDate(nextMon.getDate() + 7);
-      return { start: thisMon.toISOString(), end: nextMon.toISOString() };
+      // This week: this Monday → next Monday (Mon-Sun calendar week).
+      const daysSinceMon = (sgtDow - 1 + 7) % 7; // 0 for Mon, 6 for Sun
+      return { start: day(-daysSinceMon).toISOString(), end: day(-daysSinceMon + 7).toISOString() };
     }
     case "next-week": {
-      // Next week: next Monday → Monday after (Mon-Sun calendar week)
-      const dow = sgtDow;
-      const daysSinceMon = (dow - 1 + 7) % 7;
-      const thisMon = new Date(sod);
-      thisMon.setDate(thisMon.getDate() - daysSinceMon);
-      const nextMon = new Date(thisMon);
-      nextMon.setDate(nextMon.getDate() + 7);
-      const nextMonEnd = new Date(nextMon);
-      nextMonEnd.setDate(nextMonEnd.getDate() + 7);
-      return { start: nextMon.toISOString(), end: nextMonEnd.toISOString() };
+      // Next week: next Monday → Monday after (Mon-Sun calendar week).
+      const daysSinceMon = (sgtDow - 1 + 7) % 7;
+      return {
+        start: day(-daysSinceMon + 7).toISOString(),
+        end: day(-daysSinceMon + 14).toISOString(),
+      };
     }
-    case "past": {
-      const pastEnd = new Date(sod);
-      const pastStart = new Date(sod);
-      pastStart.setDate(pastStart.getDate() - 30);
-      return { start: pastStart.toISOString(), end: pastEnd.toISOString() };
-    }
+    case "past":
+      return { start: day(-30).toISOString(), end: sod.toISOString() };
     default:
       return getDateRange("today", serverNow);
   }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Page size for the recurring-occurrence query (Query 2). Since exhaustion is
+// now driven by the exact `count` (see fetchAllPages, round-5 STAB-3) rather
+// than page-fullness, this value no longer has to match the Supabase project's
+// db-max-rows for correctness — it only tunes how many rows each page requests.
+// Kept at 1000 (the default max_rows) so a common single-window fetch is one
+// round-trip.
+const RECURRING_OCCURRENCE_CAP = 1000;
+// Safety cap on how many pages fetchAllPages will walk before giving up — a
+// backstop against an unbounded loop, far above any real window (M1).
+const RECURRING_MAX_PAGES = 10;
+
+/**
+ * Walk a paginated source until every row is collected (M1). `fetchPage`
+ * returns the rows for a given `(offset, pageSize)` PLUS the query's exact
+ * `total` (from PostgREST `count:"exact"`), or `total: null` when no count is
+ * available.
+ *
+ * Exhaustion is driven by the exact `total` when known (round-5 STAB-3): the
+ * previous `batch.length < pageSize` heuristic silently truncated whenever the
+ * server clamped a page below the requested size — PostgREST caps every
+ * response at the project's `db-max-rows`, so a `pageSize` above that cap made
+ * a full-but-clamped page look "short" and stopped the walk early with no
+ * warning. Counting collected rows against the reported `total` is robust to
+ * ANY server cap and still exits in one round-trip when the whole window fits a
+ * page. Falls back to the short-page signal only when no count is provided.
+ * Reports `truncated: true` only if it hits the `maxPages` safety cap.
+ */
+export async function fetchAllPages<T>(
+  fetchPage: (offset: number, pageSize: number) => Promise<{ rows: T[]; total: number | null }>,
+  pageSize: number,
+  maxPages: number,
+): Promise<{ rows: T[]; truncated: boolean }> {
+  const rows: T[] = [];
+  for (let page = 0; page < maxPages; page++) {
+    // Offset advances by the number of rows ACTUALLY collected, not page*pageSize:
+    // when the server clamps a page below pageSize (PostgREST max_rows), a
+    // pageSize stride would skip the rows between the clamp and pageSize. Using
+    // rows.length keeps every offset contiguous regardless of the server cap.
+    const { rows: batch, total } = await fetchPage(rows.length, pageSize);
+    rows.push(...batch);
+    if (batch.length === 0) return { rows, truncated: false };
+    if (total != null && rows.length >= total) return { rows, truncated: false };
+    if (total == null && batch.length < pageSize) return { rows, truncated: false };
+  }
+  return { rows, truncated: true };
+}
 
 /**
  * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings
@@ -173,7 +223,7 @@ function parseMockDate(mockDate: string | undefined): Date | null {
 export async function getEvents(
   client: SupabaseClient,
   filters: EventFilters = {},
-): Promise<{ data: Event[]; count: number }> {
+): Promise<{ data: Event[]; count: number; hasMore: boolean }> {
   const { category, date = "today", from, to, search, offset = 0, limit = 30, mockDate } = filters;
 
   // Dev-only: allow overriding current datetime via mockDate param
@@ -230,8 +280,9 @@ export async function getEvents(
     q1 = q1.contains("category", [category]);
   }
 
-  if (search) {
-    q1 = q1.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
+  const safeSearch = search ? sanitizeSearch(search) : "";
+  if (safeSearch) {
+    q1 = q1.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
   }
 
   // --- Query 2: recurring events via event_occurrences (skip for past filter) ---
@@ -240,36 +291,85 @@ export async function getEvents(
     if (r1.error) throw r1.error;
 
     let filtered = (r1.data ?? []) as Event[];
+    const pastHasMore = (r1.data?.length ?? 0) >= limit;
     filtered = filtered.filter((e) => isEventOver(e, nowMs));
-    return { data: filtered, count: filtered.length };
+    // H3: true DB total (not the filtered page slice) so past-filter load-more
+    // works too. r1 has count:"exact"; fall back to the slice length only if
+    // the driver omitted it.
+    return { data: filtered, count: r1.count ?? filtered.length, hasMore: pastHasMore };
   }
 
   const startDate = toSGTDate(start);
-  // Ordered by date so that if the window ever exceeds PostgREST's max-rows
-  // cap, truncation drops the furthest days deterministically instead of
-  // random ones (review F3).
-  let q2 = client
-    .from("event_occurrences")
-    .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))")
-    .gte("date", startDate)
-    .lt("date", toSGTDate(end))
-    .eq("event.status", "active")
-    .order("date", { ascending: true });
+  const endDate = toSGTDate(end);
+  // Recurring occurrences belong on the FIRST page only (round-3 H4). Query 2
+  // has no user offset, so re-running it on every load-more re-pulled the whole
+  // window's occurrences and appended them again — duplicate rows + clashing
+  // React keys. Pagination is driven by Query 1 (non-recurring); on load-more
+  // (offset>0) we fetch the occurrence table count-only (`head: true`) so the
+  // total stays stable across pages without re-emitting any occurrence rows.
+  const isFirstPage = offset === 0;
 
-  if (category && category !== "all") {
-    q2 = q2.contains("event.category", [category]);
-  }
+  // Fresh occurrence query per call (PostgREST builders are single-use). Ordered
+  // by date so pagination is deterministic; head=true returns count only.
+  const occurrenceQuery = (head: boolean) => {
+    let q = client
+      .from("event_occurrences")
+      .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))", {
+        count: "exact",
+        head,
+      })
+      .gte("date", startDate)
+      .lt("date", endDate)
+      .eq("event.status", "active")
+      .order("date", { ascending: true });
+    if (category && category !== "all") {
+      q = q.contains("event.category", [category]);
+    }
+    if (safeSearch) {
+      q = q.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`, {
+        referencedTable: "events",
+      });
+    }
+    return q;
+  };
 
-  if (search) {
-    q2 = q2.or(`title.ilike.%${search}%,description.ilike.%${search}%`, {
-      referencedTable: "events",
-    });
-  }
+  // M1: page through ALL occurrences on the first page instead of a single
+  // .limit(CAP) that silently dropped the window's furthest days once the count
+  // exceeded the cap. Later pages need only the (stable) total, so run head-only.
+  const fetchOccurrences = async (): Promise<{ rows: OccurrenceJoinRow[]; count: number }> => {
+    if (!isFirstPage) {
+      const { count, error } = await occurrenceQuery(true);
+      if (error) throw error;
+      return { rows: [], count: count ?? 0 };
+    }
+    const { rows, truncated } = await fetchAllPages<OccurrenceJoinRow>(
+      async (off, size) => {
+        const { data, count, error } = await occurrenceQuery(false).range(off, off + size - 1);
+        if (error) throw error;
+        // count:"exact" is set on the query, so each page reports the full
+        // match total independent of the range — drive exhaustion off it.
+        return {
+          rows: (data as unknown as OccurrenceJoinRow[] | null) ?? [],
+          total: count ?? null,
+        };
+      },
+      RECURRING_OCCURRENCE_CAP,
+      RECURRING_MAX_PAGES,
+    );
+    if (truncated) {
+      console.warn(
+        `[getEvents] recurring-occurrence pagination hit the ${RECURRING_MAX_PAGES}-page safety cap ` +
+          `(>${RECURRING_MAX_PAGES * RECURRING_OCCURRENCE_CAP} rows); the window tail may be incomplete.`,
+      );
+    }
+    return { rows, count: rows.length };
+  };
 
-  // Run both queries in parallel
-  const [r1, r2] = await Promise.all([q1, q2]);
+  // Run Query 1 and the occurrence fetch in parallel.
+  const [r1, occ] = await Promise.all([q1, fetchOccurrences()]);
   if (r1.error) throw r1.error;
-  if (r2.error) throw r2.error;
+
+  const r2count = occ.count;
 
   // Flatten recurring results — assemble full ISO timestamps from occurrence date + time.
   // When occurrence has no time, extract the TIME portion from the parent event's timestamp
@@ -280,7 +380,10 @@ export async function getEvents(
   // end_time is the SERIES boundary (e.g., Dec 29 for a year-long tour), not a per-session
   // end. Carrying it onto a single occurrence would defeat isEventOver and let past
   // sessions linger in upcoming-date filters.
-  const recurringEvents = ((r2.data as unknown[]) ?? []).map((occ: any) => {
+  // Occurrence rows are already the fully-paginated first-page set (H4/M1);
+  // later pages resolve to [] from fetchOccurrences.
+  const recurringRows = occ.rows;
+  const recurringEvents = recurringRows.map((occ) => {
     const parentStartTime = extractSGTTime(occ.event.start_time);
     const parentEndTime = extractSGTTime(occ.event.end_time);
     return {
@@ -330,5 +433,25 @@ export async function getEvents(
   const filtered =
     !hasRange && date === "today" ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
-  return { data: filtered, count: filtered.length };
+  // H3: return the TRUE match total (non-recurring DB count + occurrence DB
+  // count), not this page's filtered.length. The home load-more gate is
+  // `events.length < totalCount`; returning filtered.length made it always
+  // false so pagination never triggered. Both counts are DB totals independent
+  // of offset, so the value is stable across pages. It is a mild OVER-count
+  // relative to what renders (display-time isEventOver filtering + r1/r2 dedup
+  // are not reflected), which at worst keeps the button for one extra page —
+  // acceptable versus never showing it. A fully exact total would need q2
+  // per-day pagination (tracked as the H5/M1 follow-up).
+  const total = (r1.count ?? 0) + r2count;
+
+  // M4: pagination is driven ONLY by Query 1 (non-recurring) — recurring
+  // occurrences are fetched in full on the first page and return [] on every
+  // later page. So "there is another page" is exactly "Query 1 filled its
+  // page", NOT `events.length < total`: `total` is a DB count that ignores the
+  // display-time isEventOver filter and r1/r2 dedup, so it can stay above
+  // events.length forever and keep a "Load more" button that only fetches empty
+  // pages. Expose page-fullness instead so the UI stops at the true end.
+  const hasMore = (r1.data?.length ?? 0) >= limit;
+
+  return { data: filtered, count: total, hasMore };
 }

@@ -40,6 +40,8 @@ const { mockFetchDeepSeekJson } = vi.hoisted(() => ({
 }));
 vi.mock("../../src/lib/deepseek.js", () => ({
   fetchDeepSeekJson: mockFetchDeepSeekJson,
+  sanitizeUntrusted: (t: string) => t.replace(/<\/?untrusted_data>/gi, ""),
+  UNTRUSTED_NOTE: "",
   callDeepSeek: vi.fn(),
   callDeepSeekPrice: vi.fn(),
 }));
