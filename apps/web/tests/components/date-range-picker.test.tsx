@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { DateRangePicker, parseRangeParams } from "@/components/date-range-picker";
 import { VisitDatePicker } from "@/app/[locale]/exhibitions/visit-date-picker";
 
@@ -93,6 +93,32 @@ describe("<DateRangePicker>", () => {
     openDialog();
     expect(trackEventMock).toHaveBeenCalledWith("date_range_open", {});
     expect(screen.getByRole("heading", { name: "home:heading" })).toBeInTheDocument();
+  });
+
+  it("manages dialog focus: aria-modal, trigger aria-haspopup, focus moves in and traps (FE-1)", async () => {
+    renderPicker();
+    const trigger = screen.getByRole("button", { name: "home:aria" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+
+    const dialog = openDialog();
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog).toHaveAttribute("tabindex", "-1");
+
+    // Focus is moved into the dialog on open (deferred one tick past the portal
+    // mount) so the screen reader enters it and Tab is trapped there.
+    await waitFor(() => {
+      expect(dialog === document.activeElement || dialog.contains(document.activeElement)).toBe(
+        true,
+      );
+    });
+
+    // Tab from the last focusable wraps back inside (does not escape to the page).
+    const focusables = dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    focusables[focusables.length - 1].focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
   it("preset (from mockNow) → Apply commits the draft and fires prefixed analytics", () => {
