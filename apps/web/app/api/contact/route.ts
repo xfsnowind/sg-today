@@ -12,6 +12,9 @@ import { escapeHtml } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
+// Default sender; overridable via RESEND_FROM so a deploy can send from its
+// verified domain instead of the Resend sandbox (round-5 DOC-1). Read at
+// request time (below), not module load, so it picks up per-env config.
 const FROM_EMAIL = "SG Today Contact <onboarding@resend.dev>";
 
 interface ContactPayload {
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
 `.trim();
 
   const payload = {
-    from: FROM_EMAIL,
+    from: process.env.RESEND_FROM ?? FROM_EMAIL,
     to: adminEmail,
     reply_to: email,
     subject: `[SG Today Contact / ${category}] ${categoryLabel}`,

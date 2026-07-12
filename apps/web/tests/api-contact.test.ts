@@ -108,6 +108,24 @@ describe("POST /api/contact", () => {
     expect(sent.html).toContain("Jane");
   });
 
+  it("uses RESEND_FROM as the sender when set (round-5 DOC-1)", async () => {
+    process.env.RESEND_FROM = "SG Today <noreply@sgtoday.sg>";
+    try {
+      await POST(makeRequest({ email: "u@example.com", message: "hi", category: "general" }));
+      const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+      expect(JSON.parse(init.body).from).toBe("SG Today <noreply@sgtoday.sg>");
+    } finally {
+      delete process.env.RESEND_FROM;
+    }
+  });
+
+  it("falls back to the sandbox sender when RESEND_FROM is unset", async () => {
+    delete process.env.RESEND_FROM;
+    await POST(makeRequest({ email: "u@example.com", message: "hi", category: "general" }));
+    const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(JSON.parse(init.body).from).toContain("onboarding@resend.dev");
+  });
+
   it("returns 502 when Resend API call fails", async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ok: false,

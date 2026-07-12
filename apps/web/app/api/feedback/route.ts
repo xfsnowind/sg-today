@@ -11,6 +11,8 @@ import { escapeHtml, safeFilename } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
+// Default sender; overridable via RESEND_FROM (round-5 DOC-1), read at request
+// time below.
 const FROM_EMAIL = "SG Today Feedback <onboarding@resend.dev>";
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB total (Resend limit: 40 MB)
@@ -99,7 +101,7 @@ ${attachments.length > 0 ? `<hr/><p><em>${attachments.length} attachment(s) incl
 `.trim();
 
   const payload: Record<string, unknown> = {
-    from: FROM_EMAIL,
+    from: process.env.RESEND_FROM ?? FROM_EMAIL,
     to: adminEmail,
     reply_to: email,
     subject: `[SG Today Feedback] ${subject}`,

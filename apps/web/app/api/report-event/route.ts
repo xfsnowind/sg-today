@@ -10,6 +10,8 @@ import { escapeHtml, httpUrlOrNull } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
+// Default sender; overridable via RESEND_FROM (round-5 DOC-1), read at request
+// time below.
 const FROM_EMAIL = "SG Today Reports <onboarding@resend.dev>";
 
 const ISSUE_LABELS: Record<string, string> = {
@@ -154,7 +156,7 @@ export async function POST(request: Request) {
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      from: FROM_EMAIL,
+      from: process.env.RESEND_FROM ?? FROM_EMAIL,
       to: adminEmail,
       subject: `[Event Report] ${issueLabels} — ${body.event_title}`,
       html: htmlBody,
