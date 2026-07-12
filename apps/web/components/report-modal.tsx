@@ -19,6 +19,30 @@ const ISSUE_TYPES = [
 
 type IssueType = (typeof ISSUE_TYPES)[number]["id"];
 
+/**
+ * Decide where a Tab keypress should move focus to keep it trapped in the
+ * dialog, or null to let native Tab order proceed. On open, focus sits on the
+ * panel itself (tabIndex -1), so BOTH the panel and the last control must wrap
+ * forward to the first control — the round-3 M2 bug was that the forward branch
+ * only handled `last`, so the first Tab after open escaped the dialog.
+ */
+export function computeTrapTarget({
+  active,
+  first,
+  last,
+  panel,
+  shiftKey,
+}: {
+  active: Element | null;
+  first: HTMLElement;
+  last: HTMLElement;
+  panel: HTMLElement | null;
+  shiftKey: boolean;
+}): HTMLElement | null {
+  if (shiftKey) return active === first || active === panel ? last : null;
+  return active === last || active === panel ? first : null;
+}
+
 export function ReportModal({
   event,
   open,
@@ -74,13 +98,16 @@ export function ReportModal({
       if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || active === panel)) {
+      const target = computeTrapTarget({
+        active: document.activeElement,
+        first,
+        last,
+        panel,
+        shiftKey: e.shiftKey,
+      });
+      if (target) {
         e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
+        target.focus();
       }
     };
     window.addEventListener("keydown", handler);
