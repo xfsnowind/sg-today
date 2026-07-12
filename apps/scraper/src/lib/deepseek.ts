@@ -165,7 +165,11 @@ const DEFAULT_MAX_RAW = 4000;
  * after it. Strip the delimiter tokens (any case) and cap the length.
  */
 export function sanitizeUntrusted(text: string, maxLen: number = DEFAULT_MAX_RAW): string {
-  return text.replace(/<\/?untrusted_data>/gi, "").slice(0, maxLen);
+  // Strip the delimiter in ALL near-miss shapes (round-7 SEC-4): tolerate
+  // whitespace around the slash/tag-name and any attributes, so a scraped
+  // `</untrusted_data >` / `< /untrusted_data>` / `</untrusted_data foo>` can't
+  // survive to close the block early and smuggle instructions after it.
+  return text.replace(/<\s*\/?\s*untrusted_data[^>]*>/gi, "").slice(0, maxLen);
 }
 
 const SYSTEM_PROMPT =

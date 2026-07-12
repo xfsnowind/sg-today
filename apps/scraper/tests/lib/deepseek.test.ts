@@ -32,6 +32,14 @@ describe("sanitizeUntrusted (M5 prompt-injection delimiter escape)", () => {
     expect(sanitizeUntrusted("a <untrusted_data> b </UNTRUSTED_DATA> c")).toBe("a  b  c");
   });
 
+  it("strips whitespaced / attributed near-miss closing tags (round-7 SEC-4)", () => {
+    // The prior exact-token regex left these intact, allowing early block-close.
+    expect(sanitizeUntrusted("x </untrusted_data > y")).toBe("x  y");
+    expect(sanitizeUntrusted("x < /untrusted_data> y")).toBe("x  y");
+    expect(sanitizeUntrusted("x </untrusted_data foo=1> y")).toBe("x  y");
+    expect(sanitizeUntrusted("x <untrusted_data attr> y")).toBe("x  y");
+  });
+
   it("caps length to bound worst-case prompt size", () => {
     expect(sanitizeUntrusted("x".repeat(10000), 4000)).toHaveLength(4000);
   });
