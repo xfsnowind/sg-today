@@ -32,13 +32,21 @@ export function computeTrapTarget({
   last,
   panel,
   shiftKey,
+  insidePanel = true,
 }: {
   active: Element | null;
   first: HTMLElement;
   last: HTMLElement;
   panel: HTMLElement | null;
   shiftKey: boolean;
+  insidePanel?: boolean;
 }): HTMLElement | null {
+  // M6 (round-4): focus escaped the dialog — an async re-render (e.g. the
+  // success view removing the chips/textarea the user had focused) can drop
+  // focus to <body>, which is neither first/last/panel, so the old code
+  // returned null and the NEXT Tab left the dialog entirely, defeating
+  // aria-modal. When focus is outside the panel, pull it back to the near edge.
+  if (!insidePanel) return shiftKey ? last : first;
   if (shiftKey) return active === first || active === panel ? last : null;
   return active === last || active === panel ? first : null;
 }
@@ -98,12 +106,15 @@ export function ReportModal({
       if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const insidePanel = active === panel || (!!active && panel.contains(active));
       const target = computeTrapTarget({
-        active: document.activeElement,
+        active,
         first,
         last,
         panel,
         shiftKey: e.shiftKey,
+        insidePanel,
       });
       if (target) {
         e.preventDefault();
@@ -132,6 +143,16 @@ export function ReportModal({
     panelRef.current?.focus();
     return () => previouslyFocused?.focus?.();
   }, [open]);
+
+  // M6 (round-4): when `status` changes the panel content swaps (idle form →
+  // sending → success/error view), which can unmount the focused control and
+  // drop focus to <body>. Re-assert focus into the panel whenever the content
+  // changes if focus has fallen outside it, so the trap keeps working.
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus();
+  }, [open, status]);
 
   const toggle = useCallback((id: IssueType) => {
     setSelected((prev) => {

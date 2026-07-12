@@ -31,4 +31,31 @@ describe("computeTrapTarget (ReportModal focus trap, M2)", () => {
     expect(computeTrapTarget({ active: mid, first, last, panel, shiftKey: false })).toBeNull();
     expect(computeTrapTarget({ active: mid, first, last, panel, shiftKey: true })).toBeNull();
   });
+
+  it("pulls focus back to the near edge when it escaped the panel (M6 async re-render)", () => {
+    // insidePanel:false models focus dropped to <body> after the success view
+    // unmounted the focused chip. Forward Tab → first, shift+Tab → last, so the
+    // next Tab re-enters the dialog instead of leaving it.
+    const escaped = "body" as unknown as Element;
+    expect(
+      computeTrapTarget({
+        active: escaped,
+        first,
+        last,
+        panel,
+        shiftKey: false,
+        insidePanel: false,
+      }),
+    ).toBe(first);
+    expect(
+      computeTrapTarget({
+        active: escaped,
+        first,
+        last,
+        panel,
+        shiftKey: true,
+        insidePanel: false,
+      }),
+    ).toBe(last);
+  });
 });
