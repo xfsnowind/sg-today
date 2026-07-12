@@ -36,6 +36,30 @@ describe("<RuleResultPreview>", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("resets a shown result when the rule's inputs change in place (FE-3)", () => {
+    const { rerender } = render(
+      <RuleResultPreview
+        table="date_format_rules"
+        regexPattern=""
+        extractLogic="return { date: '2026-01-01' };"
+        exampleInput="anything"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /run preview/i }));
+    expect(screen.getByText(/"date":"2026-01-01"/)).toBeInTheDocument();
+    // Rule text updated in place → the stale result must clear back to the button.
+    rerender(
+      <RuleResultPreview
+        table="date_format_rules"
+        regexPattern=""
+        extractLogic="return { date: '2099-12-31' };"
+        exampleInput="anything"
+      />,
+    );
+    expect(screen.queryByText(/"date":"2026-01-01"/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /run preview/i })).toBeInTheDocument();
+  });
+
   it("does NOT auto-execute on render — waits for an explicit click (M2)", () => {
     // Render without the auto-click helper: the untrusted body must not run just
     // because an admin opened the page. A "Run preview" affordance is shown and

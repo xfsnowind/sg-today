@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 
 interface Props {
@@ -109,6 +109,13 @@ export function RuleResultPreview({
   exampleInput,
 }: Props) {
   const [evaluated, setEvaluated] = useState<Evaluated | null>(null);
+
+  // FE-3 (round-5): invalidate a shown result when the rule's inputs change in
+  // place, so the "Result:" panel can never display a stale evaluation next to
+  // updated regex/logic/example text.
+  useEffect(() => {
+    setEvaluated(null);
+  }, [regexPattern, extractLogic, exampleInput]);
 
   if (!exampleInput) return null;
 
