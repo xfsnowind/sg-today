@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
-    "build:cf": "pnpm exec vercel build && pnpm exec next-on-pages --skip-build",
+    "build:cf": "node scripts/prime-vercel-project.mjs && pnpm exec vercel build && pnpm exec next-on-pages --skip-build",
     "preview:cf": "wrangler pages dev .vercel/output/static",
     "deploy:cf": "wrangler pages deploy .vercel/output/static",
     "start": "next start",
