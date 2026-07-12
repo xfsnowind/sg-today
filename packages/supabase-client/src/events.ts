@@ -141,10 +141,33 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Explicit ceiling for the recurring-occurrence query (Query 2). Kept well above
-// a realistic multi-week window's occurrence count; paired with count:"exact" so
-// hitting it is logged rather than silently truncating (H5).
+// Page size for the recurring-occurrence query (Query 2). Kept well above a
+// realistic single window's occurrence count so the common case is one page.
 const RECURRING_OCCURRENCE_CAP = 2000;
+// Safety cap on how many pages fetchAllPages will walk before giving up — a
+// backstop against an unbounded loop, far above any real window (M1).
+const RECURRING_MAX_PAGES = 10;
+
+/**
+ * Walk a paginated source until a short page proves the result is exhausted,
+ * accumulating every row (M1). Only reports `truncated: true` if it hits the
+ * `maxPages` safety cap — the previous single `.limit(CAP)` silently dropped a
+ * window's furthest days once occurrences exceeded the cap. `fetchPage` returns
+ * the rows for a given `(offset, pageSize)`.
+ */
+export async function fetchAllPages<T>(
+  fetchPage: (offset: number, pageSize: number) => Promise<T[]>,
+  pageSize: number,
+  maxPages: number,
+): Promise<{ rows: T[]; truncated: boolean }> {
+  const rows: T[] = [];
+  for (let page = 0; page < maxPages; page++) {
+    const batch = await fetchPage(page * pageSize, pageSize);
+    rows.push(...batch);
+    if (batch.length < pageSize) return { rows, truncated: false };
+  }
+  return { rows, truncated: true };
+}
 
 /**
  * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings
@@ -283,61 +306,71 @@ export async function getEvents(
   }
 
   const startDate = toSGTDate(start);
+  const endDate = toSGTDate(end);
   // Recurring occurrences belong on the FIRST page only (round-3 H4). Query 2
-  // has no offset, so re-running it on every load-more re-pulled the whole
+  // has no user offset, so re-running it on every load-more re-pulled the whole
   // window's occurrences and appended them again — duplicate rows + clashing
   // React keys. Pagination is driven by Query 1 (non-recurring); on load-more
   // (offset>0) we fetch the occurrence table count-only (`head: true`) so the
   // total stays stable across pages without re-emitting any occurrence rows.
   const isFirstPage = offset === 0;
-  // Ordered by date so that if the window's occurrence rows exceed the cap,
-  // truncation drops the furthest days deterministically instead of random
-  // ones (review F3). An explicit `.limit()` makes the previously-implicit
-  // PostgREST max-rows ceiling visible in code, and `count: "exact"` lets us
-  // detect and log truncation (H5) rather than silently dropping the window's
-  // tail. A full fix is per-day pagination; this at least makes the ceiling
-  // observable so it can't silently swallow long-runners.
-  let q2 = client
-    .from("event_occurrences")
-    .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))", {
-      count: "exact",
-      head: !isFirstPage,
-    })
-    .gte("date", startDate)
-    .lt("date", toSGTDate(end))
-    .eq("event.status", "active")
-    .order("date", { ascending: true })
-    .limit(RECURRING_OCCURRENCE_CAP);
 
-  if (category && category !== "all") {
-    q2 = q2.contains("event.category", [category]);
-  }
+  // Fresh occurrence query per call (PostgREST builders are single-use). Ordered
+  // by date so pagination is deterministic; head=true returns count only.
+  const occurrenceQuery = (head: boolean) => {
+    let q = client
+      .from("event_occurrences")
+      .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))", {
+        count: "exact",
+        head,
+      })
+      .gte("date", startDate)
+      .lt("date", endDate)
+      .eq("event.status", "active")
+      .order("date", { ascending: true });
+    if (category && category !== "all") {
+      q = q.contains("event.category", [category]);
+    }
+    if (safeSearch) {
+      q = q.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`, {
+        referencedTable: "events",
+      });
+    }
+    return q;
+  };
 
-  if (safeSearch) {
-    q2 = q2.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`, {
-      referencedTable: "events",
-    });
-  }
-
-  // Run both queries in parallel
-  const [r1, r2] = await Promise.all([q1, q2]);
-  if (r1.error) throw r1.error;
-  if (r2.error) throw r2.error;
-
-  // H5: surface truncation instead of silently dropping the window's tail. When
-  // the true match count exceeds what came back, the furthest days were cut —
-  // log it so the gap is diagnosable (a full fix is per-day pagination of q2).
-  // Only meaningful on the first page: on load-more q2 runs head-only, so
-  // r2.data is null by design and would otherwise look "truncated".
-  const r2count = r2.count ?? 0;
-  if (isFirstPage) {
-    const r2len = (r2.data as unknown[] | null)?.length ?? 0;
-    if (r2count > r2len) {
+  // M1: page through ALL occurrences on the first page instead of a single
+  // .limit(CAP) that silently dropped the window's furthest days once the count
+  // exceeded the cap. Later pages need only the (stable) total, so run head-only.
+  const fetchOccurrences = async (): Promise<{ rows: OccurrenceJoinRow[]; count: number }> => {
+    if (!isFirstPage) {
+      const { count, error } = await occurrenceQuery(true);
+      if (error) throw error;
+      return { rows: [], count: count ?? 0 };
+    }
+    const { rows, truncated } = await fetchAllPages<OccurrenceJoinRow>(
+      async (off, size) => {
+        const { data, error } = await occurrenceQuery(false).range(off, off + size - 1);
+        if (error) throw error;
+        return (data as unknown as OccurrenceJoinRow[] | null) ?? [];
+      },
+      RECURRING_OCCURRENCE_CAP,
+      RECURRING_MAX_PAGES,
+    );
+    if (truncated) {
       console.warn(
-        `[getEvents] recurring-occurrence query truncated: ${r2len}/${r2count} rows returned (cap ${RECURRING_OCCURRENCE_CAP}). Furthest days in the window are dropped; consider paginating q2.`,
+        `[getEvents] recurring-occurrence pagination hit the ${RECURRING_MAX_PAGES}-page safety cap ` +
+          `(>${RECURRING_MAX_PAGES * RECURRING_OCCURRENCE_CAP} rows); the window tail may be incomplete.`,
       );
     }
-  }
+    return { rows, count: rows.length };
+  };
+
+  // Run Query 1 and the occurrence fetch in parallel.
+  const [r1, occ] = await Promise.all([q1, fetchOccurrences()]);
+  if (r1.error) throw r1.error;
+
+  const r2count = occ.count;
 
   // Flatten recurring results — assemble full ISO timestamps from occurrence date + time.
   // When occurrence has no time, extract the TIME portion from the parent event's timestamp
@@ -348,13 +381,9 @@ export async function getEvents(
   // end_time is the SERIES boundary (e.g., Dec 29 for a year-long tour), not a per-session
   // end. Carrying it onto a single occurrence would defeat isEventOver and let past
   // sessions linger in upcoming-date filters.
-  // PostgREST types an embedded relation as an array; the runtime shape here is
-  // a single joined object (FK -> one parent), so cast through unknown.
-  // Only the first page carries occurrence rows (H4) — later pages run q2
-  // head-only, so ignore any rows a mock might still hand back.
-  const recurringRows = isFirstPage
-    ? ((r2.data as unknown as OccurrenceJoinRow[] | null) ?? [])
-    : [];
+  // Occurrence rows are already the fully-paginated first-page set (H4/M1);
+  // later pages resolve to [] from fetchOccurrences.
+  const recurringRows = occ.rows;
   const recurringEvents = recurringRows.map((occ) => {
     const parentStartTime = extractSGTTime(occ.event.start_time);
     const parentEndTime = extractSGTTime(occ.event.end_time);

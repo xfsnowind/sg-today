@@ -1,5 +1,48 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getEvents } from "../src/events";
+import { getEvents, fetchAllPages } from "../src/events";
+
+// M1 (round-3): the recurring-occurrence query used a single .limit(CAP), so a
+// window with more than CAP occurrences silently dropped its furthest days.
+// fetchAllPages walks pages until a short page proves exhaustion, only flagging
+// `truncated` if it hits the safety page cap.
+describe("fetchAllPages (M1 occurrence pagination)", () => {
+  it("accumulates across pages until a short page signals exhaustion", async () => {
+    const all = Array.from({ length: 23 }, (_, i) => i);
+    const calls: number[] = [];
+    const { rows, truncated } = await fetchAllPages(
+      (offset, size) => {
+        calls.push(offset);
+        return Promise.resolve(all.slice(offset, offset + size));
+      },
+      10,
+      50,
+    );
+    expect(rows).toEqual(all); // 10 + 10 + 3
+    expect(truncated).toBe(false);
+    expect(calls).toEqual([0, 10, 20]); // stopped after the short (3-row) page
+  });
+
+  it("returns a single page when the first page is already short", async () => {
+    const { rows, truncated } = await fetchAllPages(
+      (offset, size) => Promise.resolve([1, 2].slice(offset, offset + size)),
+      10,
+      50,
+    );
+    expect(rows).toEqual([1, 2]);
+    expect(truncated).toBe(false);
+  });
+
+  it("flags truncation when the safety page cap is hit", async () => {
+    // Every page is full (size rows) → never exhausts → stops at maxPages.
+    const { rows, truncated } = await fetchAllPages(
+      (_offset, size) => Promise.resolve(Array.from({ length: size }, () => 1)),
+      10,
+      3,
+    );
+    expect(rows).toHaveLength(30); // 3 pages × 10
+    expect(truncated).toBe(true);
+  });
+});
 
 // Issue #31: getEvents now reads the local clock instead of calling
 // `client.rpc("now")`. Tests freeze the clock per-scenario via
