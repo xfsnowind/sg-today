@@ -1,4 +1,5 @@
 import type { Event } from "@sg-today/types";
+import { httpUrlOrNull } from "./escape-html";
 
 /**
  * Format a Date or ISO string to Google Calendar / ICS format: YYYYMMDDTHHmmssZ
@@ -44,7 +45,10 @@ export function buildGoogleCalendarUrl(event: Event): string {
   const start = toCalendarDate(event.start_time);
   const end = toCalendarDate(getEndTime(event));
   const location = getLocation(event);
-  const details = event.source_url ? `Event details: ${event.source_url}` : "Event from SG Today";
+  // Round-5 SEC-4/FE-5: only surface a scraped source_url when it is http(s) —
+  // a javascript:/data: URL must not ride into calendar details or the ICS URL.
+  const safeSourceUrl = httpUrlOrNull(event.source_url);
+  const details = safeSourceUrl ? `Event details: ${safeSourceUrl}` : "Event from SG Today";
 
   const params = new URLSearchParams({
     action: "TEMPLATE",
@@ -81,7 +85,7 @@ export function generateICS(event: Event): string {
     `DTEND:${end}`,
     `SUMMARY:${escapeICS(event.title)}`,
     `LOCATION:${escapeICS(location)}`,
-    ...(event.source_url ? [`URL:${event.source_url}`] : []),
+    ...(httpUrlOrNull(event.source_url) ? [`URL:${httpUrlOrNull(event.source_url)}`] : []),
     ...(event.description ? [`DESCRIPTION:${escapeICS(event.description)}`] : []),
     "END:VEVENT",
     "END:VCALENDAR",

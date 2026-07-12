@@ -165,4 +165,22 @@ describe("generateICS", () => {
     const ics = generateICS(makeEvent({ venue: null }));
     expect(ics).toContain("LOCATION:Singapore\r\n");
   });
+
+  it("omits a non-http(s) source_url from the ICS URL field (round-5 SEC-4)", () => {
+    const ics = generateICS(makeEvent({ source_url: "javascript:alert(1)" }));
+    expect(ics).not.toContain("javascript:");
+    expect(ics).not.toMatch(/URL:javascript/i);
+  });
+
+  it("keeps an http(s) source_url in the ICS URL field", () => {
+    const ics = generateICS(makeEvent({ source_url: "https://example.com/e" }));
+    expect(ics).toContain("URL:https://example.com/e");
+  });
+});
+
+describe("buildGoogleCalendarUrl scheme gating (round-5 SEC-4)", () => {
+  it("does not put a javascript: source_url into the details param", () => {
+    const url = buildGoogleCalendarUrl(makeEvent({ source_url: "javascript:alert(1)" }));
+    expect(url.toLowerCase()).not.toContain("javascript:");
+  });
 });

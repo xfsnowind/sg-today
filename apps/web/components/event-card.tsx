@@ -25,7 +25,10 @@ function handleShare(e: React.MouseEvent, event: Event) {
     event_category: event.category[0] ?? "unknown",
     method: typeof navigator !== "undefined" && "share" in navigator ? "native" : "whatsapp",
   });
-  const url = buildShareUrl(event.source_url, event.title);
+  // Round-5 SEC-4/FE-5: gate the scraped source_url to http(s) before it is
+  // shared (matches the card href); buildShareUrl falls back to the search URL
+  // on null, so a javascript:/data: URL never becomes a shared link.
+  const url = buildShareUrl(httpUrlOrNull(event.source_url), event.title);
   const text = `${event.title}\n${url}`;
   if (typeof navigator !== "undefined" && navigator.share) {
     // navigator.share rejects when the user dismisses the native share sheet
