@@ -55,11 +55,33 @@ export function ReportModal({
     onClose();
   }, [event.title, event.source, status, onClose]);
 
-  // Close on Escape
+  // Close on Escape + trap Tab focus within the dialog (M4). aria-modal="true"
+  // promises focus stays inside; without a trap, Tab off the last control lands
+  // on the backdrop-covered page behind the modal. Wrap focus at both ends.
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeWithTracking();
+      if (e.key === "Escape") {
+        closeWithTracking();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === panel)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);

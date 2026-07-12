@@ -125,6 +125,10 @@ function HomeClientInner({
 
   // Skip first fetch — initial data is pre-loaded from server
   const hasMounted = useRef(false);
+  // Monotonic id per fetch so a slow earlier request can't overwrite a newer
+  // one's results (M5): rapidly switching date→category fires two fetches with
+  // no last-write-wins guard, and whichever resolves last used to win.
+  const fetchSeq = useRef(0);
 
   // Audit #141: the sticky filter strip lives below the nav and only enters
   // its sticky state once the page is scrolled. We measure "engagement" as
@@ -231,6 +235,8 @@ function HomeClientInner({
 
   const fetchEvents = useCallback(
     async (reset: boolean) => {
+      const seq = ++fetchSeq.current;
+      const isStale = () => seq !== fetchSeq.current;
       setLoading(true);
       setFetchError(false);
       const newOffset = reset ? 0 : offset;
@@ -245,6 +251,9 @@ function HomeClientInner({
           limit: PAGE_SIZE,
           mockDate: mockDateParam,
         });
+        // A newer fetch superseded this one (filter changed mid-flight) — drop
+        // this result so a slow earlier request can't clobber the current view.
+        if (isStale()) return;
         if (reset) {
           setEvents(data);
           setOffset(PAGE_SIZE);
@@ -255,6 +264,7 @@ function HomeClientInner({
         setTotalCount(count);
         if (search) trackEvent("view_search_results", { search_term: search, result_count: count });
       } catch (err) {
+        if (isStale()) return;
         console.error("Failed to fetch events:", err);
         setFetchError(true);
         trackEvent("fetch_error", {
@@ -265,7 +275,7 @@ function HomeClientInner({
           has_search: !!search,
         });
       } finally {
-        setLoading(false);
+        if (!isStale()) setLoading(false);
       }
     },
     [date, range, category, search, offset, mockDateParam],
