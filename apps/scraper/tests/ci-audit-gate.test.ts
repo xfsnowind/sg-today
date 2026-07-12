@@ -30,12 +30,20 @@ describe("CI production-dependency audit gate (H6 / M5)", () => {
     expect(yaml).not.toMatch(/continue-on-error/);
   });
 
-  it("allow-lists the build-toolchain high GHSAs and patches the ws runtime DoS (M5)", () => {
-    // Toolchain-only transitives (path-to-regexp/tar/minimatch/undici) are
-    // ignored by GHSA so the blocking high gate does not false-red on them.
+  it("retries the audit so a transient advisory-endpoint outage does not red CI (REL-1)", () => {
+    // Both audit steps wrap the command in an until-retry loop; a real advisory
+    // still fails the final attempt, but a transient npm-endpoint blip self-heals.
+    expect(yaml).toMatch(/until \[ \$n -ge 3 \]/);
+  });
+
+  it("allow-lists build-toolchain high GHSAs (by structure) and patches the ws runtime DoS (M5/REL-2)", () => {
+    // Assert the STRUCTURE, not a specific GHSA id: the exact toolchain GHSA set
+    // churns as the vercel CLI bumps its transitives (round-5 REL-2/REL-3 — a
+    // pinned id forced keeping a dead entry). The real guard is the blocking
+    // `pnpm audit` step in CI itself.
     expect(workspace).toMatch(/auditConfig:/);
     expect(workspace).toMatch(/ignoreGhsas:/);
-    expect(workspace).toMatch(/GHSA-9wv6-86v2-598j/); // path-to-regexp
+    expect(workspace).toMatch(/GHSA-[a-z0-9-]+/); // at least one allow-listed GHSA, id-agnostic
     // The runtime-reachable ws advisory is fixed by an override, NOT ignored.
     expect(workspace).toMatch(/overrides:/);
     expect(workspace).toMatch(/ws:\s*["']\^8\.21\.0["']/);
