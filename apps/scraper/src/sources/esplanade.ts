@@ -19,7 +19,8 @@
 
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseSitemapXml } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { filterEsplanadeEventUrls, parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
@@ -27,7 +28,6 @@ import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -216,17 +216,8 @@ export async function scrapeEsplanade(): Promise<{
 
   const { created, updated } = await upsertEvents(unique);
 
-  for (const ev of unique) {
-    const pending = ev._pendingOccurrences;
-    if (!pending?.length || !ev.source_id) continue;
-    const { data } = await supabase
-      .from("events")
-      .select("id")
-      .eq("source", "esplanade")
-      .eq("source_id", ev.source_id)
-      .single();
-    if (data?.id) await upsertOccurrences(data.id, pending);
-  }
+  // Persist occurrences for recurring events (fault-tolerant per event — H5).
+  await persistPendingOccurrences("esplanade", unique);
 
   return { found: unique.length, created, updated };
 }

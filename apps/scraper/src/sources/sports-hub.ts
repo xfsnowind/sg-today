@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import {
@@ -16,7 +17,6 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
-import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
@@ -507,21 +507,8 @@ export async function scrapeSportsHub(): Promise<{
 
   const { created, updated } = await upsertEvents(inserts);
 
-  // Persist occurrences for recurring events
-  for (const ev of inserts) {
-    const pending = ev._pendingOccurrences;
-    if (pending?.length && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "sportshub")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) {
-        await upsertOccurrences(data.id, pending);
-      }
-    }
-  }
+  // Persist occurrences for recurring events (fault-tolerant per event — H5).
+  await persistPendingOccurrences("sportshub", inserts);
 
   return { found: inserts.length, created, updated };
 }

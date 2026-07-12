@@ -19,9 +19,9 @@
  * anti-scraping clause. Tier 🟢 LOW. See docs/legal-compliance-audit.md.
  */
 import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import { supabase } from "../lib/supabase.js";
 import {
   parseHeritageFestDate,
   looksLikeHeritagePlaceholder,
@@ -290,18 +290,8 @@ export async function scrapeHeritageFest(
 
   const { created, updated } = await upsertEvents(all);
 
-  for (const ev of all) {
-    const pending = ev._pendingOccurrences;
-    if (pending?.length && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "heritage-fest")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) await upsertOccurrences(data.id, pending);
-    }
-  }
+  // Persist occurrences for recurring events (fault-tolerant per event — H5).
+  await persistPendingOccurrences("heritage-fest", all);
 
   return { found: all.length, created, updated };
 }

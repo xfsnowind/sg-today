@@ -1,11 +1,11 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { supabase } from "../lib/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
@@ -509,21 +509,8 @@ export async function scrapeEventbrite(): Promise<{
 
   const { created, updated } = await upsertEvents(allEvents);
 
-  // Persist occurrences for recurring events
-  for (const ev of allEvents) {
-    const pending = ev._pendingOccurrences;
-    if (pending?.length && ev.source_id) {
-      const { data } = await supabase
-        .from("events")
-        .select("id")
-        .eq("source", "eventbrite")
-        .eq("source_id", ev.source_id)
-        .single();
-      if (data?.id) {
-        await upsertOccurrences(data.id, pending);
-      }
-    }
-  }
+  // Persist occurrences for recurring events (fault-tolerant per event — H5).
+  await persistPendingOccurrences("eventbrite", allEvents);
 
   return { found: allEvents.length, created, updated };
 }
