@@ -86,6 +86,8 @@ The bar is: ADD without ceremony; MODIFY/REMOVE only with the four-step audit ab
 
 ## Key Patterns
 
+- **Learned-rule safety (`packages/rule-safety`):** DeepSeek-learned `extract_logic` bodies and `regex_pattern`s are semi-trusted. `isRuleBodySafe` (host-escape token blacklist + rejects string-literal computed member access like `["con"+"structor"]`) and `isRegexPatternSafe` (rejects catastrophic-backtracking families: nested/counting-on-group, alternation-under-quantifier, adjacent identical starred atoms) gate BOTH the write paths (`auto-fix.ts`, `price-auto-fix.ts`, `/admin/api/confirm`) and execution. The scraper additionally runs bodies inside a `node:vm` sandbox (`runExtractSandboxed`, no host globals + 50ms timeout) — the real isolation. The admin browser preview (`rule-result-preview.tsx`) uses `new Function` (edge forbids server-side eval) gated by the same static checks; a browser-isolated (iframe/Worker) preview is a known follow-up.
+- **Public email endpoints** (`/api/{contact,feedback,report-event}`) share `lib/escape-html.ts` (escapes `& < > " '`), `lib/email-validation.ts`, and `lib/rate-limit.ts` (best-effort per-IP in-memory sliding window — a Cloudflare WAF/KV rule is the durable cross-isolate backstop). All fail closed (503) when `ADMIN_EMAIL` is unset.
 - Scrapers follow a common pattern: fetch → pass raw data to handler → `upsertEvents()`
 - Scrapers are thin — they fetch data only. All date/time parsing is in `lib/`
 - `upsertEvents()` in `apps/scraper/src/lib/upsert.ts` handles dedup via `UNIQUE(source, source_id)`; strips transient `_`-prefixed fields from `ScraperEvent` before DB upsert
@@ -219,8 +221,9 @@ Frontend features:
 ## Environment
 
 - `.env` at project root (not committed)
-- Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-- Optional: `EVENTBRITE_API_KEY`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `DEEPSEEK_API_KEY`, `RESEND_API_KEY`, `ADMIN_EMAIL`
+- Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (web client factories in `apps/web/lib/` fail-fast via `requireEnv` when any is missing — a misconfigured deploy errors at startup rather than making a client pointed at `undefined`)
+- **`ADMIN_EMAILS`** (comma-separated) — **mandatory for admin access.** `requireAdmin` (`apps/web/lib/require-admin.ts`) is **fail-closed**: an unset/empty list rejects EVERY request to `/admin/api/*` (401). A deploy that forgets it locks the admin panel out entirely — that is intentional (an empty list previously granted admin to any authenticated Supabase user). Distinct from `ADMIN_EMAIL` (singular) below, which is only the Resend recipient.
+- Optional: `EVENTBRITE_API_KEY`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `DEEPSEEK_API_KEY`, `RESEND_API_KEY`, `ADMIN_EMAIL` (email recipient — the public `/api/{contact,feedback,report-event}` routes fail closed with 503 when unset, no hardcoded fallback), `RESEND_FROM` (verified sender domain; defaults to the Resend sandbox `onboarding@resend.dev`)
 - DeepSeek tuning (all optional, default OK): `DEEPSEEK_TIMEOUT_MS` (default 30000), `DEEPSEEK_MAX_RETRIES` (default 2), `DEEPSEEK_RETRY_BASE_MS` (default 1000), `DEEPSEEK_MIN_INTERVAL_MS` (default 1000 — process-wide throttle so concurrent scrapers don't burst past the API's RPM cap; set to 0 in tests / one-off scripts)
 
 ## Local audit (shadow Supabase)

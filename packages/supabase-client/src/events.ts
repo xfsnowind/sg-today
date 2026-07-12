@@ -141,6 +141,11 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Explicit ceiling for the recurring-occurrence query (Query 2). Kept well above
+// a realistic multi-week window's occurrence count; paired with count:"exact" so
+// hitting it is logged rather than silently truncating (H5).
+const RECURRING_OCCURRENCE_CAP = 2000;
+
 /**
  * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings
  * (YYYY-MM-DD); `to` is inclusive so the upper bound is to+1d midnight SGT.
@@ -275,16 +280,23 @@ export async function getEvents(
   }
 
   const startDate = toSGTDate(start);
-  // Ordered by date so that if the window ever exceeds PostgREST's max-rows
-  // cap, truncation drops the furthest days deterministically instead of
-  // random ones (review F3).
+  // Ordered by date so that if the window's occurrence rows exceed the cap,
+  // truncation drops the furthest days deterministically instead of random
+  // ones (review F3). An explicit `.limit()` makes the previously-implicit
+  // PostgREST max-rows ceiling visible in code, and `count: "exact"` lets us
+  // detect and log truncation (H5) rather than silently dropping the window's
+  // tail. A full fix is per-day pagination; this at least makes the ceiling
+  // observable so it can't silently swallow long-runners.
   let q2 = client
     .from("event_occurrences")
-    .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))")
+    .select("date, start_time, end_time, event:events!inner(*, venue:venues(*))", {
+      count: "exact",
+    })
     .gte("date", startDate)
     .lt("date", toSGTDate(end))
     .eq("event.status", "active")
-    .order("date", { ascending: true });
+    .order("date", { ascending: true })
+    .limit(RECURRING_OCCURRENCE_CAP);
 
   if (category && category !== "all") {
     q2 = q2.contains("event.category", [category]);
@@ -300,6 +312,17 @@ export async function getEvents(
   const [r1, r2] = await Promise.all([q1, q2]);
   if (r1.error) throw r1.error;
   if (r2.error) throw r2.error;
+
+  // H5: surface truncation instead of silently dropping the window's tail. When
+  // the true match count exceeds what came back, the furthest days were cut —
+  // log it so the gap is diagnosable (a full fix is per-day pagination of q2).
+  const r2count = r2.count ?? 0;
+  const r2len = (r2.data as unknown[] | null)?.length ?? 0;
+  if (r2count > r2len) {
+    console.warn(
+      `[getEvents] recurring-occurrence query truncated: ${r2len}/${r2count} rows returned (cap ${RECURRING_OCCURRENCE_CAP}). Furthest days in the window are dropped; consider paginating q2.`,
+    );
+  }
 
   // Flatten recurring results — assemble full ISO timestamps from occurrence date + time.
   // When occurrence has no time, extract the TIME portion from the parent event's timestamp
