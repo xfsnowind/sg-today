@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { escapeHtml, httpUrlOrNull } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
@@ -31,10 +32,6 @@ interface ReportPayload {
   event_venue: string | null;
   issues: string[];
   details: string | null;
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function formatDate(iso: string): string {
@@ -88,9 +85,15 @@ export async function POST(request: Request) {
     })
     .join("");
 
-  const sourceLink = body.event_source_url
-    ? `<a href="${escapeHtml(body.event_source_url)}" style="color:#ff6b35;text-decoration:underline">${escapeHtml(body.event_source_url)}</a>`
-    : "N/A";
+  // Only render a link for an http(s) URL (M1): a scraped source_url carrying
+  // `javascript:`/`data:` must never become an href, and escapeHtml now escapes
+  // quotes so the value can't break out of the href attribute.
+  const safeUrl = httpUrlOrNull(body.event_source_url);
+  const sourceLink = safeUrl
+    ? `<a href="${escapeHtml(safeUrl)}" style="color:#ff6b35;text-decoration:underline">${escapeHtml(safeUrl)}</a>`
+    : body.event_source_url
+      ? escapeHtml(body.event_source_url)
+      : "N/A";
 
   const htmlBody = `
 <div style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:560px;margin:0 auto;padding:20px">

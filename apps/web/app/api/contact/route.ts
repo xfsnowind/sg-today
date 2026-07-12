@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { isValidIssueCategory, labelForCategory } from "@/app/[locale]/contact/issue-categories";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isValidEmail } from "@/lib/email-validation";
+import { escapeHtml } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
@@ -18,10 +19,6 @@ interface ContactPayload {
   email?: string;
   category?: string;
   message?: string;
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 export async function POST(request: Request) {

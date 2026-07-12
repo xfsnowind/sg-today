@@ -7,16 +7,13 @@
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isValidEmail } from "@/lib/email-validation";
+import { escapeHtml } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
 const FROM_EMAIL = "SG Today Feedback <onboarding@resend.dev>";
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB total (Resend limit: 40 MB)
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 async function fileToBase64(file: File): Promise<string> {
   const buf = await file.arrayBuffer();

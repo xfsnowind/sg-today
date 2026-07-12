@@ -50,6 +50,27 @@ describe("POST /api/report-event", () => {
     expect(res.status).toBe(503);
   });
 
+  it("escapes quotes so a scraped source_url cannot break out of the href attribute (M1)", async () => {
+    await POST(
+      makeRequest({
+        ...valid,
+        event_source_url: 'https://x.com/e" onmouseover="alert(1)" data-x="',
+      }),
+    );
+    const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    const html = JSON.parse(init.body).html as string;
+    // The injected event handler must not survive as a live attribute.
+    expect(html).not.toContain('" onmouseover="');
+    expect(html).toContain("&quot;");
+  });
+
+  it("does not render a javascript: source_url as an href (M1 scheme check)", async () => {
+    await POST(makeRequest({ ...valid, event_source_url: "javascript:alert(document.cookie)" }));
+    const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    const html = JSON.parse(init.body).html as string;
+    expect(html).not.toContain('href="javascript:');
+  });
+
   it("rate-limits the 6th submission from the same IP (H3, limit 5/min)", async () => {
     const send = () => POST(makeRequest(valid, "7.7.7.7"));
     for (let i = 0; i < 5; i++) expect((await send()).status).toBe(200);
