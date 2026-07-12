@@ -97,12 +97,22 @@ jobs:
       #
       # Set CLOUDFLARE_DEPLOY_HOOK to a Cloudflare Pages "Deploy Hook" URL
       # (Settings → Builds & deployments → Deploy Hooks). The step is a no-op
-      # when the secret is unset.
+      # when the secret is unset — gated INSIDE the run script (round-7 REL-1).
+      #
+      # The unset-secret check MUST live in the run script, not the step `if:`:
+      # a step's own `env:` block is NOT available to that same step's `if:`
+      # expression (GitHub only exposes workflow/job-level env there), so
+      # `env.CF_HOOK != ''` was ALWAYS false and this step never ran — the SSG
+      # redeploy silently never fired after any scrape.
       - name: Trigger Cloudflare Pages redeploy for SSG freshness
-        if: ${{ success() && steps.step.outputs.mode != 'dedup' && env.CF_HOOK != '' }}
+        if: ${{ success() && steps.step.outputs.mode != 'dedup' }}
         env:
           CF_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
         run: |
+          if [ -z "$CF_HOOK" ]; then
+            echo "CLOUDFLARE_DEPLOY_HOOK unset — skipping SSG redeploy"
+            exit 0
+          fi
           curl -fsS -X POST "$CF_HOOK" \
             -H "Content-Type: application/json" \
             -d '{}' \
