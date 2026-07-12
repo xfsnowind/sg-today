@@ -31,6 +31,21 @@ describe("isRuleBodySafe", () => {
     expect(isRuleBodySafe(`return obj["constructor"];`)).toBe(false);
   });
 
+  it("rejects codepoint / decode reassembly primitives (round-3 H1 bypass)", () => {
+    // String.fromCharCode reconstructs "constructor" at runtime, dodging the
+    // \b token list AND the bracket-string rule (the bracket index is a
+    // variable, not a quoted literal). node-confirmed to reach Function and
+    // read host process.env under the browser preview's new Function.
+    const payload =
+      "var k=String.fromCharCode(99,111,110,115,116,114,117,99,116,111,114);" +
+      'return ({})[k][k]("return 1")()';
+    expect(isRuleBodySafe(payload)).toBe(false);
+    expect(isRuleBodySafe("return String.fromCodePoint(97);")).toBe(false);
+    expect(isRuleBodySafe("return atob('Y29uc3RydWN0b3I=');")).toBe(false);
+    expect(isRuleBodySafe("return decodeURIComponent('%63');")).toBe(false);
+    expect(isRuleBodySafe("return unescape('%63');")).toBe(false);
+  });
+
   it("still accepts numeric / identifier index access used by real parsers", () => {
     expect(isRuleBodySafe("const m = text.match(/x/); return m[1];")).toBe(true);
     expect(isRuleBodySafe("return arr[i + 1];")).toBe(true);

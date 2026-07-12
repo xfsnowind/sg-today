@@ -34,16 +34,35 @@ const FORBIDDEN =
 // node:vm sandbox); the scraper still executes learned bodies inside node:vm.
 const BRACKET_STRING_ACCESS = /\[[^\]]*["'`]/;
 
+// String-from-codepoint / decode primitives. The bracket-string rule catches a
+// key spelled with a quote (`["con"+"structor"]`), but NOT a key rebuilt from
+// numeric codepoints, e.g. `String.fromCharCode(99,111,...)` → "constructor",
+// then indexed via a variable (`obj[k][k]`) with no quote in the brackets. That
+// round-3 bypass reached Function and read host process.env under the browser
+// preview's new Function. Reject the reassembly primitives themselves; a
+// legitimate date/price parser never needs to build identifiers from codepoints
+// or decode percent-escapes. (Deliberately NOT `\bString\b` — real parsers use
+// String(x); only the .fromCharCode/.fromCodePoint sinks are dangerous.)
+const REASSEMBLY_PRIMITIVES =
+  /\b(fromCharCode|fromCodePoint|atob|unescape|decodeURI|decodeURIComponent)\b/;
+
 /**
  * Static pre-persist gate. Returns false for bodies that are non-strings,
- * empty, over-long, reference a host-escape token, or use string-literal
- * computed member access (constructor-reassembly bypass). Callers should skip
- * the DB write (and surface it) rather than throw.
+ * empty, over-long, reference a host-escape token, use string-literal computed
+ * member access (constructor-reassembly bypass), or use codepoint/decode
+ * primitives to rebuild a forbidden identifier. Callers should skip the DB
+ * write (and surface it) rather than throw.
+ *
+ * This static reject-list is defense-in-depth and cannot be complete against a
+ * Turing-complete body — the real isolation is the scraper's node:vm sandbox
+ * (runExtractSandboxed). The admin browser preview stays a known follow-up for
+ * full iframe/Worker isolation.
  */
 export function isRuleBodySafe(body: unknown): body is string {
   if (typeof body !== "string") return false;
   if (body.length === 0 || body.length > MAX_RULE_BODY_LENGTH) return false;
   if (FORBIDDEN.test(body)) return false;
+  if (REASSEMBLY_PRIMITIVES.test(body)) return false;
   return !BRACKET_STRING_ACCESS.test(body);
 }
 
