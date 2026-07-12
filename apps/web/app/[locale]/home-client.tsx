@@ -40,6 +40,11 @@ function deviceBreakpoint(): "mobile" | "desktop" {
 interface HomeClientProps {
   initialEvents: Event[];
   initialCount: number;
+  // Server's real page-fullness signal from getEvents (round-5 FE-1). Used as
+  // the initial "Load more" gate instead of the discredited
+  // `events.length < initialCount` formula (which over-counts and could flash a
+  // wrong button before the mount refetch corrects it).
+  initialHasMore?: boolean;
   initialDate?: DateFilter;
   initialCategory?: string;
   // HeroSummary is rendered inside HomeClient (not above) so its inline
@@ -59,6 +64,7 @@ let stickyFilterEngagedFired = false;
 function HomeClientInner({
   initialEvents,
   initialCount,
+  initialHasMore,
   initialDate,
   initialCategory,
   heroVariant,
@@ -83,7 +89,9 @@ function HomeClientInner({
   // page-fullness), NOT `events.length < totalCount` — `totalCount` is a DB
   // count that ignores display-time filtering + dedup, so it can stay above
   // events.length and keep a "Load more" that only fetches empty pages.
-  const [hasMore, setHasMore] = useState(initialEvents.length < initialCount);
+  // FE-1: seed from the server's real hasMore when provided, falling back to the
+  // legacy formula only when a page didn't pass it (kept for back-compat).
+  const [hasMore, setHasMore] = useState(initialHasMore ?? initialEvents.length < initialCount);
   const [fetchError, setFetchError] = useState(false);
   const [date, setDateState] = useState<DateFilter>(() => {
     // Mutual exclusion also applies on load (review F6): when a valid range
