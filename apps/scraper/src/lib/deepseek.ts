@@ -169,7 +169,9 @@ export function sanitizeUntrusted(text: string, maxLen: number = DEFAULT_MAX_RAW
   // whitespace around the slash/tag-name and any attributes, so a scraped
   // `</untrusted_data >` / `< /untrusted_data>` / `</untrusted_data foo>` can't
   // survive to close the block early and smuggle instructions after it.
-  return text.replace(/<\s*\/?\s*untrusted_data[^>]*>/gi, "").slice(0, maxLen);
+  // Cap length BEFORE the replace (round-9 R9-L1): the two `\s*` atoms backtrack
+  // quadratically on `<` + a long whitespace run, so slice first to bound it.
+  return text.slice(0, maxLen).replace(/<\s*\/?\s*untrusted_data[^>]*>/gi, "");
 }
 
 const SYSTEM_PROMPT =

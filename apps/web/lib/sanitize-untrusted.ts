@@ -15,5 +15,9 @@
  * exact-token form let those survive to close the block early.
  */
 export function sanitizeUntrusted(text: string, maxLen = 4000): string {
-  return text.replace(/<\s*\/?\s*untrusted_data[^>]*>/gi, "").slice(0, maxLen);
+  // Cap length BEFORE the replace (round-9 R9-L1): the two `\s*` atoms can
+  // backtrack quadratically on a lone `<` followed by a long whitespace run, so
+  // running the regex on uncapped input is O(n²). Slicing first bounds the work
+  // to maxLen; content past the cap is discarded anyway.
+  return text.slice(0, maxLen).replace(/<\s*\/?\s*untrusted_data[^>]*>/gi, "");
 }

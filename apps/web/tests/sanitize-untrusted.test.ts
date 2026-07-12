@@ -31,4 +31,14 @@ describe("sanitizeUntrusted (web, M5)", () => {
   it("leaves ordinary text untouched", () => {
     expect(sanitizeUntrusted("Every Thursday 9pm")).toBe("Every Thursday 9pm");
   });
+
+  it("stays fast on a large '<'+whitespace input — no quadratic backtracking (round-9 R9-L1)", () => {
+    // A lone '<' then a long whitespace run made the two \s* atoms backtrack
+    // O(n²). Capping length before the replace bounds the work.
+    const evil = "<" + " ".repeat(200_000);
+    const t = Date.now();
+    const out = sanitizeUntrusted(evil);
+    expect(Date.now() - t).toBeLessThan(100);
+    expect(out.length).toBeLessThanOrEqual(4000);
+  });
 });

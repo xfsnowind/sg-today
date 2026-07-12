@@ -49,6 +49,14 @@ describe("sanitizeUntrusted (M5 prompt-injection delimiter escape)", () => {
       "Every Thursday 9pm at Esplanade",
     );
   });
+
+  it("stays fast on a large '<'+whitespace input — no quadratic backtracking (round-9 R9-L1)", () => {
+    const evil = "<" + " ".repeat(200_000);
+    const t = Date.now();
+    const out = sanitizeUntrusted(evil);
+    expect(Date.now() - t).toBeLessThan(100);
+    expect(out.length).toBeLessThanOrEqual(4000);
+  });
 });
 
 describe("callDeepSeek", () => {
