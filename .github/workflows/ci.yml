@@ -75,6 +75,19 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # Production build gate (round-3 M4). CI previously ran tsc + lint + unit
+      # + e2e but never a production build, so a build-breaking change (bad
+      # Server Component, prerender/route error, missing export) passed CI green
+      # and only surfaced in the post-merge deploy — leaving the site stale.
+      # `next build` catches the broad build-breakage class here; the Cloudflare
+      # wrapper (build:cf) still runs in deploy.yml. Needs the NEXT_PUBLIC_*
+      # values since they are inlined at build time.
+      - name: Build (web)
+        run: pnpm --filter @sg-today/web exec next build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
       # No `playwright install` step — the container already has the matching
       # chromium build and its system libraries.
       - name: E2E tests
