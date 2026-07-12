@@ -139,8 +139,11 @@ describe("/admin/rules page — issue #8 inactive distinction", () => {
       expect(screen.getByText("iso_with_timezone")).toBeInTheDocument();
     });
 
-    // r1 runs its anonymous-function extract_logic against the example
-    // in-browser and surfaces the produced date on the card.
+    // M2 (round-4): the preview no longer auto-runs the untrusted extract_logic;
+    // an admin clicks "Run preview" per rule. Click it, then r1's anonymous-fn
+    // extract_logic runs in-browser and surfaces the produced date on the card.
+    const runButtons = await screen.findAllByRole("button", { name: /run preview/i });
+    fireEvent.click(runButtons[0]);
     await waitFor(() => {
       expect(document.body.textContent ?? "").toMatch(/2026-04-15/);
     });

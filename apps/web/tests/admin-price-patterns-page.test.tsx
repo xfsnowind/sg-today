@@ -128,7 +128,11 @@ describe("/admin/price-patterns page", () => {
     await waitFor(() => {
       expect(screen.getByText("stb_tickets_from")).toBeInTheDocument();
     });
-    // p1 runs its arrow-fn extract_logic in-browser and surfaces the price.
+    // M2 (round-4): the preview no longer auto-runs the untrusted extract_logic
+    // on render — an admin clicks "Run preview" for a specific rule. Click it,
+    // then p1's arrow-fn extract_logic runs in-browser and surfaces the price.
+    const runButtons = await screen.findAllByRole("button", { name: /run preview/i });
+    fireEvent.click(runButtons[0]);
     await waitFor(() => {
       expect(document.body.textContent ?? "").toMatch(/"min":\s*25/);
     });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useState } from "react";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 
 interface Props {
@@ -90,6 +90,17 @@ export function evaluate(
  * admin browser (which holds the admin session). Browser evaluation is used
  * because the deploy target (Cloudflare Pages, edge runtime) forbids
  * `new Function`/`eval` server-side ("Code generation from strings disallowed").
+ *
+ * M2 (round-4): execution is now behind an EXPLICIT "Run preview" click, not an
+ * auto-run on render. The static gate cannot be complete against a body that
+ * reassembles a forbidden identifier at runtime (`'rotcurtsnoc'.split('')…`),
+ * and a `new Function` body has NO wall-clock timeout on the main thread — so
+ * an obfuscated or non-terminating learned body used to execute the instant an
+ * admin merely opened the rules page. Requiring a click removes that drive-by
+ * surface (the admin deliberately previews one specific rule). Full origin
+ * isolation (a sandboxed iframe / Worker that can't reach the admin session and
+ * can be terminated on timeout) remains the complete fix and a tracked
+ * follow-up; this narrows the exposure meanwhile.
  */
 export function RuleResultPreview({
   table: _table,
@@ -97,12 +108,23 @@ export function RuleResultPreview({
   extractLogic,
   exampleInput,
 }: Props) {
-  const evaluated = useMemo<Evaluated | null>(
-    () => (exampleInput ? evaluate(regexPattern, extractLogic, exampleInput) : null),
-    [regexPattern, extractLogic, exampleInput],
-  );
+  const [evaluated, setEvaluated] = useState<Evaluated | null>(null);
 
-  if (!exampleInput || !evaluated) return null;
+  if (!exampleInput) return null;
+
+  if (!evaluated) {
+    return (
+      <p className="text-xs mt-1 flex items-start gap-1">
+        <button
+          type="button"
+          onClick={() => setEvaluated(evaluate(regexPattern, extractLogic, exampleInput))}
+          className="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80"
+        >
+          Run preview
+        </button>
+      </p>
+    );
+  }
 
   return (
     <p className="text-xs mt-1 flex items-start gap-1">
