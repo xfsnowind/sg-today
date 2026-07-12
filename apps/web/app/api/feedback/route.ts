@@ -58,6 +58,12 @@ export async function POST(request: Request) {
   if (!isValidEmail(email)) {
     return NextResponse.json({ error: "invalid email" }, { status: 400 });
   }
+  // STAB-3 (round-7): bound the free-text fields like contact/report-event
+  // (M3) — otherwise a single submission can carry a multi-MB text field into
+  // the Resend HTML email under only the 30MB multipart budget.
+  if (message.length > 5000 || name.length > 500 || subject.length > 500) {
+    return NextResponse.json({ error: "field too long" }, { status: 400 });
+  }
 
   // Collect and validate uploaded files
   const rawFiles = formData.getAll("files") as File[];

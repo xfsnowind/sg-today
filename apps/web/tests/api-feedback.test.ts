@@ -62,6 +62,12 @@ describe("POST /api/feedback", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 for an over-long message field (STAB-3, parity with contact/report-event)", async () => {
+    const res = await POST(makeRequest({ email: "u@example.com", message: "x".repeat(5001) }));
+    expect(res.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("rate-limits the 4th submission from the same IP (H3)", async () => {
     const send = () => POST(makeRequest({ email: "u@example.com", message: "hi" }, "5.5.5.5"));
     expect((await send()).status).toBe(200);
