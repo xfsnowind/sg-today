@@ -18,6 +18,27 @@ export function escapeHtml(s: string): string {
 }
 
 /**
+ * Escape text for XML 1.0 output (the RSS feed). Same five predefined entities
+ * as HTML but uses the XML `&apos;` for the apostrophe, and additionally STRIPS
+ * C0 control chars (round-9 L9-1): those are illegal in XML 1.0 even when
+ * escaped, so a scraped title/description carrying a decoded control byte
+ * (e.g. a source emitting `&#7;`) would otherwise produce a document strict
+ * feed parsers reject. Tab / newline / carriage-return stay valid.
+ */
+export function escapeXml(s: string): string {
+  return (
+    s
+      // oxlint-disable-next-line no-control-regex -- intentionally strips XML-forbidden C0 chars
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;")
+  );
+}
+
+/**
  * Reduce a user-supplied upload name to a safe attachment filename (L2). Takes
  * the basename (drops any `/` or `\` path components), strips control chars
  * (C0 + DEL + C1) and bidi embeddings/overrides (U+202A-202E — the RTL-override

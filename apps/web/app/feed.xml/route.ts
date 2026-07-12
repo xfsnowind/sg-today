@@ -1,5 +1,6 @@
 import { getServerSupabase } from "@/lib/supabase-server";
 import { getEvents } from "@sg-today/supabase-client";
+import { escapeXml } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
@@ -19,7 +20,7 @@ export async function GET() {
       const link = e.source_url ?? `${BASE_URL}/`;
       const pub = new Date(e.start_time).toUTCString();
       const desc = (e.description ?? "").slice(0, 400).trim();
-      xml += `<item>\n<title>${esc(e.title)}${esc(venue)}</title>\n<link>${esc(link)}</link>\n<guid isPermaLink="false">${esc(e.source)}-${esc(e.source_id)}</guid>\n<pubDate>${pub}</pubDate>\n<description>${esc(desc)}</description>\n</item>\n`;
+      xml += `<item>\n<title>${escapeXml(e.title)}${escapeXml(venue)}</title>\n<link>${escapeXml(link)}</link>\n<guid isPermaLink="false">${escapeXml(e.source)}-${escapeXml(e.source_id)}</guid>\n<pubDate>${pub}</pubDate>\n<description>${escapeXml(desc)}</description>\n</item>\n`;
     }
   } catch {
     // Empty feed on Supabase failure rather than 500 — feed crawlers will retry.
@@ -33,13 +34,4 @@ export async function GET() {
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
     },
   });
-}
-
-function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }
