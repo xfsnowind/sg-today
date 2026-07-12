@@ -3,6 +3,11 @@ packages:
   - "packages/*"
   - "workers/*"
 allowBuilds:
+  # false = keep pnpm-10 behavior: these scripts were silently ignored before
+  # the pnpm 11 migration and everything worked (swc/parcel ship prebuilt
+  # binaries via optional deps; the install script is only a fallback).
+  "@parcel/watcher": false
+  "@swc/core": false
   better-sqlite3: true
   esbuild: true
   sharp: true
