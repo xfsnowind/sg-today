@@ -128,6 +128,12 @@ describe("toR2Key / keyToLocalPath", () => {
     expect(key).toBe("2026-05-18/rednote/family/cover.png");
     expect(keyToLocalPath(root, key)).toBe(abs);
   });
+
+  it("rejects a key that escapes the root dir (round-9 L9-2 path traversal)", () => {
+    // A malicious remote object key must not let a pull write outside rootDir.
+    expect(() => keyToLocalPath("/abs/social", "../../etc/passwd")).toThrow(/escapes root/);
+    expect(() => keyToLocalPath("/abs/social", "2026-05-18/../../../evil")).toThrow(/escapes root/);
+  });
 });
 
 describe("contentTypeForKey", () => {
