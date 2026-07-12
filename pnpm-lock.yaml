@@ -82,8 +82,8 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(vitest@2.1.9)
       '@vitest/ui':
-        specifier: ^4.1.4
-        version: 4.1.4(vitest@2.1.9)
+        specifier: ^2.1.9
+        version: 2.1.9(vitest@2.1.9)
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -98,7 +98,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2
-        version: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@4.1.4)(jsdom@29.0.2)(lightningcss@1.32.0)
+        version: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@2.1.9)(jsdom@29.0.2)(lightningcss@1.32.0)
 
   apps/web:
     dependencies:
@@ -167,8 +167,8 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(vitest@2.1.9)
       '@vitest/ui':
-        specifier: ^4.1.4
-        version: 4.1.4(vitest@2.1.9)
+        specifier: ^2.1.9
+        version: 2.1.9(vitest@2.1.9)
       jsdom:
         specifier: ^29.0.2
         version: 29.0.2
@@ -186,7 +186,7 @@ importers:
         version: 54.20.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.9.2)(rollup@4.60.1)
       vitest:
         specifier: ^2
-        version: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@4.1.4)(jsdom@29.0.2)(lightningcss@1.32.0)
+        version: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@2.1.9)(jsdom@29.0.2)(lightningcss@1.32.0)
       wrangler:
         specifier: ^4.80.0
         version: 4.80.0(@cloudflare/workers-types@4.20260426.1)
@@ -220,7 +220,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2
-        version: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@4.1.4)(jsdom@29.0.2)(lightningcss@1.32.0)
+        version: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@2.1.9)(jsdom@29.0.2)(lightningcss@1.32.0)
 
   packages/types:
     devDependencies:
@@ -3034,9 +3034,6 @@ packages:
   '@vitest/pretty-format@2.1.9':
     resolution: {integrity: sha512-KhRIdGV2U9HOUzxfiHmY8IFHTdqtOhIzCpd8WRdJiE7D/HUcZVD0EgQCVjm+Q9gkUXWgBvMmTtZgIG48wq7sOQ==}
 
-  '@vitest/pretty-format@4.1.4':
-    resolution: {integrity: sha512-ddmDHU0gjEUyEVLxtZa7xamrpIefdEETu3nZjWtHeZX4QxqJ7tRxSteHVXJOcr8jhiLoGAhkK4WJ3WqBpjx42A==}
-
   '@vitest/runner@2.1.9':
     resolution: {integrity: sha512-ZXSSqTFIrzduD63btIfEyOmNcBmQvgOVsPNPe0jYtESiXkhd8u2erDLnMxmGrDCwHCCHE7hxwRDCT3pt0esT4g==}
 
@@ -3046,16 +3043,13 @@ packages:
   '@vitest/spy@2.1.9':
     resolution: {integrity: sha512-E1B35FwzXXTs9FHNK6bDszs7mtydNi5MIfUWpceJ8Xbfb1gBMscAnwLbEu+B44ed6W3XjL9/ehLPHR1fkf1KLQ==}
 
-  '@vitest/ui@4.1.4':
-    resolution: {integrity: sha512-EgFR7nlj5iTDYZYCvavjFokNYwr3c3ry0sFiCg+N7B233Nwp+NNx7eoF/XvMWDCKY71xXAG3kFkt97ZHBJVL8A==}
+  '@vitest/ui@2.1.9':
+    resolution: {integrity: sha512-izzd2zmnk8Nl5ECYkW27328RbQ1nKvkm6Bb5DAaz1Gk59EbLkiCMa6OLT0NoaAYTjOFS6N+SMYW1nh4/9ljPiw==}
     peerDependencies:
-      vitest: 4.1.4
+      vitest: 2.1.9
 
   '@vitest/utils@2.1.9':
     resolution: {integrity: sha512-v0psaMSkNJ3A2NMrUEHFRzJtDPFn+/VWZ5WxImB21T9fjucJRmS7xCS3ppEnARb9y11OAzaD+P2Ps+b+BGX5iQ==}
-
-  '@vitest/utils@4.1.4':
-    resolution: {integrity: sha512-13QMT+eysM5uVGa1rG4kegGYNp6cnQcsTc67ELFbhNLQO+vgsygtYJx2khvdt4gVQqSSpC/KT5FZZxUpP3Oatw==}
 
   '@workflow/serde@4.1.0-beta.2':
     resolution: {integrity: sha512-8kkeoQKLDaKXefjV5dbhBj2aErfKp1Mc4pb6tj8144cF+Em5SPbyMbyLCHp+BVrFfFVCBluCtMx+jjvaFVZGww==}
@@ -4979,10 +4973,6 @@ packages:
     resolution: {integrity: sha512-weEDEq7Z5eTHPDh4xjX789+fHfF+P8boiFB+0vbWzpbnbsEr/GRaohi/uMKxg8RZMXnl1ItAi/IUHWMsjDV7kQ==}
     engines: {node: '>=14.0.0'}
 
-  tinyrainbow@3.1.0:
-    resolution: {integrity: sha512-Bf+ILmBgretUrdJxzXM0SgXLZ3XfiaUuOj/IKQHuTXip+05Xn+uyEYdVg0kYDipTBcLrCVyUzAPz7QmArb0mmw==}
-    engines: {node: '>=14.0.0'}
-
   tinyspy@3.0.2:
     resolution: {integrity: sha512-n1cw8k1k0x4pgA2+9XrOkFydTerNcJ1zWCO5Nn9scWHTD+5tp8dghT2x1uduQePZTZgd3Tupf+x9BxJjeJi77Q==}
     engines: {node: '>=14.0.0'}
@@ -5077,10 +5067,6 @@ packages:
 
   undici@7.24.8:
     resolution: {integrity: sha512-6KQ/+QxK49Z/p3HO6E5ZCZWNnCasyZLa5ExaVYyvPxUwKtbCPMKELJOqh7EqOle0t9cH/7d2TaaTRRa6Nhs4YQ==}
-    engines: {node: '>=20.18.1'}
-
-  undici@7.25.0:
-    resolution: {integrity: sha512-xXnp4kTyor2Zq+J1FfPI6Eq3ew5h6Vl0F/8d9XU5zZQf1tX9s2Su1/3PiMmUANFULpmksxkClamIZcaUqryHsQ==}
     engines: {node: '>=20.18.1'}
 
   undici@7.28.0:
@@ -7684,7 +7670,7 @@ snapshots:
       std-env: 3.10.0
       test-exclude: 7.0.2
       tinyrainbow: 1.2.0
-      vitest: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@4.1.4)(jsdom@29.0.2)(lightningcss@1.32.0)
+      vitest: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@2.1.9)(jsdom@29.0.2)(lightningcss@1.32.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -7707,10 +7693,6 @@ snapshots:
     dependencies:
       tinyrainbow: 1.2.0
 
-  '@vitest/pretty-format@4.1.4':
-    dependencies:
-      tinyrainbow: 3.1.0
-
   '@vitest/runner@2.1.9':
     dependencies:
       '@vitest/utils': 2.1.9
@@ -7726,28 +7708,22 @@ snapshots:
     dependencies:
       tinyspy: 3.0.2
 
-  '@vitest/ui@4.1.4(vitest@2.1.9)':
+  '@vitest/ui@2.1.9(vitest@2.1.9)':
     dependencies:
-      '@vitest/utils': 4.1.4
+      '@vitest/utils': 2.1.9
       fflate: 0.8.2
       flatted: 3.4.2
-      pathe: 2.0.3
+      pathe: 1.1.2
       sirv: 3.0.2
       tinyglobby: 0.2.16
-      tinyrainbow: 3.1.0
-      vitest: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@4.1.4)(jsdom@29.0.2)(lightningcss@1.32.0)
+      tinyrainbow: 1.2.0
+      vitest: 2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@2.1.9)(jsdom@29.0.2)(lightningcss@1.32.0)
 
   '@vitest/utils@2.1.9':
     dependencies:
       '@vitest/pretty-format': 2.1.9
       loupe: 3.2.1
       tinyrainbow: 1.2.0
-
-  '@vitest/utils@4.1.4':
-    dependencies:
-      '@vitest/pretty-format': 4.1.4
-      convert-source-map: 2.0.0
-      tinyrainbow: 3.1.0
 
   '@workflow/serde@4.1.0-beta.2': {}
 
@@ -8654,7 +8630,7 @@ snapshots:
       saxes: 6.0.0
       symbol-tree: 3.2.4
       tough-cookie: 6.0.1
-      undici: 7.25.0
+      undici: 7.28.0
       w3c-xmlserializer: 5.0.0
       webidl-conversions: 8.0.1
       whatwg-mimetype: 5.0.0
@@ -9707,8 +9683,6 @@ snapshots:
 
   tinyrainbow@1.2.0: {}
 
-  tinyrainbow@3.1.0: {}
-
   tinyspy@3.0.2: {}
 
   tldts-core@7.0.28: {}
@@ -9789,8 +9763,6 @@ snapshots:
   undici@7.24.4: {}
 
   undici@7.24.8: {}
-
-  undici@7.25.0: {}
 
   undici@7.28.0: {}
 
@@ -9898,7 +9870,7 @@ snapshots:
       fsevents: 2.3.3
       lightningcss: 1.32.0
 
-  vitest@2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@4.1.4)(jsdom@29.0.2)(lightningcss@1.32.0):
+  vitest@2.1.9(@edge-runtime/vm@3.2.0)(@types/node@22.19.17)(@vitest/ui@2.1.9)(jsdom@29.0.2)(lightningcss@1.32.0):
     dependencies:
       '@vitest/expect': 2.1.9
       '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0))
@@ -9923,7 +9895,7 @@ snapshots:
     optionalDependencies:
       '@edge-runtime/vm': 3.2.0
       '@types/node': 22.19.17
-      '@vitest/ui': 4.1.4(vitest@2.1.9)
+      '@vitest/ui': 2.1.9(vitest@2.1.9)
       jsdom: 29.0.2
     transitivePeerDependencies:
       - less
