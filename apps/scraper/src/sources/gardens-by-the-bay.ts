@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents, upsertOccurrences } from "../lib/upsert.js";
+import { upsertEvents } from "../lib/upsert.js";
+import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
@@ -299,30 +300,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   const { created, updated } = await upsertEvents(inserts);
 
-  // Persist occurrences for recurring events. Wrap per-event so one failing
-  // upsertOccurrences (which throws when both the RPC and the fallback fail)
-  // does not abort the occurrences of every later event in the batch — matches
-  // the fault-tolerant loop in sistic.ts (L6).
-  for (const ev of inserts) {
-    const pending = ev._pendingOccurrences;
-    if (pending?.length && ev.source_id) {
-      try {
-        const { data } = await supabase
-          .from("events")
-          .select("id")
-          .eq("source", "gbtb")
-          .eq("source_id", ev.source_id)
-          .single();
-        if (data?.id) {
-          await upsertOccurrences(data.id, pending);
-        }
-      } catch (err) {
-        console.warn(
-          `[gbtb] Failed to persist occurrences for ${ev.source_id} (continuing): ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    }
-  }
+  // Fault-isolated per-event occurrence persistence via the shared helper
+  // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
+  await persistPendingOccurrences("gbtb", inserts);
 
   return { found: inserts.length, created, updated };
 }
