@@ -22,13 +22,5 @@
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write"
   },
-  "packageManager": "pnpm@10.0.0",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "better-sqlite3",
-      "esbuild",
-      "sharp",
-      "workerd"
-    ]
-  }
+  "packageManager": "pnpm@11.12.0"
 }
