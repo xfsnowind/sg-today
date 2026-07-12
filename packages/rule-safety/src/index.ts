@@ -110,19 +110,27 @@ const REDOS_PATTERNS: RegExp[] = [
   //    legitimate patterns whose quantified group is NOT re-quantified (e.g.
   //    `\d+(x)+`, `(\d{4})+`, `\d{1,2}:\d{2}\s*(AM|PM)`) stay safe.
   /(?:[+*]|\{\d+,\})[^(]*\)+\s*[*+{]/,
-  // 5. Variable-RANGE brace under an UNBOUNDED outer quantifier (round-5 SEC-1).
-  //    Rules 1/4 deliberately excluded bounded braces, and a prior comment/test
-  //    wrongly claimed {n,m} is "linear". It is NOT: `(\d{2,4})+` lets the group
-  //    match the same digit run many ways, so it catastrophically backtracks
-  //    (node-confirmed: (\d{2,4})+$ ~0.5s@40 chars → ~20s@55). The danger needs
-  //    the OUTER quantifier to be unbounded too — `[*+]` or open-ended `{n,}` —
-  //    so a bounded outer like `(\d{1,2}/){2}` (finite blow-up, a legitimate
-  //    date shape) is deliberately NOT flagged. `\{\d+,\d+\}` requires BOTH
-  //    bounds so it matches only a range, never a fixed `{n}`.
-  /\([^()]*\{\d+,\d+\}[^()]*\)\s*(?:[*+]|\{\d+,\})/,
-  // 6. Nested variant of rule 5 — a range brace inside an extra group layer,
-  //    e.g. ((\d{2,4}))+, mirroring how rule 4 covers rule 1's nesting blind spot.
-  /\{\d+,\d+\}[^(]*\)+\s*(?:[*+]|\{\d+,\})/,
+  // 5. Variable-RANGE brace that IS the group's tail, under an UNBOUNDED outer
+  //    quantifier (round-5 SEC-1, refined round-6 SEC-2). `(\d{2,4})+` lets the
+  //    group match the same digit run many ways → catastrophic backtracking
+  //    (node-confirmed (\d{2,4})+$ ~0.5s@40 chars → ~20s@55). The refinement:
+  //    the range brace must sit IMMEDIATELY before the group close `)` — that
+  //    "range is the whole tail" shape is what overlaps. A range followed by a
+  //    MANDATORY separator/atom before the close (`(\d{1,2}[:.]\d{2})+`,
+  //    `(\w{2,3}\s)+`) is anchored and linear, so it must NOT be flagged (the
+  //    round-6 over-block fix). Outer must be unbounded (`[*+]`/`{n,}`); a
+  //    bounded outer like `(\d{1,2}/){2}` stays allowed. `\{\d+,\d+\}` requires
+  //    BOTH bounds so it never matches a fixed `{n}`. NOTE: a catastrophic
+  //    pattern that hides the range behind an inner group (`(\d{2,4}(?:x)?)+`)
+  //    slips this heuristic — the scraper's execute path bounds it instead via
+  //    the vm-timeout `safeRegexTest` (apps/scraper/src/lib/rule-safety.ts), so
+  //    heuristic completeness is no longer load-bearing for the scraper.
+  /\([^()]*\{\d+,\d+\}\)\s*(?:[*+]|\{\d+,\})/,
+  // 6. Nested variant of rule 5 — a range brace that is the tail of nested
+  //    groups, e.g. ((\d{2,4}))+, mirroring how rule 4 covers rule 1's nesting
+  //    blind spot. Same "immediately before the close(s)" refinement so a
+  //    separator-anchored range inside nesting is not over-blocked.
+  /\{\d+,\d+\}\)+\s*(?:[*+]|\{\d+,\})/,
 ];
 
 /**
