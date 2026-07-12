@@ -136,9 +136,13 @@ const REDOS_PATTERNS: RegExp[] = [
 /**
  * Static gate for a DeepSeek-learned `regex_pattern` before it is compiled and
  * run against untrusted scraped text. Rejects non-strings, empty/over-long
- * patterns, and the catastrophic-backtracking families above. The regex runs on
- * the scraper's main thread with no timeout, so a bad pattern could otherwise
- * pin the process on a crafted page. Applied on BOTH persist and execute.
+ * patterns, and the catastrophic-backtracking families above. This is a cheap
+ * static PRE-FILTER applied on BOTH persist and execute; because a heuristic
+ * cannot be complete, the scraper's execute path ALSO wraps `.test()` in a
+ * `node:vm` timeout (`safeRegexTest` in apps/scraper/src/lib/rule-safety.ts, the
+ * real bound). The edge/browser admin preview can't use `node:vm`, so this gate
+ * is its only regex protection there (full iframe/Worker isolation is a tracked
+ * follow-up).
  */
 export function isRegexPatternSafe(pattern: unknown): pattern is string {
   if (typeof pattern !== "string") return false;
