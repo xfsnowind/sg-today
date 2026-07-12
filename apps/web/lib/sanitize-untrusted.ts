@@ -7,8 +7,13 @@
  *
  * Mirror of apps/scraper/src/lib/deepseek.ts:sanitizeUntrusted — the two live
  * in different apps/runtimes (edge vs node) so the tiny helper is duplicated
- * rather than shared through a package.
+ * rather than shared through a package. Keep the regex in sync with that copy.
+ *
+ * Round-8 SEC8-1: broadened to strip near-miss closing tags (whitespace around
+ * the slash/name, or attributes) — `</untrusted_data >`, `< /untrusted_data>`,
+ * `</untrusted_data foo>` — matching the round-7 scraper hardening. The narrow
+ * exact-token form let those survive to close the block early.
  */
 export function sanitizeUntrusted(text: string, maxLen = 4000): string {
-  return text.replace(/<\/?untrusted_data>/gi, "").slice(0, maxLen);
+  return text.replace(/<\s*\/?\s*untrusted_data[^>]*>/gi, "").slice(0, maxLen);
 }

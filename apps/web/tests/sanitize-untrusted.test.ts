@@ -17,6 +17,13 @@ describe("sanitizeUntrusted (web, M5)", () => {
     expect(sanitizeUntrusted("a <untrusted_data> b </UNTRUSTED_DATA> c")).toBe("a  b  c");
   });
 
+  it("strips whitespaced / attributed near-miss closing tags (round-8 SEC8-1, mirrors scraper SEC-4)", () => {
+    expect(sanitizeUntrusted("x </untrusted_data > y")).toBe("x  y");
+    expect(sanitizeUntrusted("x < /untrusted_data> y")).toBe("x  y");
+    expect(sanitizeUntrusted("x </untrusted_data foo=1> y")).toBe("x  y");
+    expect(sanitizeUntrusted("x <untrusted_data attr> y")).toBe("x  y");
+  });
+
   it("caps length", () => {
     expect(sanitizeUntrusted("x".repeat(10000), 4000)).toHaveLength(4000);
   });
