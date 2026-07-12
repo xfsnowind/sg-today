@@ -71,69 +71,43 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
   // SGT day-of-week: parse from sgtDateStr (YYYY-MM-DD) to avoid local TZ issues
   const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
 
+  // Day arithmetic is millisecond-based on the +08:00-anchored `sod` instant
+  // (STAB-1, mirroring the getCustomRange F4 fix). getEvents runs in the
+  // browser, and a browser-local `setDate()` "+N days" is 23h/25h on the
+  // browser zone's DST transition days — which shifted the window bound an hour
+  // and dropped the last SGT hour of the window for users in DST-observing
+  // zones. SGT has no DST, so ms math on the fixed instant is exact.
+  const day = (n: number) => new Date(sod.getTime() + n * DAY_MS);
+
   switch (filter) {
-    case "today": {
-      const e = new Date(sod);
-      e.setDate(e.getDate() + 1);
-      return { start: sod.toISOString(), end: e.toISOString() };
-    }
-    case "tomorrow": {
-      const s = new Date(sod);
-      s.setDate(s.getDate() + 1);
-      const e = new Date(s);
-      e.setDate(e.getDate() + 1);
-      return { start: s.toISOString(), end: e.toISOString() };
-    }
+    case "today":
+      return { start: sod.toISOString(), end: day(1).toISOString() };
+    case "tomorrow":
+      return { start: day(1).toISOString(), end: day(2).toISOString() };
     case "weekend": {
       const dow = sgtDow;
-      if (dow === 0) {
-        // Sunday: show today only (Sunday → Monday)
-        const e = new Date(sod);
-        e.setDate(e.getDate() + 1);
-        return { start: sod.toISOString(), end: e.toISOString() };
-      }
-      if (dow === 6) {
-        // Saturday: show Sat-Sun (Saturday → Monday)
-        const monday = new Date(sod);
-        monday.setDate(monday.getDate() + 2);
-        return { start: sod.toISOString(), end: monday.toISOString() };
-      }
-      // Weekday: show this coming Sat-Sun
+      // Sunday: show today only (Sun → Mon). Saturday: show Sat-Sun (Sat → Mon).
+      if (dow === 0) return { start: sod.toISOString(), end: day(1).toISOString() };
+      if (dow === 6) return { start: sod.toISOString(), end: day(2).toISOString() };
+      // Weekday: show this coming Sat-Sun.
       const daysToSat = 6 - dow;
-      const saturday = new Date(sod);
-      saturday.setDate(saturday.getDate() + daysToSat);
-      const monday = new Date(saturday);
-      monday.setDate(monday.getDate() + 2);
-      return { start: saturday.toISOString(), end: monday.toISOString() };
+      return { start: day(daysToSat).toISOString(), end: day(daysToSat + 2).toISOString() };
     }
     case "week": {
-      // This week: this Monday → next Monday (Mon-Sun calendar week)
-      const dow = sgtDow;
-      const daysSinceMon = (dow - 1 + 7) % 7; // 0 for Mon, 6 for Sun
-      const thisMon = new Date(sod);
-      thisMon.setDate(thisMon.getDate() - daysSinceMon);
-      const nextMon = new Date(thisMon);
-      nextMon.setDate(nextMon.getDate() + 7);
-      return { start: thisMon.toISOString(), end: nextMon.toISOString() };
+      // This week: this Monday → next Monday (Mon-Sun calendar week).
+      const daysSinceMon = (sgtDow - 1 + 7) % 7; // 0 for Mon, 6 for Sun
+      return { start: day(-daysSinceMon).toISOString(), end: day(-daysSinceMon + 7).toISOString() };
     }
     case "next-week": {
-      // Next week: next Monday → Monday after (Mon-Sun calendar week)
-      const dow = sgtDow;
-      const daysSinceMon = (dow - 1 + 7) % 7;
-      const thisMon = new Date(sod);
-      thisMon.setDate(thisMon.getDate() - daysSinceMon);
-      const nextMon = new Date(thisMon);
-      nextMon.setDate(nextMon.getDate() + 7);
-      const nextMonEnd = new Date(nextMon);
-      nextMonEnd.setDate(nextMonEnd.getDate() + 7);
-      return { start: nextMon.toISOString(), end: nextMonEnd.toISOString() };
+      // Next week: next Monday → Monday after (Mon-Sun calendar week).
+      const daysSinceMon = (sgtDow - 1 + 7) % 7;
+      return {
+        start: day(-daysSinceMon + 7).toISOString(),
+        end: day(-daysSinceMon + 14).toISOString(),
+      };
     }
-    case "past": {
-      const pastEnd = new Date(sod);
-      const pastStart = new Date(sod);
-      pastStart.setDate(pastStart.getDate() - 30);
-      return { start: pastStart.toISOString(), end: pastEnd.toISOString() };
-    }
+    case "past":
+      return { start: day(-30).toISOString(), end: sod.toISOString() };
     default:
       return getDateRange("today", serverNow);
   }

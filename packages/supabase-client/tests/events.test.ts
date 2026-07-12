@@ -844,6 +844,26 @@ describe("getEvents", () => {
       );
       expect(hasOverlapClause).toBe(true);
     });
+
+    it("computes preset window bounds with UTC day math — immune to browser DST (STAB-1)", async () => {
+      // SGT 2026-03-08 (Sunday) — the US spring-forward day. The "week" window's
+      // next-Monday end bound is sod+1day; browser-local setDate("+1d") in
+      // America/New_York crossed the 02:00 DST transition and landed the bound at
+      // 15:00Z (23h) instead of the correct 16:00Z (SGT midnight), dropping the
+      // last SGT hour of the window. ms-based math on the +08:00 instant is exact.
+      const origTZ = process.env.TZ;
+      process.env.TZ = "America/New_York";
+      try {
+        const { client, eventsQuery } = createClient({
+          serverNow: new Date("2026-03-08T10:00:00+08:00"),
+        });
+        await getEvents(client as never, { date: "week" });
+        const ltArg = eventsQuery.lt.mock.calls.find((c: unknown[]) => c[0] === "start_time");
+        expect(ltArg![1]).toBe("2026-03-08T16:00:00.000Z");
+      } finally {
+        process.env.TZ = origTZ;
+      }
+    });
   });
 
   describe("next-week filter (next Mon-Sun calendar week)", () => {
