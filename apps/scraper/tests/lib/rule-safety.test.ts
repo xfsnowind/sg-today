@@ -114,11 +114,28 @@ describe("isRegexPatternSafe (M2)", () => {
     expect(isRegexPatternSafe("(([a-z]+)*)+")).toBe(false);
   });
 
-  it("does not false-positive on bounded brace quantifiers (fixed inner width is linear)", () => {
-    // {n} and {n,m} inner widths are bounded → no catastrophic backtracking.
-    expect(isRegexPatternSafe("(\\d{4})+")).toBe(true);
-    expect(isRegexPatternSafe("(\\d{2,4})+")).toBe(true);
-    expect(isRegexPatternSafe("(ab){1,3}")).toBe(true);
+  it("rejects VARIABLE-WIDTH brace ranges under an outer quantifier (round-5 SEC-1)", () => {
+    // A bounded RANGE {n,m} (n≠m) is NOT linear — the group can still match the
+    // same input many ways, so `(\d{2,4})+` catastrophically backtracks. The
+    // prior heuristic + a prior test wrongly blessed these as safe. Node-confirmed:
+    // (\d{2,4})+$ on a 55-char digit run + "!" ran ~20s.
+    expect(isRegexPatternSafe("(\\d{2,4})+")).toBe(false);
+    expect(isRegexPatternSafe("(\\w{1,5})+")).toBe(false);
+    expect(isRegexPatternSafe("(a{1,50})+")).toBe(false);
+    expect(isRegexPatternSafe("(\\d{2,4})+ \\w+")).toBe(false);
+    expect(isRegexPatternSafe("((\\d{2,4}))+")).toBe(false); // nested variant (rule 4)
+  });
+
+  it("does not false-positive on FIXED-width braces, bounded outer, or non-re-quantified groups", () => {
+    // A fixed width {n} (no comma) IS linear; a range under a BOUNDED outer
+    // quantifier has only finite blow-up; and a group carrying only an outer
+    // quantifier (no variable inner repetition) does not amplify. Over-blocking
+    // these would reject legitimate learned date/price rules.
+    expect(isRegexPatternSafe("(\\d{4})+")).toBe(true); // fixed inner width
+    expect(isRegexPatternSafe("(ab){1,3}")).toBe(true); // outer {1,3}, inner has no quantifier
+    expect(isRegexPatternSafe("(\\d{2,4})")).toBe(true); // not re-quantified
+    expect(isRegexPatternSafe("(\\d{1,2}/){2}")).toBe(true); // range under BOUNDED outer {2}
+    expect(isRegexPatternSafe("(\\d{2,4}){3}")).toBe(true); // range under bounded outer {3}
   });
 
   it("does not false-positive on legitimate multi-atom patterns", () => {
@@ -170,7 +187,32 @@ describe("runExtractSandboxed", () => {
     // and dodge the timeout; the thenable-return guard throws before the
     // continuation can reach the host event loop.
     expect(() => runExtractSandboxed("return { then: function(){ while(true){} } };", "x")).toThrow(
-      /thenable/,
+      /thenable|then\(\)/,
     );
+  });
+
+  it("rejects a result with an accessor property or coercion hook (round-5 SEC-2)", () => {
+    // The vm timeout only bounds sync work INSIDE runInContext. A looping getter
+    // / toJSON returns in ~1ms but hangs the host when it later reads result.date
+    // / JSON.stringify(result). Reject accessors + serialization hooks up front
+    // (the descriptor is read without invoking the getter).
+    expect(() => runExtractSandboxed("return { get date(){ while(true){} } };", "x")).toThrow(
+      /accessor/,
+    );
+    expect(() =>
+      runExtractSandboxed(
+        "return { date:'2026-01-01', toJSON: function(){ while(true){} } };",
+        "x",
+      ),
+    ).toThrow(/toJSON/);
+  });
+
+  it("still accepts a legitimate plain-data result (no false positive)", () => {
+    expect(
+      runExtractSandboxed(
+        "return { start:'10:30', end:null, date:'2026-01-01', endDate:null };",
+        "x",
+      ),
+    ).toEqual({ start: "10:30", end: null, date: "2026-01-01", endDate: null });
   });
 });

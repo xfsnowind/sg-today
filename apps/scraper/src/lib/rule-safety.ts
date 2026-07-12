@@ -54,5 +54,34 @@ export function runExtractSandboxed<T = unknown>(body: string, text: string): T 
   if (result != null && typeof (result as { then?: unknown }).then === "function") {
     throw new Error("extract_logic returned a thenable; async bodies are not allowed");
   }
+  // Round-5 SEC-2: the timeout also does NOT cover work triggered when the HOST
+  // later reads a property of the returned object. A body returning an object
+  // with a looping getter (`return {get date(){while(true){}}}`) or a looping
+  // `toJSON`/`valueOf` returns in ~1ms but hangs the process at the caller's
+  // first `result.date` / `JSON.stringify(result)` — OUTSIDE the vm timeout.
+  // A legitimate extractor returns a plain DATA object (start/end/date/min/max…),
+  // so reject any accessor property (read WITHOUT invoking it via the descriptor)
+  // and any object carrying a serialization/coercion function.
+  if (result != null && typeof result === "object") {
+    const obj = result as Record<string, unknown>;
+    // OWN properties only — reading the descriptor never invokes a getter, and
+    // checking own-ness avoids matching the inherited Object.prototype.toString
+    // / valueOf that every plain object legitimately has.
+    for (const key of Object.getOwnPropertyNames(obj)) {
+      const d = Object.getOwnPropertyDescriptor(obj, key);
+      if (!d) continue;
+      if (d.get || d.set) {
+        throw new Error(
+          `extract_logic result has an accessor property "${key}"; only plain data is allowed`,
+        );
+      }
+      if (
+        (key === "toJSON" || key === "valueOf" || key === "toString" || key === "then") &&
+        typeof d.value === "function"
+      ) {
+        throw new Error(`extract_logic result overrides ${key}(); only plain data is allowed`);
+      }
+    }
+  }
   return result as T;
 }

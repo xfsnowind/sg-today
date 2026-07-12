@@ -85,10 +85,11 @@ const REDOS_PATTERNS: RegExp[] = [
   // 1. Nested quantifier: a quantified group whose body also contains an
   //    UNBOUNDED quantifier, then quantified again — (a+)+, (a*)*, (\d+\s*)+,
   //    (.*,)*, (a+){10}, and the open-ended brace form (a{1,})+ / (\d{2,})*.
-  //    The inner alternation covers [+*] AND {n,} (open-ended); bounded inner
-  //    widths ({n}, {n,m}) are linear and deliberately NOT matched here so
-  //    legitimate patterns like (\d{4})+ / (\d{2,4})+ still pass. The outer
-  //    quantifier stays [*+{] (any repetition of the group amplifies).
+  //    The inner alternation covers [+*] AND {n,} (open-ended). A fixed width
+  //    {n} is linear; a variable RANGE {n,m} is handled by rule 5/6 below
+  //    (round-5 SEC-1) so it is NOT included here. The outer quantifier stays
+  //    [*+{] because an unbounded inner amplifies under ANY outer repetition
+  //    (even a bounded {10}).
   /\([^()]*(?:[+*]|\{\d+,\})[^()]*\)\s*[*+{]/,
   // 2. Alternation-under-quantifier with overlapping branches — (a|a)*, (a|ab)+,
   //    (\d+|\d+)* — the classic exponential-backtracking shape the nested-quantifier
@@ -109,6 +110,19 @@ const REDOS_PATTERNS: RegExp[] = [
   //    legitimate patterns whose quantified group is NOT re-quantified (e.g.
   //    `\d+(x)+`, `(\d{4})+`, `\d{1,2}:\d{2}\s*(AM|PM)`) stay safe.
   /(?:[+*]|\{\d+,\})[^(]*\)+\s*[*+{]/,
+  // 5. Variable-RANGE brace under an UNBOUNDED outer quantifier (round-5 SEC-1).
+  //    Rules 1/4 deliberately excluded bounded braces, and a prior comment/test
+  //    wrongly claimed {n,m} is "linear". It is NOT: `(\d{2,4})+` lets the group
+  //    match the same digit run many ways, so it catastrophically backtracks
+  //    (node-confirmed: (\d{2,4})+$ ~0.5s@40 chars → ~20s@55). The danger needs
+  //    the OUTER quantifier to be unbounded too — `[*+]` or open-ended `{n,}` —
+  //    so a bounded outer like `(\d{1,2}/){2}` (finite blow-up, a legitimate
+  //    date shape) is deliberately NOT flagged. `\{\d+,\d+\}` requires BOTH
+  //    bounds so it matches only a range, never a fixed `{n}`.
+  /\([^()]*\{\d+,\d+\}[^()]*\)\s*(?:[*+]|\{\d+,\})/,
+  // 6. Nested variant of rule 5 — a range brace inside an extra group layer,
+  //    e.g. ((\d{2,4}))+, mirroring how rule 4 covers rule 1's nesting blind spot.
+  /\{\d+,\d+\}[^(]*\)+\s*(?:[*+]|\{\d+,\})/,
 ];
 
 /**
