@@ -6,25 +6,25 @@ import { getEvents, fetchAllPages } from "../src/events";
 // fetchAllPages walks pages until a short page proves exhaustion, only flagging
 // `truncated` if it hits the safety page cap.
 describe("fetchAllPages (M1 occurrence pagination)", () => {
-  it("accumulates across pages until a short page signals exhaustion", async () => {
+  it("accumulates across pages until the exact count is reached", async () => {
     const all = Array.from({ length: 23 }, (_, i) => i);
     const calls: number[] = [];
     const { rows, truncated } = await fetchAllPages(
       (offset, size) => {
         calls.push(offset);
-        return Promise.resolve(all.slice(offset, offset + size));
+        return Promise.resolve({ rows: all.slice(offset, offset + size), total: all.length });
       },
       10,
       50,
     );
     expect(rows).toEqual(all); // 10 + 10 + 3
     expect(truncated).toBe(false);
-    expect(calls).toEqual([0, 10, 20]); // stopped after the short (3-row) page
+    expect(calls).toEqual([0, 10, 20]); // stopped once rows.length reached total (23)
   });
 
-  it("returns a single page when the first page is already short", async () => {
+  it("falls back to the short-page signal when no count is available", async () => {
     const { rows, truncated } = await fetchAllPages(
-      (offset, size) => Promise.resolve([1, 2].slice(offset, offset + size)),
+      (offset, size) => Promise.resolve({ rows: [1, 2].slice(offset, offset + size), total: null }),
       10,
       50,
     );
@@ -33,9 +33,10 @@ describe("fetchAllPages (M1 occurrence pagination)", () => {
   });
 
   it("flags truncation when the safety page cap is hit", async () => {
-    // Every page is full (size rows) → never exhausts → stops at maxPages.
+    // Every page is full and total never reached → stops at maxPages.
     const { rows, truncated } = await fetchAllPages(
-      (_offset, size) => Promise.resolve(Array.from({ length: size }, () => 1)),
+      (_offset, size) =>
+        Promise.resolve({ rows: Array.from({ length: size }, () => 1), total: 999 }),
       10,
       3,
     );
@@ -43,36 +44,46 @@ describe("fetchAllPages (M1 occurrence pagination)", () => {
     expect(truncated).toBe(true);
   });
 
-  // H1 (round-4): PostgREST clamps EVERY response to the project's db-max-rows
-  // (supabase/config.toml max_rows=1000, also the Supabase default). fetchAllPages
-  // detects exhaustion via `batch.length < pageSize`, so the page size MUST NOT
-  // exceed the server cap — otherwise a full-but-server-clamped page looks
-  // "short", the walk stops after page 0, and the window tail is silently
-  // dropped with no truncation warning. Round-3 set RECURRING_OCCURRENCE_CAP=2000
-  // while max_rows is 1000, re-introducing exactly that silent truncation.
-  describe("respects the server row cap (H1 regression)", () => {
-    const serverMaxRows = 1000;
+  // STAB-3 (round-5): PostgREST clamps EVERY response to the project's
+  // db-max-rows. Exhaustion is driven by the exact `total` (count:"exact"),
+  // NOT page-fullness — so pagination is robust to the server clamping a page
+  // below the requested pageSize (the old `batch.length < pageSize` heuristic
+  // silently truncated whenever pageSize exceeded the server cap).
+  describe("is robust to the server clamping pages below pageSize (STAB-3)", () => {
+    const serverMaxRows = 500;
     const clampedFetch = (total: number) => (offset: number, size: number) =>
-      Promise.resolve(
-        Array.from(
+      Promise.resolve({
+        rows: Array.from(
           { length: Math.min(size, serverMaxRows, Math.max(0, total - offset)) },
           (_, i) => offset + i,
         ),
-      );
+        total,
+      });
 
-    it("retrieves every row when pageSize == server cap", async () => {
-      const { rows, truncated } = await fetchAllPages(clampedFetch(2500), serverMaxRows, 10);
-      expect(rows).toHaveLength(2500);
+    it("retrieves every row even when the server cap is BELOW pageSize", async () => {
+      // pageSize 1000 > server cap 500: every page clamps to 500, but the exact
+      // total drives the walk so all 1500 rows are collected (the old heuristic
+      // would have stopped after page 0 with only 500).
+      const { rows, truncated } = await fetchAllPages(clampedFetch(1500), 1000, 10);
+      expect(rows).toHaveLength(1500);
       expect(truncated).toBe(false);
     });
 
-    it("would silently truncate if pageSize exceeded the server cap (the old bug)", async () => {
-      // pageSize 2000 > serverMaxRows 1000: page 0 returns 1000 < 2000 → stops
-      // early, dropping rows 1000..2499 with truncated=false. This is why the
-      // real RECURRING_OCCURRENCE_CAP must stay ≤ the DB max_rows.
-      const { rows, truncated } = await fetchAllPages(clampedFetch(2500), 2000, 10);
-      expect(rows).toHaveLength(1000);
-      expect(truncated).toBe(false);
+    it("exits in a single round-trip when the whole window fits one page", async () => {
+      const calls: number[] = [];
+      const { rows } = await fetchAllPages(
+        (offset, size) => {
+          calls.push(offset);
+          return Promise.resolve({
+            rows: Array.from({ length: Math.min(size, 40 - offset) }, (_, i) => offset + i),
+            total: 40,
+          });
+        },
+        1000,
+        10,
+      );
+      expect(rows).toHaveLength(40);
+      expect(calls).toEqual([0]); // total (40) collected on page 0 → no extra request
     });
   });
 });

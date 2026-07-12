@@ -141,37 +141,49 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Page size for the recurring-occurrence query (Query 2). MUST stay ≤ the
-// Supabase project's db-max-rows (supabase/config.toml max_rows=1000, also the
-// Supabase default). PostgREST clamps every response to that cap, and
-// fetchAllPages treats a page shorter than `pageSize` as "exhausted" — so a
-// page size ABOVE the server cap makes a full-but-clamped page look short,
-// stopping the walk after page 0 and silently dropping the window tail (H1:
-// round-3 set this to 2000 while max_rows is 1000, re-introducing the very
-// truncation it claimed to close). At 1000 a full clamped page equals pageSize,
-// so pagination advances until a genuine partial page ends it.
+// Page size for the recurring-occurrence query (Query 2). Since exhaustion is
+// now driven by the exact `count` (see fetchAllPages, round-5 STAB-3) rather
+// than page-fullness, this value no longer has to match the Supabase project's
+// db-max-rows for correctness — it only tunes how many rows each page requests.
+// Kept at 1000 (the default max_rows) so a common single-window fetch is one
+// round-trip.
 const RECURRING_OCCURRENCE_CAP = 1000;
 // Safety cap on how many pages fetchAllPages will walk before giving up — a
 // backstop against an unbounded loop, far above any real window (M1).
 const RECURRING_MAX_PAGES = 10;
 
 /**
- * Walk a paginated source until a short page proves the result is exhausted,
- * accumulating every row (M1). Only reports `truncated: true` if it hits the
- * `maxPages` safety cap — the previous single `.limit(CAP)` silently dropped a
- * window's furthest days once occurrences exceeded the cap. `fetchPage` returns
- * the rows for a given `(offset, pageSize)`.
+ * Walk a paginated source until every row is collected (M1). `fetchPage`
+ * returns the rows for a given `(offset, pageSize)` PLUS the query's exact
+ * `total` (from PostgREST `count:"exact"`), or `total: null` when no count is
+ * available.
+ *
+ * Exhaustion is driven by the exact `total` when known (round-5 STAB-3): the
+ * previous `batch.length < pageSize` heuristic silently truncated whenever the
+ * server clamped a page below the requested size — PostgREST caps every
+ * response at the project's `db-max-rows`, so a `pageSize` above that cap made
+ * a full-but-clamped page look "short" and stopped the walk early with no
+ * warning. Counting collected rows against the reported `total` is robust to
+ * ANY server cap and still exits in one round-trip when the whole window fits a
+ * page. Falls back to the short-page signal only when no count is provided.
+ * Reports `truncated: true` only if it hits the `maxPages` safety cap.
  */
 export async function fetchAllPages<T>(
-  fetchPage: (offset: number, pageSize: number) => Promise<T[]>,
+  fetchPage: (offset: number, pageSize: number) => Promise<{ rows: T[]; total: number | null }>,
   pageSize: number,
   maxPages: number,
 ): Promise<{ rows: T[]; truncated: boolean }> {
   const rows: T[] = [];
   for (let page = 0; page < maxPages; page++) {
-    const batch = await fetchPage(page * pageSize, pageSize);
+    // Offset advances by the number of rows ACTUALLY collected, not page*pageSize:
+    // when the server clamps a page below pageSize (PostgREST max_rows), a
+    // pageSize stride would skip the rows between the clamp and pageSize. Using
+    // rows.length keeps every offset contiguous regardless of the server cap.
+    const { rows: batch, total } = await fetchPage(rows.length, pageSize);
     rows.push(...batch);
-    if (batch.length < pageSize) return { rows, truncated: false };
+    if (batch.length === 0) return { rows, truncated: false };
+    if (total != null && rows.length >= total) return { rows, truncated: false };
+    if (total == null && batch.length < pageSize) return { rows, truncated: false };
   }
   return { rows, truncated: true };
 }
@@ -358,9 +370,14 @@ export async function getEvents(
     }
     const { rows, truncated } = await fetchAllPages<OccurrenceJoinRow>(
       async (off, size) => {
-        const { data, error } = await occurrenceQuery(false).range(off, off + size - 1);
+        const { data, count, error } = await occurrenceQuery(false).range(off, off + size - 1);
         if (error) throw error;
-        return (data as unknown as OccurrenceJoinRow[] | null) ?? [];
+        // count:"exact" is set on the query, so each page reports the full
+        // match total independent of the range — drive exhaustion off it.
+        return {
+          rows: (data as unknown as OccurrenceJoinRow[] | null) ?? [],
+          total: count ?? null,
+        };
       },
       RECURRING_OCCURRENCE_CAP,
       RECURRING_MAX_PAGES,
