@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rule-safety.js";
+import { isRuleBodySafe, runExtractSandboxed, safeRegexTest } from "../../src/lib/rule-safety.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 
 describe("isRuleBodySafe", () => {
@@ -138,6 +138,16 @@ describe("isRegexPatternSafe (M2)", () => {
     expect(isRegexPatternSafe("(\\d{2,4}){3}")).toBe(true); // range under bounded outer {3}
   });
 
+  it("does not over-block a range anchored by a mandatory separator before the close (round-6 SEC-2)", () => {
+    // These are LINEAR: the mandatory separator/atom between the range and the
+    // group close anchors each iteration, so there is no overlap. The round-5
+    // rules 5/6 wrongly flagged them; refined to require the range brace
+    // IMMEDIATELY before the close. Over-blocking would reject legit learned
+    // multi-session date/time rules.
+    expect(isRegexPatternSafe("(\\d{1,2}[:.]\\d{2})+")).toBe(true); // "9:30 14:00 18:45" list
+    expect(isRegexPatternSafe("(\\w{2,3}\\s)+\\d{4}")).toBe(true);
+  });
+
   it("does not false-positive on legitimate multi-atom patterns", () => {
     expect(isRegexPatternSafe("\\d{1,2}\\s+\\w+\\s+\\d{4}")).toBe(true);
     expect(isRegexPatternSafe("(Jan|Feb|Mar)\\s+\\d{4}")).toBe(true); // alternation, not quantified
@@ -204,7 +214,24 @@ describe("runExtractSandboxed", () => {
         "return { date:'2026-01-01', toJSON: function(){ while(true){} } };",
         "x",
       ),
-    ).toThrow(/toJSON/);
+    ).toThrow(/primitive|toJSON/);
+  });
+
+  it("rejects a result whose field VALUE hides a looping coercion hook (round-6 SEC-2 escalation)", () => {
+    // A shallow accessor check missed a NESTED looping Symbol.toPrimitive: the
+    // top-level field is plain data but its object value hangs the host when a
+    // downstream reader string-coerces it (formatSgtIso does `${result.date}`).
+    // Reject non-primitive field values.
+    expect(() =>
+      runExtractSandboxed(
+        "return { date: { [Symbol.toPrimitive](){ while(true){} } }, start:null, end:null, endDate:null };",
+        "x",
+      ),
+    ).toThrow(/primitive/);
+    expect(() =>
+      runExtractSandboxed("return { date: { get v(){ while(true){} } } };", "x"),
+    ).toThrow(/primitive/);
+    expect(() => runExtractSandboxed("return { date: [1,2,3] };", "x")).toThrow(/primitive/);
   });
 
   it("still accepts a legitimate plain-data result (no false positive)", () => {
@@ -214,5 +241,26 @@ describe("runExtractSandboxed", () => {
         "x",
       ),
     ).toEqual({ start: "10:30", end: null, date: "2026-01-01", endDate: null });
+  });
+});
+
+describe("safeRegexTest (round-6 R6-H1 bounded execution)", () => {
+  it("matches / does not match ordinary patterns", () => {
+    expect(safeRegexTest("\\d{2}:\\d{2}", "meet at 10:30")).toBe(true);
+    expect(safeRegexTest("\\d{2}:\\d{2}", "no time here")).toBe(false);
+  });
+
+  it("returns false (interrupted) for a catastrophic regex that slips the static gate", () => {
+    // (\\d{2,4}(?:x)?)+ hides the range behind an inner group so isRegexPatternSafe
+    // misses it (round-6 R6-H1) — but the vm timeout interrupts the .test() so it
+    // returns false within the deadline instead of hanging the scraper.
+    const t = Date.now();
+    const result = safeRegexTest("(\\d{2,4}(?:x)?)+$", "1".repeat(60) + "!");
+    expect(result).toBe(false);
+    expect(Date.now() - t).toBeLessThan(2000); // interrupted, not a multi-second hang
+  });
+
+  it("returns false for an invalid pattern instead of throwing", () => {
+    expect(safeRegexTest("(unclosed", "text")).toBe(false);
   });
 });

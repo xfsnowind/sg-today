@@ -63,25 +63,65 @@ export function runExtractSandboxed<T = unknown>(body: string, text: string): T 
   // so reject any accessor property (read WITHOUT invoking it via the descriptor)
   // and any object carrying a serialization/coercion function.
   if (result != null && typeof result === "object") {
-    const obj = result as Record<string, unknown>;
-    // OWN properties only — reading the descriptor never invokes a getter, and
-    // checking own-ness avoids matching the inherited Object.prototype.toString
-    // / valueOf that every plain object legitimately has.
-    for (const key of Object.getOwnPropertyNames(obj)) {
+    const obj = result as Record<string | symbol, unknown>;
+    // OWN properties only (string AND symbol keys) — reading a descriptor never
+    // invokes a getter, and own-ness avoids matching the inherited
+    // Object.prototype.toString/valueOf that every plain object legitimately has.
+    // Symbol keys are included because Object.getOwnPropertyNames misses a
+    // Symbol.toPrimitive/Symbol.iterator accessor.
+    const keys = [...Object.getOwnPropertyNames(obj), ...Object.getOwnPropertySymbols(obj)];
+    for (const key of keys) {
       const d = Object.getOwnPropertyDescriptor(obj, key);
       if (!d) continue;
       if (d.get || d.set) {
         throw new Error(
-          `extract_logic result has an accessor property "${key}"; only plain data is allowed`,
+          `extract_logic result has an accessor property "${String(key)}"; only plain data is allowed`,
         );
       }
-      if (
-        (key === "toJSON" || key === "valueOf" || key === "toString" || key === "then") &&
-        typeof d.value === "function"
-      ) {
-        throw new Error(`extract_logic result overrides ${key}(); only plain data is allowed`);
+      // Round-6 SEC-2: a shallow accessor check missed a NESTED looping hook —
+      // `{date:{[Symbol.toPrimitive](){while(1){}}}}` has a plain data prop
+      // `date` whose VALUE is an object that hangs the host when a downstream
+      // reader string-coerces it (formatSgtIso does `${result.date}`). A real
+      // date/price extractor returns only string|number|boolean|null field
+      // values, so reject any non-null object/function value (this also covers
+      // an own toJSON/valueOf/then function, which is a function value).
+      const v = d.value;
+      if (v !== null && (typeof v === "object" || typeof v === "function")) {
+        throw new Error(
+          `extract_logic result field "${String(key)}" is not a primitive; only plain data is allowed`,
+        );
       }
     }
   }
   return result as T;
+}
+
+/**
+ * Test a learned `regex_pattern` against untrusted scraped text with a hard
+ * wall-clock bound (round-6 R6-H1). `isRegexPatternSafe` is a cheap STATIC
+ * pre-filter, but its heuristics cannot be complete against every
+ * catastrophic-backtracking shape (rounds 3–6 each found a new bypass). Running
+ * `.test()` inside a `node:vm` with a `timeout` makes heuristic completeness
+ * non-load-bearing: V8 interrupts a runaway regex at the deadline, so a pattern
+ * that slips the static gate can no longer pin the scraper's main thread — it
+ * just times out and this returns `false` (treat as no-match → skip the rule).
+ * The pattern/text are passed as context bindings (not string-interpolated), so
+ * there is no injection surface. Returns false on timeout OR invalid pattern.
+ */
+export function safeRegexTest(pattern: string, text: string, flags = "i"): boolean {
+  const context = vm.createContext(Object.create(null)) as Record<string, unknown>;
+  context.__pattern = pattern;
+  context.__text = text;
+  context.__flags = flags;
+  try {
+    return (
+      vm.runInContext("new RegExp(__pattern, __flags).test(__text)", context, {
+        timeout: EXEC_TIMEOUT_MS,
+      }) === true
+    );
+  } catch {
+    // Timeout (catastrophic backtracking interrupted) or invalid pattern —
+    // treat as no-match so the caller skips the rule rather than hanging.
+    return false;
+  }
 }

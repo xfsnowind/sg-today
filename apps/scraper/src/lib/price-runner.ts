@@ -10,7 +10,7 @@
  */
 import { supabase } from "./supabase.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { runExtractSandboxed } from "./rule-safety.js";
+import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
 
 export interface PricePattern {
   id: string;
@@ -121,15 +121,11 @@ export async function tryPricePatterns(
   if (!rawText || !rawText.trim()) return null;
   const rules = await loadPricePatterns(source);
   for (const rule of rules) {
-    // M2: skip catastrophic-backtracking regex shapes (no-timeout .test()).
+    // M2 static pre-filter + round-6 R6-H1 bounded execution: cheap static
+    // ReDoS reject, then run .test() under a vm wall-clock timeout so a shape
+    // that slips the heuristic is interrupted rather than pinning the scraper.
     if (!isRegexPatternSafe(rule.regex_pattern)) continue;
-    let regex: RegExp;
-    try {
-      regex = new RegExp(rule.regex_pattern, "i");
-    } catch {
-      continue; // malformed regex — skip
-    }
-    if (!regex.test(rawText)) continue;
+    if (!safeRegexTest(rule.regex_pattern, rawText)) continue;
     const result = runExtract(rule, rawText);
     if (result) return result;
   }
