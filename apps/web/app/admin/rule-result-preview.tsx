@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { isRuleBodySafe } from "@sg-today/rule-safety";
+import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 
 interface Props {
   table: "date_format_rules" | "price_patterns";
@@ -42,8 +42,18 @@ function runExtractLogic(logic: string, text: string): unknown {
   return fn(text);
 }
 
-function evaluate(regexPattern: string, extractLogic: string, exampleInput: string): Evaluated {
+export function evaluate(
+  regexPattern: string,
+  extractLogic: string,
+  exampleInput: string,
+): Evaluated {
   if (regexPattern) {
+    // L1 (round-3): this was the only execute-side path that compiled a learned
+    // regex WITHOUT the shared ReDoS gate. A crafted (a{1,})+ pattern could pin
+    // the admin browser tab. Refuse an unsafe pattern before new RegExp().
+    if (!isRegexPatternSafe(regexPattern)) {
+      return { kind: "error", message: "unsafe regex_pattern — not executed" };
+    }
     try {
       if (!new RegExp(regexPattern, "i").test(exampleInput)) {
         return { kind: "nomatch" };
