@@ -11,6 +11,7 @@ import { formatTime, isNew } from "@/lib/event-utils";
 import { formatSchedulePattern } from "@/lib/schedule-pattern";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
+import { httpUrlOrNull } from "@/lib/escape-html";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { isSaved as readIsSaved, toggleSaved, subscribeSaved } from "@/lib/saved-events";
 import { ReportModal, computeTrapTarget } from "./report-modal";
@@ -325,7 +326,11 @@ export const EventCard = memo(function EventCard({
   }, []);
 
   const sold = event.is_sold_out;
-  const rawHref = event.source_url ?? event.ticket_url ?? null;
+  // M7 (round-4): scraped source_url / ticket_url are untrusted — gate the
+  // scheme to http(s) BEFORE it becomes an href, so a `javascript:` / `data:`
+  // URL can't ride into the link (the server email route already distrusts
+  // these via httpUrlOrNull; the card must too). null → renders as a non-link.
+  const rawHref = httpUrlOrNull(event.source_url ?? event.ticket_url ?? null);
   const href = rawHref ? buildOutboundUrl(rawHref, event.source) : null;
   const cat = event.category[0] ?? "arts";
   const gradient = CATEGORY_GRADIENTS[cat] ?? ["#f0e8ff", "#e8f0ff"];

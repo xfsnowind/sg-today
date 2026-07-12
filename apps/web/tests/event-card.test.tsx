@@ -1,0 +1,89 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+// EventCard uses next-intl, next/image, analytics, and reads saved-events from
+// localStorage — mock the environment-coupled ones so the component renders in
+// jsdom. The behavior under test (M7) is purely the href derivation.
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+  useTranslations: () => (key: string) => key,
+}));
+vi.mock("next/image", () => ({
+  default: (props: Record<string, unknown>) => {
+    const { src, alt } = props as { src?: string; alt?: string };
+    return <img src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
+  },
+}));
+vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
+
+import { EventCard } from "@/components/event-card";
+import type { Event } from "@sg-today/types";
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "1",
+    title: "Some Concert",
+    description: null,
+    language: "en",
+    start_time: "2026-04-01T12:00:00Z",
+    end_time: "2026-04-01T15:00:00Z",
+    venue_id: null,
+    category: ["music"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: false,
+    is_sold_out: false,
+    ticket_url: null,
+    image_url: null,
+    source: "sistic",
+    source_id: "1",
+    source_url: "https://example.com/event",
+    status: "active",
+    created_at: "2026-04-01T00:00:00Z",
+    updated_at: "2026-04-01T00:00:00Z",
+    raw_date_text: null,
+    raw_price_text: null,
+    review_status: null,
+    deepseek_response: null,
+    reviewed_at: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    schedule_pattern: null,
+    venue: null,
+    ...overrides,
+  };
+}
+
+describe("<EventCard> outbound href scheme validation (M7)", () => {
+  it("renders an http(s) source_url as a link", () => {
+    const { container } = render(<EventCard event={makeEvent()} />);
+    const anchor = container.querySelector("a[href]");
+    expect(anchor).not.toBeNull();
+    expect(anchor?.getAttribute("href")).toContain("https://example.com/event");
+  });
+
+  it("does NOT render a javascript: source_url as a link (defense-in-depth)", () => {
+    const { container } = render(
+      // eslint-disable-next-line no-script-url
+      <EventCard event={makeEvent({ source_url: "javascript:alert(document.cookie)" })} />,
+    );
+    // No anchor should carry the javascript: scheme…
+    const anchors = Array.from(container.querySelectorAll("a[href]"));
+    for (const a of anchors) {
+      expect(a.getAttribute("href")?.toLowerCase().startsWith("javascript:")).toBe(false);
+    }
+    // …and the title still renders (card degrades to a non-link).
+    expect(screen.getByText("Some Concert")).toBeInTheDocument();
+  });
+
+  it("does NOT render a data: source_url as a link", () => {
+    const { container } = render(
+      <EventCard event={makeEvent({ source_url: "data:text/html,<script>1</script>" })} />,
+    );
+    const anchors = Array.from(container.querySelectorAll("a[href]"));
+    for (const a of anchors) {
+      expect(a.getAttribute("href")?.toLowerCase().startsWith("data:")).toBe(false);
+    }
+  });
+});
