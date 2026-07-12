@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 
 // Mock the shared upsert + supabase singletons the helper depends on.
 const upsertOccurrencesMock = vi.fn();
@@ -42,9 +45,7 @@ describe("persistPendingOccurrences (round-3 H5)", () => {
       { source_id: "b", _pendingOccurrences: [{ date: "2026-01-02" }] },
     ];
 
-    await expect(
-      persistPendingOccurrences("meetup", events as never),
-    ).resolves.toBeUndefined();
+    await expect(persistPendingOccurrences("meetup", events as never)).resolves.toBeUndefined();
     expect(upsertOccurrencesMock).toHaveBeenCalledTimes(2);
   });
 
@@ -78,5 +79,26 @@ describe("persistPendingOccurrences (round-3 H5)", () => {
     ] as never);
 
     expect(upsertOccurrencesMock).not.toHaveBeenCalled();
+  });
+});
+
+// MAINT-1 (round-5): the helper's doc claims occurrence persistence "can't be
+// forgotten again", but it WAS forgotten twice (gbtb/sistic kept hand-rolled
+// copies through round-3, mandai had an un-isolated loop through round-4). Make
+// that invariant enforceable instead of aspirational: no source file may call
+// upsertOccurrences directly — every source must route through the fault-tolerant
+// persistPendingOccurrences helper (which is the only sanctioned caller).
+describe("occurrence persistence is centralized (MAINT-1 guard)", () => {
+  const __dirname = dirname(fileURLToPath(import.meta.url));
+  const sourcesDir = resolve(__dirname, "../../src/sources");
+
+  it("no source file calls upsertOccurrences directly (must use persistPendingOccurrences)", () => {
+    const offenders: string[] = [];
+    for (const file of readdirSync(sourcesDir)) {
+      if (!file.endsWith(".ts")) continue;
+      const src = readFileSync(resolve(sourcesDir, file), "utf-8");
+      if (/\bupsertOccurrences\s*\(/.test(src)) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
   });
 });
