@@ -42,6 +42,39 @@ describe("fetchAllPages (M1 occurrence pagination)", () => {
     expect(rows).toHaveLength(30); // 3 pages × 10
     expect(truncated).toBe(true);
   });
+
+  // H1 (round-4): PostgREST clamps EVERY response to the project's db-max-rows
+  // (supabase/config.toml max_rows=1000, also the Supabase default). fetchAllPages
+  // detects exhaustion via `batch.length < pageSize`, so the page size MUST NOT
+  // exceed the server cap — otherwise a full-but-server-clamped page looks
+  // "short", the walk stops after page 0, and the window tail is silently
+  // dropped with no truncation warning. Round-3 set RECURRING_OCCURRENCE_CAP=2000
+  // while max_rows is 1000, re-introducing exactly that silent truncation.
+  describe("respects the server row cap (H1 regression)", () => {
+    const serverMaxRows = 1000;
+    const clampedFetch = (total: number) => (offset: number, size: number) =>
+      Promise.resolve(
+        Array.from(
+          { length: Math.min(size, serverMaxRows, Math.max(0, total - offset)) },
+          (_, i) => offset + i,
+        ),
+      );
+
+    it("retrieves every row when pageSize == server cap", async () => {
+      const { rows, truncated } = await fetchAllPages(clampedFetch(2500), serverMaxRows, 10);
+      expect(rows).toHaveLength(2500);
+      expect(truncated).toBe(false);
+    });
+
+    it("would silently truncate if pageSize exceeded the server cap (the old bug)", async () => {
+      // pageSize 2000 > serverMaxRows 1000: page 0 returns 1000 < 2000 → stops
+      // early, dropping rows 1000..2499 with truncated=false. This is why the
+      // real RECURRING_OCCURRENCE_CAP must stay ≤ the DB max_rows.
+      const { rows, truncated } = await fetchAllPages(clampedFetch(2500), 2000, 10);
+      expect(rows).toHaveLength(1000);
+      expect(truncated).toBe(false);
+    });
+  });
 });
 
 // Issue #31: getEvents now reads the local clock instead of calling
@@ -106,7 +139,10 @@ function createClient({
   vi.setSystemTime(serverNow);
 
   const eventsQuery = createQueryMock(eventsData, eventsCount ?? eventsData.length);
-  const occurrencesQuery = createQueryMock(occurrencesData, occurrencesCount ?? occurrencesData.length);
+  const occurrencesQuery = createQueryMock(
+    occurrencesData,
+    occurrencesCount ?? occurrencesData.length,
+  );
 
   const client = {
     from: vi.fn().mockImplementation((table: string) => {
@@ -587,6 +623,59 @@ describe("getEvents", () => {
       expect(selectOpts?.head).toBe(true);
       // Total still counts the recurring occurrences (stable across pages).
       expect(result.count).toBe(60);
+    });
+
+    it("hasMore is false when Query 1 returns a short page, even if count over-counts (M4)", async () => {
+      // The over-counted `total` (r1.count + r2count, ignoring display-time
+      // isEventOver filtering + dedup) previously kept the load-more gate
+      // `events.length < totalCount` true forever → repeated empty fetches.
+      // hasMore is driven by Query 1 page-fullness instead: one row < limit 30
+      // ⇒ no more pages, regardless of the inflated count.
+      const oneEvent = {
+        id: "evt-short",
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      };
+      const { client } = createClient({
+        eventsData: [oneEvent],
+        eventsCount: 50,
+        occurrencesData: [],
+        occurrencesCount: 0,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
+
+      // count (50 DB total) still exceeds the single displayed row — the old
+      // `events.length < totalCount` gate would show "Load more" forever.
+      expect(result.count).toBe(50);
+      expect(result.count).toBeGreaterThan(result.data.length);
+      expect(result.hasMore).toBe(false); // but load-more stops at the true end
+    });
+
+    it("hasMore is true when Query 1 fills its page (another page may exist)", async () => {
+      const fullPage = Array.from({ length: 30 }, (_, i) => ({
+        id: `evt-${i}`,
+        title: "Concert",
+        start_time: "2026-04-18T19:00:00+08:00",
+        end_time: "2026-04-18T22:00:00+08:00",
+        status: "active",
+        is_recurring: false,
+        venue: null,
+      }));
+      const { client } = createClient({
+        eventsData: fullPage,
+        eventsCount: 200,
+        occurrencesData: [],
+        occurrencesCount: 0,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
+
+      expect(result.hasMore).toBe(true);
     });
   });
 

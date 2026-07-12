@@ -141,9 +141,16 @@ function getDateRange(filter: string, serverNow: Date): { start: string; end: st
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Page size for the recurring-occurrence query (Query 2). Kept well above a
-// realistic single window's occurrence count so the common case is one page.
-const RECURRING_OCCURRENCE_CAP = 2000;
+// Page size for the recurring-occurrence query (Query 2). MUST stay ≤ the
+// Supabase project's db-max-rows (supabase/config.toml max_rows=1000, also the
+// Supabase default). PostgREST clamps every response to that cap, and
+// fetchAllPages treats a page shorter than `pageSize` as "exhausted" — so a
+// page size ABOVE the server cap makes a full-but-clamped page look short,
+// stopping the walk after page 0 and silently dropping the window tail (H1:
+// round-3 set this to 2000 while max_rows is 1000, re-introducing the very
+// truncation it claimed to close). At 1000 a full clamped page equals pageSize,
+// so pagination advances until a genuine partial page ends it.
+const RECURRING_OCCURRENCE_CAP = 1000;
 // Safety cap on how many pages fetchAllPages will walk before giving up — a
 // backstop against an unbounded loop, far above any real window (M1).
 const RECURRING_MAX_PAGES = 10;
@@ -230,7 +237,7 @@ function parseMockDate(mockDate: string | undefined): Date | null {
 export async function getEvents(
   client: SupabaseClient,
   filters: EventFilters = {},
-): Promise<{ data: Event[]; count: number }> {
+): Promise<{ data: Event[]; count: number; hasMore: boolean }> {
   const { category, date = "today", from, to, search, offset = 0, limit = 30, mockDate } = filters;
 
   // Dev-only: allow overriding current datetime via mockDate param
@@ -298,11 +305,12 @@ export async function getEvents(
     if (r1.error) throw r1.error;
 
     let filtered = (r1.data ?? []) as Event[];
+    const pastHasMore = (r1.data?.length ?? 0) >= limit;
     filtered = filtered.filter((e) => isEventOver(e, nowMs));
     // H3: true DB total (not the filtered page slice) so past-filter load-more
     // works too. r1 has count:"exact"; fall back to the slice length only if
     // the driver omitted it.
-    return { data: filtered, count: r1.count ?? filtered.length };
+    return { data: filtered, count: r1.count ?? filtered.length, hasMore: pastHasMore };
   }
 
   const startDate = toSGTDate(start);
@@ -445,5 +453,14 @@ export async function getEvents(
   // per-day pagination (tracked as the H5/M1 follow-up).
   const total = (r1.count ?? 0) + r2count;
 
-  return { data: filtered, count: total };
+  // M4: pagination is driven ONLY by Query 1 (non-recurring) — recurring
+  // occurrences are fetched in full on the first page and return [] on every
+  // later page. So "there is another page" is exactly "Query 1 filled its
+  // page", NOT `events.length < total`: `total` is a DB count that ignores the
+  // display-time isEventOver filter and r1/r2 dedup, so it can stay above
+  // events.length forever and keep a "Load more" button that only fetches empty
+  // pages. Expose page-fullness instead so the UI stops at the true end.
+  const hasMore = (r1.data?.length ?? 0) >= limit;
+
+  return { data: filtered, count: total, hasMore };
 }

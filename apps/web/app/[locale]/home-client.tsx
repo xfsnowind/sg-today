@@ -79,6 +79,11 @@ function HomeClientInner({
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
   const [totalCount, setTotalCount] = useState(initialCount);
+  // M4: whether another page exists. Driven by getEvents' `hasMore` (Query 1
+  // page-fullness), NOT `events.length < totalCount` — `totalCount` is a DB
+  // count that ignores display-time filtering + dedup, so it can stay above
+  // events.length and keep a "Load more" that only fetches empty pages.
+  const [hasMore, setHasMore] = useState(initialEvents.length < initialCount);
   const [fetchError, setFetchError] = useState(false);
   const [date, setDateState] = useState<DateFilter>(() => {
     // Mutual exclusion also applies on load (review F6): when a valid range
@@ -241,7 +246,11 @@ function HomeClientInner({
       setFetchError(false);
       const newOffset = reset ? 0 : offset;
       try {
-        const { data, count } = await getEvents(await loadSupabase(), {
+        const {
+          data,
+          count,
+          hasMore: more,
+        } = await getEvents(await loadSupabase(), {
           date,
           from: range.from ?? undefined,
           to: range.to ?? undefined,
@@ -262,6 +271,7 @@ function HomeClientInner({
           setOffset(newOffset + PAGE_SIZE);
         }
         setTotalCount(count);
+        setHasMore(more);
         if (search) trackEvent("view_search_results", { search_term: search, result_count: count });
       } catch (err) {
         if (isStale()) return;
@@ -557,7 +567,7 @@ function HomeClientInner({
         </div>
       </div>
 
-      {events.length < totalCount && (
+      {hasMore && (
         <div className="max-w-[1200px] mx-auto px-6 sm:px-10 pb-12">
           <LoadMore
             onClick={() => {
