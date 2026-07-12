@@ -19,8 +19,16 @@ export const MAX_RULE_BODY_LENGTH = 4000;
 // Host-escape / side-effect tokens. Deliberately does NOT include `while`/`for`
 // — legitimate date parsers iterate, and the scraper's vm timeout guards
 // runaway loops. Only host-escape tokens are rejected here.
+//
+// `Promise`/`async`/`await` are rejected (round-4 M1): the node:vm `timeout`
+// only bounds SYNCHRONOUS execution, so a body that returns a Promise whose
+// continuation loops (`return Promise.resolve().then(()=>{while(true){}})`)
+// returns in ~1ms — passing the timeout — and then pins the HOST event loop
+// with no timeout at the next await. A synchronous date/price parser never
+// needs them, and runExtractSandboxed also rejects a thenable RETURN value as
+// a runtime backstop.
 const FORBIDDEN =
-  /\b(process|require|module|exports|globalThis|global|eval|Function|constructor|__proto__|import|Buffer|fetch|XMLHttpRequest|setTimeout|setInterval|queueMicrotask)\b/;
+  /\b(process|require|module|exports|globalThis|global|eval|Function|constructor|__proto__|import|Buffer|fetch|XMLHttpRequest|setTimeout|setInterval|queueMicrotask|Promise|async|await)\b/;
 
 // The `\b` word-boundary list above catches `.constructor` and even the plain
 // `["constructor"]` string (the whole word appears intact). It does NOT catch
@@ -89,6 +97,18 @@ const REDOS_PATTERNS: RegExp[] = [
   // 3. Adjacent identical starred atoms — a*a*, .*.*, \d*\d* — which can match
   //    the same input two ways and blow up when followed by a failing tail.
   /(\\?.)\*\1\*/,
+  // 4. Nested-group amplification (round-4 H2). Rule 1's `[^()]*` span cannot
+  //    cross an inner paren, so wrapping the inner quantifier in an extra group
+  //    defeated it: ((a+))+, (((a+)))+, ((\d+))*, (?:(a+))+ all slipped through
+  //    (node-confirmed .test() hung >20s). This rule anchors on the structural
+  //    signal instead: an UNBOUNDED quantifier ([+*] or open-ended {n,}),
+  //    followed by one-or-more group closes `)`, then an OUTER quantifier
+  //    [*+{]. Because it matches from the inner quantifier to the closing
+  //    paren(s) it tolerates any depth of nesting. `[^(]*` between the inner
+  //    quantifier and the `)` keeps it from crossing into a sibling group, so
+  //    legitimate patterns whose quantified group is NOT re-quantified (e.g.
+  //    `\d+(x)+`, `(\d{4})+`, `\d{1,2}:\d{2}\s*(AM|PM)`) stay safe.
+  /(?:[+*]|\{\d+,\})[^(]*\)+\s*[*+{]/,
 ];
 
 /**

@@ -46,6 +46,15 @@ describe("isRuleBodySafe", () => {
     expect(isRuleBodySafe("return unescape('%63');")).toBe(false);
   });
 
+  it("rejects async primitives that dodge the vm timeout (round-4 M1)", () => {
+    // The vm timeout only bounds synchronous execution; a returned Promise whose
+    // continuation loops runs on the host event loop with no timeout. Block the
+    // async primitives a sync parser never needs.
+    expect(isRuleBodySafe("return Promise.resolve().then(()=>{while(true){}});")).toBe(false);
+    expect(isRuleBodySafe("return (async () => 1)();")).toBe(false);
+    expect(isRuleBodySafe("await something(); return null;")).toBe(false);
+  });
+
   it("still accepts numeric / identifier index access used by real parsers", () => {
     expect(isRuleBodySafe("const m = text.match(/x/); return m[1];")).toBe(true);
     expect(isRuleBodySafe("return arr[i + 1];")).toBe(true);
@@ -93,6 +102,16 @@ describe("isRegexPatternSafe (M2)", () => {
     expect(isRegexPatternSafe("(\\d{1,}){1,}")).toBe(false);
     expect(isRegexPatternSafe("([a-z]{2,})+")).toBe(false);
     expect(isRegexPatternSafe("(a{2,})*")).toBe(false);
+  });
+
+  it("rejects nested-group amplification the [^()] span missed (round-4 H2)", () => {
+    // Rule 1's inner span couldn't cross a paren, so an extra group layer around
+    // the inner quantifier bypassed it. All node-confirmed to hang .test().
+    expect(isRegexPatternSafe("((a+))+")).toBe(false);
+    expect(isRegexPatternSafe("(((a+)))+")).toBe(false);
+    expect(isRegexPatternSafe("((\\d+))*")).toBe(false);
+    expect(isRegexPatternSafe("(?:(a+))+")).toBe(false);
+    expect(isRegexPatternSafe("(([a-z]+)*)+")).toBe(false);
   });
 
   it("does not false-positive on bounded brace quantifiers (fixed inner width is linear)", () => {
@@ -144,5 +163,14 @@ describe("runExtractSandboxed", () => {
 
   it("interrupts an infinite loop via the wall-clock timeout", () => {
     expect(() => runExtractSandboxed("while(true){}", "x")).toThrow();
+  });
+
+  it("rejects a thenable return value (round-4 M1 async-timeout bypass)", () => {
+    // A body constructing a promise via an intrinsic would return synchronously
+    // and dodge the timeout; the thenable-return guard throws before the
+    // continuation can reach the host event loop.
+    expect(() => runExtractSandboxed("return { then: function(){ while(true){} } };", "x")).toThrow(
+      /thenable/,
+    );
   });
 });

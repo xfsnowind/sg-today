@@ -44,5 +44,15 @@ export function runExtractSandboxed<T = unknown>(body: string, text: string): T 
   // by the new V8 realm automatically; process/require/fetch are not.
   const context = vm.createContext(Object.create(null));
   const wrapped = `(function(text){${body}})(${JSON.stringify(text)})`;
-  return vm.runInContext(wrapped, context, { timeout: EXEC_TIMEOUT_MS }) as T;
+  const result = vm.runInContext(wrapped, context, { timeout: EXEC_TIMEOUT_MS });
+  // Round-4 M1: the `timeout` only bounds SYNCHRONOUS execution. A body that
+  // returns a thenable (e.g. `return Promise.resolve().then(()=>{while(true){}})`)
+  // returns synchronously — passing the timeout — but its continuation would
+  // then run on the HOST microtask queue with no timeout and pin the process.
+  // A real date/price extractor returns a plain data object, never a promise;
+  // reject any thenable so it can never reach the caller's event loop.
+  if (result != null && typeof (result as { then?: unknown }).then === "function") {
+    throw new Error("extract_logic returned a thenable; async bodies are not allowed");
+  }
+  return result as T;
 }
