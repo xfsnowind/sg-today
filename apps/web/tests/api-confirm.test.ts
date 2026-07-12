@@ -62,6 +62,18 @@ describe("POST /admin/api/confirm", () => {
     expect(insert).not.toHaveBeenCalled();
   });
 
+  it("rejects a ReDoS-prone regex_pattern (H3: isRegexPatternSafe gate) and does NOT insert it", async () => {
+    const res = await POST(
+      makeRequest({
+        eventId: "e1",
+        saveRule: true,
+        rule: { ...safeRule, regex_pattern: "(a|a)*$" },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("inserts a safe rule body", async () => {
     const res = await POST(makeRequest({ eventId: "e1", saveRule: true, rule: safeRule }));
     expect(res.status).toBe(200);

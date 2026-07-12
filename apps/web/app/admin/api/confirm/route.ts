@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isRuleBodySafe } from "@sg-today/rule-safety";
+import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
 
@@ -17,12 +17,18 @@ export async function POST(request: Request) {
 
   if (!eventId) return NextResponse.json({ error: "eventId required" }, { status: 400 });
 
-  // Gate the learned rule body BEFORE any DB write (H2): the extract_function
-  // is executed by the scraper (node:vm sandbox) AND by the admin preview page,
-  // so it must pass the same static reject-list the scraper applies on persist.
-  // Reject up front so an unsafe body never reaches date_format_rules.
-  if (saveRule && rule && !isRuleBodySafe(rule.extract_function)) {
-    return NextResponse.json({ error: "unsafe rule body" }, { status: 400 });
+  // Gate the learned rule BEFORE any DB write: the extract_function is executed
+  // by the scraper (node:vm sandbox) AND by the admin preview page, and the
+  // regex_pattern is run with `.test()` on the scraper main thread. Both must
+  // pass the same static reject-lists the scraper applies on persist (H2/H3),
+  // so an unsafe body or a ReDoS-prone pattern never reaches date_format_rules.
+  if (saveRule && rule) {
+    if (!isRuleBodySafe(rule.extract_function)) {
+      return NextResponse.json({ error: "unsafe rule body" }, { status: 400 });
+    }
+    if (!isRegexPatternSafe(rule.regex_pattern)) {
+      return NextResponse.json({ error: "unsafe rule regex" }, { status: 400 });
+    }
   }
 
   // Update event with corrected times

@@ -20,6 +20,22 @@ describe("isRuleBodySafe", () => {
     expect(isRuleBodySafe("return ({}).constructor.constructor('return 1')();")).toBe(false);
   });
 
+  it("rejects the string-concat computed-member bypass of the token blacklist (H2)", () => {
+    // `["con"+"structor"]` reassembles `constructor` so the \b word-boundary
+    // list misses it; the bracket-string-access rule must catch it.
+    expect(isRuleBodySafe(`return ({})["con"+"structor"]["con"+"structor"]("return 1")()`)).toBe(
+      false,
+    );
+    expect(isRuleBodySafe(`return window["doc"+"ument"].cookie;`)).toBe(false);
+    // Plain quoted-key access is also rejected (learned parsers don't need it).
+    expect(isRuleBodySafe(`return obj["constructor"];`)).toBe(false);
+  });
+
+  it("still accepts numeric / identifier index access used by real parsers", () => {
+    expect(isRuleBodySafe("const m = text.match(/x/); return m[1];")).toBe(true);
+    expect(isRuleBodySafe("return arr[i + 1];")).toBe(true);
+  });
+
   it("rejects non-strings and over-long bodies", () => {
     expect(isRuleBodySafe(null)).toBe(false);
     expect(isRuleBodySafe(123)).toBe(false);
@@ -38,6 +54,27 @@ describe("isRegexPatternSafe (M2)", () => {
     expect(isRegexPatternSafe("(a+)+$")).toBe(false);
     expect(isRegexPatternSafe("(\\d+\\s*)+")).toBe(false);
     expect(isRegexPatternSafe("(a*)*")).toBe(false);
+    expect(isRegexPatternSafe("(.*,)*$")).toBe(false);
+    expect(isRegexPatternSafe("(a+){10}")).toBe(false); // counting repetition on group
+  });
+
+  it("rejects alternation-under-quantifier with overlapping branches (H1)", () => {
+    expect(isRegexPatternSafe("(a|a)*$")).toBe(false);
+    expect(isRegexPatternSafe("(\\d+|\\d+)*")).toBe(false);
+    expect(isRegexPatternSafe("(a|ab)+c")).toBe(false);
+  });
+
+  it("rejects adjacent identical starred atoms (H1)", () => {
+    expect(isRegexPatternSafe("a*a*a*b")).toBe(false);
+    expect(isRegexPatternSafe(".*.*x")).toBe(false);
+    expect(isRegexPatternSafe("\\d*\\d*")).toBe(false);
+  });
+
+  it("does not false-positive on legitimate multi-atom patterns", () => {
+    expect(isRegexPatternSafe("\\d{1,2}\\s+\\w+\\s+\\d{4}")).toBe(true);
+    expect(isRegexPatternSafe("(Jan|Feb|Mar)\\s+\\d{4}")).toBe(true); // alternation, not quantified
+    expect(isRegexPatternSafe("\\d{4}-\\d{2}-\\d{2}")).toBe(true);
+    expect(isRegexPatternSafe("a*b*")).toBe(true); // different atoms, not ReDoS
   });
 
   it("rejects non-strings and over-long patterns", () => {

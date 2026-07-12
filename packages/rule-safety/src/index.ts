@@ -22,35 +22,60 @@ export const MAX_RULE_BODY_LENGTH = 4000;
 const FORBIDDEN =
   /\b(process|require|module|exports|globalThis|global|eval|Function|constructor|__proto__|import|Buffer|fetch|XMLHttpRequest|setTimeout|setInterval|queueMicrotask)\b/;
 
+// The `\b` word-boundary list above catches `.constructor` and even the plain
+// `["constructor"]` string (the whole word appears intact). It does NOT catch
+// a token reassembled by string concatenation, e.g. `["con"+"structor"]`, which
+// reaches Function via the object prototype and bypasses the blacklist entirely.
+// Legitimate date/price extractors index arrays/matches by number or identifier
+// (`m[1]`, `arr[i]`) — they never need a STRING-LITERAL computed member access.
+// So reject any bracket member access that contains a quote character: this
+// blocks `obj["anything"]` and, crucially, the split-token `["con"+"structor"]`
+// bypass. This is defense-in-depth for the browser preview path (which has no
+// node:vm sandbox); the scraper still executes learned bodies inside node:vm.
+const BRACKET_STRING_ACCESS = /\[[^\]]*["'`]/;
+
 /**
  * Static pre-persist gate. Returns false for bodies that are non-strings,
- * empty, over-long, or reference a host-escape token. Callers should skip the
- * DB write (and surface it) rather than throw.
+ * empty, over-long, reference a host-escape token, or use string-literal
+ * computed member access (constructor-reassembly bypass). Callers should skip
+ * the DB write (and surface it) rather than throw.
  */
 export function isRuleBodySafe(body: unknown): body is string {
   if (typeof body !== "string") return false;
   if (body.length === 0 || body.length > MAX_RULE_BODY_LENGTH) return false;
-  return !FORBIDDEN.test(body);
+  if (FORBIDDEN.test(body)) return false;
+  return !BRACKET_STRING_ACCESS.test(body);
 }
 
 export const MAX_REGEX_PATTERN_LENGTH = 400;
 
-// Catastrophic-backtracking heuristic: a quantified group whose own body also
-// contains a quantifier — the classic ReDoS shape ((a+)+, (a*)*, (\d+\s*)+).
-// Not a complete ReDoS detector, but it rejects the patterns most likely to
-// hang `regex.test()` on adversarial input (M2). Learned regexes are simple
-// format-detectors, so legitimate rules never need nested quantifiers.
-const NESTED_QUANTIFIER = /\([^()]*[+*][^()]*\)\s*[+*]/;
+// Catastrophic-backtracking heuristics. A perfect ReDoS detector is undecidable,
+// but these reject the common evil-regex families that actually hang
+// `regex.test()` on adversarial input. Learned regexes are simple format
+// detectors (e.g. `\d{1,2}:\d{2}\s*(AM|PM)`), so none of these shapes is
+// legitimate for a learned rule.
+const REDOS_PATTERNS: RegExp[] = [
+  // 1. Nested quantifier: a quantified group whose body also contains a
+  //    quantifier, then quantified again — (a+)+, (a*)*, (\d+\s*)+, (.*,)*, (a+){10}.
+  /\([^()]*[+*][^()]*\)\s*[*+{]/,
+  // 2. Alternation-under-quantifier with overlapping branches — (a|a)*, (a|ab)+,
+  //    (\d+|\d+)* — the classic exponential-backtracking shape the nested-quantifier
+  //    rule misses because the inner branches carry no quantifier themselves.
+  /\([^()]*\|[^()]*\)\s*[*+{]/,
+  // 3. Adjacent identical starred atoms — a*a*, .*.*, \d*\d* — which can match
+  //    the same input two ways and blow up when followed by a failing tail.
+  /(\\?.)\*\1\*/,
+];
 
 /**
  * Static gate for a DeepSeek-learned `regex_pattern` before it is compiled and
  * run against untrusted scraped text. Rejects non-strings, empty/over-long
- * patterns, and nested-quantifier shapes prone to catastrophic backtracking.
- * The regex runs on the scraper's main thread with no timeout, so a bad pattern
- * could otherwise pin the process on a crafted page.
+ * patterns, and the catastrophic-backtracking families above. The regex runs on
+ * the scraper's main thread with no timeout, so a bad pattern could otherwise
+ * pin the process on a crafted page. Applied on BOTH persist and execute.
  */
 export function isRegexPatternSafe(pattern: unknown): pattern is string {
   if (typeof pattern !== "string") return false;
   if (pattern.length === 0 || pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
-  return !NESTED_QUANTIFIER.test(pattern);
+  return !REDOS_PATTERNS.some((re) => re.test(pattern));
 }

@@ -13,6 +13,7 @@ import { supabase } from "./supabase.js";
 import { callDeepSeekPrice, type DeepSeekPriceResponse } from "./deepseek.js";
 import { savePricePattern, clearPricePatternCache } from "./price-runner.js";
 import { isRuleBodySafe } from "./rule-safety.js";
+import { isRegexPatternSafe } from "@sg-today/rule-safety";
 
 function isDeepSeekSkipped(): boolean {
   return process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
@@ -67,6 +68,8 @@ export async function processPriceAutoFix(
       // price-runner.runExtract executes them (sandboxed) on every scrape.
       if (!isRuleBodySafe(rule.extract_function)) {
         ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
+      } else if (!isRegexPatternSafe(rule.regex_pattern)) {
+        ruleSaveError = "rule rejected by isRegexPatternSafe (ReDoS-prone regex_pattern)";
       } else {
         try {
           await savePricePattern(source, rule, { is_active: shouldBeActive });
