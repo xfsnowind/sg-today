@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isValidEmail } from "@/lib/email-validation";
-import { escapeHtml } from "@/lib/escape-html";
+import { escapeHtml, safeFilename } from "@/lib/escape-html";
 
 export const runtime = "edge";
 
@@ -80,7 +80,9 @@ export async function POST(request: Request) {
   // Build Resend attachments
   const attachments = await Promise.all(
     validFiles.map(async (f) => ({
-      filename: f.name,
+      // L2: the upload name is user-controlled — reduce to a safe basename so a
+      // path/RTL-override/control-char name can't disguise itself in the inbox.
+      filename: safeFilename(f.name),
       content: await fileToBase64(f),
     })),
   );
