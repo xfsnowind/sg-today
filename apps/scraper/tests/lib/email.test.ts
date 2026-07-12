@@ -8,7 +8,10 @@ describe("sendScrapeDigest", () => {
     vi.clearAllMocks();
     vi.resetModules();
     delete process.env.RESEND_API_KEY;
-    delete process.env.ADMIN_EMAIL;
+    // Recipient present by default so the "sends" cases have a target (round-8
+    // R8-1 removed the hardcoded personal-email fallback — the digest now
+    // requires ADMIN_EMAIL). The dedicated skip test below deletes it.
+    process.env.ADMIN_EMAIL = "admin@example.com";
   });
 
   afterEach(() => {
@@ -42,6 +45,18 @@ describe("sendScrapeDigest", () => {
   }
 
   it("skips sending when RESEND_API_KEY is not set", async () => {
+    const mockFetch = vi.fn();
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(makeDigest());
+
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("skips sending when ADMIN_EMAIL is not set — no hardcoded fallback (round-8 R8-1)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    delete process.env.ADMIN_EMAIL;
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
 
@@ -135,7 +150,7 @@ describe("sendScrapeDigest", () => {
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
     expect(body.from).toContain("SG Today");
-    expect(body.to).toBe("xfsnowind@gmail.com");
+    expect(body.to).toBe("admin@example.com"); // ADMIN_EMAIL from beforeEach (R8-1: no hardcoded fallback)
     expect(body.subject).toContain("50 events");
     expect(body.subject).toContain("1 auto-fixed");
     expect(body.subject).toContain("1 need review");

@@ -3,7 +3,11 @@
 
 import type { DeepSeekStats } from "./deepseek-stats.js";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "xfsnowind@gmail.com";
+// Read at send time (not module load) with NO hardcoded fallback (round-8
+// R8-1): a personal-address default silently shipped digests — event data +
+// DeepSeek usage stats — to one inbox on any fork/misconfig. sendScrapeDigest
+// now skips-and-warns when ADMIN_EMAIL is unset, matching the fail-closed
+// policy the public web email routes use.
 
 export interface AutoResolvedItem {
   title: string;
@@ -274,6 +278,11 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.warn("[email] RESEND_API_KEY not set, skipping email");
+    return;
+  }
+  const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+  if (!ADMIN_EMAIL) {
+    console.warn("[email] ADMIN_EMAIL not set, skipping digest (no hardcoded fallback)");
     return;
   }
 
