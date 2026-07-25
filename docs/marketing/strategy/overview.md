@@ -199,11 +199,11 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 
 | Day | Time (SGT) | Content |
 |-----|-----------|---------|
-| Monday | 12:00 PM | 本周活动预览 (This Week Preview) |
 | Wednesday | 12:00 PM | 亲子/家庭活动 (Family Events) |
 | Friday | 11:00 AM | 周末活动攻略 (Weekend Guide) — **best performing slot** |
-| Saturday | 10:00 AM | 免费活动合集 (Free Events Roundup) |
 | Sunday | 6:00 PM | 下周值得期待 (Next Week Preview) |
+
+> Cadence trimmed 2026-07-25: the Monday "This Week Preview" slot was dropped (Sunday's Next Week Preview already covers the coming week) and the Saturday "Free Events Roundup" slot was dropped (Friday night's Weekend Guide already covers the weekend).
 
 **Post format best practices:**
 - **Cover image:** Bright, clean, with Chinese text overlay. Use Canva templates.

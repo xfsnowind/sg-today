@@ -42,8 +42,8 @@ No top-level 4:5 `cover.jpg` / `event-*.jpg` — Instagram/Facebook are reel-fir
 | `week` / `week preview` | `week-preview` | week | all | balanced |
 | `family` | `family` | week | family | balanced |
 | `next week` / `next-week` | `next-week` | next-week | all | balanced |
-| `batch` | runs all five | — | — | — |
-| (no args) | `weekend-guide` | — | — | — |
+| `batch` | runs the 3 cadence themes (family + weekend-essentials + next-week) | — | — | — |
+| (no args) | `weekend-essentials` | — | — | — |
 
 Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 
@@ -654,7 +654,7 @@ The cover is NOT a P×S composition. It picks ONE template from the **C-template
 | `C07-swiss-color-block` | Split canvas, big Swiss-style numeral + word top, bold sans title bottom | Count-driven headlines (`9 picks`, `12 free events`). Modernist / design-conscious weeks. Mixed-source photos that look bad gridded. | No clear count headline. Photo-driven post. Brand voice needs warmth (Swiss reads cool). |
 | `C01-photo-mosaic` | Legacy 3×3 with info-badge cell — kept as fallback only | Don't pick by default. Use only when C02's grid fails on visually-identical photo sets. | Default new posts — use C02 instead. |
 
-**Vary across the run.** A weekly batch (week-preview + family + weekend-essentials + weekend-guide + next-week) where every theme uses C02 produces 5 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. week-preview → C03 (quiet announcement), family → C06 (4 kid-friendly photos), weekend-essentials → C02 (full grid), weekend-guide → C07 (Swiss number), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
+**Vary across the run.** A weekly batch (family + weekend-essentials + next-week) where every theme uses C02 produces 3 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. family → C06 (4 kid-friendly photos), weekend-essentials → C02 (full grid), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
 
 **Latin sizing — applies across every C-template that carries a serif title.** Latin glyphs run wider per character (≈ 0.55 em-width vs CJK ≈ 1.0). Cap Latin title L1/L2 sizes at the *Latin* side of the C-template's per-line spec (C02: 140px, C03: 156px, C04: 140px, C05: 116px, C06: 116px, C07: 96px sans). Strings like `8 Free Picks` / `This Weekend` need ~12 chars × 140px × 0.55 ≈ 920px and fit the 1080-wide canvas at those caps; jumping to the CJK side (156-172px) will overflow.
 
