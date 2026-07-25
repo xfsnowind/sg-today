@@ -55,17 +55,6 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       // until one of the two terminal states materialises. Empty-state copy
       // was "No events found" historically — that string never existed in
       // the rendered page; "Nothing here yet" is the actual home-client copy.
-      await expect
-        .poll(
-          async () => {
-            const body = (await page.textContent("body")) ?? "";
-            const hasWeekendDays = body.includes("Saturday") || body.includes("Sunday");
-            const hasNoEvents = body.includes("Nothing here yet");
-            return hasWeekendDays || hasNoEvents;
-          },
-          { timeout: 10_000, message: "weekend filter never resolved to events or empty state" },
-        )
-        .toBe(true);
       // Weekend grouping surfaces weekend days. We do NOT assert the ABSENCE of
       // other weekday sections: the pre-window clamp is unit-tested
       // deterministically (getRangeStartDateKey in
@@ -73,15 +62,27 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       // packages/supabase-client's events.test.ts, whereas E2E runs against live
       // prod Supabase (audit finding M8) where year-long recurring events
       // legitimately render many weekdays — asserting their absence here is a
-      // data-dependent false failure. Assert the meaningful, data-robust part:
-      // when the weekend view has content, at least one Saturday/Sunday section.
-      const weekendHeaders = await page.locator("section[aria-label] h2").allTextContents();
-      if (weekendHeaders.length > 0) {
-        expect(
-          weekendHeaders.some((h) => h.includes("Saturday") || h.includes("Sunday")),
-          "weekend view should surface at least one Saturday/Sunday section when it has content",
-        ).toBe(true);
-      }
+      // data-dependent false failure. Assert the meaningful, data-robust part —
+      // when the weekend view has content, at least one Saturday/Sunday
+      // SECTION — inside the poll itself: sampling headers right after a
+      // body-text match raced the still-settling render (an event blurb
+      // containing "Saturday" satisfied the old body-text poll while the
+      // section list was mid-update; observed on next 15.5.21).
+      await expect
+        .poll(
+          async () => {
+            const body = (await page.textContent("body")) ?? "";
+            if (body.includes("Nothing here yet")) return true;
+            const headers = await page.locator("section[aria-label] h2").allTextContents();
+            return headers.some((h) => h.includes("Saturday") || h.includes("Sunday"));
+          },
+          {
+            timeout: 10_000,
+            message:
+              "weekend filter never resolved to a Saturday/Sunday section or the empty state",
+          },
+        )
+        .toBe(true);
 
       // Week + multi-day grouping
       await pillBtn("This Week").click();

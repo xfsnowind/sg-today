@@ -48,7 +48,10 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   const applyRouteSearch = useCallback(
     (next: string) => {
       lastEmittedRef.current = next;
-      const params = new URLSearchParams(searchParams.toString());
+      // Build from the LIVE URL, not the useSearchParams snapshot: the
+      // snapshot lags params another writer (home category tabs / date
+      // pills) just committed, and rebuilding from it would erase them.
+      const params = new URLSearchParams(window.location.search);
       if (next) params.set("search", next);
       else params.delete("search");
       const qs = params.toString();
@@ -57,9 +60,19 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
       const isExhibitions = /\/exhibitions\/?$/.test(pathname);
       const base = isExhibitions ? pathname.replace(/\/+$/, "") : localeHome;
       const target = base === "/" ? `/${qs ? `?${qs}` : ""}` : `${base}${qs ? `?${qs}` : ""}`;
-      router.replace(target, { scroll: false });
+      if (pathname.replace(/\/+$/, "") === base || pathname === base) {
+        // Same-path, querystring-only update → shallow native replaceState.
+        // Synchronous, no RSC round trip, and immune to the overlapping
+        // router-transition race (two in-flight router.replace() calls
+        // commit in nondeterministic order on next >=15.5.21, so a pending
+        // search emit could wipe a category the user just picked).
+        // useSearchParams/usePathname track native history calls since 14.1.
+        window.history.replaceState(null, "", target);
+      } else {
+        router.replace(target, { scroll: false });
+      }
     },
-    [router, pathname, searchParams],
+    [router, pathname],
   );
 
   const emit = onSearch ?? applyRouteSearch;

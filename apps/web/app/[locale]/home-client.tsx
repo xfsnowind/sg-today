@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef, Suspense } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
@@ -79,7 +79,6 @@ function HomeClientInner({
   // crawlers and Google's first pass see the same content. The
   // <BrowseAllNav> hub grid stays outside in the page files.
   const t = useTranslations("home");
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -189,7 +188,14 @@ function HomeClientInner({
     if (newRange.to) params.set("to", newRange.to);
     if (mockDateParam) params.set("mockDate", mockDateParam);
     const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // Shallow native replaceState instead of router.replace: filter changes
+    // are querystring-only (all data fetching is client-side), and two
+    // overlapping router transitions (e.g. the nav SearchBar's debounced
+    // search emit + a category click) commit in nondeterministic order on
+    // next >=15.5.21 — the later commit silently erased the earlier params.
+    // useSearchParams tracks native history calls, so the mirror effects
+    // and analytics below keep working.
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
     if (typeof window !== "undefined") {
       // Filter changes update the querystring on the same path; AnalyticsInit
       // keys its SPA page_view on pathname only (see #7), so a querystring-only
@@ -203,6 +209,15 @@ function HomeClientInner({
     }
   }
 
+  // The `search` mirror state can lag the URL by a render (the nav SearchBar
+  // writes ?search= shallowly and the searchParams effect syncs afterwards).
+  // Writers that do NOT own search read the LIVE value so a just-committed
+  // search isn't resurrected or dropped by their URL rebuild.
+  function liveSearch(): string {
+    if (typeof window === "undefined") return search;
+    return new URLSearchParams(window.location.search).get("search") ?? "";
+  }
+
   function setDate(newDate: DateFilter) {
     trackEvent("filter_change", {
       filter_type: "date",
@@ -214,7 +229,7 @@ function HomeClientInner({
     setDateState(newDate);
     // Mutual exclusion (issue #45): a discrete preset replaces any range.
     if (rangeActive) setRangeState(EMPTY_RANGE);
-    updateURL(newDate, category, search, EMPTY_RANGE);
+    updateURL(newDate, category, liveSearch(), EMPTY_RANGE);
   }
 
   function setRange(r: DateRange) {
@@ -226,7 +241,7 @@ function HomeClientInner({
     // A range replaces the discrete preset; reset it so clearing the range
     // later lands back on the default "Today" view.
     if (active && date !== "today") setDateState("today");
-    updateURL(active ? "today" : date, category, search, r);
+    updateURL(active ? "today" : date, category, liveSearch(), r);
   }
 
   function setCategory(newCategory: string) {
@@ -238,7 +253,7 @@ function HomeClientInner({
     });
     maybeFireStickyEngaged();
     setCategoryState(newCategory);
-    updateURL(date, newCategory, search, range);
+    updateURL(date, newCategory, liveSearch(), range);
   }
 
   function setSearch(newSearch: string) {

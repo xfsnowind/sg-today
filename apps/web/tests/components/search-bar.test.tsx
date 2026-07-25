@@ -43,34 +43,45 @@ async function typeAndSettle(term: string) {
 }
 
 describe("<SearchBar> self-routing", () => {
+  // Same-path querystring updates go through the NATIVE history API (shallow,
+  // synchronous — two overlapping router.replace() transitions commit in
+  // nondeterministic order on next >=15.5.21 and can erase each other's
+  // params); only cross-page navigation still uses router.replace.
+  const historySpy = vi.spyOn(window.history, "replaceState");
+
   beforeEach(() => {
     vi.useFakeTimers();
     replace.mockClear();
+    window.history.replaceState(null, "", "/"); // reset jsdom URL
+    historySpy.mockClear();
     for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
   });
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("stays on /exhibitions and updates ?search= in place", async () => {
+  it("stays on /exhibitions and updates ?search= in place (shallow)", async () => {
     mockPathname = "/exhibitions";
     render(<SearchBar />);
     await typeAndSettle("jazz");
-    expect(replace).toHaveBeenCalledWith("/exhibitions?search=jazz", { scroll: false });
+    expect(historySpy).toHaveBeenCalledWith(null, "", "/exhibitions?search=jazz");
+    expect(replace).not.toHaveBeenCalled();
   });
 
-  it("stays on /zh/exhibitions for the Chinese locale", async () => {
+  it("stays on /zh/exhibitions for the Chinese locale (shallow)", async () => {
     mockPathname = "/zh/exhibitions";
     render(<SearchBar />);
     await typeAndSettle("jazz");
-    expect(replace).toHaveBeenCalledWith("/zh/exhibitions?search=jazz", { scroll: false });
+    expect(historySpy).toHaveBeenCalledWith(null, "", "/zh/exhibitions?search=jazz");
+    expect(replace).not.toHaveBeenCalled();
   });
 
-  it("routes other pages to the home page", async () => {
+  it("routes other pages to the home page via the router", async () => {
     mockPathname = "/about";
     render(<SearchBar />);
     await typeAndSettle("jazz");
     expect(replace).toHaveBeenCalledWith("/?search=jazz", { scroll: false });
+    expect(historySpy).not.toHaveBeenCalled();
   });
 
   it("keeps the /zh prefix when routing home from a Chinese page", async () => {
@@ -78,23 +89,42 @@ describe("<SearchBar> self-routing", () => {
     render(<SearchBar />);
     await typeAndSettle("jazz");
     expect(replace).toHaveBeenCalledWith("/zh?search=jazz", { scroll: false });
+    expect(historySpy).not.toHaveBeenCalled();
   });
 
-  it("home page keeps its existing behaviour", async () => {
+  it("home page updates in place (shallow)", async () => {
     mockPathname = "/";
     render(<SearchBar />);
     await typeAndSettle("jazz");
-    expect(replace).toHaveBeenCalledWith("/?search=jazz", { scroll: false });
+    expect(historySpy).toHaveBeenCalledWith(null, "", "/?search=jazz");
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("clearing the search removes the param but keeps the page", async () => {
     mockPathname = "/exhibitions";
     mockSearchParams.set("search", "jazz");
+    window.history.replaceState(null, "", "/exhibitions?search=jazz");
+    historySpy.mockClear();
     render(<SearchBar />);
     const clearBtn = screen.getAllByRole("button", { name: /clear search/i })[0];
     await act(async () => {
       fireEvent.click(clearBtn);
     });
-    expect(replace).toHaveBeenCalledWith("/exhibitions", { scroll: false });
+    expect(historySpy).toHaveBeenCalledWith(null, "", "/exhibitions");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("preserves params another writer committed to the URL (freshness)", async () => {
+    // Regression: the emit used to rebuild the querystring from the
+    // useSearchParams snapshot, which lags a category the home tabs just
+    // wrote via history.replaceState — the search emit then erased it.
+    mockPathname = "/";
+    render(<SearchBar />);
+    // Another writer (category tabs) commits AFTER render, BEFORE the emit.
+    window.history.replaceState(null, "", "/?category=music");
+    historySpy.mockClear();
+    await typeAndSettle("jazz");
+    expect(historySpy).toHaveBeenCalledWith(null, "", "/?category=music&search=jazz");
+    expect(replace).not.toHaveBeenCalled();
   });
 });

@@ -17,6 +17,14 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => mockSearchParams,
 }));
 
+// Filter/search URL writes go through the NATIVE history API (shallow — see
+// home-client updateURL / SearchBar applyRouteSearch: overlapping
+// router.replace transitions commit in nondeterministic order on next
+// >=15.5.21 and erased each other's params). URL assertions target this spy;
+// `mockRouterReplace` stays only for the components that still route.
+const historySpy = vi.spyOn(window.history, "replaceState");
+const lastHistoryUrl = () => historySpy.mock.calls.at(-1)?.[2] as string;
+
 // Shared translation tables used by both the client-side useTranslations mock
 // and the server-side getTranslations mock.
 function makeTFunction(ns: string) {
@@ -404,6 +412,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(FAKE_NOW);
   mockRouterReplace.mockClear();
+  // Reset the jsdom URL — the shallow writers read window.location.search
+  // (liveSearch / applyRouteSearch), so a URL left by a previous test leaks.
+  window.history.replaceState(null, "", "/");
+  historySpy.mockClear();
   mockGetEvents.mockClear();
   mockTrackEvent.mockClear();
   mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
@@ -628,9 +640,7 @@ describe("HomeClient", () => {
         fireEvent.click(weekendPill);
       });
 
-      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("date=weekend"), {
-        scroll: false,
-      });
+      expect(historySpy).toHaveBeenCalledWith(null, "", expect.stringContaining("date=weekend"));
     });
 
     it("updates URL when category changes", async () => {
@@ -641,9 +651,7 @@ describe("HomeClient", () => {
         fireEvent.click(musicTab);
       });
 
-      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("category=music"), {
-        scroll: false,
-      });
+      expect(historySpy).toHaveBeenCalledWith(null, "", expect.stringContaining("category=music"));
     });
 
     it("removes default params from URL (today + all)", async () => {
@@ -656,7 +664,7 @@ describe("HomeClient", () => {
       });
 
       // Should be clean path without query params
-      expect(mockRouterReplace).toHaveBeenCalledWith("/", { scroll: false });
+      expect(historySpy).toHaveBeenCalledWith(null, "", "/");
     });
 
     it("updates URL when search changes (debounced)", async () => {
@@ -668,9 +676,7 @@ describe("HomeClient", () => {
         await vi.advanceTimersByTimeAsync(300);
       });
 
-      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("search=jazz"), {
-        scroll: false,
-      });
+      expect(historySpy).toHaveBeenCalledWith(null, "", expect.stringContaining("search=jazz"));
     });
 
     it("removes search param from URL when search is cleared", async () => {
@@ -684,8 +690,7 @@ describe("HomeClient", () => {
       });
 
       // Should be back to clean path (no search param)
-      const lastCall = mockRouterReplace.mock.calls.at(-1);
-      expect(lastCall?.[0]).toBe("/");
+      expect(lastHistoryUrl()).toBe("/");
     });
 
     it("preserves date and category alongside search in URL", async () => {
@@ -697,8 +702,7 @@ describe("HomeClient", () => {
         await vi.advanceTimersByTimeAsync(300);
       });
 
-      const lastCall = mockRouterReplace.mock.calls.at(-1);
-      expect(lastCall?.[0]).toContain("search=concert");
+      expect(lastHistoryUrl()).toContain("search=concert");
     });
   });
 
@@ -910,7 +914,7 @@ describe("HomeClient", () => {
         await vi.advanceTimersByTimeAsync(100);
       });
 
-      const lastReplace = mockRouterReplace.mock.calls.at(-1)?.[0] as string;
+      const lastReplace = lastHistoryUrl();
       expect(lastReplace).toContain("from=2026-04-18");
       expect(lastReplace).toContain("to=2026-04-19");
       expect(mockGetEvents).toHaveBeenLastCalledWith(
@@ -1011,7 +1015,7 @@ describe("HomeClient", () => {
         await vi.advanceTimersByTimeAsync(100);
       });
 
-      const lastReplace = mockRouterReplace.mock.calls.at(-1)?.[0] as string;
+      const lastReplace = lastHistoryUrl();
       expect(lastReplace).not.toContain("date=weekend");
       expect(mockGetEvents).toHaveBeenLastCalledWith(
         expect.anything(),
@@ -1030,7 +1034,7 @@ describe("HomeClient", () => {
         await vi.advanceTimersByTimeAsync(100);
       });
 
-      const lastReplace = mockRouterReplace.mock.calls.at(-1)?.[0] as string;
+      const lastReplace = lastHistoryUrl();
       expect(lastReplace).toContain("date=tomorrow");
       expect(lastReplace).not.toContain("from=");
       expect(lastReplace).not.toContain("to=");
