@@ -1024,32 +1024,33 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 
 - **必须通过 skill** —— 单主题一次性贴用
   `/sg-today-rednote`（中文）或 `/sg-today-instagram`（英文）；
-  整周 cadence 用 `/sg-today-weekly-batch`（一次跑 3 主题 × 4 平台）。
+  整周 cadence 用 `/sg-today-weekly-batch`（一次跑 4 主题 × 4 平台）。
   三者都编排 P×S 定制 SVG pipeline（每张 slide 是一个独立 SVG，
   从 `_shared/single-image-templates.md` 选 Photo Treatment × Style Example）。
 - **`/sg-today-weekly-batch` 架构** —— 三阶段：
-  **Phase A** 主线程串行事件选择（6 个 job：3 主题 ×
+  **Phase A** 主线程串行事件选择（8 个 job：4 主题 ×
   {rednote, instagram}，每个 job 用自己的 publish_date 写 placeholder
   post.json，让下一主题的 `loadRecentSelectedUrls` 扫描时看到 source_url
-  并应用 −5 score penalty）；**Phase B** 6 个 sub-agent 并行
+  并应用 −5 score penalty）；**Phase B** 8 个 sub-agent 并行
   （每个 `theme × platform` 一个，独立完成渲染 slides + 写 caption +
-  finalize post.json）；**Phase C** 主线程写 3 FB + 3 Threads caption
+  finalize post.json）；**Phase C** 主线程写 4 FB + 4 Threads caption
   （复用 IG 图片集）。每个主题写到自己的发布日目录，匹配
   `docs/marketing/strategy/overview.md` §2 cadence
-  （family→周三、weekend-essentials→周五、next-week→周日；周一
-  week-preview 和周六 weekend-guide 已于 2026-07-25 从排期删去 ——
-  周日的 next-week 已预告下一周，周五晚的 weekend-essentials
-  已覆盖周末）—— 不是 3 主题都塞到同一天。
+  （week-preview→周一、family→周三、weekend-essentials→周五、
+  next-week→周日；周六 weekend-guide 已于 2026-07-25 从排期删去 ——
+  周五晚的 weekend-essentials 已覆盖周末；week-preview 曾短暂删去，
+  2026-07-26 恢复）—— 不是 4 主题都塞到同一天。
   停在「草稿就绪」（不推 R2、不发布）。
 - **跨主题事件去重** —— `loadRecentSelectedUrls`
   （`apps/scraper/src/social/query.ts`）扫描
   `output/social/{date}/{platform}/*/post.json`，7 天滚动窗口
   （release date + 之前 6 天，平台间隔离）。`queryEvents` 把得到的
   `Set<source_url>` 作为 `dedupUrls` 传给 `scoreEvent`，命中即 **−5 score
-  penalty**（软退让，强 marquee 仍能胜出）。这是 weekly-batch 3 主题
-  之间不会再选到同一 marquee 的机制 —— 周五 weekend-essentials
-  看到周三 family，周日 next-week 看到周三+周五，而周三 family
-  看到上一周的周五+周日帖子。
+  penalty**（软退让，强 marquee 仍能胜出）。这是 weekly-batch 4 主题
+  之间不会再选到同一 marquee 的机制 —— 周三 family 看到周一
+  week-preview，周五 weekend-essentials 看到周一+周三，周日
+  next-week 看到周一+周三+周五，而周一 week-preview 看到
+  上一周的周五+周日帖子。
 - **不要使用 `pnpm generate:social`。** 底层的
   `apps/scraper/src/social/generate.ts` 会回退到已废弃的
   `LAYOUTS` 模板路径，产出同模板 carousel。
@@ -1057,7 +1058,7 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 - **输出：** `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`
   （cover.jpg、event-*.jpg、post.json、caption.md —— 2026-06-03 起改用 JPG，
   q=85 progressive mozjpeg；R2 同步同时支持遗留 .png）。weekly-batch
-  下 `publish_date` 每主题不同（3 个日期 × 4 个平台 = 单次跑 12 个目录）。
+  下 `publish_date` 每主题不同（4 个日期 × 4 个平台 = 单次跑 16 个目录）。
 - **依赖：** `sharp`（图像合成）、`@napi-rs/canvas`（文本）。
   Caption 由 skill 手写，不调 Claude API。
 - **不写 DB。** 纯读端。

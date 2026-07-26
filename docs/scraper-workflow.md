@@ -1108,23 +1108,23 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 
 - **ALWAYS via skill** — `/sg-today-rednote` (single theme, Chinese) or
   `/sg-today-instagram` (single theme, English) for one-off posts;
-  `/sg-today-weekly-batch` for the full weekly cadence (3 themes × 4
+  `/sg-today-weekly-batch` for the full weekly cadence (4 themes × 4
   platforms in one shot). All three orchestrate the bespoke P×S SVG
   pipeline (one slide = one self-contained SVG drawing from
   `_shared/single-image-templates.md`).
 - **`/sg-today-weekly-batch` architecture** — three phases: **Phase A**
-  main-thread serial event selection (6 jobs: 3 themes × {rednote,
+  main-thread serial event selection (8 jobs: 4 themes × {rednote,
   instagram}, each picks events for its own publish-date directory so
   the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires
-  across themes); **Phase B** 6 parallel sub-agents (one per
+  across themes); **Phase B** 8 parallel sub-agents (one per
   `theme × platform`, each renders slides + writes caption + finalises
-  post.json); **Phase C** main-thread writes 3 FB + 3 Threads captions
+  post.json); **Phase C** main-thread writes 4 FB + 4 Threads captions
   reusing the IG image set. Each theme lands on its own publish-date
   directory matching `docs/marketing/strategy/overview.md` §2 cadence
-  (family→Wed, weekend-essentials→Fri, next-week→Sun; the Mon
-  week-preview and Sat weekend-guide slots were dropped 2026-07-25 —
-  Sun next-week already previews the week, Fri weekend-essentials
-  already covers the weekend) — NOT all bundled under one
+  (week-preview→Mon, family→Wed, weekend-essentials→Fri,
+  next-week→Sun; the Sat weekend-guide slot was dropped 2026-07-25 —
+  Fri weekend-essentials already covers the weekend; week-preview was
+  briefly dropped and restored 2026-07-26) — NOT all bundled under one
   folder. Stops at "drafts ready for review" (does not push R2, does
   not publish).
 - **Cross-post dedup** — `loadRecentSelectedUrls` (`apps/scraper/src/
@@ -1133,9 +1133,9 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
   per-platform isolation). `queryEvents` feeds the resulting
   `Set<source_url>` to `scoreEvent` as a soft **−5 score penalty**.
   This is what keeps weekly-batch from re-picking the same marquee
-  across the 3 themes — Fri weekend-essentials sees Wed family, Sun
-  next-week sees Wed+Fri, and Wed family sees the previous week's
-  Fri+Sun posts.
+  across the 4 themes — Wed family sees Mon week-preview, Fri
+  weekend-essentials sees Mon+Wed, Sun next-week sees Mon+Wed+Fri,
+  and Mon week-preview sees the previous week's Fri+Sun posts.
 - **Do NOT use `pnpm generate:social`.** The underlying
   `apps/scraper/src/social/generate.ts` falls back to the deprecated
   `LAYOUTS` template path, producing same-template carousels. The
@@ -1143,8 +1143,8 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 - **Output:** `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`
   (cover.jpg, event-*.jpg, post.json, caption.md — JPG since 2026-06-03,
   q=85 progressive mozjpeg; R2 sync supports legacy .png too). For
-  weekly-batch, `publish_date` differs per theme (3 dates × 4 platforms
-  = 12 directories per run).
+  weekly-batch, `publish_date` differs per theme (4 dates × 4 platforms
+  = 16 directories per run).
 - **Deps:** `sharp` (image composition), `@napi-rs/canvas` (text).
   Caption is hand-written by the skill, not Claude API.
 - **No DB writes.** Pure read-side.

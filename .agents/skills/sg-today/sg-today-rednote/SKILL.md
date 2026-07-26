@@ -33,7 +33,7 @@ Files written: `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` (plus 
 | `week` / `week preview` | `week-preview` | week | all | balanced |
 | `family` | `family` | week | family | balanced |
 | `next week` / `next-week` | `next-week` | next-week | all | balanced |
-| `batch` | runs the 3 cadence themes (family + weekend-essentials + next-week) | — | — | — |
+| `batch` | runs the 4 cadence themes (week-preview + family + weekend-essentials + next-week) | — | — | — |
 | (no args) | `weekend-essentials` | — | — | — |
 
 Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
@@ -657,7 +657,7 @@ The cover is NOT a P×S composition. It picks ONE template from the **C-template
 | `C07-swiss-color-block` | Split canvas, big Swiss-style numeral + word top, bold sans title bottom | Count-driven headlines (`9 picks`, `12 free events`). Modernist / design-conscious weeks. Mixed-source photos that look bad gridded. | No clear count headline. Photo-driven post. Brand voice needs warmth (Swiss reads cool). |
 | `C01-photo-mosaic` | Legacy 3×3 with info-badge cell — kept as fallback only | Don't pick by default. Use only when C02's grid fails on visually-identical photo sets. | Default new posts — use C02 instead. |
 
-**Vary across the run.** A weekly batch (family + weekend-essentials + next-week) where every theme uses C02 produces 3 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. family → C06 (4 kid-friendly photos), weekend-essentials → C02 (full grid), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
+**Vary across the run.** A weekly batch (week-preview + family + weekend-essentials + next-week) where every theme uses C02 produces 4 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. week-preview → C03 (quiet announcement), family → C06 (4 kid-friendly photos), weekend-essentials → C02 (full grid), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
 
 **Universal title-block contract — applies to every C-template:**
 
