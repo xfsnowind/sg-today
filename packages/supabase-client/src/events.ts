@@ -126,6 +126,14 @@ const RECURRING_OCCURRENCE_CAP = 1000;
 // backstop against an unbounded loop, far above any real window (M1).
 const RECURRING_MAX_PAGES = 10;
 
+// Page size / safety cap for the `fetchAll` walk over Query 1 (non-recurring).
+// Same rationale as the occurrence walk: exhaustion is driven by the exact
+// count, so the page size only tunes round-trips (1000 = the common Supabase
+// db-max-rows, one round-trip for a typical window); the page cap is a
+// runaway backstop (10k rows) far above any real ≤31-day window.
+const NONRECURRING_PAGE_SIZE = 1000;
+const NONRECURRING_MAX_PAGES = 10;
+
 /**
  * Walk a paginated source until every row is collected (M1). `fetchPage`
  * returns the rows for a given `(offset, pageSize)` PLUS the query's exact
@@ -223,8 +231,18 @@ function parseMockDate(mockDate: string | undefined): Date | null {
 export async function getEvents(
   client: SupabaseClient,
   filters: EventFilters = {},
-): Promise<{ data: Event[]; count: number; hasMore: boolean }> {
-  const { category, date = "today", from, to, search, offset = 0, limit = 30, mockDate } = filters;
+): Promise<{ data: Event[]; count: number; hasMore: boolean; nextOffset: number }> {
+  const {
+    category,
+    date = "today",
+    from,
+    to,
+    search,
+    offset = 0,
+    limit = 30,
+    fetchAll = false,
+    mockDate,
+  } = filters;
 
   // Dev-only: allow overriding current datetime via mockDate param
   const mockNow = process.env.NODE_ENV !== "production" ? parseMockDate(mockDate) : null;
@@ -247,47 +265,55 @@ export async function getEvents(
     : getDateRange(date, serverNow);
   const isPast = !hasRange && date === "past";
 
+  const safeSearch = search ? sanitizeSearch(search) : "";
+
   // --- Query 1: non-recurring events (existing logic + is_recurring filter) ---
   // `select("*")` flows every column on `events` including the I4 column
   // `schedule_pattern` — consumers (web UI time-line, JSON-LD emit) read
   // it preferentially over inferring from event_occurrences.
-  let q1 = client
-    .from("events")
-    .select("*, venue:venues(*)", { count: "exact" })
-    .eq("status", "active")
-    .eq("is_recurring", false)
-    .order("start_time", { ascending: !isPast })
-    .range(offset, offset + limit - 1);
+  // Built by a factory because PostgREST builders are single-use and the
+  // `fetchAll` walk below issues one builder per page.
+  const buildQ1 = () => {
+    let q1 = client
+      .from("events")
+      .select("*, venue:venues(*)", { count: "exact" })
+      .eq("status", "active")
+      .eq("is_recurring", false)
+      .order("start_time", { ascending: !isPast });
 
-  if (isPast) {
-    // Preset ranges always carry an upper bound.
-    q1 = q1.lt("start_time", end);
-  } else if (!hasRange && (date === "today" || date === "tomorrow")) {
-    // Include ongoing events (started before now, still running)
-    const nowIso = serverNow.toISOString();
-    q1 = q1.or(
-      `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
-    );
-  } else {
-    // Multi-day windows — weekend / week / next-week presets and custom
-    // from/to ranges alike: any event whose [start_time, end_time] interval
-    // overlaps [start, end). Custom from-only ranges carry the implicit
-    // +30d horizon from getCustomRange, so `end` is always concrete.
-    q1 = q1.lt("start_time", end).or(overlapsFrom(start));
-  }
+    if (isPast) {
+      // Preset ranges always carry an upper bound.
+      q1 = q1.lt("start_time", end);
+    } else if (!hasRange && (date === "today" || date === "tomorrow")) {
+      // Include ongoing events (started before now, still running)
+      const nowIso = serverNow.toISOString();
+      q1 = q1.or(
+        `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
+      );
+    } else {
+      // Multi-day windows — weekend / week / next-week presets and custom
+      // from/to ranges alike: any event whose [start_time, end_time] interval
+      // overlaps [start, end). Custom from-only ranges carry the implicit
+      // +30d horizon from getCustomRange, so `end` is always concrete.
+      q1 = q1.lt("start_time", end).or(overlapsFrom(start));
+    }
 
-  if (category && category !== "all") {
-    q1 = q1.contains("category", [category]);
-  }
+    if (category && category !== "all") {
+      q1 = q1.contains("category", [category]);
+    }
 
-  const safeSearch = search ? sanitizeSearch(search) : "";
-  if (safeSearch) {
-    q1 = q1.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
-  }
+    if (safeSearch) {
+      q1 = q1.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
+    }
+    return q1;
+  };
 
   // --- Query 2: recurring events via event_occurrences (skip for past filter) ---
   if (isPast) {
-    const r1 = await q1;
+    // The past archive keeps offset/limit pagination even under `fetchAll`:
+    // its query has no lower bound on start_time (the full history), so a
+    // whole-window walk would pull every event ever scraped.
+    const r1 = await buildQ1().range(offset, offset + limit - 1);
     if (r1.error) throw r1.error;
 
     let filtered = (r1.data ?? []) as Event[];
@@ -296,7 +322,12 @@ export async function getEvents(
     // H3: true DB total (not the filtered page slice) so past-filter load-more
     // works too. r1 has count:"exact"; fall back to the slice length only if
     // the driver omitted it.
-    return { data: filtered, count: r1.count ?? filtered.length, hasMore: pastHasMore };
+    return {
+      data: filtered,
+      count: r1.count ?? filtered.length,
+      hasMore: pastHasMore,
+      nextOffset: offset + limit,
+    };
   }
 
   const startDate = toSGTDate(start);
@@ -365,9 +396,63 @@ export async function getEvents(
     return { rows, count: rows.length };
   };
 
+  // Query 1 rows for this call: a single `limit`-sized page by default, or —
+  // under `fetchAll` — the whole remaining window from `offset`, walked page
+  // by page via fetchAllPages (count-driven, robust to the PostgREST
+  // db-max-rows clamp exactly like the occurrence walk above). fetchAll is
+  // what lets the home page render the full day: Query 1 orders by raw
+  // start_time ascending, so ongoing long-runners monopolise the head of the
+  // window and a single fixed-size page cut off mid-morning once a day
+  // outgrew it (353 events on 2026-08-01 vs the old 200-row client page).
+  const fetchNonRecurring = async (): Promise<{
+    rows: Event[];
+    dbCount: number;
+    hasMore: boolean;
+    nextOffset: number;
+  }> => {
+    if (!fetchAll) {
+      const r1 = await buildQ1().range(offset, offset + limit - 1);
+      if (r1.error) throw r1.error;
+      const rows = (r1.data ?? []) as Event[];
+      return {
+        rows,
+        dbCount: r1.count ?? rows.length,
+        // M4: "there is another page" is exactly "Query 1 filled its page" —
+        // see the hasMore note on the return below.
+        hasMore: rows.length >= limit,
+        nextOffset: offset + limit,
+      };
+    }
+    let dbCount: number | null = null;
+    const { rows, truncated } = await fetchAllPages<Event>(
+      async (off, size) => {
+        const { data, count, error } = await buildQ1().range(offset + off, offset + off + size - 1);
+        if (error) throw error;
+        if (count != null) dbCount = count;
+        // count:"exact" is the FULL match total independent of the range;
+        // fetchAllPages measures rows collected since our own `offset`, so
+        // shift the exhaustion target accordingly.
+        return { rows: (data ?? []) as Event[], total: count != null ? count - offset : null };
+      },
+      NONRECURRING_PAGE_SIZE,
+      NONRECURRING_MAX_PAGES,
+    );
+    if (truncated) {
+      console.warn(
+        `[getEvents] non-recurring fetchAll hit the ${NONRECURRING_MAX_PAGES}-page safety cap ` +
+          `(>${NONRECURRING_MAX_PAGES * NONRECURRING_PAGE_SIZE} rows); hasMore stays true so the caller can resume from nextOffset.`,
+      );
+    }
+    return {
+      rows,
+      dbCount: dbCount ?? offset + rows.length,
+      hasMore: truncated,
+      nextOffset: offset + rows.length,
+    };
+  };
+
   // Run Query 1 and the occurrence fetch in parallel.
-  const [r1, occ] = await Promise.all([q1, fetchOccurrences()]);
-  if (r1.error) throw r1.error;
+  const [r1, occ] = await Promise.all([fetchNonRecurring(), fetchOccurrences()]);
 
   const r2count = occ.count;
 
@@ -416,7 +501,7 @@ export async function getEvents(
   //   r1 (defensive guard against inconsistent is_recurring flags).
   const allData: Event[] = [];
   const r1Ids = new Set<string>();
-  for (const e of (r1.data ?? []) as Event[]) {
+  for (const e of r1.rows) {
     r1Ids.add(e.id);
     allData.push(e);
   }
@@ -434,24 +519,19 @@ export async function getEvents(
     !hasRange && date === "today" ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
   // H3: return the TRUE match total (non-recurring DB count + occurrence DB
-  // count), not this page's filtered.length. The home load-more gate is
-  // `events.length < totalCount`; returning filtered.length made it always
-  // false so pagination never triggered. Both counts are DB totals independent
-  // of offset, so the value is stable across pages. It is a mild OVER-count
-  // relative to what renders (display-time isEventOver filtering + r1/r2 dedup
-  // are not reflected), which at worst keeps the button for one extra page —
-  // acceptable versus never showing it. A fully exact total would need q2
-  // per-day pagination (tracked as the H5/M1 follow-up).
-  const total = (r1.count ?? 0) + r2count;
+  // count), not this page's filtered.length. Both counts are DB totals
+  // independent of offset, so the value is stable across pages. It is a mild
+  // OVER-count relative to what renders (display-time isEventOver filtering +
+  // r1/r2 dedup are not reflected) — fine for the hero stat; pagination is
+  // NOT driven by it (see hasMore below).
+  const total = r1.dbCount + r2count;
 
   // M4: pagination is driven ONLY by Query 1 (non-recurring) — recurring
   // occurrences are fetched in full on the first page and return [] on every
-  // later page. So "there is another page" is exactly "Query 1 filled its
-  // page", NOT `events.length < total`: `total` is a DB count that ignores the
-  // display-time isEventOver filter and r1/r2 dedup, so it can stay above
-  // events.length forever and keep a "Load more" button that only fetches empty
-  // pages. Expose page-fullness instead so the UI stops at the true end.
-  const hasMore = (r1.data?.length ?? 0) >= limit;
-
-  return { data: filtered, count: total, hasMore };
+  // later page. Default mode: "there is another page" is exactly "Query 1
+  // filled its page", NOT `events.length < total` (the over-counted total kept
+  // a "Load more" that only fetched empty pages). fetchAll mode: the window is
+  // complete unless the safety page cap truncated the walk, in which case the
+  // caller can resume from nextOffset.
+  return { data: filtered, count: total, hasMore: r1.hasMore, nextOffset: r1.nextOffset };
 }

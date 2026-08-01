@@ -1238,6 +1238,190 @@ describe("getEvents", () => {
     });
   });
 
+  // fetchAll — the home page must show the WHOLE window, not the first
+  // `limit` rows: Query 1 orders by raw start_time ascending, so ongoing
+  // long-runners (months-old start_times) monopolise the head of page 1 and
+  // every non-recurring event after mid-morning fell behind the "Load more"
+  // gate once a day exceeded the page size (353 events on 2026-08-01; the
+  // afternoon "Walk & Dine: Rail Corridor" report). With fetchAll, Query 1
+  // walks pages via fetchAllPages driven by the exact count — robust to the
+  // PostgREST db-max-rows clamp (limit=1M returns 1000 rows, so a giant
+  // single page is NOT a fix; it silently truncates AND kills hasMore).
+  describe("fetchAll (whole-window Query 1)", () => {
+    /**
+     * Page-aware events-table mock: `from("events")` returns a FRESH builder
+     * per call (PostgREST builders are single-use, and the fetch-all walk
+     * issues one builder per page). `.range(from, to)` slices `allEvents`,
+     * clamped to `serverMaxRows` per response — modelling the PostgREST
+     * db-max-rows cap that ignores how many rows the client asked for.
+     */
+    function createPagedClient({
+      allEvents,
+      serverMaxRows = 2,
+      occurrencesData = [] as unknown[],
+      serverNow = new Date("2026-04-18T08:00:00+08:00"),
+    }: {
+      allEvents: unknown[];
+      serverMaxRows?: number;
+      occurrencesData?: unknown[];
+      serverNow?: Date;
+    }) {
+      vi.setSystemTime(serverNow);
+      const rangeCalls: Array<[number, number]> = [];
+      const makeEventsChain = () => {
+        let from = 0;
+        let to = 0;
+        const chain: Record<string, unknown> = {};
+        for (const m of ["select", "eq", "gte", "lt", "or", "contains", "order"]) {
+          chain[m] = vi.fn().mockImplementation(() => chain);
+        }
+        chain.range = vi.fn().mockImplementation((f: number, t: number) => {
+          from = f;
+          to = t;
+          rangeCalls.push([f, t]);
+          return chain;
+        });
+        chain.then = (resolve: (v: unknown) => void) => {
+          const clamped = Math.min(to - from + 1, serverMaxRows);
+          return resolve({
+            data: allEvents.slice(from, from + clamped),
+            error: null,
+            count: allEvents.length,
+          });
+        };
+        return chain;
+      };
+      const occurrencesQuery = createQueryMock(occurrencesData, occurrencesData.length);
+      const client = {
+        from: vi
+          .fn()
+          .mockImplementation((table: string) =>
+            table === "event_occurrences" ? occurrencesQuery : makeEventsChain(),
+          ),
+      };
+      return { client: client as unknown, rangeCalls, occurrencesQuery };
+    }
+
+    const evt = (i: number) => ({
+      id: `evt-${i}`,
+      title: `Event ${i}`,
+      start_time: "2026-04-18T19:00:00+08:00",
+      end_time: "2026-04-18T22:00:00+08:00",
+      status: "active",
+      is_recurring: false,
+      venue: null,
+    });
+
+    it("walks every Query-1 page past the server row clamp and returns the whole window", async () => {
+      // 5 rows match; the server clamps every page to 2 rows regardless of the
+      // requested size. A single-page fetch would return 2 rows and hasMore
+      // logic would misfire; the walk must collect all 5.
+      const { client, rangeCalls } = createPagedClient({
+        allEvents: Array.from({ length: 5 }, (_, i) => evt(i)),
+        serverMaxRows: 2,
+      });
+
+      const result = await getEvents(client as never, { date: "today", fetchAll: true });
+
+      expect(result.data.map((e) => e.id)).toEqual(["evt-0", "evt-1", "evt-2", "evt-3", "evt-4"]);
+      expect(result.count).toBe(5);
+      expect(result.hasMore).toBe(false);
+      expect(result.nextOffset).toBe(5);
+      // Offsets advance by rows actually collected (2+2+1), not page stride.
+      expect(rangeCalls.map(([f]) => f)).toEqual([0, 2, 4]);
+    });
+
+    it("reports hasMore + nextOffset when the safety page cap truncates, and resumes from nextOffset", async () => {
+      // 12 rows, 1 row per clamped page, cap of 10 pages → first call collects
+      // 10 rows and flags more; a follow-up from nextOffset collects the rest.
+      const allEvents = Array.from({ length: 12 }, (_, i) => evt(i));
+      const { client } = createPagedClient({ allEvents, serverMaxRows: 1 });
+
+      const first = await getEvents(client as never, { date: "today", fetchAll: true });
+      expect(first.data).toHaveLength(10);
+      expect(first.hasMore).toBe(true);
+      expect(first.nextOffset).toBe(10);
+
+      const rest = await getEvents(client as never, {
+        date: "today",
+        fetchAll: true,
+        offset: first.nextOffset,
+      });
+      expect(rest.data.map((e) => e.id)).toEqual(["evt-10", "evt-11"]);
+      expect(rest.hasMore).toBe(false);
+      expect(rest.nextOffset).toBe(12);
+    });
+
+    it("still merges recurring occurrences on the first page", async () => {
+      const recurringOcc = {
+        date: "2026-04-18",
+        start_time: "14:00:00",
+        end_time: "16:00:00",
+        event: {
+          id: "evt-rec-1",
+          title: "Weekly Yoga",
+          start_time: "2026-04-11T14:00:00+08:00",
+          end_time: "2026-04-11T16:00:00+08:00",
+          status: "active",
+          is_recurring: true,
+          venue: null,
+        },
+      };
+      const { client } = createPagedClient({
+        allEvents: [evt(0), evt(1), evt(2)],
+        serverMaxRows: 2,
+        occurrencesData: [recurringOcc],
+      });
+
+      const result = await getEvents(client as never, { date: "today", fetchAll: true });
+
+      expect(result.data.filter((e) => !e._occurrence_date)).toHaveLength(3);
+      expect(result.data.find((e) => e.id === "evt-rec-1")?._occurrence_date).toBe("2026-04-18");
+      expect(result.count).toBe(4);
+    });
+
+    it("ignores fetchAll for the past filter — the archive keeps offset/limit pagination", async () => {
+      // The past branch has no lower bound on start_time (it is the full
+      // history), so a whole-window walk would pull every event ever scraped.
+      const over = (i: number) => ({
+        ...evt(i),
+        start_time: "2026-04-10T19:00:00+08:00",
+        end_time: "2026-04-10T22:00:00+08:00",
+      });
+      const { client, rangeCalls } = createPagedClient({
+        allEvents: Array.from({ length: 5 }, (_, i) => over(i)),
+        serverMaxRows: 2,
+      });
+
+      const result = await getEvents(client as never, {
+        date: "past",
+        fetchAll: true,
+        offset: 0,
+        limit: 2,
+      });
+
+      // Exactly one page requested at the caller's offset/limit.
+      expect(rangeCalls).toEqual([[0, 1]]);
+      expect(result.data).toHaveLength(2);
+      expect(result.hasMore).toBe(true);
+      expect(result.nextOffset).toBe(2);
+    });
+
+    it("single-page mode (no fetchAll) is unchanged and reports nextOffset as the page stride", async () => {
+      const { client, rangeCalls } = createPagedClient({
+        allEvents: Array.from({ length: 5 }, (_, i) => evt(i)),
+        serverMaxRows: 500,
+      });
+
+      const result = await getEvents(client as never, { date: "today", offset: 0, limit: 3 });
+
+      expect(rangeCalls).toEqual([[0, 2]]);
+      expect(result.data).toHaveLength(3);
+      expect(result.hasMore).toBe(true); // page full → maybe more
+      expect(result.nextOffset).toBe(3);
+    });
+  });
+
   // I4 — schedule_pattern flows through getEvents via the `select("*")`.
   // The consumer side (web UI time-line, JSON-LD emit) reads it
   // preferentially over inferring from event_occurrences.
