@@ -118,6 +118,16 @@ export interface EventFilters {
   search?: string;
   offset?: number;
   limit?: number;
+  /**
+   * Fetch the WHOLE window instead of a single `limit`-sized page: Query 1
+   * (non-recurring) pages internally until the exact match count is reached,
+   * so the result is complete regardless of the PostgREST db-max-rows clamp.
+   * Ignored for `date: "past"` (the archive has no lower bound — a whole-
+   * window walk would pull the full history) — past keeps offset/limit
+   * pagination. Bounded server surfaces (SSR/SSG/feed/markdown) should NOT
+   * set this: the payload is embedded in the rendered output.
+   */
+  fetchAll?: boolean;
   /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
   mockDate?: string;
 }
