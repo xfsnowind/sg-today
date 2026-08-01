@@ -629,6 +629,45 @@ describe("HomeClient", () => {
 
       expect(screen.queryByRole("button", { name: /show more/i })).not.toBeInTheDocument();
     });
+
+    it("requests the whole window (fetchAll) so afternoon events aren't cut off by a page size", async () => {
+      // Query 1 orders by raw start_time ascending, so ongoing long-runners
+      // fill the head of the window; a fixed 200-row page cut today off at
+      // ~11:30am once the day outgrew it (the 2026-08-01 "Rail Corridor"
+      // report). The client must ask getEvents for the complete window.
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ fetchAll: true }),
+      );
+    });
+
+    it("load-more resumes from the server-reported nextOffset (safety-cap overflow)", async () => {
+      // Under fetchAll the rows consumed per call are variable, so the client
+      // can't stride by its own page size — it must continue exactly where the
+      // server stopped.
+      const events = Array.from({ length: 3 }, (_, i) =>
+        makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
+      );
+      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: true, nextOffset: 42 });
+      render(<HomeClient initialEvents={events} initialCount={50} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /show more/i }));
+      });
+
+      const offsets = mockGetEvents.mock.calls.map(
+        (c: unknown[]) => (c[1] as { offset?: number }).offset,
+      );
+      expect(offsets).toContain(42);
+    });
   });
 
   describe("URL synchronization", () => {

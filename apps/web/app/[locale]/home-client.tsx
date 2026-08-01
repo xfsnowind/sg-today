@@ -27,6 +27,10 @@ async function loadSupabase() {
   return getSupabase();
 }
 
+// With `fetchAll: true` getEvents walks the whole window internally, so this
+// is NOT the visible-events cap — it only sizes the pages of the "past"
+// archive (where fetchAll is ignored) and the stride fallback for mocked
+// responses that omit nextOffset.
 const PAGE_SIZE = 200;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
 
@@ -273,6 +277,7 @@ function HomeClientInner({
           data,
           count,
           hasMore: more,
+          nextOffset,
         } = await getEvents(await loadSupabase(), {
           date,
           from: range.from ?? undefined,
@@ -281,17 +286,27 @@ function HomeClientInner({
           search: search || undefined,
           offset: newOffset,
           limit: PAGE_SIZE,
+          // Whole-window fetch: Query 1 sorts by raw start_time ascending, so
+          // ongoing long-runners fill the head of the window and a fixed page
+          // cut "today" off mid-morning once the day outgrew it — afternoon /
+          // evening events silently vanished behind "Load more" (the
+          // 2026-08-01 Rail Corridor report). Ignored by the "past" archive,
+          // which keeps offset/limit paging.
+          fetchAll: true,
           mockDate: mockDateParam,
         });
         // A newer fetch superseded this one (filter changed mid-flight) — drop
         // this result so a slow earlier request can't clobber the current view.
         if (isStale()) return;
+        // Resume exactly where the server stopped (variable rows per call
+        // under fetchAll). Fallback stride covers responses without the field.
+        const resumeAt = nextOffset ?? newOffset + PAGE_SIZE;
         if (reset) {
           setEvents(data);
-          setOffset(PAGE_SIZE);
+          setOffset(resumeAt);
         } else {
           setEvents((prev) => [...prev, ...data]);
-          setOffset(newOffset + PAGE_SIZE);
+          setOffset(resumeAt);
         }
         setTotalCount(count);
         setHasMore(more);
