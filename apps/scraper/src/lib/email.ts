@@ -185,8 +185,104 @@ function renderPriceSection(price: ScrapeDigest["price"]): string {
   return lines.join("\n");
 }
 
+/** Thousands separators so a 5-6 digit token count stays readable. */
+function fmtNum(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/**
+ * Per-event call log — WHICH events burned DeepSeek calls, with the token cost
+ * of each. Complements the auto-resolved / price-fixed / reclassified sections
+ * above: those only list events that came out CHANGED, so a call that answered
+ * with low confidence (or failed) was previously invisible even though it cost
+ * tokens.
+ *
+ * Rendered in full, no truncation — same policy as the other digest sections
+ * (an operator diagnosing a runaway loop needs every row).
+ */
+function renderCallLog(calls: NonNullable<DeepSeekStats["calls"]>): string[] {
+  if (calls.length === 0) return [];
+
+  // Pad every leading column so the outcome / token columns line up in a
+  // monospace mail client. Widths come from the data but are capped — one
+  // pathologically long title must not push the tokens off a narrow screen.
+  // Titles longer than the cap are ellipsised rather than allowed to widen
+  // the whole table.
+  const TITLE_CAP = 44;
+  const clip = (t: string) => (t.length > TITLE_CAP ? `${t.slice(0, TITLE_CAP - 1)}…` : t);
+
+  const sourceWidth = Math.min(Math.max(...calls.map((c) => c.source.length)), 16);
+  const kindWidth = Math.max(...calls.map((c) => c.kind.length));
+  // +2 for the surrounding quotes.
+  const titleWidth = Math.max(...calls.map((c) => clip(c.title).length)) + 2;
+  const outcomeWidth = Math.max(...calls.map((c) => c.outcome.length));
+
+  const lines = ["", `Calls by event (${calls.length}):`];
+  for (const c of calls) {
+    const source = c.source.padEnd(sourceWidth);
+    const title = `"${clip(c.title)}"`.padEnd(titleWidth);
+    const kind = c.kind.padEnd(kindWidth);
+    const outcome = c.outcome.padEnd(outcomeWidth);
+    // `?` (not 0) when the provider omitted usage — an unknown cost must not
+    // read as a free call.
+    const tok = c.usage ? `${fmtNum(c.usage.total)} tok` : "? tok";
+    lines.push(`- ${source}  ${title}  ${kind}  → ${outcome}  ${tok}`);
+  }
+  return lines;
+}
+
+/**
+ * Token cost per (source × kind), largest first, plus a grand total. Lets the
+ * operator see which source is actually driving the DeepSeek bill — call count
+ * alone understates a source whose prompts embed long raw text.
+ */
+function renderTokenUsage(stats: DeepSeekStats): string[] {
+  const bySource = stats.token_usage_by_source ?? {};
+  const rows = Object.entries(bySource).flatMap(([source, byKind]) =>
+    Object.entries(byKind).map(([kind, b]) => ({ source, kind, ...b! })),
+  );
+  if (rows.length === 0) return [];
+
+  rows.sort((a, b) => b.total - a.total);
+
+  const sourceWidth = Math.min(Math.max(...rows.map((r) => r.source.length)), 16);
+  const kindWidth = Math.max(...rows.map((r) => r.kind.length));
+
+  const callsWidth = Math.max(...rows.map((r) => String(r.calls).length));
+  const totalWidth = Math.max(...rows.map((r) => fmtNum(r.total).length));
+
+  const lines = ["", "Tokens by source:"];
+  for (const r of rows) {
+    const calls = `${String(r.calls).padStart(callsWidth)} call${r.calls === 1 ? " " : "s"}`;
+    lines.push(
+      `- ${r.source.padEnd(sourceWidth)}  ${r.kind.padEnd(kindWidth)}  ${calls}  ` +
+        `${fmtNum(r.total).padStart(totalWidth)} (in ${fmtNum(r.prompt)} / out ${fmtNum(r.completion)})`,
+    );
+  }
+
+  const t = stats.total_tokens;
+  if (t) {
+    lines.push(
+      `  TOTAL  ${fmtNum(t.total)} (in ${fmtNum(t.prompt)} / out ${fmtNum(t.completion)})`,
+    );
+  }
+  return lines;
+}
+
 function renderDeepSeekSection(stats: DeepSeekStats): string {
   const lines = ["──── DeepSeek API ────", `Total API calls: ${stats.total_api_calls}`];
+
+  // Only when usage was actually reported — a provider that omits `usage`
+  // (or a legacy stats snapshot) must not render a misleading "0 tokens".
+  if (stats.total_tokens && stats.total_tokens.total > 0) {
+    const t = stats.total_tokens;
+    lines.push(
+      `Total tokens: ${fmtNum(t.total)} (in ${fmtNum(t.prompt)} / out ${fmtNum(t.completion)})`,
+    );
+  }
+
+  lines.push(...renderCallLog(stats.calls ?? []));
+  lines.push(...renderTokenUsage(stats));
 
   // Cross-cron answer cache (deepseek_date_cache). Hits are calls
   // we DIDN'T have to make — surfacing them lets the operator see

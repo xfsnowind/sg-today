@@ -1,9 +1,9 @@
 import { LLM_MODEL } from "@sg-today/types";
 import { supabase } from "./supabase.js";
-import { recordCategoryCall } from "./deepseek-stats.js";
+import { CATEGORY_BATCH_SOURCE, recordCallDetail, recordCategoryCall } from "./deepseek-stats.js";
 import { putCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
-import { fetchDeepSeekJson, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
+import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
 
 /**
@@ -189,7 +189,7 @@ async function callDeepSeekCategory(
   recordCategoryCall(events.length);
 
   try {
-    const parsed = await fetchDeepSeekJson(
+    const { parsed, usage } = await fetchDeepSeekJsonWithUsage(
       {
         model: LLM_MODEL,
         messages: [
@@ -202,6 +202,18 @@ async function callDeepSeekCategory(
       apiKey,
       "category-fix",
     );
+
+    // Digest call log. The API charge is per BATCH (events span several
+    // sources), so one row under the synthetic `category-batch` source with an
+    // "N events" label — not one row per event.
+    recordCallDetail({
+      source: CATEGORY_BATCH_SOURCE,
+      kind: "category",
+      title: `${events.length} event${events.length === 1 ? "" : "s"}`,
+      outcome: parsed ? "resolved" : "failed",
+      ...(usage ? { usage } : {}),
+    });
+
     if (!parsed) return [];
 
     // DeepSeek may return { results: [...] } or just [...]

@@ -40,6 +40,12 @@ const { mockFetchDeepSeekJson } = vi.hoisted(() => ({
 }));
 vi.mock("../../src/lib/deepseek.js", () => ({
   fetchDeepSeekJson: mockFetchDeepSeekJson,
+  // category-fix now calls the usage-aware variant (it needs the response's
+  // token counts for the digest). Adapt the existing parsed-only mock so the
+  // per-case `mockResolvedValueOnce({ results: [...] })` setups still apply.
+  fetchDeepSeekJsonWithUsage: async (...args: unknown[]) => ({
+    parsed: await mockFetchDeepSeekJson(...args),
+  }),
   sanitizeUntrusted: (t: string) => t.replace(/<\/?untrusted_data>/gi, ""),
   UNTRUSTED_NOTE: "",
   callDeepSeek: vi.fn(),

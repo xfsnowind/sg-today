@@ -56,7 +56,10 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
   let isOriginator = false;
   const result = await dedupedDeepSeekCall(source, event.raw_date_text, () => {
     isOriginator = true;
-    return processAutoFix(source, event.raw_date_text!);
+    // The originator's title labels the call in the digest's per-event log.
+    // Dedup siblings share that one call (and its label) by design — the
+    // answer describes the date FORMAT, not this specific event.
+    return processAutoFix(source, event.raw_date_text!, { title: event.title });
   });
 
   if (result.resolved && result.startTime) {
@@ -130,7 +133,7 @@ export async function applyPriceAutoFix(
   let isOriginator = false;
   const result = await dedupedDeepSeekCall(`price:${source}`, snippet, () => {
     isOriginator = true;
-    return processPriceAutoFix(source, snippet);
+    return processPriceAutoFix(source, snippet, { title: event.title });
   });
 
   if (result.resolved && result.price) {
@@ -210,7 +213,9 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
   }
 
   const result = await dedupedDeepSeekCall(`occurrence:${source}`, event.raw_date_text, () =>
-    callDeepSeek(source, event.raw_date_text!),
+    // kind: "occurrence" — this reuses the date endpoint, but the digest must
+    // attribute the cost to the occurrence backstop, not to date extraction.
+    callDeepSeek(source, event.raw_date_text!, { title: event.title, kind: "occurrence" }),
   );
 
   if (!result || result.confidence < 80 || !result.extracted.start_date) return;

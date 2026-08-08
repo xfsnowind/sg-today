@@ -25,6 +25,11 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   recordDateCacheHit: vi.fn(),
   recordPriceCall: vi.fn(),
   recordCategoryCall: vi.fn(),
+  // Per-event call log + token accounting for the email digest. callDeepSeek
+  // invokes this on every completed request — omitting it makes the logging
+  // step throw and callDeepSeek return early.
+  recordCallDetail: vi.fn(),
+  CATEGORY_BATCH_SOURCE: "category-batch",
   getStats: vi.fn(),
   resetStats: vi.fn(),
 }));

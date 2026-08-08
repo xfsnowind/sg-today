@@ -191,6 +191,12 @@ describe("processBatch — autofix-buffer integration", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       fetchDeepSeekJson: fetchDeepSeekJsonMock,
+      // category-fix now calls the usage-aware variant (it needs the response's
+      // token counts for the digest). Adapt the parsed-only mock so the
+      // per-case fetchDeepSeekJsonMock setups still apply.
+      fetchDeepSeekJsonWithUsage: async (...args) => ({
+        parsed: await fetchDeepSeekJsonMock(...args),
+      }),
       sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
       UNTRUSTED_NOTE: "",
     }));
@@ -234,6 +240,12 @@ describe("processBatch — autofix-buffer integration", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       fetchDeepSeekJson: fetchDeepSeekJsonMock,
+      // category-fix now calls the usage-aware variant (it needs the response's
+      // token counts for the digest). Adapt the parsed-only mock so the
+      // per-case fetchDeepSeekJsonMock setups still apply.
+      fetchDeepSeekJsonWithUsage: async (...args) => ({
+        parsed: await fetchDeepSeekJsonMock(...args),
+      }),
       sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
       UNTRUSTED_NOTE: "",
     }));
@@ -287,6 +299,12 @@ describe("processBatch — autofix-buffer integration", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       fetchDeepSeekJson: fetchDeepSeekJsonMock,
+      // category-fix now calls the usage-aware variant (it needs the response's
+      // token counts for the digest). Adapt the parsed-only mock so the
+      // per-case fetchDeepSeekJsonMock setups still apply.
+      fetchDeepSeekJsonWithUsage: async (...args) => ({
+        parsed: await fetchDeepSeekJsonMock(...args),
+      }),
       sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
       UNTRUSTED_NOTE: "",
     }));

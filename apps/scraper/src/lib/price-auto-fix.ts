@@ -10,7 +10,11 @@
  *     /admin/price-patterns).
  */
 import { supabase } from "./supabase.js";
-import { callDeepSeekPrice, type DeepSeekPriceResponse } from "./deepseek.js";
+import {
+  callDeepSeekPrice,
+  type DeepSeekCallContext,
+  type DeepSeekPriceResponse,
+} from "./deepseek.js";
 import { savePricePattern, clearPricePatternCache } from "./price-runner.js";
 import { isRuleBodySafe } from "./rule-safety.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
@@ -34,8 +38,10 @@ export interface PriceAutoFixResult {
 export async function processPriceAutoFix(
   source: string,
   rawText: string,
+  /** Event context for the digest's per-event DeepSeek call log. */
+  ctx?: DeepSeekCallContext,
 ): Promise<PriceAutoFixResult> {
-  const response = await callDeepSeekPrice(source, rawText);
+  const response = await callDeepSeekPrice(source, rawText, ctx);
 
   if (!response) {
     return {

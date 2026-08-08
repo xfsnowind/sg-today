@@ -278,7 +278,10 @@ export async function fetchDetailTime(
           }
         }
 
-        const dsResult = await callDeepSeek("sistic", contextText);
+        // `alias` is the SISTIC event code — the only event identifier this
+        // detail-fetch path holds (the title lives on the listing row). Same
+        // label the surrounding log lines already use.
+        const dsResult = await callDeepSeek("sistic", contextText, { title: alias });
         if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
           console.log(
             `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,

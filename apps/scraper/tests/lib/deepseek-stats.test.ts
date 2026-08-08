@@ -7,6 +7,7 @@ import {
   recordDateCall,
   recordCategoryCall,
   recordPriceCall,
+  recordCallDetail,
   getStats,
   resetStats,
   dumpStats,
@@ -81,6 +82,142 @@ describe("deepseek-stats", () => {
     expect(s.date_calls_by_source).toEqual({});
     expect(s.category_batches).toBe(0);
     expect(s.category_events).toBe(0);
+  });
+
+  it("starts with an empty call log and no token usage", () => {
+    const s = getStats();
+    expect(s.calls).toEqual([]);
+    expect(s.token_usage_by_source).toEqual({});
+    expect(s.total_tokens).toEqual({ prompt: 0, completion: 0, total: 0 });
+  });
+
+  it("recordCallDetail appends one call-log entry per call, preserving order", () => {
+    recordCallDetail({
+      source: "sistic",
+      kind: "date",
+      title: "Wicked The Musical",
+      outcome: "resolved",
+      usage: { prompt: 1000, completion: 240, total: 1240 },
+    });
+    recordCallDetail({
+      source: "visitsg",
+      kind: "price",
+      title: "Night Safari Trail",
+      outcome: "low-confidence",
+      usage: { prompt: 500, completion: 110, total: 610 },
+    });
+
+    const s = getStats();
+    expect(s.calls).toHaveLength(2);
+    expect(s.calls[0]).toEqual({
+      source: "sistic",
+      kind: "date",
+      title: "Wicked The Musical",
+      outcome: "resolved",
+      usage: { prompt: 1000, completion: 240, total: 1240 },
+    });
+    expect(s.calls[1].source).toBe("visitsg");
+    expect(s.calls[1].kind).toBe("price");
+  });
+
+  it("recordCallDetail accepts a call with no usage (provider omitted the usage block)", () => {
+    recordCallDetail({ source: "onepa", kind: "date", title: "Mystery", outcome: "failed" });
+
+    const s = getStats();
+    expect(s.calls[0].usage).toBeUndefined();
+    // A usage-less call must not corrupt the token aggregates.
+    expect(s.total_tokens).toEqual({ prompt: 0, completion: 0, total: 0 });
+    expect(s.token_usage_by_source).toEqual({});
+  });
+
+  it("aggregates token usage per source and per kind", () => {
+    recordCallDetail({
+      source: "sistic",
+      kind: "date",
+      title: "A",
+      outcome: "resolved",
+      usage: { prompt: 100, completion: 20, total: 120 },
+    });
+    recordCallDetail({
+      source: "sistic",
+      kind: "date",
+      title: "B",
+      outcome: "resolved",
+      usage: { prompt: 300, completion: 40, total: 340 },
+    });
+    recordCallDetail({
+      source: "sistic",
+      kind: "price",
+      title: "C",
+      outcome: "resolved",
+      usage: { prompt: 50, completion: 10, total: 60 },
+    });
+    recordCallDetail({
+      source: "visitsg",
+      kind: "price",
+      title: "D",
+      outcome: "resolved",
+      usage: { prompt: 70, completion: 30, total: 100 },
+    });
+
+    const s = getStats();
+    expect(s.token_usage_by_source.sistic).toEqual({
+      date: { calls: 2, prompt: 400, completion: 60, total: 460 },
+      price: { calls: 1, prompt: 50, completion: 10, total: 60 },
+    });
+    expect(s.token_usage_by_source.visitsg).toEqual({
+      price: { calls: 1, prompt: 70, completion: 30, total: 100 },
+    });
+    expect(s.total_tokens).toEqual({ prompt: 520, completion: 100, total: 620 });
+  });
+
+  it("records category batches under a synthetic source bucket with the batch size", () => {
+    recordCallDetail({
+      source: "category-batch",
+      kind: "category",
+      title: "20 events",
+      outcome: "resolved",
+      usage: { prompt: 8000, completion: 1200, total: 9200 },
+    });
+
+    const s = getStats();
+    expect(s.token_usage_by_source["category-batch"]).toEqual({
+      category: { calls: 1, prompt: 8000, completion: 1200, total: 9200 },
+    });
+  });
+
+  it("resetStats clears the call log and token aggregates", () => {
+    recordCallDetail({
+      source: "sistic",
+      kind: "date",
+      title: "A",
+      outcome: "resolved",
+      usage: { prompt: 100, completion: 20, total: 120 },
+    });
+    resetStats();
+
+    const s = getStats();
+    expect(s.calls).toEqual([]);
+    expect(s.token_usage_by_source).toEqual({});
+    expect(s.total_tokens).toEqual({ prompt: 0, completion: 0, total: 0 });
+  });
+
+  it("getStats returns a deep copy — mutating the snapshot cannot corrupt live state", () => {
+    recordCallDetail({
+      source: "sistic",
+      kind: "date",
+      title: "A",
+      outcome: "resolved",
+      usage: { prompt: 100, completion: 20, total: 120 },
+    });
+
+    const first = getStats();
+    first.calls.push({ source: "hax", kind: "date", title: "x", outcome: "failed" });
+    first.token_usage_by_source.sistic.date.total = 99999;
+
+    const second = getStats();
+    expect(second.calls).toHaveLength(1);
+    expect(second.token_usage_by_source.sistic.date.total).toBe(120);
   });
 
   it("dumpStats writes the current snapshot to disk as JSON", () => {

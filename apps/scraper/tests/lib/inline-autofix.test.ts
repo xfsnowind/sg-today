@@ -125,7 +125,11 @@ describe("applyDateAutoFix", () => {
     const event = makeEvent();
     await applyDateAutoFix(event, "nparks");
 
-    expect(processAutoFixMock).toHaveBeenCalledWith("nparks", "Sun, 5 Apr 2026, 2pm");
+    // Title is forwarded so the email digest's per-event DeepSeek call log can
+    // label the call with the event rather than a raw-text excerpt.
+    expect(processAutoFixMock).toHaveBeenCalledWith("nparks", "Sun, 5 Apr 2026, 2pm", {
+      title: "Test Event",
+    });
     expect(event.start_time).toBe("2026-04-05T14:00:00+08:00");
     expect(event.review_status).toBe("auto_resolved");
   });
@@ -253,7 +257,10 @@ describe("applyPriceAutoFix", () => {
     });
     await applyPriceAutoFix(event, "visitsg", "Adults: $25, Premium: $50");
 
-    expect(processPriceAutoFixMock).toHaveBeenCalledWith("visitsg", "Adults: $25, Premium: $50");
+    // Title forwarded for the digest's per-event call log.
+    expect(processPriceAutoFixMock).toHaveBeenCalledWith("visitsg", "Adults: $25, Premium: $50", {
+      title: "Test Event",
+    });
     expect(event.price_min).toBe(25);
     expect(event.price_max).toBe(50);
     expect(event.currency).toBe("SGD");
@@ -431,7 +438,11 @@ describe("applyOccurrenceAutoFix", () => {
     const event = makeEvent({ raw_date_text: "Every Saturday until June" });
     await applyOccurrenceAutoFix(event, "esplanade");
 
-    expect(callDeepSeekMock).toHaveBeenCalledWith("esplanade", "Every Saturday until June");
+    // Title forwarded for the digest's per-event call log.
+    expect(callDeepSeekMock).toHaveBeenCalledWith("esplanade", "Every Saturday until June", {
+      title: "Test Event",
+      kind: "occurrence",
+    });
     expect(event._pendingOccurrences).toEqual([
       { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
     ]);
@@ -615,7 +626,10 @@ describe("applyOccurrenceAutoFix", () => {
 
     await applyOccurrenceAutoFix(event, "esplanade");
 
-    expect(callDeepSeekMock).toHaveBeenCalledWith("esplanade", "Every Saturday");
+    expect(callDeepSeekMock).toHaveBeenCalledWith("esplanade", "Every Saturday", {
+      title: "Test Event",
+      kind: "occurrence",
+    });
     expect(event._pendingOccurrences).toEqual([
       { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
     ]);

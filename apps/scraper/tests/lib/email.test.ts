@@ -578,6 +578,195 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("Category cache hits (saved): 3");
   });
 
+  it("renders the per-event DeepSeek call log with source / kind / outcome / tokens", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 2 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: { visitsg: 1 },
+          total_api_calls: 3,
+          calls: [
+            {
+              source: "sistic",
+              kind: "date",
+              title: "Wicked The Musical",
+              outcome: "resolved",
+              usage: { prompt: 1000, completion: 240, total: 1240 },
+            },
+            {
+              source: "sistic",
+              kind: "date",
+              title: "Jazz @ Esplanade",
+              outcome: "low-confidence",
+              usage: { prompt: 800, completion: 180, total: 980 },
+            },
+            {
+              source: "visitsg",
+              kind: "price",
+              title: "Night Safari Trail",
+              outcome: "resolved",
+              usage: { prompt: 500, completion: 110, total: 610 },
+            },
+          ],
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("Calls by event (3):");
+    expect(body.text).toMatch(/sistic.*"Wicked The Musical".*date.*resolved.*1,240 tok/);
+    expect(body.text).toMatch(/sistic.*"Jazz @ Esplanade".*date.*low-confidence.*980 tok/);
+    expect(body.text).toMatch(/visitsg.*"Night Safari Trail".*price.*resolved.*610 tok/);
+  });
+
+  it("renders a call with no usage block as '?' tokens rather than NaN/undefined", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { onepa: 1 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 1,
+          calls: [{ source: "onepa", kind: "date", title: "Mystery Event", outcome: "failed" }],
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/onepa.*"Mystery Event".*date.*failed.*\? tok/);
+    expect(body.text).not.toMatch(/NaN|undefined/);
+  });
+
+  it("renders token usage per source split by kind, plus a grand total", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 12 },
+          category_batches: 2,
+          category_events: 30,
+          price_calls_by_source: { visitsg: 4 },
+          total_api_calls: 18,
+          token_usage_by_source: {
+            sistic: { date: { calls: 12, prompt: 15100, completion: 3300, total: 18400 } },
+            visitsg: { price: { calls: 4, prompt: 5100, completion: 1120, total: 6220 } },
+            "category-batch": {
+              category: { calls: 2, prompt: 8200, completion: 1300, total: 9500 },
+            },
+          },
+          total_tokens: { prompt: 28400, completion: 5720, total: 34120 },
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("Tokens by source:");
+    // Per source × kind, largest first.
+    expect(body.text).toMatch(/sistic.*date.*12 calls.*18,400.*15,100.*3,300/);
+    expect(body.text).toMatch(/category-batch.*category.*2 calls.*9,500/);
+    expect(body.text).toMatch(/visitsg.*price.*4 calls.*6,220/);
+    // Grand total.
+    expect(body.text).toMatch(/TOTAL.*34,120.*28,400.*5,720/);
+  });
+
+  it("includes the token total in the DeepSeek section header when usage is known", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 12 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 12,
+          total_tokens: { prompt: 28400, completion: 5720, total: 34120 },
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/Total tokens:\s*34,120\s*\(in 28,400 \/ out 5,720\)/);
+  });
+
+  it("omits the token lines entirely when no usage was reported (legacy stats shape)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 3 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 3,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("──── DeepSeek API ────");
+    expect(body.text).not.toContain("Total tokens:");
+    expect(body.text).not.toContain("Tokens by source:");
+    expect(body.text).not.toContain("Calls by event");
+  });
+
+  it("renders every call-log entry without truncation (large run)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const calls = Array.from({ length: 60 }, (_, i) => ({
+      source: "sistic",
+      kind: "date" as const,
+      title: `Event ${i}`,
+      outcome: "resolved" as const,
+      usage: { prompt: 10, completion: 2, total: 12 },
+    }));
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 60 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 60,
+          calls,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("Calls by event (60):");
+    expect(body.text).toContain("Event 0");
+    expect(body.text).toContain("Event 59");
+  });
+
   it("includes runLabel in subject when provided as second argument", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });

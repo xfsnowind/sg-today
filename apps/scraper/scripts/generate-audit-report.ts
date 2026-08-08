@@ -9,6 +9,11 @@ interface DeepSeekStats {
   /** Issue #6 — optional for back-compat with older stats files */
   price_calls_by_source?: Record<string, number>;
   total_api_calls: number;
+  /** Per-call log + token cost. Written by `lib/deepseek-stats.ts` alongside
+   * the counters; the email digest renders them. Optional here for
+   * back-compat with stats files written before token accounting existed —
+   * this report currently only renders the call counts. */
+  total_tokens?: { prompt: number; completion: number; total: number };
 }
 
 const DEEPSEEK_STATS_PATH = resolve(TMP_DIR, "deepseek-stats.json");
@@ -621,6 +626,14 @@ if (!deepseekStats) {
   lines.push(
     `Audit ran with \`--with-deepseek\` (SKIP_DEEPSEEK=0). DeepSeek made **${deepseekStats.total_api_calls} API call(s)** during the scrape pipeline.`,
   );
+  const tokens = deepseekStats.total_tokens;
+  if (tokens && tokens.total > 0) {
+    lines.push("");
+    lines.push(
+      `Token cost: **${tokens.total.toLocaleString("en-US")}** ` +
+        `(prompt ${tokens.prompt.toLocaleString("en-US")} / completion ${tokens.completion.toLocaleString("en-US")}).`,
+    );
+  }
   lines.push("");
 
   const dateEntries = Object.entries(deepseekStats.date_calls_by_source).sort(

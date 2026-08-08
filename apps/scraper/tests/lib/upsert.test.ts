@@ -79,6 +79,8 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   recordDateCall: vi.fn(),
   recordCategoryCall: vi.fn(),
   recordPriceCall: vi.fn(),
+  recordCallDetail: vi.fn(),
+  CATEGORY_BATCH_SOURCE: "category-batch",
   getStats: vi.fn(),
   resetStats: vi.fn(),
 }));

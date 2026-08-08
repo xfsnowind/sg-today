@@ -1,6 +1,13 @@
 import type { DeepSeekResponse } from "@sg-today/types";
 import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
-import { recordDateCall, recordPriceCall } from "./deepseek-stats.js";
+import {
+  recordCallDetail,
+  recordDateCall,
+  recordPriceCall,
+  type DeepSeekCallKind,
+  type DeepSeekCallOutcome,
+  type DeepSeekTokenUsage,
+} from "./deepseek-stats.js";
 
 // URL + model are imported from @sg-today/types/llm-config so a future
 // provider swap (step 3) only changes that one file. Active default is
@@ -90,6 +97,39 @@ export async function fetchDeepSeekJson(
   apiKey: string,
   tag: string,
 ): Promise<unknown | null> {
+  return (await fetchDeepSeekJsonWithUsage(body, apiKey, tag)).parsed;
+}
+
+/** Normalise the provider's `usage` block. Returns undefined when the
+ * response omitted it (or reported it in an unusable shape) so the digest can
+ * render "? tok" instead of NaN. */
+function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const u = raw as Record<string, unknown>;
+  const prompt = typeof u.prompt_tokens === "number" ? u.prompt_tokens : 0;
+  const completion = typeof u.completion_tokens === "number" ? u.completion_tokens : 0;
+  const total = typeof u.total_tokens === "number" ? u.total_tokens : prompt + completion;
+  // All three zero means the block told us nothing — treat as absent so the
+  // aggregates aren't padded with meaningless rows.
+  if (prompt === 0 && completion === 0 && total === 0) return undefined;
+  return { prompt, completion, total };
+}
+
+/**
+ * Same request/retry/throttle behaviour as `fetchDeepSeekJson`, but also
+ * surfaces the response's `usage` token counts so the caller can log per-call
+ * cost into `deepseek-stats`. `fetchDeepSeekJson` stays as the parsed-only
+ * wrapper — `category-fix.ts` and the existing test mocks depend on its
+ * "returns the parsed object" contract.
+ *
+ * `usage` is only ever present on the success path; an HTTP error / timeout /
+ * unparseable body yields `{ parsed: null, usage: undefined }`.
+ */
+export async function fetchDeepSeekJsonWithUsage(
+  body: unknown,
+  apiKey: string,
+  tag: string,
+): Promise<{ parsed: unknown | null; usage?: DeepSeekTokenUsage }> {
   const { timeoutMs, maxRetries, retryBaseMs, minIntervalMs } = getRetryConfig();
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     // Wait for our throttle slot BEFORE arming the abort timer so the
@@ -115,15 +155,21 @@ export async function fetchDeepSeekJson(
           continue;
         }
         console.error(`[${tag}] HTTP ${res.status}`);
-        return null;
+        return { parsed: null };
       }
-      const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: unknown;
+      };
+      // Read usage even when the content is missing/unparseable — the tokens
+      // were spent regardless, and hiding them would understate the run's cost.
+      const usage = readUsage(data.usage);
       const content = data.choices?.[0]?.message?.content;
-      if (!content) return null;
+      if (!content) return { parsed: null, usage };
       try {
-        return JSON.parse(content);
+        return { parsed: JSON.parse(content), usage };
       } catch {
-        return null;
+        return { parsed: null, usage };
       }
     } catch (err) {
       const e = err as Error;
@@ -136,12 +182,12 @@ export async function fetchDeepSeekJson(
         continue;
       }
       console.error(`[${tag}] ${isAbort ? "timeout (final)" : `Error: ${e.message}`}`);
-      return null;
+      return { parsed: null };
     } finally {
       clearTimeout(t);
     }
   }
-  return null;
+  return { parsed: null };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -221,9 +267,73 @@ function hasExtracted(x: unknown): boolean {
   return typeof o.extracted === "object" && o.extracted !== null && "confidence" in o;
 }
 
+/**
+ * Extra context the digest's per-event call log needs. Optional at every call
+ * site so a caller with no event in hand (e.g. `scripts/audit-rules.ts`) can
+ * keep passing two args; the log then falls back to a raw-text excerpt.
+ */
+export interface DeepSeekCallContext {
+  /** Event title, used verbatim as the call-log label. */
+  title?: string;
+  /**
+   * Override the logged call kind. `callDeepSeek` defaults to `"date"`, but
+   * `applyOccurrenceAutoFix` reuses the same date endpoint to backstop a
+   * recurring event's occurrences — logging it as `"date"` would misattribute
+   * the cost in the digest's per-source token breakdown.
+   */
+  kind?: DeepSeekCallKind;
+}
+
+/** Longest raw-text excerpt used as a call-log label when no title is given.
+ * Keeps one email line readable. */
+const CALL_LABEL_MAX = 60;
+
+function callLabel(ctx: DeepSeekCallContext | undefined, rawText: string): string {
+  if (ctx?.title) return ctx.title;
+  const excerpt = rawText.replace(/\s+/g, " ").trim().slice(0, CALL_LABEL_MAX);
+  return excerpt || "(no text)";
+}
+
+/**
+ * Reference confidence floor for labelling a call `resolved` vs
+ * `low-confidence` in the digest.
+ *
+ * Deliberately the RESOLVE floor (70) shared by `auto-fix.ts` /
+ * `price-auto-fix.ts`, not the stricter 80 that sistic / eventbrite /
+ * `applyOccurrenceAutoFix` apply. The label describes the ANSWER's usability,
+ * not whether one specific call site chose to apply it — a call site with a
+ * higher bar still spent the same tokens, and its accept/reject decision is
+ * already visible in the auto-resolved / needs-review sections.
+ */
+const OUTCOME_CONFIDENCE_FLOOR = 70;
+
+function outcomeFor(response: { confidence?: number } | null): DeepSeekCallOutcome {
+  if (!response) return "failed";
+  return (response.confidence ?? 0) >= OUTCOME_CONFIDENCE_FLOOR ? "resolved" : "low-confidence";
+}
+
+/** Log one call into the digest's per-event list. Kept as a helper so the date
+ * and price paths can't drift in what they record. */
+function logCall(
+  source: string,
+  kind: DeepSeekCallKind,
+  label: string,
+  response: { confidence?: number } | null,
+  usage: DeepSeekTokenUsage | undefined,
+): void {
+  recordCallDetail({
+    source,
+    kind,
+    title: label,
+    outcome: outcomeFor(response),
+    ...(usage ? { usage } : {}),
+  });
+}
+
 export async function callDeepSeek(
   source: string,
   rawText: string,
+  ctx?: DeepSeekCallContext,
 ): Promise<DeepSeekResponse | null> {
   // Audit mode short-circuit. The audit pipeline runs against a frozen
   // snapshot of code + rules — letting DeepSeek learn new rules mid-run
@@ -243,7 +353,7 @@ export async function callDeepSeek(
   // fetch so HTTP errors / timeouts still appear in the API quota tally.
   recordDateCall(source);
 
-  const raw = await fetchDeepSeekJson(
+  const { parsed, usage } = await fetchDeepSeekJsonWithUsage(
     {
       model: LLM_MODEL,
       messages: [
@@ -256,7 +366,9 @@ export async function callDeepSeek(
     apiKey,
     "deepseek",
   );
-  return hasExtracted(raw) ? (raw as DeepSeekResponse) : null;
+  const response = hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null;
+  logCall(source, ctx?.kind ?? "date", callLabel(ctx, rawText), response, usage);
+  return response;
 }
 
 /**
@@ -318,6 +430,7 @@ Return JSON:
 export async function callDeepSeekPrice(
   source: string,
   rawText: string,
+  ctx?: DeepSeekCallContext,
 ): Promise<DeepSeekPriceResponse | null> {
   if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
     return null;
@@ -332,7 +445,7 @@ export async function callDeepSeekPrice(
   // section can break out date / category / price separately.
   recordPriceCall(source);
 
-  const raw = await fetchDeepSeekJson(
+  const { parsed, usage } = await fetchDeepSeekJsonWithUsage(
     {
       model: LLM_MODEL,
       messages: [
@@ -345,5 +458,7 @@ export async function callDeepSeekPrice(
     apiKey,
     "deepseek-price",
   );
-  return hasExtracted(raw) ? (raw as DeepSeekPriceResponse) : null;
+  const response = hasExtracted(parsed) ? (parsed as DeepSeekPriceResponse) : null;
+  logCall(source, "price", callLabel(ctx, rawText), response, usage);
+  return response;
 }

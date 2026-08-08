@@ -1,4 +1,4 @@
-import { callDeepSeek } from "./deepseek.js";
+import { callDeepSeek, type DeepSeekCallContext } from "./deepseek.js";
 import {
   getCachedDeepSeekDate,
   putCachedDeepSeekDate,
@@ -30,7 +30,13 @@ export interface AutoFixResult {
   deepseekResponse: DeepSeekResponse | null;
 }
 
-export async function processAutoFix(source: string, rawText: string): Promise<AutoFixResult> {
+export async function processAutoFix(
+  source: string,
+  rawText: string,
+  /** Event context for the digest's per-event DeepSeek call log. Optional —
+   * callers with no event in hand fall back to a raw-text excerpt label. */
+  ctx?: DeepSeekCallContext,
+): Promise<AutoFixResult> {
   // Cross-cron answer cache (deepseek_date_cache). When a previous scrape
   // already asked DeepSeek about this exact (source, raw_text) and got a
   // confident answer, return it without burning another HTTP call. Errors
@@ -59,7 +65,7 @@ export async function processAutoFix(source: string, rawText: string): Promise<A
     };
   }
 
-  const response = await callDeepSeek(source, rawText);
+  const response = await callDeepSeek(source, rawText, ctx);
 
   if (!response) {
     return {

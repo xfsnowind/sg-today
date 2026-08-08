@@ -429,7 +429,7 @@ export async function scrapeEventbrite(): Promise<{
           continue;
         }
 
-        const ds = await callDeepSeek("eventbrite", rawText);
+        const ds = await callDeepSeek("eventbrite", rawText, { title: event.title });
         if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
           const newStart = ds.extracted.start_time
             ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
