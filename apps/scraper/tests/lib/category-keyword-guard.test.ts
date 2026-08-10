@@ -1,32 +1,11 @@
 /**
  * Write-side admission guard for learned `category_keywords` anchors.
  *
- * `extractCategoryKeyword` derives the anchor from an event title, so a title
- * that is mostly noise yields an anchor that carries no category signal. Because
- * a Step 0 hit sets `dbMatched = true` and skips the hardcoded block ENTIRELY,
- * such an anchor does not merely add a stray tag — it REPLACES a classification
- * the hardcoded rules would have got right.
- *
- * Production on 2026-08-10 held the worst case: keyword `"2026"` -> category
- * `sports` (source onepa), matching 3,247 events by title alone. Word-boundary
- * matching (commit cd45cf3) cannot help — `"2026"` IS a whole word. Plus 10
- * anchors of <=3 characters (`"co"`, `"m3"`, `"sv"`, `"aac"`, `"wec"`, `"bwc"`,
- * `"dfc"`, `"eae"`, `"hug"`, `"aac"`) that are acronym fragments.
- *
- * The guard rejects an anchor when it carries no usable signal:
- *   - pure digits (`"2026"`, `"20260606"`), with or without an ordinal suffix
- *   - a bare month / weekday token, optionally with a year (`"may"`, `"july'26"`)
- *   - shorter than 4 characters once non-alphanumerics are ignored
- *   - nothing alphanumeric at all (`"---"`)
- *
- * A year INSIDE a longer title stays (`"coldplay world tour 2026"`) — the anchor
- * still identifies the event. CJK anchors are measured by codepoint, not by the
- * 4-char ASCII floor, because a 2-character Chinese anchor is a real word.
- *
- * Rejection is silent-by-design at the row level: `buildKeywordRules` simply
- * emits no row, exactly as it already does for an empty keyword. The DeepSeek
- * correction to `events.category` is unaffected — only the reusable rule is
- * withheld.
+ * A noise-only anchor (bare year, acronym fragment, month name) carries no
+ * category signal, and since a Step 0 hit skips the hardcoded block ENTIRELY it
+ * REPLACES a classification the hardcoded rules would have got right. Word
+ * boundaries can't help — `"2026"` IS a whole word. Only the reusable rule is
+ * withheld; the DeepSeek correction to `events.category` still lands.
  */
 import { describe, it, expect, vi } from "vitest";
 
@@ -85,8 +64,7 @@ describe("isUsableCategoryKeyword", () => {
   });
 
   it("accepts a short CJK anchor — codepoints, not the ASCII length floor", () => {
-    // 22 production events use this one; a 4-char ASCII floor would drop real
-    // Chinese anchors that are only 2-3 characters long.
+    // A 4-char ASCII floor would drop real Chinese anchors of 2-3 characters.
     expect(isUsableCategoryKeyword("陪你看报纸")).toBe(true);
     expect(isUsableCategoryKeyword("音乐会")).toBe(true);
   });

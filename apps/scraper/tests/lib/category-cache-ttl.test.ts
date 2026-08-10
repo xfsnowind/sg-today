@@ -1,31 +1,14 @@
 /**
- * Category cache TTL raised 30d -> 365d (2026-08-10).
+ * Category cache TTL raised 30d -> 365d.
  *
- * Measured against production on 2026-08-10: 857 of 1,150 rows (74.5%) were
- * past the 30-day TTL, median age 58 days, and the cache skewed heavily toward
- * the fast group (onepa 487 + eventbrite 115 + sistic 84 + luma 77 = 763 of
- * 1,000 sampled). Every expired row reads as a miss, so the event re-enters the
- * category-fix buffer and pays for a DeepSeek batch that already answered it —
- * which is why one fast run flushed 7 batches / 140 events while only 26 fast
- * events were actually suspicious in the DB at the time.
- *
- * Why a long TTL is safe HERE, unlike the date cache: an event's genre does not
- * change. "Is this concert music?" has the same answer at day 31 as at day 1,
- * whereas a date can legitimately be rescheduled. The 30-day figure was copied
- * from the date cache, where it protects correctness; here it protected nothing
- * and just discarded paid-for answers on a timer.
- *
- * Correctness is guarded by mechanisms independent of the TTL:
- *   - `review_status='confirmed'` suppresses cache application entirely, so
- *     admin edits always win (upsert.ts).
- *   - `putCachedDeepSeekCategory` overwrites `categories` on re-correction.
- *   - `invalidateCachedDeepSeekCategory` exists for explicit admin eviction.
- *
- * Not infinity: a bounded TTL still bounds the blast radius of a bad
- * classification nobody notices, and keeps the row set eventually collectable.
+ * A long TTL is safe here, unlike the date cache: an event's genre doesn't
+ * change, whereas a date can be rescheduled. Every expired row reads as a miss
+ * and re-pays for a DeepSeek batch that already answered it. Still finite so a
+ * bad classification nobody notices eventually ages out.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+// Mocked at module load: supabase.js init throws without env.
 const mockFrom = vi.fn();
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: { from: (...a: unknown[]) => mockFrom(...a) },
@@ -51,8 +34,8 @@ describe("category cache TTL", () => {
   });
 
   it("still serves an entry far past the OLD 30-day cutoff", async () => {
-    // The exact regression that caused the waste: a 58-day-old row (production
-    // median) read as a miss and re-paid for a DeepSeek batch.
+    // 58 days is the production median age: under the old TTL the typical row
+    // read as a miss and re-paid for a DeepSeek batch.
     const age58d = new Date(Date.now() - 58 * 86_400_000).toISOString();
     mockFrom.mockReturnValue(
       selectReturning({ categories: ["music"], created_at: age58d, hit_count: 3 }),

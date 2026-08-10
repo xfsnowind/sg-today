@@ -1,10 +1,8 @@
 import { supabase } from "./supabase.js";
 
 /**
- * One row in `category_keywords` after the SELECT projection used for
- * runtime category matching. Mirrors the table schema minus admin-only
- * fields (id, source_event_count, last_used_at, created_at,
- * auto_generated, is_active — the SELECT already filters is_active=true).
+ * One row in `category_keywords` after the SELECT projection used for runtime
+ * category matching — the table schema minus admin-only fields.
  */
 export interface CategoryKeyword {
   keyword: string;
@@ -16,34 +14,24 @@ export interface CategoryKeyword {
 }
 
 /**
- * Process-lifetime cache. The scraper runs short-lived (one cron tick =
- * one process), so a load-once-and-cache pattern is enough. After
- * runCategoryFix writes new keywords, callers must call
- * clearCategoryKeywordCache() so the next loadCategoryKeywords() picks
- * up the new rules within the same process.
+ * Process-lifetime cache — the scraper is one process per cron tick. Callers
+ * that write new keywords must call clearCategoryKeywordCache() so the next
+ * load picks them up within the same process.
  */
 let cache: CategoryKeyword[] | null = null;
 
-// Page size / safety cap for the walk below. 1000 matches the default
-// `db-max-rows` so a table that fits one page still costs one round-trip; the
-// cap allows 50k rules, far above any plausible table.
+// 1000 matches the default `db-max-rows`, so a table that fits one page still
+// costs one round-trip; the cap allows 50k rules.
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 50;
 
 /**
  * Load every active rule, paging until exhausted.
  *
- * Paging is NOT an optimization here — it is required for correctness.
- * PostgREST clamps every response at the project's `db-max-rows` (1000), so the
- * previous single un-ranged query silently returned only the first 1000 rows.
- * Production on 2026-08-10: 1,445 active rules, 1,000 loaded, 445 (30.8%) never
- * applied — concentrated in the highest-volume sources (onepa 166, luma 75,
- * sistic 52, eventbrite 51, nlb 46). 31 events whose normalized title exactly
- * matched a stored keyword were still being sent to DeepSeek every scrape.
- *
- * Worse, `buildKeywordRules` writes `priority: 5` for every row, so the
- * `ORDER BY priority DESC` could not decide which rows survived the clamp —
- * the dropped set was arbitrary and could vary run to run.
+ * Paging is NOT an optimization — it is required for correctness. PostgREST
+ * clamps every response at `db-max-rows` (1000), so the previous single
+ * un-ranged query silently dropped 445 of 1,445 active rules, and since every
+ * row shares `priority: 5` the surviving set was arbitrary run to run.
  *
  * Exhaustion is driven by the exact `count`, not page fullness: a full-but-
  * clamped page is indistinguishable from a short final page, which is exactly
@@ -55,8 +43,8 @@ export async function loadCategoryKeywords(): Promise<CategoryKeyword[]> {
 
   const rows: CategoryKeyword[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
-    // Offset advances by rows ACTUALLY collected: when the server clamps a page
-    // below PAGE_SIZE, a PAGE_SIZE stride would skip the rows in between.
+    // Advance by rows ACTUALLY collected: under a server-side clamp a
+    // PAGE_SIZE stride would skip the rows in between.
     const offset = rows.length;
     const { data, count } = await supabase
       .from("category_keywords")

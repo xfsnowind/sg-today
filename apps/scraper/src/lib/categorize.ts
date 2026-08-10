@@ -280,9 +280,9 @@ for (const [cat, keywords] of Object.entries(TITLE_ONLY_KEYWORDS)) {
 }
 
 /**
- * Issue #5 — DB-aware category rule shape. Mirrors the projection in
- * `lib/category-keyword-cache.ts:CategoryKeyword`. Re-declared inline to
- * avoid a runtime dependency on supabase from this pure function.
+ * DB-aware category rule shape. Mirrors the projection in
+ * `lib/category-keyword-cache.ts:CategoryKeyword`, re-declared inline to avoid a
+ * runtime dependency on supabase from this pure function.
  */
 export interface CategoryKeywordRule {
   keyword: string;
@@ -304,20 +304,17 @@ const boundaryCache = new Map<string, RegExp>();
  * Match a learned keyword against a haystack, requiring a word boundary at each
  * ASCII-alphanumeric edge of the keyword.
  *
- * Plain `includes()` let a short anchor fire inside unrelated words: `"chit"`
- * (learned from "Zone 7 Chit Chat") hit 29 production events, 24 with a
- * different stored category; `"wec"` hit 193 / 165 disagreeing. Because a Step 0
- * hit sets `dbMatched` and skips the hardcoded block entirely, those were not
- * additive noise — they REPLACED a correct hardcoded classification.
+ * Plain `includes()` let a short anchor fire inside unrelated words — `"chit"`
+ * hit 29 production events, 24 with a different stored category. Because a
+ * Step 0 hit skips the hardcoded block entirely, that is not additive noise: it
+ * REPLACES a correct hardcoded classification.
  *
- * The guard is applied per-edge and only for ASCII alphanumerics:
- *   - CJK has no word boundaries, so guarding `陪你看报纸` (22 production
- *     events) would make it unmatchable inside a longer Chinese title.
- *   - Keywords with punctuation edges (`"[limbang"`, `"k!dz"`) keep plain
- *     substring behaviour on that side.
- * A separator such as `-` still counts as a boundary, so `"chit"` continues to
- * match `"chit-chat"` (the series it was learned from) while missing
- * `"chitchat"`.
+ * The guard is applied per-edge and only for ASCII alphanumerics, because CJK has
+ * no word boundaries — guarding `陪你看报纸` would make it unmatchable inside a
+ * longer Chinese title. Keywords with punctuation edges keep plain substring
+ * behaviour on that side. A separator such as `-` still counts as a boundary, so
+ * `"chit"` keeps matching `"chit-chat"` (the series it was learned from) while
+ * missing `"chitchat"`.
  */
 function matchesKeyword(haystack: string, keyword: string): boolean {
   if (!keyword) return false;
@@ -358,19 +355,15 @@ export function categorizeEvent(
 
   const categories: string[] = [];
 
-  // Issue #5 Step 0 — DB-aware rules (sticky learning). When at least one
-  // DB rule fires, we trust the DeepSeek-learned classification and skip
-  // the hardcoded keyword block entirely. This is what makes the
-  // recompute path on every cron's upsertEvents reproduce DeepSeek's
-  // correction instead of clobbering it (closes issue #7).
+  // Step 0 — DB-aware rules (sticky learning). When at least one DB rule fires,
+  // trust the DeepSeek-learned classification and skip the hardcoded keyword
+  // block entirely. This is what makes every upsertEvents recompute reproduce
+  // DeepSeek's correction instead of clobbering it.
   let dbMatched = false;
   if (dbKeywords?.length) {
-    // Collapse whitespace to match how `extractCategoryKeyword` builds the
-    // anchor (it applies `\s+` -> " "). Without this the two sides disagree and
-    // a title containing a double space produces an anchor that cannot match
-    // its OWN title — 13 such events in production ("AHG Taijiquan  220626"),
-    // silently breaking the issue #5/#7 guarantee that the recompute reproduces
-    // DeepSeek's correction for that event.
+    // Collapse whitespace on this side too, mirroring `extractCategoryKeyword`.
+    // Otherwise a title containing a double space produces an anchor that cannot
+    // match its OWN title (13 such events in production).
     const titleLower = collapseWs(titleText.toLowerCase());
     const descLower = collapseWs((description ?? "").toLowerCase());
     const bothLower = `${titleLower} ${descLower}`;

@@ -2,14 +2,11 @@
  * Phase-2 rule learning for the per-source INLINE DeepSeek date call sites
  * (sources/sistic.ts, sources/eventbrite.ts).
  *
- * Why this exists: phase-2 learning lives inside `processAutoFix`, but sistic
- * and eventbrite call `callDeepSeek` directly and read only `extracted` +
- * `confidence`. So those two sources could never learn a rule at ANY confidence
- * — the 2026-08-10 fast run made 8 date calls (5 sistic + 3 eventbrite) and
- * triggered zero phase-2 calls. That looked like a bad threshold but was
- * structural, and it meant a recurring SISTIC format re-paid for DeepSeek on
- * every scrape forever instead of landing in `date_format_rules` where
- * `tryRules` serves it for free.
+ * Why this exists: phase-2 learning lives inside `processAutoFix`, but these two
+ * sources call `callDeepSeek` directly and read only `extracted` + `confidence`,
+ * so they could never learn a rule at ANY confidence — a structural gap, not a
+ * bad threshold. It meant a recurring format re-paid for DeepSeek on every scrape
+ * instead of landing in `date_format_rules` where `tryRules` serves it free.
  *
  * A separate opt-in helper rather than rerouting those sites through
  * `processAutoFix`: they return a {start,end,date,endDate} shape and own their
@@ -17,9 +14,7 @@
  * change than the fix needs (CLAUDE.md: prefer ADD over MODIFY).
  *
  * Best-effort by construction — every failure path returns false and never
- * throws, because the caller has already committed a date and losing the rule
- * must not lose the date. That separation is the whole point of the two-phase
- * split.
+ * throws, because the caller has already committed a date.
  */
 import { callDeepSeek } from "./deepseek.js";
 import { saveRule } from "./rule-engine.js";
@@ -40,13 +35,11 @@ export interface InlineLearnInput {
 }
 
 /**
- * Ask DeepSeek for a reusable rule for `rawText` and persist it, when phase 1
- * judged the format worth learning. Returns true only when a rule was actually
- * saved.
+ * Ask DeepSeek for a reusable rule for `rawText` and persist it. Returns true
+ * only when a rule was actually saved.
  *
  * Gated identically to `processAutoFix`: reusable + confidence >= 80, then the
- * body / regex / semantic validators. Skipping any of those would let unvetted
- * generated JS into a table whose contents `tryRules` executes on every scrape.
+ * body / regex / semantic validators.
  */
 export async function learnRuleFromInlineCall(
   source: string,
@@ -63,7 +56,9 @@ export async function learnRuleFromInlineCall(
     const rule = learned?.rule;
     if (!rule) return false;
 
-    // SECURITY — same three gates as auto-fix.ts, in the same order.
+    // SECURITY — all three gates are mandatory: `tryRules` executes a learned
+    // body on every later scrape, so a shortcut here admits unvetted generated
+    // JS. Same gates, same order, as auto-fix.ts.
     if (!isRuleBodySafe(rule.extract_function)) {
       console.warn(`[inline-learn] ${source}: rule rejected by isRuleBodySafe`);
       return false;
@@ -81,8 +76,8 @@ export async function learnRuleFromInlineCall(
     console.log(`[inline-learn] ${source}: learned rule "${rule.pattern_name}"`);
     return true;
   } catch (err) {
-    // A phase-2 timeout is the expected failure here (rule generation is the
-    // slow call). The caller's date is already committed; next scrape retries.
+    // A phase-2 timeout is the expected failure. The caller's date is already
+    // committed; next scrape retries.
     console.warn(
       `[inline-learn] ${source}: phase 2 failed —`,
       err instanceof Error ? err.message : String(err),

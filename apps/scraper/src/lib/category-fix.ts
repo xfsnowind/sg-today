@@ -7,17 +7,11 @@ import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from ".
 import { recordCategoryFix } from "./autofix-buffer.js";
 
 /**
- * Issue #5 — extract a generalizable keyword from an event title for the
- * `category_keywords` table. The goal: when DeepSeek corrects "Toastmasters
- * Public Speaking Club @ Bishan CC" to ["workshops"], the keyword
- * "toastmasters public speaking club" matches the same series at any
- * other venue without needing per-event corrections.
- *
- * Strategy:
- *   1. Strip "@ Venue" suffix
- *   2. Strip " - Venue" suffix
- *   3. Strip parenthetical date / qualifier suffix "(May 2026)" / "(Beginner)"
- *   4. Collapse internal whitespace + lowercase
+ * Extract a generalizable keyword from an event title for the
+ * `category_keywords` table, by stripping venue and parenthetical suffixes. The
+ * goal: when DeepSeek corrects "Toastmasters Public Speaking Club @ Bishan CC"
+ * to ["workshops"], the keyword "toastmasters public speaking club" matches the
+ * same series at any other venue without a per-event correction.
  */
 export function extractCategoryKeyword(title: string): string {
   return title
@@ -29,10 +23,9 @@ export function extractCategoryKeyword(title: string): string {
 }
 
 /**
- * Issue #5 — build category_keywords rows from a DeepSeek correction.
- * Skips 'others' / 'free' (former is fallback noise; latter is a flag,
- * not a category). Returns one row per non-skip category. Empty when
- * keyword extraction fails (e.g. title was only a venue suffix).
+ * Rows built from a DeepSeek correction. Skips 'others' / 'free' (former is
+ * fallback noise; latter is a flag, not a category). One row per non-skip
+ * category; empty when keyword extraction fails.
  */
 export interface BuiltKeywordRule {
   keyword: string;
@@ -56,19 +49,13 @@ const MONTH_OR_DAY =
  * block entirely (see `categorize.ts`), such a rule REPLACES a classification
  * the hardcoded rules would have got right rather than merely adding a tag.
  *
- * Production on 2026-08-10 held the worst case: keyword `"2026"` -> `sports`
- * (onepa), matching 3,247 events by title alone. Word-boundary matching cannot
- * help there — `"2026"` is a whole word — so the fix has to be on the write side.
+ * The guard must be on the WRITE side: production's worst case was `"2026"` ->
+ * `sports`, matching 3,247 events by title alone, and word-boundary matching
+ * cannot help because `"2026"` IS a whole word.
  *
- * Rejected: pure digit runs (with or without an ordinal), a bare month/weekday
- * token optionally carrying a year, anything with no alphanumerics, and anchors
- * under 4 alphanumeric characters (the production acronym fragments `"co"`,
- * `"m3"`, `"sv"`, `"wec"`, ...).
- *
- * A year inside a longer title is fine (`"coldplay world tour 2026"`) — the
- * anchor still identifies the event. Length is counted in CODEPOINTS over the
- * whole string for CJK: `"音乐会"` is 3 real words' worth of signal and must not
- * fall foul of an ASCII-shaped floor.
+ * A year inside a longer anchor is fine (`"coldplay world tour 2026"`) — the
+ * anchor still identifies the event. Length is counted in CODEPOINTS so CJK
+ * clears an ASCII-shaped floor: `"音乐会"` is 3 real words' worth of signal.
  */
 export function isUsableCategoryKeyword(keyword: string): boolean {
   const kw = keyword.trim().toLowerCase();
@@ -77,48 +64,39 @@ export function isUsableCategoryKeyword(keyword: string): boolean {
   const alnum = kw.replace(/[^\p{L}\p{N}]/gu, "");
   if (!alnum) return false;
 
-  // Pure numbers carry no category signal: "2026", "20260606", "9th".
+  // Pure numbers carry no category signal.
   if (/^\d+(st|nd|rd|th)?$/.test(alnum)) return false;
 
-  // A bare month/weekday, optionally with a year: "may", "july'26", "sept 2026".
+  // A bare month/weekday, optionally carrying a year.
   const noYear = kw
     .replace(/['’]?\d{2,4}\b/g, "")
     .replace(/\s+/g, " ")
     .trim();
   if (MONTH_OR_DAY.test(noYear)) return false;
 
-  // Anything non-ASCII (CJK and friends) is measured by codepoint: a 2-3
-  // character Chinese anchor is a real word, unlike a 2-3 letter ASCII acronym.
+  // A 2-3 character Chinese anchor is a real word, unlike a 2-3 letter ASCII
+  // acronym ("co", "m3", "wec", ... all seen in production).
   if (/[^\p{ASCII}]/u.test(alnum)) return [...alnum].length >= 2;
 
   return alnum.length >= 4;
 }
 
 /**
- * Issue #5 — detect events whose computed category is "suspicious"
- * enough to send to DeepSeek for reclassification. Two signals:
+ * Detect events whose computed category is "suspicious" enough to send to
+ * DeepSeek for reclassification. Two signals:
  *
- *   1. `["others"]` is the only non-free category — no keyword matched
- *      at all, so the event landed in the fallback bucket.
- *   2. `sistic` / `sportshub` event with `["arts"]` only — those venues
- *      host plenty of music concerts that get mis-categorised as arts
- *      because "concert"/"live"/etc. don't always trigger the music
- *      keyword block.
+ *   1. `["others"]` is the only non-free category — no keyword matched at all,
+ *      so the event landed in the fallback bucket.
+ *   2. `sistic` / `sportshub` with `["arts"]` only — those venues host plenty of
+ *      music concerts that miss the music keyword block.
  *
- * Used by both:
- *   - `runCategoryFix` (the post-scrape cron's pre-filter), and
- *   - `lib/upsert.ts` (the inline category-fix-buffer enqueue path
- *     wired up in PR 5 of inline-autofix-removal).
- *
- * Both call sites stay in sync because they share this predicate.
+ * Shared by `runCategoryFix` and `lib/upsert.ts` so the two stay in sync.
  */
 export function isSuspiciousCategory(category: string[], source: string): boolean {
   const nonFree = category.filter((c) => c !== "free");
 
-  // Signal 1: "others" is the only real category
   if (nonFree.length === 1 && nonFree[0] === "others") return true;
 
-  // Signal 2: sistic/sportshub with only "arts" (no "music")
   if (
     (source === "sistic" || source === "sportshub") &&
     nonFree.length === 1 &&
@@ -136,8 +114,7 @@ export function buildKeywordRules(
 ): BuiltKeywordRule[] {
   const keyword = extractCategoryKeyword(ev.title);
   // Withhold the reusable rule when the anchor carries no category signal. The
-  // DeepSeek correction to events.category still stands — only the rule is
-  // dropped, exactly as for an empty keyword.
+  // DeepSeek correction to events.category still stands — only the rule drops.
   if (!isUsableCategoryKeyword(keyword)) return [];
   const useful = categories.filter((c) => !SKIP_CATEGORIES.has(c));
   return useful.map((category) => ({
@@ -171,10 +148,9 @@ Do NOT include "free" — that is handled separately.${UNTRUSTED_NOTE}`;
 export function buildCategoryPrompt(
   events: Array<{ id: string; title: string; description: string | null; source: string }>,
 ): string {
-  // SEC-3 (round-5): the scraped title/description are untrusted — wrap them in
-  // <untrusted_data> and strip any embedded delimiter (sanitizeUntrusted), the
-  // same defense the date/price/ai-fix prompts already apply. The id/source are
-  // internal values, left as-is.
+  // The scraped title/description are untrusted — wrap them in <untrusted_data>
+  // and strip any embedded delimiter, the same defense the date/price/ai-fix
+  // prompts apply. The id/source are internal values, left as-is.
   const eventList = events
     .map((e) => {
       const title = sanitizeUntrusted(e.title, 200);
@@ -204,11 +180,7 @@ interface CategoryFixResult {
   category: string[];
 }
 
-/**
- * Shape accepted by `processBatch` — one suspicious event with the fields
- * needed to (a) prompt DeepSeek, (b) compare DeepSeek's reply to the current
- * value, (c) build keyword rows.
- */
+/** Shape accepted by `processBatch` — one suspicious event. */
 export interface SuspiciousCategoryEvent {
   id: string;
   /** Stable source-defined identifier — the cache key for
@@ -234,8 +206,7 @@ async function callDeepSeekCategory(
     return [];
   }
 
-  // Audit-mode counter (no-op when not running under audit). Counts the batch
-  // and the events inside it; the API charge is per-batch.
+  // Audit-mode counter (no-op outside audit).
   recordCategoryCall(events.length);
 
   try {
@@ -254,8 +225,8 @@ async function callDeepSeekCategory(
     );
 
     // Digest call log. The API charge is per BATCH (events span several
-    // sources), so one row under the synthetic `category-batch` source with an
-    // "N events" label — not one row per event.
+    // sources), so one row under the synthetic `category-batch` source rather
+    // than one row per event.
     recordCallDetail({
       source: CATEGORY_BATCH_SOURCE,
       kind: "category",
@@ -273,7 +244,6 @@ async function callDeepSeekCategory(
       ? (parsed as CategoryFixResult[])
       : ((parsed as { results?: CategoryFixResult[] }).results ?? []);
 
-    // Validate: only keep results with valid categories
     const valid = results.filter(
       (r) =>
         r.id &&
@@ -292,14 +262,10 @@ async function callDeepSeekCategory(
 }
 
 /**
- * Detect events with suspicious categories and fix them via DeepSeek.
- *
- * Suspicious signals:
- * 1. "others" as sole non-free category — no keyword matched at all
- * 2. sistic/sportshub with only "arts" — might be music concerts with artist names
+ * Detect events with suspicious categories (see `isSuspiciousCategory`) and fix
+ * them via DeepSeek.
  */
 export async function runCategoryFix(): Promise<{ fixed: number; total: number }> {
-  // Query suspicious events from DB
   const { data: events, error } = await supabase
     .from("events")
     .select("id, title, description, source, category, is_free")
@@ -320,7 +286,7 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
     `[category-fix] Found ${suspicious.length} suspicious events, sending to DeepSeek...`,
   );
 
-  // Process in batches of 20 to avoid token limits
+  // Batch to stay under token limits.
   const BATCH_SIZE = 20;
   let totalFixed = 0;
   let totalKeywords = 0;
@@ -341,14 +307,12 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
 /**
  * Send one batch (≤ 20 events) to DeepSeek and persist the corrections.
  *
- * Extracted from `runCategoryFix` so it can be reused by the inline
- * `lib/category-fix-buffer.ts` flush path. Pure function — no batch
- * orchestration, no DB query for "find suspicious"; caller decides which
- * events go in.
+ * Shared with the inline `lib/category-fix-buffer.ts` flush path. No batch
+ * orchestration and no "find suspicious" query — the caller decides which events
+ * go in.
  *
- * Returns `{ fixed, keywordsLearned }`. Cache invalidation
- * (`clearCategoryKeywordCache`) happens here when at least one keyword
- * row was written, so callers don't need to remember to do it.
+ * Returns `{ fixed, keywordsLearned }`. Invalidates the keyword cache here when
+ * any row was written, so callers don't need to remember to.
  */
 export async function processBatch(
   batch: SuspiciousCategoryEvent[],
@@ -366,7 +330,6 @@ export async function processBatch(
     const origNonFree = original.category.filter((c) => c !== "free");
     const newNonFree = result.category;
 
-    // Skip if DeepSeek returned the same categories
     if (
       origNonFree.length === newNonFree.length &&
       origNonFree.every((c) => newNonFree.includes(c))
@@ -374,7 +337,7 @@ export async function processBatch(
       continue;
     }
 
-    // Preserve "free" status from original
+    // Preserve "free" status from original.
     const hasFree = original.category.includes("free");
     const finalCategory = hasFree ? [...newNonFree, "free"] : newNonFree;
 
@@ -390,11 +353,9 @@ export async function processBatch(
     );
     fixed++;
 
-    // Cross-cron answer cache. Write the corrected categories so a
-    // future scrape with this same (source, source_id) skips the
-    // DeepSeek batch entirely (see lib/deepseek-category-cache.ts).
-    // Errors are non-fatal — log and continue, same pattern as date
-    // cache. Skip when source_id missing (legacy fixture only).
+    // Cross-cron answer cache, so a future scrape with the same
+    // (source, source_id) skips the DeepSeek batch entirely. Errors are
+    // non-fatal. Skip when source_id is missing (legacy fixture only).
     if (original.source_id) {
       try {
         await putCachedDeepSeekCategory(original.source, original.source_id, finalCategory);
@@ -406,9 +367,8 @@ export async function processBatch(
       }
     }
 
-    // Issue #5 — sticky learning. Persist the correction as
-    // category_keywords rows so the next cron's upsertEvents recompute
-    // produces the corrected category instead of clobbering it.
+    // Sticky learning — persist the correction as category_keywords rows so the
+    // next upsertEvents recompute reproduces it instead of clobbering it.
     const rules = buildKeywordRules({ title: original.title, source: original.source }, newNonFree);
     let ruleSaved = false;
     let ruleSaveError: string | undefined;

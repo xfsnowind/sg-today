@@ -1,24 +1,12 @@
 /**
- * sistic / eventbrite inline date calls now learn reusable rules (2026-08-10).
+ * sistic / eventbrite inline date calls now learn reusable rules.
  *
- * The gap this closes: phase-2 rule learning lives inside `processAutoFix`, but
- * sistic and eventbrite call `callDeepSeek` DIRECTLY (sources/sistic.ts:284,
- * sources/eventbrite.ts:432) and only read `extracted` + `confidence`. So those
- * two sources could NEVER learn a rule, at any confidence — the 2026-08-10 fast
- * run made 8 date calls (5 sistic + 3 eventbrite) and triggered zero phase-2
- * calls, which looked like a broken threshold but was structural.
- *
- * Consequence: a recurring SISTIC format re-paid for DeepSeek on every single
- * scrape forever, because nothing ever wrote it into `date_format_rules` where
- * `tryRules` would have caught it for free.
- *
- * Deliberately a SEPARATE opt-in helper rather than folding these call sites
- * into processAutoFix: those paths return a {start,end,date,endDate} shape and
- * own their own answer-cache handling, so rerouting them would be a much larger
- * behavioural change than the fix requires. See CLAUDE.md's ADD-over-MODIFY rule.
- *
- * Phase 2 stays best-effort: a failure must never disturb the date that phase 1
- * already produced.
+ * Phase-2 learning lives inside `processAutoFix`, but these two sources call
+ * `callDeepSeek` directly and read only `extracted` + `confidence` — so they
+ * could NEVER learn a rule at any confidence, and re-paid for DeepSeek on every
+ * scrape. Kept as a separate opt-in helper (ADD-over-MODIFY) because those paths
+ * own their own return shape and answer cache. Best-effort: a phase-2 failure
+ * must never disturb the date phase 1 already produced.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
@@ -85,8 +73,7 @@ describe("learnRuleFromInlineCall", () => {
   });
 
   it("does not call DeepSeek at all when the format is not reusable", async () => {
-    // A one-off format is exactly what phase 2 must not spend a 5-minute
-    // rule-generation window on.
+    // A one-off format must not burn a 5-minute rule-generation window.
     const { learnRuleFromInlineCall } = await import("../../src/lib/inline-rule-learning.js");
 
     const learned = await learnRuleFromInlineCall("sistic", "raw", {
@@ -114,8 +101,7 @@ describe("learnRuleFromInlineCall", () => {
   });
 
   it("swallows a phase-2 timeout so the caller's date survives", async () => {
-    // The whole point of splitting the phases: losing the rule must not lose
-    // the date. A throw here would propagate into the scraper's date path.
+    // A throw here would propagate into the scraper's already-settled date path.
     callDeepSeek.mockRejectedValue(new Error("aborted"));
     const { learnRuleFromInlineCall } = await import("../../src/lib/inline-rule-learning.js");
 
@@ -143,10 +129,9 @@ describe("learnRuleFromInlineCall", () => {
     ).resolves.toBe(false);
   });
 
-  // SECURITY: these three gates are the same ones processAutoFix applies. A
-  // learned extract_function is executed by tryRules on EVERY subsequent scrape,
-  // so a helper that skipped them would be a way to write unvetted JS into
-  // date_format_rules — strictly worse than not learning at all.
+  // SECURITY: a learned extract_function is executed by tryRules on EVERY
+  // subsequent scrape, so skipping any of these three gates would be a path for
+  // unvetted generated JS into date_format_rules.
   it("refuses a rule whose body fails isRuleBodySafe", async () => {
     callDeepSeek.mockResolvedValue({
       rule: { ...GOOD_RULE, extract_function: "return process.env;" },
