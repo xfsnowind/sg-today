@@ -12,25 +12,21 @@
  *   - sources/sistic.ts:fetchDetailTime
  *   - sources/onepa.ts (multi-day fallback)
  *
- * TTL: rows older than CACHE_TTL_DAYS are treated as miss so the
- * next scrape refreshes them. Physical purge is left to a separate
- * cleanup job (or manual SQL); the application layer only reads
- * within the TTL window.
+ * TTL: rows older than CACHE_TTL_DAYS read as miss so the next scrape
+ * refreshes them. Physical purge is a separate cleanup job.
  *
- * Errors: get/put both throw on Supabase error so callers can
- * decide whether to swallow (the scraper site can fall back to a
- * fresh DeepSeek call) or surface (auto-fix.ts surfaces via the
- * digest's rule-save-failures section).
+ * Errors: get/put both throw on Supabase error so callers decide whether to
+ * swallow (scraper sites fall back to a fresh DeepSeek call) or surface
+ * (auto-fix.ts surfaces via the digest's rule-save-failures section).
  */
 import { createHash } from "node:crypto";
 import { supabase } from "./supabase.js";
 
 export const CACHE_TTL_DAYS = 30;
 
-/** Truncate raw_text_sample so admin queries stay readable. Keep it
- * tight enough to fit in a digest preview but wide enough to ID the
- * row. Eventbrite prompts go up to ~800 chars after slicing the
- * description; 500 is enough to spot the prefix. */
+/** Truncate raw_text_sample so admin queries stay readable. Eventbrite prompts
+ * reach ~800 chars after description slicing; 500 is enough to ID the row by
+ * its prefix. */
 const RAW_SAMPLE_MAX_CHARS = 500;
 
 export interface CachedDeepSeekDate {
@@ -49,12 +45,9 @@ export function hashRawText(source: string, rawText: string): string {
 }
 
 /**
- * Look up a cached DeepSeek answer for (source, raw_text). Returns
- * null when the cache misses or the row is older than CACHE_TTL_DAYS.
- *
- * Bumps `last_hit_at` and `hit_count` on a successful read — the
- * UPDATE is fire-and-forget; cache reads must never block the scrape
- * even if telemetry update fails.
+ * Returns null on miss or when the row is older than CACHE_TTL_DAYS. Bumps
+ * `last_hit_at` / `hit_count` fire-and-forget — cache reads must never block the
+ * scrape even if telemetry fails.
  */
 export async function getCachedDeepSeekDate(
   source: string,
@@ -72,18 +65,16 @@ export async function getCachedDeepSeekDate(
   if (error) throw new Error(`deepseek_date_cache select failed: ${error.message}`);
   if (!data) return null;
 
-  // TTL gate.
   const createdAt = new Date(data.created_at as string).getTime();
   const ageMs = Date.now() - createdAt;
   const ttlMs = CACHE_TTL_DAYS * 86_400_000;
   if (ageMs > ttlMs) return null;
 
-  // Telemetry — fire-and-forget. Use a separate UPDATE so a hot row
-  // with concurrent readers doesn't deadlock on UPSERT contention.
-  // `.then(noop, noop)` is required to actually trigger the HTTP
-  // request: supabase-js's PostgrestBuilder is a lazy thenable, so
-  // `void <builder>` would discard it without ever calling `.then`,
-  // and the network call would never fire.
+  // Telemetry — fire-and-forget. A separate UPDATE (not UPSERT) so a hot row
+  // with concurrent readers doesn't deadlock on contention. `.then(noop, noop)`
+  // is what actually fires the request: supabase-js's PostgrestBuilder is a lazy
+  // thenable, so `void <builder>` would never call `.then` and never hit the
+  // network.
   supabase
     .from("deepseek_date_cache")
     .update({
@@ -115,16 +106,12 @@ export interface PutCachedDeepSeekDateInput {
 }
 
 /**
- * Write or refresh a cached DeepSeek answer. UPSERT semantics:
- * first insert sets created_at + last_hit_at to now and hit_count = 1;
- * subsequent UPSERTs overwrite the answer fields and refresh
- * last_hit_at, but keep hit_count's history (DeepSeek answer changed
- * → new generation; we do NOT reset the hot-row signal because the
- * cache key didn't change — same raw_text, same caller traffic).
+ * Write or refresh a cached answer. First insert sets created_at + last_hit_at to
+ * now and hit_count = 1; later UPSERTs overwrite the answer fields and refresh
+ * last_hit_at but keep hit_count history — the cache key didn't change (same
+ * raw_text, same caller traffic), so the hot-row signal shouldn't reset.
  *
- * Caller must gate on confidence >= ACTIVATE_THRESHOLD before
- * calling — we trust the input is worth caching and don't re-check
- * here.
+ * Caller must gate on confidence >= ACTIVATE_THRESHOLD; not re-checked here.
  */
 export async function putCachedDeepSeekDate(
   source: string,

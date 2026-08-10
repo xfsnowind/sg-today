@@ -1,20 +1,14 @@
-// Shared "Visit the website" CTA renderer.
+// Shared "Visit the website" CTA renderer. Renders the brand URL as a chip
+// with a trailing arrow → so it reads as a clickable cue even on Instagram /
+// Xiaohongshu, where the carousel image isn't actually clickable. (Layouts
+// used to drop the URL as small corner text, which was easy to miss.)
 //
-// Every layout used to drop the brand URL as a small piece of plain text
-// in a corner — easy to miss, didn't communicate "go here". This helper
-// renders the URL as a pill-shaped chip with a brand-coloured fill, white
-// text, and a trailing arrow → so the eye reads it as a clickable cue
-// even on Instagram / Xiaohongshu where the carousel image isn't actually
-// clickable.
-//
-// Two visual variants:
-//   "pill"  — brand-fill pill + white text. Use on light / paper bg
-//             (collage / polaroid / editorial / frame / tape / notebook /
-//             clipping / magazine). Reads as a primary CTA button.
-//   "ghost" — transparent bg, brand-coloured border + brand-coloured text.
-//             Use on dark / photo bg (block / overlay / stamp / duotone /
-//             whitespace / quote / ribbon). Reads as an outlined chip
-//             without competing with the photo.
+// Variants:
+//   "pill"  — brand fill + white text, for light / paper bg (collage,
+//             polaroid, editorial, frame, tape, notebook, clipping, magazine).
+//   "ghost" — transparent with brand border + text, for dark / photo bg
+//             (block, overlay, stamp, duotone, whitespace, quote, ribbon) so
+//             it doesn't compete with the photo.
 import type { SKRSContext2D } from "@napi-rs/canvas";
 import type { LayoutPalette } from "./types.js";
 import type { Platform } from "../types.js";
@@ -69,7 +63,7 @@ export function drawBrandCta(c2d: SKRSContext2D, opts: CtaOptions): void {
   const x0 = opts.align === "left" ? opts.x : opts.x - chipW;
   const y0 = opts.y - chipH / 2;
 
-  // Soft drop shadow so the chip pops off any background.
+  // Drop shadow so the chip pops off any background.
   c2d.shadowColor = "rgba(0,0,0,0.22)";
   c2d.shadowBlur = 10;
   c2d.shadowOffsetY = 2;
@@ -80,7 +74,6 @@ export function drawBrandCta(c2d: SKRSContext2D, opts: CtaOptions): void {
     c2d.fillStyle = accent;
     c2d.fill();
   } else {
-    // ghost: transparent fill + 2px border in accent
     c2d.fillStyle = "rgba(255,255,255,0.06)";
     c2d.fill();
     c2d.lineWidth = 2;
@@ -92,7 +85,6 @@ export function drawBrandCta(c2d: SKRSContext2D, opts: CtaOptions): void {
   c2d.shadowBlur = 0;
   c2d.shadowOffsetY = 0;
 
-  // Text on top of chip
   const textColour = opts.textColour ?? (style === "pill" ? "#ffffff" : accent);
   c2d.fillStyle = textColour;
   c2d.textAlign = "left";

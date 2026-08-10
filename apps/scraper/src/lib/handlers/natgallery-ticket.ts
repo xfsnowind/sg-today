@@ -14,14 +14,13 @@
  *   4. Plain prose anywhere in the page / description:
  *        Programme Fees: $20 per pax
  *
- * The label set is also broader than the original "Ticket Information": we now
- * accept "Admission", "Programme Fees", "Workshop Fees" since NatGallery uses
- * them interchangeably depending on the event type.
+ * The label set is broader than the original "Ticket Information": also
+ * "Admission", "Programme Fees", "Workshop Fees" — NatGallery uses them
+ * interchangeably depending on the event type.
  *
- * `extractTicketBlock` walks each strategy in order and returns the first
- * normalised prose snippet whose `parseTicketPrice` would resolve a numeric
- * range. The text is normalised the same way across all strategies so
- * `parseTicketPrice` sees a consistent shape.
+ * `extractTicketBlock` walks the strategies in order and returns the first
+ * snippet `parseTicketPrice` can resolve, normalising identically across
+ * strategies so `parseTicketPrice` sees a consistent shape.
  */
 const LABEL_RE = /Ticket\s+Information|Admission|Programme\s+Fees?|Workshop\s+Fees?/i;
 const LABEL_SOURCE = "(?:Ticket\\s+Information|Admission|Programme\\s+Fees?|Workshop\\s+Fees?)";
@@ -68,15 +67,13 @@ export function extractTicketBlock(html: string): string | null {
     if (parseTicketPrice(text)) return text;
   }
 
-  // Fallback: scan the rendered body for a tier-anchored price table that
-  // doesn't sit under any of the labelled blocks above. NatGallery special
-  // exhibitions (e.g. Scarce City) and workshops (e.g. Art for Young
+  // Fallback for a tier-anchored price table outside any labelled block.
+  // NatGallery special exhibitions (Scarce City) and workshops (Art for Young
   // Explorers) render prices like:
   //   "$28 Group Discount" / "$30 Concession" / "$35 Standard"
   //   "$100 per participant" / "$436 per group of 8 people"
-  // The tier keyword anchors the dollar amount to a real ticket fee and
-  // filters out unrelated $ noise (gift cards, $5-off coupons, $50
-  // minimum-spending notes).
+  // The tier keyword anchors the amount to a real ticket fee and filters out
+  // unrelated $ noise (gift cards, $5-off coupons, $50 minimum-spend notes).
   const tierAnchored = extractTierAnchoredPrices(html);
   if (tierAnchored && parseTicketPrice(tierAnchored)) return tierAnchored;
 
@@ -84,13 +81,9 @@ export function extractTicketBlock(html: string): string | null {
 }
 
 /**
- * Tier-anchored fallback: collect every "$X <tier-keyword>" / "$X per <unit>"
- * occurrence in the page body and return them as one comma-joined prose
- * snippet (so `parseTicketPrice` can extract min/max). Returns null when no
- * tier match is found.
- *
- * Anchored vocabulary (case-insensitive). Conservative on purpose — we only
- * accept clear ticket-tier markers, never bare "$X" prose.
+ * Collect every "$X <tier-keyword>" / "$X per <unit>" in the page body, joined
+ * into one prose snippet for `parseTicketPrice`. Conservative on purpose — only
+ * clear ticket-tier markers, never bare "$X" prose.
  */
 const TIER_ANCHOR_RE =
   /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:[a-z]+\s+)?(?:Standard|Concession|Group\s+Discount|Member|Adult|Child|Senior|Student|Family|Foreign(?:er)?|Local|Tourist|Singaporean|Permanent\s+Resident|PR\b|Citizen|per\s+(?:participant|pax|adult|child|person|head|group|ticket))/gi;
@@ -124,9 +117,7 @@ export function parseTicketPrice(prose: string): TicketPrice | null {
 
   const numbers: number[] = [];
 
-  // $ / S$ prefixed amounts. "S$" is a literal Singapore-dollar prefix; we
-  // do NOT want to match "$" inside other tokens, so anchor on a non-digit
-  // boundary on the left where possible.
+  // $ / S$ prefixed amounts ("S$" is the literal Singapore-dollar prefix).
   for (const m of prose.matchAll(/(?:S\$|\$)\s*(\d+(?:\.\d+)?)/gi)) {
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n)) numbers.push(n);

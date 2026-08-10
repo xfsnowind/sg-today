@@ -7,29 +7,23 @@
  * straight into the DB — notably the NatGallery 2031-03-02 year-roll bug that
  * survived because the placeholder endDate passed the cast unchecked.
  *
- * Roadmap I2 (docs/audits/event/2026-06-21-improvement-roadmap.md):
- *   `schema-dts` (Google's TypeScript types for schema.org) gives us
- *   discriminated unions for compile-time shape checking. This module pairs
- *   those types with a runtime sanitisation step:
+ * Roadmap I2 (docs/audits/event/2026-06-21-improvement-roadmap.md): pairs
+ * `schema-dts`'s compile-time discriminated unions with a runtime sanitisation
+ * step — narrow `@type`, drill into `@graph` / EventSeries `subEvent[]`,
+ * sanitise startDate / endDate via `looksLikePlaceholderInstant()`, and return
+ * a uniform `ParsedEvent` with diagnostic `placeholderFlags`.
  *
- *   1. Narrow `@type` to a supported Event subclass.
- *   2. Drill into `@graph` / EventSeries `subEvent[]` wrappers.
- *   3. Sanitise startDate / endDate via `looksLikePlaceholderInstant()`.
- *   4. Return a uniform `ParsedEvent` shape with diagnostic `placeholderFlags`.
+ * Callers (national-gallery, sports-hub, stb) get `null` (not-an-event) or a
+ * `ParsedEvent` with already-sanitised dates, so they no longer re-validate ISO
+ * strings or guess at sentinels.
  *
- * Callers (national-gallery, sports-hub, stb) receive `null` (not-an-event)
- * or a `ParsedEvent` whose date fields are already sanitised — they no
- * longer need to defensively re-validate ISO strings or guess at sentinels.
- *
- * schema-dts is a TYPES-ONLY package: no runtime code. The types below are
- * imported purely so TypeScript flags shape regressions; runtime parsing is
- * pure narrowing.
+ * schema-dts is TYPES-ONLY — imported so TypeScript flags shape regressions;
+ * runtime parsing is pure narrowing.
  */
 import type { Event, EventSeries, MusicEvent, SportsEvent, Festival } from "schema-dts";
 
-/** Supported Event-shaped @type strings. `EventSeries` is a parent of an
- *  Event collection (we still parse it so callers can decide how to handle
- *  subEvents). */
+/** Supported Event-shaped @type strings. `EventSeries` is parsed too so callers
+ *  can decide how to handle its subEvents. */
 export type SupportedEventType =
   | "Event"
   | "EventSeries"
@@ -37,17 +31,14 @@ export type SupportedEventType =
   | "SportsEvent"
   | "Festival";
 
-/** Compile-time anchor — schema-dts provides the canonical discriminated
- *  union; we keep this alias so the imported types are not "unused" and so
- *  future widenings (e.g. ExhibitionEvent) get flagged here. */
+/** Compile-time anchor over schema-dts's canonical union — keeps the imported
+ *  types used and makes future widenings (e.g. ExhibitionEvent) show up here. */
 export type AnyEvent = Event | EventSeries | MusicEvent | SportsEvent | Festival;
 
-/** Diagnostic flags raised during placeholder sanitisation. Each flag means
- *  the corresponding date field has been nulled out in the returned shape. */
+/** Each flag means `looksLikePlaceholderInstant` rejected that date field and
+ *  it was nulled out in the returned shape. */
 export interface PlaceholderFlags {
-  /** startDate failed `looksLikePlaceholderInstant` and was nulled. */
   startYearFuture?: true;
-  /** endDate failed `looksLikePlaceholderInstant` and was nulled. */
   endYearFuture?: true;
 }
 
@@ -64,15 +55,15 @@ export interface ParsedOffers {
 export interface ParsedEvent {
   type: SupportedEventType;
   name: string | null;
-  /** ISO string verified to NOT be a placeholder. `null` when the input
-   *  carried a sentinel (0001-01-01, >= 2099, etc.) — see placeholderFlags. */
+  /** `null` when the input carried a sentinel (0001-01-01, >= 2099, …) — see
+   *  placeholderFlags. */
   startDate: string | null;
-  /** ISO string verified to NOT be a placeholder. `null` when sentinel. */
+  /** `null` when sentinel — see placeholderFlags. */
   endDate: string | null;
   offers: ParsedOffers | null;
   isAccessibleForFree: boolean | null;
-  /** Populated for `EventSeries` nodes; otherwise null. Each subEvent is
-   *  itself recursively parsed (with its own placeholderFlags). */
+  /** Populated for `EventSeries` nodes; each subEvent is recursively parsed
+   *  with its own placeholderFlags. */
   subEvent: ParsedEvent[] | null;
   placeholderFlags: PlaceholderFlags;
 }
@@ -86,22 +77,19 @@ const SUPPORTED_TYPES: ReadonlySet<SupportedEventType> = new Set([
 ]);
 
 /**
- * Returns true when an ISO date string is a placeholder/sentinel rather
- * than a real date. Triggers:
- *   - Empty / unparseable input
+ * True when an ISO date string is a placeholder/sentinel rather than a real date:
+ *   - empty / unparseable input
  *   - year <= 1 (the `0001-01-01` HeritageFest sentinel)
  *   - year >= 2099 (NatGallery far-future placeholder)
- *   - ISO at SGT midnight (`T00:00:00`) AND >= 365 days in the FUTURE
- *     (catches the NatGallery 2031-03-02 case where the placeholder year is
- *     not 2099 yet but still obviously not real)
+ *   - SGT midnight (`T00:00:00`) AND >= 365 days in the FUTURE — the NatGallery
+ *     2031-03-02 case, not yet 2099 but obviously not real
  *
- * Past midnight dates are intentionally NOT flagged — a legitimate
- * "exhibition opened in 2025" date looks identical to a stale placeholder,
- * and the natgallery prose-lift path (`applyWhenProse`) already handles
- * past-midnight starts cleanly.
+ * Past midnight dates are intentionally NOT flagged: a legitimate "exhibition
+ * opened in 2025" date is indistinguishable from a stale placeholder, and
+ * natgallery's prose-lift path (`applyWhenProse`) already handles them.
  *
- * Generalises `lib/handlers/heritage-fest-date.ts:looksLikeHeritagePlaceholder`
- * with the additional midnight + far-future heuristic.
+ * Generalises `handlers/heritage-fest-date.ts:looksLikeHeritagePlaceholder` with
+ * the midnight + far-future heuristic.
  */
 export function looksLikePlaceholderInstant(iso: string | null | undefined): boolean {
   if (!iso || typeof iso !== "string") return true;
@@ -259,16 +247,13 @@ function parseNode(node: unknown): ParsedEvent | null {
 }
 
 /**
- * Parse an unknown JSON-LD payload into a sanitised `ParsedEvent`, or return
- * `null` when no supported Event node is present. Accepts:
- *   - a single Event-shaped object
- *   - a `@graph` wrapper
- *   - an EventSeries with subEvents
+ * Parse an unknown JSON-LD payload into a sanitised `ParsedEvent` (single
+ * Event-shaped object, `@graph` wrapper, or EventSeries with subEvents), or
+ * `null` when no supported Event node is present.
  *
  * Placeholder dates (`0001-01-01`, `>= 2099`, midnight + 365d+ horizon) are
- * detected and reflected in `placeholderFlags`; the corresponding fields are
- * set to `null` on the returned shape so callers can not accidentally
- * propagate them.
+ * reflected in `placeholderFlags` and nulled on the returned shape so callers
+ * cannot accidentally propagate them.
  */
 export function safeParseEvent(raw: unknown): ParsedEvent | null {
   if (raw === null || raw === undefined) return null;

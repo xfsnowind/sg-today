@@ -5,9 +5,8 @@
  *   "you may store Site Content relating to future events, but you may not
  *    store any Site Content relating to events that have occurred in the past"
  *
- * This task runs after each Eventbrite scrape and deletes any source=eventbrite
- * row whose end_time has passed. Cascade FK on event_occurrences also clears
- * dependent occurrence rows.
+ * Runs after each Eventbrite scrape and deletes any source=eventbrite row whose
+ * end_time has passed; the cascade FK clears dependent event_occurrences rows.
  */
 
 import { supabase } from "./supabase.js";
@@ -18,18 +17,18 @@ const PRUNE_LIMIT = 500;
 const PRUNE_FETCH_TIMEOUT_MS = 8_000;
 
 /**
- * HEAD-check active Eventbrite events whose end_time is still in the future
- * and mark 404 responses as `status='cancelled'`. The web layer filters by
- * `status='active'` (see packages/supabase-client/src/events.ts) so the rows
- * disappear from the UI without being deleted (we keep the row for audit).
+ * HEAD-check active Eventbrite events with a future end_time and mark 404s as
+ * `status='cancelled'`. The web layer filters by `status='active'`
+ * (packages/supabase-client/src/events.ts), so the rows leave the UI while
+ * staying in the DB for audit.
  *
- * Why this is needed: Eventbrite's search API returns ~150 results per scrape
- * but our DB accumulates more over time, and organizers can delete or unlist
- * events between runs. The next scrape simply doesn't see the deletion, so
- * the row lingers with a future end_time and the link 404s for users.
+ * Needed because Eventbrite's search API returns only ~150 results per scrape
+ * while our DB accumulates more, and organizers can delete or unlist events
+ * between runs — the next scrape never sees the deletion, so the row lingers
+ * with a future end_time and its link 404s for users.
  *
- * Networking failures (timeout, DNS, etc.) are silently skipped — only an
- * explicit 404 is treated as authoritative deletion.
+ * Network failures (timeout, DNS, …) are silently skipped — only an explicit
+ * 404 counts as authoritative deletion.
  */
 export async function pruneCancelledEventbriteEvents(): Promise<{
   checked: number;

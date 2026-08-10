@@ -1,12 +1,11 @@
 /**
  * Esplanade detail-page extraction helpers — URL filtering and date parsing.
  *
- * Esplanade's `/whats-on` listing is fully client-rendered (no events visible
- * in server HTML), so we use a sitemap + per-event JSON-LD pipeline modelled
- * on NatGallery's. Detail pages embed a `<script type="application/ld+json">`
- * Event block with name/startDate/endDate/image/description, but dates use
- * the US-format string "6/25/2026 12:00:00 AM +08:00" instead of the
- * ISO/+08:00 form, so we parse them with a dedicated helper.
+ * Esplanade's `/whats-on` listing is fully client-rendered (no events in the
+ * server HTML), so we use a sitemap + per-event JSON-LD pipeline modelled on
+ * NatGallery's. Detail-page Event JSON-LD carries dates as the US-format
+ * string "6/25/2026 12:00:00 AM +08:00" rather than ISO/+08:00, hence the
+ * dedicated parser below.
  *
  * Sitemap URLs are filtered to `/whats-on/<year>/<slug>` shape; festival/
  * series subpaths (`/whats-on/festivals-and-series/...`) are also accepted.
@@ -44,8 +43,6 @@ export function filterEsplanadeEventUrls(urls: string[], minYear: number): strin
  *
  *   "6/25/2026 12:00:00 AM +08:00"  → "2026-06-25T00:00:00.000+08:00"
  *   "12/3/2026 7:30:00 PM +08:00"   → "2026-12-03T19:30:00.000+08:00"
- *
- * Returns the ISO timestamp or null on parse failure.
  */
 export function parseEsplanadeDate(raw: string | null | undefined): string | null {
   if (!raw) return null;

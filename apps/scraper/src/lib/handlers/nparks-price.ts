@@ -1,15 +1,14 @@
 /**
  * Extract a numeric price from the NParks `event-card-type-cost` pill text.
  *
- * The pill renders inside the listing card as plain text like:
+ * The pill renders as plain text like:
  *   "WORKSHOP | ONE-OFF $55.05"
  *   "EXHIBITIONS | LIMITED PERIOD Free"
  *   "GUIDED TOURS | RECURRING $10 - $20"
  * Free events are signalled by the literal "Free" word and have no $ amount.
  *
- * The card-level normalizeEventType() already strips trailing "Free|Paid|$XX"
- * to clean up the type label, but the $XX was thrown away. This helper grabs
- * it before the strip happens.
+ * Must run BEFORE the card-level normalizeEventType(), which strips the
+ * trailing "Free|Paid|$XX" off the type label and throws the $XX away.
  *
  * Returns null when no $ amount is present (free events / "Paid" pills with
  * no numeric).
@@ -62,27 +61,22 @@ export function extractNparksCostPrice(
  * prose; body prose can carry a "non-refundable booking fee of $X" trap
  * (sportshub audit 2026-04-29) and we don't want to inherit that bug class.
  *
- * Returns:
- *   - `{ min, max, currency: "SGD", is_free: false }` for a numeric value
- *   - `{ min: 0, max: 0, currency: "SGD", is_free: true }` for "Free"
- *   - `null` when the panel is absent or its value is unparseable (TBD,
- *     empty, etc.) — the caller keeps the card-level fallback.
+ * Returns null when the panel is absent or unparseable (TBD, empty) — the
+ * caller keeps the card-level fallback.
  *
- * Why a discriminated `is_free` flag instead of just min=max=0:
- *   The caller needs to OVERRIDE the card's `is_free=true` default with
- *   `false` when the detail page reveals a real fee, and CONFIRM the card's
- *   free flag when the detail panel literally says "Free". A `null` return
- *   means "no signal" — preserve whatever the card decided.
+ * Why a discriminated `is_free` flag instead of just min=max=0: the caller
+ * must OVERRIDE the card's `is_free=true` default with `false` when the
+ * detail page reveals a real fee, and CONFIRM it when the panel literally
+ * says "Free". A `null` return means "no signal" — keep the card's verdict.
  */
 export function extractNparksDetailPrice(
   html: string,
 ): { min: number; max: number; currency: string; is_free: boolean } | null {
   if (!html) return null;
 
-  // Anchor on the ticket.png icon — the structured price slot. We capture
-  // ~400 chars after it (enough to span the wrapping <div><strong>…</strong>).
-  // Tolerant of attribute order: alt="ticket" + src=".../ticket.png" appear
-  // in either order on real NParks pages.
+  // Anchor on the ticket.png icon — the structured price slot. The window
+  // spans the wrapping <div><strong>…</strong>. Searching for the filename
+  // alone tolerates either attribute order (real NParks pages use both).
   const ticketIdx = html.search(/ticket\.png/i);
   if (ticketIdx < 0) return null;
 
@@ -90,7 +84,6 @@ export function extractNparksDetailPrice(
   const strongMatch = window.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i);
   if (!strongMatch) return null;
 
-  // Strip any inner tags and normalise whitespace.
   const value = strongMatch[1]
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
@@ -98,11 +91,9 @@ export function extractNparksDetailPrice(
     .trim();
   if (!value) return null;
 
-  // Free signal — explicit "Free" / "Free admission" / "Complimentary" etc.
-  // We accept the bare word "Free" here (unlike the body-prose
-  // FREE_ADMISSION_RE which requires an admission/entry anchor) because
-  // the ticket panel is the canonical structured slot and "Free" by itself
-  // is the CMS's actual label for free admission.
+  // We accept the bare word "Free" here (unlike body-prose FREE_ADMISSION_RE,
+  // which requires an admission/entry anchor) because the ticket panel is the
+  // canonical structured slot and "Free" alone is the CMS's actual label.
   const hasNumeric = /\$\s*\d/.test(value);
   if (!hasNumeric) {
     if (/^free$/i.test(value) || FREE_ADMISSION_RE.test(value)) {
@@ -111,11 +102,10 @@ export function extractNparksDetailPrice(
     return null;
   }
 
-  // Numeric path — skip if the structured slot itself happens to carry a
-  // fee-context phrase ("non-refundable fee", "booking fee", etc.). In
-  // practice the ticket panel never does (it's a clean amount), but we
-  // delegate to the shared FEE_CONTEXT_RE so the audit verifier and the
-  // scraper stay in lockstep (roadmap I3 + I5).
+  // Skip a fee-context phrase ("non-refundable fee", "booking fee") in the
+  // slot itself. The ticket panel never has one in practice, but delegating
+  // to the shared FEE_CONTEXT_RE keeps the audit verifier and the scraper in
+  // lockstep (roadmap I3 + I5).
   if (FEE_CONTEXT_RE.test(value)) return null;
 
   const inner = extractNparksCostPrice(value);

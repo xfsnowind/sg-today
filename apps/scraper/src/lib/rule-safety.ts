@@ -8,26 +8,20 @@
  *
  * Two defenses live here:
  *   1. runExtractSandboxed() — executes the body in a fresh `node:vm` context
- *      that has the ECMAScript intrinsics (Date, RegExp, JSON, Math, parseInt,
- *      String, Number, …) a legitimate parser needs, but NONE of the Node
- *      globals a malicious/hallucinated body could abuse (process, require,
- *      fetch, Buffer, globalThis-with-host-refs). A wall-clock `timeout`
- *      interrupts runaway loops. Even a body that tries to break out of the
- *      wrapper stays confined to the sandbox realm.
- *   2. isRuleBodySafe() — a cheap static reject-list applied BEFORE a learned
- *      body is persisted, so obviously dangerous bodies never reach the DB.
- *      Loops are intentionally allowed (the sandbox timeout handles runaways);
- *      only host-escape tokens are rejected. It now lives in the shared
- *      @sg-today/rule-safety leaf package so the admin panel's edge route can
- *      apply the SAME gate before it writes a rule (H2) — re-exported here so
- *      existing scraper call sites keep working.
+ *      with the ECMAScript intrinsics a legitimate parser needs but NONE of the
+ *      Node globals a malicious/hallucinated body could abuse (process,
+ *      require, fetch, Buffer, host-ref globalThis). A wall-clock `timeout`
+ *      interrupts runaway loops, and a break-out attempt stays confined to the
+ *      sandbox realm.
+ *   2. isRuleBodySafe() — cheap static reject-list applied BEFORE persisting a
+ *      learned body. Loops are intentionally allowed (the sandbox timeout
+ *      handles runaways); only host-escape tokens are rejected. Lives in the
+ *      shared @sg-today/rule-safety leaf package so the admin panel's edge
+ *      route applies the SAME gate (H2); re-exported here for scraper callers.
  */
 
 import vm from "node:vm";
 
-// Single source of truth for the static reject-list. Kept in a shared leaf
-// package so both the scraper and the edge-runtime admin routes gate writes
-// against identical rules.
 export { isRuleBodySafe } from "@sg-today/rule-safety";
 
 const EXEC_TIMEOUT_MS = 50;
@@ -39,36 +33,30 @@ const EXEC_TIMEOUT_MS = 50;
  * global — callers already wrap this in try/catch and skip on failure.
  */
 export function runExtractSandboxed<T = unknown>(body: string, text: string): T {
-  // Fresh context per call: no shared state, no host globals. Intrinsics
-  // (Date/RegExp/JSON/Math/parseInt/String/Number/Array/Object) are provided
-  // by the new V8 realm automatically; process/require/fetch are not.
+  // Fresh context per call: no shared state, no host globals. The new V8 realm
+  // provides intrinsics automatically; process/require/fetch it does not.
   const context = vm.createContext(Object.create(null));
   const wrapped = `(function(text){${body}})(${JSON.stringify(text)})`;
   const result = vm.runInContext(wrapped, context, { timeout: EXEC_TIMEOUT_MS });
-  // Round-4 M1: the `timeout` only bounds SYNCHRONOUS execution. A body that
-  // returns a thenable (e.g. `return Promise.resolve().then(()=>{while(true){}})`)
-  // returns synchronously — passing the timeout — but its continuation would
-  // then run on the HOST microtask queue with no timeout and pin the process.
-  // A real date/price extractor returns a plain data object, never a promise;
-  // reject any thenable so it can never reach the caller's event loop.
+  // Round-4 M1: `timeout` only bounds SYNCHRONOUS execution. A body returning a
+  // thenable (`Promise.resolve().then(()=>{while(true){}})`) passes the timeout
+  // but its continuation runs unbounded on the HOST microtask queue and pins the
+  // process. A real extractor never returns a promise — reject any thenable.
   if (result != null && typeof (result as { then?: unknown }).then === "function") {
     throw new Error("extract_logic returned a thenable; async bodies are not allowed");
   }
-  // Round-5 SEC-2: the timeout also does NOT cover work triggered when the HOST
-  // later reads a property of the returned object. A body returning an object
-  // with a looping getter (`return {get date(){while(true){}}}`) or a looping
-  // `toJSON`/`valueOf` returns in ~1ms but hangs the process at the caller's
-  // first `result.date` / `JSON.stringify(result)` — OUTSIDE the vm timeout.
-  // A legitimate extractor returns a plain DATA object (start/end/date/min/max…),
-  // so reject any accessor property (read WITHOUT invoking it via the descriptor)
-  // and any object carrying a serialization/coercion function.
+  // Round-5 SEC-2: the timeout also misses work triggered when the HOST later
+  // reads a property. `{get date(){while(true){}}}` (or a looping
+  // toJSON/valueOf) returns in ~1ms but hangs at the caller's first
+  // `result.date` / `JSON.stringify(result)` — OUTSIDE the vm timeout. A
+  // legitimate extractor returns plain DATA (start/end/date/min/max…), so reject
+  // accessors and any serialization/coercion function.
   if (result != null && typeof result === "object") {
     const obj = result as Record<string | symbol, unknown>;
-    // OWN properties only (string AND symbol keys) — reading a descriptor never
-    // invokes a getter, and own-ness avoids matching the inherited
-    // Object.prototype.toString/valueOf that every plain object legitimately has.
-    // Symbol keys are included because Object.getOwnPropertyNames misses a
-    // Symbol.toPrimitive/Symbol.iterator accessor.
+    // OWN properties only — reading a descriptor never invokes a getter, and
+    // own-ness avoids matching the inherited Object.prototype.toString/valueOf
+    // every plain object legitimately has. Symbol keys included because
+    // getOwnPropertyNames misses a Symbol.toPrimitive/Symbol.iterator accessor.
     const keys = [...Object.getOwnPropertyNames(obj), ...Object.getOwnPropertySymbols(obj)];
     for (const key of keys) {
       const d = Object.getOwnPropertyDescriptor(obj, key);
@@ -78,13 +66,12 @@ export function runExtractSandboxed<T = unknown>(body: string, text: string): T 
           `extract_logic result has an accessor property "${String(key)}"; only plain data is allowed`,
         );
       }
-      // Round-6 SEC-2: a shallow accessor check missed a NESTED looping hook —
-      // `{date:{[Symbol.toPrimitive](){while(1){}}}}` has a plain data prop
-      // `date` whose VALUE is an object that hangs the host when a downstream
-      // reader string-coerces it (formatSgtIso does `${result.date}`). A real
-      // date/price extractor returns only string|number|boolean|null field
-      // values, so reject any non-null object/function value (this also covers
-      // an own toJSON/valueOf/then function, which is a function value).
+      // Round-6 SEC-2: a shallow accessor check missed NESTED looping hooks —
+      // `{date:{[Symbol.toPrimitive](){while(1){}}}}` has a plain `date` prop
+      // whose VALUE hangs the host when a downstream reader string-coerces it
+      // (formatSgtIso does `${result.date}`). A real extractor returns only
+      // string|number|boolean|null values, so reject any non-null
+      // object/function value (also covers an own toJSON/valueOf/then).
       const v = d.value;
       if (v !== null && (typeof v === "object" || typeof v === "function")) {
         throw new Error(
@@ -98,15 +85,14 @@ export function runExtractSandboxed<T = unknown>(body: string, text: string): T 
 
 /**
  * Test a learned `regex_pattern` against untrusted scraped text with a hard
- * wall-clock bound (round-6 R6-H1). `isRegexPatternSafe` is a cheap STATIC
- * pre-filter, but its heuristics cannot be complete against every
- * catastrophic-backtracking shape (rounds 3–6 each found a new bypass). Running
- * `.test()` inside a `node:vm` with a `timeout` makes heuristic completeness
- * non-load-bearing: V8 interrupts a runaway regex at the deadline, so a pattern
- * that slips the static gate can no longer pin the scraper's main thread — it
- * just times out and this returns `false` (treat as no-match → skip the rule).
- * The pattern/text are passed as context bindings (not string-interpolated), so
- * there is no injection surface. Returns false on timeout OR invalid pattern.
+ * wall-clock bound (round-6 R6-H1). `isRegexPatternSafe` is a static pre-filter
+ * whose heuristics cannot be complete against every catastrophic-backtracking
+ * shape (rounds 3–6 each found a new bypass). Running `.test()` inside a
+ * `node:vm` timeout makes that completeness non-load-bearing: V8 interrupts a
+ * runaway regex, so a pattern slipping the static gate can no longer pin the
+ * scraper's main thread — it returns `false` (no-match → skip the rule).
+ * Pattern/text are context bindings, not string-interpolated, so there is no
+ * injection surface. Returns false on timeout OR invalid pattern.
  */
 export function safeRegexTest(pattern: string, text: string, flags = "i"): boolean {
   const context = vm.createContext(Object.create(null)) as Record<string, unknown>;

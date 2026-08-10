@@ -2,13 +2,11 @@
  * Shared price-extractor primitives — used by per-source scraper handlers
  * AND by the audit verifier (`apps/scraper/scripts/audit-prices.ts`).
  *
- * **Why this module exists (roadmap I3 + I5):** every per-source price
- * extractor used to reinvent the same noise filters (fee/deposit skip,
- * free-admission detection, JSON-LD offers parsing). The 2026-06-21 P1a
- * finding showed that when the audit verifier drifts from the scraper —
- * e.g. the scraper skips "non-refundable fee of S$10" via SKIP_CONTEXT_RE
- * but the verifier doesn't — 20+ events get flagged `price_wrong` purely
- * because of the drift, not because of any real bug.
+ * **Why this module exists (roadmap I3 + I5):** per-source extractors used
+ * to reinvent the same noise filters. The 2026-06-21 P1a finding showed
+ * that verifier/scraper drift — e.g. the scraper skips "non-refundable fee
+ * of S$10" via SKIP_CONTEXT_RE but the verifier doesn't — flagged 20+
+ * events `price_wrong` purely from the drift, not any real bug.
  *
  * **Mandatory rule (audit + scraper both):** any new fee-context phrase
  * or free-admission marker MUST land here. Do NOT re-implement these
@@ -23,11 +21,10 @@
  * voucher / minimum spend / opening-special promo banner, NOT a ticket
  * price.
  *
- * Union of:
- *   1. Sportshub `SKIP_CONTEXT_RE` (deposit/booking/refund/service fee)
- *   2. Mandai `FEE_CONTEXT` (voucher/spend/minimum-spend/opening-special
- *      promo banner)
- *   3. The audit verifier's `FEE_CONTEXT_RE` (which was a copy of #1)
+ * Union of: sportshub `SKIP_CONTEXT_RE` (deposit/booking/refund/service
+ * fee), mandai `FEE_CONTEXT` (voucher/spend/minimum-spend/opening-special
+ * promo banner), and the audit verifier's `FEE_CONTEXT_RE` (a copy of the
+ * first).
  */
 export const FEE_CONTEXT_RE =
   /(non[- ]?refundable|refundable|deposit|service\s+(?:charge|fee)|admin(?:istration)?\s+fee|booking\s+fee|processing\s+fee|handling\s+fee|cancellation\s+fee|fee\s+of|voucher|spend\s+\$|minimum\s+spend|opening\s+special)/i;
@@ -40,13 +37,10 @@ export const FEE_CONTEXT_RE =
  * "Free Programmes" nav link / category tag all carry that token
  * without indicating the event is free.
  *
- * Union of:
- *   - Esplanade `FREE_ADMISSION_RE` (admission/entry/to-attend +
- *     complimentary + no charge + no ticket required)
- *   - Audit verifier `FREE_KEYWORDS_RE` (adds "admission is free",
- *     "free event", "free of charge", "FOC")
- *   - Mandai `FREE_PHRASE` (adds "free entry", "free event",
- *     "admission: free")
+ * Union of esplanade `FREE_ADMISSION_RE` (admission/entry/to-attend +
+ * complimentary + no charge + no ticket required), the audit verifier's
+ * `FREE_KEYWORDS_RE` ("admission is free", "free event", "free of charge",
+ * "FOC") and mandai `FREE_PHRASE` ("free entry", "admission: free").
  */
 export const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event|of\s+charge|to\s+attend)|complimentary(?:\s+(?:admission|entry))?|admission(?:\s+is\s+free|\s*:\s*free)|no\s+charge|no\s+ticket\s+required|FOC)\b/i;
@@ -117,10 +111,6 @@ function scanOffersNode(node: unknown): JsonLdOffers | null {
         ? type.some((t) => typeof t === "string" && /Event/i.test(t))
         : false;
 
-  // Only an Event-typed node is allowed to claim an offers field directly;
-  // however we still recurse through container nodes (@graph / mainEntity /
-  // subEvent) regardless of @type — those are wrapper shells, not events.
-
   if (isEvent) {
     const offers = obj.offers;
     const list = Array.isArray(offers) ? offers : offers ? [offers] : [];
@@ -145,9 +135,9 @@ function scanOffersNode(node: unknown): JsonLdOffers | null {
     }
   }
 
-  // Recurse into common container keys regardless of this node's @type —
-  // schema.org wrappers like ItemList / WebPage / WebSite use these to
-  // nest the real Event(s).
+  // Only an Event-typed node may claim `offers` directly, but recurse into
+  // container keys regardless of @type — schema.org wrappers like ItemList /
+  // WebPage / WebSite use these to nest the real Event(s).
   for (const key of ["@graph", "mainEntity", "subEvent", "itemListElement"]) {
     const child = obj[key];
     if (Array.isArray(child)) {

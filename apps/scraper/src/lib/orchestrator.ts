@@ -1,17 +1,12 @@
 /**
  * Scrape-group orchestrators — `runFastScrapers` and `runSlowScrapers`.
  *
- * Extracted from `src/index.ts` so they can be imported in tests
- * (importing index.ts would fire its top-level `cron.schedule(...)`
- * block). Same pattern as `src/audit.ts`, which calls library modules
- * directly instead of importing index.ts.
+ * Kept out of `src/index.ts` so tests can import them: importing index.ts would
+ * fire its top-level `cron.schedule(...)` block. Same pattern as `src/audit.ts`.
  *
- * Wiring added in PR 5 of inline-autofix-removal:
- *   - Top of each orchestrator: `clearScrapeSessionDedup()` resets the
- *     per-scrape-group dedup map (closes R7; failed DeepSeek promises
- *     no longer cache across cron ticks).
- *   - End of each orchestrator: `flushAll()` drains the residual
- *     category-fix buffer (any sub-batch < 20 still pending).
+ * Each orchestrator starts with `clearScrapeSessionDedup()` (closes R7 — failed
+ * DeepSeek promises must not cache across cron ticks) and ends with `flushAll()`
+ * to drain the residual category-fix buffer.
  */
 
 import { runScraper, type ScraperRunSummary } from "../runner.js";
@@ -44,18 +39,16 @@ import {
 } from "./occurrence-fallback-stats.js";
 
 /**
- * Walk the drained autofix-buffer and surface every `ruleSaveError`
- * captured per-item into the digest's flat `RuleSaveFailures[]` so the
- * email's `⚠️ Rule Save Failures` section fires when any DB upsert
- * (date_format_rules / category_keywords / price_patterns) silently
- * fails. Without this, the operator gets no signal and the next scrape
- * pays a fresh DeepSeek call to learn the same rule again.
+ * Surface every per-item `ruleSaveError` into the digest's flat
+ * `RuleSaveFailures[]` so the `⚠️ Rule Save Failures` section fires when a
+ * date_format_rules / category_keywords / price_patterns upsert silently fails.
+ * Without it the operator gets no signal and the next scrape pays a fresh
+ * DeepSeek call to learn the same rule again.
  *
- * `patternName` falls back to the event title because the buffer doesn't
- * carry the rule's canonical name through (the `auto-fix.ts` /
- * `category-fix.ts` / `price-auto-fix.ts` call sites only thread the
- * error string, not the rule object). Title is the operator-friendly hint
- * — it tells them which event tripped the failure.
+ * `patternName` falls back to the event title: the buffer never carries the
+ * rule's canonical name (the auto-fix / category-fix / price-auto-fix call sites
+ * thread only the error string), and the title tells the operator which event
+ * tripped the failure.
  */
 function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
   const failures: RuleSaveFailure[] = [];
@@ -92,21 +85,6 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
   return failures;
 }
 
-/**
- * Build a per-group digest envelope by draining the in-process
- * `autofix-buffer` (totalProcessed counter + per-event auto-resolved /
- * category-fixed / price-fixed items) and snapshotting DeepSeek stats.
- *
- * Drain semantics: this clears the buffer atomically so the next group's
- * digest starts from zero, mirroring what `resetStats()` does for the
- * DeepSeek counter below. `sendScrapeDigest`'s `hasContent` gate still
- * skips silent runs so empty inboxes don't spam.
- *
- * Also queries `getActiveRuleCount()` (issue #8 P2.3+P2.4) so the email
- * surfaces "Active rules in DB: N across M sources" — a monotonically
- * non-decreasing baseline that lets the operator spot rule-save
- * regressions over time even when individual items don't error.
- */
 function buildHealth(summaries: ScraperRunSummary[]): ScrapeDigest["health"] {
   return {
     failedSources: summaries.filter((s) => s.status === "failed").map((s) => s.source),
@@ -117,6 +95,26 @@ function buildHealth(summaries: ScraperRunSummary[]): ScrapeDigest["health"] {
   };
 }
 
+/**
+ * Build a per-group digest by draining the in-process `autofix-buffer` and
+ * snapshotting DeepSeek stats. `drainAutoFix` clears the buffer atomically so the
+ * next group starts from zero, mirroring `resetStats()`; `sendScrapeDigest`'s
+ * `hasContent` gate still skips silent runs.
+ *
+ * `getActiveRuleCount()` (issue #8 P2.3+P2.4) surfaces "Active rules in DB: N
+ * across M sources" — a monotonically non-decreasing baseline that reveals
+ * rule-save regressions over time even when no individual item errors.
+ */
+/**
+ * Build a per-group digest by draining the in-process `autofix-buffer` and
+ * snapshotting DeepSeek stats. `drainAutoFix` clears the buffer atomically so
+ * the next group starts from zero, mirroring `resetStats()`;
+ * `sendScrapeDigest`'s `hasContent` gate still skips silent runs.
+ *
+ * `getActiveRuleCount()` (issue #8 P2.3+P2.4) surfaces "Active rules in DB: N
+ * across M sources" — a monotonically non-decreasing baseline that reveals
+ * rule-save regressions over time even when no individual item errors.
+ */
 async function buildPerGroupDigest(summaries: ScraperRunSummary[]): Promise<ScrapeDigest> {
   const drained = drainAutoFix();
   const ruleCount = await getActiveRuleCount();
@@ -155,9 +153,8 @@ function summarize(settled: PromiseSettledResult<ScraperRunSummary>[]): ScraperR
 /** Fast scrapers: lightweight paginated APIs — run twice a day */
 export async function runFastScrapers(): Promise<void> {
   console.log("\n[scheduler] Running fast scrapers...");
-  // R7 closure: reset the inline-autofix dedup map at the top of each
-  // scrape group so failed DeepSeek promises from prior cron ticks
-  // don't poison the cache.
+  // R7 closure: reset the inline-autofix dedup map per scrape group so failed
+  // DeepSeek promises from prior cron ticks don't poison the cache.
   clearScrapeSessionDedup();
   resetOccurrenceFallbackHits();
   const fastSettled = await Promise.allSettled([
@@ -174,13 +171,9 @@ export async function runFastScrapers(): Promise<void> {
   if (audit.cancelled > 0) {
     console.log(`[eventbrite-cleanup] Cancelled ${audit.cancelled}/${audit.checked} stale URLs`);
   }
-  // Drain any residual category-fix buffer entries (sub-batch < 20).
   await flushCategoryBuffer();
-  // PR 6c step 1: send a per-group email digest and reset the DeepSeek
-  // stats counter so the next group's email starts from zero. Cadence is
-  // 2 emails/day (fast 00:00 + slow 03:00) instead of the legacy daily
-  // 5:00 SGT roll-up. (Fast was originally twice-daily at 00:00 + 12:00
-  // SGT before the 12:00 slot was dropped.)
+  // Per-group email digest, then reset the DeepSeek counter so the next group's
+  // email starts from zero. Cadence is 2 emails/day (fast + slow).
   await sendScrapeDigest(await buildPerGroupDigest(summarize(fastSettled)), "Fast scrape");
   resetStats();
   console.log("[scheduler] Fast scrapers complete.");
@@ -213,10 +206,7 @@ export async function runSlowScrapers(): Promise<void> {
     runScraper("heritage-fest", scrapeHeritageFest),
     // runScraper("reddit", scrapeReddit), // Temporarily disabled
   ]);
-  // Drain any residual category-fix buffer entries (sub-batch < 20).
   await flushCategoryBuffer();
-  // PR 6c step 1: per-group email digest + DeepSeek stats reset; see
-  // runFastScrapers for rationale.
   await sendScrapeDigest(await buildPerGroupDigest(summarize(slowSettled)), "Slow scrape");
   resetStats();
   console.log("[scheduler] Slow scrapers complete.");

@@ -24,18 +24,16 @@ export function parseDateField(
   startDate: string | null | undefined,
   endDate: string | null | undefined,
 ): [string | null, string | null] {
-  // Parse structured fields up-front — these carry explicit years from the
-  // SISTIC API and are the authoritative source for the year.
-  // Audit 2026-06-21: 19 SISTIC rows landed with year+1 because the
-  // event_date inferred-year heuristic won out over the structured start_date
-  // field. Resolution: when start_date (or end_date) parses cleanly AND its
-  // month-day matches what we extract from event_date, override the
-  // event_date year with the structured year.
+  // Structured fields carry explicit years from the SISTIC API and are
+  // authoritative for the year. Audit 2026-06-21: 19 rows landed at year+1
+  // because event_date's inferred-year heuristic beat start_date. Fix: when
+  // start_date/end_date parses cleanly AND its month-day matches event_date's,
+  // the structured year overrides.
   const structuredStart = startDate ? parseSisticDate(startDate) : null;
   const structuredEnd = endDate ? parseSisticDate(endDate) : null;
 
   if (eventDate) {
-    // Normalize en/em dashes to ASCII hyphen so range splitting works consistently
+    // Normalize en/em dashes so the " - " range split works consistently.
     const normalized = eventDate.replace(/[–—]/g, "-");
     const dashIdx = normalized.indexOf(" - ");
     if (dashIdx !== -1) {
@@ -50,11 +48,10 @@ export function parseDateField(
           if (startParsed && endParsed && startParsed > endParsed) {
             const prevYear = parseInt(yearMatch[0], 10) - 1;
             startParsed = parseSisticDate(`${leftRaw} ${prevYear}`);
-            // P1a-Fix-4 (audit 2026-06-21): if the prevYear correction lands
-            // >6 months in the past AND structured dates are available, the
-            // event_date prose is garbage (typically reversed "X Oct - Y Aug
-            // 2026" where the real run is the structured one). Bail to
-            // structured so enrichWithDetailTimes can lift the next session.
+            // P1a-Fix-4 (audit 2026-06-21): a prevYear correction landing >6
+            // months in the past means the event_date prose is garbage
+            // (typically reversed "X Oct - Y Aug 2026", real run = structured).
+            // Bail to structured so enrichWithDetailTimes lifts the next session.
             if (startParsed && structuredStart && structuredEnd) {
               const sixMoAgo = Date.now() - 180 * 86400 * 1000;
               if (new Date(startParsed).getTime() < sixMoAgo) {
@@ -64,12 +61,12 @@ export function parseDateField(
           }
         }
       }
-      // P1a-Fix-2 (audit 2026-06-21): when an event_date endpoint lies OUTSIDE
-      // the structured [start_date, end_date] window, event_date describes a
-      // wider listing-pre-window window or a garbage cross-year shape that
-      // even prevYear couldn't fix. Snap each out-of-bounds endpoint back to
-      // its structured counterpart. Runs BEFORE preferStructured so a snapped
-      // value gets the structured year via the month-day match path.
+      // P1a-Fix-2 (audit 2026-06-21): an event_date endpoint OUTSIDE the
+      // structured [start_date, end_date] window means event_date describes a
+      // wider listing-pre-window window or a garbage cross-year shape prevYear
+      // couldn't fix — snap it to its structured counterpart. Must run BEFORE
+      // preferStructured so a snapped value picks up the structured year via
+      // the month-day match path.
       let startParsedAny: string | null = startParsed;
       let endParsedAny: string | null = endParsed;
       if (structuredStart && structuredEnd) {
@@ -85,10 +82,6 @@ export function parseDateField(
       }
       startParsed = startParsedAny;
       const endParsedFinal = endParsedAny;
-      // Prefer the structured start_date when its month-day matches the
-      // event_date start. The structured field always carries an explicit
-      // year, while event_date's start may have lost its year to the
-      // end-anchored inferred-year heuristic.
       const startOverride = preferStructured(startParsed, structuredStart);
       const endOverride = preferStructured(endParsedFinal, structuredEnd);
       if (startOverride && endOverride && endOverride < startOverride) {
@@ -103,12 +96,10 @@ export function parseDateField(
     }
   }
 
-  // Fix B — return [null, null] when all three inputs failed instead of a
-  // synthetic `new Date().toISOString()` fallback. The previous fallback was
-  // indistinguishable from a real "today" date and caused sistic.ts to
-  // queue legitimately-resolved events into the autofix Set whenever the
-  // pipeline declined. Now the caller can detect bottom-out by checking
-  // `start === null` and decide what to substitute.
+  // Fix B — when all three inputs fail, return null rather than a synthetic
+  // `new Date().toISOString()`: that old fallback was indistinguishable from a
+  // real "today" date and made sistic.ts queue legitimately-resolved events
+  // into the autofix Set. Callers detect bottom-out via `start === null`.
   if (structuredStart && structuredEnd && structuredEnd < structuredStart) {
     return [structuredStart, null];
   }
@@ -116,22 +107,17 @@ export function parseDateField(
 }
 
 /**
- * Prefer a structured date over an event_date-derived date when both
- * agree on month-day but differ on year. The structured field is the
- * authoritative year source (it always has an explicit YYYY from the API).
+ * Prefer a structured date over an event_date-derived one when both agree on
+ * month-day but differ on year — the structured field is the authoritative
+ * year source (always an explicit YYYY from the API).
  *
- * Returns:
- *  - structured when month-day matches but year differs (year fix)
- *  - structured when eventDerived is null (no eventDate-side date)
- *  - eventDerived when structured is null (structured field missing)
- *  - eventDerived when month-day disagrees (sanity guard against stale
- *    structured data — if month-day differs by more than 1 day, the
- *    structured field is probably about a different event)
+ * A month-day DISAGREEMENT returns eventDerived: sanity guard against stale
+ * structured data that's probably describing a different event.
  */
 function preferStructured(eventDerived: string | null, structured: string | null): string | null {
   if (!structured) return eventDerived;
   if (!eventDerived) return structured;
-  // Both available — compare month-day (chars 5-10 of YYYY-MM-DD...)
+  // Compare month-day — chars 5-10 of YYYY-MM-DD…
   const eventMD = eventDerived.slice(5, 10);
   const structMD = structured.slice(5, 10);
   if (eventMD === structMD) return structured;
@@ -139,16 +125,13 @@ function preferStructured(eventDerived: string | null, structured: string | null
 }
 
 /**
- * Source handler — extracts date range from raw_date_text.
- * Time is not available in raw_date_text (comes from SISTIC detail API),
- * so start/end are returned as null for time.
+ * Source handler — date range from raw_date_text. Time is absent there (it
+ * comes from the SISTIC detail API), so start/end times are null.
  *
- * Context fields (optional, used when caller threads structured fields):
- *   - startDate: SISTIC API `start_date` (e.g. "Sun, 28 Sep 2025") — explicit year
- *   - endDate:   SISTIC API `end_date`   (e.g. "Sun, 21 Jun 2026") — explicit year
- *
- * When both are present, the structured year wins over event_date's
- * end-anchored inferred year. See `preferStructured` above.
+ * Optional context fields carry the SISTIC API's explicit-year strings:
+ * `startDate` (e.g. "Sun, 28 Sep 2025") and `endDate` ("Sun, 21 Jun 2026").
+ * When present the structured year wins over event_date's end-anchored
+ * inferred year — see `preferStructured` above.
  */
 export function handle(rawText: string, context?: Record<string, unknown>): ScheduleResult | null {
   const startDate = (context?.startDate as string | undefined) ?? null;

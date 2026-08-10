@@ -2,39 +2,27 @@
  * Extract a ticket price (min, max, SGD, isFree) from an esplanade.com
  * event detail page.
  *
- * Esplanade event pages ship price information through three channels, in
- * decreasing reliability:
+ * Four signals, tried in decreasing reliability:
  *
- *  1. `<script type="application/ld+json">` Event blocks may include
- *     `offers.lowPrice` / `offers.highPrice` (or a single `offers.price`).
+ *  1. Event JSON-LD `offers.lowPrice`/`highPrice` (or single `offers.price`).
  *     Rare on esplanade, but cheap to check and structurally trustworthy.
  *
- *  2. The visible "Tickets & Prices" panel renders a price table:
+ *  2. The visible "Tickets & Prices" panel's price table:
  *       <tr><th>Price</th><td>$158</td><td>$138</td>…<td>$78</td></tr>
- *     When tags are stripped this collapses to "Price $158 $138 … $78" —
- *     the canonical multi-tier signal. The first `$NN` after a `Price`
- *     anchor begins a run of tier amounts; we collect contiguous tier
- *     amounts and take min / max.
+ *     Tag-stripped this collapses to "Price $158 $138 … $78" — the canonical
+ *     multi-tier signal. We collect the contiguous tier run and take min/max.
  *
- *  3. A "Tickets from $X" anchor near `#tickets-and-prices` carries the
- *     cheapest tier only. Used as the prose fallback for pages whose
- *     ticket panel is hand-authored (no <table>) or whose structure
- *     diverges from the canonical layout.
+ *  3. A "Tickets from $X" anchor near `#tickets-and-prices` (cheapest tier
+ *     only) — prose fallback for hand-authored panels with no <table>.
  *
- *  4. Free programmes / Concourse performances carry "Free admission" or
- *     "Complimentary" prose in the body. We require an admission verb so
- *     the global "Free Programmes" nav link doesn't trip the detector on
- *     paid event pages.
+ *  4. "Free admission" / "Complimentary" body prose on free programmes /
+ *     Concourse performances. An admission verb is REQUIRED so the global
+ *     "Free Programmes" nav link doesn't trip the detector on paid pages.
+ *     Vocabulary comes from `_price-base.ts` so the audit verifier matches.
  *
- * Returns `null` when none of the four signals match.
- *
- * This replaces the smaller `extractEsplanadePrice()` in
- * `esplanade-event.ts` (which only handled signal 3), addressing the
- * 2026-06-21 audit's 48 events with `price_min=null` despite the page
- * showing a Price table.
- *
- * Signal 4's "free admission" detector imports `FREE_ADMISSION_RE` from
- * `_price-base.ts` so the audit verifier sees the same vocabulary.
+ * Replaces the smaller signal-3-only `extractEsplanadePrice()` that used to
+ * live in `esplanade-event.ts`, addressing the 2026-06-21 audit's 48 events
+ * with `price_min=null` despite the page showing a Price table.
  */
 
 import { FREE_ADMISSION_RE as SHARED_FREE_ADMISSION_RE } from "./_price-base.js";
@@ -60,9 +48,8 @@ function stripTags(html: string): string {
 }
 
 /**
- * Pull each application/ld+json block and return parsed objects. Tolerates
- * the common irregularities — bare `&` entities, trailing commas — by
- * silently skipping blocks that don't parse.
+ * Parse every application/ld+json block, silently skipping ones that don't
+ * parse (bare `&` entities and trailing commas are common on esplanade).
  */
 function extractJsonLdBlocks(html: string): unknown[] {
   const out: unknown[] = [];
@@ -182,14 +169,7 @@ function fromTicketsFrom(text: string): Price | null {
   return { min, max: min, currency: "SGD", isFree: false };
 }
 
-/**
- * Match "Free admission" / "Free entry" / "Complimentary admission" /
- * "Complimentary entry" / "No charge". We require the admission verb so
- * the site-wide "Free Programmes" nav link / category tag doesn't trip
- * the detector on paid event pages whose related-events rail surfaces
- * free programmes. Vocabulary lives in `_price-base.ts` so the audit
- * verifier shares it.
- */
+/** Signal 4 — see the admission-verb rationale in the file header. */
 function isFreeAdmission(text: string): boolean {
   return SHARED_FREE_ADMISSION_RE.test(text);
 }
@@ -197,22 +177,19 @@ function isFreeAdmission(text: string): boolean {
 export function extractEsplanadePrice(html: string): Price | null {
   if (!html) return null;
 
-  // 1. JSON-LD offers — most trustworthy when present.
   const ld = fromJsonLd(html);
   if (ld) return ld;
 
   const text = stripTags(html);
   if (!text) return null;
 
-  // 2. Multi-tier Price table — canonical Esplanade layout.
   const table = fromPriceTable(text);
   if (table) return table;
 
-  // 3. "Tickets from $X" prose fallback.
   const fromProse = fromTicketsFrom(text);
   if (fromProse) return fromProse;
 
-  // 4. Free admission marker (only when no paid signal matched above).
+  // Free marker last — only when no paid signal matched above.
   if (isFreeAdmission(text)) {
     return { min: 0, max: 0, currency: "SGD", isFree: true };
   }

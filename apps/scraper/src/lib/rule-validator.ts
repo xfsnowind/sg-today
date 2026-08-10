@@ -1,46 +1,27 @@
 /**
  * I8 — Pre-persist rule validation for DeepSeek-learned date_format_rules.
+ * (docs/audits/event/2026-06-21-improvement-roadmap.md §I8, F6)
  *
- * Problem (from docs/audits/event/2026-06-21-improvement-roadmap.md §I8):
+ * Problem: the 2026-06-21 audit's P0c finding (3 NParks events with
+ * midnight-time placeholders) was traced to suspected `date_format_rules`
+ * poisoning — DeepSeek learned a high-confidence rule whose `extract_logic` got
+ * the calendar date right but returned "00:00" for the time, and the next
+ * scrape's `tryRules` overwrote the card-parser's correct time with midnight.
+ * The nparks.ts guard (commit 2881b7a) defends *reads*; this closes the *write*
+ * side by replaying a candidate rule against verified history before persisting.
  *
- *   The 2026-06-21 audit's P0c finding (3 NParks events with midnight-time
- *   placeholders) was traced to *suspected* `date_format_rules` poisoning:
- *   DeepSeek learned a high-confidence rule whose `extract_logic` correctly
- *   extracted the calendar date but mis-derived the time (returned
- *   "00:00"). When the next scrape ran, `tryRules` applied the poisoned
- *   rule and overwrote the card-parser's correct time with midnight.
- *
- *   The consumer-side guard in `apps/scraper/src/sources/nparks.ts` (commit
- *   2881b7a) defends *reads* — it rejects the pipeline result when
- *   `extracted.start === "00:00"`. This file closes the *write*-side gap:
- *   before persisting any learned rule, replay it against historical
- *   `raw_date_text` samples for the same source and reject it if the rule
- *   disagrees with already-verified data.
- *
- * Validation policy:
- *
- *   1. Fetch up to 3 `events` rows for the source where:
- *        - `raw_date_text IS NOT NULL`
- *        - `start_time IS NOT NULL`
- *        - `review_status IN (null, 'confirmed', 'auto_resolved')`  ← trust only
- *          rows that scrape pipeline or admin has already validated
- *      Order by `created_at DESC` (most-recent first — those most likely
- *      to reflect the current source HTML template).
- *
- *   2. For each sample, apply the candidate rule via `tryRules([rule], …)`.
- *      A sample is "round-tripped cleanly" iff ALL of:
- *        - rule produced a non-null `start` (it matched + extracted).
- *        - `start !== "00:00"` (the P0c smoking gun).
- *        - the produced start, combined with the sample's date, is within
- *          30 minutes of the sample's existing `start_time`.
- *
- *   3. Reject the rule unless ≥ 2 of 3 samples round-trip cleanly.
- *
- *   4. Conservative-accept when fewer than 2 samples are available — a
- *      brand-new source has no history; gating the first rule would
- *      block the rule-learning loop from ever bootstrapping.
- *
- * Cite: F6 in the roadmap. Audit doc P0c follow-up.
+ * Policy:
+ *   1. Fetch up to 3 `events` rows for the source with non-null raw_date_text +
+ *      start_time and `review_status IN (null, 'confirmed', 'auto_resolved')` —
+ *      only rows the pipeline or an admin already validated — newest first (most
+ *      likely to match the current source HTML template).
+ *   2. A sample round-trips cleanly iff the rule produced a non-null `start`,
+ *      `start !== "00:00"` (the P0c smoking gun), and that start combined with
+ *      the sample's date is within 30 min of its stored `start_time`.
+ *   3. Reject unless ≥ 2 of 3 samples round-trip.
+ *   4. Conservative-accept with fewer than 2 samples — a brand-new source has no
+ *      history, and gating its first rule would block the rule-learning loop
+ *      from ever bootstrapping.
  */
 
 import { supabase } from "./supabase.js";
@@ -52,9 +33,8 @@ const MIN_PASSES = 2;
 const TOLERANCE_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
- * Shape of the rule a DeepSeek response carries — same as what
- * `auto-fix.ts` passes to `saveRule()`. Subset of `DateFormatRule` (no DB
- * id / source / timestamps yet).
+ * Shape of the rule a DeepSeek response carries — what `auto-fix.ts` passes to
+ * `saveRule()`. Subset of `DateFormatRule` (no DB id / source / timestamps yet).
  */
 export interface CandidateRule {
   pattern_name: string;
@@ -69,10 +49,9 @@ interface HistoricalSample {
 }
 
 /**
- * Build a synthetic `DateFormatRule` from the candidate so `tryRules` can
- * execute it. The DB-only fields (id, source, timestamps) are stubbed —
- * `tryRules` only reads `regex_pattern`, `extract_logic`, and
- * `is_active`.
+ * Build a synthetic `DateFormatRule` so `tryRules` can execute the candidate.
+ * DB-only fields are stubbed — `tryRules` only reads `regex_pattern`,
+ * `extract_logic`, and `is_active`.
  */
 function toEphemeralRule(source: string, candidate: CandidateRule): DateFormatRule {
   return {
@@ -91,9 +70,8 @@ function toEphemeralRule(source: string, candidate: CandidateRule): DateFormatRu
 }
 
 /**
- * Combine a "YYYY-MM-DD" date and a "HH:MM" wall-clock into the same
- * `+08:00` ISO format the scraper persists. Returns null if either side
- * is malformed.
+ * Combine "YYYY-MM-DD" + "HH:MM" into the `+08:00` ISO format the scraper
+ * persists. Null if either side is malformed.
  */
 function buildIsoFromParts(date: string, hhmm: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -104,10 +82,9 @@ function buildIsoFromParts(date: string, hhmm: string): string | null {
 }
 
 /**
- * Extract the "YYYY-MM-DD" SGT date from a stored ISO timestamp.
- * Stored start_time is `…T..:..:..+08:00`; we read the date component as
- * the SGT calendar date. We do NOT use `new Date(...).toISOString()`
- * because the host timezone would shift UTC midnight by ±8h.
+ * Read the SGT calendar date out of a stored `…T..:..:..+08:00` start_time.
+ * Deliberately NOT `new Date(...).toISOString()` — that shifts UTC midnight by
+ * ±8h depending on the host timezone.
  */
 function sgtDateOfStoredIso(iso: string): string | null {
   const m = iso.match(/^(\d{4}-\d{2}-\d{2})T/);
@@ -130,10 +107,9 @@ function ruleRoundTripsSample(rule: DateFormatRule, sample: HistoricalSample): b
   if (!result.start) return false; // rule didn't extract a time
   if (result.start === "00:00") return false; // P0c smoking gun
 
-  // Sample's stored start_time gives us the verified wall-clock; combine
-  // the rule's "HH:MM" with the sample's SGT calendar date so both sides
-  // are comparable as instants. We DON'T trust the rule's own .date —
-  // that's the rule's date interpretation, not the sample's ground truth.
+  // Combine the rule's "HH:MM" with the SAMPLE's SGT calendar date so both sides
+  // are comparable instants. We deliberately don't trust the rule's own .date —
+  // that's the rule's interpretation, not the sample's ground truth.
   const sampleDate = sgtDateOfStoredIso(sample.start_time);
   if (!sampleDate) return false;
 
@@ -159,9 +135,9 @@ async function fetchHistoricalSamples(source: string): Promise<HistoricalSample[
     .limit(SAMPLE_LIMIT);
 
   if (error) {
-    // Non-fatal: log + conservative-accept (don't gate on a transient
-    // Supabase blip). The whole validator is defence-in-depth; the
-    // consumer-side `00:00` guard in nparks.ts is the primary defence.
+    // Non-fatal: log + conservative-accept rather than gate on a transient
+    // Supabase blip. This validator is defence-in-depth; the `00:00` guard in
+    // nparks.ts is the primary defence.
     console.warn(`[rule-validator] fetchHistoricalSamples failed for ${source}:`, error.message);
     return [];
   }
@@ -181,10 +157,9 @@ async function fetchHistoricalSamples(source: string): Promise<HistoricalSample[
 }
 
 /**
- * Validate a candidate rule against historical samples BEFORE persisting
- * it to `date_format_rules`. Returns `true` to persist, `false` to
- * reject. Rejection is logged; the candidate rule is silently dropped so
- * the next scrape's DeepSeek call can try again.
+ * Validate a candidate against historical samples BEFORE persisting it to
+ * `date_format_rules`. `false` = reject; the candidate is dropped (logged) so the
+ * next scrape's DeepSeek call can try again.
  */
 export async function validateRuleBeforePersist(
   source: string,

@@ -39,12 +39,9 @@ export function registerHandler(
 }
 
 /**
- * Extract date/time from raw text using the handler chain.
- *
- * @param rawText - The raw date/time text from the source
- * @param source - Source identifier (e.g., "sistic", "gbtb")
- * @param context - Optional context (e.g., { eventDate: "..." } for year inference)
- * @returns ScheduleResult or null if no layer could parse the text
+ * Extract date/time from raw text using the handler chain. Returns null when no
+ * layer could parse it. `context` carries optional hints, e.g.
+ * `{ eventDate }` for year inference.
  */
 export async function extractDateTime(
   rawText: string,
@@ -116,14 +113,12 @@ function clampHHMM(t: string | null | undefined): string | null {
 }
 
 /**
- * Convert a ScheduleResult to ISO timestamp pair [startISO, endISO].
- * Returns null if the result has no date.
+ * Convert a ScheduleResult to [startISO, endISO], or null when it has no date.
  *
- * Wire format: `YYYY-MM-DDTHH:MM:SS+08:00` — the SGT-offset literal that
- * downstream upserts pass straight through to Postgres timestamptz. The
- * Luxon-backed implementation goes through `fromSGTWallClock` so the
- * "what zone is this string in?" question has exactly one answer (SGT),
- * which is the bug class roadmap I1 set out to eliminate.
+ * Wire format `YYYY-MM-DDTHH:MM:SS+08:00` — the SGT-offset literal that upserts
+ * pass straight through to Postgres timestamptz. Goes through
+ * `fromSGTWallClock` so "what zone is this string in?" has exactly one answer
+ * (SGT) — the bug class roadmap I1 set out to eliminate.
  */
 export function scheduleToISO(result: ScheduleResult): [string, string | null] | null {
   if (!result.date) return null;
@@ -144,13 +139,12 @@ export function scheduleToISO(result: ScheduleResult): [string, string | null] |
 }
 
 /**
- * Build `YYYY-MM-DDTHH:MM:SS+08:00` from a SGT calendar date + optional
- * `HH:MM` wall-clock string. A null clock means SGT midnight.
+ * Build `YYYY-MM-DDTHH:MM:SS+08:00` from a SGT calendar date + optional `HH:MM`
+ * wall-clock (null = SGT midnight).
  *
- * Implementation note: we deliberately preserve the SGT-offset literal
- * shape (rather than `Z`-converting), because (a) existing tests assert
- * the exact `+08:00` form, and (b) downstream consumers like SportsHub's
- * `sgtDateComponents` look at the `+08:00` suffix to skip the
+ * The SGT-offset literal is deliberately preserved rather than `Z`-converted:
+ * existing tests assert the exact `+08:00` form, and downstream consumers like
+ * SportsHub's `sgtDateComponents` read that suffix to skip the
  * date-shift-back-by-one path.
  */
 function formatSgtIso(dateYmd: string, hhmm: string | null): string {

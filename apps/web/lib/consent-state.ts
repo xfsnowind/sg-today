@@ -1,32 +1,20 @@
 /**
- * Derive a `consent_state` user property for GA4 cohort analysis (#152).
- *
- * Combines two signals:
+ * Derive a `consent_state` GA4 user property for cohort analysis (#152) from
+ * two signals:
  *
  * 1. **Region default** — `sg-consent-default` cookie set by `middleware.ts`
- *    based on the visitor's country (`cf-ipcountry`). EU/UK/EEA → `denied`,
- *    SG / RoW → `granted`.
- * 2. **User dismissal** — `sg-today-cookie-notice` localStorage key set
- *    by `<CookieNotice>` to `"dismissed"` when the visitor clicks "Got it".
- *    Clicking that button also calls `gtag('consent','update',{
- *    analytics_storage: 'granted' })`, so a dismissed visitor in a denied
- *    region is effectively `granted` from GA4's POV.
+ *    from `cf-ipcountry`. EU/UK/EEA → `denied`, SG / RoW → `granted`.
+ * 2. **User dismissal** — `sg-today-cookie-notice` localStorage set to
+ *    `"dismissed"` by `<CookieNotice>` on "Got it", which also calls
+ *    `gtag('consent','update',{ analytics_storage: 'granted' })` — so a
+ *    dismissed visitor in a denied region is `granted` from GA4's POV.
  *
- * Resulting buckets, used as a GA4 user-property string:
- *
- * - `default_granted` — RoW visitor, has not dismissed the notice.
- *   GA4 is granted by default, no upgrade needed.
- * - `default_denied` — EU/UK/EEA visitor, has not dismissed the notice.
- *   GA4 sends Consent Mode v2 cookieless pings only.
- * - `upgraded` — visitor has clicked "Got it" (dismissed the notice).
- *   Covers both:
- *     - RoW visitor who clicked Got it (was granted, now still granted —
- *       we still bucket as upgraded so dismissals are countable).
- *     - EU/UK/EEA visitor who clicked Got it (was denied, now granted via
- *       the Consent Mode update call). This is the canonical upgrade.
- *
- * Returns `"unknown"` only when called outside a browser context (SSR /
- * tests without a `document`).
+ * Buckets: `default_granted` (RoW, not dismissed); `default_denied` (EU/UK/EEA,
+ * not dismissed — Consent Mode v2 cookieless pings only); `upgraded` (dismissed
+ * — the canonical case is a denied-region visitor granted via the update call,
+ * but an already-granted RoW dismissal buckets here TOO so dismissals stay
+ * countable). `"unknown"` only outside a browser (SSR / tests with no
+ * `document`).
  */
 
 export const COOKIE_DEFAULT_KEY = "sg-consent-default";
@@ -47,9 +35,8 @@ export function deriveConsentState(): ConsentState {
   const cookieDefault = readCookie(COOKIE_DEFAULT_KEY);
 
   if (dismissed) {
-    // Either RoW visitor acknowledging the notice, or EU/UK visitor who
-    // clicked Got it — both end up effectively granted in GA4 because
-    // CookieNotice.dismiss() calls `gtag('consent','update', granted)`.
+    // Dismissal wins over region: CookieNotice.dismiss() has already called
+    // `gtag('consent','update', granted)`, so either region is granted in GA4.
     return "upgraded";
   }
 

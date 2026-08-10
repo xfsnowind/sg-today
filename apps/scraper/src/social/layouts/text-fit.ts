@@ -1,19 +1,13 @@
-// Shared title-fitting helper used by photo-driven layouts that render a
-// single big headline on top of an image (magazine, bubble, notebook,
-// stamp, tape). Each of those layouts had its own ad-hoc length-based
-// font size lookup that silently overflowed the canvas right edge for
-// long Latin titles like "SINGAPORE'S FINANCIAL HEART REVEALED…" or
-// "Build Momentum Stay Active - Bukit Timah". This helper measures with
-// the actual canvas font and shrinks until the text fits.
+// Shared title-fitting helper for photo-driven layouts that render one big
+// headline over an image (magazine, bubble, notebook, stamp, tape). Each had
+// its own ad-hoc length-based font-size lookup that silently overflowed the
+// canvas right edge for long Latin titles like "SINGAPORE'S FINANCIAL HEART
+// REVEALED…" or "Build Momentum Stay Active - Bukit Timah". This helper
+// measures with the actual canvas font and shrinks until the text fits:
+// CJK-dominant titles wrap by character, Latin-dominant ones by word.
 //
-// Two modes (auto-detected on the title):
-//   • CJK-dominant — renders as one line, shrinks until measureText fits.
-//   • Latin-dominant — word-wraps to ≤ maxLines, then shrinks if still
-//     overflowing.
-//
-// Pass a `font(size)` callback so the layout retains its own weight /
-// family stack (Smiley Sans for bubble, brush for notebook, etc.); the
-// helper just supplies the size.
+// Pass a `font(size)` callback so the layout keeps its own weight / family
+// stack (Smiley Sans for bubble, brush for notebook); the helper supplies size.
 
 interface MeasureCtx {
   font: string;
@@ -54,14 +48,11 @@ export function fitTitle(opts: FitTitleOptions): FitTitleResult {
   let size = opts.startSize;
   opts.c2d.font = opts.font(size);
 
-  // Unified wrap path: CJK uses character-level wrap (no spaces to break
-  // on), Latin uses word-wrap. Both then enter the same shrink loop that
-  // exits only when (a) the line count fits maxLines AND (b) no single
-  // line exceeds maxWidth. Earlier rev hand-coded a CJK single-line
-  // shrink path which couldn't multi-line a long title like
-  // "小小书迷俱乐部（新加坡华文教育学会）榜鹅 | WBD2026" — the loop
-  // bottomed out at minSize with the title still overflowing, and
-  // rendering then clipped it off the canvas right edge.
+  // Unified wrap path (CJK breaks by char, Latin by word) feeding ONE shrink
+  // loop that exits only when the line count fits maxLines AND no line exceeds
+  // maxWidth. An earlier rev hand-coded a CJK single-line shrink path that
+  // couldn't multi-line "小小书迷俱乐部（新加坡华文教育学会）榜鹅 | WBD2026" —
+  // it bottomed out at minSize still overflowing and got clipped off-canvas.
   const wrapText = isCjk ? text.replace(/\s+/g, "") : text;
   const doWrap = (): string[] =>
     isCjk
@@ -75,9 +66,8 @@ export function fitTitle(opts: FitTitleOptions): FitTitleResult {
     opts.c2d.font = opts.font(size);
     lines = doWrap();
   }
-  // Final safety net: if even at minSize a single line is still too wide
-  // (one giant unbroken token), break it by character so the overflow
-  // becomes wrapping rather than off-canvas pixels.
+  // Safety net for one giant unbroken token still too wide at minSize — break
+  // it by character so the overflow becomes wrapping, not off-canvas pixels.
   if (overflows(lines)) {
     lines = lines.flatMap((line) =>
       opts.c2d.measureText(line).width <= opts.maxWidth
@@ -85,8 +75,8 @@ export function fitTitle(opts: FitTitleOptions): FitTitleResult {
         : breakByChar(opts.c2d, line, opts.maxWidth),
     );
   }
-  // Cap at maxLines so a 5-line title doesn't explode the layout — the
-  // trailing words/chars get dropped via slice.
+  // Cap at maxLines so a 5-line title doesn't explode the layout; trailing
+  // words/chars are dropped.
   return { lines: lines.slice(0, maxLines), size, isCjk };
 }
 
@@ -107,9 +97,8 @@ function wrap(c2d: MeasureCtx, text: string, maxWidth: number): string[] {
   return out;
 }
 
-// Token-aware char wrap. CJK characters break at any boundary, but
-// ASCII alphanumeric runs (e.g. "WBD2026") stay together — without this
-// guard breakByChar would happily split numbers across lines as
+// CJK chars break at any boundary, but ASCII alphanumeric runs ("WBD2026")
+// must stay together — without this guard breakByChar splits them as
 // "WBD20" / "26", which reads as broken pagination rather than a wrap.
 function tokenize(text: string): string[] {
   const tokens: string[] = [];
@@ -129,8 +118,8 @@ function tokenize(text: string): string[] {
   return tokens;
 }
 
-// Hard-wrap at the token level. Used as a last-ditch fallback for
-// unbroken CJK runs that exceed maxWidth even at minSize.
+// Hard-wrap at the token level — last-ditch fallback for unbroken CJK runs
+// that exceed maxWidth even at minSize.
 function breakByChar(c2d: MeasureCtx, text: string, maxWidth: number): string[] {
   const tokens = tokenize(text);
   const out: string[] = [];
@@ -148,9 +137,8 @@ function breakByChar(c2d: MeasureCtx, text: string, maxWidth: number): string[] 
 }
 
 /**
- * Trim a string until it fits maxWidth under the active canvas font. Adds
- * an ellipsis when truncation actually happens. Used for short fields
- * like venues that should never word-wrap (info cards / coloured chips).
+ * Trim to fit maxWidth under the active canvas font, adding an ellipsis only
+ * when truncation happens. For short fields like venues that must never wrap.
  */
 export function truncateToWidth(c2d: MeasureCtx, text: string, maxWidth: number): string {
   if (!text) return text;
@@ -166,10 +154,9 @@ export function truncateToWidth(c2d: MeasureCtx, text: string, maxWidth: number)
 }
 
 /**
- * Decode the small set of HTML entities that occasionally bleed through
- * scraper titles (`Debussy&#39;s` → `Debussy's`). Defensive — scraper-side
- * cleanup is the real fix, but this layer guarantees no entity reaches
- * a rendered slide.
+ * Decode HTML entities that bleed through scraper titles (`Debussy&#39;s` →
+ * `Debussy's`). Defensive — scraper-side cleanup is the real fix, but this
+ * guarantees no entity reaches a rendered slide.
  */
 export function decodeEntities(s: string): string {
   return s

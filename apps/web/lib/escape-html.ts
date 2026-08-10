@@ -1,12 +1,10 @@
 /**
- * HTML-escape user-controlled text before interpolating it into the admin
- * notification emails (contact / feedback / report-event). Single shared
- * implementation so the three routes can't drift (M7).
+ * HTML-escape user-controlled text for the admin notification emails (contact /
+ * feedback / report-event). Shared so the three routes can't drift (M7).
  *
- * Escapes quotes too (M1): report-event puts a scraped URL inside an
- * `href="..."` attribute, so escaping only `& < >` left the value able to
- * break out of the attribute (`https://x" onmouseover="…`). Quote escaping
- * makes it safe in both text and attribute contexts.
+ * Escapes quotes too (M1): report-event puts a scraped URL in an `href="..."`,
+ * where escaping only `& < >` let the value break out of the attribute
+ * (`https://x" onmouseover="…`). Quotes make it safe in text AND attributes.
  */
 export function escapeHtml(s: string): string {
   return s
@@ -18,12 +16,11 @@ export function escapeHtml(s: string): string {
 }
 
 /**
- * Escape text for XML 1.0 output (the RSS feed). Same five predefined entities
- * as HTML but uses the XML `&apos;` for the apostrophe, and additionally STRIPS
- * C0 control chars (round-9 L9-1): those are illegal in XML 1.0 even when
- * escaped, so a scraped title/description carrying a decoded control byte
- * (e.g. a source emitting `&#7;`) would otherwise produce a document strict
- * feed parsers reject. Tab / newline / carriage-return stay valid.
+ * Escape text for XML 1.0 output (the RSS feed): the same five entities as HTML
+ * but XML's `&apos;`, plus STRIPPING C0 control chars (round-9 L9-1) — those are
+ * illegal in XML 1.0 even when escaped, so a scraped title carrying a decoded
+ * control byte (e.g. a source emitting `&#7;`) would yield a document strict
+ * feed parsers reject. Tab / newline / CR stay valid.
  */
 export function escapeXml(s: string): string {
   return (
@@ -39,12 +36,12 @@ export function escapeXml(s: string): string {
 }
 
 /**
- * Reduce a user-supplied upload name to a safe attachment filename (L2). Takes
- * the basename (drops any `/` or `\` path components), strips control chars
- * (C0 + DEL + C1) and bidi embeddings/overrides (U+202A-202E — the RTL-override
- * extension-disguise trick), trims, and caps length. Falls back to
- * "attachment" when nothing safe remains. Defense for the admin inbox, where
- * the name is displayed. Filters by code point so the source stays ASCII-clean.
+ * Reduce a user-supplied upload name to a safe attachment filename (L2), for the
+ * admin inbox where the name is displayed. Drops `/` `\` path components, strips
+ * control chars (C0 + DEL + C1) and bidi embeddings/overrides (U+202A-202E — the
+ * RTL-override extension-disguise trick), caps length, and falls back to
+ * "attachment" when nothing safe remains. Filters by code point so the source
+ * stays ASCII-clean.
  */
 export function safeFilename(name: string): string {
   const basename = name.split(/[/\\]/).pop() ?? "";

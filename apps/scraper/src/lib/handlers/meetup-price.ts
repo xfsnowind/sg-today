@@ -6,30 +6,25 @@
  * in the description prose, in one of three patterns:
  *
  *   1. Labelled cost prose ("Cost: $12", "Entry: $15/pax", "Fee: $2.00",
- *      "Tickets: $28 - $45", etc.) — high precision.
- *   2. Bare $-amounts near price-context words — lower precision, only
- *      consulted when no labelled price was found, with a sponsor / prize /
- *      processing-fee exclusion list to avoid mis-flagging "$50,000 in
- *      credits" or "S$10 non-refundable fee".
- *   3. Free-admission keywords ("free of charge", "no cost", etc.) when
- *      neither $ amount nor a sponsor mention is present.
+ *      "Tickets: $28 - $45") — high precision.
+ *   2. Bare $-amounts, lower precision, only consulted when no labelled
+ *      price was found, with a sponsor / prize / processing-fee exclusion
+ *      list so "$50,000 in credits" and "S$10 non-refundable fee" don't win.
+ *   3. Free-admission keywords ("free of charge", "no cost") when neither a
+ *      $ amount nor a sponsor mention is present.
  *
- * Donation IS treated as a price for meetup (different from Mandai) — the
- * audit shows meetup hosts use "Donation: $X" as their actual entry fee.
+ * Donation IS treated as a price for meetup (unlike Mandai) — the audit shows
+ * meetup hosts use "Donation: $X" as their actual entry fee.
  *
- * Returns:
- *   - `{ min, max, currency: "SGD", isFree: false }` when prices are found.
- *   - `{ min: 0, max: 0, currency: "SGD", isFree: true }` when only an
- *     explicit free signal is present (no surviving $ amount).
- *   - `null` when ambiguous — e.g. foreign-currency only ("499 THB"), or
- *     a $ amount fully captured by the exclusion list. Lets the existing
- *     `feeSettings`-based logic prevail.
+ * Returns null when ambiguous — foreign-currency only ("499 THB"), or a $
+ * amount fully captured by the exclusion list — letting the existing
+ * `feeSettings`-based logic prevail.
  */
 
 const NUM = String.raw`\d+(?:\.\d+)?`;
 
 // Labels that introduce a ticket price. Sorted longest-first so multi-word
-// phrases match before single-word substrings. The trailing optional
+// phrases match before single-word substrings. The optional trailing
 // `\s*[:：]?` allows "Cost:" / "Cost " / "Entry fee:" / "Entry  $X".
 const LABEL_RE = new RegExp(
   String.raw`\b(?:Entrance\s+fee|Entry\s+fee|Early\s+Bird\s+Tickets?|Regular\s+Tickets?|Lady'?s?\s+Ticket|Gentlemen'?s?\s+Tickets?|Admission\s+fee|Ticket\s+price|Cost|Entry|Price|Pricing|Fees?|Tickets?|Admission|Charges?|Donation)\b\s*[:：]?\s*`,
@@ -96,10 +91,7 @@ function hasNegativeContextNear(text: string, index: number, length: number): bo
   return NEGATIVE_CONTEXT_RE.test(window);
 }
 
-/**
- * Pass 1: scan for label → number patterns. Returns numeric matches found
- * after a price-label keyword within 100 chars.
- */
+/** Pass 1: numeric matches within 100 chars after a price-label keyword. */
 function collectLabelledPrices(text: string): RawMatch[] {
   const out: RawMatch[] = [];
   LABEL_RE.lastIndex = 0;
@@ -109,8 +101,7 @@ function collectLabelledPrices(text: string): RawMatch[] {
     const labelEnd = m.index + m[0].length;
     const window = text.slice(labelEnd, labelEnd + 100);
 
-    // Try a range first (e.g. "$28 - $35"). If found, take the whole range
-    // as one match and continue.
+    // Range first ("$28 - $35") — taken as one match.
     RANGE_NUMBER_RE.lastIndex = 0;
     const rangeMatch = RANGE_NUMBER_RE.exec(window);
     if (rangeMatch && rangeMatch.index <= 20) {
@@ -133,8 +124,7 @@ function collectLabelledPrices(text: string): RawMatch[] {
       }
     }
 
-    // Otherwise take the first single $/S$/SGD-prefixed number within 20
-    // chars of the label end.
+    // Otherwise the first $/S$/SGD number within 20 chars of the label end.
     PRICED_NUMBER_RE.lastIndex = 0;
     const singleMatch = PRICED_NUMBER_RE.exec(window);
     if (singleMatch && singleMatch.index <= 20) {
@@ -154,9 +144,8 @@ function collectLabelledPrices(text: string): RawMatch[] {
 }
 
 /**
- * Pass 2: scan for bare `$N` amounts anywhere, dropping any whose
- * surrounding 50-char window mentions sponsor money, prizes, credits,
- * processing fees, etc.
+ * Pass 2: bare `$N` anywhere, dropping any whose surrounding 50-char window
+ * mentions sponsor money, prizes, credits, processing fees, etc.
  */
 function collectBareDollarPrices(text: string): RawMatch[] {
   const out: RawMatch[] = [];
@@ -181,7 +170,6 @@ export function extractMeetupPriceFromText(
 ): { min: number; max: number; currency: string; isFree: boolean } | null {
   if (!text) return null;
 
-  // Pass 1 — labelled price prose (high precision).
   const labelled = collectLabelledPrices(text);
   if (labelled.length > 0) {
     let min = Number.POSITIVE_INFINITY;
@@ -199,7 +187,6 @@ export function extractMeetupPriceFromText(
     return { min, max, currency: "SGD", isFree: false };
   }
 
-  // Pass 2 — bare $ amounts with sponsor / fee context filtered out.
   const bare = collectBareDollarPrices(text);
   if (bare.length > 0) {
     let min = Number.POSITIVE_INFINITY;
@@ -211,7 +198,7 @@ export function extractMeetupPriceFromText(
     return { min, max, currency: "SGD", isFree: false };
   }
 
-  // Pass 3 — explicit free signal with no $ amount at all.
+  // Pass 3 — explicit free signal, only when no $ amount survived.
   if (FREE_KEYWORDS_RE.test(text)) {
     return { min: 0, max: 0, currency: "SGD", isFree: true };
   }

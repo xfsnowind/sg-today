@@ -1,13 +1,10 @@
 /**
- * In-memory counter for DeepSeek API calls during a single scraper run.
+ * In-memory counter for DeepSeek API calls during a single scraper run. The
+ * audit pipeline persists it to `tmp/deepseek-stats.json` at end-of-run for the
+ * report's "DeepSeek Calls" section.
  *
- * Audit pipeline reads this at end-of-run and persists to
- * `tmp/deepseek-stats.json`, which the report generator picks up to render
- * a "DeepSeek Calls" section.
- *
- * Counters are no-ops when SKIP_DEEPSEEK is set — the call sites in
- * `lib/deepseek.ts` and `lib/category-fix.ts` short-circuit before
- * invoking these functions.
+ * No-ops under SKIP_DEEPSEEK — the call sites in `lib/deepseek.ts` and
+ * `lib/category-fix.ts` short-circuit before reaching these functions.
  */
 import { writeFileSync } from "node:fs";
 
@@ -15,15 +12,13 @@ import { writeFileSync } from "node:fs";
  * other three are per-event. */
 export type DeepSeekCallKind = "date" | "price" | "category" | "occurrence";
 
-/** How the call turned out, from the caller's point of view:
- *   - resolved       → answer was confident enough to apply
- *   - low-confidence → model answered but below the apply threshold
- *   - failed         → no usable answer (HTTP error, timeout, bad shape) */
+/** resolved → confident enough to apply; low-confidence → answered but below
+ *  the apply threshold; failed → no usable answer (HTTP error, timeout, bad
+ *  shape). */
 export type DeepSeekCallOutcome = "resolved" | "low-confidence" | "failed";
 
 /** Token cost of one call, normalised from the provider's
- * `usage.{prompt,completion,total}_tokens`. Absent when the response
- * carried no usage block. */
+ * `usage.{prompt,completion,total}_tokens`. Absent when no usage block. */
 export interface DeepSeekTokenUsage {
   prompt: number;
   completion: number;
@@ -39,29 +34,28 @@ export interface DeepSeekCallRecord {
   title: string;
   outcome: DeepSeekCallOutcome;
   /**
-   * Tokens summed over EVERY HTTP attempt this logical call made, not just the
-   * one that returned a usable body. A transient 5xx / 429 can still carry a
-   * `usage` block (the provider generated and billed tokens before failing),
-   * and that spend used to be dropped on the retry.
+   * Tokens summed over EVERY HTTP attempt, not just the one that returned a
+   * usable body — a transient 5xx / 429 can carry its own `usage` block (tokens
+   * generated and billed before failing) and that spend used to be dropped.
    */
   usage?: DeepSeekTokenUsage;
   /**
-   * HTTP requests this logical call cost — 1 when it succeeded first try, up to
-   * `1 + DEEPSEEK_MAX_RETRIES` when it was retried. The provider bills per
-   * request, so this is what reconciles the digest against the DeepSeek
-   * console: the 2026-08-10 fast+slow digests reported 17 logical calls against
-   * 33 billed requests, and only this field can explain the gap.
+   * HTTP requests this logical call cost (1 on first-try success, up to
+   * `1 + DEEPSEEK_MAX_RETRIES` with retries). The provider bills per request, so
+   * this is what reconciles the digest against the DeepSeek console: the
+   * 2026-08-10 fast+slow digests reported 17 logical calls against 33 billed
+   * requests, and only this field explains the gap.
    *
-   * Optional so older `tmp/deepseek-stats.json` snapshots stay readable;
-   * readers should treat `undefined` as 1.
+   * Optional so older `tmp/deepseek-stats.json` snapshots stay readable; treat
+   * `undefined` as 1.
    */
   attempts?: number;
   /**
    * True when EVERY attempt aborted on the per-attempt timeout, so no response
-   * body — and therefore no `usage` block — ever arrived. The requests were
-   * still billed. Without this flag such a call is indistinguishable from a
-   * cheap single-attempt call that merely omitted `usage`, which is exactly how
-   * 15-21 wasted requests per run stayed invisible.
+   * body — hence no `usage` — ever arrived, though the requests were still
+   * billed. Without this flag such a call is indistinguishable from a cheap
+   * single-attempt call that merely omitted `usage`, which is how 15-21 wasted
+   * requests per run stayed invisible.
    */
   timed_out?: boolean;
 }
@@ -75,29 +69,25 @@ export interface DeepSeekTokenBucket extends DeepSeekTokenUsage {
 
 export interface DeepSeekStats {
   date_calls_by_source: Record<string, number>;
-  /** Cache hits saved an HTTP call (deepseek_date_cache). Same shape as
-   * date_calls_by_source — one row per source with the count of inline
-   * lookups that returned a cached answer. NOT included in
-   * total_api_calls (no HTTP traffic). */
+  /** Per-source count of deepseek_date_cache hits. NOT in total_api_calls (no
+   * HTTP traffic). */
   date_cache_hits_by_source: Record<string, number>;
   category_batches: number;
   category_events: number;
-  /** Cache hits saved a DeepSeek category call (deepseek_category_cache).
-   * One entry per source so the digest can show which sources benefit
-   * most. NOT included in total_api_calls (no HTTP traffic). */
+  /** Per-source count of deepseek_category_cache hits. NOT in total_api_calls
+   * (no HTTP traffic). */
   category_cache_hits_by_source: Record<string, number>;
   /** Issue #6 — price calls per source (one call per event) */
   price_calls_by_source: Record<string, number>;
   total_api_calls: number;
   /**
-   * Per-call log, in call order — the digest's "Calls by event" list, so an
-   * operator can see WHICH events burned DeepSeek calls (including the ones
-   * that produced no fix and therefore never appear in the auto-resolved /
-   * price-fixed sections).
+   * Per-call log in call order — the digest's "Calls by event" list, the only
+   * place calls that produced no fix (and so never appear in the auto-resolved /
+   * price-fixed sections) are visible.
    *
-   * Optional so the pre-existing `DeepSeekStats` literals in tests and in
-   * `scripts/generate-audit-report.ts`'s local interface stay valid; readers
-   * must treat `undefined` as "no call log recorded".
+   * Optional so pre-existing `DeepSeekStats` literals in tests and in
+   * `scripts/generate-audit-report.ts` stay valid; `undefined` means "no call
+   * log recorded".
    */
   calls?: DeepSeekCallRecord[];
   /** Token cost keyed `source -> kind -> bucket`. Category batches land under
@@ -107,16 +97,15 @@ export interface DeepSeekStats {
   /** Sum over every call that reported usage. */
   total_tokens?: DeepSeekTokenUsage;
   /**
-   * HTTP requests actually issued, summed over every logical call's `attempts`.
-   * `total_api_calls` counts LOGICAL calls and keeps its existing meaning (the
-   * audit report reads it); this is what the provider bills. When the two
-   * diverge, the difference is retries.
+   * HTTP requests actually issued (sum of every call's `attempts`) — what the
+   * provider bills. `total_api_calls` keeps its existing LOGICAL-call meaning
+   * (the audit report reads it); when the two diverge the difference is retries.
    */
   total_http_requests?: number;
   /**
-   * Logical calls that burned every attempt on a timeout and returned nothing.
-   * Their requests were billed but produced no answer, so this is pure waste —
-   * the single most actionable number in the DeepSeek section.
+   * Logical calls that burned every attempt on a timeout and returned nothing —
+   * billed requests, no answer, so pure waste. The most actionable number in the
+   * DeepSeek section.
    */
   timed_out_calls?: number;
   /** HTTP requests spent on those fully-timed-out calls. */
@@ -141,14 +130,13 @@ let timedOutCalls = 0;
 let timedOutHttpRequests = 0;
 
 /**
- * Log one DeepSeek HTTP call with the event that triggered it and its token
- * cost, and fold the usage into the per-(source, kind) aggregates.
+ * Log one DeepSeek call with its triggering event and token cost, folding usage
+ * into the per-(source, kind) aggregates.
  *
- * Called from the same places as `recordDateCall` / `recordPriceCall` /
- * `recordCategoryCall` — but AFTER the request returns, since the outcome and
- * the token usage are only known then. The plain counters stay separate so
- * `total_api_calls` (and the audit-report consumer that reads it) keep their
- * existing semantics.
+ * Called from the same sites as `recordDateCall` / `recordPriceCall` /
+ * `recordCategoryCall` but AFTER the request returns, since outcome and usage are
+ * only known then. Those plain counters stay separate so `total_api_calls` (and
+ * the audit-report consumer reading it) keep their existing semantics.
  */
 export function recordCallDetail(record: DeepSeekCallRecord): void {
   calls.push({ ...record, ...(record.usage ? { usage: { ...record.usage } } : {}) });

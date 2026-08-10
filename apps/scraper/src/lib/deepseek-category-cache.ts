@@ -1,33 +1,23 @@
 /**
  * Cross-cron memoization layer for DeepSeek category reclassification.
  *
- * Backed by `deepseek_category_cache`. Each entry keys
- * `(source, source_id)` → `categories[]` plus telemetry. Used by
- * `lib/upsert.ts` BEFORE enqueueing a suspicious event into the
- * category-fix buffer:
+ * Backed by `deepseek_category_cache`, keyed `(source, source_id)` →
+ * `categories[]` plus telemetry. `lib/upsert.ts` consults it before enqueueing
+ * a suspicious event into the category-fix buffer: on hit it applies the cached
+ * categories and skips the buffer (no DeepSeek call this scrape); on miss it
+ * enqueues as usual and `processBatch` writes the cache after a successful
+ * correction.
  *
- *   1. Compute the new category[] via `categorizeEvent`.
- *   2. If `isSuspiciousCategory` says yes AND the row is not
- *      `review_status='confirmed'`, look up the cache.
- *   3. On hit, apply the cached categories to the row and skip the
- *      buffer entirely (no DeepSeek call this scrape).
- *   4. On miss, enqueue as before; `processBatch` writes the cache
- *      after a successful DeepSeek correction.
+ * Why keyed on (source, source_id) rather than (source, raw_text_hash) like the
+ * date cache: `callDeepSeekCategory`'s input is structured (title + description
+ * + current categories) and the answer depends on the EVENT, not the batch
+ * composition — so event identity is the natural key.
  *
- * Why per-(source, source_id) and not per-(source, raw_text_hash)
- * like the date cache: the input to `callDeepSeekCategory` is
- * structured (title + description + current categories), not a
- * single string. Different batches of the same event often produce
- * the same answer because the answer depends on the EVENT, not the
- * batch composition. The natural cache key is the event identity.
+ * TTL: 30 days, enforced at read (stale rows read as miss so the next scrape
+ * refreshes). Physical purge is a separate cleanup concern.
  *
- * TTL: 30 days, enforced at read. Stale rows are treated as miss
- * so the next scrape refreshes. Physical purge is a separate
- * cleanup concern.
- *
- * Errors: get/put both throw on Supabase error so callers can
- * decide whether to swallow (the upsert path swallows + falls
- * through to enqueueSuspicious) or surface.
+ * Errors: get/put both throw on Supabase error so callers decide whether to
+ * swallow (the upsert path swallows and falls through to enqueueSuspicious).
  */
 import { supabase } from "./supabase.js";
 
@@ -38,12 +28,9 @@ export interface CachedCategoryAnswer {
 }
 
 /**
- * Look up a cached DeepSeek category answer for (source, source_id).
- * Returns null on miss or when the row is older than the TTL.
- *
- * Bumps `last_hit_at` and `hit_count` on a successful read — fire-
- * and-forget; cache reads must never block the upsert even if
- * telemetry fails.
+ * Returns null on miss or when the row is older than the TTL. Bumps
+ * `last_hit_at` / `hit_count` fire-and-forget — cache reads must never block the
+ * upsert even if telemetry fails.
  */
 export async function getCachedDeepSeekCategory(
   source: string,
@@ -59,18 +46,16 @@ export async function getCachedDeepSeekCategory(
   if (error) throw new Error(`deepseek_category_cache select failed: ${error.message}`);
   if (!data) return null;
 
-  // TTL gate.
   const createdAt = new Date(data.created_at as string).getTime();
   const ageMs = Date.now() - createdAt;
   const ttlMs = CATEGORY_CACHE_TTL_DAYS * 86_400_000;
   if (ageMs > ttlMs) return null;
 
-  // Telemetry — fire-and-forget. Use a separate UPDATE so a hot row
-  // with concurrent readers doesn't deadlock on UPSERT contention.
-  // `.then(noop, noop)` is required to actually trigger the HTTP
-  // request: supabase-js's PostgrestBuilder is a lazy thenable, so
-  // `void <builder>` would discard it without ever calling `.then`,
-  // and the network call would never fire.
+  // Telemetry — fire-and-forget. A separate UPDATE (not UPSERT) so a hot row
+  // with concurrent readers doesn't deadlock on contention. `.then(noop, noop)`
+  // is what actually fires the request: supabase-js's PostgrestBuilder is a lazy
+  // thenable, so `void <builder>` would never call `.then` and never hit the
+  // network.
   supabase
     .from("deepseek_category_cache")
     .update({
@@ -90,17 +75,13 @@ export async function getCachedDeepSeekCategory(
 }
 
 /**
- * Write or refresh a cached DeepSeek category answer. UPSERT
- * semantics: first insert sets created_at + last_hit_at to now and
- * hit_count = 1; subsequent UPSERTs overwrite the categories field
- * (DeepSeek may have learned a better answer) and refresh
- * last_hit_at, but keep hit_count's history.
+ * Write or refresh a cached answer. First insert sets created_at + last_hit_at
+ * to now and hit_count = 1; later UPSERTs overwrite `categories` (DeepSeek may
+ * have learned better) and refresh last_hit_at while keeping hit_count history.
  *
- * Caller is responsible for calling this only when the answer is
- * worth caching — currently every successful `processBatch`
- * correction qualifies because batches are filtered by
- * `isSuspiciousCategory` and DeepSeek has already returned a valid
- * `category[]` (validated against `VALID_CATEGORIES`).
+ * Caller decides whether the answer is worth caching — every successful
+ * `processBatch` correction qualifies, since batches are pre-filtered by
+ * `isSuspiciousCategory` and the answer is validated against `VALID_CATEGORIES`.
  */
 export async function putCachedDeepSeekCategory(
   source: string,
@@ -121,11 +102,9 @@ export async function putCachedDeepSeekCategory(
 }
 
 /**
- * Drop a cached entry. Reserved for admin invalidation flows
- * (e.g., wiping a stale entry after a manual category edit). Not
- * called during the normal scrape path — `review_status='confirmed'`
- * is the runtime guard that prevents stale cache from clobbering
- * admin edits.
+ * Drop a cached entry. Reserved for admin invalidation flows; not called on the
+ * normal scrape path, where `review_status='confirmed'` is the runtime guard
+ * that stops stale cache from clobbering admin edits.
  */
 export async function invalidateCachedDeepSeekCategory(
   source: string,

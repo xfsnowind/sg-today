@@ -1,15 +1,14 @@
 /**
  * Social-only image enricher.
  *
- * Many sources publish small "listing thumbnail" images on their list/calendar
- * endpoints (the URL stored in events.image_url) AND a higher-resolution hero
- * image on the detail page. This module fetches the detail page, extracts the
- * larger asset (og:image / twitter:image / source-specific selectors), and
- * returns it. On any failure we fall back to the original image_url so the
- * caller never has to handle "no image".
+ * Many sources publish a small "listing thumbnail" on their list/calendar
+ * endpoint (the URL in events.image_url) AND a higher-resolution hero on the
+ * detail page. This fetches the detail page and extracts the larger asset
+ * (og:image / twitter:image / source-specific), falling back to the original
+ * image_url on any failure so the caller never handles "no image".
  *
- * Out-of-scope: this does NOT write back to the database. It is consumed only
- * by social-post generation.
+ * Does NOT write back to the database — consumed only by social-post
+ * generation.
  */
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -45,12 +44,10 @@ export function extractOgImage(html: string): string | null {
 }
 
 /**
- * Per-source enrichment dispatch.
- *
- * Each branch returns either a higher-resolution image URL or `null` if no
- * better image exists for this source. Add a new branch when you've verified
- * a source actually has a hi-res asset on its detail page; conservative is
- * better than sprinkling extractors that silently degrade.
+ * Per-source enrichment dispatch — returns a higher-resolution URL, or `null`
+ * when no better image exists. Only add a branch after VERIFYING the source
+ * really has a hi-res detail-page asset; a speculative extractor silently
+ * degrades the slide instead of failing loudly.
  */
 export async function enrichImageFromDetailPage(
   source: string | null | undefined,

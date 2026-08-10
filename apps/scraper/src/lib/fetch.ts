@@ -1,16 +1,15 @@
 /**
  * Centralized fetch helpers for all scrapers.
  *
- * IMPORTANT — User-Agent policy:
- * Per the legal compliance audit (docs/legal-compliance-audit.md), every outbound
- * scraper request MUST identify itself with a real contact URL/email. This is the
- * single highest-leverage good-faith signal under Singapore's Computer Misuse Act
- * 1993 and most ToS regimes. Spoofing a Chrome User-Agent is the *worst* practice
- * — it removes accountability, defeats robots.txt user-agent matching, and makes
- * any "not authorized" challenge harder to defend.
+ * IMPORTANT — User-Agent policy (docs/legal-compliance-audit.md): every outbound
+ * request MUST identify itself with a real contact URL/email — the
+ * highest-leverage good-faith signal under Singapore's Computer Misuse Act 1993
+ * and most ToS regimes. Do NOT spoof a Chrome UA: it removes accountability,
+ * defeats robots.txt user-agent matching, and weakens any "not authorized"
+ * defence.
  *
- * Set OVERRIDE via SCRAPER_USER_AGENT env var if a specific source requires
- * a custom UA (rare; document the reason in the calling scraper).
+ * Override via SCRAPER_USER_AGENT if a source requires a custom UA (rare;
+ * document the reason in the calling scraper).
  */
 
 const DEFAULT_UA = "SGToday/1.0 (+https://sgtoday.sg/about; ops@sgtoday.sg)";
@@ -18,11 +17,10 @@ const DEFAULT_UA = "SGToday/1.0 (+https://sgtoday.sg/about; ops@sgtoday.sg)";
 export const SGTODAY_UA = process.env.SCRAPER_USER_AGENT || DEFAULT_UA;
 
 // Node's undici fetch has NO default timeout: a server that accepts the
-// connection but never sends a response body leaves the awaiting scraper hung
-// indefinitely, which (via Promise.allSettled in the orchestrator) stalls the
-// whole scraper group and suppresses the digest. Every politeFetch therefore
-// carries an abort timeout. Override per-call with `timeoutMs`, or globally
-// with SCRAPER_FETCH_TIMEOUT_MS; set `timeoutMs: 0` to opt out.
+// connection but never sends a body hangs the scraper forever, which via
+// Promise.allSettled stalls the whole scraper group and suppresses the digest.
+// Override per-call with `timeoutMs` or globally with
+// SCRAPER_FETCH_TIMEOUT_MS; `timeoutMs: 0` opts out.
 const DEFAULT_TIMEOUT_MS = 15000;
 
 function resolveTimeoutMs(explicit?: number): number {

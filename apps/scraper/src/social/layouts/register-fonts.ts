@@ -1,34 +1,27 @@
-// Side-effect module: register the macOS-bundled "fancy" CJK fonts with
-// @napi-rs/canvas's GlobalFonts so the FONT_ZH_BRUSH / FONT_ZH_DISPLAY /
-// FONT_ZH_ROUND stacks can actually find them.
+// Register the macOS-bundled "fancy" CJK fonts with @napi-rs/canvas's
+// GlobalFonts so the FONT_ZH_BRUSH / FONT_ZH_DISPLAY / FONT_ZH_ROUND stacks
+// can find them.
 //
-// Why this is needed: macOS keeps these fonts under
+// Why needed: macOS keeps these under
 // /System/Library/AssetsV2/com_apple_MobileAsset_Font7/<hash>/AssetData/<file>.ttc
-// — paths that are hash-stable per machine + macOS version but not portable.
-// canvas only auto-registers fonts the OS has eagerly loaded, so Hannotate
-// / Xingkai / Kaiti / Baoli / Yuanti are all silently absent at render
-// time without an explicit registerFromPath() call.
+// — hash-stable per machine + macOS version, so not hard-codable. canvas only
+// auto-registers fonts the OS eagerly loaded, so Hannotate / Xingkai / Kaiti /
+// Baoli / Yuanti are silently absent at render time without an explicit
+// registerFromPath(). We discover each path via fc-list (part of macOS
+// fontconfig) instead.
 //
-// Strategy: shell out to fc-list (always installed on macOS as part of
-// fontconfig) once at module load to discover each .ttc file's actual
-// path, then registerFromPath() — works across machines, no hard-coded
-// hashes, no bundled font assets in the repo.
-//
-// Linux/CI fallback: fc-list still runs; .ttc files won't exist; the
-// register call is skipped silently. The font stacks fall through to
-// Noto CJK as before.
+// On Linux/CI the .ttc files don't exist, registration is skipped silently,
+// and the stacks fall through to Noto CJK.
 import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GlobalFonts } from "@napi-rs/canvas";
 
-// Each entry: file basename → list of family names to try when querying
-// canvas afterwards (a .ttc carries multiple weight/style faces with
-// distinct family names, e.g. "Kaiti.ttc" exposes both "Kaiti SC" and
-// "STKaiti"). Registration writes all faces; we don't need to spell them
-// out, but listing them clarifies what each .ttc gives the FONT_ZH_*
-// stacks defined in `types.ts`.
+// file basename → the family names that .ttc exposes (a collection carries
+// several faces, e.g. "Kaiti.ttc" gives both "Kaiti SC" and "STKaiti").
+// Registration writes all faces regardless; the list is documentation of what
+// each file contributes to the FONT_ZH_* stacks in `types.ts`.
 const FANCY_FONTS: Array<{ file: string; families: string[] }> = [
   { file: "Hannotate.ttc", families: ["Hannotate SC", "Hannotate TC"] },
   { file: "Xingkai.ttc", families: ["Xingkai SC"] },
@@ -39,13 +32,8 @@ const FANCY_FONTS: Array<{ file: string; families: string[] }> = [
   { file: "BiauKai.ttc", families: ["BiauKaiHK"] },
 ];
 
-// Bundled fonts shipped in apps/scraper/fonts/. SIL OFL licensed (free for
-// commercial use). Cross-platform — works on Linux/CI without fontconfig.
-//
-// Smiley Sans (得意黑) — atelier-anchor, very popular trendy display sans
-//   on Xiaohongshu. Italic-feel, distinctive horizontal compression.
-// LXGW WenKai (霞鹜文楷) — modern computer-kaiti by lxgw, far more refined
-//   than macOS Kaiti for body / quote treatments.
+// Bundled fonts in apps/scraper/fonts/. SIL OFL (free for commercial use),
+// cross-platform — these work on Linux/CI without fontconfig.
 const BUNDLED_FONTS: Array<{ file: string; family: string }> = [
   { file: "smiley-sans.ttf", family: "Smiley Sans" },
   { file: "lxgw-wenkai.ttf", family: "LXGW WenKai" },
@@ -75,7 +63,7 @@ export function ensureFancyFontsRegistered(): void {
   if (registered) return;
   registered = true; // even on failure, only try once per process
 
-  // 1) macOS-bundled .ttc fonts via fc-list discovery.
+  // macOS-bundled .ttc fonts via fc-list discovery.
   for (const entry of FANCY_FONTS) {
     const p = findFontPath(entry.file);
     if (!p) continue;
@@ -87,9 +75,8 @@ export function ensureFancyFontsRegistered(): void {
     }
   }
 
-  // 2) Bundled fonts shipped in apps/scraper/fonts/. Resolved relative to
-  // this module's compiled location so the lookup works whether the app
-  // is run from source (tsx) or built (dist/).
+  // Bundled fonts, resolved relative to this module's compiled location so the
+  // lookup works whether the app runs from source (tsx) or built (dist/).
   const here = path.dirname(fileURLToPath(import.meta.url));
   const fontsDir = path.resolve(here, "../../../fonts");
   for (const entry of BUNDLED_FONTS) {

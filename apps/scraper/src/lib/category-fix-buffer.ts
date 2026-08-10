@@ -1,26 +1,17 @@
 /**
- * Process-singleton buffer for category-fix events accumulated during a
- * scrape session.
+ * Process-singleton buffer for category-fix events accumulated during a scrape
+ * session. It exists to preserve the deleted post-scrape cron's
+ * *batch=20-per-DeepSeek-call* efficiency: unbatched, every suspicious event
+ * would fire its own call → ~20× more API requests for category alone.
  *
- * Why: with `runCategoryFix` (the post-scrape cron) being deleted in PR 6c,
- * we still want to preserve the cron's *batch=20-per-DeepSeek-call*
- * efficiency. Without batching, every suspicious event would fire its own
- * DeepSeek call → ~20× more API requests for category alone.
+ * Lifecycle: `upsertEvents` calls `enqueueSuspicious` for each suspicious
+ * category (only "others", or sistic/sportshub-only "arts"); at 20 an async
+ * flush is fire-and-forgotten so enqueueing never blocks the upsert path; the
+ * orchestrator calls `flushAll()` at end-of-session to drain the residual < 20.
  *
- * Lifecycle (production):
- *   1. `upsertEvents` calls `enqueueSuspicious` whenever a new event's
- *      computed category looks suspicious (only "others", or
- *      sistic/sportshub-only "arts").
- *   2. When the buffer hits 20, an async flush is fire-and-forgotten so
- *      `enqueueSuspicious` itself never blocks the upsert path.
- *   3. At the end of a scrape session (`runFastScrapers` /
- *      `runSlowScrapers` after `Promise.allSettled`), the orchestrator
- *      calls `flushAll()` which drains any residual < 20 batch.
- *
- * Errors: a `processBatch` rejection is logged and the events are dropped
- * (the alternative — re-enqueue — risks an infinite retry loop if the
- * underlying issue is permanent). DeepSeek already retries on transient
- * 429/5xx via the throttle queue.
+ * Errors: a `processBatch` rejection is logged and its events dropped —
+ * re-enqueueing risks an infinite retry loop on a permanent failure, and
+ * DeepSeek already retries transient 429/5xx via the throttle queue.
  */
 
 import { processBatch, type SuspiciousCategoryEvent } from "./category-fix.js";
@@ -33,11 +24,9 @@ let buffer: BufferedSuspiciousEvent[] = [];
 let inFlight: Promise<void> | null = null;
 
 /**
- * Enqueue a suspicious event. Auto-triggers an async flush when the buffer
- * reaches `BATCH_SIZE` so callers don't pile up indefinitely.
- *
- * Non-blocking: even when auto-flush fires, this function returns
- * synchronously. Use `flushAll()` at end-of-session to await everything.
+ * Enqueue a suspicious event, auto-flushing at `BATCH_SIZE`. Returns
+ * synchronously even when the flush fires; use `flushAll()` at end-of-session to
+ * await everything.
  */
 export function enqueueSuspicious(event: BufferedSuspiciousEvent): void {
   buffer.push(event);
@@ -47,9 +36,8 @@ export function enqueueSuspicious(event: BufferedSuspiciousEvent): void {
 }
 
 /**
- * Drain the buffer entirely. Awaits any in-flight flush, then sends any
- * residual events as one final batch (size < BATCH_SIZE), repeating until
- * the buffer is empty AND no in-flight promise remains.
+ * Drain the buffer entirely — repeats until it is empty AND no in-flight promise
+ * remains.
  */
 export async function flushAll(): Promise<void> {
   while (buffer.length > 0 || inFlight) {
@@ -63,10 +51,10 @@ export async function flushAll(): Promise<void> {
 }
 
 /**
- * Flush up to `BATCH_SIZE` events from the buffer. If a flush is already
- * in flight, returns the existing promise (we don't kick off concurrent
- * batches because `processBatch` itself is sequential per call). Errors
- * are logged and swallowed so one bad batch doesn't kill subsequent ones.
+ * Flush up to `BATCH_SIZE` events. Returns the existing promise when a flush is
+ * already in flight — no concurrent batches, because `processBatch` is
+ * sequential per call. Errors are logged and swallowed so one bad batch doesn't
+ * kill the rest.
  */
 function flush(): Promise<void> {
   if (inFlight) return inFlight;

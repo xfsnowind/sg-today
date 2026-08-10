@@ -1,21 +1,14 @@
 /**
- * Inline DeepSeek autofix helpers.
+ * Inline DeepSeek autofix helpers — there is no post-scrape cron; DeepSeek runs
+ * during the scrape so `applyDateAutoFix` / `applyPriceAutoFix` fix the event
+ * in-memory before `upsertEvents`.
  *
- * The plan in docs/superpowers/plans/2026-05-03-inline-autofix-removal.md
- * deletes the post-scrape 5:00 SGT cron and pushes DeepSeek calls into the
- * scrape itself. Sources that previously wrote
- * `review_status = "extraction_fallback"` (date) or
- * `event.raw_price_text = snippet` (price) and waited for the cron now
- * call `applyDateAutoFix` / `applyPriceAutoFix` directly, fixing the
- * event in-memory before `upsertEvents`.
+ * `applyOccurrenceAutoFix` has a different call site: it runs from INSIDE
+ * `upsertEvents`, because the recurring-event post-loop reads
+ * `_pendingOccurrences` *after* `upsertEvents` returns.
  *
- * `applyOccurrenceAutoFix` is the third helper, with a different call
- * site: it runs from INSIDE `upsertEvents` (not by the scraper before),
- * because the recurring-event post-loop reads `_pendingOccurrences`
- * *after* `upsertEvents` returns to insert into `event_occurrences`.
- *
- * All three helpers are wired through the scrape-session dedup map so
- * parallel events with identical raw text share one DeepSeek HTTP call.
+ * All three go through the scrape-session dedup map so parallel events with
+ * identical raw text share one DeepSeek HTTP call.
  */
 
 import type { ScraperEvent } from "@sg-today/types";
@@ -38,27 +31,20 @@ import { recordDateAutoResolved, recordDateNeedsReview, recordPriceFix } from ".
  *     `deepseekResponse === null`): no-op
  *   - no `raw_date_text` to send: no-op
  *
- * The dedup key is `(source, raw_date_text)`. Two events with the same
- * (source, raw_date_text) in the same scrape session share one DeepSeek
- * call AND the same result — both get patched with identical
- * start_time / end_time. That's intentional: the result describes the
- * *date format*, not the specific event, so it applies equally to all
- * events with that text.
+ * Dedup key `(source, raw_date_text)`: two such events share one call AND the
+ * same result, so both get identical start_time / end_time. Intentional — the
+ * answer describes the *date format*, not the specific event.
  */
 export async function applyDateAutoFix(event: ScraperEvent, source: string): Promise<void> {
   if (!event.raw_date_text) return;
 
-  // The originator flag distinguishes the first caller (which actually
-  // ran processAutoFix and may have saved a rule) from dedup siblings
-  // that received the cached promise. The buffer's `ruleSaved` per-item
-  // flag should be true only on the originator so `rulesSaved` reflects
-  // unique DB writes, not events.
+  // Only the originator actually ran processAutoFix (siblings got the cached
+  // promise), so `ruleSaved` must be true only there — otherwise `rulesSaved`
+  // counts events instead of unique DB writes. Its title also labels the call in
+  // the digest's per-event log.
   let isOriginator = false;
   const result = await dedupedDeepSeekCall(source, event.raw_date_text, () => {
     isOriginator = true;
-    // The originator's title labels the call in the digest's per-event log.
-    // Dedup siblings share that one call (and its label) by design — the
-    // answer describes the date FORMAT, not this specific event.
     return processAutoFix(source, event.raw_date_text!, { title: event.title });
   });
 
@@ -78,8 +64,7 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
     return;
   }
 
-  // DeepSeek answered but resolved=false → confidence below threshold or no
-  // start_date in extracted. Flag for admin review.
+  // resolved=false → confidence below threshold or no start_date extracted.
   if (result.deepseekResponse !== null) {
     event.review_status = "needs_review";
     recordDateNeedsReview({
@@ -89,15 +74,14 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
       confidence: result.deepseekResponse.confidence,
     });
   }
-  // result.deepseekResponse === null means SKIP_DEEPSEEK or DEEPSEEK_API_KEY
-  // missing. Leave the event untouched and do not record (no work happened).
+  // deepseekResponse === null → SKIP_DEEPSEEK or no API key: no work happened,
+  // so leave the event untouched and record nothing.
 }
 
 /**
- * PR 6a — Apply DeepSeek price autofix to an event whose hardcoded price
- * extractor and `tryPricePatterns` both missed. The caller passes the
- * price-relevant prose snippet it would otherwise have written to
- * `event.raw_price_text`. Mutates the event in place:
+ * Apply DeepSeek price autofix to an event whose hardcoded price extractor and
+ * `tryPricePatterns` both missed. The caller passes the price-relevant prose
+ * snippet. Mutates the event in place:
  *
  *   - confident answer (`resolved=true`, `price !== null`):
  *       writes price_min / price_max / currency / is_free
@@ -108,12 +92,10 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
  *     `deepseekResponse === null`): no-op
  *   - empty / undefined snippet: no-op
  *
- * The dedup key is `(\`price:${source}\`, snippet)`. The `price:` prefix
- * keeps the price dedup namespace separate from `applyDateAutoFix`'s
- * date namespace inside the same shared `scrape-session-dedup` map —
- * so a date string and a price snippet that happen to be byte-identical
- * (theoretical, never seen in practice) can never collide and return
- * the wrong-typed cached promise.
+ * Dedup key `(\`price:${source}\`, snippet)`. The `price:` prefix keeps this
+ * namespace separate from `applyDateAutoFix`'s inside the shared
+ * `scrape-session-dedup` map, so a byte-identical date string and price snippet
+ * can never collide and return the wrong-typed cached promise.
  */
 export async function applyPriceAutoFix(
   event: ScraperEvent,
@@ -122,8 +104,7 @@ export async function applyPriceAutoFix(
 ): Promise<void> {
   if (!snippet) return;
 
-  // Snapshot the pre-patch values so the buffer can render an
-  // "old -> new" delta in the email digest.
+  // Snapshot pre-patch values so the digest can render an "old -> new" delta.
   const oldPrice = {
     min: event.price_min ?? null,
     max: event.price_max ?? null,
@@ -154,23 +135,18 @@ export async function applyPriceAutoFix(
       ruleSaveError: isOriginator ? (result.ruleSaveError ?? undefined) : undefined,
     });
   }
-  // Low-confidence or short-circuit: leave the event untouched. The PR 6c
-  // cron deletion makes raw_price_text writes unnecessary, so we don't
-  // fall back to the old "save snippet for the cron to retry" path.
+  // Low-confidence or short-circuit: leave the event untouched. With no
+  // post-scrape cron there is nothing to "save the snippet for", so we don't
+  // write raw_price_text.
 }
 
 /**
- * PR 6b — single-occurrence backstop for `is_recurring=true` events
- * whose scraper's `parseOccurrenceText` failed to materialise any
- * occurrence rows. Replaces the deleted 05:30 SGT
- * `runOccurrenceGenerationCron`.
+ * Single-occurrence backstop for `is_recurring=true` events whose
+ * `parseOccurrenceText` materialised no occurrence rows.
  *
- * Mutates the event in place: on confident DeepSeek answer
- * (`confidence >= 80`, with `extracted.start_date`), sets
- * `event._pendingOccurrences` to a single-row array. The scraper's
- * existing post-`upsertEvents` loop (which iterates `_pendingOccurrences`
- * and calls `upsertOccurrences(event_id, pending)`) then inserts that
- * single row to `event_occurrences`.
+ * On a confident answer (`confidence >= 80` with `extracted.start_date`) sets
+ * `event._pendingOccurrences` to a single-row array; the scraper's
+ * post-`upsertEvents` loop then inserts it into `event_occurrences`.
  *
  *   - no `raw_date_text`: no-op
  *   - already has `_pendingOccurrences`: no-op
@@ -180,24 +156,20 @@ export async function applyPriceAutoFix(
  *     more visible to users than a wrong start_time on the parent row)
  *   - DeepSeek answer has no `start_date`: no-op
  *
- * Dedup key namespaced as `occurrence:${source}`. Date and occurrence
- * helpers can both run for the same `(source, raw_date_text)` pair —
- * date applies to the parent event, occurrence inserts a single
- * `event_occurrences` row — and they need separate DeepSeek calls
- * because `applyDateAutoFix` calls `processAutoFix` (which saves
- * date_format_rules) while `applyOccurrenceAutoFix` calls
- * `callDeepSeek` directly (no rule save).
+ * Dedup key namespaced as `occurrence:${source}` because both helpers can run
+ * for the same `(source, raw_date_text)` pair yet need separate calls:
+ * `applyDateAutoFix` goes through `processAutoFix` (saves date_format_rules)
+ * while this calls `callDeepSeek` directly (no rule save).
  */
 export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string): Promise<void> {
   if (!event.raw_date_text) return;
   if (event._pendingOccurrences?.length) return;
 
-  // Don't clobber occurrences inserted by a prior scrape's successful
-  // parseOccurrenceText: upsertOccurrences runs DELETE+INSERT on the
-  // scraper's post-loop, so calling DeepSeek here would shrink an 8-row
-  // schedule down to a 1-row backstop. Look up the parent event by
-  // (source, source_id) — at this call site the event hasn't been
-  // upserted yet, so `event.id` isn't available.
+  // Don't clobber occurrences from a prior scrape's successful
+  // parseOccurrenceText: upsertOccurrences runs DELETE+INSERT in the scraper's
+  // post-loop, so a DeepSeek call here would shrink an 8-row schedule to a 1-row
+  // backstop. Look up by (source, source_id) — the event isn't upserted yet at
+  // this call site, so `event.id` isn't available.
   const { data: parent } = await supabase
     .from("events")
     .select("id")
