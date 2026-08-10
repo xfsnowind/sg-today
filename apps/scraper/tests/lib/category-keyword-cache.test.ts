@@ -30,11 +30,17 @@ beforeEach(() => {
 });
 
 describe("loadCategoryKeywords", () => {
+  // The loader pages via `.range()` (PostgREST clamps every response at
+  // db-max-rows; see category-keyword-cache-pagination.test.ts). These fixtures
+  // all fit a single page, so `count` is the row total and the walk exits after
+  // one round-trip.
   function mockSelect(data: CategoryKeyword[] | null) {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
-          order: vi.fn().mockResolvedValue({ data }),
+          order: vi.fn().mockReturnValue({
+            range: vi.fn().mockResolvedValue({ data, count: data?.length ?? 0 }),
+          }),
         }),
       }),
     });
