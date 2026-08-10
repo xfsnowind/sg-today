@@ -292,6 +292,46 @@ export interface CategoryKeywordRule {
   priority: number;
 }
 
+/** Collapse whitespace runs, mirroring `extractCategoryKeyword`'s `\s+` -> " ". */
+function collapseWs(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
+}
+
+const ALNUM = "A-Za-z0-9";
+const boundaryCache = new Map<string, RegExp>();
+
+/**
+ * Match a learned keyword against a haystack, requiring a word boundary at each
+ * ASCII-alphanumeric edge of the keyword.
+ *
+ * Plain `includes()` let a short anchor fire inside unrelated words: `"chit"`
+ * (learned from "Zone 7 Chit Chat") hit 29 production events, 24 with a
+ * different stored category; `"wec"` hit 193 / 165 disagreeing. Because a Step 0
+ * hit sets `dbMatched` and skips the hardcoded block entirely, those were not
+ * additive noise — they REPLACED a correct hardcoded classification.
+ *
+ * The guard is applied per-edge and only for ASCII alphanumerics:
+ *   - CJK has no word boundaries, so guarding `陪你看报纸` (22 production
+ *     events) would make it unmatchable inside a longer Chinese title.
+ *   - Keywords with punctuation edges (`"[limbang"`, `"k!dz"`) keep plain
+ *     substring behaviour on that side.
+ * A separator such as `-` still counts as a boundary, so `"chit"` continues to
+ * match `"chit-chat"` (the series it was learned from) while missing
+ * `"chitchat"`.
+ */
+function matchesKeyword(haystack: string, keyword: string): boolean {
+  if (!keyword) return false;
+  let re = boundaryCache.get(keyword);
+  if (!re) {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const lead = new RegExp(`^[${ALNUM}]`).test(keyword) ? `(?<![${ALNUM}])` : "";
+    const trail = new RegExp(`[${ALNUM}]$`).test(keyword) ? `(?![${ALNUM}])` : "";
+    re = new RegExp(`${lead}${escaped}${trail}`, "u");
+    boundaryCache.set(keyword, re);
+  }
+  return re.test(haystack);
+}
+
 export function categorizeEvent(
   title: string,
   description?: string | null,
@@ -325,8 +365,14 @@ export function categorizeEvent(
   // correction instead of clobbering it (closes issue #7).
   let dbMatched = false;
   if (dbKeywords?.length) {
-    const titleLower = titleText.toLowerCase();
-    const descLower = (description ?? "").toLowerCase();
+    // Collapse whitespace to match how `extractCategoryKeyword` builds the
+    // anchor (it applies `\s+` -> " "). Without this the two sides disagree and
+    // a title containing a double space produces an anchor that cannot match
+    // its OWN title — 13 such events in production ("AHG Taijiquan  220626"),
+    // silently breaking the issue #5/#7 guarantee that the recompute reproduces
+    // DeepSeek's correction for that event.
+    const titleLower = collapseWs(titleText.toLowerCase());
+    const descLower = collapseWs((description ?? "").toLowerCase());
     const bothLower = `${titleLower} ${descLower}`;
     for (const rule of dbKeywords) {
       if (rule.source != null && rule.source !== source) continue;
@@ -336,7 +382,7 @@ export function categorizeEvent(
           : rule.match_scope === "description"
             ? descLower
             : bothLower;
-      if (haystack.includes(rule.keyword.toLowerCase())) {
+      if (matchesKeyword(haystack, rule.keyword.toLowerCase())) {
         dbMatched = true;
         if (!categories.includes(rule.category)) categories.push(rule.category);
       }
