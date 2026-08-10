@@ -48,7 +48,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 > a wrong-date event.
 
 - `apps/web` — Next.js 15 App Router frontend, Tailwind v4, client-side Supabase
-- `apps/web/app/admin/` — Admin panel (Supabase Auth): review flagged events, manage rules
+- `apps/web/app/admin/` — Admin panel (Supabase Auth): review flagged events, manage rules. **All three rule-list pages page their reads via `lib/fetch-all-rows.ts`** (`/admin/category-keywords`, `/admin/rules`, `/admin/price-patterns`). Each used a single un-paged `select("*")`, and PostgREST clamps every response at `db-max-rows` (1000): with 1,491 `category_keywords` rows the page rendered 1,000 and silently hid **491 (33%)** — including the "N total" counter, which read `1000` and so looked like a complete number. An admin cannot review or delete a rule that never renders, and this is the table DeepSeek's learned category anchors land in (the junk-anchor cleanup — `"2026" → sports`, 3,247 events — had to be found by SQL because the UI couldn't show it). Exhaustion is driven by the exact `count`, never by a short-page heuristic, since a full-but-clamped page is indistinguishable from a short final page — same reasoning as `fetchAllPages` and `loadCategoryKeywords`. `date_format_rules` (244) and `price_patterns` (0) are under the cap today; they were fixed anyway so growth past 1000 can't silently truncate. Note the mocks in `tests/admin-*-page.test.tsx` must terminate the chain on `.range()`, not `.order()`.
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
 - `apps/scraper/src/lib/` — Shared utilities: date parsing, rule engine, validation, categorization, DeepSeek
 - `apps/scraper/src/lib/handlers/` — Source-specific edge case handlers

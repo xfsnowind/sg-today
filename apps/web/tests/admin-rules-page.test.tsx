@@ -55,15 +55,19 @@ vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({
     // adminFetch() reads the session to attach the Bearer token.
     auth: { getSession: async () => ({ data: { session: { access_token: "test-token" } } }) },
-    from: () => ({
-      select: () => ({
-        order: () => ({
-          order: () => Promise.resolve({ data: mockRules, error: null }),
-        }),
-      }),
-      update: mockUpdate,
-      delete: mockDelete,
-    }),
+    // The page walks pages via .range() (PostgREST clamps every response at
+    // db-max-rows), so the chain must terminate on range(), not order().
+    from: () => {
+      const builder: Record<string, unknown> = {};
+      const chain = () => builder;
+      builder.select = chain;
+      builder.order = chain;
+      builder.range = () =>
+        Promise.resolve({ data: mockRules, count: mockRules.length, error: null });
+      builder.update = mockUpdate;
+      builder.delete = mockDelete;
+      return builder;
+    },
   }),
 }));
 

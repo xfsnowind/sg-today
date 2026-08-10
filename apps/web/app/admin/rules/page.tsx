@@ -5,6 +5,7 @@ export const runtime = "edge";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { RuleResultPreview } from "../rule-result-preview";
 
 interface Rule {
@@ -34,12 +35,24 @@ export default function AdminRulesPage() {
 
   async function loadRules() {
     setLoading(true);
-    const { data } = await getSupabase()
-      .from("date_format_rules")
-      .select("*")
-      .order("source")
-      .order("priority", { ascending: false });
-    setRules((data ?? []) as Rule[]);
+    // Paged for the same reason as /admin/category-keywords: PostgREST clamps
+    // every response at db-max-rows (1000), and a full-but-clamped page looks
+    // identical to a short final page. This table is at 244 rows today, so the
+    // walk exits in one round-trip — it's here so growth past the cap can't
+    // silently hide rules.
+    const { rows, truncated } = await fetchAllRows<Rule>(async (from, to) => {
+      const { data, count } = await getSupabase()
+        .from("date_format_rules")
+        .select("*", { count: "exact" })
+        .order("source")
+        .order("priority", { ascending: false })
+        .range(from, to);
+      return { rows: (data ?? []) as Rule[], count: count ?? null };
+    });
+    if (truncated) {
+      console.warn("[admin/rules] hit the page-walk safety cap; list may be partial");
+    }
+    setRules(rows);
     setLoading(false);
   }
 

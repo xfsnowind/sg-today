@@ -5,6 +5,7 @@ export const runtime = "edge";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 
 interface CategoryKeyword {
   id: string;
@@ -34,12 +35,23 @@ export default function AdminCategoryKeywordsPage() {
 
   async function loadRules() {
     setLoading(true);
-    const { data } = await getSupabase()
-      .from("category_keywords")
-      .select("*")
-      .order("source")
-      .order("priority", { ascending: false });
-    setRules((data ?? []) as CategoryKeyword[]);
+    // Paged: PostgREST clamps every response at db-max-rows (1000), so the
+    // previous single un-paged select showed 1,000 of 1,491 rows and silently
+    // hid 491 — including from the "N total" counter, which read like a complete
+    // number. Admins can't review or delete a rule that never renders.
+    const { rows, truncated } = await fetchAllRows<CategoryKeyword>(async (from, to) => {
+      const { data, count } = await getSupabase()
+        .from("category_keywords")
+        .select("*", { count: "exact" })
+        .order("source")
+        .order("priority", { ascending: false })
+        .range(from, to);
+      return { rows: (data ?? []) as CategoryKeyword[], count: count ?? null };
+    });
+    if (truncated) {
+      console.warn("[admin/category-keywords] hit the page-walk safety cap; list may be partial");
+    }
+    setRules(rows);
     setLoading(false);
   }
 

@@ -5,6 +5,7 @@ export const runtime = "edge";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { RuleResultPreview } from "../rule-result-preview";
 
 interface PricePattern {
@@ -37,12 +38,23 @@ export default function AdminPricePatternsPage() {
 
   async function loadRules() {
     setLoading(true);
-    const { data } = await getSupabase()
-      .from("price_patterns")
-      .select("*")
-      .order("source")
-      .order("priority", { ascending: false });
-    setRules((data ?? []) as PricePattern[]);
+    // Paged for the same reason as /admin/category-keywords: PostgREST clamps
+    // every response at db-max-rows (1000), and a full-but-clamped page looks
+    // identical to a short final page. Empty today, so the walk exits in one
+    // round-trip — it's here so growth past the cap can't silently hide patterns.
+    const { rows, truncated } = await fetchAllRows<PricePattern>(async (from, to) => {
+      const { data, count } = await getSupabase()
+        .from("price_patterns")
+        .select("*", { count: "exact" })
+        .order("source")
+        .order("priority", { ascending: false })
+        .range(from, to);
+      return { rows: (data ?? []) as PricePattern[], count: count ?? null };
+    });
+    if (truncated) {
+      console.warn("[admin/price-patterns] hit the page-walk safety cap; list may be partial");
+    }
+    setRules(rows);
     setLoading(false);
   }
 
