@@ -320,6 +320,14 @@ function AdminReviewPageInner() {
         "id, title, source, source_url, raw_date_text, start_time, end_time, review_status, deepseek_response",
       )
       .not("review_status", "is", null)
+      // Only rows that are actually live. Without this, a `cancelled` row (the
+      // upstream listing went away) or a `duplicate` row (dedup already chose a
+      // keeper) renders next to its live twin and reads as a duplicate the
+      // pipeline failed to catch — which is exactly how the 2026-08-10 "three
+      // identical BNI Ambitious sessions" report arose: the organiser had
+      // published two Eventbrite listings for the same slot, one was delisted
+      // and correctly marked `cancelled`, and this page showed it anyway.
+      .eq("status", "active")
       .order("created_at", { ascending: false })
       .limit(100);
 
