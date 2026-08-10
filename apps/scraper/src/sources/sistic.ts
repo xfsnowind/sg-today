@@ -310,17 +310,20 @@ export async function fetchDetailTime(
           // process can't exit mid-write, but it can only ever return false;
           // the date above is already committed either way.
           //
-          // Train on `detail.event_date` — the value this scraper stores in
-          // `raw_date_text` and therefore the ONLY text `tryRules` will ever
-          // test the rule against. Passing `contextText` (the DeepSeek prompt)
-          // made the rule anchor on an "Event date range:" prefix and a
-          // "Schedule:" line that raw_date_text never carries, so every learned
-          // rule matched nothing and the format re-paid for DeepSeek forever.
-          // Fall back to rawNotes when there is no event_date, since that is
-          // then what the row carries.
-          const learnText = detail.event_date || rawNotes;
+          // Train on `rawNotes` — the SAME text that triggered this call
+          // (`isScheduleText(rawNotes)` above). Two earlier attempts got this
+          // wrong: `contextText` is the DeepSeek prompt (adds an "Event date
+          // range:" prefix and a "Schedule:" line), and `detail.event_date` is a
+          // different field entirely, so a rule trained on either could never
+          // intercept this call site.
+          //
+          // Most of this prose is genuinely one-off (a per-court tournament
+          // schedule, a cruise boarding timetable), so the validator's
+          // reusable + confidence >= 80 gate will reject most candidates — that
+          // is correct and cheap. The recurring shapes ("Hourly from 12 pm to
+          // 6 pm, Monday to Sunday") do land and stop paying for DeepSeek.
           const { learnRuleFromInlineCall } = await import("../lib/inline-rule-learning.js");
-          await learnRuleFromInlineCall("sistic", learnText, {
+          await learnRuleFromInlineCall("sistic", rawNotes, {
             is_reusable: dsResult.is_reusable,
             confidence: dsResult.confidence,
             title: alias,

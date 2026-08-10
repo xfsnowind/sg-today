@@ -59,12 +59,14 @@ describe("inline rule learning trains on raw_date_text, not the prompt context",
     expect(src).not.toMatch(/learnRuleFromInlineCall/);
   });
 
-  it("sistic learns from the same expression it stores in raw_date_text", () => {
+  it("sistic learns from rawNotes — the same text that triggered the call", () => {
     const src = read("sistic.ts");
-    // sistic persists `raw_date_text: ev.event_date`, so the learner must see
-    // an event_date-derived value.
-    expect(src).toMatch(/raw_date_text:\s*ev\.event_date/);
+    // The DeepSeek call at this site is gated on `isScheduleText(rawNotes)`, so
+    // rawNotes is the text a rule must match to ever intercept it. Training on
+    // `detail.event_date` (a different field) or `contextText` (the prompt)
+    // yields a rule that can never fire here.
+    expect(src).toMatch(/isScheduleText\(rawNotes\)/);
     const call = src.match(/learnRuleFromInlineCall\(\s*"sistic",\s*([A-Za-z0-9_.]+)/);
-    expect(call![1]).toMatch(/event_date|learnText/);
+    expect(call![1]).toBe("rawNotes");
   });
 });

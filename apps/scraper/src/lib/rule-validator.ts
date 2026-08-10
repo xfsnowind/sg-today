@@ -11,9 +11,12 @@
  * side by replaying a candidate rule against verified history before persisting.
  *
  * Policy (revised 2026-08-10):
- *   1. SELF-CHECK, authoritative — the rule must extract a non-midnight time
+ *   1. SELF-CHECK, authoritative — the rule must extract a usable date or time
  *      from its own `examples` (the text that triggered learning). A rule that
- *      can't parse the format it was learned for is rejected outright.
+ *      can't parse the format it was learned for is rejected outright. A
+ *      date-ONLY result is valid: many real formats carry no clock time (SISTIC's
+ *      "Sat, 29 Aug - Sun, 30 Aug 2026"), so the P0c midnight check applies only
+ *      when the example actually contains a time.
  *   2. REGRESSION CHECK — replay against recent verified `events` rows for the
  *      source. Only a sample the rule MATCHES can convict it: matched-but-
  *      midnight, or matched-but->30min-off, is the P0c signature and is fatal.
@@ -149,6 +152,17 @@ function ruleRoundTripsSample(rule: DateFormatRule, sample: HistoricalSample): S
 }
 
 /**
+ * Does this text carry a clock time at all?
+ *
+ * Gates the P0c midnight check: "resolved to 00:00" is only suspicious when
+ * there was a real time to resolve. Matches "7pm", "10:30am", "19:00", "10.30pm"
+ * — deliberately NOT a bare "2026" or a day number.
+ */
+function exampleHasTime(text: string): boolean {
+  return /\d{1,2}\s*[:.]\s*\d{2}|\d{1,2}\s*(am|pm)\b/i.test(text);
+}
+
+/**
  * Does the rule parse the text it was learned FROM?
  *
  * This is the authoritative check — a rule's job is its own format. Returns
@@ -166,9 +180,21 @@ function passesSelfCheck(rule: DateFormatRule, examples: string[]): boolean | nu
     } catch {
       return false;
     }
-    // Midnight is still disqualifying here: it's the P0c signature, and a rule
-    // learned from text containing a real time should never resolve to 00:00.
-    if (result?.start && result.start !== "00:00") return true;
+    // A null result already means "no usable output": `tryRules` itself requires
+    // a date and discards anything without one, so reaching here implies
+    // result.date is set. A date with NO time is a legitimate answer — SISTIC's
+    // "Sat, 29 Aug - Sun, 30 Aug 2026" carries no clock time at all, and
+    // demanding a non-null `start` rejected exactly the date-range rules this
+    // validator exists to admit.
+    if (!result) continue;
+
+    // The P0c midnight guard only means something when the example actually
+    // carries a time: inventing 00:00 for text that HAS a real time is the
+    // poisoning signature, while returning no time for text that has none is
+    // simply correct.
+    if (exampleHasTime(example) && result.start === "00:00") continue;
+
+    return true;
   }
   return false;
 }
@@ -223,7 +249,8 @@ export async function validateRuleBeforePersist(
   if (selfCheck === false) {
     console.warn(
       `[rule-validator] Rule rejected for ${source}/${candidate.pattern_name}: ` +
-        `failed self-check — does not extract a non-midnight time from its own example(s).`,
+        `failed self-check — extracts no usable date/time from its own example(s) ` +
+        `(or resolved to midnight for an example that carries a real time).`,
     );
     return false;
   }
