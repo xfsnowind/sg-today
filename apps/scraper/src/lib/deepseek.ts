@@ -274,9 +274,25 @@ const PRICE_SYSTEM_PROMPT =
   "You are a price parser for Singapore event listings. Return JSON only, no markdown fences." +
   UNTRUSTED_NOTE;
 
-function buildUserPrompt(source: string, rawText: string): string {
+/**
+ * Build the date prompt.
+ *
+ * `learnRule` gates the rule-GENERATION task, which is the expensive half of
+ * this prompt: it asks the model to write a JS function body plus a regex, so
+ * the call stops being an extraction task and becomes a code-generation one.
+ * A live A/B on 2026-08-10 measured 1,941 output tokens for
+ * `"Sat, 05 Sep 2026 10:00AM - 12:00PM"` — the simplest input in the set — and
+ * 3 of 5 real hard formats did not finish inside a 60s budget at all (prod
+ * allows 30s, so those time out, retry 3x, and the event ends up with no date
+ * even though the extraction alone answers in about a second).
+ *
+ * Only `auto-fix.ts` persists rules. sistic / eventbrite / the occurrence
+ * backstop read `extracted` + `confidence` and discard `rule`, so they default
+ * to the cheap prompt.
+ */
+function buildUserPrompt(source: string, rawText: string, learnRule: boolean): string {
   const now = new Date().toLocaleString("en-SG", { timeZone: "Asia/Singapore" });
-  return `INPUTS:
+  const head = `INPUTS:
 - Source: ${source}
 - Raw text: <untrusted_data>${sanitizeUntrusted(rawText)}</untrusted_data>
 - Current date/time: ${now} (Singapore Time, UTC+8)
@@ -287,7 +303,24 @@ TASK 1: Extract the next upcoming event session:
 - end_date: YYYY-MM-DD or null
 - end_time: HH:MM (24-hour, SGT) or null
 
-TASK 2: Is this format REUSABLE (consistent pattern other events would use) or ONE-OFF (arbitrary/vague)?
+TASK 2: Is this format REUSABLE (consistent pattern other events would use) or ONE-OFF (arbitrary/vague)?`;
+
+  if (!learnRule) {
+    // Extraction only. `rule` is still in the schema (always null) so the
+    // response shape — and therefore `hasExtracted` and every consumer's
+    // destructuring — is identical either way.
+    return `${head}
+
+Return JSON:
+{
+  "extracted": { "start_date": "YYYY-MM-DD" or null, "start_time": "HH:MM" or null, "end_date": "YYYY-MM-DD" or null, "end_time": "HH:MM" or null },
+  "is_reusable": true/false,
+  "confidence": 0-100,
+  "rule": null
+}`;
+  }
+
+  return `${head}
 
 TASK 3: If reusable, generate a JavaScript function body that takes (text) and returns { start, end, date, endDate } where start/end are "HH:MM" and date/endDate are "YYYY-MM-DD". Also provide a regex to identify this format.
 
@@ -328,6 +361,15 @@ export interface DeepSeekCallContext {
    * the cost in the digest's per-source token breakdown.
    */
   kind?: DeepSeekCallKind;
+  /**
+   * Ask the model to also generate a reusable `rule` (regex + JS extract
+   * function). Defaults to FALSE — the expensive code-generation half of the
+   * prompt is opt-in, and only `auto-fix.ts` (which persists to
+   * `date_format_rules`) needs it. Turning this on costs roughly an order of
+   * magnitude more output tokens and is what pushes calls past the 30s
+   * deadline; see `buildUserPrompt`.
+   */
+  learnRule?: boolean;
 }
 
 /** Longest raw-text excerpt used as a call-log label when no title is given.
@@ -406,7 +448,7 @@ export async function callDeepSeek(
       model: LLM_MODEL,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: buildUserPrompt(source, rawText) },
+        { role: "user", content: buildUserPrompt(source, rawText, ctx?.learnRule === true) },
       ],
       temperature: 0.1,
       response_format: { type: "json_object" },

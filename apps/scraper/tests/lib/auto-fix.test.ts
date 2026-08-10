@@ -213,57 +213,53 @@ describe("processAutoFix", () => {
     );
   });
 
-  it("saves rule as INACTIVE when one-off but confidence >= 80", async () => {
+  it("no longer learns a rule for a ONE-OFF format, even at high confidence", async () => {
+    // BEHAVIOUR CHANGE (2026-08-10, two-phase autofix): this used to persist the
+    // candidate as is_active=false for an admin to promote via /admin/rules.
+    // Rule generation now costs a SECOND HTTP call, and it is only spent when
+    // the rule would go live (reusable AND confidence >= 80). A one-off format
+    // could only ever produce an inactive rule, and generating those is exactly
+    // what pushed the single bundled call past the 30s deadline — taking the
+    // event's DATE down with it. The date still resolves; only the unused
+    // inactive-rule write is gone.
     vi.mocked(callDeepSeek).mockResolvedValue({
       extracted: { start_date: "2026-04-07", start_time: "14:00", end_date: null, end_time: null },
       is_reusable: false,
       confidence: 85,
-      rule: {
-        pattern_name: "one_off_high_conf",
-        regex_pattern: ".*",
-        extract_function: "return null;",
-        examples: [],
-      },
+      rule: null,
     });
-    vi.mocked(saveRule).mockResolvedValue(undefined);
 
     const result = await processAutoFix("sistic", "TBA around 2pm");
 
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(true);
+    expect(result.ruleSaved).toBe(false);
     expect(result.ruleSavedActive).toBe(false);
-    expect(saveRule).toHaveBeenCalledWith(
-      "sistic",
-      expect.objectContaining({ pattern_name: "one_off_high_conf" }),
-      { is_active: false },
-    );
+    expect(saveRule).not.toHaveBeenCalled();
+    // And no second call was made to generate a rule nobody would activate.
+    expect(callDeepSeek).toHaveBeenCalledTimes(1);
   });
 
-  it("resolves event AND saves rule as INACTIVE when 70 <= confidence < 80 (low-conf bypass)", async () => {
+  it("still resolves at 70 <= confidence < 80, but no longer learns a rule", async () => {
+    // BEHAVIOUR CHANGE (2026-08-10, two-phase autofix): the borderline band used
+    // to persist an is_active=false rule. It no longer spends a second call on
+    // a candidate derived from an answer we ourselves consider borderline. The
+    // low-confidence RESOLVE bypass (issue #8) is unaffected — the event still
+    // gets its date, which is what that tier exists for.
     vi.mocked(callDeepSeek).mockResolvedValue({
       extracted: { start_date: "2026-04-07", start_time: "19:00", end_date: null, end_time: null },
       is_reusable: true,
       confidence: 72,
-      rule: {
-        pattern_name: "low_conf_rule",
-        regex_pattern: ".*",
-        extract_function: "return null;",
-        examples: [],
-      },
+      rule: null,
     });
-    vi.mocked(saveRule).mockResolvedValue(undefined);
 
     const result = await processAutoFix("sistic", "ambiguous date text");
 
     expect(result.resolved).toBe(true);
     expect(result.startTime).toBe("2026-04-07T19:00:00+08:00");
-    expect(result.ruleSaved).toBe(true);
+    expect(result.ruleSaved).toBe(false);
     expect(result.ruleSavedActive).toBe(false);
-    expect(saveRule).toHaveBeenCalledWith(
-      "sistic",
-      expect.objectContaining({ pattern_name: "low_conf_rule" }),
-      { is_active: false },
-    );
+    expect(saveRule).not.toHaveBeenCalled();
+    expect(callDeepSeek).toHaveBeenCalledTimes(1);
   });
 
   it("does NOT resolve and does NOT save when confidence < 70", async () => {
@@ -432,7 +428,11 @@ describe("processAutoFix", () => {
 
       const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
 
-      expect(callDeepSeek).toHaveBeenCalledOnce();
+      // The point of this test is the FALL-THROUGH: a cache read that throws
+      // must not stop the DeepSeek request. (Call count is not the contract —
+      // this response is reusable at confidence 95, so two-phase autofix also
+      // spends a phase-2 call to learn the rule.)
+      expect(callDeepSeek).toHaveBeenCalled();
       expect(result.resolved).toBe(true);
     });
   });

@@ -65,6 +65,11 @@ export async function processAutoFix(
     };
   }
 
+  // PHASE 1 — extraction only (no rule generation). This is the call that
+  // decides whether the event gets a date at all, so it must stay cheap and
+  // fast. Bundling rule generation here used to make it time out at 30s and
+  // lose the date too; see the header of tests/lib/auto-fix-two-phase.test.ts
+  // for the measured before/after.
   const response = await callDeepSeek(source, rawText, ctx);
 
   if (!response) {
@@ -79,7 +84,7 @@ export async function processAutoFix(
     };
   }
 
-  const { extracted, is_reusable, confidence, rule } = response;
+  const { extracted, is_reusable, confidence } = response;
 
   if (confidence >= CONFIDENCE_THRESHOLD_RESOLVE && extracted.start_date) {
     const startTime = extracted.start_time
@@ -93,10 +98,26 @@ export async function processAutoFix(
           ? `${extracted.end_date}T00:00:00+08:00`
           : null;
 
-    // Persist every learned rule (no longer gated on is_reusable). High-conf
-    // reusable rules go in active; everything else (one-off OR confidence
-    // 70-79) goes in inactive so admins can promote via /admin/rules.
+    // PHASE 2 — rule learning, best-effort. Only worth a second HTTP call when
+    // phase 1 judged the format REUSABLE and was confident enough for the rule
+    // to be activated; a one-off format or a borderline (70-79) answer would
+    // only ever produce an inactive rule, which is not worth the tokens or the
+    // timeout risk.
     //
+    // BEHAVIOUR CHANGE: previously every response carrying a `rule` was
+    // persisted, so one-off / borderline candidates landed as is_active=false
+    // for admins to promote via /admin/rules. Those are no longer learned. The
+    // trade is deliberate — generating them is exactly what pushed the single
+    // call past 30s and cost the DATE as well, and an inactive rule that nobody
+    // promotes has no effect on extraction.
+    //
+    // Failure here is contained: `rule` stays null, the date from phase 1 is
+    // already committed below, and the next scrape gets another chance.
+    const wantRule = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
+    const rule = wantRule
+      ? ((await callDeepSeek(source, rawText, { ...ctx, learnRule: true }))?.rule ?? null)
+      : null;
+
     // I8: replay the candidate against ≥2 historical raw_date_text samples
     // for the same source BEFORE persisting. Catches the P0c failure mode
     // where DeepSeek confidently learns a rule that mis-derives time
@@ -105,7 +126,9 @@ export async function processAutoFix(
     let ruleSavedActive = false;
     let ruleSaveError: string | null = null;
     if (rule) {
-      const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
+      // Phase 2 only runs when both conditions held, so an accepted rule is
+      // always active — kept as a named value for the saveRule call below.
+      const shouldBeActive = true;
       // SECURITY: reject bodies that reference host-escape tokens (process,
       // require, fetch, Function, …) before they ever reach the DB, since the
       // executor (rule-engine.tryRules) will run them on every scrape. The
