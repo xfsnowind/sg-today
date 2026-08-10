@@ -536,7 +536,7 @@ upsertEvents recompute → suspicious 行？
     │  （admin 已人工验证；永不覆盖）
     │
     ▼ getCachedDeepSeekCategory(source, source_id)
-    │     ├─ 行存在 + age ≤ 30 天 → UPDATE events.category，recordCategoryCacheHit，跳过 enqueue
+    │     ├─ 行存在 + age ≤ TTL → UPDATE events.category，recordCategoryCacheHit，跳过 enqueue
     │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
     │
     ▼ end-of-group flushAll → processBatch
@@ -554,8 +554,15 @@ upsertEvents recompute → suspicious 行？
 - **`review_status='confirmed'` 是运行期闸门。** Admin 已修过的
   事件缓存仍存在（不自动删除），但应用层跳过它，让人工修改始终
   胜出。
-- **TTL = 30 天，读时强制。** 过期行视为 miss 让下次 scrape 刷新；
-  物理清理交给独立任务。
+- **TTL = 365 天，读时强制。** 过期行视为 miss 让下次 scrape 刷新；
+  物理清理交给独立任务。`putCachedDeepSeekCategory` 显式写入
+  `created_at`，所以重新纠正会重置计时（该列只在 insert 时取默认值）。
+  2026-08-10 从 30 天提高：生产环境 1,150 行里有 857 行（74.5%）已过期，
+  年龄中位数 58 天，其中 763 行属于 fast 组 —— 导致 fast 跑重复付费于
+  已经答过的 batch（flush 了 7 个 batch / 140 个事件，而真正可疑的
+  fast 事件只有 26 个）。活动的**类别**不会变，所以与日期缓存不同，
+  30 天计时在这里不保护任何正确性。保持有限（非无限），这样未被发现的
+  错误分类仍会过期。
 - **缓存 ≠ keyword 规则。** 两层互补 —— `category_keywords` 按
   title token 泛化，缓存按事件身份。两者由同一次 `processBatch`
   写入；下次 scrape 时 `categorize()` Step 0（关键词）先跑，可能

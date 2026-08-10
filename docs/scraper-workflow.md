@@ -575,7 +575,7 @@ upsertEvents recompute → suspicious row?
     │  (admin manually validated; never overwrite)
     │
     ▼ getCachedDeepSeekCategory(source, source_id)
-    │     ├─ row + age ≤ 30d → UPDATE events.category, recordCategoryCacheHit, skip enqueue
+    │     ├─ row + age ≤ TTL → UPDATE events.category, recordCategoryCacheHit, skip enqueue
     │     └─ miss / stale / error → enqueueSuspicious as before
     │
     ▼ end-of-group flushAll → processBatch
@@ -594,9 +594,17 @@ Key properties:
 - **`review_status='confirmed'` is the runtime guard.** Cache entries
   for admin-curated events still exist (we don't auto-delete on
   confirm) but the application layer skips them so manual edits win.
-- **TTL = 30 days, enforced at read.** Stale rows are treated as
+- **TTL = 365 days, enforced at read.** Stale rows are treated as
   miss so the next scrape refreshes; physical purge is a separate
-  cleanup concern.
+  cleanup concern. `putCachedDeepSeekCategory` writes `created_at`
+  explicitly so a re-correction restarts the clock (the column defaults
+  on insert only). Raised from 30 days on 2026-08-10: production held
+  857/1,150 rows (74.5%) expired, median age 58 days, 763 of them
+  fast-group — so a fast run re-paid for batches it had already
+  answered (7 batches / 140 events flushed against only 26 genuinely
+  suspicious fast events). An event's GENRE doesn't change, so unlike
+  the date cache the 30-day clock protected no correctness. Kept finite
+  so an unnoticed bad classification still ages out.
 - **Cache ≠ keyword rule.** The two layers are complementary —
   `category_keywords` generalizes per-title-token, the cache is
   per-event identity. Both are written by the same `processBatch`
