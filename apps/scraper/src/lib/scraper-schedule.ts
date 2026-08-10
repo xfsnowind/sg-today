@@ -23,24 +23,29 @@ export interface ScheduleGroupSpec {
   readonly label: string;
 }
 
+// 2026-08-10: shifted fast 00:00→02:00 and slow 03:00→04:00 SGT. dedup moved
+// 04:00→05:00 to stay AFTER slow — it collapses duplicates across sources, so
+// every source must already be in the DB. (Sharing a crontab with slow would
+// also have broken the workflow's dispatch `case`, which keys off the cron
+// string, and silently stopped dedup from ever running.)
 export const SCHEDULE_GROUPS = {
   fast: {
-    cronSgt: "0 0 * * *",
-    cronUtc: "0 16 * * *",
+    cronSgt: "0 2 * * *",
+    cronUtc: "0 18 * * *",
     timezone: "Asia/Singapore",
-    label: "Daily at 00:00 SGT",
+    label: "Daily at 02:00 SGT",
   },
   slow: {
-    cronSgt: "0 3 * * *",
-    cronUtc: "0 19 * * *",
-    timezone: "Asia/Singapore",
-    label: "Daily at 03:00 SGT",
-  },
-  dedup: {
     cronSgt: "0 4 * * *",
     cronUtc: "0 20 * * *",
     timezone: "Asia/Singapore",
     label: "Daily at 04:00 SGT",
+  },
+  dedup: {
+    cronSgt: "0 5 * * *",
+    cronUtc: "0 21 * * *",
+    timezone: "Asia/Singapore",
+    label: "Daily at 05:00 SGT",
   },
 } as const satisfies Record<string, ScheduleGroupSpec>;
 
@@ -76,12 +81,12 @@ const SLOW_DEFAULTS = {
 };
 
 const SCHEDULES: ScraperSchedule[] = [
-  // Fast scrapers — lightweight paginated APIs, once a day at 00:00 SGT
+  // Fast scrapers — lightweight paginated APIs, once a day at 02:00 SGT
   { source: "eventbrite", label: "Eventbrite", ...FAST_DEFAULTS },
   { source: "sistic", label: "SISTIC", ...FAST_DEFAULTS },
   { source: "onepa", label: "OnePA (PAssion)", ...FAST_DEFAULTS },
 
-  // Slow scrapers — HTML-heavy or rate-limited, daily at 03:00 SGT
+  // Slow scrapers — HTML-heavy or rate-limited, daily at 04:00 SGT
   { source: "visitsg", label: "VisitSingapore (STB)", ...SLOW_DEFAULTS },
   { source: "gbtb", label: "Gardens by the Bay", ...SLOW_DEFAULTS },
   { source: "natgallery", label: "National Gallery Singapore", ...SLOW_DEFAULTS },
