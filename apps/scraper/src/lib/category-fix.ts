@@ -189,7 +189,7 @@ async function callDeepSeekCategory(
   recordCategoryCall(events.length);
 
   try {
-    const { parsed, usage } = await fetchDeepSeekJsonWithUsage(
+    const { parsed, usage, attempts, timedOut } = await fetchDeepSeekJsonWithUsage(
       {
         model: LLM_MODEL,
         messages: [
@@ -212,6 +212,8 @@ async function callDeepSeekCategory(
       title: `${events.length} event${events.length === 1 ? "" : "s"}`,
       outcome: parsed ? "resolved" : "failed",
       ...(usage ? { usage } : {}),
+      attempts,
+      ...(timedOut ? { timed_out: true } : {}),
     });
 
     if (!parsed) return [];

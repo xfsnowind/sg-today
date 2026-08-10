@@ -650,6 +650,99 @@ describe("sendScrapeDigest", () => {
     expect(body.text).not.toMatch(/NaN|undefined/);
   });
 
+  it("reports billed HTTP requests next to logical calls when retries happened", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 2 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 2,
+          total_http_requests: 5,
+          timed_out_calls: 1,
+          timed_out_http_requests: 3,
+          calls: [
+            {
+              source: "sistic",
+              kind: "date",
+              title: "Retried Event",
+              outcome: "resolved",
+              usage: { prompt: 900, completion: 1800, total: 2700 },
+              attempts: 2,
+            },
+            {
+              source: "sistic",
+              kind: "date",
+              title: "Timed Out Event",
+              outcome: "failed",
+              attempts: 3,
+              timed_out: true,
+            },
+          ],
+          total_tokens: { prompt: 900, completion: 1800, total: 2700 },
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    // The provider bills per HTTP request; the logical-call count alone hid
+    // 3 of the 5 requests on 2026-08-10.
+    expect(body.text).toContain("Total API calls: 2");
+    expect(body.text).toMatch(/HTTP requests billed: 5/);
+    // Fully-timed-out calls are pure waste — surfaced explicitly.
+    expect(body.text).toMatch(/timed out: 1 call.*3 requests/i);
+    // Per-row: the retried call shows its attempt count.
+    expect(body.text).toMatch(/"Retried Event".*×2/);
+    // A timed-out row must not read as a free call.
+    expect(body.text).toMatch(/"Timed Out Event".*×3.*timeout/i);
+  });
+
+  it("omits the HTTP-request line when every call was a single attempt", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        deepseek: {
+          date_calls_by_source: { sistic: 2 },
+          category_batches: 0,
+          category_events: 0,
+          price_calls_by_source: {},
+          total_api_calls: 2,
+          total_http_requests: 2,
+          timed_out_calls: 0,
+          timed_out_http_requests: 0,
+          calls: [
+            {
+              source: "sistic",
+              kind: "date",
+              title: "Clean One",
+              outcome: "resolved",
+              usage: { prompt: 400, completion: 800, total: 1200 },
+              attempts: 1,
+            },
+          ],
+          total_tokens: { prompt: 400, completion: 800, total: 1200 },
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    // No retries -> the extra line is noise.
+    expect(body.text).not.toMatch(/HTTP requests billed/);
+    expect(body.text).not.toMatch(/timed out/i);
+    // And a 1-attempt row stays clean (no "×1" clutter).
+    expect(body.text).not.toMatch(/"Clean One".*×1/);
+  });
+
   it("renders token usage per source split by kind, plus a grand total", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });

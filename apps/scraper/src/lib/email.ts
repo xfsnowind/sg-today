@@ -226,7 +226,13 @@ function renderCallLog(calls: NonNullable<DeepSeekStats["calls"]>): string[] {
     // `?` (not 0) when the provider omitted usage — an unknown cost must not
     // read as a free call.
     const tok = c.usage ? `${fmtNum(c.usage.total)} tok` : "? tok";
-    lines.push(`- ${source}  ${title}  ${kind}  → ${outcome}  ${tok}`);
+    // Retries are billed per request, so a multi-attempt call cost more than
+    // its token column suggests. Only shown when >1 so clean rows stay quiet.
+    const attempts = (c.attempts ?? 1) > 1 ? `  ×${c.attempts}` : "";
+    // A fully-timed-out call spent every attempt and got nothing back. Say so
+    // explicitly — "? tok" alone reads like a cheap call that skipped usage.
+    const timedOut = c.timed_out ? " (timeout, no response)" : "";
+    lines.push(`- ${source}  ${title}  ${kind}  → ${outcome}  ${tok}${attempts}${timedOut}`);
   }
   return lines;
 }
@@ -271,6 +277,27 @@ function renderTokenUsage(stats: DeepSeekStats): string[] {
 
 function renderDeepSeekSection(stats: DeepSeekStats): string {
   const lines = ["──── DeepSeek API ────", `Total API calls: ${stats.total_api_calls}`];
+
+  // `total_api_calls` counts LOGICAL calls; the provider bills per HTTP
+  // request. Surface the billed count whenever retries made them diverge —
+  // reconciling the digest against the DeepSeek console used to require
+  // reading the raw Actions log (2026-08-10: 17 logical vs 33 billed).
+  const httpRequests = stats.total_http_requests ?? 0;
+  if (httpRequests > stats.total_api_calls) {
+    const extra = httpRequests - stats.total_api_calls;
+    lines.push(`HTTP requests billed: ${httpRequests} (${extra} from retries)`);
+  }
+
+  // Calls that burned every attempt on a timeout produced nothing at all, so
+  // these requests are pure waste — the most actionable number here.
+  const timedOut = stats.timed_out_calls ?? 0;
+  if (timedOut > 0) {
+    const reqs = stats.timed_out_http_requests ?? 0;
+    lines.push(
+      `Fully timed out: ${timedOut} call${timedOut === 1 ? "" : "s"} ` +
+        `(${reqs} request${reqs === 1 ? "" : "s"} billed, no answer)`,
+    );
+  }
 
   // Only when usage was actually reported — a provider that omits `usage`
   // (or a legacy stats snapshot) must not render a misleading "0 tokens".

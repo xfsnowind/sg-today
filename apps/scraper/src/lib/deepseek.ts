@@ -122,16 +122,46 @@ function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
  * wrapper — `category-fix.ts` and the existing test mocks depend on its
  * "returns the parsed object" contract.
  *
- * `usage` is only ever present on the success path; an HTTP error / timeout /
- * unparseable body yields `{ parsed: null, usage: undefined }`.
+ * `usage` is summed over EVERY attempt, not just the one that produced the
+ * returned body. A transient 5xx / 429 can carry its own `usage` block — the
+ * provider billed those tokens — and reporting only the final attempt
+ * understated the run's real cost.
+ *
+ * Also reports `attempts` (HTTP requests issued, which is what the provider
+ * bills) and `timedOut` (every attempt aborted on the per-attempt deadline, so
+ * no body and no usage ever arrived even though all requests were billed).
  */
 export async function fetchDeepSeekJsonWithUsage(
   body: unknown,
   apiKey: string,
   tag: string,
-): Promise<{ parsed: unknown | null; usage?: DeepSeekTokenUsage }> {
+): Promise<{
+  parsed: unknown | null;
+  usage?: DeepSeekTokenUsage;
+  attempts: number;
+  timedOut: boolean;
+}> {
   const { timeoutMs, maxRetries, retryBaseMs, minIntervalMs } = getRetryConfig();
+  // Accumulated across attempts so a retried call reports what it really cost.
+  let usageTotal: DeepSeekTokenUsage | undefined;
+  const addUsage = (u: DeepSeekTokenUsage | undefined) => {
+    if (!u) return;
+    usageTotal = usageTotal
+      ? {
+          prompt: usageTotal.prompt + u.prompt,
+          completion: usageTotal.completion + u.completion,
+          total: usageTotal.total + u.total,
+        }
+      : { ...u };
+  };
+  // Attempts issued so far, and whether every one of them was a timeout. Any
+  // non-timeout failure (HTTP status, network error) clears the flag — those are
+  // cheap failures, unlike a 30s abort that burned a full generation.
+  let attempts = 0;
+  let allTimedOut = true;
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    attempts += 1;
     // Wait for our throttle slot BEFORE arming the abort timer so the
     // per-attempt timeout only counts wall time spent on the actual fetch,
     // not time spent queueing.
@@ -148,14 +178,28 @@ export async function fetchDeepSeekJsonWithUsage(
         body: JSON.stringify(body),
         signal: ctrl.signal,
       });
+      // A response arrived, so this attempt was not a timeout — even if the
+      // status says the request failed.
+      allTimedOut = false;
       if (!res.ok) {
+        // An error response can still report usage (tokens generated before the
+        // failure are billed), so fold it in before deciding to retry. Fully
+        // isolated: a body that isn't JSON — or a response object with no
+        // `json` method at all — must not escape into the outer catch, which
+        // would misclassify a permanent 4xx as a retryable network error.
+        try {
+          const errBody = (await res.json?.()) as { usage?: unknown } | undefined;
+          addUsage(readUsage(errBody?.usage));
+        } catch {
+          // No parseable body — nothing to account for.
+        }
         if (TRANSIENT_STATUSES.has(res.status) && attempt < maxRetries) {
           console.warn(`[${tag}] HTTP ${res.status}, retry ${attempt + 1}/${maxRetries}`);
           await sleep(retryBaseMs * Math.pow(2, attempt));
           continue;
         }
         console.error(`[${tag}] HTTP ${res.status}`);
-        return { parsed: null };
+        return { parsed: null, usage: usageTotal, attempts, timedOut: false };
       }
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
@@ -163,17 +207,19 @@ export async function fetchDeepSeekJsonWithUsage(
       };
       // Read usage even when the content is missing/unparseable — the tokens
       // were spent regardless, and hiding them would understate the run's cost.
-      const usage = readUsage(data.usage);
+      addUsage(readUsage(data.usage));
       const content = data.choices?.[0]?.message?.content;
-      if (!content) return { parsed: null, usage };
+      const done = { usage: usageTotal, attempts, timedOut: false };
+      if (!content) return { parsed: null, ...done };
       try {
-        return { parsed: JSON.parse(content), usage };
+        return { parsed: JSON.parse(content), ...done };
       } catch {
-        return { parsed: null, usage };
+        return { parsed: null, ...done };
       }
     } catch (err) {
       const e = err as Error;
       const isAbort = e.name === "AbortError";
+      if (!isAbort) allTimedOut = false;
       if (attempt < maxRetries) {
         console.warn(
           `[${tag}] ${isAbort ? "timeout" : `error: ${e.message}`}, retry ${attempt + 1}/${maxRetries}`,
@@ -182,12 +228,12 @@ export async function fetchDeepSeekJsonWithUsage(
         continue;
       }
       console.error(`[${tag}] ${isAbort ? "timeout (final)" : `Error: ${e.message}`}`);
-      return { parsed: null };
+      return { parsed: null, usage: usageTotal, attempts, timedOut: allTimedOut };
     } finally {
       clearTimeout(t);
     }
   }
-  return { parsed: null };
+  return { parsed: null, usage: usageTotal, attempts, timedOut: allTimedOut };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -319,14 +365,16 @@ function logCall(
   kind: DeepSeekCallKind,
   label: string,
   response: { confidence?: number } | null,
-  usage: DeepSeekTokenUsage | undefined,
+  meta: { usage?: DeepSeekTokenUsage; attempts: number; timedOut: boolean },
 ): void {
   recordCallDetail({
     source,
     kind,
     title: label,
     outcome: outcomeFor(response),
-    ...(usage ? { usage } : {}),
+    ...(meta.usage ? { usage: meta.usage } : {}),
+    attempts: meta.attempts,
+    ...(meta.timedOut ? { timed_out: true } : {}),
   });
 }
 
@@ -353,7 +401,7 @@ export async function callDeepSeek(
   // fetch so HTTP errors / timeouts still appear in the API quota tally.
   recordDateCall(source);
 
-  const { parsed, usage } = await fetchDeepSeekJsonWithUsage(
+  const { parsed, usage, attempts, timedOut } = await fetchDeepSeekJsonWithUsage(
     {
       model: LLM_MODEL,
       messages: [
@@ -367,7 +415,11 @@ export async function callDeepSeek(
     "deepseek",
   );
   const response = hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null;
-  logCall(source, ctx?.kind ?? "date", callLabel(ctx, rawText), response, usage);
+  logCall(source, ctx?.kind ?? "date", callLabel(ctx, rawText), response, {
+    usage,
+    attempts,
+    timedOut,
+  });
   return response;
 }
 
@@ -445,7 +497,7 @@ export async function callDeepSeekPrice(
   // section can break out date / category / price separately.
   recordPriceCall(source);
 
-  const { parsed, usage } = await fetchDeepSeekJsonWithUsage(
+  const { parsed, usage, attempts, timedOut } = await fetchDeepSeekJsonWithUsage(
     {
       model: LLM_MODEL,
       messages: [
@@ -459,6 +511,6 @@ export async function callDeepSeekPrice(
     "deepseek-price",
   );
   const response = hasExtracted(parsed) ? (parsed as DeepSeekPriceResponse) : null;
-  logCall(source, "price", callLabel(ctx, rawText), response, usage);
+  logCall(source, "price", callLabel(ctx, rawText), response, { usage, attempts, timedOut });
   return response;
 }

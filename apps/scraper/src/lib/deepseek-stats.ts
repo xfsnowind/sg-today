@@ -38,7 +38,32 @@ export interface DeepSeekCallRecord {
    * (for category batches, an "N events" label). */
   title: string;
   outcome: DeepSeekCallOutcome;
+  /**
+   * Tokens summed over EVERY HTTP attempt this logical call made, not just the
+   * one that returned a usable body. A transient 5xx / 429 can still carry a
+   * `usage` block (the provider generated and billed tokens before failing),
+   * and that spend used to be dropped on the retry.
+   */
   usage?: DeepSeekTokenUsage;
+  /**
+   * HTTP requests this logical call cost — 1 when it succeeded first try, up to
+   * `1 + DEEPSEEK_MAX_RETRIES` when it was retried. The provider bills per
+   * request, so this is what reconciles the digest against the DeepSeek
+   * console: the 2026-08-10 fast+slow digests reported 17 logical calls against
+   * 33 billed requests, and only this field can explain the gap.
+   *
+   * Optional so older `tmp/deepseek-stats.json` snapshots stay readable;
+   * readers should treat `undefined` as 1.
+   */
+  attempts?: number;
+  /**
+   * True when EVERY attempt aborted on the per-attempt timeout, so no response
+   * body — and therefore no `usage` block — ever arrived. The requests were
+   * still billed. Without this flag such a call is indistinguishable from a
+   * cheap single-attempt call that merely omitted `usage`, which is exactly how
+   * 15-21 wasted requests per run stayed invisible.
+   */
+  timed_out?: boolean;
 }
 
 /** Token aggregate for one (source, kind) pair. */
@@ -81,6 +106,21 @@ export interface DeepSeekStats {
   token_usage_by_source?: Record<string, Partial<Record<DeepSeekCallKind, DeepSeekTokenBucket>>>;
   /** Sum over every call that reported usage. */
   total_tokens?: DeepSeekTokenUsage;
+  /**
+   * HTTP requests actually issued, summed over every logical call's `attempts`.
+   * `total_api_calls` counts LOGICAL calls and keeps its existing meaning (the
+   * audit report reads it); this is what the provider bills. When the two
+   * diverge, the difference is retries.
+   */
+  total_http_requests?: number;
+  /**
+   * Logical calls that burned every attempt on a timeout and returned nothing.
+   * Their requests were billed but produced no answer, so this is pure waste —
+   * the single most actionable number in the DeepSeek section.
+   */
+  timed_out_calls?: number;
+  /** HTTP requests spent on those fully-timed-out calls. */
+  timed_out_http_requests?: number;
 }
 
 /** Synthetic source bucket for category batches, which mix events from
@@ -96,6 +136,9 @@ let priceCallsBySource: Record<string, number> = {};
 let calls: DeepSeekCallRecord[] = [];
 let tokenUsageBySource: Record<string, Partial<Record<DeepSeekCallKind, DeepSeekTokenBucket>>> = {};
 let totalTokens: DeepSeekTokenUsage = { prompt: 0, completion: 0, total: 0 };
+let totalHttpRequests = 0;
+let timedOutCalls = 0;
+let timedOutHttpRequests = 0;
 
 /**
  * Log one DeepSeek HTTP call with the event that triggered it and its token
@@ -109,6 +152,16 @@ let totalTokens: DeepSeekTokenUsage = { prompt: 0, completion: 0, total: 0 };
  */
 export function recordCallDetail(record: DeepSeekCallRecord): void {
   calls.push({ ...record, ...(record.usage ? { usage: { ...record.usage } } : {}) });
+
+  // Billed-request accounting. Runs BEFORE the usage early-return below: a
+  // fully-timed-out call has no usage block but is exactly the case we need
+  // counted, since its requests were billed for nothing.
+  const attempts = record.attempts ?? 1;
+  totalHttpRequests += attempts;
+  if (record.timed_out) {
+    timedOutCalls += 1;
+    timedOutHttpRequests += attempts;
+  }
 
   const { usage } = record;
   if (!usage) return;
@@ -169,6 +222,9 @@ export function getStats(): DeepSeekStats {
       ]),
     ),
     total_tokens: { ...totalTokens },
+    total_http_requests: totalHttpRequests,
+    timed_out_calls: timedOutCalls,
+    timed_out_http_requests: timedOutHttpRequests,
   };
 }
 
@@ -182,6 +238,9 @@ export function resetStats(): void {
   calls = [];
   tokenUsageBySource = {};
   totalTokens = { prompt: 0, completion: 0, total: 0 };
+  totalHttpRequests = 0;
+  timedOutCalls = 0;
+  timedOutHttpRequests = 0;
 }
 
 export function dumpStats(path: string): void {
