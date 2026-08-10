@@ -26,6 +26,12 @@ const W = 1080;
 const H = 1920;
 
 export interface ReelOptions {
+  /**
+   * Publish date (the `output/social/{date}` directory name, YYYY-MM-DD).
+   * Names the output `reel-{date}.mp4` so downloaded files stay identifiable
+   * outside their folder (manual in-app Reel upload). Omitted → `reel.mp4`.
+   */
+  date?: string;
   /** seconds each slide holds (before crossfade). Default 2.4 */
   perFrameSec?: number;
   /** crossfade duration between slides, seconds. Default 0.5 */
@@ -234,15 +240,21 @@ export async function renderReelFrames(dir: string, opts: ReelOptions = {}): Pro
   return paths;
 }
 
+/** Output filename for a composed reel: `reel-{date}.mp4`, or `reel.mp4` without a date. */
+export function reelFileName(date?: string): string {
+  return date ? `reel-${date}.mp4` : "reel.mp4";
+}
+
 /**
- * End-to-end: assemble `{dir}/reel.mp4`. Frame source priority:
+ * End-to-end: assemble `{dir}/reel-{opts.date}.mp4` (`reel.mp4` when no date is
+ * given). Frame source priority:
  *   1. a bespoke `{dir}/reel/` set of native 1080×1920 slides (skill-rendered)
  *      — used verbatim; the canonical path;
  *   2. padded finished 4:5 carousel slides (edge-sampled bars) — fallback.
  * Throws if the run has neither. Returns the output path.
  */
 export async function generateReel(dir: string, opts: ReelOptions = {}): Promise<string> {
-  const out = join(dir, "reel.mp4");
+  const out = join(dir, reelFileName(opts.date));
 
   const provided = await collectReelSlides(dir);
   if (provided.length > 0) {

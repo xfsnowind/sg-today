@@ -4,7 +4,7 @@
 //     --date 2026-07-12 --platform instagram --theme next-week
 //
 // Optional: --max-events N, --per-frame S, --transition S, --fps N.
-// Composes reel.mp4 from output/social/{date}/{platform}/{theme}/: prefers the
+// Composes reel-{date}.mp4 from output/social/{date}/{platform}/{theme}/: prefers the
 // skill-rendered reel/ set of 1080×1920 slides (used verbatim); falls back to
 // padding the finished 4:5 carousel slides (cover.jpg / event-*.jpg). The MP4
 // is SILENT by design — add trending audio in the platform app at publish time.
@@ -50,7 +50,9 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const opts: ReelOptions = {};
+  // Date-stamped output (reel-{date}.mp4) so a downloaded reel stays
+  // identifiable outside its folder at manual in-app upload.
+  const opts: ReelOptions = { date };
   const maxEvents = arg("max-events");
   const perFrame = arg("per-frame");
   const transition = arg("transition");

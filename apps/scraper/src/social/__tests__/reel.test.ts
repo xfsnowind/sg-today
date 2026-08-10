@@ -12,6 +12,7 @@ import {
   collectReelSlides,
   collectFinishedSlides,
   padSlideTo916,
+  reelFileName,
 } from "../reel.js";
 
 const hasFfmpeg = (() => {
@@ -104,6 +105,11 @@ describe("reel generator", () => {
     await rm(empty, { recursive: true, force: true });
   });
 
+  it("reelFileName embeds the publish date, falling back to reel.mp4 without one", () => {
+    expect(reelFileName("2026-08-17")).toBe("reel-2026-08-17.mp4");
+    expect(reelFileName()).toBe("reel.mp4");
+  });
+
   it("prefers a bespoke reel/ set over the finished posts (numeric sort)", async () => {
     const withReel = await mkdtemp(join(tmpdir(), "reel-provided-"));
     await slide(join(withReel, "cover.jpg"));
@@ -119,7 +125,13 @@ describe("reel generator", () => {
   it.skipIf(!hasFfmpeg)(
     "assembles a silent 1080×1920 mp4 of sane duration",
     async () => {
-      const out = await generateReel(dir, { maxEvents: 4, perFrameSec: 1.6, transitionSec: 0.4 });
+      const out = await generateReel(dir, {
+        maxEvents: 4,
+        perFrameSec: 1.6,
+        transitionSec: 0.4,
+        date: "2026-08-17",
+      });
+      expect(out.endsWith("/reel-2026-08-17.mp4")).toBe(true);
       expect(existsSync(out)).toBe(true);
       expect(ffprobe(out, "stream=width,height")).toBe("1080,1920");
       expect(ffprobe(out, "stream=codec_type=audio")).toBe(""); // no audio stream
