@@ -131,6 +131,10 @@ export async function putCachedDeepSeekDate(
       confidence: answer.confidence,
       is_recurring: answer.isRecurring ?? false,
       occurrence_dates: answer.occurrenceDates ?? null,
+      // Explicit so a re-answer restarts the TTL clock: the column default only
+      // applies on INSERT, so an upsert that conflicts kept the original
+      // (possibly expired) value forever — and reads expire on `created_at`.
+      created_at: new Date().toISOString(),
       last_hit_at: new Date().toISOString(),
     },
     { onConflict: "source,raw_text_hash" },

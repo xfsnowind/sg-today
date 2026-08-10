@@ -570,6 +570,20 @@ caller (3 个 bypass 点 + processAutoFix)
   `raw_text_sample`（前 500 字符）保留给 admin 调试时肉眼查阅。
 - **TTL = 30 天，读时强制。** 过期行视为 miss 让下次 scrape
   刷新；物理清理交给独立任务（或手动 SQL）。
+- **每次写入都显式写 `created_at`**，使重新回答能**重置** TTL 时钟。
+  2026-08-10 修复 —— 与之前修过的 `deepseek_category_cache` 是同一
+  缺陷，当时没有回头检查这个 cache。upsert 只设了 `last_hit_at`，
+  而列默认值仅在 INSERT 时求值，所以命中冲突的 upsert 会保留首次
+  写入的 `created_at`。又因为读路径按 `created_at` 判过期，一旦过期
+  就**永远**无法复活 —— 无论 DeepSeek 重新回答多少次：生产 88/101 行
+  （87.1%）已过期，且**相隔仅 10 分钟**的两次 fast 运行为同样 9 个
+  sistic 事件重复付费。回填（`created_at := last_hit_at`）让存活行
+  从 13 增至 27。
+- **为什么拦住 sistic 重复付费的是 cache 而不是规则。** 这些事件的
+  `raw_date_text`（`"Sat, 29 Aug - Sun, 30 Aug 2026"`）已被 24 条
+  active 规则解析，但 DeepSeek 调用的触发条件是 `event_date_notes`
+  散文，目的是挖出日期文本里**没有**的时间。因此再多的日期范围规则
+  也无法消除这些调用。
 - **Cache ≠ 规则。** 这是按 input 缓存答案，不是学到的 regex。
   `applyDateAutoFix` 在 DeepSeek 返回可复用 rule 时仍会调
   `saveRule` —— 见 §2.8 规则学习。

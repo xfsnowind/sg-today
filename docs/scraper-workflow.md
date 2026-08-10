@@ -614,6 +614,22 @@ Key properties:
 - **TTL = 30 days, enforced at read.** Stale rows are treated as
   miss so the next scrape refreshes; a separate cleanup job (or
   manual SQL) handles physical purge.
+- **`created_at` is written explicitly on every put**, so a re-answer
+  restarts the TTL clock. Fixed 2026-08-10 — the same defect
+  previously fixed in `deepseek_category_cache` and not checked here
+  at the time. The upsert set only `last_hit_at`, and a column
+  default applies solely on INSERT, so a conflicting upsert kept the
+  first-ever `created_at`. Because reads expire on `created_at`, an
+  expired row could **never** be revived however often DeepSeek
+  re-answered it: 88/101 rows (87.1%) sat past TTL, and two fast runs
+  **10 minutes apart** both re-paid for the same 9 sistic events.
+  A backfill (`created_at := last_hit_at`) took live rows 13 → 27.
+- **Why the cache — not a rule — is what stops the sistic
+  repeat-offenders.** Their `raw_date_text`
+  (`"Sat, 29 Aug - Sun, 30 Aug 2026"`) is already resolved by 24
+  active rules, but the DeepSeek call is gated on `event_date_notes`
+  prose and exists to mine a *time* the date text does not carry. No
+  amount of date-range rule learning can remove those calls.
 - **Cache ≠ rule.** This is a per-input answer cache, not a learned
   regex. `applyDateAutoFix` continues to call `saveRule` when
   DeepSeek returns a reusable rule — see §2.8 Rule Learning.
