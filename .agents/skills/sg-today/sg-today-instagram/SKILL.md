@@ -1,11 +1,11 @@
 ---
 name: sg-today-instagram
-description: Generate Instagram/Facebook vertical Reels by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md` at REEL SIZE (1080×1920) into a `reel/` subfolder, then composing a silent reel.mp4. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes an English caption — no AI image generation.
+description: Generate Instagram/Facebook vertical Reels by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md` at REEL SIZE (1080×1920) into a `reel/` subfolder, then composing a silent date-stamped reel-{date}.mp4. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes an English caption — no AI image generation.
 ---
 
 # SG Today — Instagram / Facebook Reel Generator
 
-Produces a ready-to-publish **vertical Reel for Instagram and Facebook**: a set of bespoke **1080×1920 (9:16)** slides — one slide per selected event, plus a leading cover — composed into a silent `reel.mp4`, and an English caption with hashtags.
+Produces a ready-to-publish **vertical Reel for Instagram and Facebook**: a set of bespoke **1080×1920 (9:16)** slides — one slide per selected event, plus a leading cover — composed into a silent `reel-{date}.mp4`, and an English caption with hashtags.
 
 **Instagram + Facebook go reel-first (1080×1920). This skill no longer produces a 4:5 carousel.** RedNote keeps its own carousel format (see `sg-today-rednote`); FB reuses this skill's 1080×1920 slide set + reel at publish time.
 
@@ -15,7 +15,7 @@ Produces a ready-to-publish **vertical Reel for Instagram and Facebook**: a set 
 2. **For every event, render a bespoke P×S catalog SVG → JPG at 1080×1920** into the `reel/` subfolder (`reel/01.jpg` … `reel/NN.jpg`). Pick a Photo Treatment `P01-P16` from the source photo's aspect/subject and a Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Each slide is its own complete SVG string (no shared header / footer / pill helpers across slides) with palette from `derivePaletteFromImage(base)`, **re-laid-out to FILL the taller 9:16 frame** (larger title block, taller photo, editorial body uses the extra vertical room). Vary combos across the set so adjacent slides don't share both P and S.
 3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
 4. **Render the cover** as `reel/00-cover.jpg` at 1080×1920 (see Step 2.F).
-5. **Compose the reel** — run `social:reel` to stitch `reel/*.jpg` into a silent `reel.mp4` (see Step 2.G).
+5. **Compose the reel** — run `social:reel` to stitch `reel/*.jpg` into a silent `reel-{date}.mp4` (see Step 2.G).
 6. Write the English caption + hashtags (and companion captions for rednote / facebook / threads).
 7. Write `post.json`.
 8. Self-audit every reel slide against the six-axis checklist (A–F), then report to the user.
@@ -28,7 +28,7 @@ Produces a ready-to-publish **vertical Reel for Instagram and Facebook**: a set 
 
 Files written:
 - `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg` — the bespoke 1080×1920 slides (numeric sort = play order);
-- `reel.mp4` — the composed silent Reel;
+- `reel-{date}.mp4` — the composed silent Reel, date-stamped with the publish date so the file stays identifiable when downloaded for manual in-app upload;
 - `caption.md`, `post.json`.
 
 No top-level 4:5 `cover.jpg` / `event-*.jpg` — Instagram/Facebook are reel-first (1080×1920). The `reel/` slides double as the Reel frames AND the vertical images you can post to the feed/stories.
@@ -722,9 +722,9 @@ The event slides (Step 2) and cover (Step 2.F) are already rendered at 1080×192
 pnpm --filter @sg-today/scraper social:reel -- --date <d> --platform instagram --theme <theme>
 ```
 
-`social:reel` (`apps/scraper/src/social/reel.ts`) uses the `reel/` set **verbatim** in numeric-sort order (`00-cover.jpg` → `01.jpg` → … → `NN.jpg`), static-crossfading them into a **silent** `reel.mp4`. Trending audio is added in-app at publish (it drives reach and can't be baked in server-side).
+`social:reel` (`apps/scraper/src/social/reel.ts`) uses the `reel/` set **verbatim** in numeric-sort order (`00-cover.jpg` → `01.jpg` → … → `NN.jpg`), static-crossfading them into a **silent** `reel-{date}.mp4` (date = the `--date` publish date). Trending audio is added in-app at publish (it drives reach and can't be baked in server-side).
 
-Verify before reporting: every `reel/*.jpg` is exactly 1080×1920, emoji-stripped (the rasteriser has no colour-emoji font), and `reel.mp4` exists at 1080×1920 with no audio stream.
+Verify before reporting: every `reel/*.jpg` is exactly 1080×1920, emoji-stripped (the rasteriser has no colour-emoji font), and `reel-{date}.mp4` exists at 1080×1920 with no audio stream.
 
 (`social:reel` has a legacy fallback that pads finished 4:5 `cover.jpg`/`event-*.jpg` with edge-sampled bars when no `reel/` set exists — but this skill always renders `reel/`, so that path never fires here.)
 

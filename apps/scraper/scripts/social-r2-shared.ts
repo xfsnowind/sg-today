@@ -2,7 +2,7 @@
  * Shared helpers for the social-post R2 sync scripts.
  *
  * R2 acts as object storage for generated social assets — JPG/PNG covers &
- * slides (incl. the IG `reel/` 1080×1920 slides), the composed `reel.mp4`, and
+ * slides (incl. the IG `reel/` 1080×1920 slides), the composed `reel-{date}.mp4`, and
  * post.json metadata. Hand-curated caption.md files stay in git — they are
  * small, reviewed, and worth carrying in source history. Binary assets are
  * large and regeneratable; offloading them keeps repo size flat.
