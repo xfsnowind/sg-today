@@ -13,15 +13,26 @@
  * + current categories) and the answer depends on the EVENT, not the batch
  * composition — so event identity is the natural key.
  *
- * TTL: 30 days, enforced at read (stale rows read as miss so the next scrape
+ * TTL: 365 days, enforced at read (stale rows read as miss so the next scrape
  * refreshes). Physical purge is a separate cleanup concern.
+ *
+ * MODIFY (2026-08-10): was 30 days, copied from the date cache. Production had
+ * 857/1,150 rows (74.5%) expired, median age 58 days, 763 of them fast-group
+ * (onepa/eventbrite/sistic/luma) — so a fast run re-paid for batches it had
+ * already answered: 7 batches / 140 events flushed while only 26 fast events
+ * were genuinely suspicious. Unlike a date, an event's GENRE does not change,
+ * so the 30-day clock protected no correctness and just discarded paid answers.
+ * Admin edits stay safe via `review_status='confirmed'` (checked in upsert.ts),
+ * re-corrections overwrite `categories`, and `invalidateCachedDeepSeekCategory`
+ * handles explicit eviction — none of which depend on the TTL. Kept finite so a
+ * bad unnoticed classification still ages out.
  *
  * Errors: get/put both throw on Supabase error so callers decide whether to
  * swallow (the upsert path swallows and falls through to enqueueSuspicious).
  */
 import { supabase } from "./supabase.js";
 
-export const CATEGORY_CACHE_TTL_DAYS = 30;
+export const CATEGORY_CACHE_TTL_DAYS = 365;
 
 export interface CachedCategoryAnswer {
   categories: string[];
@@ -79,6 +90,11 @@ export async function getCachedDeepSeekCategory(
  * to now and hit_count = 1; later UPSERTs overwrite `categories` (DeepSeek may
  * have learned better) and refresh last_hit_at while keeping hit_count history.
  *
+ * `created_at` is written explicitly so a re-correction RESTARTS the TTL. The
+ * column defaults to now() on insert only, so relying on the default meant a row
+ * expired 365d after its FIRST write no matter how often it was re-answered —
+ * the same slow bleed the TTL bump fixes, just deferred.
+ *
  * Caller decides whether the answer is worth caching — every successful
  * `processBatch` correction qualifies, since batches are pre-filtered by
  * `isSuspiciousCategory` and the answer is validated against `VALID_CATEGORIES`.
@@ -93,6 +109,7 @@ export async function putCachedDeepSeekCategory(
       source,
       source_id: sourceId,
       categories,
+      created_at: new Date().toISOString(),
       last_hit_at: new Date().toISOString(),
     },
     { onConflict: "source,source_id" },
