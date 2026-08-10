@@ -8,6 +8,7 @@ import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
 import { extractPriceProse } from "../lib/price-prose.js";
 import { tryPricePatterns } from "../lib/price-runner.js";
 import { applyPriceAutoFix } from "../lib/inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -27,10 +28,14 @@ const BASE_URL = "https://www.mandai.com";
  * mirroring `enrichPriceFromPatterns` in `stb.ts`.
  */
 export async function enrichMandaiPriceFromPatterns(inserts: ScraperEvent[]): Promise<void> {
-  for (const ev of inserts) {
-    if (ev.price_min != null || ev.is_free || !ev.description) continue;
+  // Bounded parallelism: independent per event, and a `for await` here let one
+  // 5-minute DeepSeek timeout stall every remaining priceless card.
+  const priceTargets = inserts.flatMap((ev) => {
+    if (ev.price_min != null || ev.is_free || !ev.description) return [];
     const prose = extractPriceProse(ev.description);
-    if (!prose) continue;
+    return prose ? [{ ev, prose }] : [];
+  });
+  await mapWithConcurrency(priceTargets, DEEPSEEK_CONCURRENCY, async ({ ev, prose }) => {
     const learned = await tryPricePatterns("mandai", prose);
     if (learned) {
       ev.price_min = learned.min;
@@ -40,7 +45,7 @@ export async function enrichMandaiPriceFromPatterns(inserts: ScraperEvent[]): Pr
     } else {
       await applyPriceAutoFix(ev, "mandai", prose);
     }
-  }
+  });
 }
 
 const BROWSER_HEADERS = {

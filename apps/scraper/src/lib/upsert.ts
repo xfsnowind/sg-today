@@ -7,6 +7,7 @@ import { isSuspiciousCategory } from "./category-fix.js";
 import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { recordCategoryCacheHit } from "./deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "./inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "./map-with-concurrency.js";
 import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
 import { parseOccurrenceText } from "./occurrence-text-parser.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
@@ -129,16 +130,24 @@ export async function upsertEvents(
   // (which iterates _pendingOccurrences and calls upsertOccurrences)
   // then sees the mutation. Replaces the deleted 05:30 SGT
   // runOccurrenceGenerationCron.
-  for (const ev of dedupedEvents) {
-    if (!ev.is_recurring) continue;
-    if (!ev.raw_date_text) continue;
-    const pending = (ev as ScraperEvent)._pendingOccurrences;
-    if (pending?.length) continue;
+  // Bounded parallelism (DEEPSEEK_CONCURRENCY): each event's backstop is
+  // independent, and a `for await` here meant one 5-minute DeepSeek timeout
+  // stalled every remaining recurring event in the batch. The throttle in
+  // deepseek.ts still spaces request starts process-wide, so this widens
+  // in-flight work without bursting past the API's RPM ceiling.
+  const backstopTargets = dedupedEvents.filter((ev) => {
+    if (!ev.is_recurring) return false;
+    if (!ev.raw_date_text) return false;
+    return !(ev as ScraperEvent)._pendingOccurrences?.length;
+  });
+  await mapWithConcurrency(backstopTargets, DEEPSEEK_CONCURRENCY, async (ev) => {
     // STAB-2 (round-7): isolate the backstop. It runs BEFORE the main upsert
     // and issues Supabase reads that THROW on a transport-level failure
     // (DNS/connection), which would otherwise abort upsertEvents and drop the
     // source's ENTIRE batch (recurring + non-recurring) for that tick. A
     // failed single-occurrence backstop must never cost the whole batch.
+    // (mapWithConcurrency also returns rather than throws, but keep the
+    // explicit warn so the failure is visible in the scrape log.)
     try {
       await applyOccurrenceAutoFix(ev as ScraperEvent, ev.source);
     } catch (err) {
@@ -148,7 +157,7 @@ export async function upsertEvents(
         }`,
       );
     }
-  }
+  });
 
   // PR 5 of inline-autofix-removal: chain `.select(...)` so we get back
   // the upserted rows with their DB IDs. The category-fix-buffer needs

@@ -9,6 +9,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { supabase } from "../lib/supabase.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -60,6 +61,10 @@ export function slugFromUrl(url: string): string {
 
 export async function scrapeGBTB(): Promise<{ found: number; created: number; updated: number }> {
   const inserts: ScraperEvent[] = [];
+  // Events whose ad-hoc parseDateRange fallback fired; their DeepSeek autofix is
+  // deferred until after pagination so it runs with bounded parallelism instead
+  // of blocking the parse loop one event at a time.
+  const autoFixTargets: ScraperEvent[] = [];
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
@@ -183,8 +188,11 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         source_id: sourceId,
         source_url: sourceUrl,
       };
+      // Deferred: the DeepSeek call is fanned out after pagination completes so
+      // one 5-minute timeout can't stall the rest of the parse loop (and the
+      // remaining pages behind it).
       if (needsAutoFix) {
-        await applyDateAutoFix(event, "gbtb");
+        autoFixTargets.push(event);
       }
       inserts.push(event);
     }
@@ -203,6 +211,15 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
+  }
+
+  // Bounded parallelism for the deferred date autofixes. Runs before detail
+  // enrichment and upsert, so the corrected start_time/end_time still land on
+  // this same scrape tick — the ordering the original in-loop call guaranteed.
+  if (autoFixTargets.length > 0) {
+    await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
+      applyDateAutoFix(event, "gbtb"),
+    );
   }
 
   // Detail-page enrichment for price. GBTB's API doesn't expose ticket fees,

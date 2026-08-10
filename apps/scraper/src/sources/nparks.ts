@@ -5,6 +5,7 @@ import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -353,9 +354,12 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   // scrape, subject to throttle + scrape-session dedup, so the row lands
   // in DB with its corrected start_time/end_time on the same scrape tick.
   // Events with no raw_date_text have nothing to feed DeepSeek; skip them.
-  for (const event of allInserts) {
-    if (!event.raw_date_text) continue;
-    const extracted = await extractDateTime(event.raw_date_text, "nparks");
+  // Bounded parallelism: each card's pipeline + DeepSeek fallback is
+  // independent, and a `for await` here let one 5-minute DeepSeek timeout stall
+  // every remaining card.
+  const dateTargets = allInserts.filter((event) => event.raw_date_text);
+  await mapWithConcurrency(dateTargets, DEEPSEEK_CONCURRENCY, async (event) => {
+    const extracted = await extractDateTime(event.raw_date_text!, "nparks");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
     // P0c (audit 2026-06-21): the pipeline can return `extracted.start === "00:00"`
     // when a poisoned `date_format_rules` row matches but its extract_logic only
@@ -373,7 +377,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     } else if (!fromPipeline || !extracted?.start) {
       await applyDateAutoFix(event, "nparks");
     }
-  }
+  });
 
   // I6 (audit 2026-06-21) — detail-page price enrichment.
   // The listing card's `event-card-type-cost` pill is sometimes optimistic

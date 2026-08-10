@@ -479,6 +479,54 @@ fetchDeepSeekJson(body, apiKey, tag)
     ④ otherwise return parsed JSON or null
 ```
 
+The throttle gates request **starts**, not completions: `acquireThrottleSlot`
+awaits a spacing turn and the fetch then runs outside the gate. That is what
+makes the bounded-parallel autofix loops below both possible and safe.
+
+#### Bounded-parallel autofix loops
+
+Every inline-autofix call site used to be a `for await` loop, so event N+1's
+DeepSeek call did not start until event N's returned. With a 300s deadline and
+timeouts never retried, a group with 9 fully-timed-out calls burned **45
+minutes** of wall clock and emitted **no log output** meanwhile (2026-08-09
+runs). The calls are independent per event, so the ordering bought nothing.
+
+`mapWithConcurrency(items, DEEPSEEK_CONCURRENCY, worker)` in
+`lib/map-with-concurrency.ts` now drives all seven sites:
+
+| Site | Helper |
+|------|--------|
+| `lib/upsert.ts` | `applyOccurrenceAutoFix` (largest fan-out — every recurring event) |
+| `sources/sistic.ts`, `sports-hub.ts`, `nparks.ts`, `gardens-by-the-bay.ts` | `applyDateAutoFix` |
+| `sources/stb.ts`, `mandai.ts` | `applyPriceAutoFix` |
+
+Rejections are **returned, not thrown** — one bad event must never drop its
+siblings (same reasoning as the per-event try/catch in `upsert.ts`). Results
+come back in input order.
+
+**Why bounded, not `Promise.all`:** unbounded fan-out would hold dozens of
+simultaneous 5-minute AbortController/fetch pairs and re-create the 429 cascade
+the throttle exists to stop (the 2026-05-02 `--with-deepseek` audit stalled that
+way: every batch hit 429 → 7s backoff → next batch repeats).
+
+**Why 25 in-flight is nevertheless safe.** Sources already run under
+`Promise.allSettled`, and 5 slow-group sources have DeepSeek loops, so worst
+case is 5 × 5 = 25 in flight. Those are 25 sockets *waiting*, not 25 RPM of
+pressure: because starts are serialized 1s apart, **effective RPM stays capped
+at 60 by `DEEPSEEK_MIN_INTERVAL_MS` regardless of fan-out**. Steady-state
+in-flight is `min(callers, ceil(fetch / interval))` — measured on a probe
+reproducing the chain, 25 queued callers at a 100ms interval with 500ms calls
+self-limited to a peak of 5. **Do NOT raise `DEEPSEEK_CONCURRENCY` and lower
+`DEEPSEEK_MIN_INTERVAL_MS` together**: once the loops fan out, the spacing is
+the only thing bounding RPM. A guard test pins that `acquireThrottleSlot` is
+still awaited and that the chain still assigns `throttleChain = slot.catch(...)`.
+
+**gbtb differs:** its call sat mid-loop before `inserts.push(event)` — so a
+blocking call there stalled the remaining *pages*, not just the remaining
+events. Events needing autofix are collected into `autoFixTargets` during
+pagination and fanned out after, still before detail enrichment and upsert, so
+the same-tick ordering the in-loop call guaranteed is preserved.
+
 #### Scrape-session DeepSeek dedup
 
 `lib/scrape-session-dedup.ts` dedups in-flight DeepSeek calls within
@@ -504,9 +552,9 @@ Read at every call so tests can override:
 | `SKIP_DEEPSEEK` | unset | When `=1`, all entry points short-circuit return `null` / `[]` BEFORE counting, so stats stay zero |
 | `DEEPSEEK_TIMEOUT_MS` | `300000` | Per-attempt fetch deadline (`AbortController`) for extraction / price / category calls. Raised from `30000` on 2026-08-10: heritage-fest prose (`"9, 16, 23 May • 03:30pm"`) timed out even with rule generation off, so the event got **no date at all** — and extraction is the call that decides whether an event is dated. Paid for by dropping the timeout retry (see `DEEPSEEK_MAX_RETRIES`), so the worst case for a hung call went 60s → 300s rather than 600s |
 | `DEEPSEEK_LEARN_TIMEOUT_MS` | `300000` | Deadline for rule-learning (phase-2) calls only |
-| `DEEPSEEK_MAX_RETRIES` | `2` | Extra retries beyond first try on 408/425/429/5xx. **Timeouts are never retried** (`TIMEOUT_MAX_RETRIES = 0`) regardless of this value: a timeout re-sends a byte-identical request, so it is a deterministic failure. Actions logs showed retries rescuing only 2 of 9 timed-out calls while burning 14 extra billed requests — and at a 300s deadline a retry also costs another 5 minutes that every queued call waits behind, since calls are serialized through `acquireThrottleSlot` inside a 90-minute job cap |
+| `DEEPSEEK_MAX_RETRIES` | `2` | Extra retries beyond first try on 408/425/429/5xx. **Timeouts are never retried** (`TIMEOUT_MAX_RETRIES = 0`) regardless of this value: a timeout re-sends a byte-identical request, so it is a deterministic failure. Actions logs showed retries rescuing only 2 of 9 timed-out calls while burning 14 extra billed requests — and at a 300s deadline a retry also costs another 5 minutes inside a 90-minute job cap |
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | Exponential backoff base (1s → 2s → 4s) |
-| `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **Process-wide throttle** — chained-promise gate forcing ≥ N ms between successive DeepSeek requests. ≈ 60 RPM at default, comfortably under DeepSeek's free-tier ceiling. `vitest.config.ts` pins to `0` for unit tests |
+| `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **Process-wide throttle** — chained-promise gate forcing ≥ N ms between successive DeepSeek request *starts*. ≈ 60 RPM at default, comfortably under DeepSeek's free-tier ceiling, and the **only** bound on RPM now that the autofix loops fan out (see Bounded-parallel autofix loops). `vitest.config.ts` pins to `0` for unit tests |
 
 `SKIP_DEEPSEEK=1` is enforced in **three** places (defence in depth):
 `callDeepSeek()`, `callDeepSeekPrice()`, `callDeepSeekCategory()`.

@@ -446,6 +446,48 @@ fetchDeepSeekJson(body, apiKey, tag)
     ④ 否则返回解析后的 JSON 或 null
 ```
 
+限流闸门管的是请求的**发起时刻**，而不是完成时刻：`acquireThrottleSlot`
+只等一个间隔轮次，之后 fetch 在闸门之外执行。这正是下面「有界并行的 autofix
+循环」既可行又安全的原因。
+
+#### 有界并行的 autofix 循环
+
+此前每个 inline-autofix 调用点都是 `for await` 循环，因此第 N+1 个事件的
+DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超时永不重试的组合下，
+一个含 9 次完全超时的分组会烧掉 **45 分钟**墙钟时间，且期间**没有任何日志输出**
+（2026-08-09 的运行记录）。这些调用按事件彼此独立，串行没有换来任何东西。
+
+`lib/map-with-concurrency.ts` 的 `mapWithConcurrency(items, DEEPSEEK_CONCURRENCY, worker)`
+现在驱动全部 7 个调用点：
+
+| 调用点 | helper |
+|--------|--------|
+| `lib/upsert.ts` | `applyOccurrenceAutoFix`（扇出最大 —— 批次里每个 recurring 事件）|
+| `sources/sistic.ts`、`sports-hub.ts`、`nparks.ts`、`gardens-by-the-bay.ts` | `applyDateAutoFix` |
+| `sources/stb.ts`、`mandai.ts` | `applyPriceAutoFix` |
+
+失败是**返回而不是抛出** —— 单个坏事件绝不能拖累它的兄弟事件（与 `upsert.ts`
+里逐事件 try/catch 同一理由）。结果按**输入顺序**返回。
+
+**为什么有界而不是 `Promise.all`：** 无界扇出会同时持有几十个 5 分钟的
+AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-05-02 的
+`--with-deepseek` audit 就是这样卡死的：每批命中 429 → 7s 退避 → 下一批重复）。
+
+**为什么 25 个并发在飞仍然安全。** 各 source 本来就在 `Promise.allSettled`
+下并行，慢组里有 5 个 source 带 DeepSeek 循环，所以最坏情况是 5 × 5 = 25 个在飞。
+那是 25 个**在等待**的 socket，而不是 25 RPM 的压力：因为发起时刻被串行化为间隔
+1s，**有效 RPM 始终被 `DEEPSEEK_MIN_INTERVAL_MS` 钳在 60，与扇出无关**。稳态在飞数
+为 `min(callers, ceil(fetch / interval))` —— 用复现该 promise 链的探针实测：25 个
+排队调用者、间隔 100ms、每次调用 500ms，在飞峰值自限为 5。**切勿同时调高
+`DEEPSEEK_CONCURRENCY` 并调低 `DEEPSEEK_MIN_INTERVAL_MS`**：循环扇出之后，间隔
+是唯一约束 RPM 的东西。有一个 guard 测试锁定 `acquireThrottleSlot` 仍被 await、
+且链条仍然赋值 `throttleChain = slot.catch(...)`。
+
+**gbtb 是例外：** 它的调用位于循环中间、`inserts.push(event)` 之前 —— 所以阻塞
+在那里会连**后续分页**一起卡住，而不只是后续事件。现在需要 autofix 的事件在分页
+期间收集进 `autoFixTargets`，分页结束后再扇出，仍在详情页补全和 upsert 之前，
+从而保留原先循环内调用所保证的「同一 tick 落库」顺序。
+
 #### Scrape-session DeepSeek dedup
 
 `lib/scrape-session-dedup.ts` 在一个 scraper-group 内对正在飞的
@@ -469,9 +511,9 @@ throttle 的指数退避已经处理过瞬时错误）。
 | `SKIP_DEEPSEEK` | unset | 设为 `=1` 时所有入口在计数前短路返回 `null` / `[]`，所以 stats 保持 0 |
 | `DEEPSEEK_TIMEOUT_MS` | `300000` | 提取 / 价格 / 分类调用的单次 fetch 截止时间（`AbortController`）。2026-08-10 从 `30000` 提高：heritage-fest 的文案（`"9, 16, 23 May • 03:30pm"`）即使关掉规则生成也会超时，导致活动**完全拿不到日期** —— 而提取正是决定活动有没有日期的那一次调用。代价由取消超时重试来支付（见 `DEEPSEEK_MAX_RETRIES`），所以卡死调用的最坏情况是 60s → 300s，而不是 600s |
 | `DEEPSEEK_LEARN_TIMEOUT_MS` | `300000` | 仅规则学习（phase-2）调用的截止时间 |
-| `DEEPSEEK_MAX_RETRIES` | `2` | 408/425/429/5xx 上首次尝试之外的额外重试次数。**超时永不重试**（`TIMEOUT_MAX_RETRIES = 0`），与此值无关：超时重试会重发一个字节完全相同的请求，属于确定性失败。Actions 日志显示重试只救回 9 次超时中的 2 次，却多烧了 14 个计费请求 —— 而在 300s 截止时间下，一次重试还要再花 5 分钟，且所有排队调用都得在后面等（调用经 `acquireThrottleSlot` 串行，而 job 上限是 90 分钟）|
+| `DEEPSEEK_MAX_RETRIES` | `2` | 408/425/429/5xx 上首次尝试之外的额外重试次数。**超时永不重试**（`TIMEOUT_MAX_RETRIES = 0`），与此值无关：超时重试会重发一个字节完全相同的请求，属于确定性失败。Actions 日志显示重试只救回 9 次超时中的 2 次，却多烧了 14 个计费请求 —— 而在 300s 截止时间下，一次重试还要再花 5 分钟，而 job 上限是 90 分钟 |
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | 指数退避基数（1s → 2s → 4s） |
-| `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **进程级限流** —— 链式 promise 闸门，强制相邻 DeepSeek 请求间隔 ≥ N ms。默认 ≈ 60 RPM，安全低于 DeepSeek 免费层上限。`vitest.config.ts` 锁定 `0` 给单测 |
+| `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **进程级限流** —— 链式 promise 闸门，强制相邻 DeepSeek 请求**发起**间隔 ≥ N ms。默认 ≈ 60 RPM，安全低于 DeepSeek 免费层上限；在 autofix 循环扇出之后，它是 RPM 的**唯一**约束（见「有界并行的 autofix 循环」）。`vitest.config.ts` 锁定 `0` 给单测 |
 
 `SKIP_DEEPSEEK=1` 在 **三个** 地方强制（纵深防御）：
 `callDeepSeek()`、`callDeepSeekPrice()`、`callDeepSeekCategory()`。

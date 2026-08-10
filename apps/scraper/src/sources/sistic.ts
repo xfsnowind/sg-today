@@ -15,6 +15,7 @@ import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-gener
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -752,11 +753,13 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // didn't lift a real time, AND (d) they're not expired. applyDateAutoFix
   // is a no-op when raw_date_text is empty so events with no signal at all
   // stay as-is.
+  // Bounded parallelism: each event's DeepSeek call is independent, and a
+  // `for await` here let one 5-minute timeout stall every remaining event.
   const validInsertsSet = new Set(validInserts);
-  for (const event of needsAutoFix) {
-    if (!validInsertsSet.has(event)) continue;
-    await applyDateAutoFix(event, "sistic");
-  }
+  const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
+  await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
+    applyDateAutoFix(event, "sistic"),
+  );
 
   const { created, updated } = await upsertEvents(validInserts);
 

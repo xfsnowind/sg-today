@@ -11,6 +11,7 @@ import type { EventInsert } from "@sg-today/types";
 import { extractPriceProse } from "../lib/price-prose.js";
 import { tryPricePatterns } from "../lib/price-runner.js";
 import { applyPriceAutoFix } from "../lib/inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
 
@@ -252,10 +253,14 @@ export async function scrapeVisitSG(): Promise<{
  * migrated incrementally.
  */
 export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<void> {
-  for (const ev of inserts) {
-    if (ev.price_min != null || ev.is_free || !ev.description) continue;
+  // Bounded parallelism: independent per event, and a `for await` here let one
+  // 5-minute DeepSeek timeout stall every remaining priceless card.
+  const priceTargets = inserts.flatMap((ev) => {
+    if (ev.price_min != null || ev.is_free || !ev.description) return [];
     const prose = extractPriceProse(ev.description);
-    if (!prose) continue;
+    return prose ? [{ ev, prose }] : [];
+  });
+  await mapWithConcurrency(priceTargets, DEEPSEEK_CONCURRENCY, async ({ ev, prose }) => {
     const learned = await tryPricePatterns("visitsg", prose);
     if (learned) {
       ev.price_min = learned.min;
@@ -265,7 +270,7 @@ export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<v
     } else {
       await applyPriceAutoFix(ev, "visitsg", prose);
     }
-  }
+  });
 }
 
 type VenueId =

@@ -15,6 +15,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -457,11 +458,14 @@ export async function scrapeSportsHub(): Promise<{
   // applyDateAutoFix. This is what keeps the daily digest free of midnight
   // snapshots + I8 rule-rejection noise for concerts whose real time the
   // detail JSON-LD already supplied.
-  for (const event of inserts) {
-    if (!event.raw_date_text) continue;
-    if (!needsTimeEnrichment(event.start_time)) continue;
-    await applyDateAutoFix(event, "sportshub");
-  }
+  // Bounded parallelism: independent per event, and a `for await` here let one
+  // 5-minute DeepSeek timeout stall every remaining unresolved concert.
+  const autoFixTargets = inserts.filter(
+    (event) => event.raw_date_text && needsTimeEnrichment(event.start_time),
+  );
+  await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
+    applyDateAutoFix(event, "sportshub"),
+  );
 
   // Generate occurrences for recurring events
   for (const event of inserts) {
