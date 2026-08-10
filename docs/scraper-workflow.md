@@ -265,6 +265,24 @@ always wins over an optimistic `is_free=true` flag — see
    least one rule matches, those categories win. The rest of the
    matching block is **skipped entirely** — this is what makes
    DeepSeek corrections survive a recompute.
+
+   Matching requires a **word boundary at each ASCII-alphanumeric edge**
+   of the keyword, and both sides are whitespace-collapsed to mirror
+   `extractCategoryKeyword`. Both were fixed on 2026-08-10: a bare
+   `includes()` let `"chit"` (learned from "Zone 7 Chit Chat") fire on 29
+   events, 24 with a different stored category, and `"wec"` on 193 / 165 —
+   and because Step 0 short-circuits, those **replaced** a correct
+   hardcoded answer rather than adding a tag. Separately, the anchor was
+   whitespace-collapsed but the haystack was not, so 13 events with a
+   double space in the title had an anchor that could not match their
+   **own** title, silently breaking the loop's core guarantee. CJK
+   keywords keep substring behaviour (no word boundaries exist there), as
+   do punctuation-edged anchors like `"[limbang"`.
+
+   The loader **pages** (`db-max-rows` clamps every PostgREST response at
+   1000): un-paged, 445 of 1,445 production rules (30.8%) were never
+   loaded at all — concentrated in the highest-volume sources — so the
+   sticky loop had silently stopped closing for a third of its rules.
 2. **Fallback:** word-boundary keyword regex →
    `EXTRA_PATTERNS` (per-category complex regex) →
    `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
@@ -293,7 +311,17 @@ per-process buffer during `upsertEvents`. At end of group,
 4. `buildKeywordRules()` strips `@ Venue` / `(May 2026)` suffixes,
    lowercases, then upserts into `category_keywords` so the next
    scrape's Step 0 reproduces the correction without re-calling
-   DeepSeek.
+   DeepSeek. `isUsableCategoryKeyword()` gates the write: an anchor with
+   no category signal is withheld (the correction to `events.category`
+   still stands). Rejected are pure digit runs (`"2026"`, `"20260606"`),
+   bare month/weekday tokens with an optional year, and ASCII-only
+   anchors under 4 alphanumerics (`"wec"`, `"m3"`, `"co"`). Production on
+   2026-08-10 held 14 such rows mislabelling 3,783 (rule, event) pairs —
+   `"2026" → sports` alone matched 3,247 events by title. Word-boundary
+   matching cannot catch that (`"2026"` **is** a whole word), so the guard
+   has to sit on the write side. A year *inside* a longer anchor stays
+   (`"coldplay world tour 2026"`), and short CJK anchors are measured by
+   codepoint so `"陪你看报纸"` survives.
 5. `clearCategoryKeywordCache()` so the new rules are picked up
    immediately by any in-flight scrapers in the same process.
 

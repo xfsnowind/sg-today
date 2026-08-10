@@ -245,8 +245,23 @@ DeepSeek；调用方决定要不要升级。
 
 1. **Step 0（DB 规则）** —— 如果传入了 `dbKeywords`（来自
    `lib/category-keyword-cache.ts` 加载的 `category_keywords`）且至少
-   匹中一条规则，那这些分类就赢。后面的匹配块**整个跳过** —— 这就是
+   匹中一条规则,那这些分类就赢。后面的匹配块**整个跳过** —— 这就是
    让 DeepSeek 修正能在重算后存活下来的机制。
+
+   匹配要求关键词**每个 ASCII 字母数字边缘都有词边界**,并且两侧都做
+   空白归一化以对齐 `extractCategoryKeyword`。两者都在 2026-08-10 修
+   复:裸 `includes()` 让 `"chit"`(学自 "Zone 7 Chit Chat")命中 29
+   个事件、其中 24 个库里分类不同,`"wec"` 命中 193 / 165 —— 而由于
+   Step 0 会短路,这些是**顶替**了本来正确的硬编码答案,不是附加标签。
+   另外 anchor 做了空白归一化但 haystack 没做,导致 13 个标题含双空格
+   的事件,其 anchor 匹配不上**自己的**标题,静默破坏了闭环的核心保证。
+   CJK 关键词保留子串行为(那里不存在词边界),`"[limbang"` 这类标点
+   边缘同理。
+
+   loader 会**分页**(`db-max-rows` 把每个 PostgREST 响应钳在 1000):
+   不分页的话,生产 1,445 条规则里有 445 条(30.8%)从未被加载 ——
+   且集中在流量最大的源上 —— 所以 sticky 闭环对三分之一的规则早已静默
+   失效。
 2. **回退：** 词边界关键词 regex →
    `EXTRA_PATTERNS`（每个分类的复杂 regex）→
    `TITLE_ONLY_KEYWORDS`（`walk` / `run` 这类通用词只匹配标题）→
@@ -268,9 +283,18 @@ buffer。group 末尾，`flushAll()` 把它排到
 1. 按 20 一批分组。
 2. 调 `callDeepSeekCategory()`（每批一次 HTTP）。
 3. UPDATE `events.category[]`。
-4. `buildKeywordRules()` 剥掉 `@ Venue` / `(May 2026)` 后缀，
-   小写化，然后 upsert 到 `category_keywords`，让下次 scrape 的
-   Step 0 重现这次修正而不必再调 DeepSeek。
+4. `buildKeywordRules()` 剥掉 `@ Venue` / `(May 2026)` 后缀,
+   小写化,然后 upsert 到 `category_keywords`,让下次 scrape 的
+   Step 0 重现这次修正而不必再调 DeepSeek。`isUsableCategoryKeyword()`
+   在写入端把关:没有分类信号的 anchor 直接不写(对
+   `events.category` 的修正照旧生效)。拒绝纯数字串(`"2026"`、
+   `"20260606"`)、可带年份的裸月份/星期词、以及纯 ASCII 且字母数字
+   少于 4 个的 anchor(`"wec"`、`"m3"`、`"co"`)。生产 2026-08-10 有
+   14 条这类行,造成 3,783 个 (规则, 事件) 错标 —— 仅 `"2026" → sports`
+   一条就按标题命中 3,247 个事件。词边界救不了它(`"2026"` **本身**
+   就是一个完整的词),所以必须在写入端拦。年份**出现在**更长 anchor
+   里则保留(`"coldplay world tour 2026"`),短 CJK anchor 按码点计长
+   所以 `"陪你看报纸"` 存活。
 5. `clearCategoryKeywordCache()` 让同进程内仍在跑的 scraper 立即
    拿到新规则。
 
