@@ -10,17 +10,18 @@
  * samples for the same source before persisting it.
  *
  * Failure modes tested (each rejects the rule):
- *   a. Rule produces start = "00:00" on EVERY sample (the smoking-gun
- *      midnight-time pattern from P0c).
+ *   a. Rule produces start = "00:00" (the smoking-gun midnight-time pattern
+ *      from P0c) — now caught by the self-check.
  *   b. Rule produces a non-midnight time that disagrees with the
- *      already-verified start_time on the sample row by > 30 min.
- *   c. Rule throws / fails to match on the sample's raw_date_text.
- *   d. (Inverse, accept path): rule round-trips ≥ 2 of 3 samples cleanly
- *      with a non-midnight start_time within 30 min of the sample row.
+ *      already-verified start_time on a MATCHED sample row by > 30 min.
+ *   c. Rule throws / fails to match its own learned example.
+ *   d. (Inverse, accept path): rule round-trips its example and contradicts
+ *      no matched sample.
  *
- * Conservative-accept: with 0 or 1 historical samples available, the
- * validator accepts the rule (don't gate the first-ever rule for a new
- * source — we need *some* rule to bootstrap learning).
+ * NOTE: the match-RATE quorum this file originally pinned (≥2 of 3) was removed
+ * on 2026-08-10 — see the BEHAVIOUR CHANGE comments below and the rationale in
+ * rule-validator-selfcheck.test.ts. Conservative-accept still bootstraps a new
+ * source, but only for a rule that passes its own self-check.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -213,9 +214,14 @@ describe("validateRuleBeforePersist", () => {
     expect(ok).toBe(true);
   });
 
-  it("conservative-accept: ACCEPTS when fewer than 2 historical samples are available (first rule for a new source)", async () => {
-    // Only 1 sample available — not enough to gate. Accept conservatively
-    // so the rule-learning loop can bootstrap for a brand-new source.
+  // BEHAVIOUR CHANGE (2026-08-10): conservative-accept no longer extends to a
+  // rule that fails its own self-check. These two cases previously asserted
+  // that a midnight-poisoned rule is PERSISTED when history is too thin to
+  // convict it — i.e. any brand-new source could be poisoned on its first rule.
+  // The self-check convicts it from its own example instead, so thin history is
+  // no longer a loophole. Kept as explicit "now rejected" assertions rather than
+  // deleted, per the MODIFY/REMOVE discipline in CLAUDE.md.
+  it("conservative-accept NO LONGER covers a midnight rule with only 1 sample", async () => {
     mockHistoricalSamples([
       {
         raw_date_text: "21 June 2026 10:00 AM",
@@ -224,15 +230,23 @@ describe("validateRuleBeforePersist", () => {
       },
     ]);
 
-    // Even a midnight rule passes when we lack samples to convict it.
     const ok = await validateRuleBeforePersist("brand-new-source", midnightRule);
-    expect(ok).toBe(true);
+    expect(ok).toBe(false);
   });
 
-  it("conservative-accept: ACCEPTS when ZERO historical samples are available", async () => {
+  it("conservative-accept NO LONGER covers a midnight rule with ZERO samples", async () => {
     mockHistoricalSamples([]);
 
     const ok = await validateRuleBeforePersist("brand-new-source", midnightRule);
+    expect(ok).toBe(false);
+  });
+
+  it("conservative-accept STILL applies to a healthy rule with zero samples", async () => {
+    // The bootstrap path the two cases above were protecting is preserved — it
+    // just requires the rule to parse its own example first.
+    mockHistoricalSamples([]);
+
+    const ok = await validateRuleBeforePersist("brand-new-source", goodRule);
     expect(ok).toBe(true);
   });
 
@@ -262,8 +276,15 @@ describe("validateRuleBeforePersist", () => {
     expect(ok).toBe(true);
   });
 
-  it("requires at least 2 of 3 samples to round-trip — rejects a 1/3 success rate", async () => {
-    // Only one sample carries a colon — the other two will fail to match.
+  // BEHAVIOUR CHANGE (2026-08-10): a low match RATE is no longer grounds for
+  // rejection. Samples are drawn by recency, not by format, so a rule targeting
+  // one format legitimately fails to match most of them — that is N/A, not
+  // evidence of a defect. Requiring a 2-of-3 quorum made every narrow rule
+  // unpersistable (7/7 rejected at 0/3 in production). Only a sample the rule
+  // MATCHES and gets WRONG convicts it; see rule-validator-selfcheck.test.ts.
+  it("NO LONGER rejects a healthy rule just because most samples don't match", async () => {
+    // One sample carries a colon and round-trips; the other two don't match at
+    // all. Previously 1/3 → rejected. The rule is healthy.
     mockHistoricalSamples([
       { raw_date_text: "all-day", start_time: "2026-06-21T00:00:00+08:00", review_status: null },
       {
@@ -279,6 +300,6 @@ describe("validateRuleBeforePersist", () => {
     ]);
 
     const ok = await validateRuleBeforePersist("nparks", goodRule);
-    expect(ok).toBe(false);
+    expect(ok).toBe(true);
   });
 });

@@ -10,26 +10,38 @@
  * The nparks.ts guard (commit 2881b7a) defends *reads*; this closes the *write*
  * side by replaying a candidate rule against verified history before persisting.
  *
- * Policy:
- *   1. Fetch up to 3 `events` rows for the source with non-null raw_date_text +
- *      start_time and `review_status IN (null, 'confirmed', 'auto_resolved')` —
- *      only rows the pipeline or an admin already validated — newest first (most
- *      likely to match the current source HTML template).
- *   2. A sample round-trips cleanly iff the rule produced a non-null `start`,
- *      `start !== "00:00"` (the P0c smoking gun), and that start combined with
- *      the sample's date is within 30 min of its stored `start_time`.
- *   3. Reject unless ≥ 2 of 3 samples round-trip.
- *   4. Conservative-accept with fewer than 2 samples — a brand-new source has no
- *      history, and gating its first rule would block the rule-learning loop
- *      from ever bootstrapping.
+ * Policy (revised 2026-08-10):
+ *   1. SELF-CHECK, authoritative — the rule must extract a non-midnight time
+ *      from its own `examples` (the text that triggered learning). A rule that
+ *      can't parse the format it was learned for is rejected outright.
+ *   2. REGRESSION CHECK — replay against recent verified `events` rows for the
+ *      source. Only a sample the rule MATCHES can convict it: matched-but-
+ *      midnight, or matched-but->30min-off, is the P0c signature and is fatal.
+ *      A sample it doesn't match is N/A — a different format, not a defect.
+ *   3. Conservative-accept when neither check has evidence, so a brand-new
+ *      source can still bootstrap its first rule.
+ *
+ * Why step 2 counts only matches: the original policy required ≥2 of 3 recent
+ * rows to round-trip, but those rows are sampled by recency, not by format,
+ * while a learned rule targets ONE format. Narrow rules therefore scored 0/3 and
+ * were unpersistable — in production 7 of 7 learned rules were rejected this
+ * way, so nothing ever persisted and the same rules were re-learned (at ~10x
+ * the token cost of the date extraction itself) on every scrape. The §I8
+ * roadmap entry predicted "no behaviour change for healthy rules"; that
+ * prediction was wrong, and this restores the intent.
  */
 
 import { supabase } from "./supabase.js";
 import { tryRules, type RuleResult } from "./rule-engine.js";
 import type { DateFormatRule } from "@sg-today/types";
 
-const SAMPLE_LIMIT = 3;
-const MIN_PASSES = 2;
+/**
+ * Widened from 3: now that a non-matching sample is N/A rather than a failure,
+ * a 3-row window frequently carries zero evidence about a narrow rule. A larger
+ * window costs the same single query and gives the regression check a real
+ * chance of finding a format the rule actually touches.
+ */
+const SAMPLE_LIMIT = 25;
 const TOLERANCE_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
@@ -92,35 +104,73 @@ function sgtDateOfStoredIso(iso: string): string | null {
 }
 
 /**
- * Replay the candidate rule against a single historical sample. Returns
- * true iff the rule produces a non-midnight start within 30 min of the
- * sample's already-verified start_time.
+ * Outcome of replaying a candidate against one historical sample.
+ *
+ * `na` is the load-bearing distinction: a learned rule targets ONE format, so a
+ * sample in a different format is no evidence either way. Collapsing `na` into
+ * `fail` is what made every narrow rule unpersistable (7/7 rejected at `0/3`).
  */
-function ruleRoundTripsSample(rule: DateFormatRule, sample: HistoricalSample): boolean {
+type SampleVerdict = "pass" | "fail" | "na";
+
+/**
+ * Replay the candidate rule against a single historical sample.
+ *
+ * `pass`  — matched, non-midnight, within 30 min of the verified start_time.
+ * `fail`  — matched but resolved to midnight or disagreed by >30 min (P0c).
+ * `na`    — didn't match / extracted no time: different format, no evidence.
+ */
+function ruleRoundTripsSample(rule: DateFormatRule, sample: HistoricalSample): SampleVerdict {
   let result: RuleResult | null;
   try {
     result = tryRules([rule], sample.raw_date_text);
   } catch {
-    return false;
+    // A throw on unrelated text is not evidence the rule is wrong for its own
+    // format; the self-check covers the text that matters.
+    return "na";
   }
-  if (!result) return false;
-  if (!result.start) return false; // rule didn't extract a time
-  if (result.start === "00:00") return false; // P0c smoking gun
+  if (!result) return "na"; // regex didn't match this format
+  if (!result.start) return "na"; // matched but carries no time to compare
+  if (result.start === "00:00") return "fail"; // P0c smoking gun
 
   // Combine the rule's "HH:MM" with the SAMPLE's SGT calendar date so both sides
   // are comparable instants. We deliberately don't trust the rule's own .date —
   // that's the rule's interpretation, not the sample's ground truth.
   const sampleDate = sgtDateOfStoredIso(sample.start_time);
-  if (!sampleDate) return false;
+  if (!sampleDate) return "na"; // malformed stored row, not the rule's fault
 
   const candidateIso = buildIsoFromParts(sampleDate, result.start);
-  if (!candidateIso) return false;
+  if (!candidateIso) return "na";
 
   const sampleMs = Date.parse(sample.start_time);
   const candidateMs = Date.parse(candidateIso);
-  if (Number.isNaN(sampleMs) || Number.isNaN(candidateMs)) return false;
+  if (Number.isNaN(sampleMs) || Number.isNaN(candidateMs)) return "na";
 
-  return Math.abs(candidateMs - sampleMs) <= TOLERANCE_MS;
+  return Math.abs(candidateMs - sampleMs) <= TOLERANCE_MS ? "pass" : "fail";
+}
+
+/**
+ * Does the rule parse the text it was learned FROM?
+ *
+ * This is the authoritative check — a rule's job is its own format. Returns
+ * `null` when there is no example to test (older payloads), so the caller can
+ * fall back to the historical check rather than block learning.
+ */
+function passesSelfCheck(rule: DateFormatRule, examples: string[]): boolean | null {
+  const usable = examples.filter((e) => typeof e === "string" && e.trim() !== "");
+  if (usable.length === 0) return null;
+
+  for (const example of usable) {
+    let result: RuleResult | null;
+    try {
+      result = tryRules([rule], example);
+    } catch {
+      return false;
+    }
+    // Midnight is still disqualifying here: it's the P0c signature, and a rule
+    // learned from text containing a real time should never resolve to 00:00.
+    if (result?.start && result.start !== "00:00") return true;
+  }
+  return false;
 }
 
 async function fetchHistoricalSamples(source: string): Promise<HistoricalSample[]> {
@@ -165,25 +215,36 @@ export async function validateRuleBeforePersist(
   source: string,
   candidate: CandidateRule,
 ): Promise<boolean> {
-  const samples = await fetchHistoricalSamples(source);
-
-  // Conservative-accept when we don't have enough samples to convict.
-  if (samples.length < MIN_PASSES) {
-    return true;
-  }
-
   const rule = toEphemeralRule(source, candidate);
-  let passes = 0;
-  for (const sample of samples) {
-    if (ruleRoundTripsSample(rule, sample)) passes++;
+
+  // 1. Self-check — authoritative. A rule that can't parse its own learned
+  //    format is broken no matter what history says.
+  const selfCheck = passesSelfCheck(rule, candidate.examples ?? []);
+  if (selfCheck === false) {
+    console.warn(
+      `[rule-validator] Rule rejected for ${source}/${candidate.pattern_name}: ` +
+        `failed self-check — does not extract a non-midnight time from its own example(s).`,
+    );
+    return false;
   }
 
-  if (passes >= MIN_PASSES) return true;
+  // 2. Regression check — only samples the rule actually MATCHES can convict it.
+  //    A non-matching sample is a different format, not a defect (see
+  //    SampleVerdict). This is what I8 was really guarding: a rule that matches
+  //    and gets the time wrong.
+  const samples = await fetchHistoricalSamples(source);
+  const failures = samples.filter((s) => ruleRoundTripsSample(rule, s) === "fail").length;
 
-  console.warn(
-    `[rule-validator] Rule rejected for ${source}/${candidate.pattern_name}: ` +
-      `${passes}/${samples.length} historical samples round-tripped ` +
-      `(min required: ${MIN_PASSES}). Likely midnight-time / off-by-Nh / no-match.`,
-  );
-  return false;
+  if (failures > 0) {
+    console.warn(
+      `[rule-validator] Rule rejected for ${source}/${candidate.pattern_name}: ` +
+        `${failures}/${samples.length} historical samples MATCHED but resolved to ` +
+        `midnight or disagreed by >30min (P0c signature).`,
+    );
+    return false;
+  }
+
+  // No self-check possible and no historical evidence: conservative-accept so a
+  // brand-new source can still bootstrap its first rule.
+  return true;
 }
