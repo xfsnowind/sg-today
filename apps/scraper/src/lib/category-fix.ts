@@ -47,6 +47,53 @@ export interface BuiltKeywordRule {
 
 const SKIP_CATEGORIES = new Set(["others", "free"]);
 
+const MONTH_OR_DAY =
+  /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
+
+/**
+ * Admission guard for a learned anchor. An anchor derived from a noise-only
+ * title carries no category signal, and because a Step 0 hit skips the hardcoded
+ * block entirely (see `categorize.ts`), such a rule REPLACES a classification
+ * the hardcoded rules would have got right rather than merely adding a tag.
+ *
+ * Production on 2026-08-10 held the worst case: keyword `"2026"` -> `sports`
+ * (onepa), matching 3,247 events by title alone. Word-boundary matching cannot
+ * help there — `"2026"` is a whole word — so the fix has to be on the write side.
+ *
+ * Rejected: pure digit runs (with or without an ordinal), a bare month/weekday
+ * token optionally carrying a year, anything with no alphanumerics, and anchors
+ * under 4 alphanumeric characters (the production acronym fragments `"co"`,
+ * `"m3"`, `"sv"`, `"wec"`, ...).
+ *
+ * A year inside a longer title is fine (`"coldplay world tour 2026"`) — the
+ * anchor still identifies the event. Length is counted in CODEPOINTS over the
+ * whole string for CJK: `"音乐会"` is 3 real words' worth of signal and must not
+ * fall foul of an ASCII-shaped floor.
+ */
+export function isUsableCategoryKeyword(keyword: string): boolean {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return false;
+
+  const alnum = kw.replace(/[^\p{L}\p{N}]/gu, "");
+  if (!alnum) return false;
+
+  // Pure numbers carry no category signal: "2026", "20260606", "9th".
+  if (/^\d+(st|nd|rd|th)?$/.test(alnum)) return false;
+
+  // A bare month/weekday, optionally with a year: "may", "july'26", "sept 2026".
+  const noYear = kw
+    .replace(/['’]?\d{2,4}\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (MONTH_OR_DAY.test(noYear)) return false;
+
+  // Anything non-ASCII (CJK and friends) is measured by codepoint: a 2-3
+  // character Chinese anchor is a real word, unlike a 2-3 letter ASCII acronym.
+  if (/[^\p{ASCII}]/u.test(alnum)) return [...alnum].length >= 2;
+
+  return alnum.length >= 4;
+}
+
 /**
  * Issue #5 — detect events whose computed category is "suspicious"
  * enough to send to DeepSeek for reclassification. Two signals:
@@ -88,7 +135,10 @@ export function buildKeywordRules(
   categories: string[],
 ): BuiltKeywordRule[] {
   const keyword = extractCategoryKeyword(ev.title);
-  if (!keyword) return [];
+  // Withhold the reusable rule when the anchor carries no category signal. The
+  // DeepSeek correction to events.category still stands — only the rule is
+  // dropped, exactly as for an empty keyword.
+  if (!isUsableCategoryKeyword(keyword)) return [];
   const useful = categories.filter((c) => !SKIP_CATEGORIES.has(c));
   return useful.map((category) => ({
     keyword,
