@@ -28,6 +28,34 @@ function getRetryConfig() {
   };
 }
 
+/**
+ * Deadline for a rule-learning call. Far longer than the extraction deadline
+ * because generating a JS `extract_function` + regex is genuinely slow — a live
+ * run measured 9.5s for a simple format, and 45-64s for weekly-cadence prose
+ * that failed outright at 30s.
+ *
+ * The bet is worth it: the call is best-effort (a failure never costs the event
+ * its date — see `processAutoFix`), and a rule that lands means that format
+ * stops calling DeepSeek altogether. Override with `DEEPSEEK_LEARN_TIMEOUT_MS`.
+ */
+export function getLearnTimeoutMs(): number {
+  return Number(process.env.DEEPSEEK_LEARN_TIMEOUT_MS ?? 300_000);
+}
+
+/**
+ * How many times a TIMEOUT may be retried, regardless of
+ * `DEEPSEEK_MAX_RETRIES`.
+ *
+ * A timeout retry re-sends a byte-identical request — same input, same prompt,
+ * same model — so it is a deterministic failure, not a transient one. Actions
+ * logs across three runs show `retry1 ≈ final + 2`: of 9 timed-out calls on
+ * 2026-08-09, retrying rescued 2 and burned 14 extra billed requests (each a
+ * full timeout window of server-side generation, billed even though no response
+ * arrives). Non-timeout failures keep the full budget — 5xx and network errors
+ * really are transient.
+ */
+const TIMEOUT_MAX_RETRIES = 1;
+
 const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 /**
@@ -86,7 +114,10 @@ export function _resetDeepSeekThrottle(): void {
  *
  * Env overrides (mainly for tests / CI):
  *   DEEPSEEK_TIMEOUT_MS      per-attempt deadline (default 30000)
- *   DEEPSEEK_MAX_RETRIES     extra retries beyond the first try (default 2)
+ *   DEEPSEEK_LEARN_TIMEOUT_MS deadline for rule-learning calls (default 300000)
+ *   DEEPSEEK_MAX_RETRIES     extra retries beyond the first try (default 2).
+ *                            Timeouts are capped separately at
+ *                            TIMEOUT_MAX_RETRIES regardless of this value.
  *   DEEPSEEK_RETRY_BASE_MS   base backoff before exponential growth (default 1000)
  *   DEEPSEEK_MIN_INTERVAL_MS minimum gap between successive requests across
  *                            the whole process — see `acquireThrottleSlot`
@@ -135,13 +166,23 @@ export async function fetchDeepSeekJsonWithUsage(
   body: unknown,
   apiKey: string,
   tag: string,
+  /** Per-call overrides. `timeoutMs` replaces the default deadline;
+   * `timeoutRetries` caps how many times a TIMEOUT may be retried (rule
+   * learning passes 0 — one long window is already an expensive bet). */
+  opts?: { timeoutMs?: number; timeoutRetries?: number },
 ): Promise<{
   parsed: unknown | null;
   usage?: DeepSeekTokenUsage;
   attempts: number;
   timedOut: boolean;
 }> {
-  const { timeoutMs, maxRetries, retryBaseMs, minIntervalMs } = getRetryConfig();
+  const cfg = getRetryConfig();
+  const { maxRetries, retryBaseMs, minIntervalMs } = cfg;
+  const timeoutMs = opts?.timeoutMs ?? cfg.timeoutMs;
+  // Timeouts get their own (much smaller) retry allowance — see
+  // TIMEOUT_MAX_RETRIES. Never more than the overall budget.
+  const timeoutRetries = Math.min(opts?.timeoutRetries ?? TIMEOUT_MAX_RETRIES, maxRetries);
+  let timeoutsSeen = 0;
   // Accumulated across attempts so a retried call reports what it really cost.
   let usageTotal: DeepSeekTokenUsage | undefined;
   const addUsage = (u: DeepSeekTokenUsage | undefined) => {
@@ -220,7 +261,11 @@ export async function fetchDeepSeekJsonWithUsage(
       const e = err as Error;
       const isAbort = e.name === "AbortError";
       if (!isAbort) allTimedOut = false;
-      if (attempt < maxRetries) {
+      if (isAbort) timeoutsSeen += 1;
+      // A timeout is deterministic, so it gets `timeoutRetries` (default 1)
+      // rather than the full transient-failure budget.
+      const mayRetry = isAbort ? timeoutsSeen <= timeoutRetries : attempt < maxRetries;
+      if (mayRetry && attempt < maxRetries) {
         console.warn(
           `[${tag}] ${isAbort ? "timeout" : `error: ${e.message}`}, retry ${attempt + 1}/${maxRetries}`,
         );
@@ -443,18 +488,22 @@ export async function callDeepSeek(
   // fetch so HTTP errors / timeouts still appear in the API quota tally.
   recordDateCall(source);
 
+  const learnRule = ctx?.learnRule === true;
   const { parsed, usage, attempts, timedOut } = await fetchDeepSeekJsonWithUsage(
     {
       model: LLM_MODEL,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: buildUserPrompt(source, rawText, ctx?.learnRule === true) },
+        { role: "user", content: buildUserPrompt(source, rawText, learnRule) },
       ],
       temperature: 0.1,
       response_format: { type: "json_object" },
     },
     apiKey,
-    "deepseek",
+    learnRule ? "deepseek-learn" : "deepseek",
+    // Rule learning: long deadline, but a timeout ends it — the caller's date is
+    // already safe, and a second full window is not worth the spend.
+    learnRule ? { timeoutMs: getLearnTimeoutMs(), timeoutRetries: 0 } : undefined,
   );
   const response = hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null;
   logCall(source, ctx?.kind ?? "date", callLabel(ctx, rawText), response, {

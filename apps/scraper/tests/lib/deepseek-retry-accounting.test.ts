@@ -124,9 +124,11 @@ describe("retry-aware token accounting", () => {
 
     expect(out).toBeNull();
     const rec = recordCallDetail.mock.calls[0][0];
-    // Default max retries is 2 -> 3 attempts, all billed by the provider even
-    // though no response body ever arrived.
-    expect(rec.attempts).toBe(3);
+    // 2 attempts, not 3: timeouts now retry at most once (TIMEOUT_MAX_RETRIES)
+    // because re-sending an identical request is a deterministic failure. Both
+    // attempts are still billed by the provider even though no response body
+    // ever arrived — which is the point of tracking this.
+    expect(rec.attempts).toBe(2);
     expect(rec.outcome).toBe("failed");
     // No usage block could be read, but the attempts were NOT free. The digest
     // needs to tell this apart from a single-attempt usage-less response.
