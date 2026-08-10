@@ -461,15 +461,19 @@ export async function scrapeEventbrite(): Promise<{
             );
           }
 
-          // Phase 2 — learn a reusable rule so this format stops calling
-          // DeepSeek on future scrapes. The event's date is already committed
-          // above; this can only ever return false.
-          const { learnRuleFromInlineCall } = await import("../lib/inline-rule-learning.js");
-          await learnRuleFromInlineCall("eventbrite", rawText, {
-            is_reusable: ds.is_reusable,
-            confidence: ds.confidence,
-            title: event.title,
-          });
+          // NO phase-2 rule learning here — deliberately. This call is not a
+          // format-parsing problem, so there is no reusable format to capture:
+          //   - candidates are selected for having a midnight / multi-day API
+          //     timestamp, i.e. already-known-unreliable;
+          //   - `raw_date_text` is "YYYY-MM-DD HH:MM", which date-handler
+          //     Layer 0 (`parseISODateTime`) parses BEFORE rules run, so a rule
+          //     for that shape is unreachable by construction;
+          //   - the signal DeepSeek actually mines is the free-text DESCRIPTION,
+          //     which is unique per event.
+          // Learning here cost 8-19k tokens per call and produced rules that
+          // anchored on the prompt string (title + "Start:" + description) and
+          // therefore matched nothing on any later scrape. See
+          // tests/lib/inline-rule-learning-text.test.ts.
         } else {
           // PR 6c — DeepSeek returned but confidence too low / missing
           // fields. The cron retry path is gone; applyOccurrenceAutoFix
