@@ -210,7 +210,12 @@ describe("saveRule", () => {
         is_active: true,
         auto_generated: true,
       }),
-      { onConflict: "source,pattern_name" },
+      // BEHAVIOUR CHANGE (2026-08-10): was "source,pattern_name". That key
+      // deduped on a label the MODEL invents, so the same format under a new
+      // name inserted a synonym — production accumulated 71 duplicates (22.8%
+      // of 312 rules), meetup alone holding 12 rows for one identical ISO 8601
+      // regex. A format's identity is its regex.
+      { onConflict: "source,regex_pattern" },
     );
   });
 

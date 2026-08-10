@@ -87,7 +87,15 @@ export async function saveRule(
       is_active: isActive,
       auto_generated: true,
     },
-    { onConflict: "source,pattern_name" },
+    // Dedup on the REGEX, not `pattern_name`. `pattern_name` is chosen freely by
+    // the model, so the same format saved under a new label used to insert a
+    // synonym instead of updating: production reached 312 rules of which 71
+    // (22.8%) were duplicates, meetup alone holding 12 rows for one
+    // byte-identical ISO 8601 pattern. `temperature: 0.1` narrows but cannot
+    // eliminate naming drift across days and model revisions. (Migration
+    // 20260409000000 added UNIQUE (source, pattern_name) for this same symptom;
+    // that key could not work — a format's identity is its regex.)
+    { onConflict: "source,regex_pattern" },
   );
   if (error) {
     console.error(
