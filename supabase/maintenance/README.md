@@ -1,0 +1,36 @@
+# One-off maintenance SQL
+
+Hand-run data repairs. **Not** migrations — nothing here is applied
+automatically, and `supabase db push` ignores this directory.
+
+Use `supabase/migrations/` for schema changes. Use this directory when a code fix
+leaves behind rows that the fix alone cannot correct (a frozen timestamp, a
+learned rule that was never executable).
+
+## Conventions
+
+Every script must:
+
+- be named `YYYYMMDD-short-description.sql`
+- open with a comment explaining **what went wrong**, the **measured** scope, and
+  why the repair is shaped the way it is
+- run inside `BEGIN; … COMMIT;`
+- snapshot the affected rows into a `*_backup_YYYYMMDD_*` table before changing
+  them — only the affected rows, not the whole table
+- gate on the expected row count with a `DO $$ … RAISE EXCEPTION … $$` block, so
+  a set that drifted since the script was written aborts instead of guessing
+- end with verification `SELECT`s and a commented rollback statement
+
+Prefer `is_active = false` over `DELETE` when the rows are still worth reviewing
+in `/admin`. Physical deletes should wait until a cron cycle confirms nothing
+regressed.
+
+## Applied
+
+Record the date once a script has been run against production, so the next reader
+knows whether it is still pending.
+
+| Script | Applied | Notes |
+| ------ | ------- | ----- |
+| `20260810-backfill-date-cache-created-at.sql` | pending | Revives DeepSeek date-cache rows whose `created_at` was frozen by an upsert that omitted it. Live rows 13 → 27. |
+| `20260810-deactivate-redundant-date-rules.sql` | pending | 244 active `date_format_rules` → 45. The rest were regex-spelling clones of one another (esplanade held 27 rules for a single format) or produced wrong dates. |

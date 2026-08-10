@@ -214,6 +214,31 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 
 A `null` return is the gate that unlocks DeepSeek (see §2.7).
 
+> **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
+> every learned body as `(function(text){BODY})(text)`, which only works for a
+> STATEMENT LIST — but DeepSeek overwhelmingly stores a complete function
+> expression, and embedding one as a statement makes it an anonymous function
+> **declaration** (`SyntaxError: Function statements require a function name`).
+> An arrow body is quieter and worse: it parses, evaluates to a function value,
+> and is discarded → `undefined`. Across all 244 active production rules:
+> `function(text){…}` 150, `function name(text){…}` 55, arrow 2, bare statements
+> 37 — so **0 of 244 could parse their own `example_input`**.
+>
+> Nobody noticed because `tryRules` held a bare `catch { /* Skip broken rules */ }`
+> that swallowed all 244 failures: `/admin/rules` reported "244 active", every
+> scrape re-paid DeepSeek for formats it had "learned", date accuracy stayed at
+> 94.6% (Layers 2/3 were carrying it), and no test failed. Failures now go through
+> `recordRuleFailure` → `getRuleFailureStats()`, logged once per rule per group.
+> A non-match, and a rule that runs but yields no date, are NOT failures —
+> counting normal skips would bury the signal.
+>
+> Cleanup: `(source, regex_pattern)` dedups on the literal regex STRING, so
+> equivalent spellings (`^…$`, `\s+` vs a space, extra parens) each inserted a
+> row — 244 rules covered ~45 real formats, esplanade holding **27 for ONE
+> format**. 5 esplanade clones read US `M/D` as `D/M`, and with every rule at
+> `priority: 5` and `tryRules` returning the FIRST match, which answer won was
+> row-order roulette. See `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql`.
+
 **Key files.**
 - `lib/date-handler.ts` — chain dispatcher + `scheduleToISO()`.
 - `lib/rule-engine.ts` — `loadRules` (cached), `tryRules`, `saveRule`

@@ -16,6 +16,22 @@
  * adding UNIQUE (source, pattern_name) — the wrong key, so four months later the
  * duplicates were back. The format's identity is its `regex_pattern`, not its
  * label, so that is what the conflict target must be.
+ *
+ * KNOWN REMAINING GAP (measured 2026-08-10). `regex_pattern` is the literal regex
+ * STRING, so it only catches byte-identical regexes. Semantically equivalent
+ * spellings — added `^…$` anchors, `\s+` vs a literal space, extra capture-group
+ * parens — are distinct keys and still insert a new row. Production reached 244
+ * active rules covering ~45 real formats: esplanade held 27 rules for ONE format,
+ * 26 of which matched the same value. Those were deactivated by
+ * `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql`.
+ *
+ * The clone rows are mostly harmless while every rule in a cluster agrees, but 5
+ * esplanade clones read US M/D as D/M ("3/12/2026" -> 2026-12-03). Since all
+ * rules share `priority: 5` and `tryRules` returns the FIRST match, which answer
+ * won was decided by row order — non-deterministic. Closing this properly needs a
+ * normalised conflict key (canonicalised regex, or a hash of the extracted
+ * semantics); until then the clones are a cleanup chore, and the `is_active`
+ * filter plus the per-format audit is what keeps a wrong clone from winning.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

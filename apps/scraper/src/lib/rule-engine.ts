@@ -32,6 +32,46 @@ export function clearRuleCache(): void {
 }
 
 /**
+ * Execution-failure counters for learned rules.
+ *
+ * Why these exist: `tryRules` used to swallow every `extract_logic` throw in a
+ * bare `catch {}`. That is the sole reason a TOTAL failure of the rule layer went
+ * unnoticed — all 244 active rules threw on their own `example_input`, yet
+ * `/admin/rules` reported "244 active", every scrape re-paid DeepSeek for formats
+ * it had supposedly learned, and no test failed. A skip is a normal outcome; an
+ * execution failure is a defect in the rule and must be visible.
+ */
+let ruleFailures = { total: 0, bySource: {} as Record<string, number> };
+/** Rules already logged this group, so 100 broken rules don't spam per input. */
+let loggedFailures = new Set<string>();
+
+export interface RuleFailureStats {
+  total: number;
+  bySource: Record<string, number>;
+}
+
+export function getRuleFailureStats(): RuleFailureStats {
+  return { total: ruleFailures.total, bySource: { ...ruleFailures.bySource } };
+}
+
+export function resetRuleFailureStats(): void {
+  ruleFailures = { total: 0, bySource: {} };
+  loggedFailures = new Set();
+}
+
+function recordRuleFailure(rule: DateFormatRule, err: unknown): void {
+  ruleFailures.total += 1;
+  ruleFailures.bySource[rule.source] = (ruleFailures.bySource[rule.source] ?? 0) + 1;
+  const key = `${rule.source}\x00${rule.pattern_name}`;
+  if (loggedFailures.has(key)) return;
+  loggedFailures.add(key);
+  console.warn(
+    `[rule-engine] extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ` +
+      `${err instanceof Error ? err.message : String(err)}`,
+  );
+}
+
+/**
  * Try each rule against rawText in priority order.
  * Rules contain regex_pattern (to identify format) and extract_logic (JS function body).
  *
@@ -56,8 +96,12 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
       // events legitimately omit time (sistic exhibitions, NParks dailies);
       // scheduleToISO promotes a date-only result to T00:00:00+08:00.
       if (result && result.date) return result;
-    } catch {
-      // Skip broken rules
+    } catch (err) {
+      // A throw is a DEFECT in the rule, not a normal skip — count and log it so
+      // a dead rule layer can't hide again. Deliberately non-fatal: the scrape
+      // continues to the next rule (see the 2026-08-10 finding in the counters'
+      // doc comment above).
+      recordRuleFailure(rule, err);
     }
   }
   return null;

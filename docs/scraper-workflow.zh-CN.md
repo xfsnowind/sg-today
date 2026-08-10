@@ -200,6 +200,29 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
+> **Layer 1 在 2026-08-10 之前一直是静默失效的。** `runExtractSandboxed` 把每个
+> 学到的函数体包装成 `(function(text){BODY})(text)`，这只适用于**语句列表** ——
+> 但 DeepSeek 绝大多数情况下存的是完整的函数表达式，而把它当语句嵌入会变成一个
+> 匿名函数**声明**（`SyntaxError: Function statements require a function name`）。
+> 箭头函数体更隐蔽也更糟：能解析、求值成一个函数值、然后被丢弃 → `undefined`。
+> 244 条 active 生产规则的形状分布：`function(text){…}` 150 条、
+> `function name(text){…}` 55 条、箭头 2 条、裸语句 37 条 ——
+> 即 **244 条里 0 条能解析自己的 `example_input`**。
+>
+> 之所以没人发现，是因为 `tryRules` 里有一个裸 `catch { /* Skip broken rules */ }`
+> 吞掉了全部 244 次失败：`/admin/rules` 显示「244 active」、每次 scrape 都为
+> 「已学会」的格式重新付费给 DeepSeek、日期准确率仍是 94.6%（实际由 Layer 2/3
+> 撑着），而且没有任何测试失败。现在失败经 `recordRuleFailure` →
+> `getRuleFailureStats()`，每条规则每组只记一次日志。注意「不匹配」以及
+> 「能跑但没产出日期」**不算**失败 —— 把正常跳过也计入会淹没真实信号。
+>
+> 清理：`(source, regex_pattern)` 去重用的是 regex **字符串字面量**，所以等价的
+> 不同拼写（`^…$` 锚点、`\s+` 与空格、多余括号）各插一行 —— 244 条规则实际只覆盖
+> 约 45 种格式，esplanade 一种格式占了 **27 条**。其中 5 条把美式 `M/D` 读成
+> `D/M`，而所有规则都是 `priority: 5`、`tryRules` 又是首个命中即返回，
+> 于是哪条赢完全取决于行序（不确定）。见
+> `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql`。
+
 **关键文件。**
 - `lib/date-handler.ts` —— 调用链分发器 + `scheduleToISO()`。
 - `lib/rule-engine.ts` —— `loadRules`（带缓存）、`tryRules`、

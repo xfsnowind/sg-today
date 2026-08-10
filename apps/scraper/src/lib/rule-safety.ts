@@ -27,6 +27,42 @@ export { isRuleBodySafe } from "@sg-today/rule-safety";
 const EXEC_TIMEOUT_MS = 50;
 
 /**
+ * Does this body already spell out a complete function/arrow EXPRESSION, rather
+ * than the statement list the wrapper assumes?
+ *
+ * Anchored at the start so a body that merely *mentions* a function
+ * (`const f = function(n){...}; return ...`) stays a statement list.
+ */
+const FUNCTION_EXPRESSION_START =
+  /^(?:function\s*\*?\s*(?:[A-Za-z_$][\w$]*)?\s*\(|async\s+function\b|\(\s*[^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/;
+
+/**
+ * Wrap `body` so the result is an expression that evaluates to a callable taking
+ * `text`.
+ *
+ * Why this is not simply `(function(text){BODY})`: DeepSeek stores a COMPLETE
+ * function expression far more often than a statement list, and embedding one as
+ * a statement makes it an anonymous function DECLARATION — `SyntaxError: Function
+ * statements require a function name`. An arrow body is quieter and worse: it
+ * parses, evaluates to a function value, and is thrown away, so the call returns
+ * `undefined`. Measured across the 244 active production rules on 2026-08-10:
+ * 205 threw, 2 returned undefined, and only 37 bare-statement bodies worked — 0
+ * of 244 could parse their own `example_input`.
+ *
+ * A named function expression is normalised to anonymous so `function f(t){...}`
+ * cannot leak `f` into the surrounding expression position.
+ */
+function buildCallable(body: string): string {
+  const trimmed = body.trim();
+  if (!FUNCTION_EXPRESSION_START.test(trimmed)) {
+    // Statement list — the original contract.
+    return `(function(text){${body}})`;
+  }
+  const anonymised = trimmed.replace(/^function(\s*\*?\s*)[A-Za-z_$][\w$]*\s*\(/, "function$1(");
+  return `(${anonymised})`;
+}
+
+/**
  * Execute a learned extract_logic body `(function(text){<body>})(text)` inside
  * an isolated vm context. Returns the body's return value (a plain data object
  * for our rules). Throws if the body throws, times out, or touches an absent
@@ -36,7 +72,7 @@ export function runExtractSandboxed<T = unknown>(body: string, text: string): T 
   // Fresh context per call: no shared state, no host globals. The new V8 realm
   // provides intrinsics automatically; process/require/fetch it does not.
   const context = vm.createContext(Object.create(null));
-  const wrapped = `(function(text){${body}})(${JSON.stringify(text)})`;
+  const wrapped = `${buildCallable(body)}(${JSON.stringify(text)})`;
   const result = vm.runInContext(wrapped, context, { timeout: EXEC_TIMEOUT_MS });
   // Round-4 M1: `timeout` only bounds SYNCHRONOUS execution. A body returning a
   // thenable (`Promise.resolve().then(()=>{while(true){}})`) passes the timeout
