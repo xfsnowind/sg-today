@@ -474,8 +474,9 @@ Read at every call so tests can override:
 |-----|---------|--------------|
 | `DEEPSEEK_API_KEY` | (none) | When unset, all entry points return `null` immediately — no fetch, no counter increment |
 | `SKIP_DEEPSEEK` | unset | When `=1`, all entry points short-circuit return `null` / `[]` BEFORE counting, so stats stay zero |
-| `DEEPSEEK_TIMEOUT_MS` | `30000` | Per-attempt fetch deadline (`AbortController`) |
-| `DEEPSEEK_MAX_RETRIES` | `2` | Extra retries beyond first try on 408/425/429/5xx |
+| `DEEPSEEK_TIMEOUT_MS` | `300000` | Per-attempt fetch deadline (`AbortController`) for extraction / price / category calls. Raised from `30000` on 2026-08-10: heritage-fest prose (`"9, 16, 23 May • 03:30pm"`) timed out even with rule generation off, so the event got **no date at all** — and extraction is the call that decides whether an event is dated. Paid for by dropping the timeout retry (see `DEEPSEEK_MAX_RETRIES`), so the worst case for a hung call went 60s → 300s rather than 600s |
+| `DEEPSEEK_LEARN_TIMEOUT_MS` | `300000` | Deadline for rule-learning (phase-2) calls only |
+| `DEEPSEEK_MAX_RETRIES` | `2` | Extra retries beyond first try on 408/425/429/5xx. **Timeouts are never retried** (`TIMEOUT_MAX_RETRIES = 0`) regardless of this value: a timeout re-sends a byte-identical request, so it is a deterministic failure. Actions logs showed retries rescuing only 2 of 9 timed-out calls while burning 14 extra billed requests — and at a 300s deadline a retry also costs another 5 minutes that every queued call waits behind, since calls are serialized through `acquireThrottleSlot` inside a 90-minute job cap |
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | Exponential backoff base (1s → 2s → 4s) |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **Process-wide throttle** — chained-promise gate forcing ≥ N ms between successive DeepSeek requests. ≈ 60 RPM at default, comfortably under DeepSeek's free-tier ceiling. `vitest.config.ts` pins to `0` for unit tests |
 

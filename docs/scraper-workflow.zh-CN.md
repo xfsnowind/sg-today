@@ -443,8 +443,9 @@ throttle 的指数退避已经处理过瞬时错误）。
 |-----|--------|------|
 | `DEEPSEEK_API_KEY` |（无）| 未设时所有入口立即返回 `null` —— 不发 fetch、不计数 |
 | `SKIP_DEEPSEEK` | unset | 设为 `=1` 时所有入口在计数前短路返回 `null` / `[]`，所以 stats 保持 0 |
-| `DEEPSEEK_TIMEOUT_MS` | `30000` | 单次 fetch 截止时间（`AbortController`） |
-| `DEEPSEEK_MAX_RETRIES` | `2` | 408/425/429/5xx 上首次尝试之外的额外重试次数 |
+| `DEEPSEEK_TIMEOUT_MS` | `300000` | 提取 / 价格 / 分类调用的单次 fetch 截止时间（`AbortController`）。2026-08-10 从 `30000` 提高：heritage-fest 的文案（`"9, 16, 23 May • 03:30pm"`）即使关掉规则生成也会超时，导致活动**完全拿不到日期** —— 而提取正是决定活动有没有日期的那一次调用。代价由取消超时重试来支付（见 `DEEPSEEK_MAX_RETRIES`），所以卡死调用的最坏情况是 60s → 300s，而不是 600s |
+| `DEEPSEEK_LEARN_TIMEOUT_MS` | `300000` | 仅规则学习（phase-2）调用的截止时间 |
+| `DEEPSEEK_MAX_RETRIES` | `2` | 408/425/429/5xx 上首次尝试之外的额外重试次数。**超时永不重试**（`TIMEOUT_MAX_RETRIES = 0`），与此值无关：超时重试会重发一个字节完全相同的请求，属于确定性失败。Actions 日志显示重试只救回 9 次超时中的 2 次，却多烧了 14 个计费请求 —— 而在 300s 截止时间下，一次重试还要再花 5 分钟，且所有排队调用都得在后面等（调用经 `acquireThrottleSlot` 串行，而 job 上限是 90 分钟）|
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | 指数退避基数（1s → 2s → 4s） |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **进程级限流** —— 链式 promise 闸门，强制相邻 DeepSeek 请求间隔 ≥ N ms。默认 ≈ 60 RPM，安全低于 DeepSeek 免费层上限。`vitest.config.ts` 锁定 `0` 给单测 |
 
