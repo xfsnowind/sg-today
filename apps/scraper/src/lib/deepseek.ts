@@ -21,11 +21,33 @@ import {
  * stalls observed in the 2026-05-02 --with-deepseek run. */
 function getRetryConfig() {
   return {
-    timeoutMs: Number(process.env.DEEPSEEK_TIMEOUT_MS ?? 30_000),
+    timeoutMs: getExtractTimeoutMs(),
     maxRetries: Number(process.env.DEEPSEEK_MAX_RETRIES ?? 2),
     retryBaseMs: Number(process.env.DEEPSEEK_RETRY_BASE_MS ?? 1_000),
     minIntervalMs: Number(process.env.DEEPSEEK_MIN_INTERVAL_MS ?? 1_000),
   };
+}
+
+/**
+ * Deadline for every non-rule-learning call — date extraction, price
+ * extraction, and category batches all inherit this.
+ *
+ * Raised 30s -> 5min on 2026-08-10. At 30s, heritage-fest prose
+ * ("9, 16, 23 May • 03:30pm") timed out even with rule generation OFF, so the
+ * event got NO date. Extraction is the call that decides whether an event is
+ * dated at all, so cutting it off is strictly worse than waiting for it.
+ *
+ * The extra time is paid for by dropping the timeout RETRY, not by adding to
+ * the total — see TIMEOUT_MAX_RETRIES. Worst case for a hung call goes 60s
+ * (30s x 2) -> 300s (300s x 1), rather than the 600s a naive raise would have
+ * produced. That ceiling matters because calls are serialized through
+ * `acquireThrottleSlot` and the Actions job is capped at `timeout-minutes: 90`:
+ * the 2026-08-09 run had 9 fully-timed-out groups, which at 600s each would
+ * have exhausted the job budget and killed the run mid-scrape, losing every
+ * source that had not run yet.
+ */
+export function getExtractTimeoutMs(): number {
+  return Number(process.env.DEEPSEEK_TIMEOUT_MS ?? 300_000);
 }
 
 /**
@@ -53,8 +75,16 @@ export function getLearnTimeoutMs(): number {
  * full timeout window of server-side generation, billed even though no response
  * arrives). Non-timeout failures keep the full budget — 5xx and network errors
  * really are transient.
+ *
+ * MODIFY (2026-08-10): was 1, now 0. The deadline moved 30s -> 5min
+ * (getExtractTimeoutMs), and a retry would have made a hung call cost 600s of a
+ * serialized 90-minute job budget instead of 300s. Dropping the retry is what
+ * PAYS for the longer deadline. The 2-of-9 rescue rate above was already a poor
+ * trade at 30s; at 300s a rescue costs a further 5 minutes of wall-clock that
+ * every queued call waits behind, so it is clearly not worth it. A format that
+ * cannot answer inside 5 minutes needs a parser, not another identical request.
  */
-const TIMEOUT_MAX_RETRIES = 1;
+const TIMEOUT_MAX_RETRIES = 0;
 
 const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 
@@ -113,7 +143,8 @@ export function _resetDeepSeekThrottle(): void {
  *   returns the error tag and lets the caller fall back to `null`.
  *
  * Env overrides (mainly for tests / CI):
- *   DEEPSEEK_TIMEOUT_MS      per-attempt deadline (default 30000)
+ *   DEEPSEEK_TIMEOUT_MS      per-attempt deadline for extraction / price /
+ *                            category calls (default 300000)
  *   DEEPSEEK_LEARN_TIMEOUT_MS deadline for rule-learning calls (default 300000)
  *   DEEPSEEK_MAX_RETRIES     extra retries beyond the first try (default 2).
  *                            Timeouts are capped separately at

@@ -62,7 +62,7 @@ describe("timeout retry policy", () => {
     mod._resetDeepSeekThrottle();
   });
 
-  it("retries a timeout at most once, not the full retry budget", async () => {
+  it("does NOT retry a timeout, no matter the retry budget", async () => {
     const mockFetch = vi.fn(async () => {
       throw abortError();
     });
@@ -71,8 +71,17 @@ describe("timeout retry policy", () => {
     const { callDeepSeek } = await import("../../src/lib/deepseek.js");
     await callDeepSeek("sistic", "raw");
 
-    // 1 initial attempt + 1 timeout retry. Was 3 with maxRetries=2.
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    // BEHAVIOUR CHANGE (2026-08-10): was 2 (one initial + one timeout retry),
+    // and 3 before that under the full maxRetries=2 budget. Now 1.
+    //
+    // The extraction deadline moved 30s -> 5min so heritage-fest prose stops
+    // losing its date. Keeping the retry would have made a hung call cost 600s
+    // of a serialized 90-minute Actions budget; dropping it holds the worst case
+    // at 300s. That trade is what pays for the longer deadline. The retry was
+    // already weak — Actions logs showed it rescuing 2 of 9 timed-out calls
+    // while burning 14 extra billed requests — and at 300s a rescue also costs
+    // 5 more minutes that every queued call waits behind.
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("still uses the full retry budget for transient HTTP failures", async () => {
@@ -106,7 +115,13 @@ describe("timeout retry policy", () => {
     expect(mockFetch).toHaveBeenCalledTimes(3);
   });
 
-  it("a timeout followed by a success on the single retry still resolves", async () => {
+  it("treats a timeout as terminal — a would-be successful retry never happens", async () => {
+    // BEHAVIOUR CHANGE (2026-08-10): this case previously asserted that a
+    // timeout followed by a success on the single retry resolved. That path no
+    // longer exists (TIMEOUT_MAX_RETRIES = 0), so the case is inverted to pin
+    // the new contract: even though attempt 2 WOULD have succeeded, it is never
+    // made, and the caller gets null. Kept rather than deleted so the give-up is
+    // visibly deliberate — this is the cost side of the 5-minute deadline.
     let n = 0;
     const mockFetch = vi.fn(async () => {
       n += 1;
@@ -118,8 +133,8 @@ describe("timeout retry policy", () => {
     const { callDeepSeek } = await import("../../src/lib/deepseek.js");
     const out = await callDeepSeek("sistic", "raw");
 
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(out).not.toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(out).toBeNull();
   });
 
   it("gives rule learning a longer deadline and no timeout retry", async () => {
