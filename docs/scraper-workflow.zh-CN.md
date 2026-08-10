@@ -564,12 +564,27 @@ upsertEvents recompute → suspicious 行？
     │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
     │
     ▼ end-of-group flushAll → processBatch
+    │
+    ├─ 答案 CHANGED 了分类？
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT（现有 sticky 学习）
-    │     └─ deepseek_category_cache UPSERT（新增）
+    │     └─ deepseek_category_cache UPSERT
+    │
+    └─ 答案 CONFIRMED 了分类？
+          ├─ 不做 events UPDATE（没有变化），也不计入 fixed
+          └─ deepseek_category_cache UPSERT  ← 仍然写缓存；见下
 ```
 
 关键属性：
+
+- **确认型答案同样要写缓存。** 到 2026-08-10 之前,`processBatch` 在
+  DeepSeek 答案与当前分类相同时提前 `continue`,把缓存写入和(本应
+  跳过的)UPDATE 一起丢掉了。于是该事件永远保持 suspicious,**每次**
+  scrape 都被重新发送 —— 278 个 fast-group 可疑事件中 247 个(89%)
+  没有缓存行,约等于每次运行 13 个纯重复 batch,一天两次。这恰好就是
+  这个缓存要消灭的"零衰减"模式:所谓顽固事件,正是 DeepSeek 反复确认
+  "本来就对"的那些。现在两条路径都通过共享的 `cacheAnswer` 写缓存。
+  只缓存"有变化"的答案是 bug,不是优化。
 
 - **键是 per-event 不是 per-batch。** 分类 DeepSeek prompt 把 ≤ 20
   个事件混在一起；batch 组成每次 scrape 都不同，所以"batch prompt

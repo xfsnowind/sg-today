@@ -607,12 +607,29 @@ upsertEvents recompute → suspicious row?
     │     └─ miss / stale / error → enqueueSuspicious as before
     │
     ▼ end-of-group flushAll → processBatch
+    │
+    ├─ answer CHANGES the categories?
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT (existing sticky learning)
-    │     └─ deepseek_category_cache UPSERT (NEW)
+    │     └─ deepseek_category_cache UPSERT
+    │
+    └─ answer CONFIRMS the categories?
+          ├─ no events UPDATE (nothing changed), not counted as a fix
+          └─ deepseek_category_cache UPSERT  ← still cached; see below
 ```
 
 Key properties:
+
+- **A confirming answer is cached too.** Until 2026-08-10 `processBatch`
+  returned early when DeepSeek's answer equalled the current category,
+  dropping the cache write along with the (correctly skipped) UPDATE. The
+  event therefore stayed suspicious and was re-sent on **every** scrape —
+  247 of 278 suspicious fast-group events (89%) had no cache row, roughly
+  13 repeat batches per run, twice a day. That is precisely the "no decay"
+  pattern this cache exists to kill: the stubborn rows are the ones
+  DeepSeek keeps confirming as already-correct. Both paths now write the
+  cache through a shared `cacheAnswer` helper. Caching only *changes* is
+  the bug, not an optimization.
 
 - **Per-event key, not per-batch.** The DeepSeek prompt for category
   fixes mixes a batch of up to 20 events; batch composition changes
