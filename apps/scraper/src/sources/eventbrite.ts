@@ -460,6 +460,16 @@ export async function scrapeEventbrite(): Promise<{
               err instanceof Error ? err.message : String(err),
             );
           }
+
+          // Phase 2 — learn a reusable rule so this format stops calling
+          // DeepSeek on future scrapes. The event's date is already committed
+          // above; this can only ever return false.
+          const { learnRuleFromInlineCall } = await import("../lib/inline-rule-learning.js");
+          await learnRuleFromInlineCall("eventbrite", rawText, {
+            is_reusable: ds.is_reusable,
+            confidence: ds.confidence,
+            title: event.title,
+          });
         } else {
           // PR 6c — DeepSeek returned but confidence too low / missing
           // fields. The cron retry path is gone; applyOccurrenceAutoFix

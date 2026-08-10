@@ -305,6 +305,17 @@ export async function fetchDetailTime(
             );
           }
 
+          // Phase 2 — learn a reusable rule so this format stops calling
+          // DeepSeek on future scrapes. Awaited (not fire-and-forget) so the
+          // process can't exit mid-write, but it can only ever return false;
+          // the date above is already committed either way.
+          const { learnRuleFromInlineCall } = await import("../lib/inline-rule-learning.js");
+          await learnRuleFromInlineCall("sistic", contextText, {
+            is_reusable: dsResult.is_reusable,
+            confidence: dsResult.confidence,
+            title: alias,
+          });
+
           return {
             start: dsResult.extracted.start_time ?? "00:00",
             end: dsResult.extracted.end_time ?? null,
