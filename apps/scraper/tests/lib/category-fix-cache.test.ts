@@ -131,7 +131,13 @@ describe("processBatch → deepseek_category_cache integration", () => {
     expect(mockPutCachedCategory).not.toHaveBeenCalled();
   });
 
-  it("does NOT write cache when DeepSeek returns the same categories (skip path)", async () => {
+  // BEHAVIOUR CHANGE (2026-08-10): a confirming answer is now CACHED. It was
+  // previously dropped along with the (correctly skipped) events UPDATE, so the
+  // event stayed suspicious and was re-sent every scrape — 89% of suspicious
+  // fast-group events had no cache row, ~13 repeat batches per run. That
+  // defeated the purpose of the cache as stated in the commit that added it
+  // (34057d4). Full coverage in category-fix-cache-confirmed.test.ts.
+  it("NOW writes cache when DeepSeek returns the same categories (no re-send)", async () => {
     mockFetchDeepSeekJson.mockResolvedValueOnce({
       results: [{ id: "db-4", category: ["others"] }],
     });
@@ -148,9 +154,9 @@ describe("processBatch → deepseek_category_cache integration", () => {
       },
     ]);
 
-    // Same answer → processBatch's no-op skip path → no UPDATE, no
-    // cache write.
-    expect(mockPutCachedCategory).not.toHaveBeenCalled();
+    expect(mockPutCachedCategory).toHaveBeenCalledWith("meetup", "ev-cache-4", ["others"]);
+    // Still no events UPDATE — nothing changed, so there is nothing to write.
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("survives a cache write throw and continues processing the batch", async () => {

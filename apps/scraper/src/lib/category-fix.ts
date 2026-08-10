@@ -314,6 +314,30 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
  * Returns `{ fixed, keywordsLearned }`. Invalidates the keyword cache here when
  * any row was written, so callers don't need to remember to.
  */
+/**
+ * Persist a DeepSeek answer to the cross-cron answer cache so a later scrape
+ * with the same (source, source_id) skips the batch entirely.
+ *
+ * Used for BOTH a correction and a confirmation — the API charge is identical,
+ * so discarding either one guarantees paying for it again. Errors are non-fatal
+ * (the categories are already committed); skips when `source_id` is missing,
+ * which only happens in legacy fixtures.
+ */
+async function cacheAnswer(
+  original: SuspiciousCategoryEvent,
+  finalCategory: string[],
+): Promise<void> {
+  if (!original.source_id) return;
+  try {
+    await putCachedDeepSeekCategory(original.source, original.source_id, finalCategory);
+  } catch (err) {
+    console.warn(
+      `[category-fix] deepseek_category_cache write failed for ${original.source}/${original.source_id}:`,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+}
+
 export async function processBatch(
   batch: SuspiciousCategoryEvent[],
 ): Promise<{ fixed: number; keywordsLearned: number }> {
@@ -330,16 +354,23 @@ export async function processBatch(
     const origNonFree = original.category.filter((c) => c !== "free");
     const newNonFree = result.category;
 
-    if (
-      origNonFree.length === newNonFree.length &&
-      origNonFree.every((c) => newNonFree.includes(c))
-    ) {
-      continue;
-    }
-
     // Preserve "free" status from original.
     const hasFree = original.category.includes("free");
     const finalCategory = hasFree ? [...newNonFree, "free"] : newNonFree;
+
+    const confirmsExisting =
+      origNonFree.length === newNonFree.length && origNonFree.every((c) => newNonFree.includes(c));
+
+    // DeepSeek agrees with what we already have. There is nothing to UPDATE and
+    // it is not a "fix" — but the answer was paid for and MUST be cached, or the
+    // event stays suspicious and is re-sent on every scrape forever. Skipping
+    // this write is what left 89% of suspicious fast-group events uncached
+    // (~13 repeat batches per run) and defeated the whole point of the cache
+    // (see 34057d4: "the same stubborn rows re-entering the batch every cron").
+    if (confirmsExisting) {
+      await cacheAnswer(original, finalCategory);
+      continue;
+    }
 
     const { error: updateError } = await supabase
       .from("events")
@@ -353,19 +384,7 @@ export async function processBatch(
     );
     fixed++;
 
-    // Cross-cron answer cache, so a future scrape with the same
-    // (source, source_id) skips the DeepSeek batch entirely. Errors are
-    // non-fatal. Skip when source_id is missing (legacy fixture only).
-    if (original.source_id) {
-      try {
-        await putCachedDeepSeekCategory(original.source, original.source_id, finalCategory);
-      } catch (err) {
-        console.warn(
-          `[category-fix] deepseek_category_cache write failed for ${original.source}/${original.source_id}:`,
-          err instanceof Error ? err.message : String(err),
-        );
-      }
-    }
+    await cacheAnswer(original, finalCategory);
 
     // Sticky learning — persist the correction as category_keywords rows so the
     // next upsertEvents recompute reproduces it instead of clobbering it.
