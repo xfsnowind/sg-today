@@ -285,6 +285,17 @@ DeepSeek；调用方决定要不要升级。
    不分页的话,生产 1,445 条规则里有 445 条(30.8%)从未被加载 ——
    且集中在流量最大的源上 —— 所以 sticky 闭环对三分之一的规则早已静默
    失效。
+
+   **命中遥测**(2026-08-11):`categorizeEvent` 通过一个可选收集器上报
+   每一个命中的 anchor(它仍是纯函数 —— 规则形状内联重声明正是为了不
+   依赖 supabase),而 `upsertEvents`(唯一传 `dbKeywords` 的调用点)
+   通过 `touchCategoryKeywords()` 每批一次写入 `last_used_at`。这一列
+   从建表起就存在,`/admin/category-keywords` 也一直渲染 "last used …"
+   一行,但**从来没有任何写入方**:生产 1,506 行全是 null,那一行一次
+   都没显示过。它的意义不止于这个标签 —— "N 次 scrape 从未命中" 是淘汰
+   anchor 唯一站得住脚的依据,因为标题匹配快照分不清「已死的一次性
+   事件」和「当前只列了一场的系列活动」。best-effort:写入失败只记日志
+   并吞掉,绝不让一次分类已提交的 scrape 失败。
 2. **回退：** 词边界关键词 regex →
    `EXTRA_PATTERNS`（每个分类的复杂 regex）→
    `TITLE_ONLY_KEYWORDS`（`walk` / `run` 这类通用词只匹配标题）→
@@ -306,9 +317,25 @@ buffer。group 末尾，`flushAll()` 把它排到
 1. 按 20 一批分组。
 2. 调 `callDeepSeekCategory()`（每批一次 HTTP）。
 3. UPDATE `events.category[]`。
-4. `buildKeywordRules()` 剥掉 `@ Venue` / `(May 2026)` 后缀,
-   小写化,然后 upsert 到 `category_keywords`,让下次 scrape 的
-   Step 0 重现这次修正而不必再调 DeepSeek。`isUsableCategoryKeyword()`
+4. `buildKeywordRules()` 通过 `chooseAnchor()` 选定 anchor,upsert 到
+   `category_keywords`,让下次 scrape 的 Step 0 重现这次修正而不必再调
+   DeepSeek。**anchor 由 DeepSeek 自己给出**(2026-08-11):批量 prompt
+   要求每个事件返回一个 `"anchor"` —— 标题中足以支撑该分类的最短短语,
+   排除日期/场馆/人名,一次性事件返回 `null`。之前的机械式
+   `extractCategoryKeyword()`(剥 `@ Venue` / `(May 2026)`、小写化)
+   无法判断**哪几个词**携带信号:在 1,506 条生产行上实测,671 条
+   (44.6%) 有 6 个以上词 —— 基本就是整条标题 —— 且 945 个 anchor
+   (73.2%) 只匹配一个事件,也就是对下次 scrape 毫无节省。在同一次调用
+   里顺便问几乎不花钱(每事件几个 token),不同于 date rule 的 TASK 3
+   —— 那是代码生成,会把调用拖过 deadline。`chooseAnchor()` **只在模型
+   给的 anchor 确实是标题子串时才采用**(空白归一化 + 忽略大小写),
+   否则回退到 `extractCategoryKeyword()`:把 `"Morning Exercise"` 改写成
+   `"fitness class"` 这类同义转写在构造上就不可能命中 —— 和之前 inline
+   date rule 训练在 prompt 而非触发文本上、6 条命中 0 条是同一类错误。
+   因此坏 anchor 只损失可复用规则,绝不影响分类修正本身。注意无论
+   anchor 质量如何,这都救不了 onepa 的新事件流:它 97.8% 的标题唯一
+   (日期戳进标题),那需要给硬编码 `CATEGORY_KEYWORDS` 补活动类型词。
+   `isUsableCategoryKeyword()`
    在写入端把关:没有分类信号的 anchor 直接不写(对
    `events.category` 的修正照旧生效)。拒绝纯数字串(`"2026"`、
    `"20260606"`)、可带年份的裸月份/星期词、以及纯 ASCII 且字母数字
@@ -813,7 +840,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 |------|------|
 | `/admin/scrapers` | 单源最近一次运行时间戳 + 手动触发 |
 | `/admin/rules` | `date_format_rules` 浏览器 —— 拆分计数、状态过滤、`is_active=false` 的"needs review"徽章 |
-| `/admin/category-keywords` | `category_keywords` 浏览器 —— 同样形状；按行展示 `source_event_count` + `last_used_at` |
+| `/admin/category-keywords` | `category_keywords` 浏览器 —— 同样形状；按行展示 `source_event_count` + `created_at` + `last_used_at`（未命中则显示 "never used"） |
 | `/admin/price-patterns` | `price_patterns` 浏览器 —— 同样形状；按行展示 `match_count` + `last_matched_at` |
 | `/admin/review` | 标 `needs_review` 的事件 —— 提升到 `confirmed` 或人工修复 |
 

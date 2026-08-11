@@ -108,11 +108,39 @@ export function isSuspiciousCategory(category: string[], source: string): boolea
   return false;
 }
 
+/**
+ * Pick the anchor to learn from: the model's suggestion when it genuinely occurs
+ * in the title, otherwise the mechanical `extractCategoryKeyword` fallback.
+ *
+ * The substring check is the load-bearing part. A learned anchor is only useful
+ * if it matches the text `categorizeEvent` will later be given, so a paraphrase
+ * ("fitness class" for "Morning Exercise") produces a row that can never fire —
+ * the same unreachable-by-construction failure as the inline date rules that
+ * were trained on the DeepSeek prompt rather than the trigger text and matched 0
+ * of 6. Verifying is cheap and makes model hallucination a non-issue.
+ *
+ * Whitespace is collapsed on both sides for the same reason `categorizeEvent`
+ * does it: 13 production events had a double space in the title and so carried an
+ * anchor that could not match their own title.
+ */
+export function chooseAnchor(title: string, modelAnchor?: string | null): string {
+  const fallback = extractCategoryKeyword(title);
+  if (!modelAnchor) return fallback;
+
+  const anchor = modelAnchor.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!anchor) return fallback;
+
+  const haystack = title.replace(/\s+/g, " ").trim().toLowerCase();
+  return haystack.includes(anchor) ? anchor : fallback;
+}
+
 export function buildKeywordRules(
   ev: { title: string; source: string },
   categories: string[],
+  /** Anchor suggested by DeepSeek in the same call as the classification. */
+  modelAnchor?: string | null,
 ): BuiltKeywordRule[] {
-  const keyword = extractCategoryKeyword(ev.title);
+  const keyword = chooseAnchor(ev.title, modelAnchor);
   // Withhold the reusable rule when the anchor carries no category signal. The
   // DeepSeek correction to events.category still stands — only the rule drops.
   if (!isUsableCategoryKeyword(keyword)) return [];
@@ -165,19 +193,38 @@ Events:
 ${eventList}
 
 Return JSON object with "results" array. Use the exact id from each event:
-{ "results": [ { "id": "exact-event-id", "category": ["cat1", "cat2"] }, ... ] }
+{ "results": [ { "id": "exact-event-id", "category": ["cat1", "cat2"], "anchor": "reusable phrase" }, ... ] }
 
 Rules:
 - Use your world knowledge: artist names, venue types, event series
 - A concert by a known musician/band → include "music"
 - A comedy show/standup → "arts" (not "music")
 - If truly uncategorizable → ["others"]
-- Be concise, return only the JSON`;
+- Be concise, return only the JSON
+
+The "anchor" is the SHORTEST phrase from the title that justifies your category,
+so the same category can be reapplied to future events without asking you again:
+- Copy it VERBATIM from the title — an exact substring, same words, same order.
+  Do not paraphrase, translate, or invent wording. A phrase that is not in the
+  title is useless to us.
+- Exclude dates, years, times, venue names, branch codes and personal names —
+  those identify one event, not a kind of event.
+- Prefer the activity type ("morning exercise", "durian party", "briskwalk")
+  over the full title.
+- Return "anchor": null when the title has no reusable phrase (a one-off event,
+  or a title that is only a name plus a date). null is the right answer often —
+  a forced anchor becomes a permanent rule that matches one event ever.`;
 }
 
 interface CategoryFixResult {
   id: string;
   category: string[];
+  /**
+   * Shortest title phrase justifying the category, for reuse as a
+   * `category_keywords` anchor. Optional and untrusted — verified as a real
+   * substring of the title by `chooseAnchor` before it is persisted.
+   */
+  anchor?: string | null;
 }
 
 /** Shape accepted by `processBatch` — one suspicious event. */
@@ -388,7 +435,15 @@ export async function processBatch(
 
     // Sticky learning — persist the correction as category_keywords rows so the
     // next upsertEvents recompute reproduces it instead of clobbering it.
-    const rules = buildKeywordRules({ title: original.title, source: original.source }, newNonFree);
+    // The anchor comes from the same call as the classification. It is untrusted:
+    // `chooseAnchor` keeps it only if it really occurs in the title, and
+    // `isUsableCategoryKeyword` still vetoes a signal-free anchor even when the
+    // model chose it.
+    const rules = buildKeywordRules(
+      { title: original.title, source: original.source },
+      newNonFree,
+      typeof result.anchor === "string" ? result.anchor : null,
+    );
     let ruleSaved = false;
     let ruleSaveError: string | undefined;
     if (rules.length > 0) {

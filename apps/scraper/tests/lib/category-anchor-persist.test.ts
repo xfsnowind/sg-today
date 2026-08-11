@@ -1,0 +1,143 @@
+/**
+ * `processBatch` persists the model's anchor, not the whole title.
+ *
+ * The anchor has to survive from the DeepSeek response all the way to the
+ * `category_keywords` row, and a missing `anchor` must degrade to the previous
+ * mechanical behaviour rather than dropping the rule — that is what keeps this an
+ * ADD rather than a change in what gets learned.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { mockFetch, mockUpsert, mockUpdateEq, capturedUpserts } = vi.hoisted(() => {
+  const capturedUpserts: unknown[][] = [];
+  return {
+    capturedUpserts,
+    mockFetch: vi.fn(),
+    mockUpsert: vi.fn((rows: unknown[]) => {
+      capturedUpserts.push(rows);
+      return Promise.resolve({ error: null });
+    }),
+    mockUpdateEq: vi.fn().mockResolvedValue({ error: null }),
+  };
+});
+
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: vi.fn((table: string) => ({
+      update: () => ({ eq: mockUpdateEq }),
+      upsert: (rows: unknown[]) => {
+        if (table === "category_keywords") return mockUpsert(rows);
+        return Promise.resolve({ error: null });
+      },
+    })),
+  },
+}));
+
+vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+  clearCategoryKeywordCache: vi.fn(),
+}));
+vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+  putCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  CATEGORY_BATCH_SOURCE: "category-batch",
+  recordCallDetail: vi.fn(),
+  recordCategoryCall: vi.fn(),
+}));
+vi.mock("../../src/lib/autofix-buffer.js", () => ({ recordCategoryFix: vi.fn() }));
+
+import { processBatch, extractCategoryKeyword } from "../../src/lib/category-fix.js";
+
+const TITLE = "20260811 Morning Exercise at Rainbow Ville";
+
+function batch() {
+  return [
+    {
+      id: "e1",
+      source_id: "sid-1",
+      title: TITLE,
+      description: null,
+      source: "onepa",
+      category: ["others"],
+    },
+  ];
+}
+
+/** Stub the DeepSeek HTTP layer with one results row. */
+function respondWith(result: Record<string, unknown>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify({ results: [result] }) } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      }),
+    }),
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  capturedUpserts.length = 0;
+  process.env.DEEPSEEK_API_KEY = "test-key";
+  process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
+  delete process.env.SKIP_DEEPSEEK;
+});
+
+describe("processBatch anchor persistence", () => {
+  it("persists the model anchor rather than the mechanical whole-title anchor", async () => {
+    respondWith({ id: "e1", category: ["sports"], anchor: "Morning Exercise" });
+
+    const { keywordsLearned } = await processBatch(batch());
+
+    expect(keywordsLearned).toBe(1);
+    const rows = capturedUpserts[0] as Array<{ keyword: string }>;
+    expect(rows[0].keyword).toBe("morning exercise");
+    expect(rows[0].keyword).not.toBe(extractCategoryKeyword(TITLE));
+  });
+
+  it("falls back to the mechanical anchor when the model returns anchor:null", async () => {
+    respondWith({ id: "e1", category: ["sports"], anchor: null });
+
+    await processBatch(batch());
+
+    const rows = capturedUpserts[0] as Array<{ keyword: string }>;
+    expect(rows[0].keyword).toBe(extractCategoryKeyword(TITLE));
+  });
+
+  it("falls back when the model omits anchor entirely — old response shape", async () => {
+    // The response contract must stay backward compatible: an older cached or
+    // retried answer without the field must still learn what it learned before.
+    respondWith({ id: "e1", category: ["sports"] });
+
+    await processBatch(batch());
+
+    const rows = capturedUpserts[0] as Array<{ keyword: string }>;
+    expect(rows[0].keyword).toBe(extractCategoryKeyword(TITLE));
+  });
+
+  it("accepts the classification even when the anchor is a hallucination", async () => {
+    // The category correction is the primary product; a bad anchor must only
+    // cost us the reusable rule, never the fix itself.
+    respondWith({ id: "e1", category: ["sports"], anchor: "fitness class" });
+
+    const { fixed } = await processBatch(batch());
+
+    expect(fixed).toBe(1);
+    const rows = capturedUpserts[0] as Array<{ keyword: string }>;
+    expect(rows[0].keyword).toBe(extractCategoryKeyword(TITLE));
+  });
+
+  it("does not reject a result row just because anchor is a non-string", async () => {
+    // Validation must stay on `id` + `category`. Tightening it to require a
+    // well-typed anchor would discard a paid-for classification.
+    respondWith({ id: "e1", category: ["sports"], anchor: 42 });
+
+    const { fixed } = await processBatch(batch());
+    expect(fixed).toBe(1);
+  });
+});
+
+void mockFetch;

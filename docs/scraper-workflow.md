@@ -308,6 +308,21 @@ always wins over an optimistic `is_free=true` flag — see
    1000): un-paged, 445 of 1,445 production rules (30.8%) were never
    loaded at all — concentrated in the highest-volume sources — so the
    sticky loop had silently stopped closing for a third of its rules.
+
+   **Firing telemetry** (2026-08-11): `categorizeEvent` reports every
+   anchor that fired through an optional collector (it stays a pure
+   function — its rule shape is re-declared inline precisely to avoid a
+   supabase dependency), and `upsertEvents` — the only call site that
+   passes `dbKeywords` — stamps `last_used_at` once per batch via
+   `touchCategoryKeywords()`. The column had existed since the table was
+   created and `/admin/category-keywords` rendered a "last used …" line
+   from it, but **nothing ever wrote it**: all 1,506 production rows were
+   null and that line had never once displayed. This matters beyond the
+   label — "never fired across N scrapes" is the only sound basis for
+   retiring an anchor, since a title-match snapshot cannot distinguish a
+   dead one-off from a series with a single edition currently listed.
+   Best-effort: a failed stamp is logged and swallowed, never failing a
+   scrape whose categories are already committed.
 2. **Fallback:** word-boundary keyword regex →
    `EXTRA_PATTERNS` (per-category complex regex) →
    `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
@@ -333,10 +348,30 @@ per-process buffer during `upsertEvents`. At end of group,
 1. Batches in groups of 20.
 2. Calls `callDeepSeekCategory()` (one HTTP call per batch).
 3. Updates `events.category[]`.
-4. `buildKeywordRules()` strips `@ Venue` / `(May 2026)` suffixes,
-   lowercases, then upserts into `category_keywords` so the next
-   scrape's Step 0 reproduces the correction without re-calling
-   DeepSeek. `isUsableCategoryKeyword()` gates the write: an anchor with
+4. `buildKeywordRules()` picks the anchor via `chooseAnchor()` and
+   upserts into `category_keywords` so the next scrape's Step 0
+   reproduces the correction without re-calling DeepSeek.
+   **The anchor comes from DeepSeek itself** (2026-08-11): the batch
+   prompt asks for an `"anchor"` per event — the shortest title phrase
+   justifying the category, excluding dates/venues/names, or `null` for
+   a one-off. The previous mechanical `extractCategoryKeyword()` (strip
+   `@ Venue` / `(May 2026)`, lowercase) had no way to judge WHICH words
+   carry the signal, so measured over 1,506 production rows 671 (44.6%)
+   were 6+ words — effectively a whole title — and 945 anchors (73.2%)
+   matched exactly one event, i.e. saved nothing on the next scrape.
+   Asking in the same call is nearly free (a few tokens/event), unlike
+   the date-rule TASK 3 which was code generation and blew the deadline.
+   `chooseAnchor()` keeps the model's anchor **only if it is a real
+   substring of the title** (whitespace-collapsed, case-insensitive) and
+   otherwise falls back to `extractCategoryKeyword()`: a paraphrase such
+   as `"fitness class"` for `"Morning Exercise"` would be unreachable by
+   construction — the same failure as the inline date rules trained on
+   the prompt instead of the trigger text, which matched 0 of 6. A bad
+   anchor therefore costs only the reusable rule, never the correction.
+   Note this cannot help onepa's new-event stream regardless of anchor
+   quality: 97.8% of its titles are unique (date stamped in), so that
+   needs activity-type words added to the hardcoded `CATEGORY_KEYWORDS`.
+   `isUsableCategoryKeyword()` gates the write: an anchor with
    no category signal is withheld (the correction to `events.category`
    still stands). Rejected are pure digit runs (`"2026"`, `"20260606"`),
    bare month/weekday tokens with an optional year, and ASCII-only
@@ -883,7 +918,7 @@ Read-only browsers + manual triggers in `apps/web/app/admin/`:
 |------|---------|
 | `/admin/scrapers` | Per-source last-run timestamps + manual trigger |
 | `/admin/rules` | `date_format_rules` browser — split counts, status filter, "needs review" badge for `is_active=false` |
-| `/admin/category-keywords` | `category_keywords` browser — same shape; shows `source_event_count` + `last_used_at` per row |
+| `/admin/category-keywords` | `category_keywords` browser — same shape; shows `source_event_count` + `created_at` + `last_used_at` (or an explicit "never used") per row |
 | `/admin/price-patterns` | `price_patterns` browser — same shape; shows `match_count` + `last_matched_at` per row |
 | `/admin/review` | Events flagged `needs_review` — promote to `confirmed` or fix manually |
 
