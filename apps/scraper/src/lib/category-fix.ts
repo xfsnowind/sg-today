@@ -14,12 +14,20 @@ import { recordCategoryFix } from "./autofix-buffer.js";
  * same series at any other venue without a per-event correction.
  */
 export function extractCategoryKeyword(title: string): string {
-  return title
-    .replace(/\s*[@—–\-—]\s*[^()]*$/u, "") // "@ Venue" / " - Venue"
-    .replace(/\s*\([^)]*\)\s*$/u, "") // "(May 2026)" / "(Beginner)"
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+  return (
+    title
+      // "@ Venue" / " - Venue". Whitespace is REQUIRED around the separator,
+      // otherwise a joint hyphenated word is cut mid-word: `\s*` truncated 573 of
+      // 10,726 production anchors, "K-bridge Social Mix" -> "k" (which
+      // isUsableCategoryKeyword then vetoes, so the event learned nothing at all)
+      // and "Building Multi-Agent AI Systems" -> "building multi". `@` keeps
+      // optional whitespace — it is never part of a word.
+      .replace(/(?:\s*@\s*|\s+[—–-]\s+)[^()]*$/u, "")
+      .replace(/\s*\([^)]*\)\s*$/u, "") // "(May 2026)" / "(Beginner)"
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase()
+  );
 }
 
 /**
