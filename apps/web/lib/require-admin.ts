@@ -44,7 +44,10 @@ function unauthorized(): Response {
 export async function requireAdmin(request: Request): Promise<{ email: string }> {
   const header = request.headers.get("authorization") ?? "";
   const token = /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, "").trim() : "";
-  if (!token) throw unauthorized();
+  if (!token) {
+    console.warn("[require-admin] rejected: no bearer token on the request");
+    throw unauthorized();
+  }
 
   const supabase = createClient(
     requireEnv(process.env.NEXT_PUBLIC_SUPABASE_URL, "NEXT_PUBLIC_SUPABASE_URL"),
@@ -53,10 +56,30 @@ export async function requireAdmin(request: Request): Promise<{ email: string }>
 
   const { data, error } = await supabase.auth.getUser(token);
   const email = data.user?.email?.toLowerCase();
-  if (error || !email) throw unauthorized();
+  if (error || !email) {
+    console.warn(
+      `[require-admin] rejected: token not accepted by GoTrue (${error?.message ?? "no email on user"})`,
+    );
+    throw unauthorized();
+  }
 
   const allowlist = adminAllowlist();
-  if (allowlist.length === 0 || !allowlist.includes(email)) throw unauthorized();
+  if (allowlist.length === 0) {
+    console.warn(
+      `[require-admin] rejected: ADMIN_EMAILS is unset or empty, so every request is refused (fail-closed). Signed-in account: ${email}`,
+    );
+    throw unauthorized();
+  }
+  if (!allowlist.includes(email)) {
+    // The email is logged because it is the one fact that resolves the
+    // ambiguity, and the operator already has it in Supabase. The allow-list
+    // CONTENTS are never logged — only its size, which answers "is it even
+    // configured?" without publishing the roster into deploy logs.
+    console.warn(
+      `[require-admin] rejected: ${email} is not in ADMIN_EMAILS (${allowlist.length} ${allowlist.length === 1 ? "entry" : "entries"} configured)`,
+    );
+    throw unauthorized();
+  }
 
   return { email };
 }
