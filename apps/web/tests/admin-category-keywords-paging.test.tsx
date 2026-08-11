@@ -17,10 +17,17 @@
  * "did I get fewer rows than I asked for".
  *
  * These tests drive the mock through `.range(from, to)` and assert the page
- * requests successive windows and renders rows from ALL of them.
+ * requests successive windows and makes rows from ALL of them reachable.
+ *
+ * Scope note: this file is about the FETCH. How many of the fetched rows the DOM
+ * carries at once is render pagination, pinned separately in
+ * `admin-category-keywords-pagination.test.tsx`. Keeping the two apart matters
+ * because they pull in opposite directions — the fetch must be exhaustive, the
+ * render must not be — and conflating them is how "fix the slow page" turns back
+ * into "silently hide 491 rows".
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import AdminCategoryKeywordsPage from "@/app/admin/category-keywords/page";
 
 const PAGE_SIZE = 1000;
@@ -110,16 +117,32 @@ describe("/admin/category-keywords pages past the db-max-rows clamp", () => {
     await waitFor(() => expect(screen.getByText(new RegExp(`${TOTAL} total`))).toBeInTheDocument());
   });
 
-  it("renders a row that lives BEYOND the first page", async () => {
+  it("makes a row that lives BEYOND the first fetch page reachable", async () => {
+    // SPEC CHANGE (render pagination): this used to assert `keyword-1200` was in
+    // the initial DOM, which held only because the page rendered all 1,491 rows
+    // at once. The render is now paginated, so immediate presence is the wrong
+    // proxy — but the property being protected is unchanged and still load-bearing:
+    // a row past the PostgREST clamp must be REACHABLE, because an admin cannot
+    // delete a rule that renders on no page at all.
+    //
+    // Filtering to the source that only exists beyond the clamp is the sharpest
+    // form of the check: it can only pass if the second fetch window was walked.
     render(<AdminCategoryKeywordsPage />);
     await waitFor(() => expect(screen.queryByText("Loading...")).not.toBeInTheDocument());
 
-    // keyword-1200 sits in the second window; unreachable before the fix.
-    await waitFor(() => expect(screen.getByText("keyword-1200")).toBeInTheDocument());
-    // Its source group heading must appear too — the group list is derived from
-    // the rows actually loaded. Scoped to the heading because "onepa" also shows
-    // up as a source-filter <option>.
-    expect(screen.getByRole("heading", { name: /onepa/ })).toBeInTheDocument();
+    // "onepa" rows are all at index >= 1000, i.e. entirely in the second window.
+    // The <option> existing at all proves those rows were loaded.
+    const sourceFilter = screen.getByLabelText(/source filter/i) as HTMLSelectElement;
+    expect(Array.from(sourceFilter.options).map((o) => o.value)).toContain("onepa");
+
+    fireEvent.change(sourceFilter, { target: { value: "onepa" } });
+
+    await waitFor(() => {
+      // keyword-1000 leads the beyond-the-clamp group once filtered to it.
+      expect(screen.getByText("keyword-1000")).toBeInTheDocument();
+      // Scoped to the heading because "onepa" is also a source-filter <option>.
+      expect(screen.getByRole("heading", { name: /onepa/ })).toBeInTheDocument();
+    });
   });
 
   it("stops once the exact count is reached (no runaway loop)", async () => {
