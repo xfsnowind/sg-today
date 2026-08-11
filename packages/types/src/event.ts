@@ -153,6 +153,12 @@ export interface EventInsert {
   status?: string;
   raw_date_text?: string | null;
   raw_price_text?: string | null;
+  /**
+   * When DeepSeek last ANSWERED about this event's price prose, applied or not.
+   * null = never asked. Suppresses re-asking within `PRICE_ASK_TTL_DAYS`, which
+   * is what stops a confident-but-one-sided answer being re-billed every scrape.
+   */
+  price_asked_at?: string | null;
   review_status?: string | null;
   deepseek_response?: Record<string, unknown> | null;
   is_recurring?: boolean;

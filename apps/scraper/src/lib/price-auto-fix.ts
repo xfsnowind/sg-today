@@ -26,6 +26,16 @@ function isDeepSeekSkipped(): boolean {
 const CONFIDENCE_THRESHOLD_RESOLVE = 70;
 const CONFIDENCE_THRESHOLD_ACTIVATE = 80;
 
+/**
+ * How long a recorded ask (`events.price_asked_at`) suppresses a re-ask, on BOTH
+ * the scrape path (`applyPriceAutoFix`) and the audit path (`runPriceFix`). A
+ * price is far more stable than a date but not immutable — a venue can reprice —
+ * so suppression is deliberately finite. Lives here rather than in
+ * inline-autofix.ts because that module already imports this one, so this
+ * direction keeps the dependency acyclic.
+ */
+export const PRICE_ASK_TTL_DAYS = 30;
+
 export interface PriceAutoFixResult {
   resolved: boolean;
   price: { min: number; max: number; currency: string; isFree: boolean } | null;
@@ -142,13 +152,32 @@ export async function runPriceFix(): Promise<{ fixed: number }> {
     return { fixed: 0 };
   }
 
-  const { data: events } = await supabase
+  // `price_asked_at` must be filtered HERE, in the query, not after fetching:
+  // this select's shape (is_free=false AND price_min IS NULL AND raw_price_text
+  // IS NOT NULL) is now PRECISELY the set of events `applyPriceAutoFix` records
+  // as unanswerable, because it writes the snippet back. Without this filter the
+  // repeat billing just moves out of the scrape and into every audit run.
+  //
+  // A stamp older than PRICE_ASK_TTL_DAYS is stale and eligible again, matching
+  // the scrape-side suppression window.
+  // Guarded for the same reason as the write side: filtering on a column the
+  // deployed schema lacks makes the whole query fail, not degrade. Set
+  // PRICE_ASKED_COLUMN=0 until the migration is applied.
+  const askCutoff = new Date(Date.now() - PRICE_ASK_TTL_DAYS * 86_400_000).toISOString();
+  const askedFlag = process.env.PRICE_ASKED_COLUMN;
+  const askedColumnEnabled = askedFlag !== "0" && askedFlag !== "false";
+
+  let query = supabase
     .from("events")
     .select("id, title, source, raw_price_text")
     .eq("status", "active")
     .eq("is_free", false)
     .is("price_min", null)
     .not("raw_price_text", "is", null);
+  if (askedColumnEnabled) {
+    query = query.or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`);
+  }
+  const { data: events } = await query;
 
   if (!events || events.length === 0) {
     console.log("\n[price-fix] No events need price fix");

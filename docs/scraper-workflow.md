@@ -270,6 +270,68 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
   via `callDeepSeekPrice`; tiered confidence thresholds (RESOLVE=70 /
   ACTIVATE=80) decide whether to persist a learned `price_patterns`
   row.
+
+  **Rule save is independent of price usability** (fixed 2026-08-11).
+  It used to sit inside `if (confidence >= 70 && (usable || isFree))`
+  with `usable = min != null && max != null`, so a one-sided answer
+  discarded a good regex along with the price — which is why
+  `price_patterns` held **0 rows** after months of scrapes. The real
+  call, replayed: prose `"…all priced below S$15,000."` → confidence
+  90, `is_reusable: true`, `extracted { min: null, max: 15000 }`, plus
+  a valid `priced_below_amount` rule, all thrown away. A regex's
+  reusability does not depend on this event's price being complete,
+  and once the rule lands `tryPricePatterns` intercepts the prose
+  BEFORE DeepSeek — that is what actually stops the repeat billing.
+  All three safety gates still apply unchanged; widening WHEN a rule
+  is saved must not widen WHAT is accepted.
+
+  **Applying a one-sided price is still refused, deliberately.** Both
+  real production snippets would record a wrong ticket price:
+  `"priced below S$15,000"` is the ARTWORK price and `"$10 minimum
+  spend"` is an F&B condition — neither is admission. Telling a ticket
+  price from an incidental amount is a separate problem from
+  extracting a number, so do NOT "fix" this by relaxing `usable`.
+
+  **`events.price_asked_at` records that we asked** (added
+  2026-08-11). `applyPriceAutoFix` recorded nothing unless the answer
+  produced a usable price, and had stopped writing `raw_price_text`
+  when the post-scrape cron was deleted — so a low-confidence or
+  one-sided answer left the event byte-identical and the next scrape
+  re-paid. Measured: the same visitsg card was answered at confidence
+  90 on **two consecutive slow runs** (2,903 then 2,851 tokens) with
+  nothing persisted. Now the stamp AND the snippet are written on any
+  answer received (mutated in place, so the pending `upsertEvents`
+  carries them). Suppression is finite — `PRICE_ASK_TTL_DAYS` = 30,
+  exported from this module so the scrape and audit paths share one
+  value — because a venue can reprice; a changed snippet re-asks
+  immediately, and an unparseable stamp is ignored rather than
+  suppressing forever. Nothing is stamped when DeepSeek was
+  short-circuited (`SKIP_DEEPSEEK` / no API key): nothing was learned,
+  so nothing should be silenced.
+
+  `runPriceFix` filters on it too, **in the query**: that audit-time
+  fixer selects exactly `is_free=false AND price_min IS NULL AND
+  raw_price_text IS NOT NULL`, which — now that the snippet is written
+  back — is precisely the set just recorded as unanswerable. Without
+  the filter the repeat billing would simply move out of the scrape
+  and into every audit run.
+
+  **Deployment order matters** (verified against production, not
+  assumed): an upsert or filter naming a column the deployed schema
+  lacks fails the WHOLE request rather than degrading, and
+  `upsertEvents` throws on that error — losing the entire batch. Apply
+  `20260811000000_add_price_asked_at.sql` before this code scrapes, or
+  set `PRICE_ASKED_COLUMN=0` meanwhile (it gates both the write and
+  the `runPriceFix` filter). The flag defaults to ON, since the steady
+  state is "migration applied" and a silent default-off would quietly
+  restore the repeat billing.
+
+  A full `deepseek_price_cache` table (keyed on the snippet hash,
+  allowing cross-event reuse) was built and **reverted**: only 2 of
+  10,732 active events reach this path, so per-snippet sharing buys
+  nothing today. Revisit if the price path extends past
+  visitsg/mandai to the eight sources still on hardcoded extractors,
+  where duplicate prose across events becomes likely.
 - `lib/handlers/{source}-price.ts` — non-trivial per-source price
   parsers (mandai-price.ts, gbtb-price.ts, natgallery-ticket.ts,
   nparks-price.ts, sportshub-price.ts, onepa-price.ts,

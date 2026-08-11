@@ -1,0 +1,53 @@
+-- events.price_asked_at — "we already sent this event's price prose to DeepSeek".
+--
+-- Background
+-- ----------
+-- `applyPriceAutoFix` recorded NOTHING unless the answer produced a usable
+-- price (`recordPriceFix` runs inside `if (result.resolved && result.price)`),
+-- and it deliberately stopped writing `raw_price_text` when the post-scrape
+-- cron was deleted ("no post-scrape cron to save the snippet for"). So a
+-- low-confidence OR confident-but-ONE-SIDED answer left the event
+-- byte-identical, the next scrape re-derived the same prose, and DeepSeek was
+-- re-billed for the same question forever.
+--
+-- Measured 2026-08-11: the visitsg "Affordable Art Fair Singapore 2026" card
+-- was answered at confidence 90 on two consecutive slow runs (2,903 then
+-- 2,851 tokens) with price_min/max still null, raw_price_text null, and
+-- price_patterns holding 0 rows. Nothing in the system remembered asking.
+--
+-- Why a column and not a cache table
+-- ----------------------------------
+-- `raw_price_text` already exists for exactly this purpose ("scraper saves
+-- price-relevant prose here when its hardcoded extractor failed to parse a
+-- number"), so the snippet itself needs no new storage. But a single text
+-- column cannot distinguish the two states that matter:
+--
+--   has snippet, never asked      -> should ask   (the column's original meaning)
+--   has snippet, asked, unusable  -> must NOT ask again
+--
+-- and `runPriceFix` (the audit-time fixer) selects precisely
+-- `is_free = false AND price_min IS NULL AND raw_price_text IS NOT NULL` —
+-- i.e. exactly the rows we want to record as unanswerable. Writing the snippet
+-- back without this timestamp would just move the repeat billing from the
+-- scrape into every audit run.
+--
+-- A per-event timestamp is the minimum state that separates them. A full
+-- `deepseek_price_cache` table (keyed on the snippet hash, allowing cross-event
+-- reuse) was built and reverted: only 2 of 10,732 active events currently reach
+-- this path, so per-snippet sharing buys nothing today. Revisit it if the price
+-- path is extended past visitsg/mandai to the eight sources still on hardcoded
+-- extractors, where duplicate prose across events becomes likely.
+--
+-- Semantics: set to now() whenever DeepSeek RETURNS an answer for this event's
+-- price prose, whether or not the answer was applied. NULL means never asked.
+-- Deliberately NOT set when DeepSeek was short-circuited (SKIP_DEEPSEEK / no
+-- API key) — nothing was learned, so nothing should be suppressed. A re-ask is
+-- still possible: the application layer treats a stamp older than its TTL as
+-- stale, and clearing the column forces one.
+alter table events add column if not exists price_asked_at timestamptz;
+
+-- Partial index: the only query shape is "priceless events we have already
+-- asked about", so index just those rows rather than the whole table.
+create index if not exists idx_events_price_asked_at
+  on events (price_asked_at)
+  where price_asked_at is not null;

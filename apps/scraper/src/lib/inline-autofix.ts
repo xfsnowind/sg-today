@@ -13,7 +13,7 @@
 
 import type { ScraperEvent } from "@sg-today/types";
 import { processAutoFix } from "./auto-fix.js";
-import { processPriceAutoFix } from "./price-auto-fix.js";
+import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "./price-auto-fix.js";
 import { callDeepSeek } from "./deepseek.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
 import { supabase } from "./supabase.js";
@@ -97,12 +97,50 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
  * `scrape-session-dedup` map, so a byte-identical date string and price snippet
  * can never collide and return the wrong-typed cached promise.
  */
+/**
+ * Whether `events.price_asked_at` exists in the deployed schema.
+ *
+ * VERIFIED against production 2026-08-11: an upsert carrying an unknown column
+ * does NOT degrade gracefully — PostgREST rejects the whole request ("Could not
+ * find the 'price_asked_at' column of 'events' in the schema cache") and
+ * `upsertEvents` throws on that error, losing the ENTIRE batch. So this code must
+ * ship able to run against the pre-migration schema: set
+ * `PRICE_ASKED_COLUMN=0` until `20260811000000_add_price_asked_at.sql` is
+ * applied. Defaults to ON, because the steady state is "migration applied" and a
+ * silent default-off would quietly restore the repeat billing.
+ */
+function priceAskedColumnEnabled(): boolean {
+  const flag = process.env.PRICE_ASKED_COLUMN;
+  return flag !== "0" && flag !== "false";
+}
+
+/** True when we already asked DeepSeek about THIS snippet recently enough. */
+function alreadyAsked(event: ScraperEvent, snippet: string): boolean {
+  // With the column disabled the stamp can never round-trip, so honouring one
+  // would suppress on a value that will never persist.
+  if (!priceAskedColumnEnabled()) return false;
+  if (!event.price_asked_at) return false;
+  // A different snippet is a different question — the source page was edited, so
+  // the previous verdict no longer applies.
+  if (event.raw_price_text && event.raw_price_text !== snippet) return false;
+  const askedAt = new Date(event.price_asked_at).getTime();
+  // An unparseable stamp must not suppress forever.
+  if (Number.isNaN(askedAt)) return false;
+  return Date.now() - askedAt <= PRICE_ASK_TTL_DAYS * 86_400_000;
+}
+
 export async function applyPriceAutoFix(
   event: ScraperEvent,
   source: string,
   snippet: string,
 ): Promise<void> {
   if (!snippet) return;
+
+  // Already asked about this exact prose: skip the call entirely. Without this
+  // state a confident-but-ONE-SIDED answer (min null, max 15000) left the event
+  // byte-identical, so the same visitsg card was re-answered on two consecutive
+  // slow runs at ~2,900 tokens each.
+  if (alreadyAsked(event, snippet)) return;
 
   // Snapshot pre-patch values so the digest can render an "old -> new" delta.
   const oldPrice = {
@@ -116,6 +154,22 @@ export async function applyPriceAutoFix(
     isOriginator = true;
     return processPriceAutoFix(source, snippet, { title: event.title });
   });
+
+  // Record that we asked, whichever way the answer went — an UNUSABLE answer is
+  // exactly the one that used to be re-asked forever, so suppressing only the
+  // successful ones would leave the loop intact. Mutated in place like the price
+  // fields, so the pending upsertEvents carries it (no extra round-trip). The
+  // snippet goes with it: `raw_price_text` exists for precisely this ("prose the
+  // hardcoded extractor could not parse"), and storing it lets a reader see WHAT
+  // was unparseable rather than only that something was.
+  //
+  // NOT stamped when deepseekResponse is null (SKIP_DEEPSEEK / no API key):
+  // nothing was learned, so nothing should be suppressed.
+  if (result.deepseekResponse !== null) {
+    // `raw_price_text` is a pre-existing column, so it is always safe to write.
+    event.raw_price_text = snippet;
+    if (priceAskedColumnEnabled()) event.price_asked_at = new Date().toISOString();
+  }
 
   if (result.resolved && result.price) {
     event.price_min = result.price.min;

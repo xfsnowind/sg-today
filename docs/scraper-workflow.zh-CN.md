@@ -252,6 +252,53 @@ DeepSeek；调用方决定要不要升级。
 - `lib/price-auto-fix.ts` —— `processPriceAutoFix` 通过
   `callDeepSeekPrice` 调 DeepSeek；分级置信度阈值（RESOLVE=70 /
   ACTIVATE=80）决定是否持久化 `price_patterns` 行。
+
+  **规则保存与价格可用性无关**（2026-08-11 修复）。它原本嵌在
+  `if (confidence >= 70 && (usable || isFree))` 里面，而
+  `usable = min != null && max != null`，所以单边答案会把一条好正则连同
+  价格一起丢掉 —— 这就是 `price_patterns` 跑了几个月仍是 **0 行**的原因。
+  重放真实调用：prose `"…all priced below S$15,000."` → confidence 90、
+  `is_reusable: true`、`extracted { min: null, max: 15000 }`，还带一条有效的
+  `priced_below_amount` 规则，全部被丢弃。一条正则的可复用性不取决于这个
+  事件的价格是否完整；而规则一旦落地，`tryPricePatterns` 就会在 DeepSeek
+  **之前**拦下这段 prose —— 这才是真正止损的机制。三道安全闸门完全不变：
+  放宽「何时保存规则」绝不能放宽「接受什么规则」。
+
+  **单边价格仍然故意不写入。** 两个真实生产片段写进去都会记成错误的门票价：
+  `"priced below S$15,000"` 是**展品**售价，`"$10 minimum spend"` 是餐饮
+  最低消费 —— 都不是门票。区分「门票价」和「无关金额」是与「提取数字」
+  不同的问题，所以**不要**靠放宽 `usable` 来「修」这个。
+
+  **`events.price_asked_at` 记录「问过了」**（2026-08-11 新增）。
+  `applyPriceAutoFix` 原本只在答案产出可用价格时才记录任何东西，而且在
+  post-scrape cron 被删掉时就不再写 `raw_price_text` —— 于是低置信或单边
+  的答案让事件逐字节不变，下次 scrape 再付一次钱。实测：同一张 visitsg
+  卡片在**连续两次 slow run** 中都以 confidence 90 被回答（2,903 然后
+  2,851 token），两次都什么都没留下。现在只要收到答案（无论是否采用），
+  戳和 snippet 都会写入（就地 mutate，由待执行的 `upsertEvents` 带上）。
+  抑制是有期限的 —— `PRICE_ASK_TTL_DAYS` = 30，从本模块导出以便 scrape
+  与 audit 两条路径共用同一个值 —— 因为场馆可能改价；snippet 变了会立即
+  重问，无法解析的戳则被忽略而不是永久抑制。DeepSeek 被短路时
+  （`SKIP_DEEPSEEK` / 无 API key）不写戳：什么都没学到，就不该抑制任何东西。
+
+  `runPriceFix` 也必须过滤它，而且要在**查询里**：那个 audit 期的修复器
+  选的正是 `is_free=false AND price_min IS NULL AND raw_price_text IS NOT
+  NULL` —— 在 snippet 被写回之后，这恰好就是刚被记为「无法解析」的那批。
+  少了这个过滤，重付循环只是从 scrape 搬到了每次 audit。
+
+  **部署顺序很关键**（在生产上实测过，不是推断）：upsert 或过滤条件里出现
+  部署 schema 中不存在的列，会让**整个请求失败**而不是降级，而
+  `upsertEvents` 遇到该错误会抛异常 —— 整批事件都写不进去。所以要么在这段
+  代码参与 scrape 之前先应用
+  `20260811000000_add_price_asked_at.sql`，要么在此期间设
+  `PRICE_ASKED_COLUMN=0`（它同时关掉写入和 `runPriceFix` 的过滤）。该开关
+  默认开启，因为稳定状态是「migration 已应用」，而静默默认关闭会悄悄把重付
+  循环又放回来。
+
+  完整的 `deepseek_price_cache` 表（按 snippet 哈希做键、允许跨事件复用）
+  写过又**回滚**了：10,732 个 active 事件里目前只有 2 个会走到这条路径，
+  所以按 snippet 共享今天毫无收益。如果价格路径从 visitsg/mandai 扩展到
+  另外八个仍用硬编码提取器的源，跨事件重复 prose 变得常见，那时再考虑。
 - `lib/handlers/{source}-price.ts` —— 非平凡的单源价格解析器
   （mandai-price.ts、gbtb-price.ts、natgallery-ticket.ts、
   nparks-price.ts、sportshub-price.ts、onepa-price.ts、
