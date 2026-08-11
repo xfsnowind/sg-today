@@ -269,6 +269,20 @@ DeepSeek；调用方决定要不要升级。
   最低消费 —— 都不是门票。区分「门票价」和「无关金额」是与「提取数字」
   不同的问题，所以**不要**靠放宽 `usable` 来「修」这个。
 
+  **已知后果：学到的单边规则仍然无法生效。**
+  `price-runner.ts:runExtract` 里有**第二处**同样的「必须双边」假设 ——
+  `const min = typeof raw.min === "number" ? raw.min : NaN; if
+  (!Number.isFinite(min) || !Number.isFinite(max)) return null`。
+  2026-08-11 在生产上逐步追踪：`isRegexPatternSafe` ✅ →
+  `safeRegexTest` ✅（正则确实匹配）→ 沙箱返回
+  `{min: null, max: 15000, currency: "SGD", isFree: false}` ✅ →
+  `runExtract` 因为 `min` 是 null 把它丢掉。所以规则存下来了、匹配上了、
+  算出了正确数字，最后被丢弃。这是**故意**不修的：放宽它会给那张卡片写入
+  `price_max = 15000`，而 15,000 是**展品**售价。因此抑制重问靠的是
+  `price_asked_at`，不是规则。（`runExtractSandboxed` 本身没问题 ——
+  之前归因到 2026-08-10 那个「规则层已死」bug 是错的，那个 `SyntaxError`
+  来自诊断脚本用了 `new Function` 而非真实沙箱。）
+
   **`events.price_asked_at` 记录「问过了」**（2026-08-11 新增）。
   `applyPriceAutoFix` 原本只在答案产出可用价格时才记录任何东西，而且在
   post-scrape cron 被删掉时就不再写 `raw_price_text` —— 于是低置信或单边
@@ -280,6 +294,29 @@ DeepSeek；调用方决定要不要升级。
   与 audit 两条路径共用同一个值 —— 因为场馆可能改价；snippet 变了会立即
   重问，无法解析的戳则被忽略而不是永久抑制。DeepSeek 被短路时
   （`SKIP_DEEPSEEK` / 无 API key）不写戳：什么都没学到，就不该抑制任何东西。
+
+  **scraper 路径必须先从库里 HYDRATE 这个戳**（`lib/price-ask-state.ts`）
+  —— 没有这一步整个修复是**空转**的，生产已经证明了。
+  `enrichPriceFromPatterns` / `enrichMandaiPriceFromPatterns` 跑在
+  **scraper 里、`upsertEvents` 之前**，处理的是刚从源网页构造出来的
+  `EventInsert` 对象，所以那里的 `event.price_asked_at` **永远是
+  undefined**，跳过逻辑根本不可能触发。戳确实写进了库、`price_patterns`
+  也从 0 长到 2 行，但连续两次 slow run 仍然各付 2,293 token：写方向
+  （对象 → `upsertEvents` → 库）是通的，读方向**压根不存在**。
+  `applyDateAutoFix` 能用同样的模式，只因为它跑在 `upsertEvents`
+  **内部**，那时已经查过 `existingMap`。
+  `hydratePriceAskState(source, events)` 每次 scrape 做**一次**批量读取
+  （与那个查询同形状），不会覆盖本次运行已经推导出的 `raw_price_text`，
+  和写入端一样受 `PRICE_ASKED_COLUMN` 控制，失败只记日志 —— 丢掉抑制
+  只是重问一次。
+
+  为什么单元测试当时全绿：它们**手动**构造了带戳的事件，而那个状态生产
+  根本produce不出来。现在 `tests/lib/price-enrich-hydrates.test.ts`
+  断言的是**接线**（两个调用点都 import 了 hydrator，且在
+  `applyPriceAutoFix` **之前**调用），因为某个调用点一旦不再 hydrate，
+  抑制会静默失效且没有任何其他测试会红。已用真实生产行端到端验证：
+  `before hydrate: undefined` → `after hydrate: 2026-08-11T07:28:17Z`
+  → DeepSeek 调用 0 次。
 
   `runPriceFix` 也必须过滤它，而且要在**查询里**：那个 audit 期的修复器
   选的正是 `is_free=false AND price_min IS NULL AND raw_price_text IS NOT

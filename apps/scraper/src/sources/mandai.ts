@@ -8,6 +8,7 @@ import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
 import { extractPriceProse } from "../lib/price-prose.js";
 import { tryPricePatterns } from "../lib/price-runner.js";
 import { applyPriceAutoFix } from "../lib/inline-autofix.js";
+import { hydratePriceAskState } from "../lib/price-ask-state.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -35,6 +36,15 @@ export async function enrichMandaiPriceFromPatterns(inserts: ScraperEvent[]): Pr
     const prose = extractPriceProse(ev.description);
     return prose ? [{ ev, prose }] : [];
   });
+
+  // See the same call in stb.ts: these events were just built from the source
+  // page, so the "already asked" stamp only exists in the DB and has to be
+  // loaded before applyPriceAutoFix can act on it.
+  await hydratePriceAskState(
+    "mandai",
+    priceTargets.map(({ ev }) => ev),
+  );
+
   await mapWithConcurrency(priceTargets, DEEPSEEK_CONCURRENCY, async ({ ev, prose }) => {
     const learned = await tryPricePatterns("mandai", prose);
     if (learned) {

@@ -292,6 +292,23 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
   price from an incidental amount is a separate problem from
   extracting a number, so do NOT "fix" this by relaxing `usable`.
 
+  **Known consequence: a learned one-sided rule still cannot fire.**
+  `price-runner.ts:runExtract` carries the same both-bounds assumption
+  in a SECOND implementation — `const min = typeof raw.min ===
+  "number" ? raw.min : NaN; if (!Number.isFinite(min) ||
+  !Number.isFinite(max)) return null`. Traced on production
+  2026-08-11: `isRegexPatternSafe` ✅ → `safeRegexTest` ✅ (the regex
+  really does match) → sandbox returns `{min: null, max: 15000,
+  currency: "SGD", isFree: false}` ✅ → `runExtract` discards it
+  because `min` is null. So the rule persists, matches, computes the
+  right number, and is thrown away. Left as-is deliberately: relaxing
+  it would write `price_max = 15000` for a card whose 15,000 is the
+  ARTWORK price. Suppression therefore rests on `price_asked_at`, not
+  on the rule. (`runExtractSandboxed` itself is fine — an earlier
+  diagnosis blaming the 2026-08-10 dead-rule-layer bug was wrong; that
+  `SyntaxError` came from a diagnostic using `new Function` instead of
+  the real sandbox.)
+
   **`events.price_asked_at` records that we asked** (added
   2026-08-11). `applyPriceAutoFix` recorded nothing unless the answer
   produced a usable price, and had stopped writing `raw_price_text`
@@ -308,6 +325,34 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
   suppressing forever. Nothing is stamped when DeepSeek was
   short-circuited (`SKIP_DEEPSEEK` / no API key): nothing was learned,
   so nothing should be silenced.
+
+  **The scraper path must HYDRATE the stamp first**
+  (`lib/price-ask-state.ts`) — without it the whole fix is inert, as
+  production proved. `enrichPriceFromPatterns` / 
+  `enrichMandaiPriceFromPatterns` run in the SCRAPER, before
+  `upsertEvents`, on `EventInsert` objects just built from the source
+  page, so `event.price_asked_at` is ALWAYS undefined there and the
+  skip can never fire. The stamp was landing in the DB and
+  `price_patterns` had grown 0 → 2 rows, yet two consecutive slow runs
+  each still paid 2,293 tokens: the write direction worked (object →
+  `upsertEvents` → DB) and the read direction simply did not exist.
+  `applyDateAutoFix` gets away with the same pattern only because it
+  runs INSIDE `upsertEvents`, which has already queried `existingMap`.
+  `hydratePriceAskState(source, events)` does ONE batched read per
+  scrape (same shape as that query), never clobbers a
+  `raw_price_text` the current run derived, is gated by
+  `PRICE_ASKED_COLUMN` like the write, and swallows failures — losing
+  suppression only re-asks.
+
+  Why the unit tests passed anyway: they hand-constructed events
+  carrying a stamp, a state production could not produce.
+  `tests/lib/price-enrich-hydrates.test.ts` now asserts the WIRING
+  (both call sites import the hydrator and call it BEFORE
+  `applyPriceAutoFix`), because a call site that stops hydrating kills
+  the suppression silently with no other failing test. Verified
+  end-to-end against the real production row: `before hydrate:
+  undefined` → `after hydrate: 2026-08-11T07:28:17Z` → 0 DeepSeek
+  calls.
 
   `runPriceFix` filters on it too, **in the query**: that audit-time
   fixer selects exactly `is_free=false AND price_min IS NULL AND

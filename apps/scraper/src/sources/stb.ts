@@ -11,6 +11,7 @@ import type { EventInsert } from "@sg-today/types";
 import { extractPriceProse } from "../lib/price-prose.js";
 import { tryPricePatterns } from "../lib/price-runner.js";
 import { applyPriceAutoFix } from "../lib/inline-autofix.js";
+import { hydratePriceAskState } from "../lib/price-ask-state.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
@@ -260,6 +261,18 @@ export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<v
     const prose = extractPriceProse(ev.description);
     return prose ? [{ ev, prose }] : [];
   });
+
+  // Load "already asked DeepSeek about this prose" from the DB before the
+  // autofix runs. These `EventInsert`s were just built from the source page, so
+  // `price_asked_at` is undefined on all of them until this point — without it
+  // the skip inside applyPriceAutoFix can never fire and the same card is
+  // re-billed every run (measured: 2,293 tokens on two consecutive slow runs
+  // even after the stamp was landing in the DB). One request for the batch.
+  await hydratePriceAskState(
+    "visitsg",
+    priceTargets.map(({ ev }) => ev),
+  );
+
   await mapWithConcurrency(priceTargets, DEEPSEEK_CONCURRENCY, async ({ ev, prose }) => {
     const learned = await tryPricePatterns("visitsg", prose);
     if (learned) {
