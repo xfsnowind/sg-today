@@ -7,6 +7,7 @@ import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { ConfirmDialog } from "../confirm-dialog";
+import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
 
 interface CategoryKeyword {
   id: string;
@@ -24,14 +25,9 @@ interface CategoryKeyword {
 
 type StatusFilter = "all" | "active" | "inactive";
 
-/**
- * Rendered rows per page. The fetch stays an exhaustive count-driven walk (see
- * `loadRules`) — this only bounds how many cards the DOM carries at once, which
- * is what made a ~1,500-row list slow to open and impossible to scan.
- */
-const PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
-const DEFAULT_PAGE_SIZE = 50;
-
+// Render pagination only: the fetch stays the exhaustive count-driven walk in
+// `loadRules`. This bounds how many cards the DOM carries at once, which is what
+// made a ~1,500-row list slow to open and impossible to scan.
 export default function AdminCategoryKeywordsPage() {
   const [rules, setRules] = useState<CategoryKeyword[]>([]);
   const [loading, setLoading] = useState(true);
@@ -154,67 +150,14 @@ export default function AdminCategoryKeywordsPage() {
   // Rendered above AND below the list: with a full page of cards the bottom
   // control is the one in reach after scanning, and the top one avoids a scroll
   // back down just to advance.
-  function Pager({ position }: { position: "top" | "bottom" }) {
-    const atStart = currentPage === 0;
-    const atEnd = currentPage >= pageCount - 1;
-    const rangeEnd = Math.min(pageStart + pageSize, filtered.length);
-    const btn =
-      "text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white";
-
-    return (
-      <div
-        className={`flex items-center justify-between gap-3 flex-wrap ${
-          position === "top" ? "mb-4" : "mt-6"
-        }`}
-      >
-        {/* Showing the absolute row range, not just the page number, is what tells
-            an admin how much of the list is out of view. */}
-        <span className="text-xs text-[var(--color-text-muted)]">
-          Showing {filtered.length === 0 ? 0 : pageStart + 1}–{rangeEnd} of {filtered.length}
-          {filtered.length !== rules.length && <> filtered</>} · Page {currentPage + 1} of{" "}
-          {pageCount}
-        </span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            aria-label="First page"
-            onClick={() => setPage(0)}
-            disabled={atStart}
-            className={btn}
-          >
-            « First
-          </button>
-          <button
-            type="button"
-            aria-label="Previous page"
-            onClick={() => setPage(currentPage - 1)}
-            disabled={atStart}
-            className={btn}
-          >
-            ‹ Prev
-          </button>
-          <button
-            type="button"
-            aria-label="Next page"
-            onClick={() => setPage(currentPage + 1)}
-            disabled={atEnd}
-            className={btn}
-          >
-            Next ›
-          </button>
-          <button
-            type="button"
-            aria-label="Last page"
-            onClick={() => setPage(pageCount - 1)}
-            disabled={atEnd}
-            className={btn}
-          >
-            Last »
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const pagerProps = {
+    page: currentPage,
+    pageCount,
+    totalRows: filtered.length,
+    pageSize,
+    unfilteredTotal: rules.length,
+    onPageChange: setPage,
+  };
 
   return (
     <div>
@@ -257,24 +200,14 @@ export default function AdminCategoryKeywordsPage() {
               </option>
             ))}
           </select>
-          <label className="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
-            Per page:
-            <select
-              aria-label="Rules per page"
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setPage(0);
-              }}
-              className="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"
-            >
-              {PAGE_SIZE_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
+          <PageSizeSelect
+            pageSize={pageSize}
+            onChange={(n) => {
+              setPageSize(n);
+              setPage(0);
+            }}
+            label="Keywords per page"
+          />
         </div>
       </div>
 
@@ -284,7 +217,7 @@ export default function AdminCategoryKeywordsPage() {
         <p className="text-[var(--color-text-muted)] py-12 text-center">No category keywords yet</p>
       ) : (
         <div>
-          <Pager position="top" />
+          <Pager {...pagerProps} className="mb-4" />
           <div className="space-y-8">
             {Object.entries(grouped).map(([source, sourceRules]) => (
               <div key={source}>
@@ -378,7 +311,7 @@ export default function AdminCategoryKeywordsPage() {
               </div>
             ))}
           </div>
-          <Pager position="bottom" />
+          <Pager {...pagerProps} className="mt-6" />
         </div>
       )}
 

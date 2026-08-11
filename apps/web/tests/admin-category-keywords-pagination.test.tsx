@@ -213,8 +213,9 @@ describe("/admin/category-keywords render pagination", () => {
 
     await waitFor(() => {
       expect(renderedKeywords()).toEqual(["keyword-007"]);
-      // One matching row is a single page: no next page to walk to.
-      expect(nav(/next/i)).toBeDisabled();
+      // One matching row fits on one page, so there is nowhere to page to and the
+      // control hides itself rather than rendering four dead buttons.
+      expect(screen.queryAllByRole("button", { name: /next page/i })).toHaveLength(0);
     });
   });
 
