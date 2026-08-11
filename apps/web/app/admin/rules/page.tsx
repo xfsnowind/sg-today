@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { ConfirmDialog } from "../confirm-dialog";
 import { RuleResultPreview } from "../rule-result-preview";
 
 interface Rule {
@@ -28,6 +29,12 @@ export default function AdminRulesPage() {
   const [loading, setLoading] = useState(true);
   const [sourceFilter, setSourceFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  // Pending destructive action, rendered by <ConfirmDialog>. Holds the row so
+  // the dialog can name WHICH one is about to be deleted.
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string } | null>(null);
+  // Inline failure notice — replaces alert(), which blocked the thread and
+  // rendered as browser chrome.
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     loadRules();
@@ -67,21 +74,21 @@ export default function AdminRulesPage() {
       body: JSON.stringify({ table: "date_format_rules", action: "setActive", id, active }),
     });
     if (!res.ok) {
-      alert("Failed to update rule. Please retry.");
+      setActionError("Failed to update the rule. Please retry.");
       return;
     }
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: active } : r)));
   }
 
+  // Gated by <ConfirmDialog> via pendingDelete — no native confirm().
   async function deleteRule(id: string) {
-    if (!confirm("Delete this rule?")) return;
     const res = await adminFetch("/admin/api/rule-mutation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ table: "date_format_rules", action: "delete", id }),
     });
     if (!res.ok) {
-      alert("Failed to delete rule. Please retry.");
+      setActionError("Failed to delete the rule. Please retry.");
       return;
     }
     setRules((prev) => prev.filter((r) => r.id !== id));
@@ -232,7 +239,9 @@ export default function AdminRulesPage() {
                             {rule.is_active ? "Active" : "Disabled"}
                           </button>
                           <button
-                            onClick={() => deleteRule(rule.id)}
+                            onClick={() =>
+                              setPendingDelete({ id: rule.id, label: rule.pattern_name })
+                            }
                             className="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
                           >
                             Delete
@@ -247,6 +256,35 @@ export default function AdminRulesPage() {
           ))}
         </div>
       )}
+
+      {actionError && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3"
+        >
+          {actionError}
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete this rule?"
+        body={pendingDelete?.label}
+        confirmLabel="Delete"
+        onConfirm={() => {
+          const target = pendingDelete;
+          setPendingDelete(null);
+          if (target) void deleteRule(target.id);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }
