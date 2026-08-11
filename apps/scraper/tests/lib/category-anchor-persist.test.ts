@@ -90,7 +90,7 @@ describe("processBatch anchor persistence", () => {
   it("persists the model anchor rather than the mechanical whole-title anchor", async () => {
     respondWith({ id: "e1", category: ["sports"], anchor: "Morning Exercise" });
 
-    const { keywordsLearned } = await processBatch(batch());
+    const { keywordsLearned } = await processBatch(batch(), { learnAnchor: true });
 
     expect(keywordsLearned).toBe(1);
     const rows = capturedUpserts[0] as Array<{ keyword: string }>;
@@ -101,7 +101,7 @@ describe("processBatch anchor persistence", () => {
   it("falls back to the mechanical anchor when the model returns anchor:null", async () => {
     respondWith({ id: "e1", category: ["sports"], anchor: null });
 
-    await processBatch(batch());
+    await processBatch(batch(), { learnAnchor: true });
 
     const rows = capturedUpserts[0] as Array<{ keyword: string }>;
     expect(rows[0].keyword).toBe(extractCategoryKeyword(TITLE));
@@ -112,7 +112,7 @@ describe("processBatch anchor persistence", () => {
     // retried answer without the field must still learn what it learned before.
     respondWith({ id: "e1", category: ["sports"] });
 
-    await processBatch(batch());
+    await processBatch(batch(), { learnAnchor: true });
 
     const rows = capturedUpserts[0] as Array<{ keyword: string }>;
     expect(rows[0].keyword).toBe(extractCategoryKeyword(TITLE));
@@ -123,7 +123,7 @@ describe("processBatch anchor persistence", () => {
     // cost us the reusable rule, never the fix itself.
     respondWith({ id: "e1", category: ["sports"], anchor: "fitness class" });
 
-    const { fixed } = await processBatch(batch());
+    const { fixed } = await processBatch(batch(), { learnAnchor: true });
 
     expect(fixed).toBe(1);
     const rows = capturedUpserts[0] as Array<{ keyword: string }>;
@@ -135,7 +135,7 @@ describe("processBatch anchor persistence", () => {
     // well-typed anchor would discard a paid-for classification.
     respondWith({ id: "e1", category: ["sports"], anchor: 42 });
 
-    const { fixed } = await processBatch(batch());
+    const { fixed } = await processBatch(batch(), { learnAnchor: true });
     expect(fixed).toBe(1);
   });
 });

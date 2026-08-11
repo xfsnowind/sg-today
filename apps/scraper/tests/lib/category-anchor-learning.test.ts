@@ -46,26 +46,51 @@ describe("buildCategoryPrompt asks for an anchor", () => {
   ];
 
   it("documents the anchor field in the response shape", () => {
-    const prompt = buildCategoryPrompt(events);
+    const prompt = buildCategoryPrompt(events, true);
     expect(prompt).toMatch(/anchor/);
   });
 
   it("tells the model the anchor must come from the title verbatim", () => {
     // Without this the model paraphrases, and a paraphrase cannot match the
     // title it was learned from.
-    expect(buildCategoryPrompt(events)).toMatch(/verbatim|exact|copied|substring/i);
+    expect(buildCategoryPrompt(events, true)).toMatch(/verbatim|exact|copied|substring/i);
   });
 
   it("tells the model to return null for a one-off with no reusable phrase", () => {
     // A forced anchor on a unique title is worse than none: it becomes a
     // permanent row that matches one event ever.
-    expect(buildCategoryPrompt(events)).toMatch(/null/);
+    expect(buildCategoryPrompt(events, true)).toMatch(/null/);
   });
 
   it("still asks the model to exclude dates and venues from the anchor", () => {
-    const prompt = buildCategoryPrompt(events);
+    const prompt = buildCategoryPrompt(events, true);
     expect(prompt).toMatch(/date/i);
     expect(prompt).toMatch(/venue/i);
+  });
+
+  // The anchor task costs ~+40% total tokens, ~95% of it reasoning, so it must be
+  // OPT-IN: a short-lane batch has to be able to omit it completely. Softening
+  // the wording would not help — merely mentioning anchors triggers the cost.
+  it("omits the anchor task ENTIRELY by default", () => {
+    const prompt = buildCategoryPrompt(events);
+    expect(prompt).not.toMatch(/anchor/i);
+  });
+
+  it("omits the anchor field from the response schema by default", () => {
+    // A schema that still advertises the field would invite the model to fill it
+    // in, re-incurring the reasoning it was meant to skip.
+    expect(buildCategoryPrompt(events, false)).not.toMatch(/"anchor"/);
+  });
+
+  it("keeps the classification task identical either way", () => {
+    // Only the anchor task may differ — the categories must not shift because of
+    // which lane an event happened to land in.
+    const off = buildCategoryPrompt(events, false);
+    const on = buildCategoryPrompt(events, true);
+    for (const marker of ["Valid categories", "world knowledge", events[0].title]) {
+      if (off.includes(marker)) expect(on).toContain(marker);
+    }
+    expect(on.startsWith(off.slice(0, 200))).toBe(true);
   });
 });
 

@@ -117,6 +117,48 @@ export function isSuspiciousCategory(category: string[], source: string): boolea
 }
 
 /**
+ * Longest mechanical anchor we accept as-is. At or below this, the anchor is
+ * already specific enough to reuse and asking DeepSeek to shorten it would buy
+ * nothing — see `ANCHOR_WORD_LIMIT` usage in `category-fix-buffer.ts`.
+ */
+export const ANCHOR_WORD_LIMIT = 3;
+
+/**
+ * Does this event need DeepSeek to propose a reusable anchor, or is the
+ * mechanical one already short enough?
+ *
+ * Measured over 581 suspicious production events: 27.7% land at <=3 words. Those
+ * batch separately so their prompt carries no anchor instruction at all, which is
+ * the only way to avoid the anchor REASONING cost (~95% of the +40%).
+ */
+export function needsAnchorSuggestion(title: string): boolean {
+  const words = extractCategoryKeyword(title).split(/\s+/).filter(Boolean).length;
+  return words > ANCHOR_WORD_LIMIT;
+}
+
+/**
+ * Split events into anchor-needing and already-short groups, then chunk each to
+ * `size`. Batches are homogeneous by construction so no batch pays the anchor
+ * reasoning cost for events that didn't need it.
+ *
+ * Returned as `[batch, learnAnchor]` pairs so the caller cannot accidentally
+ * pair a batch with the wrong flag.
+ */
+export function partitionAnchorBatches<T extends { title: string }>(
+  events: T[],
+  size: number,
+): Array<{ batch: T[]; learnAnchor: boolean }> {
+  const out: Array<{ batch: T[]; learnAnchor: boolean }> = [];
+  for (const learnAnchor of [false, true]) {
+    const lane = events.filter((e) => needsAnchorSuggestion(e.title) === learnAnchor);
+    for (let i = 0; i < lane.length; i += size) {
+      out.push({ batch: lane.slice(i, i + size), learnAnchor });
+    }
+  }
+  return out;
+}
+
+/**
  * Pick the anchor to learn from: the model's suggestion when it genuinely occurs
  * in the title, otherwise the mechanical `extractCategoryKeyword` fallback.
  *
@@ -183,6 +225,13 @@ Do NOT include "free" — that is handled separately.${UNTRUSTED_NOTE}`;
 
 export function buildCategoryPrompt(
   events: Array<{ id: string; title: string; description: string | null; source: string }>,
+  /**
+   * Ask for a reusable anchor per event. Costs ~+40% total tokens, almost all of
+   * it reasoning, so batches whose anchors are already short omit it entirely
+   * (`category-fix-buffer.ts` partitions by `needsAnchorSuggestion`). Defaults to
+   * false so the expensive shape is always opt-in.
+   */
+  learnAnchor = false,
 ): string {
   // The scraped title/description are untrusted — wrap them in <untrusted_data>
   // and strip any embedded delimiter, the same defense the date/price/ai-fix
@@ -195,20 +244,14 @@ export function buildCategoryPrompt(
     })
     .join("\n");
 
-  return `Classify these Singapore events into categories. For each event, return the most appropriate category array.
+  const schema = learnAnchor
+    ? `{ "results": [ { "id": "exact-event-id", "category": ["cat1", "cat2"], "anchor": "reusable phrase" }, ... ] }`
+    : `{ "results": [ { "id": "exact-event-id", "category": ["cat1", "cat2"] }, ... ] }`;
 
-Events:
-${eventList}
-
-Return JSON object with "results" array. Use the exact id from each event:
-{ "results": [ { "id": "exact-event-id", "category": ["cat1", "cat2"], "anchor": "reusable phrase" }, ... ] }
-
-Rules:
-- Use your world knowledge: artist names, venue types, event series
-- A concert by a known musician/band → include "music"
-- A comedy show/standup → "arts" (not "music")
-- If truly uncategorizable → ["others"]
-- Be concise, return only the JSON
+  // Omitted entirely — not softened — when learnAnchor is false. Mentioning
+  // anchors at all is what triggers the reasoning cost.
+  const anchorTask = learnAnchor
+    ? `
 
 The "anchor" is the SHORTEST phrase from the title that justifies your category,
 so the same category can be reapplied to future events without asking you again:
@@ -221,7 +264,23 @@ so the same category can be reapplied to future events without asking you again:
   over the full title.
 - Return "anchor": null when the title has no reusable phrase (a one-off event,
   or a title that is only a name plus a date). null is the right answer often —
-  a forced anchor becomes a permanent rule that matches one event ever.`;
+  a forced anchor becomes a permanent rule that matches one event ever.`
+    : "";
+
+  return `Classify these Singapore events into categories. For each event, return the most appropriate category array.
+
+Events:
+${eventList}
+
+Return JSON object with "results" array. Use the exact id from each event:
+${schema}
+
+Rules:
+- Use your world knowledge: artist names, venue types, event series
+- A concert by a known musician/band → include "music"
+- A comedy show/standup → "arts" (not "music")
+- If truly uncategorizable → ["others"]
+- Be concise, return only the JSON${anchorTask}`;
 }
 
 interface CategoryFixResult {
@@ -251,6 +310,7 @@ export interface SuspiciousCategoryEvent {
 
 async function callDeepSeekCategory(
   events: Array<{ id: string; title: string; description: string | null; source: string }>,
+  learnAnchor = false,
 ): Promise<CategoryFixResult[]> {
   if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
     return [];
@@ -270,7 +330,7 @@ async function callDeepSeekCategory(
         model: LLM_MODEL,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildCategoryPrompt(events) },
+          { role: "user", content: buildCategoryPrompt(events, learnAnchor) },
         ],
         temperature: 0.1,
         response_format: { type: "json_object" },
@@ -346,9 +406,14 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
   let totalFixed = 0;
   let totalKeywords = 0;
 
-  for (let i = 0; i < suspicious.length; i += BATCH_SIZE) {
-    const batch = suspicious.slice(i, i + BATCH_SIZE) as SuspiciousCategoryEvent[];
-    const { fixed, keywordsLearned } = await processBatch(batch);
+  // Partitioned so a batch never mixes anchor-needing with already-short events
+  // — the anchor cost is per-CALL reasoning, so a mixed batch would pay it for
+  // all 20.
+  for (const { batch, learnAnchor } of partitionAnchorBatches(
+    suspicious as SuspiciousCategoryEvent[],
+    BATCH_SIZE,
+  )) {
+    const { fixed, keywordsLearned } = await processBatch(batch, { learnAnchor });
     totalFixed += fixed;
     totalKeywords += keywordsLearned;
   }
@@ -395,10 +460,16 @@ async function cacheAnswer(
 
 export async function processBatch(
   batch: SuspiciousCategoryEvent[],
+  /**
+   * Whether this batch should ask DeepSeek for reusable anchors. The buffer
+   * partitions events so a batch is homogeneous, because the anchor cost is a
+   * per-CALL reasoning cost, not a per-event one.
+   */
+  opts: { learnAnchor?: boolean } = {},
 ): Promise<{ fixed: number; keywordsLearned: number }> {
   if (batch.length === 0) return { fixed: 0, keywordsLearned: 0 };
 
-  const results = await callDeepSeekCategory(batch);
+  const results = await callDeepSeekCategory(batch, opts.learnAnchor ?? false);
   let fixed = 0;
   let keywordsLearned = 0;
 
