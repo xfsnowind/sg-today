@@ -205,14 +205,18 @@ export default function AdminCategoryKeywordsPage() {
                               </span>
                             )}
                           </div>
+                          {/* `created_at` tells an admin whether "never used"
+                              means dead or just learned this morning — the two
+                              need opposite actions, and with 1,500 rows there is
+                              no other way to tell them apart. */}
                           <p className="text-xs text-[var(--color-text-muted)]">
                             {rule.source_event_count} event
-                            {rule.source_event_count === 1 ? "" : "s"} backed
-                            {rule.last_used_at && (
-                              <span>
-                                {" "}
-                                · last used {new Date(rule.last_used_at).toLocaleDateString()}
-                              </span>
+                            {rule.source_event_count === 1 ? "" : "s"} backed · added{" "}
+                            {new Date(rule.created_at).toLocaleDateString()} ·{" "}
+                            {rule.last_used_at ? (
+                              <>last used {new Date(rule.last_used_at).toLocaleDateString()}</>
+                            ) : (
+                              <span className="text-amber-700">never used</span>
                             )}
                           </p>
                         </div>

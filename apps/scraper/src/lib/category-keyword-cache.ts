@@ -68,3 +68,35 @@ export async function loadCategoryKeywords(): Promise<CategoryKeyword[]> {
 export function clearCategoryKeywordCache(): void {
   cache = null;
 }
+
+/**
+ * Stamp `last_used_at` on the anchors that just fired in Step 0.
+ *
+ * The column existed from the start and `/admin/category-keywords` renders a
+ * "last used …" line from it, but nothing ever wrote it — all 1,506 production
+ * rows were null. That matters beyond the missing label: "never fired across N
+ * scrapes" is the only sound basis for retiring an anchor. A title-match
+ * snapshot cannot tell a dead one-off from a series with a single edition
+ * currently listed, and 73.2% of anchors match exactly one event today.
+ *
+ * Matched on `keyword` alone so all of an anchor's category rows are stamped
+ * together (1,506 rows over 1,291 distinct anchors). Best-effort by
+ * construction: the events are already categorised correctly, so losing a
+ * timestamp must never fail the scrape.
+ */
+export async function touchCategoryKeywords(fired: Set<string>): Promise<void> {
+  if (fired.size === 0) return;
+  try {
+    // One request per batch, not per event: Step 0 fires on many of the
+    // hundreds of events a slow-group scrape upserts.
+    const { error } = await supabase
+      .from("category_keywords")
+      .update({ last_used_at: new Date().toISOString() })
+      .in("keyword", [...fired]);
+    if (error) {
+      console.warn(`[category-keywords] last_used_at write failed: ${error.message}`);
+    }
+  } catch (err) {
+    console.warn(`[category-keywords] last_used_at write failed: ${String(err)}`);
+  }
+}

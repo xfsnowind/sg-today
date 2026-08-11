@@ -136,6 +136,31 @@ describe("/admin/category-keywords page", () => {
     expect(text).toMatch(/3\s*(?:events?|samples?|sources?|hits?)/i);
   });
 
+  // `created_at` is how an admin judges whether an anchor is old enough that
+  // "never fired" means dead rather than "learned this morning". Without it the
+  // 1,506-row list gives no way to tell a stale rule from a fresh one.
+  it("renders the created date for every rule", async () => {
+    render(<AdminCategoryKeywordsPage />);
+    await waitFor(() => {
+      expect(screen.getByText("world tour")).toBeInTheDocument();
+    });
+    const text = document.body.textContent ?? "";
+    // Locale-formatted, so match on the label plus the year rather than an
+    // exact date string.
+    expect(text).toMatch(/added[^·]*2026/i);
+  });
+
+  it("renders 'never used' when last_used_at is null", async () => {
+    // All 1,506 production rows were null because nothing wrote the column;
+    // a blank where the telemetry should be reads as "no data available",
+    // which is the state that hid the missing writer for months.
+    render(<AdminCategoryKeywordsPage />);
+    await waitFor(() => {
+      expect(screen.getByText("world tour")).toBeInTheDocument();
+    });
+    expect(document.body.textContent ?? "").toMatch(/never used/i);
+  });
+
   it("approves a pending rule through the server route, not the anon client", async () => {
     render(<AdminCategoryKeywordsPage />);
     await waitFor(() => {

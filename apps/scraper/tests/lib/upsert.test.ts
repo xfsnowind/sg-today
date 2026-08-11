@@ -40,8 +40,12 @@ vi.mock("../../src/lib/supabase.js", () => ({
 
 // Issue #5 — upsert now also calls loadCategoryKeywords. Mock it to return
 // no rules so the existing tests remain hardcoded-only behaviour.
+// touchCategoryKeywords stamps last_used_at for the anchors Step 0 fired. With
+// loadCategoryKeywords returning [] nothing can fire, so it is never called with
+// a non-empty set here — but it must still be exported or the import throws.
 vi.mock("../../src/lib/category-keyword-cache.js", () => ({
   loadCategoryKeywords: vi.fn().mockResolvedValue([]),
+  touchCategoryKeywords: vi.fn().mockResolvedValue(undefined),
 }));
 
 // PR 5: upsert wires the category-fix buffer. Mock enqueueSuspicious so

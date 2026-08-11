@@ -337,6 +337,12 @@ export function categorizeEvent(
   priceMin?: number | null,
   priceMax?: number | null,
   dbKeywords?: CategoryKeywordRule[],
+  /**
+   * Out-param: every learned keyword that fired, in its STORED casing. Reported
+   * rather than written here because this function is pure by design; the caller
+   * (`upsert.ts`) batches the `last_used_at` write-back.
+   */
+  firedKeywords?: Set<string>,
 ): string[] {
   let text = `${title} ${description ?? ""}`;
   // Normalize punctuation inside words so "K!DZ" → "KDZ" for matching
@@ -377,6 +383,7 @@ export function categorizeEvent(
             : bothLower;
       if (matchesKeyword(haystack, rule.keyword.toLowerCase())) {
         dbMatched = true;
+        firedKeywords?.add(rule.keyword);
         if (!categories.includes(rule.category)) categories.push(rule.category);
       }
     }

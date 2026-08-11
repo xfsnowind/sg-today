@@ -1,7 +1,7 @@
 import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
 import { categorizeEvent } from "./categorize.js";
-import { loadCategoryKeywords } from "./category-keyword-cache.js";
+import { loadCategoryKeywords, touchCategoryKeywords } from "./category-keyword-cache.js";
 import { enqueueSuspicious } from "./category-fix-buffer.js";
 import { isSuspiciousCategory } from "./category-fix.js";
 import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
@@ -76,6 +76,11 @@ export async function upsertEvents(
   // output now matches DeepSeek's correction instead of clobbering it).
   const dbKeywords = await loadCategoryKeywords();
 
+  // Collected across the whole batch so the `last_used_at` stamp costs one
+  // request per upsert, not one per event. categorizeEvent stays pure and only
+  // reports which anchors fired.
+  const firedKeywords = new Set<string>();
+
   // Preserve image_url from DB if the incoming event has null
   // Strip transient scraper fields and ensure is_recurring has a value before sending to Supabase
   // Recalculate category and is_free using latest logic with full price context
@@ -95,6 +100,7 @@ export async function upsertEvents(
       insert.price_min,
       insert.price_max,
       dbKeywords,
+      firedKeywords,
     );
     // I4 — derive a structured SchedulePattern from the cadence prose so
     // the consumer side ('Every Tuesday 8pm' badges, JSON-LD eventSchedule)
@@ -171,6 +177,11 @@ export async function upsertEvents(
     .select("id, source, source_id, title, description, category, is_free, review_status");
 
   if (error) throw new Error(`upsertEvents failed: ${error.message}`);
+
+  // Firing telemetry for the learned anchors, after the categories they produced
+  // are actually committed. Best-effort inside touchCategoryKeywords — a lost
+  // timestamp must never fail a scrape.
+  await touchCategoryKeywords(firedKeywords);
 
   // Issue #5 — enqueue events whose computed category looks suspicious
   // for inline DeepSeek reclassification. The buffer auto-flushes at
