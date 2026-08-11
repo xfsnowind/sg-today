@@ -55,42 +55,56 @@ export async function processPriceAutoFix(
   }
 
   const { extracted, is_reusable, confidence, rule } = response;
-  const usable = extracted.min != null && extracted.max != null;
+  const confident = confidence >= CONFIDENCE_THRESHOLD_RESOLVE;
 
-  if (confidence >= CONFIDENCE_THRESHOLD_RESOLVE && (usable || extracted.isFree)) {
-    const price = {
-      min: extracted.min ?? 0,
-      max: extracted.max ?? 0,
-      currency: extracted.currency ?? "SGD",
-      isFree: extracted.isFree,
-    };
-
-    let ruleSaved = false;
-    let ruleSavedActive = false;
-    let ruleSaveError: string | null = null;
-    if (rule) {
-      const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
-      // SECURITY: reject host-escape bodies before they reach price_patterns;
-      // price-runner.runExtract executes them (sandboxed) on every scrape.
-      if (!isRuleBodySafe(rule.extract_function)) {
-        ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
-      } else if (!isRegexPatternSafe(rule.regex_pattern)) {
-        ruleSaveError = "rule rejected by isRegexPatternSafe (ReDoS-prone regex_pattern)";
-      } else {
-        try {
-          await savePricePattern(source, rule, { is_active: shouldBeActive });
-          ruleSaved = true;
-          ruleSavedActive = shouldBeActive;
-        } catch (err) {
-          ruleSaveError = err instanceof Error ? err.message : String(err);
-          console.error(`[price-autofix] savePricePattern failed for ${source}:`, ruleSaveError);
-        }
+  // Rule save is INDEPENDENT of whether this answer's price is usable. A
+  // one-sided answer ("priced below S$15,000" -> min null, max 15000) used to
+  // discard the rule along with the price, which is why `price_patterns` held 0
+  // rows after months of scrapes. The regex's reusability does not depend on this
+  // event's price being complete — and once the rule lands, `tryPricePatterns`
+  // intercepts the prose BEFORE DeepSeek, which is what stops the repeat billing.
+  let ruleSaved = false;
+  let ruleSavedActive = false;
+  let ruleSaveError: string | null = null;
+  if (rule && confident) {
+    const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
+    // SECURITY: reject host-escape bodies before they reach price_patterns;
+    // price-runner.runExtract executes them (sandboxed) on every scrape. Widening
+    // WHEN a rule is saved must not widen WHAT is accepted.
+    if (!isRuleBodySafe(rule.extract_function)) {
+      ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
+    } else if (!isRegexPatternSafe(rule.regex_pattern)) {
+      ruleSaveError = "rule rejected by isRegexPatternSafe (ReDoS-prone regex_pattern)";
+    } else {
+      try {
+        await savePricePattern(source, rule, { is_active: shouldBeActive });
+        ruleSaved = true;
+        ruleSavedActive = shouldBeActive;
+      } catch (err) {
+        ruleSaveError = err instanceof Error ? err.message : String(err);
+        console.error(`[price-autofix] savePricePattern failed for ${source}:`, ruleSaveError);
       }
     }
+  }
 
+  // Applying a price still requires BOTH bounds (or an explicit free flag).
+  // Deliberately unchanged: for the two real production snippets a one-sided
+  // write would record a wrong ticket price — "priced below S$15,000" is the
+  // artwork price and "$10 minimum spend" is an F&B condition, neither is
+  // admission. Distinguishing a ticket price from an incidental amount is a
+  // separate problem from extracting a number.
+  const usable = extracted.min != null && extracted.max != null;
+  const applied = confident && (usable || extracted.isFree);
+
+  if (applied) {
     return {
       resolved: true,
-      price,
+      price: {
+        min: extracted.min ?? 0,
+        max: extracted.max ?? 0,
+        currency: extracted.currency ?? "SGD",
+        isFree: extracted.isFree,
+      },
       ruleSaved,
       ruleSavedActive,
       ruleSaveError,
@@ -101,9 +115,9 @@ export async function processPriceAutoFix(
   return {
     resolved: false,
     price: null,
-    ruleSaved: false,
-    ruleSavedActive: false,
-    ruleSaveError: null,
+    ruleSaved,
+    ruleSavedActive,
+    ruleSaveError,
     deepseekResponse: response,
   };
 }
