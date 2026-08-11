@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { normalizeExtractLogic } from "@/lib/extract-logic";
+import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
 
 interface ReviewEvent {
   id: string;
@@ -303,9 +304,19 @@ function AdminReviewPageInner() {
     return VALID_FILTERS.includes(f) ? f : "needs_review";
   });
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Server-side pagination. Unlike the other admin list pages this one does NOT
+  // load every row: filtering is server-side and each row carries a
+  // `deepseek_response` blob, so one window at a time is both the cheaper and the
+  // more honest read. `total` is the exact matching count.
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const [total, setTotal] = useState(0);
 
   function setFilter(newFilter: FilterValue) {
     setFilterState(newFilter);
+    // Reset the offset: asking the server for rows 50-99 of a freshly filtered
+    // set would skip its first 50 and render a page that looks half-empty.
+    setPage(0);
     const params = new URLSearchParams();
     if (newFilter !== "needs_review") params.set("filter", newFilter);
     const qs = params.toString();
@@ -314,10 +325,16 @@ function AdminReviewPageInner() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    const from = page * pageSize;
     let query = getSupabase()
       .from("events")
       .select(
         "id, title, source, source_url, raw_date_text, start_time, end_time, review_status, deepseek_response",
+        // The exact count is what makes the backlog size visible. Without it the
+        // previous `.limit(100)` made 512 pending rows and 100 pending rows render
+        // identically, so an admin working the queue would see it go empty and
+        // conclude the backlog was clear.
+        { count: "exact" },
       )
       .not("review_status", "is", null)
       // Only rows that are actually live. Without this, a `cancelled` row (the
@@ -328,17 +345,19 @@ function AdminReviewPageInner() {
       // published two Eventbrite listings for the same slot, one was delisted
       // and correctly marked `cancelled`, and this page showed it anyway.
       .eq("status", "active")
-      .order("created_at", { ascending: false })
-      .limit(100);
+      .order("created_at", { ascending: false });
 
     if (filter !== "all") {
       query = query.eq("review_status", filter);
     }
 
-    const { data } = await query;
+    // Replaces a hard `.limit(100)`: rows past the ceiling were not merely
+    // un-rendered, they were never fetched, and nothing on the page said so.
+    const { data, count } = await query.range(from, from + pageSize - 1);
     setEvents((data ?? []) as ReviewEvent[]);
+    setTotal(count ?? 0);
     setLoading(false);
-  }, [filter]);
+  }, [filter, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -356,11 +375,28 @@ function AdminReviewPageInner() {
     load();
   }
 
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const pagerProps = {
+    page: Math.min(page, pageCount - 1),
+    pageCount,
+    totalRows: total,
+    pageSize,
+    onPageChange: (next: number) => {
+      // Collapse first: the expanded row is about to leave the window, and a
+      // stale expandedId would leave an open editor for an event no longer shown.
+      setExpandedId(null);
+      setPage(next);
+    },
+  };
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h1 className="font-[family-name:var(--font-display)] font-bold text-2xl">Event Review</h1>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* The exact backlog size for the active filter. Previously unknowable
+              from this page at all. */}
+          <span className="text-xs text-[var(--color-text-muted)]">{total} total</span>
           {(["needs_review", "auto_resolved", "confirmed", "all"] as const).map((f) => (
             <button
               key={f}
@@ -370,6 +406,14 @@ function AdminReviewPageInner() {
               {f.replace("_", " ")}
             </button>
           ))}
+          <PageSizeSelect
+            pageSize={pageSize}
+            onChange={(n) => {
+              setPageSize(n);
+              setPage(0);
+            }}
+            label="Events per page"
+          />
         </div>
       </div>
 
@@ -378,53 +422,57 @@ function AdminReviewPageInner() {
       ) : events.length === 0 ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">No events to review</p>
       ) : (
-        <div className="space-y-3">
-          {events.map((ev) => (
-            <div
-              key={ev.id}
-              className="bg-white rounded-xl border border-[var(--color-border)] overflow-hidden"
-            >
+        <div>
+          <Pager {...pagerProps} className="mb-4" />
+          <div className="space-y-3">
+            {events.map((ev) => (
               <div
-                onClick={() => setExpandedId(expandedId === ev.id ? null : ev.id)}
-                className="p-4 hover:bg-gray-50 transition-colors cursor-pointer"
+                key={ev.id}
+                className="bg-white rounded-xl border border-[var(--color-border)] overflow-hidden"
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span
-                        className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                          ev.review_status === "needs_review"
-                            ? "bg-amber-100 text-amber-700"
-                            : ev.review_status === "auto_resolved"
-                              ? "bg-green-100 text-green-700"
-                              : "bg-blue-100 text-blue-700"
-                        }`}
-                      >
-                        {ev.review_status}
+                <div
+                  onClick={() => setExpandedId(expandedId === ev.id ? null : ev.id)}
+                  className="p-4 hover:bg-gray-50 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span
+                          className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                            ev.review_status === "needs_review"
+                              ? "bg-amber-100 text-amber-700"
+                              : ev.review_status === "auto_resolved"
+                                ? "bg-green-100 text-green-700"
+                                : "bg-blue-100 text-blue-700"
+                          }`}
+                        >
+                          {ev.review_status}
+                        </span>
+                        <span className="text-xs text-[var(--color-text-muted)]">{ev.source}</span>
+                      </div>
+                      <h3 className="font-medium text-sm truncate">{ev.title}</h3>
+                      {ev.raw_date_text && (
+                        <p className="text-xs text-[var(--color-text-muted)] mt-1 truncate">
+                          Raw: {ev.raw_date_text}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right text-xs text-[var(--color-text-muted)]">
+                        <p>{formatSGT(ev.start_time)}</p>
+                        {ev.end_time && <p>to {formatSGT(ev.end_time)}</p>}
+                      </div>
+                      <span className="text-[var(--color-text-muted)] text-sm">
+                        {expandedId === ev.id ? "▲" : "▼"}
                       </span>
-                      <span className="text-xs text-[var(--color-text-muted)]">{ev.source}</span>
                     </div>
-                    <h3 className="font-medium text-sm truncate">{ev.title}</h3>
-                    {ev.raw_date_text && (
-                      <p className="text-xs text-[var(--color-text-muted)] mt-1 truncate">
-                        Raw: {ev.raw_date_text}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right text-xs text-[var(--color-text-muted)]">
-                      <p>{formatSGT(ev.start_time)}</p>
-                      {ev.end_time && <p>to {formatSGT(ev.end_time)}</p>}
-                    </div>
-                    <span className="text-[var(--color-text-muted)] text-sm">
-                      {expandedId === ev.id ? "▲" : "▼"}
-                    </span>
                   </div>
                 </div>
+                {expandedId === ev.id && <EventDetail eventId={ev.id} onDone={handleDone} />}
               </div>
-              {expandedId === ev.id && <EventDetail eventId={ev.id} onDone={handleDone} />}
-            </div>
-          ))}
+            ))}
+          </div>
+          <Pager {...pagerProps} className="mt-6" />
         </div>
       )}
     </div>
