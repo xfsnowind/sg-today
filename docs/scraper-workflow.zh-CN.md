@@ -314,20 +314,44 @@ DeepSeek；调用方决定要不要升级。
 buffer。group 末尾，`flushAll()` 把它排到
 `lib/category-fix.ts:runCategoryFix()`：
 
-1. 按 20 一批分组。
+1. 按 20 一批分组,并**拆成两条 lane** —— 见下面的 anchor 成本说明。
+   `partitionAnchorBatches()` 与 `category-fix-buffer.ts` 共用,所以两条
+   批处理路径都不会漂移成发混合批次。
 2. 调 `callDeepSeekCategory()`（每批一次 HTTP）。
 3. UPDATE `events.category[]`。
 4. `buildKeywordRules()` 通过 `chooseAnchor()` 选定 anchor,upsert 到
    `category_keywords`,让下次 scrape 的 Step 0 重现这次修正而不必再调
    DeepSeek。**anchor 由 DeepSeek 自己给出**(2026-08-11):批量 prompt
    要求每个事件返回一个 `"anchor"` —— 标题中足以支撑该分类的最短短语,
-   排除日期/场馆/人名,一次性事件返回 `null`。之前的机械式
-   `extractCategoryKeyword()`(剥 `@ Venue` / `(May 2026)`、小写化)
+   排除日期/场馆/人名,一次性事件返回 `null`。机械式
+   `extractCategoryKeyword()`(剥 `@ Venue` / ` - Venue` / `(May 2026)`、
+   小写化)仍然是回退方案和 short lane 的 anchor,但它
    无法判断**哪几个词**携带信号:在 1,506 条生产行上实测,671 条
    (44.6%) 有 6 个以上词 —— 基本就是整条标题 —— 且 945 个 anchor
-   (73.2%) 只匹配一个事件,也就是对下次 scrape 毫无节省。在同一次调用
-   里顺便问几乎不花钱(每事件几个 token),不同于 date rule 的 TASK 3
-   —— 那是代码生成,会把调用拖过 deadline。`chooseAnchor()` **只在模型
+   (73.2%) 只匹配一个事件,也就是对下次 scrape 毫无节省。
+
+   **成本实测(真 API)—— 不是「每事件几个 token」。** 在 20 事件的批次上
+   要 anchor 会多花 **+40% 总 token**,而 `completion_tokens_details` 显示
+   其中约 95% 是**推理**而非输出:BASE 是
+   `completion 4,054 = reasoning 3,238 + JSON ~478`,带 anchor 则是
+   `8,234 = 7,264 + ~625`。anchor 字符串本身只有约 150 tok,其余全是模型
+   在推敲哪些词可复用 —— 延迟也因此从 24s 涨到 36s。推理同样解释了为什么
+   裸 baseline 会在 2,555–4,939 之间波动,所以这里的单轮对比都是噪声。
+
+   **为什么用两条 lane 而不是逐事件开关。** 这是**每次调用**的开销,所以
+   混合批次即使只有一个事件需要 anchor,也要为全部 20 个付完整推理账 ——
+   而 30 个生产批次里没有一个碰巧是同质的。在同一个 prompt 里只问一部分
+   (`"只有这些 id 需要 anchor"`)实测**更贵**(+120%/+75% vs 全问的
+   +53%/+88%),且 anchor 更少(12-13 vs 16-17):豁免名单本身又是一件要
+   推理的事。只有**完全不提** anchor 的批次才能免掉这笔开销。所以
+   `needsAnchorSuggestion()` 把机械 anchor 已经 ≤ `ANCHOR_WORD_LIMIT`(3)
+   词的事件路由到 short lane,其 prompt **完全省略** anchor 任务**和**
+   schema 字段(`learnAnchor` 默认 false)。581 个可疑生产事件中 27.7%
+   符合。验证结果:short lane 批次比旧的「总是问」代码在同样 20 个事件上
+   **省 26.6% / 46.7%**(reasoning 6,234 → 3,930、6,895 → 2,711)。把措辞
+   写温和一点不是替代方案 —— 只要提到 anchor 就会触发推理。
+
+   `chooseAnchor()` **只在模型
    给的 anchor 确实是标题子串时才采用**(空白归一化 + 忽略大小写),
    否则回退到 `extractCategoryKeyword()`:把 `"Morning Exercise"` 改写成
    `"fitness class"` 这类同义转写在构造上就不可能命中 —— 和之前 inline
@@ -345,6 +369,21 @@ buffer。group 末尾，`flushAll()` 把它排到
    就是一个完整的词),所以必须在写入端拦。年份**出现在**更长 anchor
    里则保留(`"coldplay world tour 2026"`),短 CJK anchor 按码点计长
    所以 `"陪你看报纸"` 存活。
+
+   **后缀剥离要求破折号两侧有空白**(2026-08-11 修复)。原来是
+   `/\s*[@—–\-—]\s*[^()]*$/u`,可选的 `\s*` 让它从**第一个**连字符一路砍
+   到行尾,不管那个连字符是不是分隔符 —— 于是连字符复合词被砍断。在
+   10,726 个 active 事件上实测:867 个标题含连字符复合词,**573 个 anchor
+   被截断**(`"K-bridge Social Mix"` → `"k"`、
+   `"Building Multi-Agent AI Systems"` → `"building multi"`、
+   `"Off-the-Beaten-Track Hike"` → `"off"`、
+   `"爱的天地-刘家昌新加坡纪念音乐会2"` → `"爱的天地"`)。被截断的 anchor
+   比过长的更糟:`"k"` 随后会被 `isUsableCategoryKeyword` 以「字母数字少于
+   4 个」否决,于是这个事件明明付费做了修正却**什么都没学到**。`@` 保留
+   可选空白(它永远不是词的一部分);2,688 个带真正空格 `" - Venue"`
+   后缀的标题不受影响。这同时改善了 lane 路由 ——
+   `"Off-the-Beaten-Track Hike"` 现在是 2 词 anchor,因为它确实够具体,
+   而不是因为被砍短了。
 5. `clearCategoryKeywordCache()` 让同进程内仍在跑的 scraper 立即
    拿到新规则。
 

@@ -345,7 +345,10 @@ per-process buffer during `upsertEvents`. At end of group,
 `flushAll()` drains it into `runCategoryFix()` from
 `lib/category-fix.ts`, which:
 
-1. Batches in groups of 20.
+1. Batches in groups of 20, **partitioned into two lanes** — see the
+   anchor-cost note below. `partitionAnchorBatches()` is shared with
+   `category-fix-buffer.ts` so neither batching path can drift into
+   sending a mixed batch.
 2. Calls `callDeepSeekCategory()` (one HTTP call per batch).
 3. Updates `events.category[]`.
 4. `buildKeywordRules()` picks the anchor via `chooseAnchor()` and
@@ -354,13 +357,40 @@ per-process buffer during `upsertEvents`. At end of group,
    **The anchor comes from DeepSeek itself** (2026-08-11): the batch
    prompt asks for an `"anchor"` per event — the shortest title phrase
    justifying the category, excluding dates/venues/names, or `null` for
-   a one-off. The previous mechanical `extractCategoryKeyword()` (strip
-   `@ Venue` / `(May 2026)`, lowercase) had no way to judge WHICH words
+   a one-off. The mechanical `extractCategoryKeyword()` (strip
+   `@ Venue` / ` - Venue` / `(May 2026)`, lowercase) remains the fallback
+   and the short-lane anchor, but it had no way to judge WHICH words
    carry the signal, so measured over 1,506 production rows 671 (44.6%)
    were 6+ words — effectively a whole title — and 945 anchors (73.2%)
    matched exactly one event, i.e. saved nothing on the next scrape.
-   Asking in the same call is nearly free (a few tokens/event), unlike
-   the date-rule TASK 3 which was code generation and blew the deadline.
+
+   **Cost, measured against the real API — NOT "a few tokens/event".**
+   Asking for anchors on a 20-event batch costs **+40% total tokens**, and
+   `completion_tokens_details` shows ~95% of that is **reasoning**, not
+   output: BASE `completion 4,054 = reasoning 3,238 + JSON ~478` versus
+   `8,234 = 7,264 + ~625` with anchors. The anchor strings are only ~150
+   tokens; the rest is the model deliberating about which words are
+   reusable, which is also why latency goes 24s → 36s. Reasoning is
+   likewise why a bare baseline swings 2,555–4,939 run to run, so single-run
+   comparisons here are noise.
+
+   **Why two lanes rather than a per-event flag.** The cost is per-CALL, so
+   a mixed batch pays the full reasoning bill for all 20 events even if one
+   needs an anchor — and 0 of 30 production batches are homogeneous by
+   luck. Asking inside one prompt for a subset (`"only these ids need an
+   anchor"`) measured **worse** than asking for all of them (+120%/+75% vs
+   +53%/+88%) and returned FEWER anchors (12-13 vs 16-17): the exemption
+   list is one more thing to reason about. Only a batch that never mentions
+   anchors avoids the cost. So `needsAnchorSuggestion()` routes events whose
+   mechanical anchor is already ≤ `ANCHOR_WORD_LIMIT` (3) words into a short
+   lane whose prompt omits the anchor task **and** the schema field
+   entirely, `learnAnchor` defaulting to false. 27.7% of the 581 suspicious
+   production events qualify. Verified: a short-lane batch costs **26.6% /
+   46.7% less** than the previous always-ask code paid for the same 20
+   events (reasoning 6,234 → 3,930 and 6,895 → 2,711). Softening the
+   wording is not an alternative — merely mentioning anchors triggers the
+   reasoning.
+
    `chooseAnchor()` keeps the model's anchor **only if it is a real
    substring of the title** (whitespace-collapsed, case-insensitive) and
    otherwise falls back to `extractCategoryKeyword()`: a paraphrase such
@@ -382,6 +412,23 @@ per-process buffer during `upsertEvents`. At end of group,
    has to sit on the write side. A year *inside* a longer anchor stays
    (`"coldplay world tour 2026"`), and short CJK anchors are measured by
    codepoint so `"陪你看报纸"` survives.
+
+   **The suffix strip requires whitespace around a dash** (fixed
+   2026-08-11). It used to be `/\s*[@—–\-—]\s*[^()]*$/u`, and the optional
+   `\s*` made it strip from the FIRST hyphen to end of string whether or
+   not that hyphen was a separator — cutting joint compound words. Measured
+   over 10,726 active events: 867 titles carry a joint hyphenated word and
+   **573 anchors were truncated** (`"K-bridge Social Mix"` → `"k"`,
+   `"Building Multi-Agent AI Systems"` → `"building multi"`,
+   `"Off-the-Beaten-Track Hike"` → `"off"`,
+   `"爱的天地-刘家昌新加坡纪念音乐会2"` → `"爱的天地"`). A truncated anchor
+   is worse than a long one: `"k"` is then vetoed by
+   `isUsableCategoryKeyword` as under 4 alphanumerics, so the event learns
+   **nothing at all** despite a paid-for correction. `@` keeps optional
+   whitespace (never part of a word); the 2,688 titles with a genuine
+   spaced `" - Venue"` suffix are unaffected. This also changes lane
+   routing for the better — `"Off-the-Beaten-Track Hike"` is now a 2-word
+   anchor because it is genuinely specific, not because it was cut.
 5. `clearCategoryKeywordCache()` so the new rules are picked up
    immediately by any in-flight scrapers in the same process.
 
