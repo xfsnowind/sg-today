@@ -78,7 +78,12 @@ describe("processBatch → DeepSeek call log", () => {
     const s = getStats();
     // One row for the batch, NOT three (the API charge is per batch).
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0]).toEqual({
+    // toMatchObject, not toEqual: this test owns the "one row, labelled with the
+    // batch size" contract. The row also carries the batch's member titles for
+    // the digest's bottom section (pinned by email-category-batch-detail.test.ts
+    // and category-batch-records-titles.test.ts); asserting exact shape here
+    // would make every additive field a failure in an unrelated test.
+    expect(s.calls[0]).toMatchObject({
       source: "category-batch",
       kind: "category",
       title: "3 events",

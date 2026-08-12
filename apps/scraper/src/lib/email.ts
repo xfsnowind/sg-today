@@ -238,6 +238,44 @@ function renderCallLog(calls: NonNullable<DeepSeekStats["calls"]>): string[] {
 }
 
 /**
+ * The events inside each batched call, expanded below the per-call table.
+ *
+ * A category call is billed per BATCH (≤20 events, mixed sources), so its row in
+ * "Calls by event" can only say `"3 events"`. That leaves the members unnamed
+ * anywhere in the digest, and the titles are precisely what distinguishes a
+ * genuine mis-categorisation worth paying for from the same event being re-sent
+ * every run because its answer never got cached.
+ *
+ * Kept as its own section rather than folded into the call table: that table is
+ * one aligned line per call by design, and 20 titles per row would wreck it.
+ * Rendered in full, no truncation — same policy as the other digest sections.
+ */
+function renderBatchDetail(calls: NonNullable<DeepSeekStats["calls"]>): string[] {
+  const batched = calls.filter((c) => (c.batch_titles?.length ?? 0) > 0);
+  // Nothing to expand: date/price runs and legacy stats snapshots carry no
+  // batch_titles, and an empty header would just be noise.
+  if (batched.length === 0) return [];
+
+  const lines = ["", `Events in category batches (${batched.length}):`];
+  batched.forEach((c, i) => {
+    const titles = c.batch_titles ?? [];
+    const sources = c.batch_sources ?? [];
+    // The outcome is repeated here because a FAILED batch still cost tokens and
+    // its events got no correction — the case most worth spotting, and scrolling
+    // back up to the table to recover it defeats the point.
+    lines.push(
+      `  batch ${i + 1} — ${titles.length} event${titles.length === 1 ? "" : "s"}, ${c.outcome}:`,
+    );
+    const width = Math.min(Math.max(...sources.map((s) => s.length), 0), 16);
+    titles.forEach((t, j) => {
+      const src = sources[j] ? `${sources[j].padEnd(width)}  ` : "";
+      lines.push(`    - ${src}${t}`);
+    });
+  });
+  return lines;
+}
+
+/**
  * Token cost per (source × kind), largest first, plus a grand total. Lets the
  * operator see which source is actually driving the DeepSeek bill — call count
  * alone understates a source whose prompts embed long raw text.
@@ -360,6 +398,11 @@ function renderDeepSeekSection(stats: DeepSeekStats): string {
     lines.push("", `Price (${priceTotal} calls) by source:`);
     for (const [source, count] of priceEntries) lines.push(`- ${source}: ${count}`);
   }
+
+  // Last in the section: it is the longest and least-scanned block (up to 20
+  // titles per batch), so the aggregate counters above stay visible without
+  // scrolling past it.
+  lines.push(...renderBatchDetail(stats.calls ?? []));
 
   return lines.join("\n");
 }

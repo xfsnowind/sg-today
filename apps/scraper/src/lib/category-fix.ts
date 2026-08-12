@@ -341,7 +341,9 @@ async function callDeepSeekCategory(
 
     // Digest call log. The API charge is per BATCH (events span several
     // sources), so one row under the synthetic `category-batch` source rather
-    // than one row per event.
+    // than one row per event. `batch_titles`/`batch_sources` carry the members
+    // so the digest can name them below the table — the one-line label above
+    // stays an "N events" summary.
     recordCallDetail({
       source: CATEGORY_BATCH_SOURCE,
       kind: "category",
@@ -350,6 +352,8 @@ async function callDeepSeekCategory(
       ...(usage ? { usage } : {}),
       attempts,
       ...(timedOut ? { timed_out: true } : {}),
+      batch_titles: events.map((e) => e.title),
+      batch_sources: events.map((e) => e.source),
     });
 
     if (!parsed) return [];

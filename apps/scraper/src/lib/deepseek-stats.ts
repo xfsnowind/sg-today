@@ -58,6 +58,22 @@ export interface DeepSeekCallRecord {
    * requests per run stayed invisible.
    */
   timed_out?: boolean;
+  /**
+   * Titles of the events a BATCH call covered, in prompt order. Only category
+   * calls set this — they are billed per batch, so `title` above is just an
+   * "N events" label and the members were otherwise unnamed anywhere in the
+   * digest. Without them an operator cannot tell a genuine mis-categorisation
+   * from the same event being re-sent every run because its answer never got
+   * cached (the class of bug that hid 247 of 278 uncached suspicious events).
+   *
+   * Optional so date/price calls and older `tmp/deepseek-stats.json` snapshots
+   * stay valid.
+   */
+  batch_titles?: string[];
+  /** Per-event source, index-aligned with `batch_titles`. A batch deliberately
+   * mixes sources (hence the synthetic `category-batch` source on the row), so
+   * without this the titles don't say which scraper to go fix. */
+  batch_sources?: string[];
 }
 
 /** Token aggregate for one (source, kind) pair. */
