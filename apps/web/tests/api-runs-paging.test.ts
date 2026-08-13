@@ -48,6 +48,13 @@ let recorded: RecordedQuery[] = [];
 let rows: Array<Record<string, unknown>> = [];
 /** Distinct `started_at` days the fake DB holds, newest first. */
 let days: string[] = [];
+/**
+ * Days the fake DB holds that are OLDER than the probe's row budget can reach
+ * when it walks back from today. Reachable only if the route pushes a `gte` into
+ * the probe query — which is what makes the "beyond the budget" test real rather
+ * than an artefact of a fake with unlimited scan depth.
+ */
+let deepPastDays: string[] = [];
 
 function makeBuilder(table: string) {
   const q: RecordedQuery = { table, columns: "" };
@@ -61,10 +68,23 @@ function makeBuilder(table: string) {
     // full column list. Distinguish on that rather than on call order, so the
     // route is free to reorder its queries.
     const isDayProbe = q.columns.trim() === "started_at";
+    if (!isDayProbe) return { data: rows, error: null, count: rows.length };
+    // The probe honours its own gte/lte so a date filter can be observed to
+    // narrow the SCAN, not merely to slice the scan's result. That distinction
+    // is the whole point of the filter tests below.
+    // `deepPastDays` are only visible to a probe that carries a lower bound;
+    // an unbounded probe walks back from today and exhausts its row budget
+    // before reaching them, exactly as the real 900-row cap does.
+    const visible = q.gte ? [...days, ...deepPastDays] : days;
+    const within = visible.filter(
+      (d) => (!q.gte || d >= q.gte.slice(0, 10)) && (!q.lte || d <= q.lte.slice(0, 10)),
+    );
     return {
-      data: isDayProbe ? days.map((d) => ({ started_at: `${d}T02:00:00+00:00` })) : rows,
+      data: within.slice(0, q.limit ?? within.length).map((d) => ({
+        started_at: `${d}T02:00:00+00:00`,
+      })),
       error: null,
-      count: isDayProbe ? days.length : rows.length,
+      count: within.length,
     };
   };
 
@@ -129,6 +149,7 @@ beforeEach(() => {
   recorded = [];
   rows = [];
   days = [];
+  deepPastDays = [];
 });
 
 describe("GET /admin/api/runs — day-window paging", () => {
@@ -217,6 +238,177 @@ describe("GET /admin/api/runs — day-window paging", () => {
   });
 
   it("still gates on requireAdmin before touching the DB", async () => {
+    const { requireAdmin } = await import("@/lib/require-admin");
+    vi.mocked(requireAdmin).mockRejectedValueOnce(
+      new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
+    );
+
+    const res = await get();
+
+    expect(res.status).toBe(401);
+    expect(recorded).toHaveLength(0);
+  });
+});
+
+/**
+ * Optional `?from=`/`?to=` date filter. Default is NEITHER param, meaning "all
+ * data" — the unfiltered newest-first walk the tests above pin.
+ *
+ * The filter has to narrow the day PROBE, not just its result. The probe is
+ * capped at `DAY_SCAN_ROWS` (900) newest rows, which reaches ~44 days back; a
+ * filter applied only to the probe's output would find zero days for any window
+ * older than that and render an empty page, which reads as "no runs happened"
+ * rather than "outside the scan". Pushing the bounds into the probe query also
+ * turns the 900-row budget into days measured FROM the requested window instead
+ * of always from today — so an explicit `from` reaches history the default view
+ * structurally cannot.
+ */
+describe("GET /admin/api/runs — date filter", () => {
+  it("treats no from/to as all data and does not bound the probe", async () => {
+    days = ["2026-08-13", "2026-08-12"];
+    rows = [makeRow("2026-08-13", "sistic")];
+
+    await get();
+
+    const probe = recorded.find((q) => q.columns.trim() === "started_at")!;
+    // Default null = all data. A silent default window would hide history the
+    // same way the old limit(200) did, just with a friendlier-looking cause.
+    expect(probe.gte).toBeUndefined();
+    expect(probe.lte).toBeUndefined();
+  });
+
+  it("pushes both bounds into the day probe, not just into the row read", async () => {
+    days = ["2026-08-13", "2026-08-12", "2026-08-11", "2026-08-10"];
+    rows = [makeRow("2026-08-11", "sistic")];
+
+    await get("?from=2026-08-10&to=2026-08-11");
+
+    const probe = recorded.find((q) => q.columns.trim() === "started_at")!;
+    expect(probe.gte).toContain("2026-08-10");
+    expect(probe.lte).toContain("2026-08-11");
+  });
+
+  it("counts only the days inside the filter, so the pager sizes to the filter", async () => {
+    days = ["2026-08-13", "2026-08-12", "2026-08-11", "2026-08-10", "2026-08-09"];
+    rows = [makeRow("2026-08-11", "sistic")];
+
+    const body = (await (await get("?from=2026-08-10&to=2026-08-12")).json()) as {
+      totalDays: number;
+    };
+
+    // 08-10..08-12 = 3 days. A totalDays that ignored the filter would render
+    // pages the filter can never fill.
+    expect(body.totalDays).toBe(3);
+  });
+
+  it("reaches history beyond the probe's row budget when given an explicit from", async () => {
+    // A far-past window the probe cannot reach by walking back from today —
+    // the case that comes back empty if the filter only slices the scan's
+    // output instead of bounding the scan.
+    days = ["2026-08-13", "2026-08-12"];
+    deepPastDays = ["2026-04-05", "2026-04-04", "2026-04-03"];
+    rows = [makeRow("2026-04-04", "sistic")];
+
+    const body = (await (await get("?from=2026-04-03&to=2026-04-05")).json()) as {
+      totalDays: number;
+      runs: unknown[];
+    };
+
+    expect(body.totalDays).toBe(3);
+    expect(body.runs).toHaveLength(1);
+  });
+
+  it("accepts a one-sided from with no to", async () => {
+    days = ["2026-08-13", "2026-08-12", "2026-08-11"];
+    rows = [makeRow("2026-08-12", "sistic")];
+
+    await get("?from=2026-08-12");
+
+    const probe = recorded.find((q) => q.columns.trim() === "started_at")!;
+    expect(probe.gte).toContain("2026-08-12");
+    expect(probe.lte).toBeUndefined();
+  });
+
+  it("accepts a one-sided to with no from", async () => {
+    days = ["2026-08-13", "2026-08-12", "2026-08-11"];
+    rows = [makeRow("2026-08-11", "sistic")];
+
+    await get("?to=2026-08-11");
+
+    const probe = recorded.find((q) => q.columns.trim() === "started_at")!;
+    expect(probe.lte).toContain("2026-08-11");
+    expect(probe.gte).toBeUndefined();
+  });
+
+  it("ignores a malformed bound instead of passing it to the DB", async () => {
+    days = ["2026-08-13", "2026-08-12"];
+    rows = [makeRow("2026-08-13", "sistic")];
+
+    const res = await get("?from=2026-13-01&to=not-a-date");
+
+    // Shape-valid-but-impossible dates and junk alike degrade to "all data"
+    // rather than reaching PostgREST, where a bad timestamp fails the request.
+    expect(res.status).toBe(200);
+    const probe = recorded.find((q) => q.columns.trim() === "started_at")!;
+    expect(probe.gte).toBeUndefined();
+    expect(probe.lte).toBeUndefined();
+  });
+
+  it("drops an inverted range whole rather than querying an empty window", async () => {
+    days = ["2026-08-13", "2026-08-12"];
+    rows = [makeRow("2026-08-13", "sistic")];
+
+    const body = (await (await get("?from=2026-08-13&to=2026-08-01")).json()) as {
+      totalDays: number;
+    };
+
+    // from > to describes a window that cannot contain anything. Matching
+    // `parseRangeParams` on the public side, the pair is discarded rather than
+    // silently swapped — a swap would answer a question nobody asked.
+    const probe = recorded.find((q) => q.columns.trim() === "started_at")!;
+    expect(probe.gte).toBeUndefined();
+    expect(probe.lte).toBeUndefined();
+    expect(body.totalDays).toBe(2);
+  });
+
+  it("flags when the day scan hit its row budget, so 'oldest' isn't implied", async () => {
+    // The probe stops at DAY_SCAN_ROWS rows. Verified on production: with no
+    // filter that is 44 days (to 2026-07-01) out of history reaching April, and
+    // even `from=2026-06-01` still bottoms out at 07-01 because the budget fills
+    // before June. The last day in the list is then NOT the oldest day that
+    // matches — the client has to be able to say so instead of implying it
+    // reached the end.
+    days = Array.from({ length: 900 }, (_, i) => `day-${i}`);
+    rows = [];
+
+    const body = (await (await get()).json()) as { scanTruncated: boolean };
+
+    expect(body.scanTruncated).toBe(true);
+  });
+
+  it("does not flag truncation when the scan fit inside the budget", async () => {
+    days = ["2026-08-13", "2026-08-12"];
+    rows = [makeRow("2026-08-13", "sistic")];
+
+    const body = (await (await get()).json()) as { scanTruncated: boolean };
+
+    expect(body.scanTruncated).toBe(false);
+  });
+
+  it("still applies the day-window paging inside a filter", async () => {
+    days = ["2026-08-13", "2026-08-12", "2026-08-11", "2026-08-10", "2026-08-09", "2026-08-08"];
+    rows = [makeRow("2026-08-09", "sistic")];
+
+    await get("?from=2026-08-08&to=2026-08-13&page=1&pageSize=3");
+
+    const rowRead = recorded.find((q) => q.columns.includes("extraction_report"))!;
+    // Page 1 of the FILTERED day list — the filter and the pager compose rather
+    // than one overriding the other.
+    expect(rowRead.gte).toContain("2026-08-08");
+    expect(rowRead.lte).toContain("2026-08-10");
+  });
+
+  it("gates the filtered read on requireAdmin too", async () => {
     const { requireAdmin } = await import("@/lib/require-admin");
     vi.mocked(requireAdmin).mockRejectedValueOnce(
       new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),

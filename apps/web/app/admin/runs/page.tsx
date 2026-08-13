@@ -11,6 +11,12 @@ import {
   DAY_PAGE_SIZE_OPTIONS,
   DEFAULT_DAY_PAGE_SIZE,
 } from "@/app/admin/pager";
+import {
+  AdminDateRangeFilter,
+  ALL_DATES,
+  isInvertedRange,
+  type AdminDateRange,
+} from "@/app/admin/date-range-filter";
 
 interface FailedEvent {
   id: string;
@@ -897,6 +903,14 @@ function RunsPageContent() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_DAY_PAGE_SIZE);
   const [totalDays, setTotalDays] = useState(0);
+  // Default is no range at all = ALL data. Not a today−Nd window: a silent
+  // default is indistinguishable from missing data to whoever opens the page,
+  // which is the same failure mode as the old 200-row cap.
+  const [range, setRange] = useState<AdminDateRange>(ALL_DATES);
+  // The route's day scan is capped at 900 rows (~44 days). When it fills, the
+  // oldest day on screen is NOT the oldest that exists, and an admin who can't
+  // tell those apart is back in the ambiguity the old 200-row cap created.
+  const [scanTruncated, setScanTruncated] = useState(false);
 
   const selectedSession = searchParams.get("session");
 
@@ -910,23 +924,36 @@ function RunsPageContent() {
 
   const loadRuns = useCallback(
     async (quiet = false) => {
+      // An inverted range can't match anything, so don't ask. Firing the request
+      // anyway would render an empty list that reads as "no runs in this range"
+      // rather than "this range is impossible" — the filter itself shows the
+      // error, and the previous result stays on screen.
+      if (isInvertedRange(range)) return;
       if (!quiet) setRefreshing(true);
       try {
         // Replaces a bare `/admin/api/runs`, which returned whatever the route's
         // `.limit(200)` happened to cover — about four days out of four months of
         // history, with nothing on the page saying the rest existed.
-        const d = (await adminFetch(`/admin/api/runs?page=${page}&pageSize=${pageSize}`).then((r) =>
-          r.json(),
-        )) as { runs: ScraperRun[]; totalDays?: number };
+        const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+        // Omitted entirely when null — an empty `from=` would be a value the
+        // route then has to interpret, rather than an absent bound.
+        if (range.from) q.set("from", range.from);
+        if (range.to) q.set("to", range.to);
+        const d = (await adminFetch(`/admin/api/runs?${q}`).then((r) => r.json())) as {
+          runs: ScraperRun[];
+          totalDays?: number;
+          scanTruncated?: boolean;
+        };
         setRuns(d.runs ?? []);
         setTotalDays(d.totalDays ?? 0);
+        setScanTruncated(d.scanTruncated ?? false);
         setLastRefreshed(new Date());
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [page, pageSize],
+    [page, pageSize, range],
   );
 
   useEffect(() => {
@@ -1002,6 +1029,17 @@ function RunsPageContent() {
               Updated {fmt(lastRefreshed.toISOString())}
             </span>
           )}
+          <AdminDateRangeFilter
+            value={range}
+            onChange={(next) => {
+              setRange(next);
+              // Reset the offset with the range: page 3 of an unfiltered list and
+              // page 3 of a two-day filter describe different windows, and keeping
+              // the index lands past the end, rendering an empty page that reads
+              // as "no runs in this range".
+              setPage(0);
+            }}
+          />
           <PageSizeSelect
             pageSize={pageSize}
             options={DAY_PAGE_SIZE_OPTIONS}
@@ -1047,6 +1085,19 @@ function RunsPageContent() {
           </div>
         </div>
       </div>
+
+      {/* Not an error: the scan is bounded by design. It names the remedy,
+          because "narrow with From" is otherwise not discoverable. */}
+      {scanTruncated && (
+        <p
+          role="status"
+          aria-label="Older history beyond the scan"
+          className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3"
+        >
+          Showing the {totalDays} most recent days this scan could reach. Older runs exist — set
+          <strong> From</strong> to jump to an earlier window.
+        </p>
+      )}
 
       <Pager {...pagerProps} className="mb-4" />
 
