@@ -23,6 +23,7 @@ export function Pager({
   onPageChange,
   unfilteredTotal,
   className = "",
+  unitLabel,
 }: {
   /** Zero-based. */
   page: number;
@@ -34,6 +35,12 @@ export function Pager({
   /** Rows before filtering, when known — drives the "filtered" hint. */
   unfilteredTotal?: number;
   className?: string;
+  /**
+   * Names the unit in the summary when it is not a row — `/admin/runs` pages by
+   * DAY, where a bare "Showing 1–7 of 9" would be read as 9 runs rather than 9
+   * days of history.
+   */
+  unitLabel?: string;
 }) {
   const isFiltered = unfilteredTotal !== undefined && totalRows !== unfilteredTotal;
   // Two independent decisions, deliberately not merged:
@@ -60,6 +67,7 @@ export function Pager({
           how much of the list is out of view. */}
       <span className="text-xs text-[var(--color-text-muted)]">
         Showing {rangeStart}–{rangeEnd} of {totalRows}
+        {unitLabel && <> {unitLabel}</>}
         {isFiltered && <> filtered</>} · Page {Math.min(page, pageCount - 1) + 1} of {pageCount}
       </span>
       {/* Not merely hidden with CSS: a dead control that assistive tech and tests
@@ -108,19 +116,30 @@ export function Pager({
   );
 }
 
-/** Page-size options shared by the admin list pages. */
+/** Page-size options shared by the ROW-paginated admin list pages. */
 export const PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
 export const DEFAULT_PAGE_SIZE = 50;
 
-/** The `Per page:` select, so the three pages don't drift apart. */
+/**
+ * Page-size options for `/admin/runs`, whose page unit is a DAY rather than a
+ * row — a day of scraper history is 18+ rows, so the row-count options above
+ * would be nonsense there.
+ */
+export const DAY_PAGE_SIZE_OPTIONS = [3, 7, 14, 30] as const;
+export const DEFAULT_DAY_PAGE_SIZE = 7;
+
+/** The `Per page:` select, so the pages don't drift apart. */
 export function PageSizeSelect({
   pageSize,
   onChange,
   label = "Rules per page",
+  options = PAGE_SIZE_OPTIONS,
 }: {
   pageSize: number;
   onChange: (next: number) => void;
   label?: string;
+  /** Defaults to the row-count options; `/admin/runs` passes day counts. */
+  options?: readonly number[];
 }) {
   return (
     <label className="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
@@ -131,7 +150,7 @@ export function PageSizeSelect({
         onChange={(e) => onChange(Number(e.target.value))}
         className="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"
       >
-        {PAGE_SIZE_OPTIONS.map((n) => (
+        {options.map((n) => (
           <option key={n} value={n}>
             {n}
           </option>

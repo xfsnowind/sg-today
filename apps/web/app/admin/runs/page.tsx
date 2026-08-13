@@ -5,6 +5,12 @@ export const runtime = "edge";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { adminFetch } from "@/lib/admin-fetch";
+import {
+  Pager,
+  PageSizeSelect,
+  DAY_PAGE_SIZE_OPTIONS,
+  DEFAULT_DAY_PAGE_SIZE,
+} from "@/app/admin/pager";
 
 interface FailedEvent {
   id: string;
@@ -878,6 +884,19 @@ function RunsPageContent() {
   );
   const [triggerError, setTriggerError] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  // Paging is SERVER-side and the page unit is a DAY, not a row. Two reasons it
+  // can't follow either existing admin pattern:
+  //   - `scraper_runs` holds thousands of rows, each with an `extraction_report`
+  //     blob carrying a `failed_events` array, so the full-client-load + slice
+  //     used by /admin/category-keywords and /admin/rules would ship far more
+  //     payload than the page ever shows;
+  //   - `groupSessions` clusters rows by a 30-minute `started_at` gap, so a
+  //     row-offset window (as on /admin/review) could split a session — and a
+  //     split session isn't a smaller one, it renders a slow group with 6 sources
+  //     instead of 13 and totals its events from those 6.
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_DAY_PAGE_SIZE);
+  const [totalDays, setTotalDays] = useState(0);
 
   const selectedSession = searchParams.get("session");
 
@@ -889,19 +908,26 @@ function RunsPageContent() {
     router.replace("/admin/runs");
   }
 
-  const loadRuns = useCallback(async (quiet = false) => {
-    if (!quiet) setRefreshing(true);
-    try {
-      const d = (await adminFetch("/admin/api/runs").then((r) => r.json())) as {
-        runs: ScraperRun[];
-      };
-      setRuns(d.runs ?? []);
-      setLastRefreshed(new Date());
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const loadRuns = useCallback(
+    async (quiet = false) => {
+      if (!quiet) setRefreshing(true);
+      try {
+        // Replaces a bare `/admin/api/runs`, which returned whatever the route's
+        // `.limit(200)` happened to cover — about four days out of four months of
+        // history, with nothing on the page saying the rest existed.
+        const d = (await adminFetch(`/admin/api/runs?page=${page}&pageSize=${pageSize}`).then((r) =>
+          r.json(),
+        )) as { runs: ScraperRun[]; totalDays?: number };
+        setRuns(d.runs ?? []);
+        setTotalDays(d.totalDays ?? 0);
+        setLastRefreshed(new Date());
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [page, pageSize],
+  );
 
   useEffect(() => {
     loadRuns();
@@ -931,6 +957,16 @@ function RunsPageContent() {
 
   const sessions = groupSessions(runs);
   const activeSession = selectedSession ? sessions.find((s) => s.key === selectedSession) : null;
+
+  const pageCount = Math.max(1, Math.ceil(totalDays / pageSize));
+  const pagerProps = {
+    page: Math.min(page, pageCount - 1),
+    pageCount,
+    totalRows: totalDays,
+    pageSize,
+    unitLabel: "days",
+    onPageChange: setPage,
+  };
 
   if (loading) {
     return <p className="text-[var(--color-text-muted)] text-sm">Loading runs…</p>;
@@ -966,6 +1002,18 @@ function RunsPageContent() {
               Updated {fmt(lastRefreshed.toISOString())}
             </span>
           )}
+          <PageSizeSelect
+            pageSize={pageSize}
+            options={DAY_PAGE_SIZE_OPTIONS}
+            label="Days per page"
+            onChange={(next) => {
+              setPageSize(next);
+              // Reset the offset with the size: page 1 at 7 days/page and page 1
+              // at 3 cover different stretches of history, so keeping the index
+              // would silently jump the window.
+              setPage(0);
+            }}
+          />
           <button
             onClick={() => loadRuns()}
             disabled={refreshing}
@@ -1000,6 +1048,8 @@ function RunsPageContent() {
         </div>
       </div>
 
+      <Pager {...pagerProps} className="mb-4" />
+
       {/* Session list grouped by date */}
       {byDate.length === 0 ? (
         <p className="text-[var(--color-text-muted)] text-sm">No runs found.</p>
@@ -1026,6 +1076,8 @@ function RunsPageContent() {
           ))}
         </div>
       )}
+
+      <Pager {...pagerProps} className="mt-6" />
     </div>
   );
 }
