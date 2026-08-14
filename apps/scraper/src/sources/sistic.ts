@@ -306,29 +306,20 @@ export async function fetchDetailTime(
             );
           }
 
-          // Phase 2 — learn a reusable rule so this format stops calling
-          // DeepSeek on future scrapes. Awaited (not fire-and-forget) so the
-          // process can't exit mid-write, but it can only ever return false;
-          // the date above is already committed either way.
+          // No phase-2 rule learning here — deliberately. This site mines a TIME
+          // out of `rawNotes` prose (the DATE already came from `event_date`,
+          // which is why the call is gated on `isScheduleText(rawNotes)`), but
+          // rules for sistic execute at the listing loop below on
+          // `ev.event_date`. So neither candidate training text works: prose is
+          // never handed to `tryRules` for this source, and `event_date` carries
+          // no clock time in 0 of 16 measured live events — the one thing this
+          // call wants. Every phase-2 call here was pure spend; see
+          // tests/lib/inline-rule-learning-text.test.ts for the four-commit
+          // history and CLAUDE.md's "must be able to pay for itself" principle.
           //
-          // Train on `rawNotes` — the SAME text that triggered this call
-          // (`isScheduleText(rawNotes)` above). Two earlier attempts got this
-          // wrong: `contextText` is the DeepSeek prompt (adds an "Event date
-          // range:" prefix and a "Schedule:" line), and `detail.event_date` is a
-          // different field entirely, so a rule trained on either could never
-          // intercept this call site.
-          //
-          // Most of this prose is genuinely one-off (a per-court tournament
-          // schedule, a cruise boarding timetable), so the validator's
-          // reusable + confidence >= 80 gate will reject most candidates — that
-          // is correct and cheap. The recurring shapes ("Hourly from 12 pm to
-          // 6 pm, Monday to Sunday") do land and stop paying for DeepSeek.
-          const { learnRuleFromInlineCall } = await import("../lib/inline-rule-learning.js");
-          await learnRuleFromInlineCall("sistic", rawNotes, {
-            is_reusable: dsResult.is_reusable,
-            confidence: dsResult.confidence,
-            title: alias,
-          });
+          // sistic DOES still learn rules — via applyDateAutoFix below, which
+          // trains on `event.raw_date_text` (= `ev.event_date`, the execution
+          // stream). That is where the surviving active rules came from.
 
           return {
             start: dsResult.extracted.start_time ?? "00:00",

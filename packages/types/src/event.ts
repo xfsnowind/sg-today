@@ -205,6 +205,20 @@ export interface DeepSeekResponse {
     end_time: string | null;
   };
   is_reusable: boolean;
+  /**
+   * Whether a single regex + short JS function could reliably parse this format's
+   * date AND time from the text alone — the question that actually predicts
+   * whether the expensive phase-2 call can end in a saved rule. `is_reusable`
+   * answers "is this format consistent", which a format can be while still being
+   * inexpressible as a rule (date in an adjacent field, year implied by context,
+   * weekday named with no date).
+   *
+   * Optional because a response from an older deployed prompt omits it. Consumers
+   * MUST fall back to `is_reusable` when absent: treating absent as false would
+   * stop all rule learning for as long as a stale prompt were live, with nothing
+   * failing to say so.
+   */
+  rule_feasible?: boolean;
   confidence: number;
   rule: {
     pattern_name: string;

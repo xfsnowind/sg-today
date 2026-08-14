@@ -385,12 +385,24 @@ TASK 2: Is this format REUSABLE (consistent pattern other events would use) or O
     // Extraction only. `rule` is still in the schema (always null) so the
     // response shape — and therefore `hasExtracted` and every consumer's
     // destructuring — is identical either way.
+    //
+    // TASK 3 here is the phase-2 GATE, and it is asked only in this branch:
+    // phase 2 has already decided to learn, so re-judging feasibility there would
+    // pay for an answer nobody reads. It deliberately asks for a yes/no judgement
+    // and forbids writing the regex or function — merely requesting generated code
+    // is what turns this into a reasoning task (~+40% tokens, and the measured
+    // timeouts that cost events their DATE). `rule_feasible` is what
+    // `processAutoFix` gates on, because "could a rule express this" predicts a
+    // saved rule while "is this format consistent" does not.
     return `${head}
+
+TASK 3: Judge only (write no code, no patterns): for OTHER events sharing this exact format, could a mechanical text parser recover the date and time from the raw text alone?
 
 Return JSON:
 {
   "extracted": { "start_date": "YYYY-MM-DD" or null, "start_time": "HH:MM" or null, "end_date": "YYYY-MM-DD" or null, "end_time": "HH:MM" or null },
   "is_reusable": true/false,
+  "rule_feasible": true/false,
   "confidence": 0-100,
   "rule": null
 }`;

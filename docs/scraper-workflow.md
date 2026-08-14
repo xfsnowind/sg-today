@@ -826,16 +826,21 @@ Three coupled parts:
    sandbox. A combined counter buries the second among the first.
 
 **Both learn call sites report, and that matters.** `auto-fix.ts`
-(`processAutoFix`, reached via `applyDateAutoFix` for every source) is the
-higher-volume site; `learnRuleFromInlineCall` covers sistic alone.
-Reporting only the inline one left the digest contradicting itself,
-because the "incl. N rule-learning" label counts learn calls off `kind` —
-which `callDeepSeek` stamps for BOTH — while the section counts
-`learn_outcomes`. A slow-group run then printed a learn count with no
-section beneath it (the original ambiguity, relocated off sistic), and a
-mixed run printed two numbers that disagreed about the same run. Both
-sites map their gates onto the SAME `reason` vocabulary; two spellings for
-one rejection would defeat grouping them.
+(`processAutoFix`, reached via `applyDateAutoFix`) and
+`learnRuleFromInlineCall` map their gates onto the SAME `reason`
+vocabulary; two spellings for one rejection would defeat grouping them.
+Reporting only one of them left the digest contradicting itself, because
+the "incl. N rule-learning" label counts learn calls off `kind` — which
+`callDeepSeek` stamps for BOTH — while the section counts
+`learn_outcomes`. A run then printed a learn count with no section
+beneath it, and a mixed run printed two numbers that disagreed about the
+same run.
+
+As of 2026-08-14 `learnRuleFromInlineCall` has **zero call sites** (see
+"Where phase 2 may run" below), so in practice every reported outcome
+comes from `auto-fix.ts`. The parity above is kept rather than removed
+because it is what makes the two counts agree, and the helper remains the
+adoption path for a future source whose inline stream is reachable.
 
 **A null response means no request was issued.** `callDeepSeek`
 short-circuits before fetching under `SKIP_DEEPSEEK=1` (the
@@ -882,6 +887,85 @@ the Actions log — the same failure shape as the bare `catch {}` that let
 
 Tests: `deepseek-learn-accounting.test.ts`,
 `inline-rule-learning-visibility.test.ts`, `email-learn-section.test.ts`.
+
+#### Where phase 2 may run, and what gates it
+
+Two independent conditions must hold before a rule-learning call is worth
+making. Both were violated in production, in opposite ways.
+
+**(1) Reachability — structural.** A rule must be trained on the same text
+stream `tryRules` will later be handed for that source, or it is
+unreachable by construction and the call is pure spend however confident
+the model was. Only four sources execute rules at all (`extractDateTime`),
+and all four read the value stored in `raw_date_text`:
+
+| source | passed to `extractDateTime` | stored as `raw_date_text` |
+|---|---|---|
+| nparks | `event.raw_date_text` | same |
+| sportshub | `event.raw_date_text` | same |
+| gbtb | `infoText` | `raw_date_text: infoText` |
+| sistic | `ev.event_date` | `raw_date_text: ev.event_date` |
+
+`processAutoFix` always trains on `event.raw_date_text`, so routing
+learning through `applyDateAutoFix` makes reachability structural instead
+of something each call site must independently get right. The remaining 16
+sources execute no rules, so they must learn none.
+
+`learnRuleFromInlineCall` exists because sistic and eventbrite call
+`callDeepSeek` directly and discard `rule` — a real gap when it was
+written. It now has **zero call sites**, both removals asserted in the
+negative by `inline-rule-learning-text.test.ts`:
+
+- **eventbrite** mines a per-event free-text description, and its
+  `raw_date_text` (`"YYYY-MM-DD HH:MM"`) is resolved by date-handler
+  **Layer 0** before rules run — unreachable by construction.
+- **sistic's inline call** mines a *time* out of `event_date_notes` prose
+  (the date already came from `event_date`; the `isScheduleText` gate is
+  a cost gate, not a correctness one). Rules execute on `event_date`,
+  which carried no clock time in 0 of 16 measured live events. So the
+  prose is unreachable and `event_date` is reachable but cannot supply
+  what this site wants. sistic still learns via `applyDateAutoFix`.
+
+The four-commit history — including an intermediate fix that swapped a
+reachable field for an unreachable one, and a same-day maintenance script
+that deactivated all three rules the final version learned — is in that
+test file's header.
+
+**(2) Feasibility — the only pre-payment gate.** Phase 2 is gated on
+phase 1's `rule_feasible`, not `is_reusable`. TASK 3 of the phase-1 prompt
+asks whether a mechanical text parser could recover date **and** time from
+the raw text alone for other events sharing the format. `is_reusable`
+answers a different question — "is this format consistent" — and a format
+can be perfectly consistent yet inexpressible (date in an adjacent field,
+year implied by context, a weekday named with no date). Those answer
+`true`, then return no rule or one that dies in
+`validateRuleBeforePersist` — after the call is paid for.
+
+Every other gate (`isRuleBodySafe`, `isRegexPatternSafe`,
+`validateRuleBeforePersist`) runs on a response already bought, so
+`rule_feasible` is the only one that can decline before spending. It is
+the model's own optimistic self-assessment: it reduces waste, it does not
+eliminate it, and the three post-call safety gates stay mandatory and
+unchanged because a learned `extract_function` is executed by `tryRules`
+on every subsequent scrape.
+
+Two constraints on the prompt itself:
+
+- **Absent falls back to `is_reusable`.** A response from an older
+  deployed prompt has no such field; treating absent as false would stop
+  all rule learning for as long as that prompt were live, with nothing
+  failing to say so. Only an explicit `false` blocks.
+- **Phase 1 must not name a regex or a function body.** Merely requesting
+  generated code turns the call into a reasoning task — the measured cause
+  of real prose timing out and costing events their date.
+  `deepseek-split-rule-learning.test.ts` pins this, which is why TASK 3
+  says "mechanical text parser". Nor may phase 1 ask for fields nothing
+  reads: a `rule_blocker` field was drafted and dropped for that reason —
+  output tokens bought and discarded on every call is the same defect as
+  an unreachable rule, only cheaper.
+
+Tests: `auto-fix-rule-feasible-gate.test.ts`,
+`inline-rule-learning-text.test.ts`.
 
 #### Cross-cron answer cache (date)
 

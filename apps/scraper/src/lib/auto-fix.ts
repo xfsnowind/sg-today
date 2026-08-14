@@ -117,7 +117,25 @@ export async function processAutoFix(
     //
     // Failure here is contained: `rule` stays null, the date from phase 1 is
     // already committed below, and the next scrape gets another chance.
-    const wantRule = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
+    // Gate on `rule_feasible` — "could a regex + short function express this
+    // format" — rather than `is_reusable` — "is this format consistent". A format
+    // can be perfectly consistent and still inexpressible (date in an adjacent
+    // field, year implied by context, a weekday named with no date), which answers
+    // is_reusable=true and then returns no rule, or one that cannot survive
+    // validateRuleBeforePersist. Both outcomes spend the call first.
+    //
+    // This is the ONLY gate that can decline before the money is gone: every other
+    // one (isRuleBodySafe, isRegexPatternSafe, validateRuleBeforePersist) runs on a
+    // response we have already paid for. It is the model's own optimistic
+    // self-assessment, so it reduces waste rather than eliminating it — the three
+    // post-call safety gates stay mandatory and unchanged, because a learned
+    // extract_function is executed by tryRules on every subsequent scrape.
+    //
+    // Absent (not false) falls back to `is_reusable`: a response from an older
+    // deployed prompt carries no such field, and treating absent as false would
+    // silently stop ALL rule learning for as long as a stale prompt were live.
+    const feasible = response.rule_feasible ?? is_reusable;
+    const wantRule = feasible && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
     // Keep the RESPONSE, not just `.rule`. A null response means `callDeepSeek`
     // short-circuited before issuing any request (SKIP_DEEPSEEK=1, missing API
     // key), whereas a response object with `rule: null` means a call was spent and

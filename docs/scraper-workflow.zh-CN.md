@@ -738,13 +738,17 @@ throttle 的指数退避已经处理过瞬时错误）。
    合并计数会把后者埋进前者里。
 
 **两个 learn 调用点都必须上报,这一点是关键。** `auto-fix.ts`
-(`processAutoFix`,经 `applyDateAutoFix` 覆盖所有源)是量更大的那个;
-`learnRuleFromInlineCall` 只覆盖 sistic。只上报后者会让摘要自相矛盾:
-"incl. N rule-learning" 这个标签是按 `kind` 统计的,而 `kind` 对**两个**
-调用点都会打;区段却是按 `learn_outcomes` 统计的。于是 slow 组的一轮会
-打印出 learn 次数却下面没有区段(原来那个歧义,只是从 sistic 挪到了别处),
-而混合的一轮会打印出两个互相矛盾的数字。两个调用点把各自的闸门映射到
-**同一套** `reason` 词汇;同一种拒绝有两种拼法会让分组失去意义。
+(`processAutoFix`,经 `applyDateAutoFix`)和 `learnRuleFromInlineCall`
+把各自的闸门映射到**同一套** `reason` 词汇;同一种拒绝有两种拼法会让
+分组失去意义。只上报其中一个会让摘要自相矛盾:"incl. N rule-learning"
+这个标签是按 `kind` 统计的,而 `kind` 对**两个**调用点都会打;区段却是
+按 `learn_outcomes` 统计的。于是一轮会打印出 learn 次数却下面没有区段,
+而混合的一轮会打印出两个互相矛盾的数字。
+
+自 2026-08-14 起,`learnRuleFromInlineCall` **没有任何调用点**(见下面
+"phase 2 允许在哪里运行"),所以实际上每一条上报都来自 `auto-fix.ts`。
+上述一致性保留而不删除,因为它正是让那两个数字对得上的东西;而这个辅助
+函数仍然是未来某个"inline 文本流确实可达"的源接入时的入口。
 
 **响应为 null 意味着根本没发出请求。** 在 `SKIP_DEEPSEEK=1`
 (`audit-local.sh` 的默认值)或缺少 API key 时,`callDeepSeek` 会在 fetch
@@ -783,6 +787,76 @@ throttle 的指数退避已经处理过瞬时错误）。
 
 测试：`deepseek-learn-accounting.test.ts`、
 `inline-rule-learning-visibility.test.ts`、`email-learn-section.test.ts`。
+
+#### phase 2 允许在哪里运行，以及由什么闸门把关
+
+一次学规则的调用值得发出之前，必须同时满足两个彼此独立的条件。这两个
+条件都曾在生产上被违反，而且是以相反的方式。
+
+**(1) 可达性 —— 结构性的。** 规则必须训练在 `tryRules` 未来会交给该源的
+同一个文本流上，否则它在构造上就不可达，那次调用纯属白花钱 —— 无论模型
+当时多有信心。全系统只有四个源真正执行规则（`extractDateTime`），而这
+四个读的都是最终存进 `raw_date_text` 的那个值：
+
+| 源 | 传给 `extractDateTime` | 存为 `raw_date_text` |
+|---|---|---|
+| nparks | `event.raw_date_text` | 同一个 |
+| sportshub | `event.raw_date_text` | 同一个 |
+| gbtb | `infoText` | `raw_date_text: infoText` |
+| sistic | `ev.event_date` | `raw_date_text: ev.event_date` |
+
+`processAutoFix` 永远训练在 `event.raw_date_text` 上，所以把学规则统一
+走 `applyDateAutoFix` 能让可达性变成**结构性保证**，而不是每个调用点各自
+必须做对的事。其余 16 个源不执行任何规则，因此也不该学任何规则。
+
+`learnRuleFromInlineCall` 之所以存在，是因为 sistic 和 eventbrite 直接调
+`callDeepSeek` 并丢掉 `rule` —— 它被写下时那是一个真实的缺口。它现在
+**没有任何调用点**，两处移除都由 `inline-rule-learning-text.test.ts`
+以否定形式断言：
+
+- **eventbrite** 挖的是每个事件独有的自由文本 description，而它的
+  `raw_date_text`（`"YYYY-MM-DD HH:MM"`）在规则运行之前就被
+  date-handler **Layer 0** 解析掉了 —— 构造上不可达。
+- **sistic 的 inline 调用**是从 `event_date_notes` 的 prose 里挖**时间**
+  （日期已经由 `event_date` 给出；`isScheduleText` 是成本闸门，不是
+  正确性闸门）。而规则执行在 `event_date` 上，实测 16 个线上事件中该字段
+  携带时钟时间的有 0 个。所以 prose 不可达，`event_date` 可达但给不了
+  这个调用点想要的东西。sistic 仍然通过 `applyDateAutoFix` 学规则。
+
+那四次提交的完整历史 —— 包括一次把"可达字段"换成"不可达字段"的中间修复，
+以及同一天一个把最终版本学到的三条规则全部停用的维护脚本 —— 记在那个
+测试文件的头注里。
+
+**(2) 可行性 —— 唯一能在花钱之前生效的闸门。** phase 2 的闸门是 phase 1
+返回的 `rule_feasible`，不是 `is_reusable`。phase-1 prompt 的 TASK 3 问的是：
+对于共享同一格式的其他事件，一个机械的文本解析器能否**仅凭原始文本**
+同时还原出日期**和**时间。`is_reusable` 回答的是另一个问题 ——"这个格式
+是否一致"—— 而一个格式完全可以既一致、又无法被表达（日期在相邻字段里、
+年份靠上下文隐含、只写了星期几却没有日期）。这些都会回答 `true`，然后
+要么拿不回规则，要么拿回一条死在 `validateRuleBeforePersist` 的规则 ——
+而这都发生在钱已经付掉之后。
+
+其他每一道闸门（`isRuleBodySafe`、`isRegexPatternSafe`、
+`validateRuleBeforePersist`）都作用在一个已经买下来的响应上，所以
+`rule_feasible` 是唯一能在花钱之前拒绝的那道。它是模型自己的乐观自评：
+它降低浪费，但不消灭浪费；那三道调用后的安全闸门必须原样保留且强制执行，
+因为学到的 `extract_function` 会在此后每一次抓取里被 `tryRules` 执行。
+
+对 prompt 本身的两条约束：
+
+- **字段缺失时回落到 `is_reusable`。** 旧版部署的 prompt 的响应里没有这个
+  字段；把"缺失"当作 false 会在那个 prompt 还在线的整段时间里停掉所有
+  规则学习，而且没有任何测试会失败来提示这件事。只有显式的 `false` 才拦。
+- **phase 1 不得提到正则或函数体。** 仅仅是**要求生成代码**就会把这次调用
+  变成推理任务 —— 那是实测中导致真实 prose 超时、并让事件彻底拿不到日期
+  的原因。`deepseek-split-rule-learning.test.ts` 钉住了这一点，这也是
+  TASK 3 用"mechanical text parser"这个措辞的原因。phase 1 同样不得索取
+  任何代码不读的字段：曾起草过一个 `rule_blocker` 字段并因此删掉 ——
+  每次调用都买下又丢掉的输出 token，和一条不可达的规则是同一种缺陷，
+  只是便宜一些。
+
+测试：`auto-fix-rule-feasible-gate.test.ts`、
+`inline-rule-learning-text.test.ts`。
 
 #### 跨 cron 答案缓存（日期）
 

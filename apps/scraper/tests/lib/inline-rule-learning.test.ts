@@ -194,27 +194,10 @@ describe("learnRuleFromInlineCall", () => {
   });
 });
 
-describe("inline call sites are wired to phase 2", () => {
-  // Guard test: if the call site stops requesting rule learning, sistic silently
-  // stops learning again with no other failing test — the same invisible
-  // regression this fix addresses.
-  it("sistic invokes the learner", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { resolve } = await import("node:path");
-    const src = readFileSync(resolve(process.cwd(), "src/sources/sistic.ts"), "utf8");
-    expect(src, "sistic.ts must call learnRuleFromInlineCall").toMatch(/learnRuleFromInlineCall/);
-  });
-
-  // BEHAVIOUR CHANGE (2026-08-10): eventbrite was REMOVED from this guard. Its
-  // DeepSeek call mines a per-event description, not a reusable date format, and
-  // its `raw_date_text` shape is already handled by date-handler Layer 0 — so a
-  // learned rule is unreachable by construction and every phase-2 call was pure
-  // spend. Asserted in the negative by
-  // tests/lib/inline-rule-learning-text.test.ts so this cannot silently return.
-  it("eventbrite deliberately does NOT invoke the learner", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { resolve } = await import("node:path");
-    const src = readFileSync(resolve(process.cwd(), "src/sources/eventbrite.ts"), "utf8");
-    expect(src).not.toMatch(/learnRuleFromInlineCall/);
-  });
-});
+// The "which call sites are wired to phase 2" guards used to live here, asserting
+// sistic positively and eventbrite negatively. Both sites have since been shown
+// unreachable and removed, so both guards are negative and live together in
+// tests/lib/inline-rule-learning-text.test.ts, next to the history that explains
+// why. The tests above still cover the helper's own contract — it stays exported
+// so a future source with a genuinely reachable inline stream can adopt it
+// without re-deriving the gate order.

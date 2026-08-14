@@ -1,25 +1,36 @@
 /**
  * A learned rule must be trained on the SAME text `tryRules` will later be
- * given — i.e. the value stored in `events.raw_date_text` — not the enriched
- * prompt string built for the DeepSeek call.
+ * given for that source. Both inline call sites failed that test, in different
+ * ways, and BOTH have now stopped attempting phase-2 learning — so these are
+ * negative guards over the source files.
  *
- * The bug (2026-08-10): sistic and eventbrite pass their DeepSeek *prompt
- * context* to `learnRuleFromInlineCall`:
+ * Why source-file guards rather than unit tests of the helper: the defect is
+ * *which argument the source passes* (or that it calls at all), which a unit test
+ * of `learnRuleFromInlineCall` cannot see.
  *
- *   sistic:     `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
- *   eventbrite: `${event.title}. Start: ${start}, End: ${end}. ${desc}`
+ * History (all 2026-08-10, four commits in one day):
  *
- * but store only the bare value in `raw_date_text` ("Sat, 29 Aug - Sun, 30 Aug
- * 2026" / "2026-12-02 08:00 | desc: ..."). So the learned regex anchors on
- * literals ("Event date range:", "Start:", even the event TITLE) that never
- * appear in the text it is tested against. Six rules persisted on 2026-08-10 and
- * `tryRules` matched NONE of the five repeat-offender events — every one paid
- * for a fresh 8-19k-token phase-2 call on the very next scrape.
+ *   41719c55  Added the helper. Real gap: sistic/eventbrite call `callDeepSeek`
+ *             directly and discard `rule`, so they could never learn at ANY
+ *             confidence. But both trained on their PROMPT string, so every
+ *             learned regex anchored on literals ("Event date range:", "Start:",
+ *             even the event TITLE) absent from the text rules are tested
+ *             against. Six rules persisted; `tryRules` matched NONE, and the
+ *             same five events each re-paid an 8-19k-token call next scrape.
+ *   014bcf8e  sistic -> `detail.event_date` ("exactly what the scraper stores in
+ *             raw_date_text" — correct, and REACHABLE). eventbrite -> removed.
+ *   a0788ec0  sistic -> `rawNotes`, reasoning that the call is gated on
+ *             `isScheduleText(rawNotes)` so a rule trained on `event_date` could
+ *             never intercept THIS call. True locally, but it swapped a
+ *             reachable config for an unreachable one: `extractDateTime` runs
+ *             only at sistic.ts:640, on `ev.event_date`.
+ *   (same day) 20260810-deactivate-redundant-date-rules.sql deactivated all three
+ *             rules that commit learned — including the Speedboat
+ *             `hourly_recurring_time_range` it cited as proof the row was live.
  *
- * These tests assert the anchor text is derived from the raw date value. They
- * are source-file guards (regex over the call site) because the actual defect is
- * *which argument* the source passes, which a unit test of the helper cannot
- * see.
+ * Net: the inline path never produced a surviving rule, while paying phase-2
+ * every run. Verified against production 2026-08-14 — sistic has 5 active rules,
+ * all 4-5 May, all `event_date`-shaped; the three 08-10 prose rules are all off.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -31,42 +42,44 @@ function read(file: string): string {
   return readFileSync(join(SRC, file), "utf8");
 }
 
-describe("inline rule learning trains on raw_date_text, not the prompt context", () => {
-  it("sistic does NOT pass the 'Event date range:' prompt composite to the learner", () => {
-    const src = read("sistic.ts");
-    const call = src.match(/learnRuleFromInlineCall\(\s*"sistic",\s*([A-Za-z0-9_.]+)/);
-    expect(call, "learnRuleFromInlineCall call not found in sistic.ts").not.toBeNull();
-
-    const argName = call![1];
-    // `contextText` is the DeepSeek prompt string: it prepends "Event date
-    // range:" and a "Schedule:" line that raw_date_text never carries.
-    expect(argName).not.toBe("contextText");
-  });
-
+describe("inline call sites do not attempt phase-2 rule learning", () => {
   it("eventbrite does not attempt phase-2 rule learning at all", () => {
-    // Eventbrite's DeepSeek call is NOT a format-parsing problem, so there is no
-    // reusable format to learn:
-    //   - the candidate filter (line ~346) selects events whose API timestamp is
-    //     midnight or multi-day, i.e. already-known-unreliable;
+    // Not a format-parsing problem, so there is no reusable format to learn:
+    //   - the candidate filter selects events whose API timestamp is midnight or
+    //     multi-day, i.e. already-known-unreliable;
     //   - `raw_date_text` is "YYYY-MM-DD HH:MM", which date-handler Layer 0
-    //     (`parseISODateTime`) already parses BEFORE rules run — a rule for that
-    //     shape is unreachable by construction;
-    //   - the actual signal DeepSeek mines is the free-text DESCRIPTION, which is
-    //     unique per event.
-    // So every phase-2 call here is pure spend. Six such calls on 2026-08-10 cost
-    // 8-19k tokens each and produced rules `tryRules` never matched.
+    //     (`parseISODateTime`) parses BEFORE rules run — a rule for that shape is
+    //     unreachable by construction;
+    //   - the signal DeepSeek mines is the free-text DESCRIPTION, unique per event.
     const src = read("eventbrite.ts");
     expect(src).not.toMatch(/learnRuleFromInlineCall/);
   });
 
-  it("sistic learns from rawNotes — the same text that triggered the call", () => {
+  it("sistic does not attempt phase-2 rule learning at its inline call site", () => {
+    // This site fetches the detail page to mine a TIME out of prose — the DATE
+    // already came from `event_date`, which is why the call is gated on
+    // `isScheduleText(rawNotes)` (a cost gate: no clock time, nothing to mine).
+    //
+    // Rules for sistic execute at sistic.ts:640 on `ev.event_date`, so both
+    // candidate training texts fail:
+    //   - `rawNotes` (prose) is never given to `tryRules` for this source;
+    //   - `event_date` IS, but measured over 16 live events it carries a clock
+    //     time in 0/16 — so a rule trained on it cannot supply the one thing
+    //     this call site wants.
+    //
+    // sistic still learns rules, via `applyDateAutoFix` (sistic.ts:761), which
+    // trains on `event.raw_date_text` — and sistic.ts:705 sets
+    // `raw_date_text: ev.event_date`, the exact execution stream. That path is
+    // reachable and is where the 5 surviving active rules came from.
     const src = read("sistic.ts");
-    // The DeepSeek call at this site is gated on `isScheduleText(rawNotes)`, so
-    // rawNotes is the text a rule must match to ever intercept it. Training on
-    // `detail.event_date` (a different field) or `contextText` (the prompt)
-    // yields a rule that can never fire here.
-    expect(src).toMatch(/isScheduleText\(rawNotes\)/);
-    const call = src.match(/learnRuleFromInlineCall\(\s*"sistic",\s*([A-Za-z0-9_.]+)/);
-    expect(call![1]).toBe("rawNotes");
+    expect(src).not.toMatch(/learnRuleFromInlineCall/);
+  });
+
+  it("sistic still routes stuck events through applyDateAutoFix, which trains reachably", () => {
+    // The removal above must not be read as "sistic stopped learning rules".
+    // If this regresses, sistic loses rule learning entirely and nothing else fails.
+    const src = read("sistic.ts");
+    expect(src).toMatch(/applyDateAutoFix\(\s*event,\s*"sistic"\s*\)/);
+    expect(src).toMatch(/raw_date_text:\s*ev\.event_date/);
   });
 });
