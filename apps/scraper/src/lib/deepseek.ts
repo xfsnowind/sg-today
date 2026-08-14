@@ -476,20 +476,39 @@ function outcomeFor(response: { confidence?: number } | null): DeepSeekCallOutco
   return (response.confidence ?? 0) >= OUTCOME_CONFIDENCE_FLOOR ? "resolved" : "low-confidence";
 }
 
+/**
+ * Outcome for a phase-2 rule-learning call, judged on whether a RULE came back.
+ *
+ * Deliberately NOT `outcomeFor`: that reads `confidence`, which is the model's
+ * confidence in the DATE. Phase 2's job is generating a rule, so date confidence
+ * describes the wrong thing — and it is already reported on phase 1's own row. A
+ * learn call that returned `rule: null` used to print `resolved` purely because
+ * the date it re-derived happened to be confident, which is how ~15k tokens a run
+ * bought nothing and still read as success.
+ *
+ * A returned rule is `resolved` here even though it may yet be rejected by the
+ * safety gates — that verdict is a separate fact, reported via
+ * `recordLearnOutcome`, because it is about the rule and not about the call.
+ */
+function learnOutcomeFor(response: { rule?: unknown } | null): DeepSeekCallOutcome {
+  if (!response) return "failed";
+  return response.rule ? "resolved" : "failed";
+}
+
 /** Log one call into the digest's per-event list. Kept as a helper so the date
  * and price paths can't drift in what they record. */
 function logCall(
   source: string,
   kind: DeepSeekCallKind,
   label: string,
-  response: { confidence?: number } | null,
+  outcome: DeepSeekCallOutcome,
   meta: { usage?: DeepSeekTokenUsage; attempts: number; timedOut: boolean },
 ): void {
   recordCallDetail({
     source,
     kind,
     title: label,
-    outcome: outcomeFor(response),
+    outcome,
     ...(meta.usage ? { usage: meta.usage } : {}),
     attempts: meta.attempts,
     ...(meta.timedOut ? { timed_out: true } : {}),
@@ -537,11 +556,16 @@ export async function callDeepSeek(
     learnRule ? { timeoutMs: getLearnTimeoutMs(), timeoutRetries: 0 } : undefined,
   );
   const response = hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null;
-  logCall(source, ctx?.kind ?? "date", callLabel(ctx, rawText), response, {
-    usage,
-    attempts,
-    timedOut,
-  });
+  // Phase 2 is its own kind of work with its own success condition. Filing it as
+  // `date` made "Date (N calls)" double-count and attributed the (much larger)
+  // learning bill to extraction in `token_usage_by_source`.
+  logCall(
+    source,
+    learnRule ? "learn" : (ctx?.kind ?? "date"),
+    callLabel(ctx, rawText),
+    learnRule ? learnOutcomeFor(response) : outcomeFor(response),
+    { usage, attempts, timedOut },
+  );
   return response;
 }
 
@@ -633,6 +657,10 @@ export async function callDeepSeekPrice(
     "deepseek-price",
   );
   const response = hasExtracted(parsed) ? (parsed as DeepSeekPriceResponse) : null;
-  logCall(source, "price", callLabel(ctx, rawText), response, { usage, attempts, timedOut });
+  logCall(source, "price", callLabel(ctx, rawText), outcomeFor(response), {
+    usage,
+    attempts,
+    timedOut,
+  });
   return response;
 }

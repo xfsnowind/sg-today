@@ -789,6 +789,100 @@ that uses `fetchDeepSeekJson` directly must add its own guard.
   on every termination path; Phase 5 of the audit skill renders the
   "DeepSeek Calls" section from that file.
 
+##### Phase-2 rule learning is accounted for separately
+
+A `learnRule: true` call shares the date endpoint but is a different
+job at a very different price, so it is logged under its own
+`kind: "learn"` and judged by its own success condition.
+
+The 2026-08-14 fast digest is why. It listed sistic `dollar0926` and
+`love0926` twice each as `date → resolved` (889 / 9,888 tok and
+1,151 / 5,514 tok) — 2 extractions plus 2 rule generations, reported
+as 4 date calls. 15,402 of sistic's 17,442 tokens (88% of the source's
+spend, over half the whole run's) were attributed to extraction, which
+had actually cost 2,040.
+
+Three coupled parts:
+
+1. **`kind: "learn"`** in `logCall`, so `token_usage_by_source` and the
+   per-call log separate the phases. `date_calls_by_source` deliberately
+   still counts a learn call — `total_api_calls` reads it and a learn
+   call IS a billed request, so removing it would trade one
+   under-reporting bug for another. The digest's "Date (N calls)" line
+   names the learn share inline instead.
+2. **`learnOutcomeFor` instead of `outcomeFor`** for those rows.
+   `confidence` is the model's confidence in the DATE and says nothing
+   about whether a rule was produced; a `rule: null` response used to
+   print `resolved` purely because the date it re-derived happened to be
+   confident. A returned rule counts as `resolved` here even if the
+   safety gates later reject it — that is a separate fact about the
+   rule, not about the call.
+3. **`recordLearnOutcome` → `learn_outcomes[]`**, rendered as the
+   digest's "Rule learning: N of M saved" section. Rejection reasons are
+   listed individually, never tallied into one "rejected" count:
+   `failed-validation` / `no-rule` on sistic prose is the EXPECTED steady
+   state (that prose is largely one-off), whereas `unsafe-body` /
+   `unsafe-regex` means generated JS or a regex tried to escape its
+   sandbox. A combined counter buries the second among the first.
+
+**Both learn call sites report, and that matters.** `auto-fix.ts`
+(`processAutoFix`, reached via `applyDateAutoFix` for every source) is the
+higher-volume site; `learnRuleFromInlineCall` covers sistic alone.
+Reporting only the inline one left the digest contradicting itself,
+because the "incl. N rule-learning" label counts learn calls off `kind` —
+which `callDeepSeek` stamps for BOTH — while the section counts
+`learn_outcomes`. A slow-group run then printed a learn count with no
+section beneath it (the original ambiguity, relocated off sistic), and a
+mixed run printed two numbers that disagreed about the same run. Both
+sites map their gates onto the SAME `reason` vocabulary; two spellings for
+one rejection would defeat grouping them.
+
+**A null response means no request was issued.** `callDeepSeek`
+short-circuits before fetching under `SKIP_DEEPSEEK=1` (the
+`audit-local.sh` default) or a missing API key, so neither site may report
+a verdict for it — `auto-fix.ts` keeps the response object instead of
+collapsing it through `?.rule ?? null`, because a phantom `no-rule` row
+would seed `tmp/deepseek-stats.json` with rejections for a deterministic
+audit run that made zero calls. A call that WAS spent and produced nothing
+returns a response object whose `rule` is null; that one does report.
+
+Every post-call exit in `learnRuleFromInlineCall` routes through a single
+`verdict()` helper so a new early return cannot silently skip reporting,
+and both recorders are wrapped in try/catch because the caller has already
+committed a date — telemetry must not be able to fail the scrape it
+describes. The catch logs a `console.warn` rather than being bare: a
+silent drop would mean learning stops being reported with no signal
+anywhere, which is the blindness this section exists to remove. The cheap
+pre-gate (`is_reusable` / confidence) reports nothing: no call was spent,
+and logging free skips would bury the rows that cost money.
+
+**Known limit — the null return is overloaded.** `callDeepSeek` returns
+null for two unrelated situations: no request was issued (the
+short-circuits above), and a request came back but failed the
+`hasExtracted` shape guard. A phase-2 response carrying a valid `rule`
+alongside a malformed or missing `extracted` lands in the second case, and
+because both sites read null as "nothing was spent", such an attempt is
+reported NOWHERE — no `learn_outcomes` row at all, so a call that cost
+5-10k output tokens vanishes from the digest.
+
+That is the lesser of the two errors available: the alternative (reporting
+every null as `no-rule`) puts phantom rejections into
+`tmp/deepseek-stats.json` for `SKIP_DEEPSEEK` audit runs that made zero
+calls, which is a wrong number rather than a missing one. Neither is
+right. Distinguishing them properly needs `callDeepSeek` to separate "not
+called" from "called, unusable response" — a signal it does not currently
+carry, and a change wider than this reporting layer. Not observed in
+practice (a response that satisfies the rule schema but not the far
+simpler `extracted` shape is unlikely), so it is recorded rather than
+fixed.
+
+Without part 3 a rejected rule was visible only as a `console.warn` in
+the Actions log — the same failure shape as the bare `catch {}` that let
+`/admin/rules` report 244 active rules none of which could execute.
+
+Tests: `deepseek-learn-accounting.test.ts`,
+`inline-rule-learning-visibility.test.ts`, `email-learn-section.test.ts`.
+
 #### Cross-cron answer cache (date)
 
 `lib/deepseek-cache.ts` + `deepseek_date_cache` table — a

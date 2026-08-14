@@ -4,7 +4,11 @@ import {
   putCachedDeepSeekDate,
   type CachedDeepSeekDate,
 } from "./deepseek-cache.js";
-import { recordDateCacheHit } from "./deepseek-stats.js";
+import {
+  recordDateCacheHit,
+  recordLearnOutcome,
+  type LearnRejectReason,
+} from "./deepseek-stats.js";
 import { saveRule } from "./rule-engine.js";
 import { validateRuleBeforePersist } from "./rule-validator.js";
 import { isRuleBodySafe } from "./rule-safety.js";
@@ -114,9 +118,16 @@ export async function processAutoFix(
     // Failure here is contained: `rule` stays null, the date from phase 1 is
     // already committed below, and the next scrape gets another chance.
     const wantRule = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
-    const rule = wantRule
-      ? ((await callDeepSeek(source, rawText, { ...ctx, learnRule: true }))?.rule ?? null)
+    // Keep the RESPONSE, not just `.rule`. A null response means `callDeepSeek`
+    // short-circuited before issuing any request (SKIP_DEEPSEEK=1, missing API
+    // key), whereas a response object with `rule: null` means a call was spent and
+    // produced nothing. Collapsing both to null via `?.rule ?? null` made those
+    // indistinguishable, which would report a phantom rejection for a call that
+    // never happened.
+    const learnResponse = wantRule
+      ? await callDeepSeek(source, rawText, { ...ctx, learnRule: true })
       : null;
+    const rule = learnResponse?.rule ?? null;
 
     // I8: replay the candidate against ≥2 historical raw_date_text samples
     // for the same source BEFORE persisting. Catches the P0c failure mode
@@ -125,6 +136,41 @@ export async function processAutoFix(
     let ruleSaved = false;
     let ruleSavedActive = false;
     let ruleSaveError: string | null = null;
+    /**
+     * Digest verdict for this phase-2 attempt, mirroring the sistic path in
+     * `inline-rule-learning.ts`.
+     *
+     * Reported here as well as there because this is the higher-VOLUME learn call
+     * site — `applyDateAutoFix` routes every source through `processAutoFix`,
+     * while the inline helper covers sistic alone. Reporting only sistic left the
+     * digest contradicting itself: the "incl. N rule-learning" count comes off the
+     * call `kind`, which `callDeepSeek` stamps for BOTH sites, so a slow-group run
+     * printed a learn count with no "Rule learning" section beneath it, and a
+     * mixed run printed two numbers that disagreed.
+     *
+     * `reason` uses the SAME vocabulary as the inline path — two spellings for one
+     * rejection would defeat grouping them in the digest.
+     */
+    const reportLearn = (
+      saved: boolean,
+      extra: { pattern_name?: string; reason?: LearnRejectReason },
+    ) => {
+      try {
+        recordLearnOutcome({ source, title: ctx?.title ?? rawText.slice(0, 60), saved, ...extra });
+      } catch (err) {
+        // Swallowed so telemetry cannot disturb the date phase 1 already committed
+        // — but logged, because a silent catch here means learning stops being
+        // reported with no signal anywhere.
+        console.warn(
+          `[autofix] recordLearnOutcome failed for ${source}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    };
+    // A phase-2 call was spent but produced nothing. Gated on `learnResponse`, not
+    // `wantRule`: the pre-gate skip and a short-circuited call both spend nothing
+    // and so have no cost to report.
+    if (learnResponse && !rule) reportLearn(false, { reason: "no-rule" });
     if (rule) {
       // Phase 2 only runs when both conditions held, so an accepted rule is
       // always active — kept as a named value for the saveRule call below.
@@ -135,15 +181,18 @@ export async function processAutoFix(
       // vm sandbox is the runtime backstop; this stops persistence up front.
       if (!isRuleBodySafe(rule.extract_function)) {
         ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
+        reportLearn(false, { reason: "unsafe-body" });
       } else if (!isRegexPatternSafe(rule.regex_pattern)) {
         // Gate the regex on WRITE too, not just at execute time (H3): a
         // ReDoS-prone pattern that slips past a future read-side change would
         // otherwise persist and hang `regex.test()` on the scraper main thread.
         ruleSaveError = "rule rejected by isRegexPatternSafe (ReDoS-prone regex_pattern)";
+        reportLearn(false, { reason: "unsafe-regex" });
       } else {
         const passesValidation = await validateRuleBeforePersist(source, rule);
         if (!passesValidation) {
           ruleSaveError = "rule rejected by validateRuleBeforePersist (I8)";
+          reportLearn(false, { reason: "failed-validation" });
           // Rule write skipped; event itself is still resolved using the
           // DeepSeek extracted timestamp. Next scrape gets another chance.
         } else {
@@ -151,9 +200,11 @@ export async function processAutoFix(
             await saveRule(source, rule, { is_active: shouldBeActive });
             ruleSaved = true;
             ruleSavedActive = shouldBeActive;
+            reportLearn(true, { pattern_name: rule.pattern_name });
           } catch (err) {
             ruleSaveError = err instanceof Error ? err.message : String(err);
             console.error(`[autofix] saveRule failed for ${source}:`, ruleSaveError);
+            reportLearn(false, { reason: "error" });
           }
         }
       }

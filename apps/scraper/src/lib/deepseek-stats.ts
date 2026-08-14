@@ -8,9 +8,17 @@
  */
 import { writeFileSync } from "node:fs";
 
-/** Which pipeline made the call. `category` is per-BATCH (≤20 events), the
- * other three are per-event. */
-export type DeepSeekCallKind = "date" | "price" | "category" | "occurrence";
+/**
+ * Which pipeline made the call. `category` is per-BATCH (≤20 events), the others
+ * are per-event.
+ *
+ * `learn` is phase-2 rule generation. It shares the date ENDPOINT but is a
+ * different job with a different price: the 2026-08-14 fast run spent 15,402 of
+ * sistic's 17,442 tokens on two learn calls, and because they were filed as
+ * `date` the digest reported "Date (7 calls)" for what was really 2 extractions
+ * plus 2 rule generations, blaming extraction for 88% of the source's bill.
+ */
+export type DeepSeekCallKind = "date" | "price" | "category" | "occurrence" | "learn";
 
 /** resolved → confident enough to apply; low-confidence → answered but below
  *  the apply threshold; failed → no usable answer (HTTP error, timeout, bad
@@ -76,6 +84,44 @@ export interface DeepSeekCallRecord {
   batch_sources?: string[];
 }
 
+/**
+ * Why a learned rule did not get persisted.
+ *
+ * Kept distinct rather than collapsed into one "rejected" count because the
+ * reasons call for opposite reactions. `failed-validation` / `no-rule` on sistic
+ * prose is the EXPECTED steady state (CLAUDE.md: that prose is "largely one-off"),
+ * whereas `unsafe-body` / `unsafe-regex` means the model emitted JS or a regex
+ * that tried to escape its sandbox — rare, and worth looking at. A single counter
+ * would hide the second among the first.
+ */
+export type LearnRejectReason =
+  | "no-rule"
+  | "unsafe-body"
+  | "unsafe-regex"
+  | "failed-validation"
+  | "error";
+
+/**
+ * The verdict on one phase-2 rule-learning attempt.
+ *
+ * Separate from `DeepSeekCallRecord` because the two answer different questions
+ * and are known at different times: the call record says what the request COST
+ * (tokens, attempts) and is written inside `callDeepSeek`, while this says what
+ * was BOUGHT and is only known after `learnRuleFromInlineCall` has run the
+ * candidate past all three safety gates. Reporting cost alone is what let 15k
+ * tokens a run read as success.
+ */
+export interface LearnOutcome {
+  source: string;
+  /** Event label, matching the `title` on the corresponding `learn` call row. */
+  title: string;
+  saved: boolean;
+  /** Set when `saved` — the name the rule landed under in `date_format_rules`. */
+  pattern_name?: string;
+  /** Set when not `saved`. */
+  reason?: LearnRejectReason;
+}
+
 /** Token aggregate for one (source, kind) pair. */
 export interface DeepSeekTokenBucket extends DeepSeekTokenUsage {
   /** Calls that reported usage — NOT total calls (a usage-less call is
@@ -126,6 +172,13 @@ export interface DeepSeekStats {
   timed_out_calls?: number;
   /** HTTP requests spent on those fully-timed-out calls. */
   timed_out_http_requests?: number;
+  /**
+   * One entry per phase-2 rule-learning attempt that actually spent a call.
+   *
+   * Optional so older `tmp/deepseek-stats.json` snapshots stay valid; `undefined`
+   * and `[]` both mean "no learning to report" and render nothing.
+   */
+  learn_outcomes?: LearnOutcome[];
 }
 
 /** Synthetic source bucket for category batches, which mix events from
@@ -144,6 +197,7 @@ let totalTokens: DeepSeekTokenUsage = { prompt: 0, completion: 0, total: 0 };
 let totalHttpRequests = 0;
 let timedOutCalls = 0;
 let timedOutHttpRequests = 0;
+let learnOutcomes: LearnOutcome[] = [];
 
 /**
  * Log one DeepSeek call with its triggering event and token cost, folding usage
@@ -182,6 +236,17 @@ export function recordCallDetail(record: DeepSeekCallRecord): void {
     completion: totalTokens.completion + usage.completion,
     total: totalTokens.total + usage.total,
   };
+}
+
+/**
+ * Record what became of one phase-2 rule-learning attempt.
+ *
+ * Only called once a call has actually been spent — a candidate rejected by the
+ * cheap `is_reusable` / confidence pre-gate never reaches DeepSeek, so it has no
+ * cost to report and logging it would bury the paid rows among free skips.
+ */
+export function recordLearnOutcome(outcome: LearnOutcome): void {
+  learnOutcomes.push({ ...outcome });
 }
 
 export function recordDateCall(source: string): void {
@@ -229,6 +294,7 @@ export function getStats(): DeepSeekStats {
     total_http_requests: totalHttpRequests,
     timed_out_calls: timedOutCalls,
     timed_out_http_requests: timedOutHttpRequests,
+    learn_outcomes: learnOutcomes.map((o) => ({ ...o })),
   };
 }
 
@@ -245,6 +311,7 @@ export function resetStats(): void {
   totalHttpRequests = 0;
   timedOutCalls = 0;
   timedOutHttpRequests = 0;
+  learnOutcomes = [];
 }
 
 export function dumpStats(path: string): void {

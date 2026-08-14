@@ -707,6 +707,83 @@ throttle 的指数退避已经处理过瞬时错误）。
   `dumpStats(tmp/deepseek-stats.json)`；audit skill 的 Phase 5 从
   这个 JSON 渲染"DeepSeek Calls"区段。
 
+##### Phase 2 学规则单独计账
+
+`learnRule: true` 的调用复用日期端点，但它是另一件事、价格差一个
+量级，所以单独记为 `kind: "learn"`，并用自己的成功判据。
+
+起因是 2026-08-14 的 fast 摘要：sistic 的 `dollar0926` 和
+`love0926` 各出现两次，都标成 `date → resolved`（889 / 9,888 tok
+与 1,151 / 5,514 tok）—— 实际是 2 次抽取加 2 次生成规则，却报成
+4 次日期调用。sistic 17,442 tok 里有 15,402（占该源 88%，占整轮一
+半以上）被归到抽取名下，而抽取真实只花了 2,040。
+
+三个相互配合的部分：
+
+1. **`logCall` 里的 `kind: "learn"`**，让 `token_usage_by_source`
+   和逐条调用日志把两个阶段分开。`date_calls_by_source` 仍然故意计入
+   learn 调用 —— `total_api_calls` 读它，而 learn 调用确实是一次计费
+   请求，去掉它只是把一个少报的 bug 换成另一个。改为在摘要的
+   "Date (N calls)" 行里直接标出 learn 的份额。
+2. **这些行用 `learnOutcomeFor` 而非 `outcomeFor`**。`confidence` 是
+   模型对**日期**的信心，跟有没有产出规则无关；以前 `rule: null` 的
+   响应仅仅因为顺带重算的日期很有信心就被打成 `resolved`。这里只要
+   返回了规则就算 `resolved`，即便随后被安全闸门否掉 —— 那是关于
+   规则的另一个事实，不是关于这次调用的。
+3. **`recordLearnOutcome` → `learn_outcomes[]`**，渲染成摘要里的
+   "Rule learning: N of M saved" 区段。拒绝原因逐条列出，绝不合并成
+   单个 "rejected" 计数：`failed-validation` / `no-rule` 出现在 sistic
+   的 prose 上是**预期**的常态（那些文本基本都是一次性的），而
+   `unsafe-body` / `unsafe-regex` 意味着生成的 JS 或正则试图逃出沙箱。
+   合并计数会把后者埋进前者里。
+
+**两个 learn 调用点都必须上报,这一点是关键。** `auto-fix.ts`
+(`processAutoFix`,经 `applyDateAutoFix` 覆盖所有源)是量更大的那个;
+`learnRuleFromInlineCall` 只覆盖 sistic。只上报后者会让摘要自相矛盾:
+"incl. N rule-learning" 这个标签是按 `kind` 统计的,而 `kind` 对**两个**
+调用点都会打;区段却是按 `learn_outcomes` 统计的。于是 slow 组的一轮会
+打印出 learn 次数却下面没有区段(原来那个歧义,只是从 sistic 挪到了别处),
+而混合的一轮会打印出两个互相矛盾的数字。两个调用点把各自的闸门映射到
+**同一套** `reason` 词汇;同一种拒绝有两种拼法会让分组失去意义。
+
+**响应为 null 意味着根本没发出请求。** 在 `SKIP_DEEPSEEK=1`
+(`audit-local.sh` 的默认值)或缺少 API key 时,`callDeepSeek` 会在 fetch
+之前短路,因此两个调用点都不得为它上报 —— `auto-fix.ts` 因此保留整个响应
+对象,而不是用 `?.rule ?? null` 把它压平:否则一个幽灵 `no-rule` 行会把
+"拒绝"写进 `tmp/deepseek-stats.json`,而那一轮确定性审计其实一次调用都没发。
+真正花掉了调用但没产出的情况,返回的是 `rule` 为 null 的响应对象;那一种
+是要上报的。
+
+`learnRuleFromInlineCall` 中每一条"已发起调用之后"的返回都走同一个
+`verdict()` 辅助函数,这样新加的提前返回不可能悄悄漏掉上报;两处记录都
+包在 try/catch 里,因为调用方此时已经提交了日期 —— 遥测不能反过来搞坏
+它所描述的那次抓取。catch 里会打 `console.warn` 而不是留空:静默丢弃会
+让学规则的上报在毫无信号的情况下停止,而那正是本节要消除的盲区。便宜的
+前置闸门(`is_reusable` / confidence)不上报任何东西:那里没花掉调用,
+把免费跳过也记下来只会把真正花钱的行淹没。
+
+**已知限制 —— null 返回值承担了两种含义。** `callDeepSeek` 在两种互不相关
+的情况下都返回 null:请求根本没发出(上面那些短路),以及请求回来了但没通过
+`hasExtracted` 形状守卫。如果 phase-2 的响应带着有效的 `rule` 但 `extracted`
+畸形或缺失,就落在第二种;而两个调用点都把 null 读作"没花掉调用",于是这次
+尝试**在任何地方都不会被上报** —— 没有 `learn_outcomes` 行,一次花掉 5-10k
+输出 token 的调用就这样从摘要里消失了。
+
+这是两种错误里较轻的那个:另一种做法(把所有 null 都报成 `no-rule`)会往
+`tmp/deepseek-stats.json` 里写入幽灵拒绝记录,而那轮 `SKIP_DEEPSEEK` 审计
+其实一次调用都没发——那是一个**错的**数字,而不是一个**缺失的**数字。两者
+都不对。要正确区分,需要 `callDeepSeek` 把"没调用"和"调用了但响应不可用"
+分开,而它目前并不携带这个信号,改动范围也超出这一层上报逻辑。实际未观察到过
+(一个能满足规则 schema、却连远为简单的 `extracted` 形状都不满足的响应,
+可能性很低),所以只记录而不修。
+
+没有第 3 部分时，被拒的规则只能在 Actions 日志的 `console.warn` 里看到
+—— 与那个让 `/admin/rules` 报告 244 条"活跃"规则、而其中没有一条能执行
+的裸 `catch {}` 是同一种失效形态。
+
+测试：`deepseek-learn-accounting.test.ts`、
+`inline-rule-learning-visibility.test.ts`、`email-learn-section.test.ts`。
+
 #### 跨 cron 答案缓存（日期）
 
 `lib/deepseek-cache.ts` + `deepseek_date_cache` 表 —— 跨 cron

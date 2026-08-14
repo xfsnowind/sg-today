@@ -276,6 +276,34 @@ function renderBatchDetail(calls: NonNullable<DeepSeekStats["calls"]>): string[]
 }
 
 /**
+ * What phase-2 rule learning actually bought.
+ *
+ * The companion to the `learn` rows in "Tokens by source": those say what it
+ * COST, this says what came of it. Both are needed — the 2026-08-14 fast digest
+ * reported two learn calls as `date → resolved` for 15,402 tokens, naming neither
+ * a persisted rule nor a rejection, so an operator could not tell a working
+ * self-healing loop from one paying full price for nothing every run.
+ *
+ * The saved/attempted headline leads because it is the one number that
+ * distinguishes those two states. Rejection reasons are listed individually
+ * rather than tallied: `failed-validation` on one-off prose is the expected
+ * steady state, while `unsafe-body` means generated JS tried to escape its
+ * sandbox, and a combined "N rejected" would hide the second among the first.
+ */
+function renderLearnOutcomes(outcomes: NonNullable<DeepSeekStats["learn_outcomes"]>): string[] {
+  if (outcomes.length === 0) return [];
+
+  const saved = outcomes.filter((o) => o.saved);
+  const lines = ["", `Rule learning: ${saved.length} of ${outcomes.length} saved`];
+
+  for (const o of outcomes) {
+    const verdict = o.saved ? `saved "${o.pattern_name ?? "?"}"` : `rejected (${o.reason})`;
+    lines.push(`- ${o.source}  "${o.title}"  → ${verdict}`);
+  }
+  return lines;
+}
+
+/**
  * Token cost per (source × kind), largest first, plus a grand total. Lets the
  * operator see which source is actually driving the DeepSeek bill — call count
  * alone understates a source whose prompts embed long raw text.
@@ -361,12 +389,22 @@ function renderDeepSeekSection(stats: DeepSeekStats): string {
     lines.push("", `Date cache hits (saved): ${cacheTotal} — ${breakdown}`);
   }
 
+  // NOTE: this counter includes phase-2 rule-learning calls, which share the date
+  // endpoint and are billed the same way — `total_api_calls` reads it, so
+  // excluding them would under-report spend. The per-call log separates them by
+  // `kind` ("date" vs "learn"), and the label says so here because two learn
+  // calls silently doubling this number is what made the 2026-08-14 digest read
+  // as 4 date extractions when only 2 happened.
   const dateEntries = Object.entries(stats.date_calls_by_source).sort((a, b) => b[1] - a[1]);
   if (dateEntries.length > 0) {
     const dateTotal = dateEntries.reduce((sum, [, n]) => sum + n, 0);
-    lines.push("", `Date (${dateTotal} calls) by source:`);
+    const learnCount = (stats.calls ?? []).filter((c) => c.kind === "learn").length;
+    const note = learnCount > 0 ? `, incl. ${learnCount} rule-learning` : "";
+    lines.push("", `Date (${dateTotal} calls${note}) by source:`);
     for (const [source, count] of dateEntries) lines.push(`- ${source}: ${count}`);
   }
+
+  lines.push(...renderLearnOutcomes(stats.learn_outcomes ?? []));
 
   // Cross-cron answer cache (deepseek_category_cache). Hits are
   // suspicious events whose categories were previously LLM-corrected
@@ -516,6 +554,11 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // state once the caches warm up) still surfaces the per-source
   // "Date cache hits (saved): N" / "Category cache hits (saved): N" lines
   // operators rely on to verify the cache is paying off.
+  //
+  // No separate learn-call disjunct is needed: every phase-2 call goes through
+  // `recordDateCall` before the `learnRule` branch, so `learn_outcomes` non-empty
+  // always implies `total_api_calls > 0` and this guard already covers it. (A
+  // learn-only run also could not reach here — `hasContent` above returns first.)
   if (deepseek && (deepseekTotal > 0 || dateCacheTotal > 0 || categoryCacheTotal > 0)) {
     sections.push("", renderDeepSeekSection(deepseek));
   }

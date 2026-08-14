@@ -29,7 +29,15 @@ vi.mock("../../src/lib/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(async () => null),
   putCachedDeepSeekDate: vi.fn(async () => {}),
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({ recordDateCacheHit: vi.fn() }));
+// `recordLearnOutcome` is required even though `processAutoFix` wraps it in
+// try/catch: without it vitest throws "No export is defined on the mock", the
+// catch swallows it into a console.warn, and these tests stay GREEN while never
+// exercising the phase-2 verdict reporting they run through. Same stale-mock trap
+// CLAUDE.md records for `recordCallDetail` and `touchCategoryKeywords`.
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  recordDateCacheHit: vi.fn(),
+  recordLearnOutcome: vi.fn(),
+}));
 vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule }));
 vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist }));
 
