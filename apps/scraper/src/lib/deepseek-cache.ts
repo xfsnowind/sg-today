@@ -22,7 +22,26 @@
 import { createHash } from "node:crypto";
 import { supabase } from "./supabase.js";
 
-export const CACHE_TTL_DAYS = 30;
+/**
+ * Days a cached answer stays servable. Raised 30 → 60 on 2026-08-14.
+ *
+ * This cache is currently the ONLY mechanism reliably preventing repeat DeepSeek
+ * spend. The 08-14 fast run served 19 date answers from it (sistic 11,
+ * eventbrite 8) and made 1 real call, against 9 calls / 27,302 tokens the run
+ * before. The rule layer was meant to be the durable fix, but sistic learned 0
+ * rules from 15,402 tokens of phase-2 spend — its rules are unreachable by
+ * construction (trained on `event_date_notes` prose, executed against
+ * `raw_date_text`) — so the cache carries the savings alone. Doubling the window
+ * roughly halves how often a still-valid answer is re-bought.
+ *
+ * Finite rather than unlimited on purpose: an event's date CAN move
+ * (postponement, reschedule). A CHANGED source string re-asks immediately since
+ * `raw_text` is hashed into the key, but an unchanged string whose real-world
+ * answer moved would otherwise be served stale forever. Compare
+ * `CATEGORY_CACHE_TTL_DAYS` (365) — longer because an event's genre doesn't
+ * change while its date does.
+ */
+export const CACHE_TTL_DAYS = 60;
 
 /** Truncate raw_text_sample so admin queries stay readable. Eventbrite prompts
  * reach ~800 chars after description slicing; 500 is enough to ID the row by

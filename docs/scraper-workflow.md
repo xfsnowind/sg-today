@@ -901,7 +901,7 @@ caller (3 bypass sites + processAutoFix)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
-    │     ├─ row + age ≤ 30 days → return cached answer
+    │     ├─ row + age ≤ 60 days → return cached answer
     │     │   (recordDateCacheHit, last_hit_at++ telemetry)
     │     └─ miss / stale → null
     │
@@ -919,9 +919,19 @@ Key properties:
   ~800 chars after slicing the description; hashing keeps the index
   small. `raw_text_sample` (first 500 chars) is preserved for
   human inspection during admin debugging.
-- **TTL = 30 days, enforced at read.** Stale rows are treated as
+- **TTL = 60 days, enforced at read.** Stale rows are treated as
   miss so the next scrape refreshes; a separate cleanup job (or
   manual SQL) handles physical purge.
+  Raised from 30 on 2026-08-14. This cache is currently the only
+  mechanism reliably preventing repeat DeepSeek spend — the 08-14
+  fast run served 19 answers from it (sistic 11, eventbrite 8) and
+  made 1 real call, against 9 calls / 27,302 tokens the run before,
+  while sistic's phase-2 rule learning returned 0 saved rules for
+  15,402 tokens. Kept finite because an event's date CAN move: a
+  changed `raw_text` re-asks immediately (it is hashed into the key),
+  but an unchanged string whose real answer shifted would otherwise
+  be served stale forever. Shorter than the category cache's 365
+  days on purpose — a genre doesn't change, a date does.
 - **`created_at` is written explicitly on every put**, so a re-answer
   restarts the TTL clock. Fixed 2026-08-10 — the same defect
   previously fixed in `deepseek_category_cache` and not checked here

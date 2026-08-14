@@ -801,7 +801,7 @@ caller (3 个 bypass 点 + processAutoFix)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
-    │     ├─ 行存在 + age ≤ 30 天 → 返回缓存答案
+    │     ├─ 行存在 + age ≤ 60 天 → 返回缓存答案
     │     │   （recordDateCacheHit、last_hit_at++ 遥测）
     │     └─ 未命中 / 过期 → null
     │
@@ -818,8 +818,16 @@ caller (3 个 bypass 点 + processAutoFix)
 - **Hash 作键，不用 raw_text 当主键。** `eventbrite` 的 prompt
   截 description 后约 800 字符；hash 让索引保持紧凑。
   `raw_text_sample`（前 500 字符）保留给 admin 调试时肉眼查阅。
-- **TTL = 30 天，读时强制。** 过期行视为 miss 让下次 scrape
-  刷新；物理清理交给独立任务（或手动 SQL）。
+- **TTL = 60 天,读时强制。** 过期行视为 miss 让下次 scrape
+  刷新;物理清理交给独立任务(或手动 SQL)。
+  2026-08-14 从 30 天提高。这个缓存目前是唯一真正在阻止 DeepSeek
+  重复付费的机制 —— 08-14 那轮 fast 从它命中 19 条答案(sistic 11、
+  eventbrite 8),只发了 1 次真实调用,而上一轮是 9 次 / 27,302 token;
+  同期 sistic 的 phase-2 学规则花了 15,402 token 却存下 0 条规则。
+  保持有限期是因为活动日期**可能改变**:`raw_text` 变了会立即重新提问
+  (它被 hash 进键里),但如果字符串没变而真实答案变了,否则就会永远
+  返回过期答案。比 category 缓存的 365 天短是刻意的 —— 类型不会变,
+  日期会变。
 - **每次写入都显式写 `created_at`**，使重新回答能**重置** TTL 时钟。
   2026-08-10 修复 —— 与之前修过的 `deepseek_category_cache` 是同一
   缺陷，当时没有回头检查这个 cache。upsert 只设了 `last_hit_at`，
