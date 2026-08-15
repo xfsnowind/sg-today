@@ -246,14 +246,10 @@ function renderCallLog(calls: NonNullable<DeepSeekStats["calls"]>): string[] {
  * mis-categorisation worth paying for from the same event being re-sent every
  * run because its answer never got cached.
  *
- * Each event is identified by `source` + title + `source_id`, and the id is
- * load-bearing rather than decoration: titles alone are ambiguous exactly where
- * this section is meant to be diagnostic. Eventbrite organizers republish
- * recurring promo listings under a FRESH `source_id` every day, so an identical
- * title recurring across consecutive digests is normally a new event whose cache
- * write succeeded — indistinguishable, on titles alone, from the repeat-billing
- * bug. Since `(source, source_id)` is the `deepseek_category_cache` key, printing
- * it is what lets an operator tell those apart at a glance.
+ * The `source_id` is load-bearing, not decoration: eventbrite republishes
+ * recurring promo listings under a fresh id daily, so a repeated title is
+ * normally a new event whose cache write succeeded — indistinguishable from the
+ * repeat-billing bug on titles alone.
  *
  * Kept as its own section rather than folded into the call table: that table is
  * one aligned line per call by design, and 20 titles per row would wreck it.
@@ -279,11 +275,8 @@ function renderBatchDetail(calls: NonNullable<DeepSeekStats["calls"]>): string[]
     const width = Math.min(Math.max(...sources.map((s) => s.length), 0), 16);
     titles.forEach((t, j) => {
       const src = sources[j] ? `${sources[j].padEnd(width)}  ` : "";
-      // The source_id trails the title rather than leading it: the title is what
-      // an operator scans, and ids are long opaque digits that would push every
-      // title out of alignment. Appended per-event (not padded into a column) so
-      // an absent id leaves a gap on ITS line only — index alignment is the
-      // contract, and a shifted id would misattribute a cost to another event.
+      // Trails the title (ids are long and would break title alignment) and is
+      // appended per-event, so an absent id leaves a gap on its own line only.
       const id = sourceIds[j] ? `  [${sourceIds[j]}]` : "";
       lines.push(`    - ${src}${t}${id}`);
     });

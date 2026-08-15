@@ -5,6 +5,41 @@ import { localeToBCP47 } from "@/lib/format-date";
 export { isSGTMidnight };
 
 /**
+ * Whether an event has an image the card can actually render. Must stay in sync
+ * with `<EventCard>`'s own `startsWith("http")` test — ranking an image the card
+ * then refuses to draw promotes a blank card to the top.
+ */
+export function hasUsableImage(e: Pick<Event, "image_url">): boolean {
+  return !!e.image_url && e.image_url.trim().startsWith("http");
+}
+
+/** Lower sorts earlier. Sold out outranks image: a sold-out event is unactionable. */
+function displayRank(e: Pick<Event, "image_url" | "is_sold_out">): number {
+  if (e.is_sold_out) return 2;
+  return hasUsableImage(e) ? 0 : 1;
+}
+
+/**
+ * Comparator for events within one time section: imaged cards first, sold out
+ * last. 25% of active events render as a blank card, and 350 of those 377 are
+ * onepa — whose API carries no image at all, so this permanently sinks ~23% of
+ * the catalogue (measured + accepted 2026-08-15).
+ *
+ * Returns 0 for equal ranks by design: `getEvents` orders by `start_time` and
+ * Array.sort is stable, so each tier stays chronological. A tiebreak here would
+ * make a section called "Evening" stop reading in time order.
+ *
+ * Not ranked on `category` — it is multi-valued, and ranking genres is an
+ * editorial claim with no data behind it.
+ */
+export function compareForDisplay(
+  a: Pick<Event, "image_url" | "is_sold_out">,
+  b: Pick<Event, "image_url" | "is_sold_out">,
+): number {
+  return displayRank(a) - displayRank(b);
+}
+
+/**
  * Collapse occurrence-expanded rows back to one row per event.id, restoring
  * the parent's series window so lifecycle copy ("Daily", "Until 31 Jul",
  * "Opens 2 May") reflects the campaign — not whichever single occurrence

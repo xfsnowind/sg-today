@@ -7,7 +7,7 @@ import { TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
-import { getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
+import { compareForDisplay, getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
 import { localeToBCP47 } from "@/lib/format-date";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
@@ -32,15 +32,8 @@ function CollapsibleSection({
   const bottomRef = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef(false);
   const gridId = useId();
-  // Sort: active events first, sold out events at the bottom
-  const sorted = useMemo(
-    () =>
-      [...events].sort((a, b) => {
-        if (a.is_sold_out !== b.is_sold_out) return a.is_sold_out ? 1 : -1;
-        return 0;
-      }),
-    [events],
-  );
+  // Imaged cards first, sold out last; stable so each tier stays chronological.
+  const sorted = useMemo(() => [...events].sort(compareForDisplay), [events]);
   const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
   const hiddenCount = events.length - DEFAULT_VISIBLE;
