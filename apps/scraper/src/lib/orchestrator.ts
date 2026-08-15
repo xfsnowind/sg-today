@@ -35,7 +35,7 @@
  *    once-daily. If this group's cadence is ever raised, meetup must be split
  *    back out rather than carried along — see its row in
  *    `lib/scraper-schedule.ts`.
- *  - **dedup's separate cron slot.** `runDedup` stays its own step at 05:00
+ *  - **dedup's separate cron slot.** `runDedup` stays its own step at 04:00
  *    SGT. It must follow every source (it collapses duplicates ACROSS
  *    sources), and it is the one step that can still repair data when the
  *    scrape job itself dies — folding it in here would put all 17 sources and

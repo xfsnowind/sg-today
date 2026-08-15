@@ -49,7 +49,7 @@ export async function GET(request: Request) {
   // can land mid-cluster — a split session renders a slow group with 6 sources
   // instead of 13 and totals its events from those 6, which looks like a partial
   // scrape rather than a paging artefact. Day boundaries are safe because the
-  // cron slots (02:00 / 04:00 / 05:00 SGT) sit far from midnight.
+  // cron slots (03:00 / 04:00 SGT) sit far from midnight.
   //
   // The date filter is applied HERE, to the probe itself, not to its result. The
   // probe only sees the newest DAY_SCAN_ROWS rows, so filtering its output would

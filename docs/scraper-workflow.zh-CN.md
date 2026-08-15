@@ -83,16 +83,17 @@ cron。每个调用 scraper 时带 `--mode` 标记；
 
 | SGT (Asia/Singapore) | UTC | `--mode` | 跑什么 | 源 |
 |----------------------|-----|----------|--------|-----|
-| `04:00` | `0 20 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
-| `05:00` | `0 21 * * *` | `dedup` | `runDedup()` | 跨源 `(title, venue, day)` 折叠 |
+| `03:00` | `0 19 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
+| `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | 跨源 `(title, venue, day)` 折叠 |
 
 > **节奏的来历。** 抓取器历史上分成 `fast` 组（eventbrite / sistic /
 > onepa / luma）和 `slow` 组（其余），原因是 `fast` 一天跑两次
 > （00:00 + 12:00 SGT）而 `slow` 只跑一次。后来废掉了 12:00 那次
 > —— 一天一次足够覆盖列表更新节奏，且大致把 DeepSeek 与 Supabase
 > 的写入流量减半 —— 于此剩下两个一天一次的组，再无分开的理由。
-> 2026-08-15 合并成上表这一个 `scrape` 组，取两个 slot 中较晚的那个，
-> 这样 dedup 的后续间隔仍是一小时。
+> 2026-08-15 合并成上表这一个 `scrape` 组，随后整对又提前一小时挪到
+> 03:00 / 04:00 SGT。dedup 的一小时后续间隔不变 —— 完整一轮 scrape
+> 实测约 8–11 分钟，这个间隔很宽裕。
 >
 > 合并**没有**改变两件事。**meetup 保持一天一次**，理由见
 > `docs/legal-compliance-audit.md`（ToS §5.4 禁止商业抓取，

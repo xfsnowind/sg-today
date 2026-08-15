@@ -5,7 +5,7 @@ describe("getScraperSchedules", () => {
   const schedules = getScraperSchedules();
 
   // 2026-08-15: the fast (02:00) / slow (04:00) split was merged into one
-  // `scrape` group at 04:00 SGT. The same commit fixed a pre-existing drift —
+  // `scrape` group, then moved to 03:00 SGT. The same commit fixed a drift —
   // luma / heritage-museum / heritage-fest were scraped by the orchestrator but
   // missing from this list, so /admin/scrapers reported 14 of 17 sources.
   it("returns all 17 active scrapers", () => {
@@ -13,7 +13,7 @@ describe("getScraperSchedules", () => {
     expect(active).toHaveLength(17);
   });
 
-  it("runs every active scraper in one group daily at 04:00 SGT", () => {
+  it("runs every active scraper in one group daily at 03:00 SGT", () => {
     const active = schedules.filter((s) => s.group === "scrape" && s.enabled);
     expect(active.map((s) => s.source).sort()).toEqual([
       "activesg",
@@ -35,9 +35,9 @@ describe("getScraperSchedules", () => {
       "visitsg",
     ]);
     for (const s of active) {
-      expect(s.cron).toBe("0 4 * * *");
+      expect(s.cron).toBe("0 3 * * *");
       expect(s.timezone).toBe("Asia/Singapore");
-      expect(s.frequency).toMatch(/daily at 04:00/i);
+      expect(s.frequency).toMatch(/daily at 03:00/i);
     }
   });
 

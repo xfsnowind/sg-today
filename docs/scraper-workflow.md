@@ -87,8 +87,8 @@ function and exits.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
-| `04:00` | `0 20 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
-| `05:00` | `0 21 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
+| `03:00` | `0 19 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
+| `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
 
 > **History of the cadence.** Scrapers used to be split into a `fast`
 > group (eventbrite / sistic / onepa / luma) and a `slow` group (the
@@ -97,8 +97,9 @@ function and exits.
 > enough for the listing cadence and roughly halved DeepSeek +
 > Supabase write traffic — which left two once-daily groups with no
 > reason to be apart. They merged on 2026-08-15 into the single
-> `scrape` group above, taking the later of the two slots so dedup's
-> follow-on gap stayed at one hour.
+> `scrape` group above, and the merged pair then moved an hour earlier
+> to 03:00 / 04:00 SGT. dedup's one-hour follow-on gap is unchanged —
+> comfortable, since a full scrape measures ~8–11 min.
 >
 > Two things the merge did NOT change. **meetup stays once-daily** for
 > the compliance reason in `docs/legal-compliance-audit.md` (ToS §5.4

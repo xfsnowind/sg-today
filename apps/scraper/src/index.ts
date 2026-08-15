@@ -32,10 +32,9 @@ async function runDedup(): Promise<void> {
 // PR 6c of inline-autofix-removal: deleted runValidationAndDigest and
 // the 05:00 SGT cron. Date / category / price autofix now run inline
 // during scrape (lib/inline-autofix.ts, lib/category-fix-buffer.ts,
-// lib/price-runner.ts). The per-group orchestrators in lib/orchestrator.ts
-// each send their own ScrapeDigest email and reset DeepSeek stats, so
-// cadence is 2 emails/day in cron mode (fast 00:00 + slow 03:00) and 2
-// per runOnce in CI mode (slow + fast).
+// lib/price-runner.ts). The orchestrator in lib/orchestrator.ts sends the
+// ScrapeDigest email and resets DeepSeek stats, so cadence is 1 email/day in
+// cron mode and 1 per runOnce in CI mode.
 
 // ---------------------------------------------------------------------------
 // Entry point
@@ -57,7 +56,7 @@ const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
 
 // `--mode <scrape|dedup>` runs a single orchestrator step and exits — used by
 // the GitHub Actions workflow to honour the CLAUDE.md cron split (scrape at
-// 04:00 SGT, dedup at 05:00 SGT). Falls back to:
+// 03:00 SGT, dedup at 04:00 SGT). Falls back to:
 //   --cron  → long-running scheduler (start:local --cron)
 //   default → "once": scrape → dedup (manual / legacy CI invocation)
 //

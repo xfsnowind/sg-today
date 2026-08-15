@@ -51,17 +51,18 @@ describe("/admin/scrapers page", () => {
     }
   });
 
-  // The fast (02:00) / slow (04:00) split merged into one 04:00 group, so every
-  // row now carries the same cadence — assert the 02:00 label is GONE rather
-  // than only that 04:00 is present, so a partial revert fails here.
-  it("shows a single 04:00 cadence label on every active row", () => {
+  // The fast (02:00) / slow (04:00) split merged into one group, now at 03:00,
+  // so every row carries the same cadence — assert the old labels are GONE
+  // rather than only that 03:00 is present, so a partial revert fails here.
+  it("shows a single 03:00 cadence label on every active row", () => {
     render(<AdminScrapersPage />);
     const inputs = Array.from(
       document.querySelectorAll<HTMLInputElement>("input[data-testid='frequency-input']"),
     );
     const values = inputs.map((i) => i.value).join(" | ");
-    expect(values).toMatch(/daily at 04:00/i);
+    expect(values).toMatch(/daily at 03:00/i);
     expect(values).not.toMatch(/daily at 02:00/i);
+    expect(values).not.toMatch(/daily at 04:00/i);
   });
 
   it("shows the disabled reddit source with its reason", () => {

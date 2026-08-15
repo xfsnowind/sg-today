@@ -1,27 +1,27 @@
 name: Scraper
 
 # Two cron windows in Asia/Singapore (CLAUDE.md cron schedule):
-#   04:00 SGT (20:00 UTC, prev day) — scrape all 17 sources (eventbrite / sistic /
+#   03:00 SGT (19:00 UTC, prev day) — scrape all 17 sources (eventbrite / sistic /
 #                                     onepa / luma / visitsg / gbtb / natgallery /
 #                                     sentosa / nparks / sportshub / esplanade /
 #                                     nlb / mandai / activesg / meetup /
 #                                     heritage-museum / heritage-fest)
-#   05:00 SGT (21:00 UTC, prev day) — cross-source dedup
+#   04:00 SGT (20:00 UTC, prev day) — cross-source dedup
 #
 # History: scrapers were split into "fast" (02:00) and "slow" (04:00) groups
 # back when fast ran twice daily (00:00 + 12:00 SGT). The 12:00 slot was
 # dropped — once-daily is enough cadence for event data and halves DeepSeek +
 # Supabase load — which left two once-daily groups with no reason to be
-# separate, so they merged on 2026-08-15 into the 04:00 slot (the later of the
-# two, keeping dedup's 05:00 follow-on gap intact). That saves a whole job's
+# separate, so they merged on 2026-08-15, and the merged pair then moved an
+# hour earlier to 03:00 / 04:00 SGT. That saves a whole job's
 # checkout + pnpm install, one digest email, and one Pages redeploy. See
 # apps/scraper/src/lib/orchestrator.ts for the full rationale.
 #
 # GitHub Actions cron runs in UTC; comments show the SGT equivalent.
 on:
   schedule:
-    - cron: "0 20 * * *"     # scrape — 04:00 SGT
-    - cron: "0 21 * * *"     # dedup — 05:00 SGT (must follow scrape: it collapses
+    - cron: "0 19 * * *"     # scrape — 03:00 SGT
+    - cron: "0 20 * * *"     # dedup — 04:00 SGT (must follow scrape: it collapses
                              # duplicates ACROSS sources, so every source has to
                              # be in the DB first)
   workflow_dispatch:
@@ -64,8 +64,8 @@ jobs:
 
       # Map the trigger to a --mode value:
       #   manual dispatch → user-supplied input
-      #   cron 0 20       → scrape
-      #   cron 0 21       → dedup
+      #   cron 0 19       → scrape
+      #   cron 0 20       → dedup
       #
       # Two steps must never share a cron string: this `case` would match only
       # the first branch and the other step would silently stop running.
@@ -76,8 +76,8 @@ jobs:
             echo "mode=${{ inputs.step }}" >> "$GITHUB_OUTPUT"
           else
             case "${{ github.event.schedule }}" in
-              "0 20 * * *")   echo "mode=scrape" >> "$GITHUB_OUTPUT" ;;
-              "0 21 * * *")   echo "mode=dedup"  >> "$GITHUB_OUTPUT" ;;
+              "0 19 * * *")   echo "mode=scrape" >> "$GITHUB_OUTPUT" ;;
+              "0 20 * * *")   echo "mode=dedup"  >> "$GITHUB_OUTPUT" ;;
               *)
                 echo "Unknown schedule '${{ github.event.schedule }}'" >&2
                 exit 1
