@@ -115,7 +115,7 @@ function parseNextData(html: string): NextData {
 export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaEventEntry[]> {
   // M6: bound the listing fetch. undici's fetch has no default timeout, so a
   // luma.com connection that accepts but never returns would hang this promise
-  // forever — and because runFastScrapers awaits Promise.allSettled, that would
+  // forever — and because runScrapers awaits Promise.allSettled, that would
   // stall the entire fast group until the 90-minute CI wall-clock kills it,
   // losing the other sources' results. Matches the detail-page enrich timeout.
   const res = await fetchFn(LISTING_URL, {

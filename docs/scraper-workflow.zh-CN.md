@@ -6,13 +6,13 @@
 
 ```
                        调度层 (§2.1)
-                       GitHub Actions cron — fast / slow / dedup
+                       GitHub Actions cron — scrape / dedup
                                 │
-       ┌────────────────────────┼────────────────────────┐
-       ▼                        ▼                        ▼
-   fast 组                  slow 组                  跨源去重
-   (3 个源, ×2/天)          (11 个源, ×1/天)         (§2.9, ×1/天)
-       │                        │                        │
+       ┌────────────────────────┴────────────────────────┐
+       ▼                                                 ▼
+   scrape 组                                        跨源去重
+   (17 个源, ×1/天)                                  (§2.9, ×1/天)
+       │                                                 │
        │             抓取流水线 (§2.2)                    │
        │   fetch → parse → enrich → inline autofix       │
        │           → upsertEvents → 重新分类              │
@@ -83,17 +83,33 @@ cron。每个调用 scraper 时带 `--mode` 标记；
 
 | SGT (Asia/Singapore) | UTC | `--mode` | 跑什么 | 源 |
 |----------------------|-----|----------|--------|-----|
-| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa, luma |
-| `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
-| `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | 跨源 `(title, venue, day)` 折叠 |
+| `04:00` | `0 20 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
+| `05:00` | `0 21 * * *` | `dedup` | `runDedup()` | 跨源 `(title, venue, day)` 折叠 |
 
-> Fast scrapers 历史上一天跑两次（00:00 + 12:00 SGT），后来废掉了
-> 12:00 那次 —— 一天一次足够覆盖列表更新节奏，且大致把 DeepSeek
-> 与 Supabase 的写入流量减半。
+> **节奏的来历。** 抓取器历史上分成 `fast` 组（eventbrite / sistic /
+> onepa / luma）和 `slow` 组（其余），原因是 `fast` 一天跑两次
+> （00:00 + 12:00 SGT）而 `slow` 只跑一次。后来废掉了 12:00 那次
+> —— 一天一次足够覆盖列表更新节奏，且大致把 DeepSeek 与 Supabase
+> 的写入流量减半 —— 于此剩下两个一天一次的组，再无分开的理由。
+> 2026-08-15 合并成上表这一个 `scrape` 组，取两个 slot 中较晚的那个，
+> 这样 dedup 的后续间隔仍是一小时。
+>
+> 合并**没有**改变两件事。**meetup 保持一天一次**，理由见
+> `docs/legal-compliance-audit.md`（ToS §5.4 禁止商业抓取，
+> robots.txt 屏蔽 `/gql*`）—— 如果哪天提高这个组的频率，必须把
+> meetup 拆回独立的低频 slot，而不是让它跟着一起提。**dedup 保留
+> 自己的 cron slot**：它必须跑在所有源之后，而且它是 scrape job
+> 本身挂掉时唯一还能修数据的步骤。
+>
+> 旧的命名当时也已经和现实反过来了。生产实测：4 个源的 "fast" 组要
+> 5–7 分钟（eventbrite 的逐事件 detail 抓取 + sistic/onepa 的 inline
+> DeepSeek），13 个源的 "slow" 组只要 2–3.5 分钟。
 
 手动触发：GitHub UI → Actions → Scraper → Run workflow。`step` 输入有
-四个选项：`all`（默认 —— slow → fast → dedup 单 job 顺序跑）、`fast`、
-`slow`、`dedup`。
+三个选项：`all`（默认 —— scrape → dedup 单 job 顺序跑）、`scrape`、
+`dedup`。`--mode fast` 与 `--mode slow` 仍作为 `scrape` 的废弃别名被
+接受（打 warning 后继续跑），这样过期的书签或 dispatch 选项不会以
+退出码 1 失败、被误读成抓取器坏了。
 
 > **注意。** `apps/scraper/src/index.ts` 也有一个 `--cron` 模式，使用
 > `node-cron` —— 这条路径让长驻进程自带内部调度。生产不用这个；
@@ -121,23 +137,38 @@ cron。每个调用 scraper 时带 `--mode` 标记；
 
 **文件。**
 - `apps/scraper/src/index.ts` —— argv 解析；分发到下列之一：
-  `--source <name>`（单源，跳过后置步骤）、`--mode fast|slow|dedup`
-  （单 orchestrator 步骤，GitHub Actions 用）、`--cron`（自带
-  `node-cron` 的长驻模式）、默认 `once`（slow → fast → dedup，
-  `start:local` 和 workflow 的 `all` 选项用）。
-- `apps/scraper/src/lib/orchestrator.ts` —— `runFastScrapers()` 和
-  `runSlowScrapers()`。每个：
-  1. `clearScrapeSessionDedup()` —— 重置该组 DeepSeek 调用 dedup map
-     （收尾 R7）。
-  2. `Promise.allSettled(...)` 跑组内的 `runScraper(name, fn)` 调用。
-  3. （仅 fast）`purgePastEventbriteEvents()` +
+  `--source <name>`（单源，跳过后置步骤）、`--mode scrape|dedup`
+  （单 orchestrator 步骤，GitHub Actions 用；`fast`/`slow` 仍作为
+  `scrape` 的废弃别名被接受）。`--mode` 的解析放在
+  `lib/parse-step-mode.ts` 里，是个纯函数 —— index.ts 本身没法被测试
+  导入（它顶层会初始化 Supabase 并注册 `cron.schedule`），否则别名
+  行为将完全没有覆盖。此外还有 `--cron`（自带 `node-cron` 的长驻
+  模式）、默认 `once`（scrape → dedup，`start:local` 和 workflow 的
+  `all` 选项用）。
+- `apps/scraper/src/lib/orchestrator.ts` —— `runScrapers()`，以及它
+  遍历的 `ALL_SOURCES` 清单。顺序：
+  1. `clearScrapeSessionDedup()` —— 重置本 session 的 DeepSeek 调用
+     dedup map（收尾 R7）。
+  2. `Promise.allSettled(...)` 跑 `ALL_SOURCES` 里每个
+     `runScraper(name, fn)`。
+  3. `purgePastEventbriteEvents()` +
      `pruneCancelledEventbriteEvents()` —— Eventbrite ToS §3.1 +
-     404 URL 软取消。
+     404 URL 软取消。每次 scrape 跑一次，且在 digest 之前，这样它的
+     计数能进邮件。
   4. `category-fix-buffer.ts` 的 `flushAll()` —— 把残余的可疑分类
      事件（< 20 一批的尾巴）排到 DeepSeek；buffer 协议见
      §2.5 分类标注。
-  5. `sendScrapeDigest(buildPerGroupDigest(), ...)` —— 发邮件
-     （§2.10 运行报告）+ `resetStats()` 清 DeepSeek 计数。
+  5. `sendScrapeDigest(buildScrapeDigest(), ...)` —— 发邮件
+     （§2.10 运行报告）+ `resetStats()` 清 DeepSeek 计数。每次 scrape
+     一封邮件，且其 DeepSeek 统计现在覆盖整轮，而不是被
+     `resetStats()` 切成两个半视图。
+
+  `ALL_SOURCES` 被导出，好让 `lib/scraper-schedule.ts`（/admin/scrapers
+  背后的清单）和 `src/audit.ts` 都从它读，而不是各自重列一遍源。三者
+  此前已经飘了：schedule 清单缺 luma / heritage-museum / heritage-fest，
+  所以 admin 页面把 17 个源报成 14 个；而 `audit.ts` 把 meetup 放在它的
+  `fast` 组里，生产却在 `slow` 组抓。有测试把 schedule 清单钉在
+  `ALL_SOURCES` 上。
 - `apps/scraper/src/runner.ts` —— `runScraper(name, fn)` 包装器：
   打日志、记录到 `scraper_runs` 表、吞掉单源错误以免拖垮整组。
 
@@ -571,7 +602,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │ 在该组所有 scraper 跑完后、摘要邮件之前执行。                   │
 │                                                              │
 │  lib/category-fix-buffer.ts:flushAll()                       │
-│   ← runFastScrapers / runSlowScrapers                        │
+│   ← runScrapers                                              │
 │   → lib/category-fix.ts:runCategoryFix()                     │
 │   → 20 一批 → 每批 1 次 callDeepSeekCategory()                │
 └──────────────────────────────────────────────────────────────┘
@@ -667,8 +698,8 @@ AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-
 DeepSeek 调用做 dedup。Sistic 的 `Promise.all(batch=5)` 和连续跑的
 源都会让共享 `raw_date_text` 的事件烧掉重复 DeepSeek HTTP 请求。
 dedup map 的键是 `(source ‖ rawText)`；第一个调用方的 promise 会
-被同 session 内后续所有调用方共享。每次 `runFastScrapers` /
-`runSlowScrapers` 顶部调 `clearScrapeSessionDedup()` 重置。
+被同 session 内后续所有调用方共享。在 `runScrapers` 顶部调
+`clearScrapeSessionDedup()` 重置。
 
 Dedup 是 **per-session 不持久** —— `date_format_rules` 负责跨 cron
 缓存。Session 内部，rejected promise 也会被共享（不重试 ——
@@ -699,7 +730,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 （`recordDateCall`、`recordPriceCall`、`recordCategoryCall`、
 `recordDateCacheHit`）。两个消费方读它：
 
-- **邮件摘要。** `runFastScrapers` / `runSlowScrapers` 在发邮件前
+- **邮件摘要。** `runScrapers` 在发邮件前
   快照 `getStats()`，然后 `resetStats()`。Cache 命中以独立的
   "Date cache hits (saved): N" 行呈现，让运维看到 cache 阻挡了
   多少次实际调用。
@@ -1387,8 +1418,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    静态 map）让 date-handler 链选到。
 5. 每条 insert 都设 `raw_date_text`，让流水线漏掉时 DeepSeek 能看
    到原始格式。
-6. 接进 `lib/orchestrator.ts`（API 轻量源接 `runFastScrapers`，
-   HTML/重源接 `runSlowScrapers`）。
+6. 在 `lib/orchestrator.ts` 的 `ALL_SOURCES` 加一项，同时在
+   `lib/scraper-schedule.ts` 的 `SCHEDULES` 加一行 —— 有测试把这两个
+   清单钉在一起，漏掉第二个会让 CI 红，而不是静默地在
+   /admin/scrapers 上少报一个源。
 7. **必备测试：**
    - happy-path scrape（mock fetch → 断言 insert 形状）
    - 分页 / dedup

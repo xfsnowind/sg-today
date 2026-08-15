@@ -6,13 +6,13 @@
 
 ```
                        Scheduling (§2.1)
-                       GitHub Actions cron — fast / slow / dedup
+                       GitHub Actions cron — scrape / dedup
                                 │
-       ┌────────────────────────┼────────────────────────┐
-       ▼                        ▼                        ▼
-   fast group               slow group              Cross-source Dedup
-   (3 sources, ×2/day)      (11 sources, ×1/day)    (§2.9, ×1/day)
-       │                        │                        │
+       ┌────────────────────────┴────────────────────────┐
+       ▼                                                 ▼
+   scrape group                                  Cross-source Dedup
+   (17 sources, ×1/day)                          (§2.9, ×1/day)
+       │                                                 │
        │           Per-source Pipeline (§2.2)            │
        │   fetch → parse → enrich → inline autofix       │
        │           → upsertEvents → recategorize         │
@@ -87,17 +87,38 @@ function and exits.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
-| `00:00` | `0 16 * * *` | `fast` | `runFastScrapers()` | eventbrite, sistic, onepa, luma |
-| `03:00` | `0 19 * * *` | `slow` | `runSlowScrapers()` | visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
-| `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
+| `04:00` | `0 20 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
+| `05:00` | `0 21 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
 
-> Fast scrapers used to fire twice daily (00:00 + 12:00 SGT) but the
-> 12:00 slot was retired — once-daily proved enough for the listing
-> cadence and roughly halved DeepSeek + Supabase write traffic.
+> **History of the cadence.** Scrapers used to be split into a `fast`
+> group (eventbrite / sistic / onepa / luma) and a `slow` group (the
+> rest), because `fast` fired twice daily (00:00 + 12:00 SGT) while
+> `slow` ran once. The 12:00 slot was retired — once-daily proved
+> enough for the listing cadence and roughly halved DeepSeek +
+> Supabase write traffic — which left two once-daily groups with no
+> reason to be apart. They merged on 2026-08-15 into the single
+> `scrape` group above, taking the later of the two slots so dedup's
+> follow-on gap stayed at one hour.
+>
+> Two things the merge did NOT change. **meetup stays once-daily** for
+> the compliance reason in `docs/legal-compliance-audit.md` (ToS §5.4
+> forbids commercial scraping, robots.txt blocks `/gql*`) — if this
+> group's cadence is ever raised, meetup must be split back out rather
+> than carried along. **dedup keeps its own cron slot**: it must follow
+> every source, and it is the one step that can still repair data when
+> the scrape job itself dies.
+>
+> The old names had also inverted against reality. Measured on
+> production, the 4-source "fast" group took 5–7 min (eventbrite's
+> per-event detail fetches plus sistic/onepa inline DeepSeek) while the
+> 13-source "slow" group took 2–3.5 min.
 
 Manual trigger: GitHub UI → Actions → Scraper → Run workflow. The
-`step` input has four values: `all` (default — slow → fast → dedup
-sequentially in one job), `fast`, `slow`, `dedup`.
+`step` input has three values: `all` (default — scrape → dedup
+sequentially in one job), `scrape`, `dedup`. `--mode fast` and `--mode
+slow` are still accepted as deprecated aliases for `scrape` (they warn
+and continue) so a stale bookmark or dispatch choice doesn't exit 1 and
+read as a broken scraper.
 
 > **Note.** `apps/scraper/src/index.ts` also has a `--cron` mode using
 > `node-cron` — that path keeps a long-running process alive with its
@@ -131,24 +152,40 @@ scrapers in this order, then send the digest."
 **Files.**
 - `apps/scraper/src/index.ts` — argv parser; dispatches to one of:
   `--source <name>` (single source, no post-steps), `--mode
-  fast|slow|dedup` (single orchestrator step, used by GitHub
-  Actions), `--cron` (long-running with internal `node-cron`),
-  default = `once` (slow → fast → dedup, used by `start:local` and
+  scrape|dedup` (single orchestrator step, used by GitHub
+  Actions; `fast`/`slow` still accepted as deprecated aliases for
+  `scrape`). The `--mode` parsing lives in
+  `lib/parse-step-mode.ts` as a pure function — index.ts itself can't
+  be imported by a test (its top level initialises Supabase and
+  registers `cron.schedule`), so the alias behaviour would otherwise
+  have had no coverage. Also `--cron` (long-running with internal `node-cron`),
+  default = `once` (scrape → dedup, used by `start:local` and
   the `all` workflow choice).
-- `apps/scraper/src/lib/orchestrator.ts` — `runFastScrapers()` and
-  `runSlowScrapers()`. Each:
-  1. `clearScrapeSessionDedup()` — reset DeepSeek call dedup map for
-     the group (closes R7).
-  2. `Promise.allSettled(...)` over the group's `runScraper(name,
-     fn)` calls.
-  3. (fast only) `purgePastEventbriteEvents()` +
+- `apps/scraper/src/lib/orchestrator.ts` — `runScrapers()`, plus the
+  `ALL_SOURCES` inventory it iterates. In order:
+  1. `clearScrapeSessionDedup()` — reset the DeepSeek call dedup map
+     for the session (closes R7).
+  2. `Promise.allSettled(...)` over every `runScraper(name, fn)` in
+     `ALL_SOURCES`.
+  3. `purgePastEventbriteEvents()` +
      `pruneCancelledEventbriteEvents()` — Eventbrite ToS §3.1 + soft
-     cancel for 404'd URLs.
+     cancel for 404'd URLs. Runs once per scrape, before the digest so
+     its counts reach the email.
   4. `flushAll()` from `category-fix-buffer.ts` — drain residual
      suspicious-category events to DeepSeek (batch < 20 leftovers);
      see Category Tagging §2.5 for the buffer protocol.
-  5. `sendScrapeDigest(buildPerGroupDigest(), ...)` — send email
-     (Run Report §2.10) + `resetStats()` for DeepSeek counters.
+  5. `sendScrapeDigest(buildScrapeDigest(), ...)` — send email
+     (Run Report §2.10) + `resetStats()` for DeepSeek counters. One
+     email per scrape, and its DeepSeek stats now cover the whole run
+     rather than being split into two half-views by `resetStats()`.
+
+  `ALL_SOURCES` is exported so `lib/scraper-schedule.ts` (the inventory
+  behind /admin/scrapers) and `src/audit.ts` can both read from it
+  instead of re-listing sources. All three had already drifted: the
+  schedule list was missing luma / heritage-museum / heritage-fest, so
+  the admin page reported 14 of 17 sources, and `audit.ts` had meetup in
+  its `fast` group while production scraped it in `slow`. A test pins
+  the schedule list against `ALL_SOURCES`.
 - `apps/scraper/src/runner.ts` — `runScraper(name, fn)` wrapper:
   logs, records to `scraper_runs` table, swallows per-source errors so
   the group still completes.
@@ -642,7 +679,7 @@ post-scrape cron.
 │ Runs after all scrapers in the group finish, BEFORE digest.  │
 │                                                              │
 │  lib/category-fix-buffer.ts:flushAll()                       │
-│   ← runFastScrapers / runSlowScrapers                        │
+│   ← runScrapers                                              │
 │   → lib/category-fix.ts:runCategoryFix()                     │
 │   → batches of 20 → 1 callDeepSeekCategory() per batch       │
 └──────────────────────────────────────────────────────────────┘
@@ -748,8 +785,8 @@ one scraper-group. Sistic's `Promise.all(batch=5)` and back-to-back
 sources both burn duplicate DeepSeek HTTP requests for events that
 share `raw_date_text`. The dedup map is keyed `(source ‖ rawText)`;
 the first caller's promise is shared with all subsequent callers in
-the same session. Reset at the top of each `runFastScrapers` /
-`runSlowScrapers` via `clearScrapeSessionDedup()`.
+the same session. Reset at the top of `runScrapers` via
+`clearScrapeSessionDedup()`.
 
 Dedup is **per-session, not persistent** — `date_format_rules`
 covers cross-tick caching. Within a session, rejected promises are
@@ -781,7 +818,7 @@ that uses `fetchDeepSeekJson` directly must add its own guard.
 (`recordDateCall`, `recordPriceCall`, `recordCategoryCall`, plus
 `recordDateCacheHit`). Two consumers read them:
 
-- **Email digest.** `runFastScrapers` / `runSlowScrapers` snapshot
+- **Email digest.** `runScrapers` snapshots
   `getStats()` before sending the email, then `resetStats()`. Cache
   hits surface as a separate "Date cache hits (saved): N" line so
   the operator can see what the cache prevented.
@@ -1549,8 +1586,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    `lib/date-handler.ts:sourceHandlers`).
 5. Set `raw_date_text` on every insert so DeepSeek can see the
    original format if the pipeline fails.
-6. Wire into `lib/orchestrator.ts` (`runFastScrapers` for
-   API-light sources or `runSlowScrapers` for HTML/heavy ones).
+6. Add an entry to `ALL_SOURCES` in `lib/orchestrator.ts`, AND a row to
+   `SCHEDULES` in `lib/scraper-schedule.ts` — a test pins the two lists
+   together, so omitting the second fails CI rather than silently
+   under-reporting the inventory on /admin/scrapers.
 7. **Tests required:**
    - Happy-path scrape (mock fetch → assert insert shape)
    - Pagination / dedup

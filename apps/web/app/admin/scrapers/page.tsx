@@ -6,8 +6,7 @@ import { getScraperSchedules, type ScraperSchedule } from "@/lib/scraper-schedul
 
 export default function AdminScrapersPage() {
   const schedules = getScraperSchedules();
-  const fast = schedules.filter((s) => s.group === "fast");
-  const slow = schedules.filter((s) => s.group === "slow");
+  const active = schedules.filter((s) => s.group === "scrape");
   const disabled = schedules.filter((s) => s.group === "disabled");
 
   return (
@@ -19,17 +18,16 @@ export default function AdminScrapersPage() {
         <p className="text-sm text-[var(--color-text-muted)] mt-1">
           Cron cadence for every data source. Frequencies are <strong>read-only</strong> — edit{" "}
           <code className="text-xs bg-[var(--color-surface)] px-1.5 py-0.5 rounded">
-            apps/scraper/src/index.ts
+            apps/scraper/src/lib/scraper-schedule.ts
           </code>{" "}
           to change them.
         </p>
       </div>
 
-      <ScheduleSection title="Fast scrapers" subtitle="Lightweight paginated APIs" rows={fast} />
       <ScheduleSection
-        title="Slow scrapers"
-        subtitle="HTML-heavy or rate-limited; visited once per day"
-        rows={slow}
+        title="Scrapers"
+        subtitle={`All ${active.length} sources run together in one pass, once per day`}
+        rows={active}
       />
       {disabled.length > 0 && (
         <ScheduleSection title="Disabled" subtitle="Not currently running" rows={disabled} />

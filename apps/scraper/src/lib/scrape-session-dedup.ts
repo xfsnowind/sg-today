@@ -1,15 +1,15 @@
 /**
  * Scrape-session dedup for DeepSeek calls.
  *
- * Why: parallel scrapers (sistic's `Promise.all` batches of 5, runFastScrapers
- * / runSlowScrapers running multiple sources concurrently) often process
+ * Why: parallel scrapers (sistic's `Promise.all` batches of 5, `runScrapers`
+ * running all 17 sources concurrently) often process
  * events with identical `raw_date_text`. Without dedup, each parallel event
  * fires its own DeepSeek HTTP request even though the answer would be the
  * same. With dedup, the first call's promise is shared with all subsequent
  * callers in the same session.
  *
- * Scope: per scrape-session (i.e. one invocation of `runFastScrapers` or
- * `runSlowScrapers` — the orchestrator calls `clearScrapeSessionDedup()`
+ * Scope: per scrape-session (i.e. one invocation of `runScrapers` — the
+ * orchestrator calls `clearScrapeSessionDedup()`
  * before kicking off the parallel sources). Dedup is intentionally NOT
  * persistent across cron ticks — `date_format_rules` covers cross-tick
  * caching.
@@ -24,7 +24,7 @@ let dedupMap = new Map<string, Promise<unknown>>();
 
 /**
  * Reset the dedup map. Called at the start of each scrape-session
- * (`runFastScrapers` / `runSlowScrapers`) so a session's dedup state
+ * (`runScrapers`) so a session's dedup state
  * doesn't leak to the next.
  */
 export function clearScrapeSessionDedup(): void {

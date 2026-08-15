@@ -1,33 +1,20 @@
 import cron from "node-cron";
 import { runScraper, type ScraperFn } from "./runner.js";
-import { runFastScrapers, runSlowScrapers } from "./lib/orchestrator.js";
+import { runScrapers, ALL_SOURCES } from "./lib/orchestrator.js";
 import { SCHEDULE_GROUPS } from "./lib/scraper-schedule.js";
-import { scrapeEventbrite } from "./sources/eventbrite.js";
-import { scrapeVisitSG } from "./sources/stb.js";
-import { scrapeMeetup } from "./sources/meetup.js";
-import { scrapeGBTB } from "./sources/gardens-by-the-bay.js";
-import { scrapeNatGallery } from "./sources/national-gallery.js";
-import { scrapeOnePA } from "./sources/onepa.js";
-import { scrapeSentosa } from "./sources/sentosa.js";
-import { scrapeNParks } from "./sources/nparks.js";
-import { scrapeSportsHub } from "./sources/sports-hub.js";
-import { scrapeEsplanade } from "./sources/esplanade.js";
-import { scrapeSistic } from "./sources/sistic.js";
-import { scrapeNLB } from "./sources/nlb.js";
-import { scrapeMandai } from "./sources/mandai.js";
-import { scrapeActiveSG } from "./sources/activesg.js";
-import { scrapeLuma } from "./sources/luma.js";
-import { scrapeHeritageMuseum, scrapeHeritageFest } from "./sources/heritage.js";
+import { parseStepMode, VALID_MODES } from "./lib/parse-step-mode.js";
 import { dedup } from "./dedup.js";
 
 // ---------------------------------------------------------------------------
-// Scraper groups
+// Scrape steps
 // ---------------------------------------------------------------------------
-// runFastScrapers / runSlowScrapers live in `./lib/orchestrator.js` so
-// audit.ts and tests can import them without firing this file's
-// top-level `cron.schedule(...)` block. Each orchestrator now sends its
-// own per-group email digest (PR 6c step 1), so this file no longer owns
+// runScrapers lives in `./lib/orchestrator.js` so audit.ts and tests can
+// import it without firing this file's top-level `cron.schedule(...)` block.
+// It sends its own email digest (PR 6c step 1), so this file no longer owns
 // the post-scrape validation + digest tail.
+//
+// 2026-08-15: runFastScrapers + runSlowScrapers merged into runScrapers —
+// see the orchestrator's module header for why. dedup keeps its own step.
 
 /** Cross-source deduplication — run after scrapers */
 async function runDedup(): Promise<void> {
@@ -55,43 +42,39 @@ async function runDedup(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /** Map of source name → scraper function. Used for `--source <name>` filtering. */
-const SCRAPERS: Record<string, ScraperFn> = {
-  eventbrite: scrapeEventbrite,
-  sistic: scrapeSistic,
-  onepa: scrapeOnePA,
-  visitsg: scrapeVisitSG,
-  gbtb: scrapeGBTB,
-  natgallery: scrapeNatGallery,
-  sentosa: scrapeSentosa,
-  nparks: scrapeNParks,
-  sportshub: scrapeSportsHub,
-  esplanade: scrapeEsplanade,
-  nlb: scrapeNLB,
-  mandai: scrapeMandai,
-  activesg: scrapeActiveSG,
-  meetup: scrapeMeetup,
-  luma: scrapeLuma,
-  "heritage-museum": scrapeHeritageMuseum,
-  "heritage-fest": scrapeHeritageFest,
-};
+// Derived from ALL_SOURCES rather than re-listed: this was a fourth
+// hand-maintained copy of the source list (alongside the orchestrator,
+// lib/scraper-schedule.ts, and audit.ts), and the other copies HAD drifted —
+// the schedule list was missing three sources and audit.ts grouped meetup
+// differently from production. Deriving it means `--source <name>` can never
+// disagree with what a real scrape runs.
+const SCRAPERS: Record<string, ScraperFn> = Object.fromEntries(
+  ALL_SOURCES.map((s) => [s.source, s.fn]),
+);
 
 const sourceArgIdx = process.argv.indexOf("--source");
 const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
 
-// `--mode <fast|slow|dedup>` runs a single orchestrator step and exits — used
-// by the GitHub Actions workflow to honour the CLAUDE.md cron split (fast at
-// 00:00 SGT, slow at 03:00 SGT, dedup at 04:00 SGT). Falls back to:
+// `--mode <scrape|dedup>` runs a single orchestrator step and exits — used by
+// the GitHub Actions workflow to honour the CLAUDE.md cron split (scrape at
+// 04:00 SGT, dedup at 05:00 SGT). Falls back to:
 //   --cron  → long-running scheduler (start:local --cron)
-//   default → "once": slow → fast → dedup (manual / legacy CI invocation)
-const modeArgIdx = process.argv.indexOf("--mode");
-const modeArg = modeArgIdx >= 0 ? process.argv[modeArgIdx + 1] : null;
-const VALID_MODES = ["fast", "slow", "dedup"] as const;
-type StepMode = (typeof VALID_MODES)[number];
-if (modeArg !== null && !VALID_MODES.includes(modeArg as StepMode)) {
-  console.error(`Unknown --mode "${modeArg}". Valid: ${VALID_MODES.join(", ")}`);
+//   default → "once": scrape → dedup (manual / legacy CI invocation)
+//
+// `fast` and `slow` are accepted as deprecated aliases for `scrape`: a stale
+// `workflow_dispatch` choice or a bookmarked command line would otherwise exit
+// 1, which reads as a broken scraper rather than a renamed flag.
+const parsedMode = parseStepMode(process.argv);
+if (parsedMode.invalid !== undefined) {
+  console.error(`Unknown --mode "${parsedMode.invalid}". Valid: ${VALID_MODES.join(", ")}`);
   process.exit(1);
 }
-const stepMode = modeArg as StepMode | null;
+if (parsedMode.deprecatedFrom !== undefined) {
+  console.warn(
+    `[scheduler] --mode ${parsedMode.deprecatedFrom} is deprecated; running --mode ${parsedMode.mode}`,
+  );
+}
+const stepMode = parsedMode.mode;
 const mode = stepMode ? "step" : process.argv.includes("--cron") ? "cron" : "once";
 
 if (sourceArg) {
@@ -118,24 +101,20 @@ if (sourceArg) {
   console.log(`=== SG Today Scraper (--mode ${stepMode}) ===`);
   console.log(`Started at ${new Date().toISOString()}\n`);
 
-  if (stepMode === "fast") {
-    await runFastScrapers();
-  } else if (stepMode === "slow") {
-    await runSlowScrapers();
+  if (stepMode === "scrape") {
+    await runScrapers();
   } else {
     await runDedup();
   }
 
   console.log(`\nDone at ${new Date().toISOString()}`);
 } else if (mode === "once") {
-  // Manual / CI run: execute slow + fast scrapers (each sends its own
-  // per-group email digest), then dedup. No tail validation step — that
-  // logic now runs inline during scrape.
+  // Manual / CI run: scrape every source (sends one email digest), then dedup.
+  // No tail validation step — that logic now runs inline during scrape.
   console.log("=== SG Today Scraper ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
 
-  await runSlowScrapers();
-  await runFastScrapers();
+  await runScrapers();
   await runDedup();
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
@@ -149,18 +128,15 @@ if (sourceArg) {
   // this scheduler can never disagree. Update the central module to
   // change cadence; the yaml parity test enforces alignment with
   // .github/workflows/scraper.yml.
-  const { fast, slow, dedup } = SCHEDULE_GROUPS;
+  const { scrape, dedup } = SCHEDULE_GROUPS;
 
-  cron.schedule(fast.cronSgt, runFastScrapers, { timezone: fast.timezone });
-  console.log(`[scheduler] Fast scrapers: ${fast.label}`);
-
-  cron.schedule(slow.cronSgt, runSlowScrapers, { timezone: slow.timezone });
-  console.log(`[scheduler] Slow scrapers: ${slow.label}`);
+  cron.schedule(scrape.cronSgt, runScrapers, { timezone: scrape.timezone });
+  console.log(`[scheduler] Scrapers: ${scrape.label}`);
 
   cron.schedule(dedup.cronSgt, runDedup, { timezone: dedup.timezone });
   console.log(`[scheduler] Dedup: ${dedup.label}`);
 
   // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
-  runSlowScrapers().then(runFastScrapers).then(runDedup).catch(console.error);
+  runScrapers().then(runDedup).catch(console.error);
 }

@@ -11,7 +11,7 @@
 // change the other and update the yaml — the parity test will fail
 // otherwise.
 
-export type ScraperGroup = "fast" | "slow" | "disabled";
+export type ScraperGroup = "scrape" | "disabled";
 
 export interface ScheduleGroupSpec {
   /** Crontab in Asia/Singapore — fed to node-cron with `timezone: "Asia/Singapore"`. */
@@ -28,14 +28,16 @@ export interface ScheduleGroupSpec {
 // every source must already be in the DB. (Sharing a crontab with slow would
 // also have broken the workflow's dispatch `case`, which keys off the cron
 // string, and silently stopped dedup from ever running.)
+//
+// 2026-08-15: the fast (02:00) and slow (04:00) groups merged into one `scrape`
+// group at 04:00 SGT, keeping the LATER of the two slots so dedup's 05:00
+// follow-on gap is unchanged. Rationale for the merge itself lives in
+// `lib/orchestrator.ts`'s module header; the constraint to preserve here is
+// that `scrape` and `dedup` must never share a crontab — the workflow's
+// dispatch `case` keys off the cron string, so a shared slot matches only the
+// first branch and the other step silently stops running.
 export const SCHEDULE_GROUPS = {
-  fast: {
-    cronSgt: "0 2 * * *",
-    cronUtc: "0 18 * * *",
-    timezone: "Asia/Singapore",
-    label: "Daily at 02:00 SGT",
-  },
-  slow: {
+  scrape: {
     cronSgt: "0 4 * * *",
     cronUtc: "0 20 * * *",
     timezone: "Asia/Singapore",
@@ -61,43 +63,47 @@ export interface ScraperSchedule {
   disabledReason?: string;
 }
 
-const fast = SCHEDULE_GROUPS.fast;
-const slow = SCHEDULE_GROUPS.slow;
+const scrape = SCHEDULE_GROUPS.scrape;
 
-const FAST_DEFAULTS = {
-  group: "fast" as const,
-  cron: fast.cronSgt,
-  timezone: fast.timezone,
-  frequency: fast.label,
+const SCRAPE_DEFAULTS = {
+  group: "scrape" as const,
+  cron: scrape.cronSgt,
+  timezone: scrape.timezone,
+  frequency: scrape.label,
   enabled: true,
 };
 
-const SLOW_DEFAULTS = {
-  group: "slow" as const,
-  cron: slow.cronSgt,
-  timezone: slow.timezone,
-  frequency: slow.label,
-  enabled: true,
-};
-
+// Every enabled row here MUST correspond to an entry in
+// `lib/orchestrator.ts:ALL_SOURCES` — this list is the operator-facing
+// inventory on /admin/scrapers, and the two had silently drifted (luma /
+// heritage-museum / heritage-fest were scraped but unlisted, so the page
+// reported 14 sources where 17 were running). A test pins them together.
 const SCHEDULES: ScraperSchedule[] = [
-  // Fast scrapers — lightweight paginated APIs, once a day at 02:00 SGT
-  { source: "eventbrite", label: "Eventbrite", ...FAST_DEFAULTS },
-  { source: "sistic", label: "SISTIC", ...FAST_DEFAULTS },
-  { source: "onepa", label: "OnePA (PAssion)", ...FAST_DEFAULTS },
+  // Paginated APIs / hydration blobs
+  { source: "eventbrite", label: "Eventbrite", ...SCRAPE_DEFAULTS },
+  { source: "sistic", label: "SISTIC", ...SCRAPE_DEFAULTS },
+  { source: "onepa", label: "OnePA (PAssion)", ...SCRAPE_DEFAULTS },
+  { source: "luma", label: "Luma", ...SCRAPE_DEFAULTS },
 
-  // Slow scrapers — HTML-heavy or rate-limited, daily at 04:00 SGT
-  { source: "visitsg", label: "VisitSingapore (STB)", ...SLOW_DEFAULTS },
-  { source: "gbtb", label: "Gardens by the Bay", ...SLOW_DEFAULTS },
-  { source: "natgallery", label: "National Gallery Singapore", ...SLOW_DEFAULTS },
-  { source: "sentosa", label: "Sentosa", ...SLOW_DEFAULTS },
-  { source: "nparks", label: "NParks", ...SLOW_DEFAULTS },
-  { source: "sportshub", label: "Singapore Sports Hub", ...SLOW_DEFAULTS },
-  { source: "esplanade", label: "Esplanade", ...SLOW_DEFAULTS },
-  { source: "nlb", label: "National Library Board", ...SLOW_DEFAULTS },
-  { source: "mandai", label: "Mandai Wildlife Reserve", ...SLOW_DEFAULTS },
-  { source: "activesg", label: "ActiveSG", ...SLOW_DEFAULTS },
-  { source: "meetup", label: "Meetup", ...SLOW_DEFAULTS },
+  // HTML-heavy or rate-limited
+  { source: "visitsg", label: "VisitSingapore (STB)", ...SCRAPE_DEFAULTS },
+  { source: "gbtb", label: "Gardens by the Bay", ...SCRAPE_DEFAULTS },
+  { source: "natgallery", label: "National Gallery Singapore", ...SCRAPE_DEFAULTS },
+  { source: "sentosa", label: "Sentosa", ...SCRAPE_DEFAULTS },
+  { source: "nparks", label: "NParks", ...SCRAPE_DEFAULTS },
+  { source: "sportshub", label: "Singapore Sports Hub", ...SCRAPE_DEFAULTS },
+  { source: "esplanade", label: "Esplanade", ...SCRAPE_DEFAULTS },
+  { source: "nlb", label: "National Library Board", ...SCRAPE_DEFAULTS },
+  { source: "mandai", label: "Mandai Wildlife Reserve", ...SCRAPE_DEFAULTS },
+  { source: "activesg", label: "ActiveSG", ...SCRAPE_DEFAULTS },
+  // Meetup: ToS §5.4 forbids commercial scraping and robots.txt blocks /gql*
+  // (docs/legal-compliance-audit.md). It is kept enabled but deliberately at
+  // ONCE-DAILY cadence to hold volume and visibility low. Before raising this
+  // group's frequency, split meetup back out into its own slower slot rather
+  // than letting it inherit the new cadence.
+  { source: "meetup", label: "Meetup", ...SCRAPE_DEFAULTS },
+  { source: "heritage-museum", label: "Heritage (NHB Museums)", ...SCRAPE_DEFAULTS },
+  { source: "heritage-fest", label: "Singapore HeritageFest", ...SCRAPE_DEFAULTS },
 
   // Disabled
   {

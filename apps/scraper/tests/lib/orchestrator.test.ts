@@ -120,7 +120,7 @@ vi.mock("../../src/sources/heritage.js", () => ({
   scrapeHeritageFest: stubScrape,
 }));
 
-import { runFastScrapers, runSlowScrapers } from "../../src/lib/orchestrator.js";
+import { runScrapers, ALL_SOURCES } from "../../src/lib/orchestrator.js";
 
 /**
  * ES2022-compatible `findLastIndex`. The scraper's tsconfig targets ES2022
@@ -148,9 +148,15 @@ beforeEach(() => {
   getActiveRuleCountMock.mockClear();
 });
 
-describe("runFastScrapers", () => {
+// 2026-08-15: `runFastScrapers` + `runSlowScrapers` merged into one
+// `runScrapers`. The split's only live justification had been a cadence
+// difference (fast ran twice daily) that was already gone, so the two
+// functions had become byte-for-byte the same lifecycle over two disjoint
+// source lists — and the names had inverted against reality (the 4-source
+// "fast" group measured 5-7 min vs the 13-source "slow" group's 2-3.5 min).
+describe("runScrapers", () => {
   it("calls clearScrapeSessionDedup BEFORE any source scraper runs (R7 closure)", async () => {
-    await runFastScrapers();
+    await runScrapers();
 
     // Find first scraper invocation index in the call order.
     const clearIdx = callOrder.indexOf("clearScrapeSessionDedup");
@@ -162,7 +168,7 @@ describe("runFastScrapers", () => {
   });
 
   it("calls flushAll AFTER all source scrapers complete (category buffer drain)", async () => {
-    await runFastScrapers();
+    await runScrapers();
 
     const lastScrapeIdx = lastIndexWhere(callOrder, (s) => s.startsWith("runScraper:"));
     const flushIdx = callOrder.indexOf("flushAll");
@@ -172,81 +178,21 @@ describe("runFastScrapers", () => {
     expect(flushIdx).toBeGreaterThan(lastScrapeIdx);
   });
 
-  it("runs the 4 fast sources via runScraper", async () => {
-    await runFastScrapers();
+  it("runs all 17 sources — the former fast and slow lists, in one pass", async () => {
+    await runScrapers();
 
     const scraperNames = callOrder
       .filter((s) => s.startsWith("runScraper:"))
       .map((s) => s.replace("runScraper:", ""));
 
-    expect(scraperNames).toEqual(expect.arrayContaining(["eventbrite", "sistic", "onepa", "luma"]));
-    expect(scraperNames).toHaveLength(4);
-  });
-
-  it("flushes the buffer even if an individual scraper fails (Promise.allSettled)", async () => {
-    runScraperMock.mockImplementationOnce(async () => {
-      callOrder.push("runScraper:eventbrite-FAILED");
-      throw new Error("scraper crashed");
-    });
-    runScraperMock.mockImplementation(async (name: string) => {
-      callOrder.push(`runScraper:${name}`);
-    });
-
-    await runFastScrapers();
-
-    expect(callOrder).toContain("flushAll");
-    expect(flushAllMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends scrape digest with 'Fast scrape' label and resets DeepSeek stats AFTER flushAll", async () => {
-    await runFastScrapers();
-
-    expect(sendDigestMock).toHaveBeenCalledTimes(1);
-    const [, label] = sendDigestMock.mock.calls[0];
-    expect(label).toBe("Fast scrape");
-
-    const flushIdx = callOrder.indexOf("flushAll");
-    const digestIdx = callOrder.indexOf("sendScrapeDigest:Fast scrape");
-    const resetIdx = callOrder.indexOf("resetStats");
-
-    expect(flushIdx).toBeGreaterThanOrEqual(0);
-    expect(digestIdx).toBeGreaterThan(flushIdx);
-    expect(resetIdx).toBeGreaterThan(digestIdx);
-  });
-});
-
-describe("runSlowScrapers", () => {
-  it("calls clearScrapeSessionDedup BEFORE any source scraper runs (R7 closure)", async () => {
-    await runSlowScrapers();
-
-    const clearIdx = callOrder.indexOf("clearScrapeSessionDedup");
-    const firstScrapeIdx = callOrder.findIndex((s) => s.startsWith("runScraper:"));
-
-    expect(clearIdx).toBeGreaterThanOrEqual(0);
-    expect(firstScrapeIdx).toBeGreaterThanOrEqual(0);
-    expect(clearIdx).toBeLessThan(firstScrapeIdx);
-  });
-
-  it("calls flushAll AFTER all source scrapers complete", async () => {
-    await runSlowScrapers();
-
-    const lastScrapeIdx = lastIndexWhere(callOrder, (s) => s.startsWith("runScraper:"));
-    const flushIdx = callOrder.indexOf("flushAll");
-
-    expect(lastScrapeIdx).toBeGreaterThanOrEqual(0);
-    expect(flushIdx).toBeGreaterThanOrEqual(0);
-    expect(flushIdx).toBeGreaterThan(lastScrapeIdx);
-  });
-
-  it("runs all 13 slow sources", async () => {
-    await runSlowScrapers();
-
-    const scraperNames = callOrder
-      .filter((s) => s.startsWith("runScraper:"))
-      .map((s) => s.replace("runScraper:", ""));
-
-    expect(scraperNames).toEqual(
-      expect.arrayContaining([
+    expect(scraperNames.sort()).toEqual(
+      [
+        // formerly "fast"
+        "eventbrite",
+        "sistic",
+        "onepa",
+        "luma",
+        // formerly "slow"
         "visitsg",
         "gbtb",
         "natgallery",
@@ -260,19 +206,61 @@ describe("runSlowScrapers", () => {
         "meetup",
         "heritage-museum",
         "heritage-fest",
-      ]),
+      ].sort(),
     );
   });
 
-  it("sends scrape digest with 'Slow scrape' label and resets DeepSeek stats AFTER flushAll", async () => {
-    await runSlowScrapers();
+  it("exports ALL_SOURCES matching what it actually runs (single inventory)", async () => {
+    await runScrapers();
+
+    const scraperNames = callOrder
+      .filter((s) => s.startsWith("runScraper:"))
+      .map((s) => s.replace("runScraper:", ""));
+
+    expect(ALL_SOURCES.map((s) => s.source).sort()).toEqual(scraperNames.sort());
+  });
+
+  it("flushes the buffer even if an individual scraper fails (Promise.allSettled)", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      callOrder.push("runScraper:eventbrite-FAILED");
+      throw new Error("scraper crashed");
+    });
+    runScraperMock.mockImplementation(async (name: string) => {
+      callOrder.push(`runScraper:${name}`);
+    });
+
+    await runScrapers();
+
+    expect(callOrder).toContain("flushAll");
+    expect(flushAllMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Eventbrite ToS §3.1 requires purging past-event data on each refresh. That
+  // ran only in the fast group; with one group it must still run exactly once
+  // per scrape, and BEFORE the digest so its counts land in the email.
+  it("runs the Eventbrite ToS cleanup once, after scraping and before the digest", async () => {
+    await runScrapers();
+
+    expect(purgePastMock).toHaveBeenCalledTimes(1);
+    expect(pruneCancelMock).toHaveBeenCalledTimes(1);
+
+    const lastScrapeIdx = lastIndexWhere(callOrder, (s) => s.startsWith("runScraper:"));
+    const purgeIdx = callOrder.indexOf("purgePastEventbriteEvents");
+    const digestIdx = callOrder.findIndex((s) => s.startsWith("sendScrapeDigest:"));
+
+    expect(purgeIdx).toBeGreaterThan(lastScrapeIdx);
+    expect(digestIdx).toBeGreaterThan(purgeIdx);
+  });
+
+  it("sends ONE scrape digest labelled 'Scrape' and resets DeepSeek stats AFTER flushAll", async () => {
+    await runScrapers();
 
     expect(sendDigestMock).toHaveBeenCalledTimes(1);
     const [, label] = sendDigestMock.mock.calls[0];
-    expect(label).toBe("Slow scrape");
+    expect(label).toBe("Scrape");
 
     const flushIdx = callOrder.indexOf("flushAll");
-    const digestIdx = callOrder.indexOf("sendScrapeDigest:Slow scrape");
+    const digestIdx = callOrder.indexOf("sendScrapeDigest:Scrape");
     const resetIdx = callOrder.indexOf("resetStats");
 
     expect(flushIdx).toBeGreaterThanOrEqual(0);
@@ -281,7 +269,7 @@ describe("runSlowScrapers", () => {
   });
 });
 
-describe("buildPerGroupDigest — autofix-buffer drain", () => {
+describe("buildScrapeDigest — autofix-buffer drain", () => {
   beforeEach(async () => {
     callOrder.length = 0;
     sendDigestMock.mockClear();
@@ -322,7 +310,7 @@ describe("buildPerGroupDigest — autofix-buffer drain", () => {
       ruleSaved: true,
     });
 
-    await runFastScrapers();
+    await runScrapers();
 
     expect(sendDigestMock).toHaveBeenCalledTimes(1);
     const [digest] = sendDigestMock.mock.calls[0] as [
@@ -377,7 +365,7 @@ describe("buildPerGroupDigest — autofix-buffer drain", () => {
       ruleSaveError: "price_patterns insert failed",
     });
 
-    await runFastScrapers();
+    await runScrapers();
 
     const [digest] = sendDigestMock.mock.calls[0] as [
       { ruleSaveFailures: Array<{ source: string; field: string; errorMessage: string }> },
@@ -415,7 +403,7 @@ describe("buildPerGroupDigest — autofix-buffer drain", () => {
       ruleSaved: true,
     });
 
-    await runFastScrapers();
+    await runScrapers();
 
     const [digest] = sendDigestMock.mock.calls[0] as [{ ruleSaveFailures: unknown[] }];
     expect(digest.ruleSaveFailures).toEqual([]);
@@ -430,7 +418,7 @@ describe("buildPerGroupDigest — autofix-buffer drain", () => {
       ruleSaved: true,
     });
 
-    await runFastScrapers();
+    await runScrapers();
 
     expect(getActiveRuleCountMock).toHaveBeenCalledTimes(1);
     const [digest] = sendDigestMock.mock.calls[0] as [

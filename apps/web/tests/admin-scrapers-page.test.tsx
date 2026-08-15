@@ -22,13 +22,17 @@ describe("/admin/scrapers page", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists all 14 active sources", () => {
+  // 2026-08-15: was "all 14 active sources". luma / heritage-museum /
+  // heritage-fest were being scraped in production but missing from the
+  // schedule list, so this page under-reported the inventory by three.
+  it("lists all 17 active sources", () => {
     render(<AdminScrapersPage />);
     const text = document.body.textContent ?? "";
     for (const source of [
       "eventbrite",
       "sistic",
       "onepa",
+      "luma",
       "visitsg",
       "gbtb",
       "natgallery",
@@ -40,19 +44,24 @@ describe("/admin/scrapers page", () => {
       "mandai",
       "activesg",
       "meetup",
+      "heritage-museum",
+      "heritage-fest",
     ]) {
       expect(text).toContain(source);
     }
   });
 
-  it("shows fast cadence label and slow cadence label", () => {
+  // The fast (02:00) / slow (04:00) split merged into one 04:00 group, so every
+  // row now carries the same cadence — assert the 02:00 label is GONE rather
+  // than only that 04:00 is present, so a partial revert fails here.
+  it("shows a single 04:00 cadence label on every active row", () => {
     render(<AdminScrapersPage />);
     const inputs = Array.from(
       document.querySelectorAll<HTMLInputElement>("input[data-testid='frequency-input']"),
     );
     const values = inputs.map((i) => i.value).join(" | ");
-    expect(values).toMatch(/daily at 02:00/i);
     expect(values).toMatch(/daily at 04:00/i);
+    expect(values).not.toMatch(/daily at 02:00/i);
   });
 
   it("shows the disabled reddit source with its reason", () => {

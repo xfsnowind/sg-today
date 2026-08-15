@@ -4,40 +4,49 @@ import { getScraperSchedules, type ScraperSchedule } from "@/lib/scraper-schedul
 describe("getScraperSchedules", () => {
   const schedules = getScraperSchedules();
 
-  it("returns the 14 active scrapers (3 fast + 11 slow)", () => {
+  // 2026-08-15: the fast (02:00) / slow (04:00) split was merged into one
+  // `scrape` group at 04:00 SGT. The same commit fixed a pre-existing drift —
+  // luma / heritage-museum / heritage-fest were scraped by the orchestrator but
+  // missing from this list, so /admin/scrapers reported 14 of 17 sources.
+  it("returns all 17 active scrapers", () => {
     const active = schedules.filter((s) => s.enabled);
-    expect(active).toHaveLength(14);
+    expect(active).toHaveLength(17);
   });
 
-  it("includes the 3 fast scrapers running daily at 02:00 SGT", () => {
-    const fast = schedules.filter((s) => s.group === "fast" && s.enabled);
-    expect(fast.map((s) => s.source).sort()).toEqual(["eventbrite", "onepa", "sistic"]);
-    for (const s of fast) {
-      expect(s.cron).toBe("0 2 * * *");
-      expect(s.timezone).toBe("Asia/Singapore");
-      expect(s.frequency).toMatch(/daily at 02:00/i);
-    }
-  });
-
-  it("includes the 11 slow scrapers running daily at 04:00 SGT", () => {
-    const slow = schedules.filter((s) => s.group === "slow" && s.enabled);
-    expect(slow.map((s) => s.source).sort()).toEqual([
+  it("runs every active scraper in one group daily at 04:00 SGT", () => {
+    const active = schedules.filter((s) => s.group === "scrape" && s.enabled);
+    expect(active.map((s) => s.source).sort()).toEqual([
       "activesg",
       "esplanade",
+      "eventbrite",
       "gbtb",
+      "heritage-fest",
+      "heritage-museum",
+      "luma",
       "mandai",
       "meetup",
       "natgallery",
       "nlb",
       "nparks",
+      "onepa",
       "sentosa",
+      "sistic",
       "sportshub",
       "visitsg",
     ]);
-    for (const s of slow) {
+    for (const s of active) {
       expect(s.cron).toBe("0 4 * * *");
+      expect(s.timezone).toBe("Asia/Singapore");
       expect(s.frequency).toMatch(/daily at 04:00/i);
     }
+  });
+
+  // The old "fast"/"slow" labels had inverted against reality (the 4-source
+  // fast group measured 5-7 min vs the 13-source slow group's 2-3.5 min).
+  // Assert they are gone so a partial revert can't reintroduce them.
+  it("no longer exposes fast/slow groups", () => {
+    expect(schedules.some((s) => s.group === ("fast" as string))).toBe(false);
+    expect(schedules.some((s) => s.group === ("slow" as string))).toBe(false);
   });
 
   it("marks reddit as disabled with a reason", () => {

@@ -1,12 +1,45 @@
 /**
- * Scrape-group orchestrators — `runFastScrapers` and `runSlowScrapers`.
+ * Scrape orchestrator — `runScrapers`, one pass over every source.
  *
- * Kept out of `src/index.ts` so tests can import them: importing index.ts would
+ * Kept out of `src/index.ts` so tests can import it: importing index.ts would
  * fire its top-level `cron.schedule(...)` block. Same pattern as `src/audit.ts`.
  *
- * Each orchestrator starts with `clearScrapeSessionDedup()` (closes R7 — failed
- * DeepSeek promises must not cache across cron ticks) and ends with `flushAll()`
- * to drain the residual category-fix buffer.
+ * It starts with `clearScrapeSessionDedup()` (closes R7 — failed DeepSeek
+ * promises must not cache across cron ticks) and ends with `flushAll()` to
+ * drain the residual category-fix buffer.
+ *
+ * 2026-08-15 — merged `runFastScrapers` + `runSlowScrapers` into this one
+ * function. The split's ONLY live justification had been a cadence difference:
+ * "fast" ran twice daily (00:00 + 12:00 SGT) while "slow" ran once. The 12:00
+ * slot was dropped, both groups became once-daily, and the two functions were
+ * left as the same lifecycle over two disjoint source lists — so a change to
+ * one had to be hand-copied to the other (the R7 dedup reset and the
+ * occurrence-fallback reset both landed that way).
+ *
+ * The names had also inverted against reality: measured on production, the
+ * 4-source "fast" group took 5-7 min (eventbrite's per-event detail fetches +
+ * sistic/onepa inline DeepSeek) while the 13-source "slow" group took 2-3.5
+ * min. Keeping the labels would have kept mis-teaching every future reader.
+ *
+ * What the merge buys: one Actions job instead of two (each carried ~1.5-2 min
+ * of checkout + pnpm install), ONE digest email whose DeepSeek stats cover the
+ * whole run instead of two half-views split by `resetStats()`, and one
+ * Cloudflare Pages redeploy instead of two.
+ *
+ * Two things the merge deliberately does NOT change:
+ *
+ *  - **meetup's compliance posture.** `docs/legal-compliance-audit.md` notes
+ *    meetup ToS §5.4 forbids commercial scraping and robots.txt blocks
+ *    `/gql*`; it was placed in the once-daily group to keep volume and
+ *    visibility low. Merging preserves that because the merged group is ALSO
+ *    once-daily. If this group's cadence is ever raised, meetup must be split
+ *    back out rather than carried along — see its row in
+ *    `lib/scraper-schedule.ts`.
+ *  - **dedup's separate cron slot.** `runDedup` stays its own step at 05:00
+ *    SGT. It must follow every source (it collapses duplicates ACROSS
+ *    sources), and it is the one step that can still repair data when the
+ *    scrape job itself dies — folding it in here would put all 17 sources and
+ *    the repair pass in a single failure domain.
  */
 
 import { runScraper, type ScraperRunSummary } from "../runner.js";
@@ -96,26 +129,16 @@ function buildHealth(summaries: ScraperRunSummary[]): ScrapeDigest["health"] {
 }
 
 /**
- * Build a per-group digest by draining the in-process `autofix-buffer` and
- * snapshotting DeepSeek stats. `drainAutoFix` clears the buffer atomically so the
- * next group starts from zero, mirroring `resetStats()`; `sendScrapeDigest`'s
- * `hasContent` gate still skips silent runs.
+ * Build the scrape digest by draining the in-process `autofix-buffer` and
+ * snapshotting DeepSeek stats. `drainAutoFix` clears the buffer atomically so a
+ * subsequent scrape in the same process starts from zero, mirroring
+ * `resetStats()`; `sendScrapeDigest`'s `hasContent` gate still skips silent runs.
  *
  * `getActiveRuleCount()` (issue #8 P2.3+P2.4) surfaces "Active rules in DB: N
  * across M sources" — a monotonically non-decreasing baseline that reveals
  * rule-save regressions over time even when no individual item errors.
  */
-/**
- * Build a per-group digest by draining the in-process `autofix-buffer` and
- * snapshotting DeepSeek stats. `drainAutoFix` clears the buffer atomically so
- * the next group starts from zero, mirroring `resetStats()`;
- * `sendScrapeDigest`'s `hasContent` gate still skips silent runs.
- *
- * `getActiveRuleCount()` (issue #8 P2.3+P2.4) surfaces "Active rules in DB: N
- * across M sources" — a monotonically non-decreasing baseline that reveals
- * rule-save regressions over time even when no individual item errors.
- */
-async function buildPerGroupDigest(summaries: ScraperRunSummary[]): Promise<ScrapeDigest> {
+async function buildScrapeDigest(summaries: ScraperRunSummary[]): Promise<ScrapeDigest> {
   const drained = drainAutoFix();
   const ruleCount = await getActiveRuleCount();
   return {
@@ -150,20 +173,58 @@ function summarize(settled: PromiseSettledResult<ScraperRunSummary>[]): ScraperR
   );
 }
 
-/** Fast scrapers: lightweight paginated APIs — run twice a day */
-export async function runFastScrapers(): Promise<void> {
-  console.log("\n[scheduler] Running fast scrapers...");
-  // R7 closure: reset the inline-autofix dedup map per scrape group so failed
+/**
+ * Every source this orchestrator scrapes, as `(source, fn)` pairs.
+ *
+ * Exported so `lib/scraper-schedule.ts` — the operator-facing inventory behind
+ * /admin/scrapers — can be pinned against it in a test. The two lists had
+ * silently drifted: luma / heritage-museum / heritage-fest were being scraped
+ * but never listed, so the admin page showed 14 sources where 17 were running.
+ *
+ * Order is the array order below, but execution is `Promise.allSettled` so it
+ * carries no scheduling meaning — it is grouped API-first then HTML-heavy
+ * purely for readability.
+ */
+export const ALL_SOURCES: readonly { source: string; fn: Parameters<typeof runScraper>[1] }[] = [
+  // Paginated APIs / hydration blobs
+  { source: "eventbrite", fn: scrapeEventbrite },
+  { source: "sistic", fn: scrapeSistic },
+  { source: "onepa", fn: scrapeOnePA },
+  { source: "luma", fn: scrapeLuma },
+  // HTML-heavy or rate-limited
+  { source: "visitsg", fn: scrapeVisitSG },
+  { source: "gbtb", fn: scrapeGBTB },
+  { source: "natgallery", fn: scrapeNatGallery },
+  { source: "sentosa", fn: scrapeSentosa },
+  { source: "nparks", fn: scrapeNParks },
+  { source: "sportshub", fn: scrapeSportsHub },
+  { source: "esplanade", fn: scrapeEsplanade },
+  { source: "nlb", fn: scrapeNLB },
+  { source: "mandai", fn: scrapeMandai },
+  { source: "activesg", fn: scrapeActiveSG },
+  { source: "meetup", fn: scrapeMeetup },
+  { source: "heritage-museum", fn: scrapeHeritageMuseum },
+  { source: "heritage-fest", fn: scrapeHeritageFest },
+  // { source: "reddit", fn: scrapeReddit }, // Temporarily disabled
+] as const;
+
+/**
+ * Scrape every source in one pass, then emit a single digest.
+ *
+ * See the module header for why this is one function rather than the former
+ * fast/slow pair, and for the two constraints the merge preserves (meetup's
+ * once-daily cadence, dedup's separate slot).
+ */
+export async function runScrapers(): Promise<void> {
+  console.log("\n[scheduler] Running scrapers...");
+  // R7 closure: reset the inline-autofix dedup map per scrape session so failed
   // DeepSeek promises from prior cron ticks don't poison the cache.
   clearScrapeSessionDedup();
   resetOccurrenceFallbackHits();
-  const fastSettled = await Promise.allSettled([
-    runScraper("eventbrite", scrapeEventbrite),
-    runScraper("sistic", scrapeSistic),
-    runScraper("onepa", scrapeOnePA),
-    runScraper("luma", scrapeLuma),
-  ]);
-  // Eventbrite ToS §3.1: must purge past-event data on each refresh.
+  const settled = await Promise.allSettled(ALL_SOURCES.map((s) => runScraper(s.source, s.fn)));
+  // Eventbrite ToS §3.1: must purge past-event data on each refresh. This ran
+  // in the fast group before the merge; it must still run exactly once per
+  // scrape, and before the digest so its counts reach the email.
   await purgePastEventbriteEvents();
   // Soft-cancel rows whose public Eventbrite URL now 404s (organizer deleted
   // or unlisted the event between scrapes — search API silently drops them).
@@ -172,42 +233,9 @@ export async function runFastScrapers(): Promise<void> {
     console.log(`[eventbrite-cleanup] Cancelled ${audit.cancelled}/${audit.checked} stale URLs`);
   }
   await flushCategoryBuffer();
-  // Per-group email digest, then reset the DeepSeek counter so the next group's
-  // email starts from zero. Cadence is 2 emails/day (fast + slow).
-  await sendScrapeDigest(await buildPerGroupDigest(summarize(fastSettled)), "Fast scrape");
+  // One email digest per scrape, then reset the DeepSeek counter so a second
+  // invocation in the same process starts from zero. Cadence is 1 email/day.
+  await sendScrapeDigest(await buildScrapeDigest(summarize(settled)), "Scrape");
   resetStats();
-  console.log("[scheduler] Fast scrapers complete.");
-}
-
-/**
- * Slow scrapers: HTML-heavy, paginated, or rate-limited — run daily.
- * Meetup is in this group (not fast) per docs/legal-compliance-audit.md:
- * its ToS §5.4 forbids commercial scraping and robots.txt blocks /gql*.
- * Once-daily reduces volume + visibility while we keep the source enabled.
- */
-export async function runSlowScrapers(): Promise<void> {
-  console.log("\n[scheduler] Running slow scrapers...");
-  // R7 closure: see runFastScrapers for the rationale.
-  clearScrapeSessionDedup();
-  resetOccurrenceFallbackHits();
-  const slowSettled = await Promise.allSettled([
-    runScraper("visitsg", scrapeVisitSG),
-    runScraper("gbtb", scrapeGBTB),
-    runScraper("natgallery", scrapeNatGallery),
-    runScraper("sentosa", scrapeSentosa),
-    runScraper("nparks", scrapeNParks),
-    runScraper("sportshub", scrapeSportsHub),
-    runScraper("esplanade", scrapeEsplanade),
-    runScraper("nlb", scrapeNLB),
-    runScraper("mandai", scrapeMandai),
-    runScraper("activesg", scrapeActiveSG),
-    runScraper("meetup", scrapeMeetup),
-    runScraper("heritage-museum", scrapeHeritageMuseum),
-    runScraper("heritage-fest", scrapeHeritageFest),
-    // runScraper("reddit", scrapeReddit), // Temporarily disabled
-  ]);
-  await flushCategoryBuffer();
-  await sendScrapeDigest(await buildPerGroupDigest(summarize(slowSettled)), "Slow scrape");
-  resetStats();
-  console.log("[scheduler] Slow scrapers complete.");
+  console.log("[scheduler] Scrapers complete.");
 }

@@ -1,20 +1,7 @@
 import { runScraper } from "./runner.js";
-import { scrapeEventbrite } from "./sources/eventbrite.js";
-import { scrapeVisitSG } from "./sources/stb.js";
-import { scrapeMeetup } from "./sources/meetup.js";
-import { scrapeGBTB } from "./sources/gardens-by-the-bay.js";
-import { scrapeNatGallery } from "./sources/national-gallery.js";
-import { scrapeOnePA } from "./sources/onepa.js";
-import { scrapeSentosa } from "./sources/sentosa.js";
-import { scrapeNParks } from "./sources/nparks.js";
-import { scrapeSportsHub } from "./sources/sports-hub.js";
-import { scrapeEsplanade } from "./sources/esplanade.js";
-import { scrapeSistic } from "./sources/sistic.js";
-import { scrapeNLB } from "./sources/nlb.js";
-import { scrapeMandai } from "./sources/mandai.js";
-import { scrapeActiveSG } from "./sources/activesg.js";
-import { scrapeLuma } from "./sources/luma.js";
-import { scrapeHeritageMuseum, scrapeHeritageFest } from "./sources/heritage.js";
+// Importing lib/orchestrator.js (not index.js) is deliberate: index.js would
+// fire its top-level `cron.schedule(...)` block on import.
+import { ALL_SOURCES } from "./lib/orchestrator.js";
 import { dedup } from "./dedup.js";
 import { supabase } from "./lib/supabase.js";
 import { validateExtraction } from "./lib/validator.js";
@@ -44,46 +31,31 @@ const AUDIT_DB_PATH = path.resolve(TMP_DIR, "audit.db");
 const DEEPSEEK_STATS_PATH = path.resolve(TMP_DIR, "deepseek-stats.json");
 
 // ---------------------------------------------------------------------------
-// Scraper groups (mirrored from index.ts)
+// Sources to scrape
 // ---------------------------------------------------------------------------
+// Reuses `ALL_SOURCES` from lib/orchestrator.ts rather than re-listing the
+// sources here. The old hand-copied lists ("mirrored from index.ts") had
+// already drifted from the orchestrator — meetup sat in this file's FAST group
+// while production scraped it in the slow group — so an audit exercised a
+// grouping production never used. There is one list now, and the audit's own
+// scrape uses it directly.
+//
+// The audit deliberately does NOT call `runScrapers()`: that sends an email
+// digest, drains the autofix buffer, and runs the Eventbrite ToS purge, none of
+// which belong in a local measurement run against a shadow Supabase.
 
-const SLOW_SCRAPERS: Record<string, () => Promise<unknown>> = {
-  visitsg: () => runScraper("visitsg", scrapeVisitSG),
-  gbtb: () => runScraper("gbtb", scrapeGBTB),
-  natgallery: () => runScraper("natgallery", scrapeNatGallery),
-  sentosa: () => runScraper("sentosa", scrapeSentosa),
-  nparks: () => runScraper("nparks", scrapeNParks),
-  sportshub: () => runScraper("sportshub", scrapeSportsHub),
-  esplanade: () => runScraper("esplanade", scrapeEsplanade),
-  nlb: () => runScraper("nlb", scrapeNLB),
-  mandai: () => runScraper("mandai", scrapeMandai),
-  activesg: () => runScraper("activesg", scrapeActiveSG),
-  "heritage-museum": () => runScraper("heritage-museum", scrapeHeritageMuseum),
-  "heritage-fest": () => runScraper("heritage-fest", scrapeHeritageFest),
-};
-
-const FAST_SCRAPERS: Record<string, () => Promise<unknown>> = {
-  eventbrite: () => runScraper("eventbrite", scrapeEventbrite),
-  meetup: () => runScraper("meetup", scrapeMeetup),
-  sistic: () => runScraper("sistic", scrapeSistic),
-  onepa: () => runScraper("onepa", scrapeOnePA),
-  luma: () => runScraper("luma", scrapeLuma),
-};
-
-async function runSlowScrapers(filter?: Set<string>): Promise<void> {
-  const entries = Object.entries(SLOW_SCRAPERS).filter(([n]) => !filter || filter.has(n));
-  if (entries.length === 0) return;
-  console.log(`\n[audit] Running slow scrapers (${entries.map(([n]) => n).join(", ")})...`);
-  await Promise.allSettled(entries.map(([, fn]) => fn()));
-  console.log("[audit] Slow scrapers complete.");
-}
-
-async function runFastScrapers(filter?: Set<string>): Promise<void> {
-  const entries = Object.entries(FAST_SCRAPERS).filter(([n]) => !filter || filter.has(n));
-  if (entries.length === 0) return;
-  console.log(`\n[audit] Running fast scrapers (${entries.map(([n]) => n).join(", ")})...`);
-  await Promise.allSettled(entries.map(([, fn]) => fn()));
-  console.log("[audit] Fast scrapers complete.");
+/**
+ * Scrape the requested sources (all of `ALL_SOURCES` when `filter` is unset).
+ *
+ * Sequenced as one `Promise.allSettled` batch, matching production — a per-source
+ * failure must not drop its siblings.
+ */
+async function runAuditScrapers(filter?: Set<string>): Promise<void> {
+  const targets = ALL_SOURCES.filter((s) => !filter || filter.has(s.source));
+  if (targets.length === 0) return;
+  console.log(`\n[audit] Running scrapers (${targets.map((s) => s.source).join(", ")})...`);
+  await Promise.allSettled(targets.map((s) => runScraper(s.source, s.fn)));
+  console.log("[audit] Scrapers complete.");
 }
 
 async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
@@ -215,7 +187,7 @@ async function snapshotToSQLite(filter?: Set<string>): Promise<{
 function parseSourceFilter(): Set<string> | undefined {
   const idx = process.argv.indexOf("--source");
   if (idx < 0 || !process.argv[idx + 1]) return undefined;
-  const known = new Set([...Object.keys(SLOW_SCRAPERS), ...Object.keys(FAST_SCRAPERS)]);
+  const known = new Set(ALL_SOURCES.map((s) => s.source));
   const requested = process.argv[idx + 1]
     .split(",")
     .map((s) => s.trim())
@@ -265,8 +237,7 @@ async function main(): Promise<void> {
     rmSync(DEEPSEEK_STATS_PATH);
   }
 
-  await runSlowScrapers(filter);
-  await runFastScrapers(filter);
+  await runAuditScrapers(filter);
 
   // Cross-source dedup makes no sense when only a subset was scraped — DB
   // still has stale data from other sources whose latest scrape did NOT run.
