@@ -92,5 +92,12 @@ describe("category batch call log", () => {
       "Toastmasters Public Speaking",
     ]);
     expect(rec.batch_sources).toEqual(["visitsg", "meetup"]);
+    // (source, source_id) is the identity the deepseek_category_cache is keyed
+    // on, so it is the only thing that can distinguish "this event was re-sent
+    // because its answer never got cached" from "this is a genuinely new
+    // listing that happens to share a title with yesterday's". Eventbrite
+    // republishes recurring promo listings under a fresh source_id daily, which
+    // makes titles alone actively misleading.
+    expect(rec.batch_source_ids).toEqual(["a", "b"]);
   });
 });

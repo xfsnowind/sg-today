@@ -309,7 +309,17 @@ export interface SuspiciousCategoryEvent {
 }
 
 async function callDeepSeekCategory(
-  events: Array<{ id: string; title: string; description: string | null; source: string }>,
+  // `source_id` is accepted but deliberately NOT sent to DeepSeek — it carries no
+  // classification signal and would just cost prompt tokens. It is here only so
+  // the call log can record it for the digest, where it is the field that makes a
+  // re-sent event distinguishable from a republished one.
+  events: Array<{
+    id: string;
+    source_id?: string;
+    title: string;
+    description: string | null;
+    source: string;
+  }>,
   learnAnchor = false,
 ): Promise<CategoryFixResult[]> {
   if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
@@ -341,9 +351,12 @@ async function callDeepSeekCategory(
 
     // Digest call log. The API charge is per BATCH (events span several
     // sources), so one row under the synthetic `category-batch` source rather
-    // than one row per event. `batch_titles`/`batch_sources` carry the members
-    // so the digest can name them below the table — the one-line label above
-    // stays an "N events" summary.
+    // than one row per event. `batch_titles`/`batch_sources`/`batch_source_ids`
+    // carry the members so the digest can name them below the table — the
+    // one-line label above stays an "N events" summary. The source_id is what
+    // makes a repeat identifiable: it is the deepseek_category_cache key, so
+    // without it a title recurring across digests could be either a cache
+    // failure or a republished listing with a fresh id.
     recordCallDetail({
       source: CATEGORY_BATCH_SOURCE,
       kind: "category",
@@ -354,6 +367,7 @@ async function callDeepSeekCategory(
       ...(timedOut ? { timed_out: true } : {}),
       batch_titles: events.map((e) => e.title),
       batch_sources: events.map((e) => e.source),
+      batch_source_ids: events.map((e) => e.source_id),
     });
 
     if (!parsed) return [];

@@ -145,6 +145,78 @@ describe("digest category-batch event detail", () => {
     expect(body).toMatch(/meetup/);
   });
 
+  // A title alone cannot identify an event. Eventbrite organizers republish the
+  // same listing under a FRESH source_id every day, so three rows can share a
+  // title while being three distinct events — and since deepseek_category_cache
+  // is keyed on (source, source_id), each one legitimately misses the cache and
+  // gets billed. Verified on prod 2026-08-15: "Waterfront Living Singapore
+  // Sentosa Cove Showflat Appointment" existed as eventbrite source_ids
+  // 1987523401998 / 1995953633046 / 1995953634049, each with its own cache row
+  // written correctly. Reading only titles, that is indistinguishable from the
+  // repeat-billing bug this whole section exists to expose — the operator cannot
+  // tell "cache is broken" from "genuinely new listing, cache working".
+  it("prints each event's source_id, since a title alone cannot identify an event", async () => {
+    const body = await bodyFor(
+      statsWith([
+        {
+          source: "category-batch",
+          kind: "category",
+          title: "2 events",
+          outcome: "resolved",
+          batch_titles: [
+            "Waterfront Living Singapore Sentosa Cove Showflat Appointment",
+            "Waterfront Living Singapore Sentosa Cove Showflat Appointment",
+          ],
+          batch_sources: ["eventbrite", "eventbrite"],
+          batch_source_ids: ["1995953633046", "1995953634049"],
+        },
+      ]),
+    );
+    expect(body).toContain("1995953633046");
+    expect(body).toContain("1995953634049");
+  });
+
+  it("still renders when source_ids are absent (legacy snapshots)", async () => {
+    // batch_source_ids is optional: older tmp/deepseek-stats.json snapshots and
+    // any call site that doesn't thread it must not break the section.
+    const body = await bodyFor(
+      statsWith([
+        {
+          source: "category-batch",
+          kind: "category",
+          title: "1 event",
+          outcome: "resolved",
+          batch_titles: ["Night Walk"],
+          batch_sources: ["visitsg"],
+        },
+      ]),
+    );
+    expect(body).toContain("Night Walk");
+    expect(body).toContain("visitsg");
+  });
+
+  it("leaves a per-event gap when only some source_ids are known", async () => {
+    // Index alignment is the contract. A missing id must not shift the
+    // remaining ids onto the wrong titles — that would misattribute a cost.
+    const body = await bodyFor(
+      statsWith([
+        {
+          source: "category-batch",
+          kind: "category",
+          title: "2 events",
+          outcome: "resolved",
+          batch_titles: ["Alpha Event", "Beta Event"],
+          batch_sources: ["luma", "onepa"],
+          batch_source_ids: [undefined as unknown as string, "evt-beta"],
+        },
+      ]),
+    );
+    const betaLine = body.split("\n").find((l) => l.includes("Beta Event")) ?? "";
+    expect(betaLine).toContain("evt-beta");
+    const alphaLine = body.split("\n").find((l) => l.includes("Alpha Event")) ?? "";
+    expect(alphaLine).not.toContain("evt-beta");
+  });
+
   it("says nothing at all when no batch titles were recorded", async () => {
     // Legacy stats snapshots and date/price calls carry no batch_titles; the
     // section must not render an empty header.

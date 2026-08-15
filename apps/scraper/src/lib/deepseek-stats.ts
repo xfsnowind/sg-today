@@ -82,6 +82,24 @@ export interface DeepSeekCallRecord {
    * mixes sources (hence the synthetic `category-batch` source on the row), so
    * without this the titles don't say which scraper to go fix. */
   batch_sources?: string[];
+  /**
+   * Per-event `source_id`, index-aligned with `batch_titles`.
+   *
+   * `(source, source_id)` is the identity `deepseek_category_cache` is keyed on
+   * and the `UNIQUE` constraint on `events`, so it is the ONLY field that can
+   * separate the two states this section exists to distinguish: an event re-sent
+   * every run because its answer never got cached, versus a genuinely new
+   * listing. Titles cannot — eventbrite organizers republish recurring promo
+   * listings under a fresh `source_id` daily, so the same title legitimately
+   * appears across consecutive digests with every cache write having succeeded
+   * (verified on prod 2026-08-15: "Waterfront Living Singapore Sentosa Cove
+   * Showflat Appointment" as source_ids 1987523401998 / 1995953633046 /
+   * 1995953634049, each correctly cached).
+   *
+   * Optional, and entries may be individually absent — index alignment is the
+   * contract, so a missing id must leave a gap rather than shift its neighbours.
+   */
+  batch_source_ids?: (string | undefined)[];
 }
 
 /**
