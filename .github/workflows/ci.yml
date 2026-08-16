@@ -9,9 +9,21 @@ name: CI
 # synchronize run). Limiting push to main eliminates the duplicate
 # without losing coverage — feature branches are still tested via the
 # pull_request trigger.
+#
+# paths-ignore (push only): a main commit that touches ONLY generated
+# social assets under apps/scraper/output/social/** (reviewed caption.md
+# files — the images/post.json are gitignored + live in R2) must not run
+# CI, and since deploy.yml is gated on CI's workflow_run, skipping CI here
+# skips the Cloudflare Pages production deploy too. A mixed commit that
+# also touches app/scraper code still runs CI (paths-ignore only skips
+# when EVERY changed file matches). The pull_request trigger is left
+# unfiltered on purpose so PRs always get full coverage — never a stuck
+# required-check.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "apps/scraper/output/social/**"
   pull_request:
 
 # Cancel in-progress runs when a new commit lands on the same ref —
