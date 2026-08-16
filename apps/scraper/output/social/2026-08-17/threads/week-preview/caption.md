@@ -2,15 +2,15 @@
 
 **Main thread:**
 
-3 free community events this week you probably haven't heard about yet 👇
+9 free things happening in Singapore this week — here are 3 I'd start with 👇
 
-🎤 Tue 18 Aug 10:30am — The Queentessentials (Run 3) at Bishan Library. Group choir for adults 50+. Folk, pop, jazz, country, theatre. No experience needed. FREE.
+🎤 Tue 18 Aug 10:30am — The Queentessentials (Run 3) at Bishan Library. Group choir for adults 50+. Folk, pop, jazz, theatre. No experience needed. FREE.
 
 📚 Tue 18 Aug 7pm — Tuesday Reading @ Clementi. Bring a book, buy a drink, read. Small group, limited seats. FREE.
 
-🎙️ Wed 19 Aug 6:45pm — LCS Toastmaster: Where is Home? Toa Payoh Library. Open mic public speaking. Drop-in, FREE.
+🎙️ Wed 19 Aug 6:45pm — LCS Toastmaster: Where is Home? Toa Payoh Library. Open-mic public speaking. Drop-in, FREE.
 
-More at sgtoday.sg
+Full 9 at sgtoday.sg
 
 **Reply-bait variants:**
 

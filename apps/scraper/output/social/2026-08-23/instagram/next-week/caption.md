@@ -1,14 +1,12 @@
 ## Caption
 
-Your week is about to get a whole lot more interesting. 📅
+Your week is about to get a whole lot more interesting 📅
 
-24–29 Aug is packed with things worth showing up for — a co-working session where focus actually happens, Tai Chi in the library (yes, really), board games for grown-ups, a rare insider chat with the cast of Wagner's Siegfried, a kids' storytime in Harbourfront, a community dance class for seniors, an AI workshop at WeWork, kopi-fuelled food conversations, and a school orchestra at Woodlands Library.
+24–29 Aug is packed: a focused co-working session, Tai Chi in the library, board games for grown-ups, a cast chat from Wagner's Siegfried, a Harbourfront kids' storytime, a seniors' dance class, an AI workshop at WeWork, kopi-fuelled food talks, and a school orchestra at Woodlands Library.
 
 Nine events. Five days. All free.
 
-Swipe through and save the ones that call your name. Full details at **sgtoday.sg** — your free guide to what's on in Singapore every week.
-
----
+Save your picks. Full details at sgtoday.sg
 
 Which one are you going to?
 
