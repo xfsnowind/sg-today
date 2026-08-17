@@ -37,22 +37,24 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "a1",
-                    title: "Jazz Concert at Esplanade",
-                    source: "sistic",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "a2",
-                    title: "Jazz Concert at Esplanade",
-                    source: "eventbrite",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                ],
-                error: null,
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    makeEvent({
+                      id: "a1",
+                      title: "Jazz Concert at Esplanade",
+                      source: "sistic",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                    makeEvent({
+                      id: "a2",
+                      title: "Jazz Concert at Esplanade",
+                      source: "eventbrite",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                  ],
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -86,24 +88,26 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "gbtb-1",
-                  title: "Tulipmania 2026",
-                  source: "gbtb",
-                  source_url:
-                    "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=gbtb",
-                }),
-                makeEvent({
-                  id: "visitsg-1",
-                  title: "Tulipmania at Gardens by the Bay",
-                  source: "visitsg",
-                  source_url:
-                    "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "gbtb-1",
+                    title: "Tulipmania 2026",
+                    source: "gbtb",
+                    source_url:
+                      "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=gbtb",
+                  }),
+                  makeEvent({
+                    id: "visitsg-1",
+                    title: "Tulipmania at Gardens by the Bay",
+                    source: "visitsg",
+                    source_url:
+                      "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/tulipmania-2026.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -137,26 +141,28 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "mandai-1",
-                  title: "Meet Our Pango-pup!",
-                  source: "mandai",
-                  start_time: "2026-03-31T16:00:00.000Z", // SGT midnight 1 Apr
-                  source_url:
-                    "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=mandai",
-                }),
-                makeEvent({
-                  id: "visitsg-1",
-                  title: "Meet Our Pango-pup! at Night Safari",
-                  source: "visitsg",
-                  start_time: "2026-04-01T00:00:00.000Z", // UTC midnight 1 Apr
-                  source_url:
-                    "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "mandai-1",
+                    title: "Meet Our Pango-pup!",
+                    source: "mandai",
+                    start_time: "2026-03-31T16:00:00.000Z", // SGT midnight 1 Apr
+                    source_url:
+                      "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=mandai",
+                  }),
+                  makeEvent({
+                    id: "visitsg-1",
+                    title: "Meet Our Pango-pup! at Night Safari",
+                    source: "visitsg",
+                    start_time: "2026-04-01T00:00:00.000Z", // UTC midnight 1 Apr
+                    source_url:
+                      "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -184,28 +190,32 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "onepa-1",
-                  source: "onepa",
-                  start_time: "2026-04-20T02:00:00.000Z",
-                  source_url: "https://www.minecraftexperience.com/singapore/?utm_campaign=onepa",
-                }),
-                makeEvent({
-                  id: "mandai-1",
-                  source: "mandai",
-                  start_time: "2026-04-23T16:00:00.000Z",
-                  source_url: "https://www.minecraftexperience.com/singapore/?utm_campaign=mandai",
-                }),
-                makeEvent({
-                  id: "visitsg-1",
-                  source: "visitsg",
-                  start_time: "2026-04-24T00:00:00.000Z",
-                  source_url: "https://www.minecraftexperience.com/singapore/?utm_campaign=visitsg",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "onepa-1",
+                    source: "onepa",
+                    start_time: "2026-04-20T02:00:00.000Z",
+                    source_url: "https://www.minecraftexperience.com/singapore/?utm_campaign=onepa",
+                  }),
+                  makeEvent({
+                    id: "mandai-1",
+                    source: "mandai",
+                    start_time: "2026-04-23T16:00:00.000Z",
+                    source_url:
+                      "https://www.minecraftexperience.com/singapore/?utm_campaign=mandai",
+                  }),
+                  makeEvent({
+                    id: "visitsg-1",
+                    source: "visitsg",
+                    start_time: "2026-04-24T00:00:00.000Z",
+                    source_url:
+                      "https://www.minecraftexperience.com/singapore/?utm_campaign=visitsg",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -235,24 +245,26 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "m1",
-                  title: "Ranger Buddies Quest",
-                  source: "mandai",
-                  start_time: "2026-04-01T16:00:00.000Z",
-                  source_url: "https://www.mandai.com/rbq.html?utm_campaign=a",
-                }),
-                makeEvent({
-                  id: "m2",
-                  title: "Ranger Buddies Quest — Holiday Edition",
-                  source: "mandai",
-                  start_time: "2026-06-01T16:00:00.000Z",
-                  source_url: "https://www.mandai.com/rbq.html?utm_campaign=b",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "m1",
+                    title: "Ranger Buddies Quest",
+                    source: "mandai",
+                    start_time: "2026-04-01T16:00:00.000Z",
+                    source_url: "https://www.mandai.com/rbq.html?utm_campaign=a",
+                  }),
+                  makeEvent({
+                    id: "m2",
+                    title: "Ranger Buddies Quest — Holiday Edition",
+                    source: "mandai",
+                    start_time: "2026-06-01T16:00:00.000Z",
+                    source_url: "https://www.mandai.com/rbq.html?utm_campaign=b",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -278,22 +290,24 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "x1",
-                  title: "Yoga in the Park",
-                  source: "gbtb",
-                  source_url: "https://example.com/yoga-east",
-                }),
-                makeEvent({
-                  id: "x2",
-                  title: "Yoga in the Park",
-                  source: "visitsg",
-                  source_url: "https://example.com/yoga-west",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "x1",
+                    title: "Yoga in the Park",
+                    source: "gbtb",
+                    source_url: "https://example.com/yoga-east",
+                  }),
+                  makeEvent({
+                    id: "x2",
+                    title: "Yoga in the Park",
+                    source: "visitsg",
+                    source_url: "https://example.com/yoga-west",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -324,22 +338,24 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "luma-1",
-                  title: "Claude for Finance — Singapore",
-                  source: "luma",
-                  start_time: "2026-07-10T11:00:00.000Z",
-                }),
-                makeEvent({
-                  id: "eb-1",
-                  title: "Claude for Finance — Singapore",
-                  source: "eventbrite",
-                  start_time: "2026-07-10T11:00:00.000Z",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "luma-1",
+                    title: "Claude for Finance — Singapore",
+                    source: "luma",
+                    start_time: "2026-07-10T11:00:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "eb-1",
+                    title: "Claude for Finance — Singapore",
+                    source: "eventbrite",
+                    start_time: "2026-07-10T11:00:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -364,24 +380,26 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "luma-2",
-                  title: "Singapore AI Builders Meetup",
-                  source: "luma",
-                  source_url: "https://luma.com/sg-ai-builders?utm_source=sgtoday",
-                  start_time: "2026-07-15T19:00:00.000Z",
-                }),
-                makeEvent({
-                  id: "meetup-2",
-                  title: "SG AI Builders — Monthly",
-                  source: "meetup",
-                  source_url: "https://luma.com/sg-ai-builders?utm_medium=meetup_x",
-                  start_time: "2026-07-15T19:00:00.000Z",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "luma-2",
+                    title: "Singapore AI Builders Meetup",
+                    source: "luma",
+                    source_url: "https://luma.com/sg-ai-builders?utm_source=sgtoday",
+                    start_time: "2026-07-15T19:00:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "meetup-2",
+                    title: "SG AI Builders — Monthly",
+                    source: "meetup",
+                    source_url: "https://luma.com/sg-ai-builders?utm_medium=meetup_x",
+                    start_time: "2026-07-15T19:00:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -406,22 +424,24 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "hf-1",
-                  title: "Singapore HeritageFest 2026 Opening",
-                  source: "heritage-fest",
-                  start_time: "2026-05-09T02:30:00.000Z",
-                }),
-                makeEvent({
-                  id: "vsg-1",
-                  title: "Singapore HeritageFest 2026 Opening",
-                  source: "visitsg",
-                  start_time: "2026-05-09T02:30:00.000Z",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "hf-1",
+                    title: "Singapore HeritageFest 2026 Opening",
+                    source: "heritage-fest",
+                    start_time: "2026-05-09T02:30:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "vsg-1",
+                    title: "Singapore HeritageFest 2026 Opening",
+                    source: "visitsg",
+                    start_time: "2026-05-09T02:30:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -446,22 +466,24 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "hm-1",
-                  title: "Changi Chapel and Museum Exhibition",
-                  source: "heritage-museum",
-                  start_time: "2026-08-01T00:00:00.000Z",
-                }),
-                makeEvent({
-                  id: "vsg-2",
-                  title: "Changi Chapel and Museum Exhibition",
-                  source: "visitsg",
-                  start_time: "2026-08-01T00:00:00.000Z",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "hm-1",
+                    title: "Changi Chapel and Museum Exhibition",
+                    source: "heritage-museum",
+                    start_time: "2026-08-01T00:00:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "vsg-2",
+                    title: "Changi Chapel and Museum Exhibition",
+                    source: "visitsg",
+                    start_time: "2026-08-01T00:00:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -490,26 +512,28 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "ng-1",
-                  title: "He Xiangning: Ink & Intent",
-                  source: "natgallery",
-                  source_url:
-                    "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=natgallery",
-                  start_time: "2026-04-01T02:00:00.000Z",
-                }),
-                makeEvent({
-                  id: "vsg-3",
-                  title: "He Xiangning: Ink & Intent at National Gallery Singapore",
-                  source: "visitsg",
-                  source_url:
-                    "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
-                  start_time: "2026-04-01T02:00:00.000Z",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "ng-1",
+                    title: "He Xiangning: Ink & Intent",
+                    source: "natgallery",
+                    source_url:
+                      "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=natgallery",
+                    start_time: "2026-04-01T02:00:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "vsg-3",
+                    title: "He Xiangning: Ink & Intent at National Gallery Singapore",
+                    source: "visitsg",
+                    source_url:
+                      "https://www.nationalgallery.sg/sg/en/exhibitions/he-xiangning-ink-intent.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
+                    start_time: "2026-04-01T02:00:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -534,22 +558,24 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "esp-1",
-                  title: "Esplanade Presents: Pesta Raya 2026",
-                  source: "esplanade",
-                  start_time: "2026-05-30T11:00:00.000Z",
-                }),
-                makeEvent({
-                  id: "vsg-4",
-                  title: "Esplanade Presents: Pesta Raya 2026",
-                  source: "visitsg",
-                  start_time: "2026-05-30T11:00:00.000Z",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "esp-1",
+                    title: "Esplanade Presents: Pesta Raya 2026",
+                    source: "esplanade",
+                    start_time: "2026-05-30T11:00:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "vsg-4",
+                    title: "Esplanade Presents: Pesta Raya 2026",
+                    source: "visitsg",
+                    start_time: "2026-05-30T11:00:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -579,26 +605,28 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({
-              data: [
-                makeEvent({
-                  id: "sis-dead",
-                  title: "Some Show",
-                  source: "sistic",
-                  status: "cancelled",
-                  source_url: "https://example.com/e/1",
-                  start_time: "2026-05-30T11:00:00.000Z",
-                }),
-                makeEvent({
-                  id: "vsg-live",
-                  title: "Some Show",
-                  source: "visitsg",
-                  status: "active",
-                  source_url: "https://example.com/e/1",
-                  start_time: "2026-05-30T11:00:00.000Z",
-                }),
-              ],
-              error: null,
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvent({
+                    id: "sis-dead",
+                    title: "Some Show",
+                    source: "sistic",
+                    status: "cancelled",
+                    source_url: "https://example.com/e/1",
+                    start_time: "2026-05-30T11:00:00.000Z",
+                  }),
+                  makeEvent({
+                    id: "vsg-live",
+                    title: "Some Show",
+                    source: "visitsg",
+                    status: "active",
+                    source_url: "https://example.com/e/1",
+                    start_time: "2026-05-30T11:00:00.000Z",
+                  }),
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -620,7 +648,9 @@ describe("dedup", () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
         neq: vi.fn().mockReturnValue({
-          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+          order: vi
+            .fn()
+            .mockReturnValue({ range: vi.fn().mockResolvedValue({ data: [], error: null }) }),
         }),
       }),
       update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
@@ -636,9 +666,11 @@ describe("dedup", () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
         neq: vi.fn().mockReturnValue({
-          order: vi.fn().mockResolvedValue({
-            data: null,
-            error: { message: "Connection error" },
+          order: vi.fn().mockReturnValue({
+            range: vi.fn().mockResolvedValue({
+              data: null,
+              error: { message: "Connection error" },
+            }),
           }),
         }),
       }),
@@ -659,22 +691,24 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "b1",
-                    title: "Jazz Concert",
-                    source: "sistic",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "b2",
-                    title: "Jazz Concert",
-                    source: "eventbrite",
-                    start_time: "2026-04-21T10:00:00.000Z",
-                  }),
-                ],
-                error: null,
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    makeEvent({
+                      id: "b1",
+                      title: "Jazz Concert",
+                      source: "sistic",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                    makeEvent({
+                      id: "b2",
+                      title: "Jazz Concert",
+                      source: "eventbrite",
+                      start_time: "2026-04-21T10:00:00.000Z",
+                    }),
+                  ],
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -700,22 +734,24 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "c1",
-                    title: "This Is Home - Voice & Keyboard @ Tampines",
-                    source: "onepa",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "c2",
-                    title: "This Is Home - Voice & Keyboard @ Novena",
-                    source: "onepa",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                ],
-                error: null,
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    makeEvent({
+                      id: "c1",
+                      title: "This Is Home - Voice & Keyboard @ Tampines",
+                      source: "onepa",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                    makeEvent({
+                      id: "c2",
+                      title: "This Is Home - Voice & Keyboard @ Novena",
+                      source: "onepa",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                  ],
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -740,22 +776,24 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "rp1",
-                    title: "Botanical Postcard Design & Painting with Watercolour Illustration",
-                    source: "eventbrite",
-                    start_time: "2026-04-29T02:30:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "rp2",
-                    title: "Botanical Postcard Design & Painting w. Watercolour Illustration",
-                    source: "eventbrite",
-                    start_time: "2026-04-29T02:30:00.000Z",
-                  }),
-                ],
-                error: null,
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    makeEvent({
+                      id: "rp1",
+                      title: "Botanical Postcard Design & Painting with Watercolour Illustration",
+                      source: "eventbrite",
+                      start_time: "2026-04-29T02:30:00.000Z",
+                    }),
+                    makeEvent({
+                      id: "rp2",
+                      title: "Botanical Postcard Design & Painting w. Watercolour Illustration",
+                      source: "eventbrite",
+                      start_time: "2026-04-29T02:30:00.000Z",
+                    }),
+                  ],
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -782,22 +820,25 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "ms1",
-                    title: "Botanical Postcard Design & Painting with Watercolour Illustration",
-                    source: "eventbrite",
-                    start_time: "2026-04-29T02:30:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "ms2",
-                    title: "Botanical Postcard Design & Painting w. Watercolour Illustration (Wed)",
-                    source: "eventbrite",
-                    start_time: "2026-04-29T06:30:00.000Z",
-                  }),
-                ],
-                error: null,
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    makeEvent({
+                      id: "ms1",
+                      title: "Botanical Postcard Design & Painting with Watercolour Illustration",
+                      source: "eventbrite",
+                      start_time: "2026-04-29T02:30:00.000Z",
+                    }),
+                    makeEvent({
+                      id: "ms2",
+                      title:
+                        "Botanical Postcard Design & Painting w. Watercolour Illustration (Wed)",
+                      source: "eventbrite",
+                      start_time: "2026-04-29T06:30:00.000Z",
+                    }),
+                  ],
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -819,22 +860,24 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "d1",
-                    title: "Solo Event",
-                    source: "sistic",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "d2",
-                    title: "Another Event",
-                    source: "sistic",
-                    start_time: "2026-04-21T10:00:00.000Z",
-                  }),
-                ],
-                error: null,
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    makeEvent({
+                      id: "d1",
+                      title: "Solo Event",
+                      source: "sistic",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                    makeEvent({
+                      id: "d2",
+                      title: "Another Event",
+                      source: "sistic",
+                      start_time: "2026-04-21T10:00:00.000Z",
+                    }),
+                  ],
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -852,7 +895,9 @@ describe("dedup", () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
         neq: vi.fn().mockReturnValue({
-          order: vi.fn().mockResolvedValue({ data: null, error: null }),
+          order: vi
+            .fn()
+            .mockReturnValue({ range: vi.fn().mockResolvedValue({ data: null, error: null }) }),
         }),
       }),
       update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
@@ -874,22 +919,24 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "err1",
-                    title: "Same Event Title Here",
-                    source: "sistic",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "err2",
-                    title: "Same Event Title Here",
-                    source: "eventbrite",
-                    start_time: "2026-04-20T10:00:00.000Z",
-                  }),
-                ],
-                error: null,
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    makeEvent({
+                      id: "err1",
+                      title: "Same Event Title Here",
+                      source: "sistic",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                    makeEvent({
+                      id: "err2",
+                      title: "Same Event Title Here",
+                      source: "eventbrite",
+                      start_time: "2026-04-20T10:00:00.000Z",
+                    }),
+                  ],
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -936,7 +983,11 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: events, error: null }),
+              order: vi
+                .fn()
+                .mockReturnValue({
+                  range: vi.fn().mockResolvedValue({ data: events, error: null }),
+                }),
             }),
           }),
           update: updateMock,
@@ -966,7 +1017,11 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({ data: [makeEvent()], error: null }),
+            order: vi
+              .fn()
+              .mockReturnValue({
+                range: vi.fn().mockResolvedValue({ data: [makeEvent()], error: null }),
+              }),
           }),
         }),
         update: updateMock,

@@ -242,6 +242,7 @@ export const CATEGORIES = [
   { id: "food", label: "Food & Drink", icon: "🍜" },
   { id: "sports", label: "Sports & Fitness", icon: "⚽" },
   { id: "family", label: "Family & Kids", icon: "👨‍👩‍👧" },
+  { id: "tech", label: "Tech", icon: "💻" },
   { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
   { id: "others", label: "Others", icon: "📌" },
 ] as const;
@@ -263,6 +264,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   sports: ["#e0fff5", "#e0f5ff"],
   arts: ["#e0f0ff", "#ece0ff"],
   workshops: ["#fff0e0", "#fff5e0"],
+  tech: ["#e0f0ff", "#e0e8ff"],
   family: ["#ffe8f0", "#ffe0e8"],
   free: ["#e0fff5", "#e8fff0"],
   others: ["#f0f0f0", "#e8e8e8"],

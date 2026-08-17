@@ -139,7 +139,13 @@ describe("categorizeEvent", () => {
   it("does NOT tag conferences/summits as workshops", () => {
     const cats = categorizeEvent("Tech Summit Singapore 2026");
     expect(cats).not.toContain("workshops");
-    expect(cats).toContain("others");
+    // BEHAVIOUR CHANGE (2026-08-17, `tech` category added): this used to fall
+    // through to ["others"]. The title contains "Tech", so it now matches the
+    // tech title-only keyword instead — the whole point of the new category.
+    // What this test still guards is the original assertion: a summit is not a
+    // workshop.
+    expect(cats).toContain("tech");
+    expect(cats).not.toContain("others");
   });
 
   it("categorizes craft events as workshops", () => {
@@ -736,10 +742,13 @@ describe("categorizeEvent", () => {
     });
 
     it("DB rule promotes 'others' to a meaningful category", () => {
-      // "Tech Speech Networking" hardcoded → ["others"]. DB rule
-      // "tech speech → workshops" makes the answer "workshops".
+      // "Elevator Speech Networking" hardcoded → ["others"]. DB rule
+      // "elevator speech → workshops" makes the answer "workshops".
+      // (Fixture renamed 2026-08-17: the old "Tech Speech Networking" now
+      // matches the new `tech` category, which is irrelevant to what this
+      // test is about — DB-rule promotion of an otherwise-"others" event.)
       const without = categorizeEvent(
-        "Tech Speech Networking",
+        "Elevator Speech Networking",
         "Casual networking",
         false,
         undefined,
@@ -750,7 +759,7 @@ describe("categorizeEvent", () => {
 
       const dbKeywords = [
         {
-          keyword: "tech speech",
+          keyword: "elevator speech",
           category: "workshops",
           source: null,
           match_scope: "both" as const,
@@ -758,7 +767,7 @@ describe("categorizeEvent", () => {
         },
       ];
       const cats = categorizeEvent(
-        "Tech Speech Networking",
+        "Elevator Speech Networking",
         "Casual networking",
         false,
         undefined,

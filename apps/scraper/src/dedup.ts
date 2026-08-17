@@ -71,22 +71,49 @@ export async function dedup(): Promise<void> {
     console.error(`[dedup] Failed to revive duplicates (continuing): ${reviveError.message}`);
   }
 
-  // Fetch all active (non-duplicate) events
-  const { data: events, error } = await supabase
-    .from("events")
-    .select("id, title, source, start_time, status, source_url")
-    .neq("status", "duplicate")
-    .order("start_time", { ascending: true });
+  // Fetch all active (non-duplicate) events, PAGED.
+  //
+  // This read MUST page. Un-paged, PostgREST clamped it at `db-max-rows` (1000)
+  // and silently dropped the rest: measured on prod 2026-08-17, 1,000 of 11,743
+  // eligible rows: 91.5% of the catalogue never entered dedup. Because the query
+  // orders by `start_time` ascending the cut landed on 2026-05-10, so every event
+  // after that date was invisible — a same-day, same-title meetup/eventbrite pair
+  // ("Mindstone Singapore August AI Meetup") rendered twice on the site while
+  // `areDuplicates` returned true for it, because the pair was never compared.
+  // The run log gave no hint; "Done — 56 duplicates marked" reads healthy while
+  // scanning 8.5% of the data.
+  //
+  // Exhaustion is driven by the exact `count`, never page fullness — a
+  // full-but-clamped page is indistinguishable from a short final page, which is
+  // the same trap already documented for `fetchAllPages`, `loadCategoryKeywords`
+  // and the three admin list pages. The offset advances by rows ACTUALLY
+  // collected so a server clamping below PAGE_SIZE cannot skip a window.
+  const PAGE_SIZE = 1000;
+  const events: ActiveEvent[] = [];
+  for (;;) {
+    const { data, error, count } = await supabase
+      .from("events")
+      .select("id, title, source, start_time, status, source_url", { count: "exact" })
+      .neq("status", "duplicate")
+      .order("start_time", { ascending: true })
+      .range(events.length, events.length + PAGE_SIZE - 1);
 
-  if (error) {
-    console.error(`[dedup] Failed to fetch events: ${error.message}`);
-    return;
+    if (error) {
+      console.error(`[dedup] Failed to fetch events: ${error.message}`);
+      return;
+    }
+    // An empty page ends the walk even when `count` disagrees (concurrent
+    // deletes would otherwise spin here).
+    if (!data || data.length === 0) break;
+    events.push(...(data as ActiveEvent[]));
+    if (events.length >= (count ?? 0)) break;
   }
 
-  if (!events || events.length === 0) {
+  if (events.length === 0) {
     console.log("[dedup] No events to deduplicate");
     return;
   }
+  console.log(`[dedup] Fetched ${events.length} non-duplicate events`);
 
   // Only active rows participate in dedup. The fetch above uses
   // `.neq("status","duplicate")`, which also pulls in `cancelled` / `inactive`
@@ -95,7 +122,7 @@ export async function dedup(): Promise<void> {
   // (which ranks by sourcePriority only) and bury a still-valid `active` row
   // from a lower-priority source as a duplicate (M5). Revived duplicates were
   // just reset to `active` above, so they are correctly included here.
-  const activeEvents = (events as ActiveEvent[]).filter((ev) => ev.status === "active");
+  const activeEvents = events.filter((ev) => ev.status === "active");
 
   const toMark: string[] = []; // ids to mark as duplicate
 
