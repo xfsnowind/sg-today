@@ -48,8 +48,8 @@
     "food": "Food & Drink",
     "sports": "Sports & Fitness",
     "family": "Family & Kids",
-    "workshops": "Workshops & Classes",
     "tech": "Tech",
+    "workshops": "Workshops & Classes",
     "others": "Others",
     "customRange": "Custom dates"
   },
@@ -115,8 +115,8 @@
     "food": "Food & Drink",
     "sports": "Sports & Fitness",
     "family": "Family & Kids",
-    "workshops": "Workshops & Classes",
-    "tech": "Tech"
+    "tech": "Tech",
+    "workshops": "Workshops & Classes"
   },
   "relatedLinks": {
     "ariaLabel": "Related events",

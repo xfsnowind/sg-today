@@ -5,6 +5,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { hasUsableImage, compareForDisplay } from "@/lib/event-utils";
+import { CATEGORIES } from "@sg-today/types";
 import type { Event } from "@sg-today/types";
 
 function ev(overrides: Partial<Event> = {}): Event {
@@ -104,5 +105,25 @@ describe("compareForDisplay", () => {
         expect(ab).toBe(-ba || 0);
       }
     }
+  });
+});
+
+// Filter ordering is a product decision, not incidental. Tech sits BEFORE
+// Workshops (requested 2026-08-17): the two overlap heavily — 78 of 81 tech
+// events also carry `workshops` — so the more specific label should be the one
+// a user reaches first. `CATEGORIES` order drives both the desktop tab strip
+// and the mobile <select>, and CategoryTabs additionally uses the index for its
+// overflow "More" cut, so the order is load-bearing rather than cosmetic.
+describe("CATEGORIES filter order", () => {
+  it("places tech immediately before workshops", () => {
+    const ids = CATEGORIES.map((c) => c.id);
+    expect(ids.indexOf("tech")).toBeGreaterThan(-1);
+    expect(ids.indexOf("tech")).toBe(ids.indexOf("workshops") - 1);
+  });
+
+  it("keeps all/others as the first and last entries", () => {
+    const ids = CATEGORIES.map((c) => c.id);
+    expect(ids[0]).toBe("all");
+    expect(ids.at(-1)).toBe("others");
   });
 });

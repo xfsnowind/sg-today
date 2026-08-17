@@ -7,8 +7,8 @@ export const CATEGORIES = [
   "food",
   "sports",
   "family",
-  "workshops",
   "tech",
+  "workshops",
   "others",
 ] as const;
 export type CategoryParam = (typeof CATEGORIES)[number];
