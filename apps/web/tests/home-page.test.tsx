@@ -75,6 +75,7 @@ function makeTFunction(ns: string) {
         sports: "Sports & Fitness",
         family: "Family & Kids",
         workshops: "Workshops & Classes",
+        tech: "Tech",
         others: "Others",
         customRange: "Custom dates",
       },

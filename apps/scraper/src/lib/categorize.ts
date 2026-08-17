@@ -204,13 +204,95 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "lecture",
     "talk",
   ],
+  // Only distinctive multi-word or unambiguous single-word terms belong here —
+  // this tier matches title AND description. Generic tokens (`tech`, `ai`,
+  // `coding`) live in TITLE_ONLY_KEYWORDS below; tuned against 1,459 live
+  // events, where description matches on those proved to be noise.
+  tech: [
+    "artificial intelligence",
+    "machine learning",
+    "generative ai",
+    "genai",
+    "llm",
+    "large language model",
+    "deep learning",
+    "neural network",
+    "data science",
+    "data engineering",
+    "software engineering",
+    "web development",
+    "app development",
+    "cybersecurity",
+    "cyber security",
+    "infosec",
+    "penetration testing",
+    "devops",
+    "kubernetes",
+    "docker",
+    "blockchain",
+    "web3",
+    "smart contract",
+    "hackathon",
+    "robotics",
+    "internet of things",
+    "cloud computing",
+    "computer science",
+    "tech talk",
+    "tech meetup",
+    "developer meetup",
+    "coding workshop",
+    "coding class",
+    "learn to code",
+    "programming workshop",
+    "no-code",
+    "low-code",
+    "prompt engineering",
+    "ai agent",
+    "ai agents",
+    "ai literacy",
+    "chatgpt",
+    "copilot",
+    "claude code",
+    "python",
+    "javascript",
+    "typescript",
+    "kotlin",
+    "golang",
+    "react native",
+    "node.js",
+    "tensorflow",
+    "pytorch",
+    "aws community",
+    "google cloud",
+    "alibaba cloud",
+    "microservices",
+    "raspberry pi",
+    "arduino",
+    "digital literacy",
+    "digital skills",
+    "inclusive tech",
+    "scratch programming",
+    "micro:bit",
+    "open source",
+  ],
 };
 
 // Keywords that should ONLY match against the title (not description).
 // Generic words like "walk", "run" cause too many false positives in descriptions
 // (e.g., "will walk through a demo", "the programme will run for 6 months").
+//
+// The tech tokens are here for the same reason, measured on 1,459 live events:
+// bare `code` matched "Read Chinese" reading clubs and a DIY Club via their
+// descriptions ("dress code", "QR code"), and bare `ai` matched incidental
+// prose. Note `digital` and `cloud` are absent from BOTH tiers on purpose —
+// "Digital Light Canvas by teamLab" / "Introduction to Digital Art Workshop"
+// and "Cloud Forest featuring Jurassic World" are art and nature attractions.
+// The specific `digital literacy` / `cloud computing` forms above still match.
+// `startup` is also deliberately absent: it tagged pure business-networking and
+// investor-pitch events.
 const TITLE_ONLY_KEYWORDS: Record<string, string[]> = {
   sports: ["walk", "run"],
+  tech: ["tech", "technology", "coding", "programming", "developer", "software", "ai", "cyber"],
 };
 
 // Phrases to strip from text before keyword matching (prevents false positives)

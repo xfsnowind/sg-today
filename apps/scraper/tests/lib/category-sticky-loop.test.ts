@@ -31,8 +31,11 @@ import { buildKeywordRules, extractCategoryKeyword } from "../../src/lib/categor
 
 describe("category sticky-learning loop (issue #5 + #7)", () => {
   it("simulates cron 1 → DeepSeek fix → cron 2 → output reproduces correction", () => {
+    // Renamed 2026-08-17: the old "Tech Speech Networking" title now matches the
+    // new `tech` category, which is irrelevant to what this test covers — the
+    // DeepSeek-correction → category_keywords → next-scrape loop.
     const event = {
-      title: "Tech Speech Networking @ Bishan CC",
+      title: "Elevator Speech Networking @ Bishan CC",
       description: "Casual networking event",
       source: "meetup",
     };
@@ -63,7 +66,7 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
       is_active: true,
     });
     // Sanity: keyword extraction stripped the "@ Bishan CC" venue suffix
-    expect(learnedRules[0].keyword).toBe("tech speech networking");
+    expect(learnedRules[0].keyword).toBe("elevator speech networking");
 
     // ── Cron tick 2: loadCategoryKeywords returns the new rule ──
     // Simulate by passing learnedRules directly. categorize() should

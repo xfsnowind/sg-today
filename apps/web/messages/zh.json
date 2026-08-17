@@ -49,6 +49,7 @@
     "sports": "运动与健身",
     "family": "亲子",
     "workshops": "工作坊与课程",
+    "tech": "科技",
     "others": "其他",
     "customRange": "自定义日期"
   },
@@ -114,7 +115,8 @@
     "food": "美食与饮品",
     "sports": "运动与健身",
     "family": "亲子",
-    "workshops": "工作坊与课程"
+    "workshops": "工作坊与课程",
+    "tech": "科技"
   },
   "relatedLinks": {
     "ariaLabel": "相关活动",

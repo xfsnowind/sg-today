@@ -30,6 +30,7 @@ const CATEGORY_KEYWORDS: Record<CategoryParam, string> = {
   sports: "fitness, runs, tournaments, outdoor activities, yoga",
   family: "kids activities, family fun, playgrounds, shows, workshops",
   workshops: "classes, workshops, learning, courses, masterclasses",
+  tech: "tech meetups, AI, coding, hackathons, developer talks, robotics",
   others: "events, activities, happenings",
 };
 

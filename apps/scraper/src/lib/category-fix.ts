@@ -207,18 +207,30 @@ export function buildKeywordRules(
   }));
 }
 
-const VALID_CATEGORIES = ["music", "arts", "food", "sports", "family", "workshops", "others"];
+const VALID_CATEGORIES = [
+  "music",
+  "arts",
+  "food",
+  "sports",
+  "family",
+  "workshops",
+  "tech",
+  "others",
+];
 
 const SYSTEM_PROMPT = `You are a category classifier for Singapore events. Return JSON only, no markdown fences.
 
-Valid categories: music, arts, food, sports, family, workshops, others
+Valid categories: music, arts, food, sports, family, workshops, tech, others
 - music: concerts, live music, DJ sets, musicals, K-pop, orchestra
 - arts: exhibitions, galleries, theatre, heritage tours, film, comedy, dance performances
 - food: food festivals, dining, cooking classes, food tours, pub crawls
 - sports: running, yoga, fitness, martial arts, swimming, cycling, esports
 - family: kids events, storytelling, playground, toddler activities
 - workshops: workshops, seminars, meditation, craft sessions, courses, training
+- tech: AI/ML, software, coding, cybersecurity, data, robotics, hackathons, developer meetups, digital literacy. NOT business networking or investor pitches (those are others), and NOT digital ART or a venue merely named "Cloud"/"Digital".
 - others: networking, social meetups, flea markets, conferences, summits
+
+A coding workshop is BOTH tech and workshops — return every category that applies.
 
 An event can have multiple categories (e.g., a kids workshop = ["workshops", "family"]).
 Do NOT include "free" — that is handled separately.${UNTRUSTED_NOTE}`;
