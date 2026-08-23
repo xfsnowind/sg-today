@@ -51,8 +51,10 @@ Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 
 **Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("$0 weekend" / "every one free") unless the carousel actually delivers it.
 
+**Event count is a HARD FLOOR of 9, not a soft cap (mandatory).** An Instagram reel MUST ship exactly **9 event slides** (plus the cover) — never fewer. If lead-time, cluster-cap, or image-quality filtering drains the picked set below 9, you MUST backfill from the wider candidate pool (`queryEvents` is called with `max * 3` candidates precisely so a floor of 9 survives the filters) until 9 valid events remain. If the pool genuinely cannot supply 9, widen the date window; only if that still fails do you relax the cluster cap (cluster-3 is a lesser evil than an 8-slide reel). Shipping 7 or 8 slides "because the rest were filtered" is a DEFECT — a fresh audit will FAIL the post on count. Do NOT "lower the cap to match what's left."
+
 Optional flags the user may specify:
-- `--max-events N` — cap events per post (default: 9).
+- `--max-events N` — event count per post (default and floor: 9; raising it is allowed, lowering below 9 is not for normal generation).
 - `--date YYYY-MM-DD` — override the reference date for the date filter.
 
 ## Event Selection — persona-driven (local SG citizen / Malaysian / SEA expat)
@@ -97,11 +99,11 @@ Source: `apps/scraper/src/social/query.ts` (`selectEvents`).
 
 ### Topic-cluster cap (mandatory)
 
-A reader scrolling 8 slides expects a *guide*, not a campaign. Across the 8 selected events:
+A reader scrolling 9 slides expects a *guide*, not a campaign. Across the 9 selected events:
 
 - **No single topic cluster may appear in more than 2 slides.** Cluster by the **event's primary activity**, not by the campaign tag it carries. World Book Day (WBD2026) is a *campaign*, not a cluster — `Read English`, `Little Bookworm Club`, `Book launch: …`, `Author meet-and-greet` are all the same cluster (*reading / books*) even though their titles differ.
 - Concrete clusters to police: `reading / books / book launch / library storytime`, `language learning`, `temple / religious open-house`, `craft`, `food market`, `tour / walk`, `concert / live music`.
-- **How to enforce during selection.** After `queryEvents()` returns the ranked list, walk it in order and assign each candidate a cluster label. If the running count for that cluster is already 2, skip the candidate and pull the next one. Keep going until you have `max_events`. If the pool drains, widen the date window or lower `max_events` — never let cluster-3 slip in.
+- **How to enforce during selection.** After `queryEvents()` returns the ranked list, walk it in order and assign each candidate a cluster label. If the running count for that cluster is already 2, skip the candidate and pull the next one. Keep going until you have the 9-event floor. If the pool drains, widen the date window first — and only as a last resort relax the cluster cap so the 9-event floor is met (a cluster-3 slide is preferable to shipping fewer than 9). **Never lower the count below 9 to keep the cluster cap.**
 - **Why this matters.** Instagram readers swipe through a carousel to *discover variety*. 3+ reading events in a weekend guide reads as "we couldn't find anything else," not "here are the best weekend picks." Visual variety from P×S diversity can't rescue topical monotony.
 
 Document the cluster assignment in the one-shot render script as a comment block above the `events` array, so a self-audit can verify the cap held.
@@ -114,7 +116,7 @@ Document the cluster assignment in the one-shot render script as a comment block
 
 - The output directory `apps/scraper/output/social/{YYYY-MM-DD}/` IS the release date `R`. Use that date as the cutoff.
 - For each event, compute `weekday(event_date)` from the real ISO date — never infer the weekday from a free-form string like `"Mon, 1:30 pm"`.
-- If after filtering you have fewer than `max_events` events, lower the cap or expand the date window — never backfill with past events.
+- If after filtering you have fewer than the 9-event floor, expand the date window (and, last resort, relax the cluster cap) to backfill up to 9 — never ship fewer than 9, and never backfill with past events.
 
 **How the rule is mechanically enforced.** Three layers stack so a regression at any one layer is caught by the next:
 

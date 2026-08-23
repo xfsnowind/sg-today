@@ -143,6 +143,8 @@ The 6-day window covers the whole cadence. **No same-day cluster — every theme
 
 For each theme in canonical broad→narrow order, AND for each platform in `[rednote, instagram]`:
 
+**Event count is a HARD FLOOR, not a soft cap: every rednote post ships exactly 12 event slides and every instagram reel exactly 9 event slides — NEVER fewer.** `queryEvents` is asked for `max * 3` candidates precisely so that 12 / 9 survive the local filters (cancelled / networking / online / lead-time) and the ≤2-per-cluster cap walk. If the walk leaves fewer than the floor, Phase A MUST backfill from the remaining candidates (the `clusterCapWalk` backfill branch does this) — widening the date window first, and only as a last resort relaxing the cluster cap — so each `/tmp/{platform}-{theme}.json` carries EXACTLY 12 (rednote) or 9 (instagram) events. Phase B renderers render every event in that file and MUST NOT trim below the floor; if a renderer must drop a genuinely broken pick, it backfills to keep the count, never ships short. Phase D FAILs any post whose slide count is under the floor.
+
 ```ts
 // Pseudocode — actually executed via a single tsx script
 const jobs = [
@@ -252,7 +254,11 @@ The repo root (run `git rev-parse --show-toplevel` if unsure). All pnpm/tsx from
 ## What's already done — DO NOT redo
 Event list pre-selected, cluster-cap-walked, image-enriched, persisted to
 `/tmp/{platform}-{theme}.json`. AUTHORITATIVE — do NOT re-query Supabase, do NOT
-re-rank, do NOT drop/add events.
+re-rank, do NOT drop/add events. **Render EVERY event in that file — the count is a
+HARD FLOOR (12 for rednote, 9 for instagram). Do NOT trim below it for lead-time,
+cluster, or image reasons (Phase A already applied those filters and backfilled to the
+floor). If one pick has a genuinely unusable image, use a photo-light P×S combo rather
+than dropping the slide — never ship fewer than the floor.**
 
 A placeholder post.json is already at output/social/{publish_date}/{platform}/{theme}/post.json.
 OVERWRITE it with the final shape at Step 4.
@@ -391,7 +397,9 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    IG: English, ## Caption+## Hashtags, ≤20 tags, #SGToday OK}; hero/hook MUST NOT
    headline 免费/0元/$0/"free". Verify weekday matches the date.
 4. Count integrity: image count = caption numbered items = cover/title count; no duplicate
-   event across two slides padding the count. Lead-time: flag any pick < 12h after publish.
+   event across two slides padding the count. **Count floor: FAIL any rednote post with
+   fewer than 12 event slides, or any instagram reel with fewer than 9 event slides.**
+   Lead-time: flag any pick < 12h after publish.
 5. post.json: every event has non-empty source_url; count matches images.
 
 ## Return (≤350 words)
