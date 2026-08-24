@@ -474,7 +474,18 @@ async function cacheAnswer(
 ): Promise<void> {
   if (!original.source_id) return;
   try {
-    await putCachedDeepSeekCategory(original.source, original.source_id, finalCategory);
+    // The title is passed so the row also carries a normalised-title key: the
+    // sources that re-publish daily with a new source_id (eventbrite) or stamp
+    // the date into the title (onepa) can then reuse this answer instead of
+    // re-paying for it. Confirmations go through here too, which matters —
+    // they are the most common answer, so storing them without a reusable key
+    // would leave the biggest saving on the table.
+    await putCachedDeepSeekCategory(
+      original.source,
+      original.source_id,
+      finalCategory,
+      original.title,
+    );
   } catch (err) {
     console.warn(
       `[category-fix] deepseek_category_cache write failed for ${original.source}/${original.source_id}:`,

@@ -164,13 +164,47 @@ function parseSingleDate(label: string): { y: number; m: number; d: number } | n
   return { y: year, m: month, d: day };
 }
 
+/**
+ * Normalise the label forms Mandai's 2026-08 AEM `directorylisting` template
+ * introduced, so the existing branches below can match them unchanged.
+ *
+ * ADDITIVE by design (CLAUDE.md "ADD-only by default"): this runs BEFORE the
+ * `daily` / single / range / ampersand branches and only ever REMOVES a
+ * recognised decoration or rewrites `,` into the `&` separator the existing
+ * `expandAmpersand` already understands. Any label it does not recognise is
+ * returned untouched, so every previously-parsing form keeps its exact path
+ * and every previously-null form stays null.
+ *
+ * Two new forms:
+ *   "6 Jun – 28 Aug 2026 (Daily)"                       → drop the suffix
+ *   "6 Jun – 30 Aug 2026 (Every Sat & Sun, Public …)"   → drop the suffix
+ *       (critically, the '&' inside the parentheses must never reach
+ *        expandAmpersand, which would read "Sun, Public Holidays" as a date)
+ *   "31 Jul, 1, 14 & 15 Aug 2026"                       → ", " becomes " & "
+ */
+function normaliseMandaiLabel(label: string): string {
+  let out = label;
+
+  // Trailing parenthetical cadence note. Only stripped when what remains
+  // still contains a 4-digit year, so "(Daily)" alone does not become "".
+  const withoutParens = out.replace(/\s*\([^()]*\)\s*$/, "").trim();
+  if (withoutParens && /\d{4}/.test(withoutParens)) out = withoutParens;
+
+  // Comma-separated discrete days. Rewritten to '&' so the existing
+  // expandAmpersand handles them; guarded on the label looking like a day
+  // list (digit before the comma) so prose commas are left alone.
+  if (/\d\s*,/.test(out)) out = out.replace(/\s*,\s*/g, " & ");
+
+  return out.replace(/\s+/g, " ").trim();
+}
+
 export function parseMandaiDateLabels(
   dateLabels: string | string[] | undefined,
   timeLabels?: string[],
 ): MandaiDateResult | null {
   const label = Array.isArray(dateLabels) ? dateLabels[0] : dateLabels;
   if (!label || typeof label !== "string") return null;
-  const trimmed = label.trim();
+  const trimmed = normaliseMandaiLabel(label);
   if (!trimmed) return null;
 
   if (/^(daily|ongoing)$/i.test(trimmed)) {

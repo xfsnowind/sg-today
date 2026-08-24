@@ -66,6 +66,8 @@ import { sendScrapeDigest, type RuleSaveFailure, type ScrapeDigest } from "./ema
 import { getStats, resetStats } from "./deepseek-stats.js";
 import { drainAutoFix, type AutoFixSnapshot } from "./autofix-buffer.js";
 import { getActiveRuleCount } from "./active-rules.js";
+import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "./zero-streaks.js";
+import { drainFetchFailures } from "./fetch-failure-stats.js";
 import {
   getOccurrenceFallbackHits,
   resetOccurrenceFallbackHits,
@@ -118,12 +120,33 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
   return failures;
 }
 
-function buildHealth(summaries: ScraperRunSummary[]): ScrapeDigest["health"] {
+/**
+ * Build the health block.
+ *
+ * Zero-found sources are split into real candidates and `KNOWN_EMPTY_SOURCES`
+ * (reported separately, never dropped), and each real candidate is annotated
+ * with its consecutive dry-day streak — without which a 60-day outage renders
+ * exactly like a first-day blip. See `zero-streaks.ts` for the full rationale.
+ */
+async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest["health"]> {
+  const zeroAll = summaries
+    .filter((s) => s.status === "success" && s.found === 0)
+    .map((s) => s.source);
+  const zeroFoundSources = zeroAll.filter((s) => !KNOWN_EMPTY_SOURCES.has(s));
+  const expectedEmptySources = zeroAll.filter((s) => KNOWN_EMPTY_SOURCES.has(s));
+  const allStreaks = await getZeroStreaks();
+  // Only carry streaks for sources actually reported this run, so the section
+  // never names a source the operator did not just scrape.
+  const zeroStreaks: Record<string, number> = {};
+  for (const s of zeroFoundSources) {
+    if (allStreaks[s] != null) zeroStreaks[s] = allStreaks[s];
+  }
   return {
     failedSources: summaries.filter((s) => s.status === "failed").map((s) => s.source),
-    zeroFoundSources: summaries
-      .filter((s) => s.status === "success" && s.found === 0)
-      .map((s) => s.source),
+    zeroFoundSources,
+    expectedEmptySources,
+    zeroStreaks,
+    fetchFailures: drainFetchFailures(),
     occurrenceFallbackHits: getOccurrenceFallbackHits(),
   };
 }
@@ -160,7 +183,7 @@ async function buildScrapeDigest(summaries: ScraperRunSummary[]): Promise<Scrape
     },
     ruleSaveFailures: collectRuleSaveFailures(drained),
     deepseek: getStats(),
-    health: buildHealth(summaries),
+    health: await buildHealth(summaries),
   };
 }
 

@@ -204,7 +204,14 @@ describe("scrapeMandai", () => {
     expect(insertedEvents[0].source_url).toBe("https://tickets.mandai.com/event/123");
   });
 
-  it("returns zeros when no cards found in data-props", async () => {
+  // BEHAVIOUR CHANGE (2026-08-24), deliberate — was "returns zeros when no
+  // cards found in data-props". Returning `{found: 0}` here is the bug that
+  // hid Mandai's 39-day outage: the 2026-07 AEM template swap emptied the
+  // data-props blob, both extraction paths came up empty, and the scraper
+  // reported `status: success, found: 0` every night. A substantial listing
+  // page with no parseable card is a broken parser, never a Mandai with
+  // nothing on, so it must THROW and let runScraper record it.
+  it("throws when neither extraction path finds a card (template break)", async () => {
     const html = `<html><body>
       <p>No events available</p>
       ${"<p>padding</p>".repeat(50)}
@@ -215,21 +222,21 @@ describe("scrapeMandai", () => {
       text: () => Promise.resolve(html),
     });
 
-    const result = await scrapeMandai();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeMandai()).rejects.toThrow(/Listing parse failed/);
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("returns zeros on HTTP error", async () => {
+  // BEHAVIOUR CHANGE (2026-08-24), deliberate — was "returns zeros on HTTP
+  // error". A 5xx is a real failure; swallowing it made it indistinguishable
+  // from an empty listing. The 403/429 bot-protection case below is
+  // deliberately NOT changed and still returns zeros.
+  it("throws on a non-Cloudflare HTTP error", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 500,
     });
 
-    const result = await scrapeMandai();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeMandai()).rejects.toThrow(/HTTP 500/);
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
@@ -245,24 +252,26 @@ describe("scrapeMandai", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("returns zeros on network failure", async () => {
+  // BEHAVIOUR CHANGE (2026-08-24), deliberate — was "returns zeros on network
+  // failure". Rethrown for the same reason: a swallowed network error reads
+  // as "no events" in the digest.
+  it("rethrows a network failure instead of reporting zero events", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Connection timeout"));
 
-    const result = await scrapeMandai();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeMandai()).rejects.toThrow("Connection timeout");
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("returns zeros when response is too short", async () => {
+  // BEHAVIOUR CHANGE (2026-08-24), deliberate — was "returns zeros when
+  // response is too short". A truncated body is a fetch failure, not a
+  // listing with no events.
+  it("throws when the response body is implausibly short", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       text: () => Promise.resolve("<html></html>"),
     });
 
-    const result = await scrapeMandai();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeMandai()).rejects.toThrow(/too-short/);
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
@@ -317,9 +326,11 @@ describe("scrapeMandai", () => {
   });
 
   it("fetches from the correct URL with browser headers", async () => {
+    // Uses a real card payload: a stub body short enough to trip the
+    // length guard now throws (see the behaviour-change tests above).
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      text: () => Promise.resolve("<html></html>"),
+      text: () => Promise.resolve(makeMandaiHtml([makeMandaiCard()])),
     });
 
     await scrapeMandai();

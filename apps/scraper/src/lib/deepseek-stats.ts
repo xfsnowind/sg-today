@@ -147,6 +147,12 @@ export interface DeepSeekStats {
   /** Per-source count of deepseek_category_cache hits. NOT in total_api_calls
    * (no HTTP traffic). */
   category_cache_hits_by_source: Record<string, number>;
+  /**
+   * Subset of `category_cache_hits_by_source` served by the normalised-title
+   * FALLBACK (a sibling event's answer). Reported separately so reuse-by-
+   * similarity is visible rather than blended into exact per-event hits.
+   */
+  category_cache_title_hits_by_source: Record<string, number>;
   /** Issue #6 — price calls per source (one call per event) */
   price_calls_by_source: Record<string, number>;
   total_api_calls: number;
@@ -198,6 +204,8 @@ let dateCacheHitsBySource: Record<string, number> = {};
 let categoryBatches = 0;
 let categoryEvents = 0;
 let categoryCacheHitsBySource: Record<string, number> = {};
+/** Subset of the above served by the normalised-title fallback. */
+let categoryCacheTitleHitsBySource: Record<string, number> = {};
 let priceCallsBySource: Record<string, number> = {};
 let calls: DeepSeekCallRecord[] = [];
 let tokenUsageBySource: Record<string, Partial<Record<DeepSeekCallKind, DeepSeekTokenBucket>>> = {};
@@ -270,8 +278,21 @@ export function recordCategoryCall(batchSize: number): void {
   categoryEvents += batchSize;
 }
 
-export function recordCategoryCacheHit(source: string): void {
+/**
+ * Record a category-cache hit.
+ *
+ * `viaTitleKey` marks a hit served by the normalised-title FALLBACK — a
+ * sibling event's answer rather than this event's own row. Counted in ADDITION
+ * to the main total (so the headline number stays comparable to historical
+ * digests) but tracked separately, because folding the two together would hide
+ * how much of the cache is reuse-by-similarity, and would hide it silently if
+ * title normalisation ever regressed.
+ */
+export function recordCategoryCacheHit(source: string, viaTitleKey = false): void {
   categoryCacheHitsBySource[source] = (categoryCacheHitsBySource[source] ?? 0) + 1;
+  if (viaTitleKey) {
+    categoryCacheTitleHitsBySource[source] = (categoryCacheTitleHitsBySource[source] ?? 0) + 1;
+  }
 }
 
 export function recordPriceCall(source: string): void {
@@ -287,6 +308,7 @@ export function getStats(): DeepSeekStats {
     category_batches: categoryBatches,
     category_events: categoryEvents,
     category_cache_hits_by_source: { ...categoryCacheHitsBySource },
+    category_cache_title_hits_by_source: { ...categoryCacheTitleHitsBySource },
     price_calls_by_source: { ...priceCallsBySource },
     total_api_calls: dateTotal + categoryBatches + priceTotal,
     // Deep copies — a caller mutating the snapshot (or JSON-serialising it for
@@ -312,6 +334,7 @@ export function resetStats(): void {
   categoryBatches = 0;
   categoryEvents = 0;
   categoryCacheHitsBySource = {};
+  categoryCacheTitleHitsBySource = {};
   priceCallsBySource = {};
   calls = [];
   tokenUsageBySource = {};

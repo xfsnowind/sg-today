@@ -199,7 +199,10 @@ export async function upsertEvents(
 
     let cached = null;
     try {
-      cached = await getCachedDeepSeekCategory(row.source, row.source_id);
+      // Title enables the normalised-title fallback when this event's own
+      // source_id has never been cached (eventbrite re-publishes daily with a
+      // new id; onepa stamps the date into the title).
+      cached = await getCachedDeepSeekCategory(row.source, row.source_id, row.title);
     } catch (err) {
       console.warn(
         `[upsert] deepseek_category_cache read failed:`,
@@ -219,7 +222,7 @@ export async function upsertEvents(
         // Fall through to enqueueSuspicious so the event still gets
         // a chance to be fixed this scrape.
       } else {
-        recordCategoryCacheHit(row.source);
+        recordCategoryCacheHit(row.source, cached.viaTitleKey);
         continue;
       }
     }

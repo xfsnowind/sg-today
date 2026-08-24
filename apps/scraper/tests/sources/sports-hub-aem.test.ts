@@ -1,0 +1,298 @@
+/**
+ * Sports Hub / The Kallang — AEM rebuild (2026-08-24).
+ *
+ * WHY THIS FILE EXISTS
+ * --------------------
+ * thekallang.com.sg was rebuilt on Adobe AEM some time before 2026-06-24.
+ * The rebuild changed EVERY signal the old scraper depended on:
+ *
+ *   - listing URL      /events                  → /en/things-to-do/events.html
+ *   - detail URL       /events/<slug>           → /en/things-to-do/events/<slug>.html
+ *   - listing DOM      .event-card__{title,time,body}  → gone, zero occurrences
+ *   - detail JSON-LD   application/ld+json Event      → gone, zero occurrences
+ *
+ * `parseEventCards` therefore matched nothing and `scrapeSportsHub` returned
+ * `{found: 0}` with status `success` for 60 days — a SILENT zero, which is
+ * the bug class these tests exist to make loud.
+ *
+ * WHAT REPLACED IT
+ * ----------------
+ * The AEM `cardListing` component server-renders the complete event list as
+ * an HTML-escaped JSON blob in its `data-props` attribute:
+ *
+ *   <div data-cmp-is="cardListing" data-component="cardListing"
+ *        data-props="{&quot;cardList&quot;:[…],&quot;featuredCardList&quot;:[…]}">
+ *
+ * `cardList` is the authoritative full list (33 events live on 2026-08-24) and
+ * `featuredCardList` is a 2-entry hero duplicate of rows already in `cardList`.
+ * Each row carries a machine-readable `dates: string[]` of YYYY-MM-DD days
+ * alongside the editor-typed `displayDate` prose — so no date PARSING is
+ * needed at the listing level at all. There is no pagination and no client-side
+ * fetch: one GET is the whole listing.
+ *
+ * `dates[]` is preferred over `displayDate` deliberately. The two disagree on
+ * real rows (Power Station: displayDate "22 Aug 2026" vs dates ["2026-08-20"];
+ * Pokémon RUN: "7 & 8 Nov 2026" vs ["2026-11-06","2026-11-07"]) and only
+ * `dates[]` is machine data. `displayDate` is still kept as `raw_date_text`
+ * so the rule engine / DeepSeek backstops and the detail-page drift
+ * correction in `scrapeSportsHub` keep something to work with.
+ */
+import { describe, it, expect, vi } from "vitest";
+import { loadFixture } from "../fixtures/_helpers/load.js";
+
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/upsert.js", () => ({
+  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+vi.mock("../../src/lib/persist-occurrences.js", () => ({
+  persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
+}));
+// The date pipeline and the DeepSeek backstop are exercised in their own
+// suites; here they must not reach the network or invent times.
+vi.mock("../../src/lib/date-handler.js", () => ({
+  extractDateTime: vi.fn().mockResolvedValue(null),
+  scheduleToISO: vi.fn().mockReturnValue(null),
+}));
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+
+import { parseCardListingJson, EVENTS_URL } from "../../src/sources/sports-hub.js";
+import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
+import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
+
+const LISTING = "listing-aem-cardlisting-2026-08-24.html";
+const DETAIL = "detail-aem-textcard-2026-08-24.html";
+
+describe("sportshub AEM listing (cardListing data-props JSON)", () => {
+  it("points the scraper at the new AEM listing URL", () => {
+    // The old `/events` path still answers 200 with a content-less shell, so
+    // a wrong URL here fails as a silent zero rather than an HTTP error.
+    expect(EVENTS_URL).toBe("https://www.thekallang.com.sg/en/things-to-do/events.html");
+  });
+
+  it("parses every cardList row out of the escaped data-props blob", () => {
+    const events = parseCardListingJson(loadFixture("sportshub", LISTING));
+    // 6 representative rows in the fixture; featuredCardList must NOT add a
+    // 7th (its single entry duplicates a cardList row by webDetailPath).
+    expect(events).toHaveLength(6);
+    expect(events.every((e) => e.source === "sportshub")).toBe(true);
+  });
+
+  it("uses the machine-readable dates[] array, not the displayDate prose", () => {
+    const events = parseCardListingJson(loadFixture("sportshub", LISTING));
+
+    // Power Station is the documented disagreement: prose says 22 Aug,
+    // dates[] says 2026-08-20. dates[] wins; the prose is retained verbatim
+    // as raw_date_text for the drift-correction / autofix layers.
+    const ps = events.find((e) => e.title.startsWith("Power Station"))!;
+    expect(ps.start_time).toBe("2026-08-20T00:00:00.000Z");
+    expect(ps.end_time).toBeNull();
+    expect(ps.raw_date_text).toBe("22 Aug 2026");
+
+    // A contiguous two-day run spans first→last.
+    const pet = events.find((e) => e.title === "Good Pet Fair")!;
+    expect(pet.start_time).toBe("2026-08-22T00:00:00.000Z");
+    expect(pet.end_time).toBe("2026-08-23T00:00:00.000Z");
+
+    // "7 & 8 Nov 2026" prose vs dates[] 06/07 Nov — again dates[] wins.
+    const pkmn = events.find((e) => e.title.startsWith("Pokémon RUN"))!;
+    expect(pkmn.start_time).toBe("2026-11-06T00:00:00.000Z");
+    expect(pkmn.end_time).toBe("2026-11-07T00:00:00.000Z");
+  });
+
+  it("keeps 'Multiple dates' rows as a recurring series with pending occurrences", () => {
+    const events = parseCardListingJson(loadFixture("sportshub", LISTING));
+    const swap = events.find((e) => e.title.startsWith("Fan Swap Zone"))!;
+    // displayDate carries no date at all — dates[] is the ONLY signal, and
+    // the days are non-contiguous, so a naive first→last span would invent
+    // months of phantom availability. The row becomes a recurring series
+    // with one occurrence per listed day instead.
+    expect(swap.raw_date_text).toBe("Multiple dates");
+    expect(swap.is_recurring).toBe(true);
+    expect(swap.start_time).toBe("2026-08-14T00:00:00.000Z");
+    const occ = swap._pendingOccurrences ?? [];
+    expect(occ.map((o) => o.date)).toEqual([
+      "2026-08-14",
+      "2026-08-15",
+      "2026-10-03",
+      "2026-10-17",
+      "2026-10-28",
+      "2026-10-29",
+      "2026-12-17",
+      "2026-12-19",
+      "2026-12-22",
+    ]);
+  });
+
+  it("maps priceType Free → is_free and Payable → not free", () => {
+    const events = parseCardListingJson(loadFixture("sportshub", LISTING));
+    expect(events.find((e) => e.title.startsWith("Fan Swap Zone"))!.is_free).toBe(true);
+    expect(events.find((e) => e.title === "Good Pet Fair")!.is_free).toBe(false);
+  });
+
+  it("builds source_url / source_id from the new webDetailPath scheme", () => {
+    const events = parseCardListingJson(loadFixture("sportshub", LISTING));
+    const pet = events.find((e) => e.title === "Good Pet Fair")!;
+    expect(pet.source_url).toBe(
+      "https://www.thekallang.com.sg/en/things-to-do/events/good-pet-fair.html",
+    );
+    // The `.html` suffix must not leak into the dedup key — it is part of the
+    // AEM URL scheme, not of the event identity.
+    expect(pet.source_id).toBe("good-pet-fair");
+    expect(pet.ticket_url).toBe(pet.source_url);
+  });
+
+  it("carries venue, description and image through from the JSON", () => {
+    const events = parseCardListingJson(loadFixture("sportshub", LISTING));
+    const tennis = events.find((e) => e.title === "Singapore Tennis Open 2026")!;
+    // Venue is appended to the description, matching the existing
+    // `parseEventCards` convention (EventInsert has no venue_name column).
+    expect(tennis.description).toContain("tennis");
+    expect(tennis.description).toContain("(OCBC Arena)");
+    expect(tennis.image_url).toContain("asset.thekallang.com.sg");
+    // The AEM `tag.name` ("Sport") is the CMS's own classification and is fed
+    // to categorizeEvent alongside the title.
+    expect(tennis.category).toContain("sports");
+  });
+
+  it("returns [] — not a throw — when the data-props blob is absent or unparseable", () => {
+    expect(parseCardListingJson("<html><body>no card listing here</body></html>")).toEqual([]);
+    expect(
+      parseCardListingJson('<div data-cmp-is="cardListing" data-props="{not json"></div>'),
+    ).toEqual([]);
+  });
+});
+
+describe("sportshub AEM detail page (tkg-text-card labelled facts)", () => {
+  it("lifts the 'Event Time' panel value, not the 'Doors Open Time' one", () => {
+    // Both panels are `tkg-text-card` blocks and the doors panel comes FIRST
+    // in document order, so a positional or nearest-match reader picks 6PM —
+    // an hour early for every concert on the site.
+    const html = loadFixture("sportshub", DETAIL);
+    expect(extractKallangTextCardTime(html)).toEqual({ hour: 20, minute: 0 });
+  });
+
+  it("returns null when no Event Time panel exists", () => {
+    expect(extractKallangTextCardTime("<html><body>nothing</body></html>")).toBeNull();
+    // A Doors Open panel on its own must NOT be promoted to the show time.
+    expect(
+      extractKallangTextCardTime(
+        `<div class="tkg-text-card__title"><h4>Doors Open Time</h4></div>
+         <div class="tkg-text-card__icon-title"><p>6PM</p></div>`,
+      ),
+    ).toBeNull();
+  });
+
+  it("ignores a non-clock Event Time value instead of guessing", () => {
+    // Live example (Singapore Tennis Open): "19 Sep from 11AM, 20 Sep from 12PM".
+    // A per-day schedule cannot be reduced to one clock time for the series,
+    // so this must decline and let the DeepSeek backstop handle it.
+    expect(
+      extractKallangTextCardTime(
+        `<div class="tkg-text-card__title"><h4>Event Time</h4></div>
+         <div class="tkg-text-card__items"><div class="tkg-text-card__icon-title">
+         <p>19 Sep from 11AM, 20 Sep from 12PM</p></div></div>`,
+      ),
+    ).toBeNull();
+  });
+
+  it("still refuses to read the booking-fee prose as a ticket price", () => {
+    // The AEM detail pages carry NO price panel at all — 6 of 6 sampled. What
+    // they DO carry is "$10 booking fee per ticket for tickets $301 and above",
+    // which is the same fee-noise class as the Stadium's old "non-refundable
+    // fee of S$10 per item" credit-card line (audit 2026-04-29). The label
+    // anchoring must keep holding on the new markup.
+    expect(extractKallangPrice(loadFixture("sportshub", DETAIL))).toBeNull();
+  });
+});
+
+/**
+ * End-to-end wiring: the AEM listing + the AEM detail time panel must compose
+ * into a real SGT show time, and the "Doors Open Time" panel must not win.
+ */
+describe("scrapeSportsHub against the AEM pages", () => {
+  it("scrapes the AEM listing and lifts the SGT show time from the detail panel", async () => {
+    const listing = loadFixture("sportshub", LISTING);
+    const detail = loadFixture("sportshub", DETAIL);
+
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === EVENTS_URL) return { ok: true, text: async () => listing };
+      // Every detail page returns the Guns N' Roses capture: doors 6PM,
+      // event 8PM. The assertion below is that 20:00 wins.
+      return { ok: true, text: async () => detail };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await scrapeSportsHub();
+    expect(result.found).toBe(6);
+
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    const ps = inserted.find((e) => e.title.startsWith("Power Station"))!;
+    // 20:00 SGT, NOT 18:00 (doors) and NOT a midnight placeholder. The date
+    // component comes from the detail page ("Wed, 25 Nov 2026" is > 1 day off
+    // the card's 2026-08-20, so the existing drift correction replaces it).
+    expect(ps.start_time).toContain("20:00:00+08:00");
+
+    // Only ONE listing request — the AEM blob is not paginated.
+    const listingCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/events.html"));
+    expect(listingCalls).toHaveLength(1);
+    // The legacy /events path must NOT be probed once the AEM path produced rows.
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith(".com.sg/events"))).toBe(false);
+  });
+
+  it("prefers the structural Event Time panel over the positional prose scan", async () => {
+    // The divergence is real and live-shaped. On the AEM detail page the
+    // "Doors Open Time" panel comes FIRST and "Event Time" second. The
+    // pre-existing Strategy 1 grabs a 200-character window after the DOORS
+    // label and takes the SECOND clock time in it as the show time. That
+    // heuristic held on the old Drupal template where the two times were
+    // adjacent; on AEM the window spills into whatever panel follows.
+    //
+    // Here an editor left "Event Time" blank (it happens — 4 of 6 sampled
+    // live pages carry no Event Time panel at all) and the next panel is
+    // "Language". Strategy 1 reads [6PM, 8PM] and stamps 20:00 — a time that
+    // belongs to a different field entirely. The structural reader is bounded
+    // by each panel's own </section>, finds no Event Time value, and declines,
+    // so the event stays a midnight placeholder and is handed to the DeepSeek
+    // backstop. A wrong time is worse than an unresolved one: unresolved is
+    // visible and repairable, wrong is neither.
+    const listing = loadFixture("sportshub", LISTING);
+    const detail = `<html><body>
+      <div class="tkg-text-card__title"><h4>Doors Open Time</h4></div>
+      <div class="tkg-text-card__items"><div class="tkg-text-card__icon-title"><p>6PM</p></div></div>
+      </section>
+      <div class="tkg-text-card__title"><h4>Event Time</h4></div>
+      <div class="tkg-text-card__items"></div>
+      </section>
+      <div class="tkg-text-card__title"><h4>Language</h4></div>
+      <div class="tkg-text-card__items"><div class="tkg-text-card__icon-title"><p>8PM</p></div></div>
+      </section></body></html>`;
+
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { applyDateAutoFix } = await import("../../src/lib/inline-autofix.js");
+    vi.mocked(upsertEvents).mockClear();
+    vi.mocked(applyDateAutoFix).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === EVENTS_URL
+          ? { ok: true, text: async () => listing }
+          : { ok: true, text: async () => detail },
+      ),
+    );
+
+    await scrapeSportsHub();
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    const ps = inserted.find((e) => e.title.startsWith("Power Station"))!;
+    // Neither the doors time nor the neighbouring panel's stray 8PM.
+    expect(ps.start_time).not.toContain("18:00");
+    expect(ps.start_time).not.toContain("20:00");
+    // Unresolved → handed to the DeepSeek backstop, the honest outcome.
+    expect(applyDateAutoFix).toHaveBeenCalled();
+  });
+});

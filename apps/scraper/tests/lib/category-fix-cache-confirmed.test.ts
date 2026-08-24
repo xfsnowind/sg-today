@@ -85,7 +85,13 @@ describe("processBatch caches confirmed-correct answers", () => {
       },
     ]);
 
-    expect(mockPutCachedCategory).toHaveBeenCalledWith("onepa", "ev-confirm-1", ["others"]);
+    expect(mockPutCachedCategory).toHaveBeenCalledWith(
+      "onepa",
+      "ev-confirm-1",
+      ["others"],
+      // 4th arg: the title, which backs the normalised-title cache key.
+      expect.any(String),
+    );
   });
 
   it("does NOT issue an events UPDATE for a confirmed answer", async () => {
@@ -154,6 +160,8 @@ describe("processBatch caches confirmed-correct answers", () => {
       "onepa",
       "ev-confirm-4",
       expect.arrayContaining(["sports", "free"]),
+      // 4th arg: the title, which backs the normalised-title cache key.
+      expect.any(String),
     );
   });
 
@@ -182,6 +190,8 @@ describe("processBatch caches confirmed-correct answers", () => {
       "onepa",
       "ev-confirm-5",
       expect.arrayContaining(["family", "workshops"]),
+      // 4th arg: the title, which backs the normalised-title cache key.
+      expect.any(String),
     );
   });
 

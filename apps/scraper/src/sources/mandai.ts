@@ -142,6 +142,155 @@ export function parseDataProps(html: string): MandaiCard[] {
   }
 }
 
+/** Strip tags, decode entities and collapse whitespace out of an HTML chunk. */
+function htmlToText(chunk: string): string {
+  return (
+    decodeDataProps(
+      chunk
+        // Block-level boundaries become spaces so "<p>a</p><p>b</p>" != "ab".
+        .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6])\s*\/?>/gi, " ")
+        .replace(/<[^>]+>/g, ""),
+    )
+      // NBSP + zero-width space: the CMS prefixes several descriptions with
+      // U+00A0 / U+200B, which `\s` does not fully cover and which would
+      // otherwise leak into `raw_date_text` and the description.
+      .replace(/[\u00a0\u200b]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
+/** Pull the inner text of the first `.card-item__info-<kind>` block. */
+function infoField(card: string, kind: string): string | null {
+  // `[^"]*` after the kind name: the description block carries an extra
+  // utility class (`card-item__info-description body-text3`), so anchoring on
+  // a closing quote right after `${kind}` silently missed it.
+  const m = card.match(
+    new RegExp(`class="card-item__info-${kind}[^"]*"[^>]*>([\\s\\S]*?)<\\/div>`, "i"),
+  );
+  if (!m) return null;
+  // Each block starts with an <i> icon plus a `<span class="sr-only">Label:</span>`
+  // prefix; drop that prefix so the caller gets just the value.
+  const text = htmlToText(m[1]).replace(/^(?:Location|Date|Time)\s*:\s*/i, "");
+  return text || null;
+}
+
+/**
+ * Parse Mandai's server-rendered AEM `directorylisting` card markup.
+ *
+ * ADDITIVE path (2026-08-24). Mandai's CMS stopped emitting the card payload
+ * as a JSON `data-props` blob and now server-renders each event as
+ * `<div class="card-item" data-sort-title="…">` markup. This function maps
+ * that markup back onto the SAME `MandaiCard` shape `parseDataProps` produced,
+ * so every downstream handler (`parseMandaiDateLabels`, `extractMandaiPrice`,
+ * `isLikelyMandaiEvent`, `resolveMandaiSourceUrl`) is reused untouched.
+ *
+ * All events are present in the initial HTML — the `.pagination-container` is
+ * rendered empty and populated client-side from the cards already in the DOM,
+ * so there is no follow-up request to make.
+ */
+export function parseMandaiHtmlCards(html: string): MandaiCard[] {
+  const cards: MandaiCard[] = [];
+
+  // Split on the card boundary rather than matching a balanced-div regex:
+  // each `.card-item` contains nested divs, which a lazy `[\s\S]*?</div>`
+  // would truncate at the first inner close tag.
+  const chunks = html.split(/(?=<div[^>]*class="card-item\b)/i).slice(1);
+
+  for (const chunk of chunks) {
+    const titleAttr = chunk.match(/data-sort-title="([^"]*)"/);
+    const titleTag = chunk.match(/class="card-item__title"[^>]*>([\s\S]*?)<\/p>/i);
+    const title = titleAttr
+      ? decodeDataProps(titleAttr[1]).trim()
+      : htmlToText(titleTag?.[1] ?? "");
+    if (!title) continue;
+
+    const imgMatch = chunk.match(/class="card-item__image"[^>]*>[\s\S]*?<img\b([^>]*)>/i);
+    let image: MandaiCard["image"];
+    if (imgMatch) {
+      const src = imgMatch[1].match(/\bsrc="([^"]*)"/);
+      const alt = imgMatch[1].match(/\balt="([^"]*)"/);
+      if (src) {
+        image = {
+          src: decodeDataProps(src[1]).trim(),
+          alt: alt ? decodeDataProps(alt[1]).trim() : "",
+        };
+      }
+    }
+
+    const linkMatch = chunk.match(
+      /class="card-item__info-link"[^>]*>[\s\S]*?<a\b[^>]*href="([^"]*)"/i,
+    );
+    const ctaLink = linkMatch ? decodeDataProps(linkMatch[1]).trim() : null;
+
+    // `data-filter-tags` is a pipe-joined list of the same human-readable tag
+    // titles the old `filterTagPropertiesList[].title` carried, which is what
+    // resolveMandaiSourceUrl's TAG_LANDING map keys on.
+    const tagsAttr = chunk.match(/data-filter-tags="([^"]*)"/);
+    const tagTitles = tagsAttr
+      ? decodeDataProps(tagsAttr[1])
+          .split("|")
+          .map((t) => t.trim())
+          .filter((t) => t.length > 0)
+      : [];
+
+    const location = infoField(chunk, "location");
+    const dateLabels = infoField(chunk, "date");
+    const timeLabel = infoField(chunk, "time");
+    const description = infoField(chunk, "description");
+
+    cards.push({
+      title,
+      ...(dateLabels ? { dateLabels } : {}),
+      ...(timeLabel ? { timeLabels: [timeLabel] } : {}),
+      ...(image ? { image } : {}),
+      ctaLink,
+      ...(description ? { shortDescription: description } : {}),
+      ...(tagTitles.length > 0
+        ? { filterTagPropertiesList: tagTitles.map((t) => ({ name: t, title: t })) }
+        : {}),
+      ...(location ? { locationLabels: [location] } : {}),
+    });
+  }
+
+  return cards;
+}
+
+export type MandaiCardSource = "data-props" | "html-cards" | "none";
+
+export interface MandaiParseResult {
+  cards: MandaiCard[];
+  /** Which extraction path produced `cards` — surfaced in logs + the digest. */
+  source: MandaiCardSource;
+  /**
+   * True when the page looked substantial but NEITHER path found cards, i.e.
+   * the template changed under us. This is the guard against the original bug:
+   * a shape break must never be reported as a legitimate "no events today".
+   */
+  parseFailed: boolean;
+}
+
+/**
+ * Try the JSON blob first (pre-2026-07 template, still honoured so a revert
+ * needs no code change), then the server-rendered markup.
+ */
+export function parseMandaiCards(html: string): MandaiParseResult {
+  const fromProps = parseDataProps(html);
+  if (fromProps.length > 0) {
+    return { cards: fromProps, source: "data-props", parseFailed: false };
+  }
+
+  const fromHtml = parseMandaiHtmlCards(html);
+  if (fromHtml.length > 0) {
+    return { cards: fromHtml, source: "html-cards", parseFailed: false };
+  }
+
+  return { cards: [], source: "none", parseFailed: true };
+}
+
+/** Sentinel for the 403/429 bot-protection skip — see its throw site. */
+class CloudflareSkip extends Error {}
+
 export async function scrapeMandai(): Promise<{ found: number; created: number; updated: number }> {
   let html: string;
 
@@ -149,34 +298,49 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     const res = await politeFetch(EVENTS_URL, { headers: BROWSER_HEADERS });
 
     if (res.status === 403 || res.status === 429) {
-      console.warn(`[mandai] HTTP ${res.status} (likely Cloudflare protected) — skipping`);
-      return { found: 0, created: 0, updated: 0 };
+      // Preserved verbatim in EFFECT: bot-protection responses stay a quiet
+      // skip (they are transient and not our bug). Routed through a sentinel
+      // so the surrounding catch, which now rethrows, lets it past.
+      throw new CloudflareSkip(`HTTP ${res.status} (likely Cloudflare protected)`);
     }
 
     if (!res.ok) {
-      console.warn(`[mandai] HTTP ${res.status} — skipping`);
-      return { found: 0, created: 0, updated: 0 };
+      // A 4xx/5xx that is NOT the 403/429 Cloudflare case above is a real
+      // failure, not a quiet skip — surface it so the digest reports it.
+      throw new Error(`[mandai] HTTP ${res.status} fetching the events listing`);
     }
 
     html = await res.text();
   } catch (err) {
-    console.error(`[mandai] Fetch error: ${err}`);
-    return { found: 0, created: 0, updated: 0 };
+    if (err instanceof CloudflareSkip) {
+      console.warn(`[mandai] ${err.message} — skipping`);
+      return { found: 0, created: 0, updated: 0 };
+    }
+    // Rethrow: a swallowed network error is indistinguishable from "no events".
+    throw err instanceof Error ? err : new Error(`[mandai] Fetch error: ${err}`);
   }
 
   if (!html || html.length < 500) {
-    console.warn("[mandai] Empty or too-short response — skipping");
-    return { found: 0, created: 0, updated: 0 };
+    throw new Error(`[mandai] Empty or too-short listing response (${html?.length ?? 0} bytes)`);
   }
 
-  const cards = parseDataProps(html);
+  const parsed = parseMandaiCards(html);
 
-  if (cards.length === 0) {
-    console.warn("[mandai] No cardList found in data-props — page may be JS-rendered");
-    return { found: 0, created: 0, updated: 0 };
+  if (parsed.parseFailed) {
+    // THROW, do not return {found: 0}. Returning zero here is precisely the
+    // bug this replaces: the 2026-07 template swap made both extraction paths
+    // come up empty and the scraper reported `status: success, found: 0` for
+    // 39 days. A listing page of this size with no parseable card is a broken
+    // parser, never a Mandai with nothing on — so it must fail loudly and let
+    // `runScraper` record the error for the digest.
+    throw new Error(
+      `[mandai] Listing parse failed: ${html.length} bytes fetched but neither ` +
+        `data-props JSON nor .card-item markup yielded any card — the page template likely changed`,
+    );
   }
 
-  console.log(`[mandai] Found ${cards.length} cards`);
+  const cards = parsed.cards;
+  console.log(`[mandai] Found ${cards.length} cards (via ${parsed.source})`);
 
   const inserts: ScraperEvent[] = [];
 

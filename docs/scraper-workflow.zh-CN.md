@@ -1,5 +1,10 @@
 # 爬虫工作流
 
+> **相关文档：** `data-pipeline.md`（学习规则安全、DeepSeek 成本模型、数据库/缓存不变量、环境变量）、
+> `web-architecture.md`（Next.js 应用）、`deployment-and-ops.md`（CI、定时任务、本地审计）。
+> `CLAUDE.md` 是摘要索引。
+
+
 ## 1. 总览
 
 ### 1.1 全景图
