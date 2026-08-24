@@ -23,13 +23,18 @@ import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseSitemapXml } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import { filterEsplanadeEventUrls, parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
+import {
+  filterEsplanadeEventUrls,
+  parseEsplanadeDate,
+  extractEsplanadeNextData,
+} from "../lib/handlers/esplanade-event.js";
 import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 
 const BASE_URL = "https://www.esplanade.com";
 const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
@@ -61,16 +66,95 @@ async function fetchText(url: string): Promise<{ text: string; finalUrl: string 
       redirect: "follow",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Recorded, not swallowed: an upstream rejection and an empty listing
+      // both yield 0 events, and they need opposite fixes.
+      recordFetchFailure({ source: "esplanade", url, status: res.status });
+      return null;
+    }
     return { text: await res.text(), finalUrl: res.url || url };
-  } catch {
+  } catch (err) {
+    recordFetchFailure({
+      source: "esplanade",
+      url,
+      error: err instanceof Error ? err.message : String(err),
+    });
     return null;
   }
+}
+
+/**
+ * Build an event from the rebuilt site's `__NEXT_DATA__` blob.
+ *
+ * Tried BEFORE the legacy JSON-LD path (see `extractEsplanadeNextData`'s header
+ * for the 2026-08-24 rebuild that made the JSON-LD path return null for every
+ * URL). Returns null when the page isn't the new shape, so the caller falls
+ * through to the legacy path rather than losing the event.
+ */
+function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null {
+  const nd = extractEsplanadeNextData(html);
+  if (!nd) return null;
+
+  const sourceId = slugFromUrl(finalUrl);
+  if (!sourceId) return null;
+
+  const description = nd.description
+    ? nd.description
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 500)
+    : null;
+  const categoryHint = `${nd.title} ${nd.venue ?? ""}`;
+
+  // Prefer the structured tier prices from the blob; fall back to the HTML
+  // price table so a page that omits the tabs still gets a price.
+  const tablePrice = extractEsplanadePrice(html);
+  const hasBlobPrice = nd.priceMin !== null && nd.priceMax !== null;
+  // A 0/0 tier set means free admission, not a $0 ticket.
+  const blobIsFree = hasBlobPrice && nd.priceMax === 0;
+  const isFree =
+    blobIsFree ||
+    tablePrice?.isFree === true ||
+    (!hasBlobPrice &&
+      tablePrice === null &&
+      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${nd.title} ${description ?? ""}`));
+
+  const paidTable = tablePrice && !tablePrice.isFree ? tablePrice : null;
+  const priceFields =
+    hasBlobPrice && !blobIsFree
+      ? { price_min: nd.priceMin, price_max: nd.priceMax, currency: "SGD" }
+      : paidTable
+        ? { price_min: paidTable.min, price_max: paidTable.max, currency: paidTable.currency }
+        : {};
+
+  return {
+    title: nd.title,
+    description,
+    start_time: nd.startTime,
+    end_time: nd.endTime,
+    category: categorizeEvent(categoryHint, description, isFree, "esplanade"),
+    is_free: isFree,
+    is_sold_out: false,
+    ticket_url: finalUrl,
+    image_url: null,
+    source: "esplanade",
+    // The blob's own instant, so a learned rule trains on the same text the
+    // rule layer will later be given for this source.
+    raw_date_text: nd.startTime,
+    source_id: sourceId,
+    source_url: finalUrl,
+    ...priceFields,
+  };
 }
 
 async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   const fetched = await fetchText(url);
   if (!fetched) return null;
+
+  // New shape first (2026-08-24 rebuild), legacy JSON-LD as fallback.
+  const fromNextData = buildFromNextData(fetched.text, fetched.finalUrl);
+  if (fromNextData) return fromNextData;
 
   const ev = extractEventJsonLd(fetched.text);
   if (!ev || !ev.name) return null;
