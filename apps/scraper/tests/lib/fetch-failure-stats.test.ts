@@ -43,6 +43,17 @@ describe("fetch-failure-stats", () => {
     expect(drainFetchFailures()).toHaveLength(0);
   });
 
+  it("keeps a 404 distinguishable from an access block", () => {
+    // Real run 2026-08-24: esplanade's sitemap lists a detail page that 404s
+    // (Esplanade withdrew the show). That is upstream data rot, NOT our
+    // scraper being blocked, and it must not read like heritage's 403.
+    recordFetchFailure({ source: "esplanade", url: "https://x/y", status: 404 });
+    recordFetchFailure({ source: "heritage-fest", url: "https://z", status: 403 });
+    const out = drainFetchFailures();
+    expect(out.find((f) => f.status === 404)?.source).toBe("esplanade");
+    expect(out.find((f) => f.status === 403)?.source).toBe("heritage-fest");
+  });
+
   it("never throws — telemetry must not fail a scrape", () => {
     expect(() => recordFetchFailure({ source: "x" })).not.toThrow();
   });

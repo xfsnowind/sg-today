@@ -220,6 +220,33 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("heritage-fest");
   });
 
+  it("separates dead upstream links (404) from access blocks, and does not escalate on 404 alone", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        health: {
+          failedSources: [],
+          zeroFoundSources: [],
+          zeroStreaks: {},
+          // Real run 2026-08-24: esplanade's sitemap lists a withdrawn show.
+          fetchFailures: [{ source: "esplanade", url: "https://x/y", status: 404, count: 3 }],
+          occurrenceFallbackHits: 0,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("Dead upstream links");
+    // Upstream data rot is not something an operator can act on, so it must
+    // not shout in the subject the way a 403 or a dry source does.
+    expect(body.subject).not.toContain("ACTION REQUIRED");
+    expect(body.text).not.toContain("upstream rejected the request");
+  });
+
   it("does not render a health section when all sources are healthy", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });

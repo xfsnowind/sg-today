@@ -535,7 +535,9 @@ function withStreak(source: string, streaks: Record<string, number> | undefined)
 export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   if (!health) return false;
   if (health.failedSources.length > 0) return true;
-  if (health.fetchFailures && health.fetchFailures.length > 0) return true;
+  // A 404 is upstream data rot needing no action from us; only a refusal or a
+  // network failure warrants an ACTION REQUIRED subject.
+  if (health.fetchFailures?.some((f) => f.status !== 404)) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -582,11 +584,27 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     }
   }
   if (fetchFailures.length > 0) {
-    lines.push(`Fetch failures (upstream rejected the request, NOT an empty listing):`);
-    for (const f of fetchFailures) {
+    // A 404 is upstream data rot (a listing/sitemap pointing at a withdrawn
+    // page) and needs no action from us; a 403/429/5xx or a network error means
+    // we were refused or could not connect, which does. Splitting them keeps
+    // the actionable line short — esplanade's stale sitemap entries would
+    // otherwise sit next to heritage's geo-block and read the same.
+    const blocked = fetchFailures.filter((f) => f.status !== 404);
+    const notFound = fetchFailures.filter((f) => f.status === 404);
+    const render = (f: (typeof fetchFailures)[number]) => {
       const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
       const times = f.count != null && f.count > 1 ? ` ×${f.count}` : "";
-      lines.push(`  - ${f.source}: ${what}${times}${f.url ? ` (${f.url})` : ""}`);
+      return `  - ${f.source}: ${what}${times}${f.url ? ` (${f.url})` : ""}`;
+    };
+    if (blocked.length > 0) {
+      lines.push(`Fetch failures (upstream rejected the request, NOT an empty listing):`);
+      for (const f of blocked) lines.push(render(f));
+    }
+    if (notFound.length > 0) {
+      lines.push(
+        `Dead upstream links (404 — listing points at a withdrawn page, no action needed):`,
+      );
+      for (const f of notFound) lines.push(render(f));
     }
   }
   if (expectedEmptySources.length > 0) {
