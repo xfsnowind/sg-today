@@ -49,7 +49,7 @@ The path \`${slug}\` doesn't have a markdown view. The HTML site is the source o
 - [/privacy](https://sgtoday.sg/privacy)
 - [/exhibitions](https://sgtoday.sg/exhibitions)
 - [/events/today](https://sgtoday.sg/events/today)
-- [/events/{date}/{category}](https://sgtoday.sg/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / others
+- [/events/{date}/{category}](https://sgtoday.sg/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / tech / others
 `;
   return markdownResponse(body, 404);
 }

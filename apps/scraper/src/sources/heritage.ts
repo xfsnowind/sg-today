@@ -27,6 +27,7 @@ import {
   looksLikeHeritagePlaceholder,
 } from "../lib/handlers/heritage-fest-date.js";
 import type { EventInsert, ScraperEvent, OccurrenceInsert } from "@sg-today/types";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 
 const ORIGIN = "https://www.heritage.sg";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -55,15 +56,37 @@ export function normalizeMediaUrl(url: string | null | undefined): string | null
   return u;
 }
 
-async function fetchHtml(url: string, fetchFn: typeof fetch): Promise<string | null> {
+/**
+ * Fetch a heritage.sg page.
+ *
+ * Returning `null` on failure is kept (callers treat it as "no content"), but
+ * the failure is now RECORDED rather than swallowed. heritage.sg sits behind
+ * CloudFront and returns HTTP 403 to our CI egress IP while serving 200 to a
+ * Singapore IP, and the previous bare `catch { return null }` made that
+ * indistinguishable from an empty listing — the source reported 0 events with
+ * `status: "success"` for 41 days. A parse break and an access block need
+ * opposite fixes, so the digest has to be able to tell them apart.
+ */
+async function fetchHtml(
+  url: string,
+  fetchFn: typeof fetch,
+  source = "heritage",
+): Promise<string | null> {
   try {
     const res = await fetchFn(url, {
       headers: BROWSER_HEADERS,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[${source}] HTTP ${res.status} for ${url}`);
+      recordFetchFailure({ source, url, status: res.status });
+      return null;
+    }
     return await res.text();
-  } catch {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`[${source}] fetch error for ${url}: ${message}`);
+    recordFetchFailure({ source, url, error: message });
     return null;
   }
 }
@@ -157,7 +180,11 @@ export async function scrapeHeritageMuseum(
 ): Promise<{ found: number; created: number; updated: number }> {
   const all: ScraperEvent[] = [];
   for (const { slug, venue } of MUSEUMS) {
-    const html = await fetchHtml(`${ORIGIN}/${slug}/whats-on/exhibitions`, fetchFn);
+    const html = await fetchHtml(
+      `${ORIGIN}/${slug}/whats-on/exhibitions`,
+      fetchFn,
+      "heritage-museum",
+    );
     if (!html) continue;
     const cards = parseMuseumCards(html, slug);
     for (const c of cards) all.push(museumCardToEvent(c, venue, now));
@@ -264,7 +291,7 @@ export async function scrapeHeritageFest(
   now: Date = new Date(),
 ): Promise<{ found: number; created: number; updated: number }> {
   const base = `${ORIGIN}/sgheritagefest/programmes`;
-  const firstHtml = await fetchHtml(base, fetchFn);
+  const firstHtml = await fetchHtml(base, fetchFn, "heritage-fest");
   if (!firstHtml) return { found: 0, created: 0, updated: 0 };
 
   const lastPage = Math.min(maxFestPage(firstHtml), MAX_FEST_PAGES);
@@ -281,7 +308,7 @@ export async function scrapeHeritageFest(
   };
   ingest(firstHtml);
   for (let page = 2; page <= lastPage; page++) {
-    const html = await fetchHtml(`${base}?page=${page}`, fetchFn);
+    const html = await fetchHtml(`${base}?page=${page}`, fetchFn, "heritage-fest");
     if (html) ingest(html);
   }
 

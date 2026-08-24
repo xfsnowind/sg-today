@@ -45,6 +45,7 @@ Date accuracy is verified by an automated audit against source pages — last ve
 - Free family events today: ${BASE_URL}/events/today/family
 - Concerts today: ${BASE_URL}/events/today/music
 - Workshops this week: ${BASE_URL}/events/week/workshops
+- Tech this week: ${BASE_URL}/events/week/tech
 - About / mission: ${BASE_URL}/about
 - FAQ (data sources, takedown SLA, partnerships): ${BASE_URL}/faq
 - Contact: ${BASE_URL}/contact

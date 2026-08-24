@@ -1,5 +1,10 @@
 # Scraper Workflow
 
+> **Companion docs:** `data-pipeline.md` (learned-rule safety, DeepSeek cost model,
+> DB/cache invariants, env vars), `web-architecture.md` (Next.js app),
+> `deployment-and-ops.md` (CI, cron, local audit). `CLAUDE.md` is the summary index.
+
+
 ## 1. Overview
 
 ### 1.1 The big picture

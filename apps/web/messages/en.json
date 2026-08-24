@@ -48,6 +48,7 @@
     "food": "Food & Drink",
     "sports": "Sports & Fitness",
     "family": "Family & Kids",
+    "tech": "Tech",
     "workshops": "Workshops & Classes",
     "others": "Others",
     "customRange": "Custom dates"
@@ -114,6 +115,7 @@
     "food": "Food & Drink",
     "sports": "Sports & Fitness",
     "family": "Family & Kids",
+    "tech": "Tech",
     "workshops": "Workshops & Classes"
   },
   "relatedLinks": {

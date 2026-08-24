@@ -19,6 +19,8 @@
     "audit:dump-sidecars-local": "tsx --env-file=../../.env.audit scripts/dump-audit-sidecars.ts",
     "audit:dump-rules-local": "tsx --env-file=../../.env.audit scripts/audit-dump-rules.ts",
     "audit:diff": "tsx scripts/diff-audit-reports.ts",
+    "backfill:category": "tsx --env-file=../../.env scripts/backfill-category.ts",
+    "seed:tech-keywords": "tsx --env-file=../../.env scripts/seed-tech-keywords.ts",
     "generate:brand": "tsx scripts/generate-brand-images.ts",
     "generate:carousel": "tsx scripts/generate-ig-final.ts",
     "generate:rednote": "tsx scripts/generate-rednote-carousel.ts",

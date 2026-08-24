@@ -84,11 +84,39 @@ export interface ScrapeDigest {
    * "success"); `occurrenceFallbackHits` counts non-atomic occurrence writes
    * (prod DB missing the replace_event_occurrences RPC). Any non-empty value
    * forces the digest to send and renders a "Scraper Health" section.
+   *
+   * `zeroStreaks` maps source -> consecutive days it has reported 0 events,
+   * and it is the field that makes this section actionable rather than
+   * decorative. Without it, day 1 and day 60 of an outage render as the exact
+   * same line, so the warning reads as steady-state background noise and gets
+   * ignored — which is precisely how sportshub (60d), esplanade (56d),
+   * heritage-museum/-fest (41d) and mandai (39d) all bled out unnoticed while
+   * every run reported `status: "success"`. Streaks come from `scraper_runs`
+   * history (the digest itself is stateless per-run).
+   *
+   * `expectedEmptySources` are sources KNOWN to legitimately return 0 (see
+   * `KNOWN_EMPTY_SOURCES`) — reported separately so they stop diluting real
+   * breaks, but never dropped: a warning that is silently filtered is a
+   * warning that cannot be acted on.
+   *
+   * `fetchFailures` surfaces non-OK HTTP responses per source. A 403 and a
+   * genuine "no events today" both produce 0 events, so without this they are
+   * indistinguishable in the digest — the exact ambiguity that hid
+   * heritage.sg's CloudFront geo-block behind a `catch { return null }`.
    */
   health?: {
     failedSources: string[];
     zeroFoundSources: string[];
     occurrenceFallbackHits: number;
+    zeroStreaks?: Record<string, number>;
+    expectedEmptySources?: string[];
+    fetchFailures?: Array<{
+      source: string;
+      url?: string;
+      status?: number;
+      error?: string;
+      count?: number;
+    }>;
   };
 }
 
@@ -427,6 +455,21 @@ function renderDeepSeekSection(stats: DeepSeekStats): string {
     const cacheTotal = categoryCacheEntries.reduce((sum, [, n]) => sum + n, 0);
     const breakdown = categoryCacheEntries.map(([s, n]) => `${s}: ${n}`).join(" · ");
     lines.push("", `Category cache hits (saved): ${cacheTotal} — ${breakdown}`);
+    // Of those, how many came from a sibling event's answer via the
+    // normalised-title fallback rather than the event's own cache row. Broken
+    // out so reuse-by-similarity is visible: if title normalisation regressed,
+    // this number would quietly drop to zero while the total still looked fine.
+    const titleEntries = Object.entries(stats.category_cache_title_hits_by_source ?? {}).sort(
+      (a, b) => b[1] - a[1],
+    );
+    if (titleEntries.length > 0) {
+      const titleTotal = titleEntries.reduce((sum, [, n]) => sum + n, 0);
+      lines.push(
+        `  of which via normalised title: ${titleTotal} — ${titleEntries
+          .map(([s, n]) => `${s}: ${n}`)
+          .join(" · ")}`,
+      );
+    }
   }
 
   if (stats.category_batches > 0) {
@@ -465,9 +508,56 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
   return lines.join("\n");
 }
 
+/**
+ * Consecutive zero-event days past which a source is treated as a confirmed
+ * outage rather than a possible blip: the subject line escalates and the
+ * section says so explicitly.
+ *
+ * 3 days, because a single run can legitimately return 0 (a listing genuinely
+ * empty that morning, a transient upstream 5xx), but three in a row is a
+ * pattern. Kept low deliberately — the failure this guards against is an
+ * outage running for WEEKS, so erring toward alerting early costs an operator
+ * one glance and erring late cost us 60 days of sportshub.
+ */
+export const ZERO_STREAK_ALERT_DAYS = 3;
+
+/** Render `source (Nd)` when a streak is known, else the bare source name. */
+function withStreak(source: string, streaks: Record<string, number> | undefined): string {
+  const days = streaks?.[source];
+  return typeof days === "number" && days > 0 ? `${source} (${days}d)` : source;
+}
+
+/**
+ * True when any zero-found source has been dry for at least
+ * `ZERO_STREAK_ALERT_DAYS`. Drives the subject-line escalation — a warning the
+ * operator cannot see without opening the mail is a warning that gets ignored.
+ */
+export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
+  if (!health) return false;
+  if (health.failedSources.length > 0) return true;
+  // A 404 is upstream data rot needing no action from us; only a refusal or a
+  // network failure warrants an ACTION REQUIRED subject.
+  if (health.fetchFailures?.some((f) => f.status !== 404)) return true;
+  const streaks = health.zeroStreaks ?? {};
+  return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
+}
+
 function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): string | null {
-  const { failedSources, zeroFoundSources, occurrenceFallbackHits } = health;
-  if (failedSources.length === 0 && zeroFoundSources.length === 0 && occurrenceFallbackHits === 0) {
+  const {
+    failedSources,
+    zeroFoundSources,
+    occurrenceFallbackHits,
+    zeroStreaks,
+    expectedEmptySources = [],
+    fetchFailures = [],
+  } = health;
+  if (
+    failedSources.length === 0 &&
+    zeroFoundSources.length === 0 &&
+    occurrenceFallbackHits === 0 &&
+    expectedEmptySources.length === 0 &&
+    fetchFailures.length === 0
+  ) {
     return null;
   }
   const lines = ["⚠️  Scraper Health ⚠️", "════════════════════"];
@@ -475,9 +565,51 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     lines.push(`FAILED (threw): ${failedSources.join(", ")}`);
   }
   if (zeroFoundSources.length > 0) {
-    lines.push(
-      `ZERO events found (possible silent selector break): ${zeroFoundSources.join(", ")}`,
+    // Sort longest-outage-first: the 60-day break matters more than today's.
+    const sorted = [...zeroFoundSources].sort(
+      (a, b) => (zeroStreaks?.[b] ?? 0) - (zeroStreaks?.[a] ?? 0),
     );
+    lines.push(
+      `ZERO events found (possible silent selector break): ${sorted
+        .map((s) => withStreak(s, zeroStreaks))
+        .join(", ")}`,
+    );
+    const confirmed = sorted.filter((s) => (zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
+    if (confirmed.length > 0) {
+      lines.push(
+        `  ⛔ ACTION REQUIRED — dry for ${ZERO_STREAK_ALERT_DAYS}+ consecutive days: ${confirmed
+          .map((s) => withStreak(s, zeroStreaks))
+          .join(", ")}`,
+      );
+    }
+  }
+  if (fetchFailures.length > 0) {
+    // A 404 is upstream data rot (a listing/sitemap pointing at a withdrawn
+    // page) and needs no action from us; a 403/429/5xx or a network error means
+    // we were refused or could not connect, which does. Splitting them keeps
+    // the actionable line short — esplanade's stale sitemap entries would
+    // otherwise sit next to heritage's geo-block and read the same.
+    const blocked = fetchFailures.filter((f) => f.status !== 404);
+    const notFound = fetchFailures.filter((f) => f.status === 404);
+    const render = (f: (typeof fetchFailures)[number]) => {
+      const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
+      const times = f.count != null && f.count > 1 ? ` ×${f.count}` : "";
+      return `  - ${f.source}: ${what}${times}${f.url ? ` (${f.url})` : ""}`;
+    };
+    if (blocked.length > 0) {
+      lines.push(`Fetch failures (upstream rejected the request, NOT an empty listing):`);
+      for (const f of blocked) lines.push(render(f));
+    }
+    if (notFound.length > 0) {
+      lines.push(
+        `Dead upstream links (404 — listing points at a withdrawn page, no action needed):`,
+      );
+      for (const f of notFound) lines.push(render(f));
+    }
+  }
+  if (expectedEmptySources.length > 0) {
+    // Reported, never hidden — see the `expectedEmptySources` doc comment.
+    lines.push(`Expected empty (known, not a break): ${expectedEmptySources.join(", ")}`);
   }
   if (occurrenceFallbackHits > 0) {
     lines.push(
@@ -534,7 +666,12 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // fired. The unlabelled fallback ("Scrape") is kept for tests and for
   // any future caller that doesn't have group context.
   const subjectLabel = runLabel ?? "Scrape";
-  const subject = `[SG Today] ${subjectLabel}: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
+  // Escalate in the SUBJECT when a source is confirmed dry (or outright
+  // failed/rejected). The health section has been in the body all along and
+  // was still ignored for weeks, because an inbox line that never changes
+  // stops being read — the alert has to be visible without opening the mail.
+  const alertPrefix = hasEscalatedHealth(health) ? "⛔ ACTION REQUIRED — " : "";
+  const subject = `[SG Today] ${alertPrefix}${subjectLabel}: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
 
   const sections: string[] = [
     "SG Today Scraper Report",

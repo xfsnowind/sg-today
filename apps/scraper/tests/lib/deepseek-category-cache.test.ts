@@ -50,7 +50,9 @@ describe("getCachedDeepSeekCategory", () => {
     });
 
     const result = await getCachedDeepSeekCategory("sistic", "abc123");
-    expect(result).toEqual({ categories: ["music", "free"] });
+    // `viaTitleKey: false` was added when the normalised-title fallback landed;
+    // an exact-key hit must still report itself as exact.
+    expect(result).toEqual({ categories: ["music", "free"], viaTitleKey: false });
   });
 
   it("returns null when row is older than CATEGORY_CACHE_TTL_DAYS", async () => {

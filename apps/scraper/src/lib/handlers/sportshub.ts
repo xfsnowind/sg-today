@@ -209,6 +209,88 @@ export function needsTimeEnrichment(startTime: string | null | undefined): boole
   return false;
 }
 
+/**
+ * Lift the show time out of the AEM detail page's labelled "Event Time" panel.
+ *
+ * ADDED 2026-08-24 for the thekallang.com.sg AEM rebuild, which removed
+ * `application/ld+json` from every detail page — `extractKallangJsonLdInstant`
+ * (previously the authoritative time source, audit 2026-05-21) now returns null
+ * site-wide. The replacement signal is a labelled content-fragment card:
+ *
+ *   <div class="tkg-text-card__title"><h4>Event Time</h4></div>
+ *     …
+ *     <div class="tkg-text-card__icon-title"><p>8PM</p></div>
+ *
+ * This is an ADDITIVE path — it runs AHEAD of the existing prose strategies in
+ * `scrapeSportsHub` and leaves them untouched as the fallback.
+ *
+ * Two properties are load-bearing:
+ *
+ *  1. **It must read the "Event Time" panel, not "Doors Open Time".** Both are
+ *     `tkg-text-card` blocks and the doors panel comes FIRST in document order,
+ *     so any positional/nearest-match reader returns 6PM — an hour early for
+ *     every concert on the site. We scope the value search to the matched
+ *     panel's own `</section>`, so a neighbouring card can never contribute.
+ *     (The pre-existing Strategy 0 regex `event\s+time[:\s]+(\d…)` happens to
+ *     land on 8PM here only because it greedily crosses ~200 chars of AEM
+ *     whitespace — that is luck, not structure, and it would just as happily
+ *     cross into an unrelated card. Hence this explicit reader.)
+ *
+ *  2. **A non-clock value must return null, never a guess.** The live
+ *     Singapore Tennis Open page renders "19 Sep from 11AM, 20 Sep from 12PM" —
+ *     a per-day schedule that cannot be reduced to one clock time for the
+ *     series. Declining hands it to the DeepSeek backstop instead of stamping
+ *     an arbitrary day's start on the whole run.
+ *
+ * Returns SGT wall-clock components (the panel value is local venue time and
+ * carries no zone); the caller composes the ISO via the sgt-time wrapper.
+ */
+export function extractKallangTextCardTime(html: string): { hour: number; minute: number } | null {
+  if (!html) return null;
+
+  // Match one `tkg-text-card` panel at a time, bounded by its own </section>,
+  // so the label and the value provably belong to the same card.
+  const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = panelRe.exec(html)) !== null) {
+    const label = m[1]
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    // "Event Time" / "Show Time" only. "Doors Open Time" is explicitly NOT a
+    // show time, and the substring "Time" alone would match it.
+    if (!/^(?:event|show)\s+time$/i.test(label)) continue;
+
+    const valueMatch = m[2].match(/tkg-text-card__icon-title[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
+    if (!valueMatch) continue;
+    const value = valueMatch[1]
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Accept ONLY a value that is entirely one clock time — "8PM", "7.30pm",
+    // "19:30". Anything with extra prose (a per-day schedule, a date, a
+    // second time) is ambiguous and declines.
+    const clock = value.match(/^(\d{1,2})(?:[.:](\d{2}))?\s*(AM|PM)?$/i);
+    if (!clock) continue;
+    let hour = parseInt(clock[1], 10);
+    const minute = clock[2] ? parseInt(clock[2], 10) : 0;
+    const mer = clock[3]?.toUpperCase();
+    if (mer === "PM" && hour !== 12) hour += 12;
+    if (mer === "AM" && hour === 12) hour = 0;
+    // A bare "8" with no meridiem is not a time we can trust; require either
+    // a meridiem or a 24-hour-looking value with minutes.
+    if (!mer && !clock[2]) continue;
+    if (hour > 23 || minute > 59) continue;
+    // Reject midnight — it is the very sentinel `needsTimeEnrichment` treats
+    // as "no time", so returning it would claim a resolution that isn't one.
+    if (hour === 0 && minute === 0) continue;
+    return { hour, minute };
+  }
+  return null;
+}
+
 export function extractKallangJsonLdInstant(
   html: string,
 ): { start: string; end: string | null } | null {

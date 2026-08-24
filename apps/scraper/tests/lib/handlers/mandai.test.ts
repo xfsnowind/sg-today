@@ -132,3 +132,62 @@ describe("parseMandaiDateLabels", () => {
     }
   });
 });
+
+/**
+ * 2026-08 label forms introduced by Mandai's AEM `directorylisting` template.
+ *
+ * These arrived with the server-rendered card markup (see
+ * `tests/sources/mandai-html-cards.test.ts`). Both were returning null, so the
+ * card was dropped even after the listing itself parsed again.
+ *
+ * ADDITIVE only: a normalisation step runs BEFORE the existing branches, so
+ * every form already handled takes exactly the same path it did before. The
+ * "must stay null" cases at the end guard against the normaliser becoming a
+ * permissive catch-all — the failure mode CLAUDE.md warns about for this file.
+ */
+describe("parseMandaiDateLabels — 2026-08 AEM label forms", () => {
+  it("strips a parenthetical cadence suffix from a range: '(Daily)'", () => {
+    const result = parseMandaiDateLabels(["6 Jun – 28 Aug 2026 (Daily)"]);
+    expect(result).not.toBeNull();
+    expect(result!.start_time).toBe("2026-06-05T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-08-27T16:00:00.000Z");
+    // raw_date_text keeps the ORIGINAL label, cadence note included, so the
+    // rule layer and any later audit still see what the page actually said.
+    expect(result!.raw_date_text).toBe("6 Jun – 28 Aug 2026 (Daily)");
+  });
+
+  it("strips a weekday-cadence suffix: '(Every Sat & Sun, Public Holidays)'", () => {
+    // The '&' inside the parentheses must NOT reach expandAmpersand — that
+    // would try to read "Sun, Public Holidays" as a date segment.
+    const result = parseMandaiDateLabels([
+      "6 Jun – 30 Aug 2026 (Every Sat & Sun, Public Holidays)",
+    ]);
+    expect(result).not.toBeNull();
+    expect(result!.start_time).toBe("2026-06-05T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-08-29T16:00:00.000Z");
+  });
+
+  it("expands a comma+ampersand discrete list: '31 Jul, 1, 14 & 15 Aug 2026'", () => {
+    const result = parseMandaiDateLabels(["31 Jul, 1, 14 & 15 Aug  2026"]);
+    expect(result).not.toBeNull();
+    expect(result!.is_recurring).toBe(true);
+    expect(result!.occurrences!.map((o) => o.date)).toEqual([
+      "2026-07-31",
+      "2026-08-01",
+      "2026-08-14",
+      "2026-08-15",
+    ]);
+    // Range spans the earliest → latest listed day.
+    expect(result!.start_time).toBe("2026-07-30T16:00:00.000Z");
+    expect(result!.end_time).toBe("2026-08-14T16:00:00.000Z");
+  });
+
+  it("still returns null for unparseable labels (normaliser is not a catch-all)", () => {
+    // Regression guard: these were null before the normaliser and must stay
+    // null after it. A parenthetical alone carries no date.
+    expect(parseMandaiDateLabels(["(Daily)"])).toBeNull();
+    expect(parseMandaiDateLabels(["Every Sat & Sun"])).toBeNull();
+    expect(parseMandaiDateLabels(["TBA (Daily)"])).toBeNull();
+    expect(parseMandaiDateLabels([", , & 2026"])).toBeNull();
+  });
+});

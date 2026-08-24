@@ -107,6 +107,19 @@ function makeSportsHubPage(cards: string[]): string {
   `;
 }
 
+/**
+ * `isListingUrl` — the scraper's listing fetch(es) vs. its per-event detail
+ * fetches. Added 2026-08-24 with the AEM listing migration: these tests used
+ * to distinguish the two positionally (`callCount === 2` was "the empty second
+ * listing page"), but the AEM path issues ONE listing request instead of three,
+ * so the positional stub silently swallowed the first DETAIL fetch and every
+ * enrichment assertion in this file went red without the enrichment code
+ * having changed. Matching on the URL is what the tests actually mean.
+ */
+function isListingUrl(url: unknown): boolean {
+  return typeof url === "string" && /\/events(?:\.html)?(?:\?|$)/.test(url);
+}
+
 const sampleCards = [
   makeSportsHubCard({
     href: "/events/coldplay-live-2026",
@@ -388,7 +401,7 @@ describe("scrapeSportsHub", () => {
         return { ok: true, text: async () => page };
       }
       // Empty second page
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       // Detail page fetch for enrichment
@@ -438,7 +451,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body>empty</body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("exo-2026")) {
         return { ok: true, text: async () => detailJsonLd };
       }
@@ -492,7 +506,7 @@ describe("scrapeSportsHub", () => {
       if (callCount === 1) {
         return { ok: true, text: async () => page };
       }
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       // Detail page with operating hours (no DOORS OPEN section)
@@ -529,7 +543,7 @@ describe("scrapeSportsHub", () => {
       if (callCount === 1) {
         return { ok: true, text: async () => page };
       }
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       // Detail page with operating hours
@@ -566,7 +580,7 @@ describe("scrapeSportsHub", () => {
       if (callCount === 1) {
         return { ok: true, text: async () => page };
       }
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       // Detail page with "happening at ... at Xpm" text (no DOORS OPEN, no operating hours range)
@@ -603,7 +617,7 @@ describe("scrapeSportsHub", () => {
       if (callCount === 1) {
         return { ok: true, text: async () => page };
       }
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       // Detail page fetch throws an error
@@ -652,7 +666,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("xinyao-44th-reunion")) {
         const ld = {
           "@context": "https://schema.org",
@@ -709,7 +724,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("power-station-life-goes-on")) {
         const ld = {
           "@context": "https://schema.org",
@@ -766,7 +782,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("mamamoo-2026")) {
         return {
           ok: true,
@@ -812,7 +829,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("strategy-0-date-shift")) {
         return {
           ok: true,
@@ -850,7 +868,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("strategy-1-date-shift")) {
         return {
           ok: true,
@@ -887,7 +906,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("strategy-2-date-shift")) {
         return {
           ok: true,
@@ -933,7 +953,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("gem-i-am-gloria")) {
         const ld = {
           "@context": "https://schema.org",
@@ -976,7 +997,7 @@ describe("scrapeSportsHub", () => {
       if (callCount === 1) {
         return { ok: true, text: async () => page };
       }
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       // Detail page with "Event Time: 8PM" (no DOORS OPEN section)
@@ -1013,7 +1034,7 @@ describe("scrapeSportsHub", () => {
       if (callCount === 1) {
         return { ok: true, text: async () => page };
       }
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       if (typeof url === "string" && url.includes("concert-show-2026")) {
@@ -1047,7 +1068,7 @@ describe("scrapeSportsHub", () => {
       if (callCount === 1) {
         return { ok: true, text: async () => page };
       }
-      if (callCount === 2) {
+      if (callCount === 2 && isListingUrl(url)) {
         return { ok: true, text: async () => "<html><body>empty</body></html>" };
       }
       // Detail page returns 404
@@ -1082,7 +1103,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("exo-planet")) {
         return {
           ok: true,
@@ -1112,7 +1134,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("lany-tour")) {
         // No Price panel — only the standard non-refundable fee policy. The
         // 2026-04-29 audit's generic $-scan stored S$10 as ticket price for
@@ -1147,7 +1170,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("timed-show")) {
         return {
           ok: true,
@@ -1177,7 +1201,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("pgl-major-2026")) {
         const ld = {
           "@context": "https://schema.org",
@@ -1215,7 +1240,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("dragon-boat-sprint-2026")) {
         return {
           ok: true,
@@ -1244,7 +1270,8 @@ describe("scrapeSportsHub", () => {
     mockFetch.mockImplementation(async (url: string) => {
       callCount++;
       if (callCount === 1) return { ok: true, text: async () => page };
-      if (callCount === 2) return { ok: true, text: async () => "<html><body></body></html>" };
+      if (callCount === 2 && isListingUrl(url))
+        return { ok: true, text: async () => "<html><body>empty</body></html>" };
       if (typeof url === "string" && url.includes("safe-event-2026")) {
         // Body has bare dates from past performances but no JSON-LD or "Date:" label.
         return {

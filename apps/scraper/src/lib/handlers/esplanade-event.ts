@@ -87,3 +87,196 @@ export function parseEsplanadeDate(raw: string | null | undefined): string | nul
     `${String(second).padStart(2, "0")}.000${sign}${absH}:${tzMinutes}`
   );
 }
+
+// ---------------------------------------------------------------------------
+// 2026-08-24 site rebuild — Next.js `__NEXT_DATA__` pipeline
+// ---------------------------------------------------------------------------
+//
+// Esplanade was rebuilt on Sitecore + Next.js. Two things broke at once, and
+// BOTH had to change for the source to produce anything:
+//
+//   1. Detail pages no longer carry an `@type: "Event"` JSON-LD node. The one
+//      ld+json block is now a `@graph` of [Organization, WebPage] only, so
+//      `extractEventJsonLd()` returns null for every URL — the scraper fetched
+//      200 detail pages per run and parsed 0 events for 56 days.
+//   2. Dates flipped from the US format `"6/25/2026 12:00:00 AM +08:00"` to a
+//      plain ISO instant `"2026-06-06T09:00:00Z"`, which `parseEsplanadeDate`
+//      (below) cannot parse by construction.
+//
+// The replacement source is the page's own `__NEXT_DATA__` hydration blob,
+// which is strictly RICHER than the JSON-LD ever was: per-day sessions with
+// clock times and venue (`DateScheduleByDays`), and tiered ticket prices
+// (`TicketAndPricesTabsData`) that previously had to be scraped out of an HTML
+// table.
+//
+// ADD-only: `parseEsplanadeDate` / `isEsplanadeEventUrl` /
+// `filterEsplanadeEventUrls` are untouched and still exported — the URL filter
+// still works against the live sitemap (verified: 854 URLs for 2026+), and the
+// old date parser stays as the fallback for any page still serving the old
+// shape. The new path simply wins ahead of it.
+
+/** A day's single session as it appears in `DateScheduleByDays`. */
+interface EsplanadeSession {
+  startDateTime?: string;
+  endDateTime?: string;
+  startDate?: string;
+  time?: string;
+  venue?: string;
+  isAllDay?: boolean;
+}
+
+export interface EsplanadeNextDataEvent {
+  title: string;
+  description: string | null;
+  startTime: string;
+  endTime: string | null;
+  priceMin: number | null;
+  priceMax: number | null;
+  venue: string | null;
+  /** True when the CMS marks the run as finished — caller may skip these. */
+  eventOver: boolean;
+  /** Distinct session days, ascending — feeds occurrence generation. */
+  sessionDays: string[];
+}
+
+/**
+ * Parse an ISO-8601 instant as emitted by the rebuilt site.
+ *
+ * Deliberately strict: only a real instant is accepted, and the `0001-01-01`
+ * sentinel is rejected. Heritage taught us that a CMS placeholder parsed as a
+ * "valid" date is worse than no date — it silently publishes a year-1 event.
+ */
+export function parseEsplanadeIsoInstant(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) return null;
+  const year = Number.parseInt(trimmed.slice(0, 4), 10);
+  // Placeholder sentinels seen across NHB/Sitecore CMSes.
+  if (year <= 1 || year >= 2099) return null;
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
+/** Depth-first search for the componentProps node holding the event content. */
+function findContentNode(componentProps: unknown): Record<string, unknown> | null {
+  if (!componentProps || typeof componentProps !== "object") return null;
+  // The componentProps key is a per-page random GUID, so match on SHAPE
+  // (fields.content carrying DateAndTimeItems) rather than any fixed path.
+  // A live page carries ~8 GUID nodes, most with empty `fields`, and object
+  // key order is not a contract — so prefer the node that actually carries an
+  // EventTitle rather than the first one that merely has the date key.
+  let fallback: Record<string, unknown> | null = null;
+  for (const value of Object.values(componentProps as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const fields = (value as Record<string, unknown>).fields;
+    if (!fields || typeof fields !== "object") continue;
+    const content = (fields as Record<string, unknown>).content;
+    if (
+      !content ||
+      typeof content !== "object" ||
+      !("DateAndTimeItems" in (content as Record<string, unknown>))
+    ) {
+      continue;
+    }
+    const node = content as Record<string, unknown>;
+    if (typeof node.EventTitle === "string" && node.EventTitle.trim()) return node;
+    fallback ??= node;
+  }
+  return fallback;
+}
+
+/** Collect every numeric `value` across all ticket-price tabs. */
+function collectPrices(content: Record<string, unknown>): number[] {
+  const tabs = content.TicketAndPricesTabsData;
+  if (!tabs || typeof tabs !== "object") return [];
+  const out: number[] = [];
+  for (const rows of Object.values(tabs as Record<string, unknown>)) {
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows) {
+      const v = (row as Record<string, unknown> | null)?.value;
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) out.push(v);
+    }
+  }
+  return out;
+}
+
+/**
+ * Extract an event from a rebuilt Esplanade detail page's `__NEXT_DATA__`.
+ *
+ * Returns null (never throws) when the blob is absent, unparseable, or carries
+ * no event content node — the three cases are logged by the caller so a fetch
+ * or shape regression is reportable rather than silently zero.
+ */
+export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent | null {
+  if (!html) return null;
+  const m = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i.exec(html);
+  if (!m) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(m[1]);
+  } catch {
+    // Malformed blob — caller reports it; must not throw mid-scrape.
+    return null;
+  }
+
+  const componentProps = (parsed as Record<string, any>)?.props?.pageProps?.componentProps;
+  const content = findContentNode(componentProps);
+  if (!content) return null;
+
+  const title = typeof content.EventTitle === "string" ? content.EventTitle.trim() : "";
+  if (!title) return null;
+
+  // Flatten every session across every day, then take the outer bounds.
+  const schedule = content.DateScheduleByDays;
+  const sessions: EsplanadeSession[] = [];
+  const sessionDays: string[] = [];
+  if (schedule && typeof schedule === "object") {
+    for (const [day, rows] of Object.entries(schedule as Record<string, unknown>)) {
+      if (!Array.isArray(rows)) continue;
+      sessionDays.push(day);
+      for (const r of rows) sessions.push(r as EsplanadeSession);
+    }
+  }
+  sessionDays.sort();
+
+  const starts = sessions
+    .map((s) => parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate))
+    .filter((x): x is string => x !== null)
+    .sort();
+  const ends = sessions
+    .map((s) => parseEsplanadeIsoInstant(s.endDateTime))
+    .filter((x): x is string => x !== null)
+    .sort();
+
+  // Fall back to the day-level list when no session carries a clock time.
+  let startTime = starts[0] ?? null;
+  if (!startTime && Array.isArray(content.DateAndTimeItems)) {
+    const dayStarts = (content.DateAndTimeItems as Array<Record<string, unknown>>)
+      .map((d) => parseEsplanadeIsoInstant(d.startDate as string | undefined))
+      .filter((x): x is string => x !== null)
+      .sort();
+    startTime = dayStarts[0] ?? null;
+  }
+  if (!startTime) return null;
+
+  const prices = collectPrices(content);
+  const description =
+    typeof content.Description === "string" && content.Description.trim()
+      ? content.Description.trim()
+      : null;
+  const venue = sessions.find((s) => s.venue)?.venue ?? null;
+
+  return {
+    title,
+    description,
+    startTime,
+    endTime: ends.length > 0 ? ends[ends.length - 1] : null,
+    priceMin: prices.length > 0 ? Math.min(...prices) : null,
+    priceMax: prices.length > 0 ? Math.max(...prices) : null,
+    venue,
+    eventOver: content.EventOver === true,
+    sessionDays,
+  };
+}

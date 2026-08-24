@@ -85,6 +85,8 @@ describe("processBatch → deepseek_category_cache integration", () => {
       "sistic",
       "ev-cache-1",
       expect.arrayContaining(["music"]),
+      // 4th arg: the title, which backs the normalised-title cache key.
+      expect.any(String),
     );
   });
 
@@ -109,6 +111,8 @@ describe("processBatch → deepseek_category_cache integration", () => {
       "meetup",
       "ev-cache-2",
       expect.arrayContaining(["music", "free"]),
+      // 4th arg: the title, which backs the normalised-title cache key.
+      expect.any(String),
     );
   });
 
@@ -154,7 +158,13 @@ describe("processBatch → deepseek_category_cache integration", () => {
       },
     ]);
 
-    expect(mockPutCachedCategory).toHaveBeenCalledWith("meetup", "ev-cache-4", ["others"]);
+    expect(mockPutCachedCategory).toHaveBeenCalledWith(
+      "meetup",
+      "ev-cache-4",
+      ["others"],
+      // 4th arg: the title, which backs the normalised-title cache key.
+      expect.any(String),
+    );
     // Still no events UPDATE — nothing changed, so there is nothing to write.
     expect(mockUpdate).not.toHaveBeenCalled();
   });
