@@ -8,6 +8,7 @@ import {
   parseDateString,
   extractKallangDate,
   extractKallangJsonLdInstant,
+  extractKallangTextCardTime,
   needsTimeEnrichment,
 } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
@@ -22,7 +23,19 @@ import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
-const EVENTS_URL = `${BASE_URL}/events`;
+/**
+ * AEM listing URL (2026-08-24). The pre-rebuild `${BASE_URL}/events` still
+ * answers HTTP 200 with a content-less shell — no event cards, no
+ * `href="/events/<slug>"` links — so pointing at the wrong path here fails as
+ * a SILENT `{found: 0, status: success}`, which is exactly how this scraper
+ * went unnoticed for 60 days. Exported so a test can pin it.
+ */
+export const EVENTS_URL = `${BASE_URL}/en/things-to-do/events.html`;
+/**
+ * Legacy Drupal-era listing, retained ONLY as a fallback for
+ * `parseEventCards`. See `scrapeSportsHub`.
+ */
+const LEGACY_EVENTS_URL = `${BASE_URL}/events`;
 const MAX_PAGES = 3;
 // Cap how many detail pages we fetch per scraper run (price + time).
 const MAX_DETAIL_FETCHES = 100;
@@ -39,6 +52,195 @@ export function slugFromHref(href: string, title: string): string {
 }
 
 const stripTags = stripHtmlTags;
+
+/**
+ * The Kallang / Sports Hub AEM listing parser (2026-08-24).
+ *
+ * ADDED as the primary listing path when thekallang.com.sg was rebuilt on
+ * Adobe AEM. `parseEventCards` (below) is left untouched as the legacy
+ * fallback — see the four-step MODIFY/REMOVE discipline in CLAUDE.md.
+ *
+ * AEM's `cardListing` component server-renders the WHOLE event list as an
+ * HTML-escaped JSON blob in its `data-props` attribute:
+ *
+ *   <div data-cmp-is="cardListing" data-component="cardListing"
+ *        data-props="{&quot;cardList&quot;:[…],&quot;featuredCardList&quot;:[…]}">
+ *
+ * So the listing needs no DOM scraping and no headless browser: one GET
+ * yields structured data. Notable properties, all verified live:
+ *
+ *  - `cardList` is the authoritative complete list (33 events on capture day).
+ *    `featuredCardList` is a 2-row hero duplicate of entries already present
+ *    in `cardList`, and is deduped away by `webDetailPath`.
+ *  - There is NO pagination — the blob is the whole list. `MAX_PAGES` no
+ *    longer applies to this path.
+ *  - Each row carries `dates: string[]` of YYYY-MM-DD days, so no date text
+ *    parsing happens at the listing level at all.
+ *  - `dates[]` is PREFERRED over the `displayDate` prose because the two
+ *    genuinely disagree on live rows (Power Station: "22 Aug 2026" vs
+ *    ["2026-08-20"]; Pokémon RUN: "7 & 8 Nov 2026" vs 06/07 Nov). `dates[]`
+ *    is machine data; `displayDate` is editor-typed. `displayDate` is still
+ *    kept verbatim as `raw_date_text` so the rule engine, the detail-page
+ *    drift correction, and `applyDateAutoFix` all keep a text signal — and
+ *    for "Multiple dates" rows it is the only human-readable label there is.
+ *  - Non-contiguous `dates[]` become a RECURRING series with one occurrence
+ *    per listed day rather than a first→last span. Fan Swap Zone runs 9 days
+ *    scattered across Aug/Oct/Dec; spanning them would advertise four months
+ *    of phantom availability.
+ *
+ * There is no `application/ld+json` anywhere on the new site (listing or
+ * detail), so `extractKallangJsonLdInstant` is dead weight for this source
+ * now — it is still called in `scrapeSportsHub` and still correctly returns
+ * null, so it costs nothing and keeps working if the CMS ever re-adds it.
+ */
+interface AemCard {
+  title?: unknown;
+  description?: unknown;
+  displayDate?: unknown;
+  dates?: unknown;
+  venue?: unknown;
+  priceType?: unknown;
+  tag?: unknown;
+  image?: unknown;
+  imageMobile?: unknown;
+  webDetailPath?: unknown;
+}
+
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `/en/things-to-do/events/good-pet-fair.html` → `good-pet-fair`. */
+function aemSlug(webDetailPath: string, fallbackTitle: string): string {
+  return slugFromUrl(webDetailPath.replace(/\.html$/i, ""), fallbackTitle);
+}
+
+export function parseCardListingJson(html: string): ScraperEvent[] {
+  if (!html) return [];
+
+  const blobRe = /data-cmp-is="cardListing"[^>]*?\sdata-props="([^"]*)"/gi;
+  const byPath = new Map<string, ScraperEvent>();
+  let blob: RegExpExecArray | null;
+
+  while ((blob = blobRe.exec(html)) !== null) {
+    let props: { cardList?: unknown; featuredCardList?: unknown };
+    try {
+      props = JSON.parse(decodeHtmlEntities(blob[1]));
+    } catch {
+      // A malformed blob must not take the run down — the caller falls back
+      // to the legacy card parser and, failing that, logs a real zero.
+      continue;
+    }
+
+    // cardList FIRST so its richer rows (they carry `dates`/`priceType`,
+    // which featuredCardList entries do not) win the dedup.
+    for (const list of [props.cardList, props.featuredCardList]) {
+      if (!Array.isArray(list)) continue;
+      for (const raw of list) {
+        const event = cardToEvent(raw as AemCard);
+        if (!event) continue;
+        const key = event.source_url ?? event.source_id;
+        if (byPath.has(key)) continue;
+        byPath.set(key, event);
+      }
+    }
+  }
+
+  return [...byPath.values()];
+}
+
+function cardToEvent(card: AemCard): ScraperEvent | null {
+  const title = typeof card.title === "string" ? card.title.trim() : "";
+  const webDetailPath = typeof card.webDetailPath === "string" ? card.webDetailPath : "";
+  if (!title || !webDetailPath) return null;
+
+  const displayDate = typeof card.displayDate === "string" ? card.displayDate.trim() : "";
+  const days = Array.isArray(card.dates)
+    ? [
+        ...new Set(
+          card.dates.filter((d): d is string => typeof d === "string" && ISO_DAY_RE.test(d)),
+        ),
+      ].sort()
+    : [];
+  // No machine date and no prose → nothing to anchor the event to. Skipping is
+  // correct (the old parser did the same for an unparseable card) but it must
+  // stay observable, hence the counter logged by the caller.
+  if (days.length === 0) return null;
+
+  const startDay = days[0];
+  const endDay = days[days.length - 1];
+  // Contiguity decides span-vs-series. A gap means the venue is NOT open
+  // in between, so a first→last span would be a lie.
+  const contiguous = days.every((d, i) => i === 0 || dayAfter(days[i - 1]) === d);
+
+  const venue = typeof card.venue === "string" ? card.venue.trim() : "";
+  const rawDesc = typeof card.description === "string" ? stripTags(card.description).trim() : "";
+  const description = rawDesc
+    ? (venue ? `${rawDesc} (${venue})` : rawDesc).slice(0, 500)
+    : venue || null;
+
+  const tagName =
+    card.tag &&
+    typeof card.tag === "object" &&
+    typeof (card.tag as { name?: unknown }).name === "string"
+      ? (card.tag as { name: string }).name
+      : "";
+
+  const imageRaw =
+    typeof card.image === "string" && card.image
+      ? card.image
+      : typeof card.imageMobile === "string"
+        ? card.imageMobile
+        : "";
+
+  // `priceType` is the CMS's own Free/Payable tag — the same class of
+  // authoritative CMS signal as visitsg's `cardPillCategory`. Anything other
+  // than an explicit "Free" stays paid; upsert-time price priority still
+  // corrects an optimistic free flag if a >0 price turns up later.
+  const isFree = typeof card.priceType === "string" && /^free$/i.test(card.priceType.trim());
+
+  const sourceUrl = resolveUrl(webDetailPath);
+  const event: ScraperEvent = {
+    title,
+    description,
+    start_time: `${startDay}T00:00:00.000Z`,
+    end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00.000Z` : null,
+    category: categorizeEvent(`${tagName} ${title}`, description, isFree, "sportshub"),
+    is_free: isFree,
+    is_sold_out: false,
+    ticket_url: sourceUrl,
+    image_url: imageRaw ? resolveUrl(imageRaw) : null,
+    source: "sportshub",
+    raw_date_text: displayDate || null,
+    source_id: aemSlug(webDetailPath, title),
+    source_url: sourceUrl,
+  };
+
+  if (days.length > 1 && !contiguous) {
+    event.is_recurring = true;
+    event.recurrence_pattern = displayDate || null;
+    event.end_time = `${endDay}T00:00:00.000Z`;
+    event._pendingOccurrences = days.map((date) => ({ date }));
+  }
+
+  return event;
+}
+
+/** Next calendar day for a YYYY-MM-DD string, via the Luxon SGT wrapper. */
+function dayAfter(day: string): string {
+  return DateTime.fromISO(day, { zone: SGT }).plus({ days: 1 }).toFormat("yyyy-MM-dd");
+}
+
+/** Minimal entity decode for a `data-props` attribute value. */
+function decodeHtmlEntities(s: string): string {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&#34;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
 
 /**
  * Parse all event cards from Kallang/Sports Hub HTML.
@@ -147,10 +349,7 @@ export async function scrapeSportsHub(): Promise<{
   const inserts: ScraperEvent[] = [];
   const seen = new Set<string>();
 
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const url = page === 0 ? EVENTS_URL : `${EVENTS_URL}?page=${page}`;
-
-    let html: string;
+  const fetchListing = async (url: string, label: string): Promise<string | null> => {
     try {
       const res = await politeFetch(url, {
         headers: {
@@ -160,28 +359,77 @@ export async function scrapeSportsHub(): Promise<{
         },
       });
       if (!res.ok) {
-        console.warn(`[sportshub] HTTP ${res.status} on page ${page}`);
-        break;
+        console.warn(`[sportshub] HTTP ${res.status} on ${label}`);
+        return null;
       }
-      html = await res.text();
+      return await res.text();
     } catch (err) {
-      console.error(`[sportshub] Fetch error on page ${page}: ${err}`);
-      break;
+      console.error(`[sportshub] Fetch error on ${label}: ${err}`);
+      return null;
     }
+  };
 
-    const cards = parseEventCards(html);
-    console.log(`[sportshub] Page ${page}: ${cards.length} event cards`);
-
-    if (cards.length === 0) break;
-
+  const collect = (cards: ScraperEvent[]): number => {
+    let added = 0;
     for (const card of cards) {
       if (seen.has(card.source_id)) continue;
       seen.add(card.source_id);
       inserts.push(card);
+      added++;
+    }
+    return added;
+  };
+
+  // ---- Path A (primary, 2026-08-24): AEM cardListing JSON --------------
+  // One GET is the whole list — the blob is not paginated. See
+  // `parseCardListingJson` for why this replaced the DOM scrape.
+  const aemHtml = await fetchListing(EVENTS_URL, "AEM listing");
+  if (aemHtml) {
+    const fromJson = parseCardListingJson(aemHtml);
+    console.log(`[sportshub] AEM cardListing: ${fromJson.length} events`);
+    collect(fromJson);
+
+    // Belt-and-braces: if the CMS ever re-renders real cards into this page,
+    // pick those up too rather than depending on the blob alone.
+    if (inserts.length === 0) {
+      const domCards = parseEventCards(aemHtml);
+      if (domCards.length > 0) {
+        console.warn(`[sportshub] AEM blob empty; fell back to DOM cards on the AEM page`);
+        collect(domCards);
+      }
+    }
+  }
+
+  // ---- Path B (legacy fallback): the pre-rebuild Drupal card DOM --------
+  // Kept so a partial CMS rollback, a cached edge response, or a
+  // staging/alternate host serving the old template still yields events
+  // instead of a silent zero. Skipped entirely once Path A produced rows, so
+  // the healthy case costs no extra requests.
+  if (inserts.length === 0) {
+    console.warn(`[sportshub] AEM listing yielded 0 events — trying legacy ${LEGACY_EVENTS_URL}`);
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const url = page === 0 ? LEGACY_EVENTS_URL : `${LEGACY_EVENTS_URL}?page=${page}`;
+      const html = await fetchListing(url, `legacy page ${page}`);
+      if (!html) break;
+      const cards = parseEventCards(html);
+      console.log(`[sportshub] Legacy page ${page}: ${cards.length} event cards`);
+      if (cards.length === 0) break;
+      collect(cards);
     }
   }
 
   console.log(`[sportshub] Total events collected: ${inserts.length}`);
+
+  // A zero here is a BROKEN scraper, not an empty venue calendar — The
+  // Kallang always has upcoming concerts. The AEM rebuild produced exactly
+  // this shape (`{found: 0}` + status success) and went unnoticed for 60
+  // days, so say so loudly enough to show up in the digest / run log.
+  if (inserts.length === 0) {
+    console.error(
+      `[sportshub] ZERO events parsed from ${EVENTS_URL} — the listing markup has likely changed again. ` +
+        `Expected an AEM cardListing data-props blob with a cardList array.`,
+    );
+  }
 
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
@@ -347,6 +595,47 @@ export async function scrapeSportsHub(): Promise<{
               );
               return;
             }
+
+            // Strategy -0.5 (ADDED 2026-08-24, AEM rebuild): the labelled
+            // `tkg-text-card` "Event Time" panel. This is the ONLY structural
+            // time signal left on the new detail pages — JSON-LD is gone —
+            // and it must run AHEAD of the prose strategies below, which read
+            // an unbounded character window and can therefore pick up a clock
+            // time belonging to a NEIGHBOURING panel (Doors Open, Language, …)
+            // on the AEM template. The prose strategies are left untouched as
+            // the fallback for any page shape this reader declines.
+            const panelTime = extractKallangTextCardTime(html);
+            if (panelTime) {
+              const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
+              const hh = String(panelTime.hour).padStart(2, "0");
+              const mi = String(panelTime.minute).padStart(2, "0");
+              event.start_time = `${yyyy}-${mm}-${dd}T${hh}:${mi}:00+08:00`;
+              console.log(
+                `[sportshub] Enriched from Event Time panel "${event.title?.slice(0, 40)}" → ${event.start_time}`,
+              );
+              return;
+            }
+
+            // AEM pages get NO prose fallback. The strategies below scan an
+            // unbounded/200-char text window and were written for the old
+            // Drupal template, where doors and show time sat adjacent in one
+            // sentence ("DOORS OPEN TIME: 6:30 PM. Show starts at 7:30 PM" —
+            // still covered by their own tests). On the AEM template each fact
+            // is its OWN card, so that window spills into the next panel and
+            // Strategy 1 returns a clock time belonging to a different field:
+            // an empty "Event Time" card between "Doors Open Time" 6PM and a
+            // "Language" card reading 8PM yields a confident, wrong 20:00.
+            //
+            // This is an ADDED guard rather than an edit to the Strategy 1
+            // regex (CLAUDE.md ADD-only discipline): the regex is correct for
+            // the markup it was written against, and the two tests pinning it
+            // stay green. On an AEM page the structural reader above is the
+            // only trustworthy signal, so its "no" is final and the event
+            // falls through to the DeepSeek backstop — which is the honest
+            // outcome. A wrong time is worse than an unresolved one:
+            // unresolved is visible in the digest and repairable, wrong is
+            // neither.
+            if (/tkg-text-card__title/i.test(html)) return;
 
             const text = html.replace(/<[^>]+>/g, " ");
 
