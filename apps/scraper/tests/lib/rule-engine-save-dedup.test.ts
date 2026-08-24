@@ -111,3 +111,104 @@ describe("saveRule dedup", () => {
     ).rejects.toThrow(/saveRule failed: boom/);
   });
 });
+
+/**
+ * The two unique constraints can collide (2026-08-24).
+ *
+ * `date_format_rules` carries BOTH `UNIQUE (source, regex_pattern)` — the
+ * upsert's conflict target, one rule per format — and the older
+ * `UNIQUE (source, pattern_name)`. The latter is deliberate, not leftover:
+ * migration 20260810000000 says "the old key stays enforced (a single source
+ * should not reuse one name for two formats either)".
+ *
+ * But an upsert can only declare ONE conflict target. So when the model reuses
+ * an existing `pattern_name` with a DIFFERENT regex, the row is new by the
+ * conflict target and duplicate by the other constraint, and the insert dies:
+ *
+ *   saveRule failed: duplicate key value violates unique constraint
+ *   "uq_date_format_rules_source_pattern"
+ *
+ * Observed in a real scrape (sportshub / "Good Pet Fair") and reproduced
+ * directly against production. The learned rule is simply lost — the call to
+ * DeepSeek was already paid for, so this is exactly the "a call that cannot end
+ * in a saved rule must not be wasted" property the digest exists to protect.
+ *
+ * Fixed by retrying once with a disambiguated name rather than by dropping the
+ * constraint: the constraint encodes a real invariant, and the name is a free
+ * label so suffixing it costs nothing.
+ */
+describe("saveRule — pattern_name collision with a different regex", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("retries with a disambiguated name instead of losing the rule", async () => {
+    upsert
+      .mockResolvedValueOnce({
+        error: {
+          message:
+            'duplicate key value violates unique constraint "uq_date_format_rules_source_pattern"',
+        },
+      })
+      .mockResolvedValueOnce({ error: null });
+
+    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    await saveRule("sportshub", {
+      pattern_name: "day_range_same_month_year",
+      regex_pattern: "^A_DIFFERENT_REGEX$",
+      extract_function: "return null;",
+      examples: ["22 - 23 Aug 2026"],
+    });
+
+    expect(upsert).toHaveBeenCalledTimes(2);
+    const [retryRow, retryOpts] = upsert.mock.calls[1];
+    // Same format, same conflict target — only the free-text label changes.
+    expect(retryRow.regex_pattern).toBe("^A_DIFFERENT_REGEX$");
+    expect(retryOpts.onConflict).toBe("source,regex_pattern");
+    expect(retryRow.pattern_name).not.toBe("day_range_same_month_year");
+    expect(retryRow.pattern_name).toMatch(/^day_range_same_month_year_/);
+  });
+
+  it("does not retry a failure that is not a pattern_name collision", async () => {
+    // A regex-target conflict or any other error must surface as before —
+    // retrying under a new name would hide a real problem.
+    upsert.mockResolvedValueOnce({ error: { message: "permission denied for relation" } });
+
+    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    await expect(
+      saveRule("sportshub", {
+        pattern_name: "whatever",
+        regex_pattern: "^X$",
+        extract_function: "return null;",
+        examples: ["x"],
+      }),
+    ).rejects.toThrow(/permission denied/);
+
+    expect(upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the collision retry failing so a lost rule is still visible", async () => {
+    upsert
+      .mockResolvedValueOnce({
+        error: {
+          message:
+            'duplicate key value violates unique constraint "uq_date_format_rules_source_pattern"',
+        },
+      })
+      .mockResolvedValueOnce({ error: { message: "still broken" } });
+
+    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    // saveRule THROWS on failure; the caller catches and records it for the
+    // digest's "Rule Save Failures" section, so the loss stays visible.
+    await expect(
+      saveRule("sportshub", {
+        pattern_name: "day_range_same_month_year",
+        regex_pattern: "^B$",
+        extract_function: "return null;",
+        examples: ["x"],
+      }),
+    ).rejects.toThrow(/still broken/);
+
+    expect(upsert).toHaveBeenCalledTimes(2);
+  });
+});

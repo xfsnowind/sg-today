@@ -2,6 +2,7 @@ import { supabase } from "./supabase.js";
 import type { DateFormatRule } from "@sg-today/types";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
+import { createHash } from "node:crypto";
 
 export interface RuleResult {
   start: string | null;
@@ -120,17 +121,18 @@ export async function saveRule(
   // Low-confidence / one-off rules persist with is_active=false so admins can
   // promote them via /admin/rules instead of the rule being silently dropped.
   const isActive = options.is_active ?? true;
+  const row = (patternName: string) => ({
+    source,
+    pattern_name: patternName,
+    regex_pattern: rule.regex_pattern,
+    extract_logic: rule.extract_function,
+    example_input: rule.examples[0] ?? null,
+    priority: 5,
+    is_active: isActive,
+    auto_generated: true,
+  });
   const { error } = await supabase.from("date_format_rules").upsert(
-    {
-      source,
-      pattern_name: rule.pattern_name,
-      regex_pattern: rule.regex_pattern,
-      extract_logic: rule.extract_function,
-      example_input: rule.examples[0] ?? null,
-      priority: 5,
-      is_active: isActive,
-      auto_generated: true,
-    },
+    row(rule.pattern_name),
     // Dedup on the REGEX, not `pattern_name`. `pattern_name` is chosen freely by
     // the model, so the same format saved under a new label used to insert a
     // synonym instead of updating: production reached 312 rules of which 71
@@ -141,13 +143,66 @@ export async function saveRule(
     // that key could not work — a format's identity is its regex.)
     { onConflict: "source,regex_pattern" },
   );
-  if (error) {
-    console.error(
-      `[rule-engine] saveRule failed for ${source}/${rule.pattern_name}:`,
-      error.message,
-      error.details,
-      error.hint,
+  if (!error) return;
+
+  // The table carries TWO unique keys and an upsert can only name one conflict
+  // target. `(source, regex_pattern)` is the target above (one rule per
+  // format); `(source, pattern_name)` is also enforced on purpose — migration
+  // 20260810000000 kept it so one source cannot reuse a single name for two
+  // formats. When the model reuses an existing NAME with a genuinely different
+  // REGEX, the row is new by the conflict target and duplicate by the other
+  // key, so the insert dies and the learned rule is lost — after the DeepSeek
+  // call was already paid for (observed live: sportshub / "Good Pet Fair").
+  //
+  // Retry once under a disambiguated name. `pattern_name` is a free-text label
+  // the model picks, so suffixing it costs nothing, whereas dropping the
+  // constraint would discard a real invariant. The conflict target is
+  // unchanged, so a later save of this same regex still UPDATES this row
+  // rather than adding a synonym.
+  if (isPatternNameCollision(error.message)) {
+    const disambiguated = `${rule.pattern_name}_${hashSuffix(rule.regex_pattern)}`;
+    console.warn(
+      `[rule-engine] pattern_name "${rule.pattern_name}" already used by a different regex on ${source}; retrying as "${disambiguated}"`,
     );
-    throw new Error(`saveRule failed: ${error.message}`);
+    const { error: retryError } = await supabase
+      .from("date_format_rules")
+      .upsert(row(disambiguated), { onConflict: "source,regex_pattern" });
+    if (!retryError) return;
+    console.error(
+      `[rule-engine] saveRule retry failed for ${source}/${disambiguated}:`,
+      retryError.message,
+    );
+    throw new Error(`saveRule failed: ${retryError.message}`);
   }
+
+  console.error(
+    `[rule-engine] saveRule failed for ${source}/${rule.pattern_name}:`,
+    error.message,
+    error.details,
+    error.hint,
+  );
+  throw new Error(`saveRule failed: ${error.message}`);
+}
+
+/** True for a `(source, pattern_name)` unique violation specifically. */
+function isPatternNameCollision(message: string | undefined): boolean {
+  return !!message && /uq_date_format_rules_source_pattern/.test(message);
+}
+
+/**
+ * Short stable suffix derived from the regex, so the same format always
+ * disambiguates to the same name.
+ *
+ * Stability is the whole point: a random suffix would insert a new synonym row
+ * on every scrape, which is exactly the problem the regex conflict target was
+ * introduced to solve.
+ *
+ * sha256 rather than a rolled 32-bit string hash — the cheap version truncated
+ * to 6 base-36 chars collided on 6.9% of 200k distinct regexes, and a residual
+ * collision here reads as the original duplicate-key failure (the retry would
+ * hit the same `pattern_name` again). 10 hex chars keeps the label readable
+ * while making that practically unreachable.
+ */
+function hashSuffix(input: string): string {
+  return createHash("sha256").update(input).digest("hex").slice(0, 10);
 }
