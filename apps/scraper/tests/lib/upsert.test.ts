@@ -594,9 +594,14 @@ describe("upsertEvents", () => {
         }),
       ]);
 
-      expect(mockGetCachedCategory).toHaveBeenCalledWith("meetup", "ev-others");
+      // Title is now passed so the normalised-title fallback is reachable.
+      expect(mockGetCachedCategory).toHaveBeenCalledWith(
+        "meetup",
+        "ev-others",
+        "Random Mystery Gathering",
+      );
       expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
-      expect(mockRecordCategoryCacheHit).toHaveBeenCalledWith("meetup");
+      expect(mockRecordCategoryCacheHit).toHaveBeenCalledWith("meetup", undefined);
     });
 
     it("on cache miss: falls through to enqueueSuspicious (no stat hit)", async () => {

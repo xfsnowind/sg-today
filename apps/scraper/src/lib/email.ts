@@ -455,6 +455,21 @@ function renderDeepSeekSection(stats: DeepSeekStats): string {
     const cacheTotal = categoryCacheEntries.reduce((sum, [, n]) => sum + n, 0);
     const breakdown = categoryCacheEntries.map(([s, n]) => `${s}: ${n}`).join(" · ");
     lines.push("", `Category cache hits (saved): ${cacheTotal} — ${breakdown}`);
+    // Of those, how many came from a sibling event's answer via the
+    // normalised-title fallback rather than the event's own cache row. Broken
+    // out so reuse-by-similarity is visible: if title normalisation regressed,
+    // this number would quietly drop to zero while the total still looked fine.
+    const titleEntries = Object.entries(stats.category_cache_title_hits_by_source ?? {}).sort(
+      (a, b) => b[1] - a[1],
+    );
+    if (titleEntries.length > 0) {
+      const titleTotal = titleEntries.reduce((sum, [, n]) => sum + n, 0);
+      lines.push(
+        `  of which via normalised title: ${titleTotal} — ${titleEntries
+          .map(([s, n]) => `${s}: ${n}`)
+          .join(" · ")}`,
+      );
+    }
   }
 
   if (stats.category_batches > 0) {

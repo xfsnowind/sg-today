@@ -20,11 +20,20 @@
  * swallow (the upsert path swallows and falls through to enqueueSuspicious).
  */
 import { supabase } from "./supabase.js";
+import { categoryTitleKey } from "./category-title-key.js";
 
 export const CATEGORY_CACHE_TTL_DAYS = 365;
 
 export interface CachedCategoryAnswer {
   categories: string[];
+  /**
+   * True when the answer came from the normalised-title FALLBACK rather than
+   * this event's own `(source, source_id)` row. Surfaced so the caller can
+   * report the two separately — a title-key hit is a real saving but it is a
+   * sibling's answer, and conflating it with an exact hit would hide how much
+   * of the cache is actually reuse-by-similarity.
+   */
+  viaTitleKey: boolean;
 }
 
 /**
@@ -35,6 +44,7 @@ export interface CachedCategoryAnswer {
 export async function getCachedDeepSeekCategory(
   source: string,
   sourceId: string,
+  title?: string | null,
 ): Promise<CachedCategoryAnswer | null> {
   const { data, error } = await supabase
     .from("deepseek_category_cache")
@@ -44,11 +54,17 @@ export async function getCachedDeepSeekCategory(
     .maybeSingle();
 
   if (error) throw new Error(`deepseek_category_cache select failed: ${error.message}`);
-  if (!data) return null;
+
+  const ttlMs = CATEGORY_CACHE_TTL_DAYS * 86_400_000;
+
+  // Exact key missed (or expired) — try the normalised-title fallback. This is
+  // what rescues sources that mint a new id for the same listing every day.
+  if (!data || Date.now() - new Date(data.created_at as string).getTime() > ttlMs) {
+    return getByTitleKey(source, title, ttlMs);
+  }
 
   const createdAt = new Date(data.created_at as string).getTime();
   const ageMs = Date.now() - createdAt;
-  const ttlMs = CATEGORY_CACHE_TTL_DAYS * 86_400_000;
   if (ageMs > ttlMs) return null;
 
   // Telemetry — fire-and-forget. A separate UPDATE (not UPSERT) so a hot row
@@ -70,7 +86,46 @@ export async function getCachedDeepSeekCategory(
 
   return {
     categories: (data.categories as string[]) ?? [],
+    viaTitleKey: false,
   };
+}
+
+/**
+ * Fallback lookup on `(source, title_key)`, newest row first.
+ *
+ * Returns null whenever the title carries no reusable signal, so a bare date
+ * or a 2-letter name can never collide a whole source onto one shared row —
+ * those events keep the previous exact-key-only behaviour and pay for their
+ * own answer.
+ *
+ * Telemetry is deliberately NOT bumped here: `hit_count` / `last_hit_at`
+ * describe the row's own event, and inflating them from sibling reads would
+ * corrupt the "coldest entries" admin sort this table is indexed for.
+ */
+async function getByTitleKey(
+  source: string,
+  title: string | null | undefined,
+  ttlMs: number,
+): Promise<CachedCategoryAnswer | null> {
+  const titleKey = categoryTitleKey(title);
+  if (!titleKey) return null;
+
+  const { data, error } = await supabase
+    .from("deepseek_category_cache")
+    .select("categories, created_at")
+    .eq("source", source)
+    .eq("title_key", titleKey)
+    .order("created_at", { ascending: false })
+    .limit(1);
+
+  if (error) throw new Error(`deepseek_category_cache title_key select failed: ${error.message}`);
+  const row = data?.[0];
+  if (!row) return null;
+  if (Date.now() - new Date(row.created_at as string).getTime() > ttlMs) return null;
+
+  const categories = (row.categories as string[]) ?? [];
+  if (categories.length === 0) return null;
+  return { categories, viaTitleKey: true };
 }
 
 /**
@@ -85,12 +140,15 @@ export async function putCachedDeepSeekCategory(
   source: string,
   sourceId: string,
   categories: string[],
+  title?: string | null,
 ): Promise<void> {
   const { error } = await supabase.from("deepseek_category_cache").upsert(
     {
       source,
       source_id: sourceId,
       categories,
+      // Null when the title carries no reusable signal — see getByTitleKey.
+      title_key: categoryTitleKey(title),
       created_at: new Date().toISOString(),
       last_hit_at: new Date().toISOString(),
     },
