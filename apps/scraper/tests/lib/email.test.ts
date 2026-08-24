@@ -113,6 +113,113 @@ describe("sendScrapeDigest", () => {
     expect(body.text).toContain("Occurrence RPC fallback hits: 3");
   });
 
+  it("reports a zero-found source's consecutive-day streak so day-1 and day-60 are distinguishable", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+        category: { fixed: [], rulesSaved: 0 },
+        price: { fixed: [], rulesSaved: 0 },
+        ruleSaveFailures: [],
+        health: {
+          failedSources: [],
+          zeroFoundSources: ["esplanade", "sportshub"],
+          zeroStreaks: { esplanade: 56, sportshub: 60 },
+          occurrenceFallbackHits: 0,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    // The streak is the whole point: a 60-day outage must not render
+    // identically to a first-day blip, which is how this went unnoticed.
+    expect(body.text).toContain("sportshub (60d)");
+    expect(body.text).toContain("esplanade (56d)");
+  });
+
+  it("escalates the subject line when a zero-found streak crosses the alert threshold", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        health: {
+          failedSources: [],
+          zeroFoundSources: ["sportshub"],
+          zeroStreaks: { sportshub: 60 },
+          occurrenceFallbackHits: 0,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    // A warning nobody can see in the inbox is a warning that gets ignored.
+    expect(body.subject).toContain("ACTION REQUIRED");
+  });
+
+  it("still reports an expected-empty source instead of hiding it (activesg)", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        health: {
+          failedSources: [],
+          zeroFoundSources: [],
+          expectedEmptySources: ["activesg"],
+          zeroStreaks: {},
+          occurrenceFallbackHits: 0,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    // Never silently drop a warning: activesg is separated from real breaks
+    // so it stops diluting them, but it is still reported.
+    expect(body.text).toContain("activesg");
+    expect(body.text).toContain("Expected empty");
+    // ...and it must NOT be presented as a silent selector break.
+    const breakLine = body.text
+      .split("\n")
+      .find((l: string) => l.includes("possible silent selector break"));
+    expect(breakLine).toBeUndefined();
+  });
+
+  it("reports source fetch failures (HTTP status) instead of swallowing them", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        health: {
+          failedSources: [],
+          zeroFoundSources: ["heritage-fest"],
+          zeroStreaks: { "heritage-fest": 41 },
+          fetchFailures: [
+            { source: "heritage-fest", url: "https://www.heritage.sg/x", status: 403, count: 17 },
+          ],
+          occurrenceFallbackHits: 0,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    // A 403 and "no events today" must never look the same in the digest.
+    expect(body.text).toContain("Fetch failures");
+    expect(body.text).toContain("403");
+    expect(body.text).toContain("heritage-fest");
+  });
+
   it("does not render a health section when all sources are healthy", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
