@@ -20,11 +20,17 @@ allowBuilds:
 overrides:
   ws: "^8.21.0"
   # GHSA-23hp-3jrh-7fpw (CRITICAL): node-tar <=7.5.18 decompression/parse DoS.
+  # GHSA-r292-9mhp-454m (HIGH): uncontrolled recursion in mapHas/filesFilter,
+  # uncatchable stack-overflow DoS via a crafted long-path tar. Needs >=7.5.21.
   # @vercel/fun pins tar to exactly 7.5.7, so the lockfile can't pick up the
-  # patch on its own. 7.5.19 is the same 7.5.x patch line — override instead of
-  # allow-listing (an actual fix beats an ignore; same reasoning as `ws` above).
-  # Drop this once @vercel/fun ships with tar >=7.5.19.
-  tar: "^7.5.19"
+  # patch on its own. Both fixes are in the same 7.5.x patch line — override
+  # instead of allow-listing (an actual fix beats an ignore; same reasoning as
+  # `ws` above). NOTE: bumping the floor here is not enough on its own — verify
+  # the RESOLVED version in pnpm-lock.yaml, because a caret range that is
+  # already satisfied by the locked version will NOT be re-resolved by a plain
+  # `pnpm install`.
+  # Drop this once @vercel/fun ships with tar >=7.5.21.
+  tar: "^7.5.21"
   # 2026-07 advisory wave — all same-major patch/minor bumps, so override (real
   # fix) instead of allow-listing. Re-check when next / next-on-pages ship
   # versions that satisfy these on their own, then drop:
