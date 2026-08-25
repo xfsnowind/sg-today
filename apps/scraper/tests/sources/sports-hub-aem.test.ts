@@ -296,3 +296,58 @@ describe("scrapeSportsHub against the AEM pages", () => {
     expect(applyDateAutoFix).toHaveBeenCalled();
   });
 });
+
+/**
+ * 2026-08-25: "Fan Swap Zone at Kallang Wave Mall" landed in admin review as a
+ * single 3 Oct → 22 Dec 2026 span at 8:00 am, while the detail page lists 9
+ * discrete afternoons (12pm–7pm). Three of the four "Multiple dates" rows in
+ * that digest had the same shape.
+ *
+ * `cardToEvent` gets this RIGHT — it reads the machine `dates[]` array and
+ * builds a recurring series with one occurrence per listed day (asserted in the
+ * listing suite above). The late "Generate occurrences for recurring events"
+ * pass then re-derived the same field from `raw_date_text`, which for these
+ * rows is the literal prose "Multiple dates". `parseOccurrenceText` cannot
+ * reduce that to any day, so the good occurrence list was overwritten with
+ * nothing, and `demoteOrphanRecurring` flattened the row to a first→last span —
+ * inventing 11 weeks of phantom availability the venue never claimed.
+ *
+ * The card's `dates[]` is authoritative; a text re-parse must never clobber it.
+ */
+describe("scrapeSportsHub — dates[]-derived occurrences survive the late pass", () => {
+  it("keeps one occurrence per listed day for a 'Multiple dates' row", async () => {
+    const listing = loadFixture("sportshub", LISTING);
+
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === EVENTS_URL
+          ? { ok: true, text: async () => listing }
+          : { ok: true, text: async () => "<html><body>no panels</body></html>" },
+      ),
+    );
+
+    await scrapeSportsHub();
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    const swap = inserted.find((e) => e.title.startsWith("Fan Swap Zone"))!;
+
+    // Still a series, and still carrying every day the card listed.
+    expect(swap.is_recurring).toBe(true);
+    expect(swap._pendingOccurrences?.map((o) => o.date)).toEqual([
+      "2026-08-14",
+      "2026-08-15",
+      "2026-10-03",
+      "2026-10-17",
+      "2026-10-28",
+      "2026-10-29",
+      "2026-12-17",
+      "2026-12-19",
+      "2026-12-22",
+    ]);
+    // NOT demoted to a contiguous first→last span.
+    expect(swap._pendingOccurrences?.length).toBeGreaterThan(1);
+  });
+});
