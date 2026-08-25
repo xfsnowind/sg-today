@@ -8,6 +8,12 @@ import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { normalizeExtractLogic } from "@/lib/extract-logic";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
+import {
+  summarizeOccurrences,
+  isDateOnlyPlaceholder,
+  type OccurrenceRow,
+  type OccurrenceSummary,
+} from "@/lib/occurrence-summary";
 
 interface ReviewEvent {
   id: string;
@@ -19,6 +25,88 @@ interface ReviewEvent {
   end_time: string | null;
   review_status: string;
   deepseek_response: Record<string, unknown> | null;
+  is_recurring: boolean | null;
+}
+
+/** SGT date, with the clock time omitted when the value is a date-only
+ * placeholder. `T00:00:00.000Z` renders as "8:00 am" in Asia/Singapore, and
+ * printing that implies a start time the source never published. */
+function formatSgtSmart(iso: string): string {
+  const dateOnly = isDateOnlyPlaceholder(iso);
+  return new Date(iso).toLocaleString("en-SG", {
+    timeZone: "Asia/Singapore",
+    dateStyle: "medium",
+    ...(dateOnly ? {} : { timeStyle: "short" as const }),
+  });
+}
+
+/** Turn `HH:MM:SS` / `HH:MM:SS-HH:MM:SS` into `12:00 pm` / `12:00 pm-7:00 pm`. */
+function formatClock(t: string): string {
+  const one = (hms: string) => {
+    const [h, m] = hms.split(":");
+    const hour = Number(h);
+    if (!Number.isFinite(hour)) return hms;
+    const suffix = hour < 12 ? "am" : "pm";
+    const h12 = hour % 12 === 0 ? 12 : hour % 12;
+    return `${h12}:${m ?? "00"} ${suffix}`;
+  };
+  const [start, end] = t.split("-");
+  return end ? `${one(start)}\u2013${one(end)}` : one(start);
+}
+
+/**
+ * The date cell for a review row.
+ *
+ * A recurring event's parent `start_time`/`end_time` are only its first and last
+ * day. Rendering that as a range told the admin the event runs continuously —
+ * "Fan Swap Zone at Kallang Wave Mall" showed 3 Oct → 22 Dec 2026 for what is
+ * really 9 separate afternoons (2026-08-25). When occurrence rows exist they are
+ * the authority: show the discrete count and the real shared time, both of which
+ * the parent row cannot express.
+ */
+function OccurrenceDates({
+  event,
+  summary,
+}: {
+  event: ReviewEvent;
+  summary: OccurrenceSummary | undefined;
+}) {
+  // Non-recurring, or occurrences not loaded / genuinely absent: the parent
+  // row's own span is all there is. An is_recurring row with no occurrences is
+  // itself worth flagging — the scraper demotes those, so seeing one here means
+  // the demotion has not run yet.
+  if (!summary || summary.kind === "none") {
+    return (
+      <>
+        <p>{formatSgtSmart(event.start_time)}</p>
+        {event.end_time && <p>to {formatSgtSmart(event.end_time)}</p>}
+        {event.is_recurring && <p className="text-amber-600">recurring, no occurrences yet</p>}
+      </>
+    );
+  }
+
+  if (summary.kind === "series") {
+    return (
+      <>
+        <p className="font-medium text-[var(--color-text)]">{summary.count} dates</p>
+        <p>
+          {formatSgtSmart(`${summary.firstDate}T00:00:00.000Z`)} –{" "}
+          {formatSgtSmart(`${summary.lastDate}T00:00:00.000Z`)}
+        </p>
+        {summary.sharedTime && <p>{formatClock(summary.sharedTime)}</p>}
+      </>
+    );
+  }
+
+  // `span` / `single`: consecutive days (or one day), so a range is honest.
+  return (
+    <>
+      <p>{formatSgtSmart(`${summary.firstDate}T00:00:00.000Z`)}</p>
+      {summary.kind === "span" && <p>to {formatSgtSmart(`${summary.lastDate}T00:00:00.000Z`)}</p>}
+      {summary.sharedTime && <p>{formatClock(summary.sharedTime)}</p>}
+      {summary.kind === "span" && <p>{summary.count} days</p>}
+    </>
+  );
 }
 
 function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void }) {
@@ -311,6 +399,11 @@ function AdminReviewPageInner() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [total, setTotal] = useState(0);
+  // Per-event occurrence summaries for the CURRENT page only. A recurring
+  // event's parent start_time/end_time are just its first and last day kept as
+  // date-only placeholders, so without these a 9-afternoon series and an
+  // 11-week continuous run render identically.
+  const [occurrences, setOccurrences] = useState<Record<string, OccurrenceSummary>>({});
 
   function setFilter(newFilter: FilterValue) {
     setFilterState(newFilter);
@@ -329,7 +422,7 @@ function AdminReviewPageInner() {
     let query = getSupabase()
       .from("events")
       .select(
-        "id, title, source, source_url, raw_date_text, start_time, end_time, review_status, deepseek_response",
+        "id, title, source, source_url, raw_date_text, start_time, end_time, review_status, deepseek_response, is_recurring",
         // The exact count is what makes the backlog size visible. Without it the
         // previous `.limit(100)` made 512 pending rows and 100 pending rows render
         // identically, so an admin working the queue would see it go empty and
@@ -354,21 +447,51 @@ function AdminReviewPageInner() {
     // Replaces a hard `.limit(100)`: rows past the ceiling were not merely
     // un-rendered, they were never fetched, and nothing on the page said so.
     const { data, count } = await query.range(from, from + pageSize - 1);
-    setEvents((data ?? []) as ReviewEvent[]);
+    const rows = (data ?? []) as ReviewEvent[];
+    setEvents(rows);
     setTotal(count ?? 0);
     setLoading(false);
+
+    // Occurrences for the recurring rows in this window. Scoped to one page of
+    // parents (<= 100 ids), so this is a bounded read rather than a table scan.
+    const recurringIds = rows.filter((e) => e.is_recurring).map((e) => e.id);
+    if (recurringIds.length === 0) {
+      setOccurrences({});
+      return;
+    }
+    // PostgREST clamps every response at db-max-rows (1000). A page of 100
+    // long-running series can exceed that, and a truncated read would make
+    // events that DO have occurrences look like they have fewer — the same
+    // clamp that produced a phantom orphan count in the scraper audit. Page
+    // explicitly and stop on the exact count.
+    const collected: Array<OccurrenceRow & { event_id: string }> = [];
+    const CHUNK = 1000;
+    for (let offset = 0; ; offset += CHUNK) {
+      const { data: occ } = await getSupabase()
+        .from("event_occurrences")
+        .select("event_id, date, start_time, end_time")
+        .in("event_id", recurringIds)
+        .order("date", { ascending: true })
+        .range(offset, offset + CHUNK - 1);
+      const batch = (occ ?? []) as Array<OccurrenceRow & { event_id: string }>;
+      collected.push(...batch);
+      if (batch.length < CHUNK) break;
+    }
+
+    const byEvent = new Map<string, OccurrenceRow[]>();
+    for (const row of collected) {
+      const list = byEvent.get(row.event_id);
+      if (list) list.push(row);
+      else byEvent.set(row.event_id, [row]);
+    }
+    const summaries: Record<string, OccurrenceSummary> = {};
+    for (const [eventId, list] of byEvent) summaries[eventId] = summarizeOccurrences(list);
+    setOccurrences(summaries);
   }, [filter, page, pageSize]);
 
   useEffect(() => {
     load();
   }, [load]);
-
-  const formatSGT = (iso: string) =>
-    new Date(iso).toLocaleString("en-SG", {
-      timeZone: "Asia/Singapore",
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
 
   function handleDone() {
     setExpandedId(null);
@@ -459,8 +582,7 @@ function AdminReviewPageInner() {
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-right text-xs text-[var(--color-text-muted)]">
-                        <p>{formatSGT(ev.start_time)}</p>
-                        {ev.end_time && <p>to {formatSGT(ev.end_time)}</p>}
+                        <OccurrenceDates event={ev} summary={occurrences[ev.id]} />
                       </div>
                       <span className="text-[var(--color-text-muted)] text-sm">
                         {expandedId === ev.id ? "▲" : "▼"}
