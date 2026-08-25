@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -130,18 +131,30 @@ async function fetchAnonymousToken(): Promise<string | null> {
       headers: { "User-Agent": SGTODAY_UA, Accept: "application/json" },
     });
     if (!res.ok) {
-      console.warn(`[onepa] anonymous token request failed: HTTP ${res.status}`);
+      console.error(`[onepa] anonymous token request failed: HTTP ${res.status}`);
+      recordFetchFailure({ source: "onepa", url: TOKEN_URL, status: res.status });
       return null;
     }
     const body = (await res.json()) as OnepaTokenResponse;
     return body.access_token ?? null;
   } catch (err) {
-    console.error(`[onepa] anonymous token fetch error: ${err}`);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[onepa] anonymous token fetch error: ${message}`);
+    recordFetchFailure({ source: "onepa", url: TOKEN_URL, error: message });
     return null;
   }
 }
 
-async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]> {
+/**
+ * Fetch one listing page.
+ *
+ * Returns `null` when the upstream REJECTED the request (non-OK status or a
+ * network/timeout error) and `[]` only when the page genuinely carried no
+ * items. The caller must not treat the two alike: an empty page means
+ * end-of-listing, whereas a rejection means our remaining pages are unknown —
+ * reporting that as a quiet day is what let heritage sit dead for 41 days.
+ */
+async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[] | null> {
   const url = EVENTS_URL.replace("{PAGE}", String(page));
   try {
     const res = await politeFetch(url, {
@@ -152,14 +165,17 @@ async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]
       },
     });
     if (!res.ok) {
-      console.warn(`[onepa] HTTP ${res.status} on page ${page}`);
-      return [];
+      console.error(`[onepa] HTTP ${res.status} on page ${page} (${url})`);
+      recordFetchFailure({ source: "onepa", url, status: res.status });
+      return null;
     }
     const body = (await res.json()) as OnepaListResponse;
     return body.Items ?? [];
   } catch (err) {
-    console.error(`[onepa] fetch error on page ${page}: ${err}`);
-    return [];
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[onepa] fetch error on page ${page}: ${message}`);
+    recordFetchFailure({ source: "onepa", url, error: message });
+    return null;
   }
 }
 
@@ -221,6 +237,10 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const items = await fetchEventsPage(token, page);
+    // null = upstream rejected us. Stop rather than spending the remaining
+    // page budget on a source that is refusing the request; the failure is
+    // already recorded for the digest.
+    if (items === null) break;
     if (items.length === 0) break;
 
     for (const item of items) {

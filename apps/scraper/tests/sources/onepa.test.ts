@@ -23,6 +23,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { scrapeOnePA, sgtFromUtcSlot, stripOnepaHtml } from "../../src/sources/onepa.js";
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 
 const TOKEN = "anonymous.jwt.token";
 
@@ -370,5 +371,97 @@ describe("scrapeOnePA", () => {
     expect(ev.description).toContain("evening of classical music");
     expect(ev.description).toContain("Tampines CC");
     expect(ev.description.length).toBeLessThanOrEqual(500);
+  });
+});
+
+/**
+ * 2026-08-25: onepa reported `found: 0` in the digest with an EMPTY failure
+ * section, so an operator could not tell an upstream rejection from a genuinely
+ * quiet listing. Every failure path in onepa.ts returned `[]`/`null` after only
+ * a console.warn — the exact `catch { return null }` shape that hid heritage's
+ * CloudFront 403 for 41 days (see lib/fetch-failure-stats.ts).
+ *
+ * A token 503 and a page 403 need OPPOSITE fixes from a selector break, so all
+ * four rejection paths must reach `drainFetchFailures()`.
+ */
+describe("scrapeOnePA — fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    (upsertEvents as ReturnType<typeof vi.fn>).mockClear();
+    resetFetchFailures();
+  });
+
+  it("records a non-OK token response", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 503 });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f.source).toBe("onepa");
+    expect(f.status).toBe(503);
+    expect(f.url).toContain("anonymous-token");
+  });
+
+  it("records a thrown token error (timeout / DNS)", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("The operation was aborted due to timeout"));
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f.source).toBe("onepa");
+    expect(f.error).toContain("timeout");
+    expect(f.status).toBeUndefined();
+  });
+
+  it("records a non-OK events page response", async () => {
+    mockFetch.mockResolvedValueOnce(mockToken()).mockResolvedValueOnce({ ok: false, status: 403 });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f.source).toBe("onepa");
+    expect(f.status).toBe(403);
+  });
+
+  it("records a thrown events-page error", async () => {
+    mockFetch.mockResolvedValueOnce(mockToken()).mockRejectedValueOnce(new Error("socket hang up"));
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f.source).toBe("onepa");
+    expect(f.error).toContain("socket hang up");
+  });
+
+  it("stops paginating on a page rejection instead of burning MAX_PAGES retries", async () => {
+    // A 403 on page 2 is an access decision, not an end-of-listing marker:
+    // page 1's events must still be kept, and we must not hammer pages 3-6.
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ ID: "PA-Event-keep" })]))
+      .mockResolvedValueOnce({ ok: false, status: 403 });
+
+    const result = await scrapeOnePA();
+    expect(result.found).toBe(1);
+    // 1 token + page 1 + rejected page 2 = 3. No page 3..6.
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+
+    const [f] = drainFetchFailures();
+    expect(f.status).toBe(403);
+  });
+
+  it("records nothing on a clean run", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent()]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    expect(drainFetchFailures()).toEqual([]);
   });
 });
