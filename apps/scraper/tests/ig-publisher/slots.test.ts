@@ -1,0 +1,73 @@
+/**
+ * The publish timetable, as code.
+ *
+ * Owner's slots (2026-08-26), all Asia/Singapore:
+ *   week-preview        Monday    08:00
+ *   family              Wednesday 08:00
+ *   weekend-essentials  Friday    17:30
+ *   next-week           Sunday    17:30
+ *
+ * These live here rather than in the skill's prose because the worker needs
+ * `publishAt` in epoch MILLISECONDS UTC, and hand-converting SGT to epoch is
+ * exactly the kind of arithmetic that goes wrong quietly — an off-by-one-hour
+ * mistake still schedules successfully and just posts at the wrong time.
+ *
+ * Singapore has no DST and has been fixed at UTC+8 since 1982, so a constant
+ * offset is correct here. Codifying that assumption is the point: if SGT ever
+ * gained DST this would need Luxon, and a reader should see that decision rather
+ * than infer it.
+ */
+import { describe, expect, it } from "vitest";
+import { slotFor, publishAtFor, THEME_SLOTS } from "../../../../workers/ig-publisher/src/slots.js";
+
+describe("THEME_SLOTS", () => {
+  it("covers all four cadence themes", () => {
+    expect(Object.keys(THEME_SLOTS).sort()).toEqual([
+      "family",
+      "next-week",
+      "week-preview",
+      "weekend-essentials",
+    ]);
+  });
+
+  it("matches the owner's chosen times", () => {
+    expect(slotFor("week-preview")).toEqual({ weekday: 1, hour: 8, minute: 0 });
+    expect(slotFor("family")).toEqual({ weekday: 3, hour: 8, minute: 0 });
+    expect(slotFor("weekend-essentials")).toEqual({ weekday: 5, hour: 17, minute: 30 });
+    expect(slotFor("next-week")).toEqual({ weekday: 0, hour: 17, minute: 30 });
+  });
+
+  it("returns null for an unknown theme rather than guessing", () => {
+    expect(slotFor("weekend-guide")).toBeNull();
+  });
+});
+
+describe("publishAtFor", () => {
+  it("converts an 08:00 SGT slot to the right UTC instant", () => {
+    // 2026-09-07 is a Monday. 08:00 SGT = 00:00 UTC the same day.
+    const at = publishAtFor("week-preview", "2026-09-07");
+    expect(new Date(at!).toISOString()).toBe("2026-09-07T00:00:00.000Z");
+  });
+
+  it("converts a 17:30 SGT slot, which lands earlier the same UTC day", () => {
+    // 2026-09-11 is a Friday. 17:30 SGT = 09:30 UTC.
+    const at = publishAtFor("weekend-essentials", "2026-09-11");
+    expect(new Date(at!).toISOString()).toBe("2026-09-11T09:30:00.000Z");
+  });
+
+  it("rejects a date whose weekday does not match the theme's slot", () => {
+    // Catching this here beats posting Wednesday's reel on a Thursday. The
+    // batch names directories by publish date, so a wrong date is plausible.
+    expect(publishAtFor("family", "2026-09-07")).toBeNull(); // Monday, not Wednesday
+  });
+
+  it("returns null on a malformed date instead of an Invalid Date", () => {
+    expect(publishAtFor("family", "not-a-date")).toBeNull();
+    expect(publishAtFor("family", "2026-13-40")).toBeNull();
+  });
+
+  it("produces an integer, since the API takes epoch ms", () => {
+    const at = publishAtFor("next-week", "2026-09-13")!; // Sunday
+    expect(Number.isInteger(at)).toBe(true);
+  });
+});

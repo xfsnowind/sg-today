@@ -15,12 +15,21 @@ import {
   isStale,
   MAX_ATTEMPTS,
   STALE_AFTER_MS,
+  matchesSlot,
   type ScheduledPost,
 } from "../../../../workers/ig-publisher/src/schedule.js";
+import { publishAtFor } from "../../../../workers/ig-publisher/src/slots.js";
 
-const NOW = 1_800_000_000_000;
+// Fixed "current time" for these tests: Tue 2026-09-01 00:00 UTC. Pinned rather
+// than Date.now() so the suite cannot start failing tomorrow — but kept near the
+// real date so the fixtures below read as plausible, not as some far-future year.
+const NOW = 1_788_220_800_000;
+// Wed 2026-09-02 08:00 SGT — a real `family` slot just after NOW, so the base
+// fixture satisfies both the future check and the slot cross-check, and each only
+// fires when a test deliberately breaks it.
+const FAMILY_SLOT = publishAtFor("family", "2026-09-02")!;
 const post = (over: Partial<ScheduledPost> = {}): ScheduledPost => ({
-  id: "2026-09-01/family",
+  id: "2026-09-02/family",
   publishAt: NOW + 1000,
   videoUrl: "https://cdn.sgtoday.sg/x/reel.mp4",
   caption: "hi",
@@ -32,7 +41,7 @@ const post = (over: Partial<ScheduledPost> = {}): ScheduledPost => ({
 
 describe("nextDue", () => {
   it("returns a post whose time has come", () => {
-    expect(nextDue([post({ publishAt: NOW - 1 })], NOW)?.id).toBe("2026-09-01/family");
+    expect(nextDue([post({ publishAt: NOW - 1 })], NOW)?.id).toBe("2026-09-02/family");
   });
 
   it("ignores future posts", () => {
@@ -87,7 +96,7 @@ describe("isStale", () => {
 
 describe("validatePost", () => {
   it("accepts a well-formed post", () => {
-    expect(validatePost(post(), NOW)).toEqual([]);
+    expect(validatePost(post({ publishAt: FAMILY_SLOT }), NOW)).toEqual([]);
   });
 
   it("rejects a past publishAt", () => {
@@ -112,5 +121,37 @@ describe("validatePost", () => {
 
   it("caps attempts at the alarm retry budget", () => {
     expect(MAX_ATTEMPTS).toBe(6);
+  });
+});
+
+/**
+ * Cross-checking a post against its theme's fixed slot.
+ *
+ * The four slots are fixed (Mon/Wed 08:00, Fri/Sun 17:30 SGT), so a `publishAt`
+ * that does not land on its theme's slot means someone hand-computed the epoch
+ * and got it wrong — which otherwise schedules fine and just posts at the wrong
+ * time. Cheap to check, and the alternative is finding out from the feed.
+ */
+describe("slot cross-check", () => {
+  it("accepts a publishAt that matches the theme's slot", () => {
+    // Mon 2026-08-31 08:00 SGT
+    const at = publishAtFor("week-preview", "2026-08-31")!;
+    expect(matchesSlot({ theme: "week-preview", publishAt: at })).toBe(true);
+  });
+
+  it("rejects an hour-off timestamp — the classic manual-conversion slip", () => {
+    const at = publishAtFor("week-preview", "2026-08-31")! + 3_600_000;
+    expect(matchesSlot({ theme: "week-preview", publishAt: at })).toBe(false);
+  });
+
+  it("rejects a right-time-wrong-day timestamp", () => {
+    // Wednesday's 08:00 is a valid instant, but not for week-preview.
+    const at = publishAtFor("family", "2026-09-02")!;
+    expect(matchesSlot({ theme: "week-preview", publishAt: at })).toBe(false);
+  });
+
+  it("passes themes with no fixed slot rather than blocking them", () => {
+    // weekend-guide is ad-hoc only; refusing it would break manual scheduling.
+    expect(matchesSlot({ theme: "weekend-guide", publishAt: Date.now() })).toBe(true);
   });
 });

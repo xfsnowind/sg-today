@@ -67,26 +67,40 @@ Anything unconfirmed is excluded. A shorter schedule is fine.
 
 ### Step 3 — Build the timetable
 
-Publish dates come from the cadence in `docs/marketing/strategy/overview.md` §2,
-matching the directory the batch already wrote to:
+The slots are fixed (owner, 2026-08-26), all **Asia/Singapore**:
 
-| Theme | Day |
+| Theme | Slot |
 | --- | --- |
-| `week-preview` | Monday |
-| `family` | Wednesday |
-| `weekend-essentials` | Friday |
-| `next-week` | Sunday |
+| `week-preview` | **Monday 08:00** |
+| `family` | **Wednesday 08:00** |
+| `weekend-essentials` | **Friday 17:30** |
+| `next-week` | **Sunday 17:30** |
 
-Times are **SGT (UTC+8)** and must be converted to epoch milliseconds for the
-worker. Confirm the clock time with the user rather than assuming one — the
-cadence document records the day but not the hour.
+**Do not hand-convert these to epoch milliseconds.** Use
+`publishAtFor(theme, "YYYY-MM-DD")` from
+`workers/ig-publisher/src/slots.ts` — an hour-off conversion still schedules
+successfully and simply posts at the wrong time, with nothing to catch it. The
+helper also verifies the date's weekday matches the theme, so Wednesday's reel
+cannot be scheduled onto a Thursday (the batch names directories by publish date,
+so passing the wrong one is a realistic slip).
 
-Sanity-check every slot before sending:
+```bash
+cd apps/scraper && pnpm tsx -e '
+  import { publishAtFor } from "../../workers/ig-publisher/src/slots.js";
+  for (const [t, d] of [["week-preview","2026-08-31"],["family","2026-09-02"],
+                        ["weekend-essentials","2026-09-04"],["next-week","2026-09-06"]])
+    console.log(t, d, publishAtFor(t, d));
+'
+```
+
+A `null` means the theme is unknown, the date is malformed, or the weekday is
+wrong — fix the input rather than working around it.
+
+Then sanity-check before sending:
 
 - **In the future.** The worker rejects a past `publishAt`, but catching it here
   gives a clearer error than a 400.
 - **At least a few hours out.** A slot minutes away leaves no room to cancel.
-- **Not clashing.** Two reels in the same hour read as spam.
 
 ### Step 4 — Push it
 

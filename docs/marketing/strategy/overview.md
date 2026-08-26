@@ -206,6 +206,14 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 
 > Cadence history: the Saturday "Free Events Roundup" slot was dropped 2026-07-25 (Friday night's Weekend Guide already covers the weekend). The Monday "This Week Preview" slot was briefly dropped in the same trim and restored 2026-07-26.
 
+> **The table above is Xiaohongshu's.** Instagram publishes on the same days at
+> **different times** — Mon 08:00, Wed 08:00, Fri 17:30, Sun 17:30 SGT (set
+> 2026-08-26). Two sets on purpose: the audiences differ, and Friday 11:00 AM is
+> RedNote's measured best-performing slot, so it is not something to overwrite for
+> consistency's sake. The Instagram times are the source of truth in
+> `workers/ig-publisher/src/slots.ts`, which the auto-publisher reads directly —
+> keep them in sync there, not here.
+
 **Post format best practices:**
 - **Cover image:** Bright, clean, with Chinese text overlay. Use Canva templates.
   - Size: 1080×1440px (3:4 ratio, best for 小红书 feed)

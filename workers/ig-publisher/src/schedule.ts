@@ -1,3 +1,5 @@
+import { slotFor, THEME_SLOTS } from "./slots.js";
+
 /**
  * Pure scheduling logic — kept out of the Durable Object so it is testable
  * without a Workers runtime.
@@ -66,6 +68,16 @@ export function validatePost(p: Partial<ScheduledPost>, now: number): string[] {
   } else if (p.publishAt < now) {
     errs.push("publishAt is in the past");
   }
+  // A theme with a fixed slot must land on it — see matchesSlot.
+  if (p.theme && typeof p.publishAt === "number" && !matchesSlot(p)) {
+    const slot = slotFor(p.theme);
+    if (slot) {
+      const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      errs.push(
+        `publishAt does not match the ${p.theme} slot (${days[slot.weekday]} ${String(slot.hour).padStart(2, "0")}:${String(slot.minute).padStart(2, "0")} SGT) — use publishAtFor() rather than converting by hand`,
+      );
+    }
+  }
   if (!p.videoUrl) errs.push("videoUrl is required");
   else if (!/^https:\/\//.test(p.videoUrl)) errs.push("videoUrl must be https");
   // Meta fetches this URL itself, so a localhost or private host can never work.
@@ -74,3 +86,28 @@ export function validatePost(p: Partial<ScheduledPost>, now: number): string[] {
   }
   return errs;
 }
+
+/**
+ * Whether a post's `publishAt` actually lands on its theme's fixed slot.
+ *
+ * The four cadence slots are fixed, so a mismatch means the epoch was computed
+ * by hand and got it wrong — an off-by-an-hour still schedules successfully and
+ * simply posts at the wrong time. Themes with no fixed slot (weekend-guide is
+ * ad-hoc) pass, since refusing them would block legitimate manual scheduling.
+ */
+export function matchesSlot(p: { theme?: string; publishAt?: number }): boolean {
+  if (!p.theme || typeof p.publishAt !== "number") return true;
+  const slot = slotFor(p.theme);
+  if (!slot) return true;
+
+  // Compare in SGT wall-clock, which is what the slot is expressed in.
+  const sgt = new Date(p.publishAt + 8 * 3_600_000);
+  return (
+    sgt.getUTCDay() === slot.weekday &&
+    sgt.getUTCHours() === slot.hour &&
+    sgt.getUTCMinutes() === slot.minute
+  );
+}
+
+/** Exported for callers that want to show the expected slot in an error. */
+export { THEME_SLOTS };
