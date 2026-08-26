@@ -18,6 +18,12 @@ every Instagram caption. Nothing had ever flagged one, because:
 A character count is a computable fact. It does not belong in a prompt the model
 is asked to police itself against.
 
+**But the linter is the BACKSTOP, not the mechanism.** The generating skills state
+the budget as a hard constraint to write TO, because a generate → fail → rewrite
+loop burns a whole render cycle per post. Audit alone would mean every run writes
+~1200 chars and then redoes it. Both halves are required: budget at write time,
+linter to catch drift.
+
 ## Two kinds of limit — do not conflate them
 
 **Platform-enforced** (publishing breaks or truncates):
@@ -34,16 +40,24 @@ is asked to police itself against.
 
 | Platform | Body section | Body chars | Tags | Other |
 | --- | --- | --- | --- | --- |
-| `instagram` | `## Caption` | 250–2000 | ≤ 30 (aim ≤ 20) | — |
-| `rednote` | `## 正文` | 300–1000 | ≤ 10 | `## 标题` first line ≤ 20 chars; `#SGToday` **forbidden** |
+| `instagram` | `## Caption` | **150–500** | ≤ 30 (aim ≤ 20) | — |
+| `rednote` | `## 正文` | **600–800** | ≤ 10 | `## 标题` first line **≤ 20 chars, strict**; `#SGToday` **forbidden** |
 | `threads` | `## Threads post` | main ≤ 500, **each** `Variant N` ≤ 500 | none (Threads convention) | — |
 | `facebook` | `## Page post` | 200–2500 | none | hook (first line) **60–80 chars**; `## Group post` section required |
 
 Notes on the traps behind specific numbers:
 
-- **Instagram 250–2000, not 200–500.** The old cap was unreachable: the same
-  skill mandates 9 event slides each needing a caption line. Measured output ran
-  436–1395 chars. The rule was wrong, not the captions.
+- **Instagram 500 is EDITORIAL, not the platform ceiling.** Instagram allows
+  2200; 500 is an owner decision (2026-08-26) because a wall of text past the
+  "…more" fold costs more attention than the detail buys. Do not raise it to
+  2200 "because the platform allows it" — a test pins the value.
+  The way to fit 500 is to STOP enumerating all 9 events: at ~132 chars per
+  event line, 9 lines is ~1188 chars on their own. The reel's 9 slides carry the
+  list; the caption only has to earn the watch. The 9-event floor applies to
+  SLIDES, never to caption lines — 3 of the 4 most recent captions already list
+  zero events.
+- **RedNote 600–800.** Measured across 39 files: min 404, median 688, max 1059.
+  800 sits just above the median and near where Xiaohongshu folds the body.
 - **Threads body is a section, not a post.** `## Threads post` holds the main
   post *plus* its chained variants, so its total is meaningless — only the
   per-post caps apply. Checking the section total produces false failures.

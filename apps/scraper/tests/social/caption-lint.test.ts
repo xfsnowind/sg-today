@@ -29,22 +29,23 @@ describe("lintCaption — instagram", () => {
     `## Caption\n\n${b}\n\n## Hashtags\n\n${Array.from({ length: tags }, (_, i) => `#t${i}`).join(" ")}\n`;
 
   it("accepts a caption inside the real bounds", () => {
-    expect(lintCaption("instagram", file(body(900)))).toEqual([]);
+    expect(lintCaption("instagram", file(body(420)))).toEqual([]);
   });
 
-  it("rejects a body over the platform ceiling", () => {
-    // Instagram itself refuses >2200 chars, so this is a publish-blocking fault.
-    const errs = lintCaption("instagram", file(body(2400)));
-    expect(errs.some((e) => /body/.test(e) && /2400/.test(e))).toBe(true);
+  it("rejects a body over the 500-char editorial cap", () => {
+    // 500 is an owner UX decision, not Instagram's 2200 ceiling: a wall of text
+    // past the "more" fold costs more than the extra detail gains.
+    const errs = lintCaption("instagram", file(body(900)));
+    expect(errs.some((e) => /body/.test(e) && /900/.test(e))).toBe(true);
   });
 
   it("rejects a body too short to carry the mandated event list", () => {
-    const errs = lintCaption("instagram", file(body(120)));
+    const errs = lintCaption("instagram", file(body(90)));
     expect(errs.some((e) => /body/.test(e))).toBe(true);
   });
 
   it("rejects more than 30 hashtags — Instagram refuses to publish", () => {
-    const errs = lintCaption("instagram", file(body(900), 31));
+    const errs = lintCaption("instagram", file(body(420), 31));
     expect(errs.some((e) => /hashtag/i.test(e))).toBe(true);
   });
 
@@ -59,26 +60,26 @@ describe("lintCaption — rednote", () => {
     `## 标题\n\n${title}\n\n## 正文\n\n${"字".repeat(bodyLen)}\n\n${Array.from({ length: tags }, (_, i) => `#标签${i}`).join(" ")}\n`;
 
   it("accepts a well-formed Chinese post", () => {
-    expect(lintCaption("rednote", f("新加坡本周末好去处", 600))).toEqual([]);
+    expect(lintCaption("rednote", f("新加坡本周末好去处", 700))).toEqual([]);
   });
 
   it("rejects a title over Xiaohongshu's 20-char cap", () => {
     const errs = lintCaption(
       "rednote",
-      f("这个标题实在是太长了完全超过了小红书的标题上限限制", 600),
+      f("这个标题实在是太长了完全超过了小红书的标题上限限制", 700),
     );
     expect(errs.some((e) => /title/i.test(e))).toBe(true);
   });
 
   it("rejects more than 10 tags", () => {
-    const errs = lintCaption("rednote", f("正常标题", 600, 11));
+    const errs = lintCaption("rednote", f("正常标题", 700, 11));
     expect(errs.some((e) => /tag/i.test(e))).toBe(true);
   });
 
   it("rejects #SGToday — zero search volume in the Chinese index", () => {
     const errs = lintCaption(
       "rednote",
-      `## 标题\n\n标题\n\n## 正文\n\n${"字".repeat(600)}\n\n#SGToday\n`,
+      `## 标题\n\n标题\n\n## 正文\n\n${"字".repeat(700)}\n\n#SGToday\n`,
     );
     expect(errs.some((e) => /SGToday/.test(e))).toBe(true);
   });
@@ -136,6 +137,28 @@ describe("lintCaption — facebook", () => {
       `## Page post\n\n**Body (Page post):**\n${"y".repeat(70)}\n`,
     );
     expect(errs.some((e) => /Group/.test(e))).toBe(true);
+  });
+});
+
+describe("PLATFORM_LIMITS — deliberate editorial choices", () => {
+  it("caps Instagram at 500, well under the 2200 the platform allows", () => {
+    // Owner decision 2026-08-26: too much text hurts the post. Do NOT raise this
+    // to 2200 "because Instagram allows it" — that is the platform limit, not
+    // the editorial one. An earlier version of this file did exactly that, on
+    // the false premise that the 9-slide mandate forced a long caption.
+    expect(PLATFORM_LIMITS.instagram.bodyMax).toBe(500);
+    expect(PLATFORM_LIMITS.instagram.perPostMax).toBe(2200);
+  });
+
+  it("holds RedNote body to 600-800", () => {
+    // Measured across 39 files: min 404, median 688, max 1059. 800 sits just
+    // above the median and near where Xiaohongshu folds the text behind 展开.
+    expect(PLATFORM_LIMITS.rednote.bodyMin).toBe(600);
+    expect(PLATFORM_LIMITS.rednote.bodyMax).toBe(800);
+  });
+
+  it("keeps the RedNote title cap strict at 20", () => {
+    expect(PLATFORM_LIMITS.rednote.titleMax).toBe(20);
   });
 });
 

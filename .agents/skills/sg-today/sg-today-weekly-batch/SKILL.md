@@ -312,6 +312,18 @@ OVERWRITE it with the final shape at Step 4.
 
 ## Constraints
 - Audience persona: {RN CN persona | IG general persona}
+- **Caption length is a HARD budget — write TO it, do not fix it afterwards:**
+  - **rednote**: `## 标题` first line **≤ 20 chars STRICT** (emoji count — a
+    leading emoji costs 1-2 of the 20 and adds nothing searchable);
+    `## 正文` **600–800 chars**.
+  - **instagram**: `## Caption` body **150–500 chars**. Instagram allows 2200 but
+    500 is a deliberate editorial cap. **Do NOT enumerate all 9 events** — at
+    ~132 chars per event line that alone is ~1188 chars. The reel's 9 slides
+    carry the list; the caption earns the watch. Name 2-3 marquee picks as a
+    teaser. Hook + 2-3 teasers + CTA lands ~350-450 naturally.
+  - Full table + why each number: `_shared/caption-limits.md`.
+  - The Phase-D linter is the BACKSTOP. Overrunning it costs a whole re-render
+    cycle, so count as you draft.
 - ≤ 10 tags on RN, NEVER #SGToday on RN. ≤ 20 hashtags on IG, #SGToday OK.
 - Hero copy MUST NOT claim "免费"/"0元"/"$0" per overview.md §2 (medium-level signal only)
 - Use Asia/Singapore for date math.
@@ -325,12 +337,18 @@ Dispatch all 8 in a single message, each with `model: "sonnet"`. Each runs in th
 
 After ALL 8 sub-agents complete (or as IG sub-agents complete — FB/Threads only need IG output, not RN), for each theme:
 
+**Budgets for this phase (write TO them, don't fix after):** FB hook **60–80 chars
+exactly**; Threads main post **≤ 500 chars** and **each `Variant N` ≤ 500
+independently** (Threads caps per POST, and every variant becomes its own post —
+past 500 it silently disables "Add to thread" and the publish skill cannot chain
+the replies). Full table: `_shared/caption-limits.md`.
+
 1. Read `output/social/{publish_dates[theme]}/instagram/{theme}/caption.md` + `post.json`.
 2. Write `output/social/{publish_dates[theme]}/facebook/{theme}/caption.md`:
    ```
    ## Page post
    **Body (Page post):**
-   {Hook 60-80 chars}
+   {Hook 60-80 chars — HARD: this is what shows above the fold. Count it.}
    {Body 2-4 sentences, lead with free/family/marquee}
    🆓 Free this week
    • ...
@@ -341,15 +359,15 @@ After ALL 8 sub-agents complete (or as IG sub-agents complete — FB/Threads onl
 
    ## Group post
    **Body (Group post):**
-   {Softer "quick share" reframe, same events, ~150-250 words}
+   {Softer "quick share" reframe, same events, ~150-250 words}   <!-- differ from Page post: FB groups enforce no-spam -->
    {URL with utm_medium=group}
    ```
 3. Write `output/social/{publish_dates[theme]}/threads/{theme}/caption.md`:
    ```
    ## Threads post
-   **Main thread:**
-   {Hook ≤ 280 chars, conversational}
-   {1-3 bullet paragraphs, each ≤ 280 chars}
+   **Main thread:**            <!-- whole main post ≤ 500 chars HARD -->
+   {Hook, conversational}
+   {1-3 bullet paragraphs}
    Full list → sgtoday.sg/events/{filter}?utm_source=threads&utm_medium=post
 
    ## Reply-bait variants

@@ -47,12 +47,19 @@ export interface PlatformLimits {
 }
 
 export const PLATFORM_LIMITS: Record<string, PlatformLimits> = {
-  // Instagram enforces 2200 chars and 30 hashtags; we stay clear of both.
-  // Floor is 250: below that the mandated 9-event list cannot be present.
+  // Instagram's own ceiling is 2200 chars / 30 hashtags, but 500 is a DELIBERATE
+  // editorial cap: a wall of text past the "more" fold hurts the post more than
+  // the extra detail helps. Owner's call (2026-08-26), not a platform limit.
+  //
+  // This is reachable, contrary to an earlier note in this file claiming the
+  // 9-slide mandate forced ~1200 chars: the 9-event floor applies to reel
+  // SLIDES, not caption lines. 3 of the 4 most recent captions enumerate zero
+  // events and still ran 777-1181 chars — they were simply verbose. Only the
+  // first 125 chars show before the fold, so the hook has to carry the post.
   instagram: {
     bodySection: "Caption",
-    bodyMin: 250,
-    bodyMax: 2000,
+    bodyMin: 150,
+    bodyMax: 500,
     perPostMax: 2200,
     tagsMax: 30,
   },
@@ -61,8 +68,8 @@ export const PLATFORM_LIMITS: Record<string, PlatformLimits> = {
   // nothing (there are only 10).
   rednote: {
     bodySection: "正文",
-    bodyMin: 300,
-    bodyMax: 1000,
+    bodyMin: 600,
+    bodyMax: 800,
     perPostMax: null,
     tagsMax: 10,
     titleSection: "标题",

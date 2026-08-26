@@ -736,13 +736,33 @@ Audio is added in-app at publish (trending audio drives reach and can't be baked
 
 Using the events captured in Step 1, write a fresh Instagram caption.
 
-**Format:**
-- **250–2000 characters** for the `## Caption` body. Enforced by
-  `src/social/caption-lint.ts`; run it before you consider a caption done.
-  (Instagram's own ceiling is 2200 chars / 30 hashtags. The earlier "200–500"
-  was unachievable — this same skill mandates 9 event slides, each needing a
-  caption line, so every caption written under it overran: measured 436–1395
-  chars across 17 files on 2026-08-26. The rule was wrong, not the output.)
+**Format — the length budget is a HARD constraint you write TO, not a check you
+run after:**
+
+- **`## Caption` body: 150–500 characters. Count as you draft.**
+- Instagram's own ceiling is 2200, but **500 is a deliberate editorial cap**: a
+  wall of text past the "…more" fold costs more attention than the extra detail
+  buys. Do NOT treat 2200 as the target.
+- **Only the first ~125 characters show before the fold.** The hook has to carry
+  the post on its own.
+
+**How to actually fit 500 (this is the part that was being ignored):**
+
+Measured 2026-08-26, the last 17 captions ran **436–1395 chars** — every one over
+budget. The cause was enumerating every event as its own line at ~132 chars each;
+9 of those is ~1188 chars before the hook. So:
+
+- **Do NOT list all 9 events.** The reel's 9 slides carry the full list — that is
+  their job. The caption's job is to make someone watch it. (3 of the 4 most
+  recent captions already enumerate zero events; the 9-slide floor applies to
+  SLIDES, never to caption lines.)
+- Name **at most 2–3 marquee picks**, and only as a teaser.
+- One hook + 2–3 teasers + one CTA lands at ~350–450 chars naturally.
+
+Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}`
+before calling the caption done. A violation is a FAIL, but the linter is the
+BACKSTOP — writing to budget the first time is the requirement, since a
+rewrite loop wastes a whole render cycle.
 - Numbered list with emoji prefixes per event.
 - Each event: emoji + title — venue, time.
 - End with CTA + "link in bio".

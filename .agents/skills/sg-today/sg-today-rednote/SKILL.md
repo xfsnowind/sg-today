@@ -14,11 +14,24 @@ Produces ready-to-publish Xiaohongshu carousel slides — one slide per selected
 3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
 4. Write the Chinese caption + tags (and companion captions for instagram / facebook / threads).
 
-**Caption limits are mechanically enforced** — see `_shared/caption-limits.md`.
-For rednote: `## 标题` first line **≤ 20 chars** (emoji count), `## 正文` **300–1000 chars**,
-**≤ 10 tags**, and `#SGToday` is **forbidden** (no search volume in the Chinese index —
-it would waste one of only 10 slots). Verify with `src/social/caption-lint.ts` before
-calling a post done; a violation is a FAIL.
+**Caption limits are a HARD budget you write TO, not a check you run after.**
+Full table + reasoning: `_shared/caption-limits.md`.
+
+| Field | Limit | Note |
+| --- | --- | --- |
+| `## 标题` first line | **≤ 20 chars, STRICT** | Emoji count. Xiaohongshu truncates past 20 — a cut title is the first thing a reader sees |
+| `## 正文` | **600–800 chars** | Measured 39 files: min 404, median 688, max 1059. 800 sits near where XHS folds the body behind 展开 |
+| tags | **≤ 10** | Only 10 slots exist |
+| `#SGToday` | **forbidden** | Zero search volume in the Chinese index — it would waste one of the 10 |
+
+**Count the title as you write it.** 20 chars is tight in Chinese and emoji are
+expensive: `📚 带娃打卡图书馆！8月第3周12场亲子活动全整理` is **26** and gets cut.
+Drop the leading emoji before dropping words — it costs 1-2 chars and adds nothing
+a reader can search.
+
+Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}`.
+A violation is a FAIL, but the linter is the BACKSTOP — writing inside the budget
+first time is the requirement, because a rewrite loop wastes a render cycle.
 5. Write `post.json`.
 6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
 
