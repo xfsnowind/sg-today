@@ -837,3 +837,109 @@ describe("autofix-buffer integration — applyDateAutoFix", () => {
     expect(ruleSavedFlags).toEqual([false, true]);
   });
 });
+
+/**
+ * A recurring event whose per-day schedule is ALREADY known must not be sent to
+ * DeepSeek, and must not land in the review queue (2026-08-26).
+ *
+ * Four sportshub rows sat in /admin/review every single day — "Fan Swap Zone at
+ * Kallang Wave Mall", "OCBC-Great Eastern Pickleball Series", "National Stadium
+ * Experience", "BTS World Tour 'Arirang'" — all with `raw_date_text: "Multiple
+ * dates"` and `confidence 95`.
+ *
+ * Nothing was broken. The AEM card carries a machine `dates[]` array, so
+ * cardToEvent already built 8/6/4 exact `_pendingOccurrences` before DeepSeek was
+ * ever consulted. But the prose "Multiple dates" names no day, so DeepSeek
+ * correctly answered "I cannot reduce this to a single date" — high confidence,
+ * no `start_date`. `processAutoFix` maps that to `resolved: false`, which
+ * `applyDateAutoFix` turned into `needs_review`.
+ *
+ * So the pipeline paid for a DeepSeek call to be told something it already knew,
+ * then flagged a complete event for human review. Verified against production:
+ * all three recurring rows had their full occurrence set in `event_occurrences`.
+ *
+ * The occurrences ARE the date answer. An event carrying them needs neither the
+ * call nor the queue.
+ */
+describe("applyDateAutoFix — events with a known per-day schedule", () => {
+  beforeEach(() => {
+    processAutoFixMock.mockReset();
+    callDeepSeekMock.mockReset();
+    resetSupabaseMockToDefault();
+    clearScrapeSessionDedup();
+  });
+
+  const recurringEvent = (): ScraperEvent =>
+    ({
+      title: "Fan Swap Zone at Kallang Wave Mall",
+      source: "sportshub",
+      source_id: "kwm-fan-swap-zone",
+      // Date-only placeholder: first and last day, no clock time. This is what
+      // makes sports-hub.ts route the event to applyDateAutoFix at all.
+      start_time: "2026-10-03T00:00:00.000Z",
+      end_time: "2026-12-22T00:00:00.000Z",
+      raw_date_text: "Multiple dates",
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2026-10-03" },
+        { date: "2026-10-17" },
+        { date: "2026-10-18" },
+        { date: "2026-12-17" },
+        { date: "2026-12-19" },
+        { date: "2026-12-22" },
+      ],
+    }) as unknown as ScraperEvent;
+
+  it("does not call DeepSeek when _pendingOccurrences already lists the days", async () => {
+    const event = recurringEvent();
+    await applyDateAutoFix(event, "sportshub");
+    expect(processAutoFixMock).not.toHaveBeenCalled();
+  });
+
+  it("does not flag the event for review", async () => {
+    const event = recurringEvent();
+    await applyDateAutoFix(event, "sportshub");
+    // The four rows this fixes had review_status="needs_review" set here every
+    // run, so they never left the queue no matter how often an admin cleared it.
+    expect(event.review_status).not.toBe("needs_review");
+  });
+
+  it("leaves the parent span untouched", async () => {
+    // The placeholder span is still the right value for the parent row: the
+    // occurrences carry the per-day truth, and getEvents renders recurring
+    // events FROM event_occurrences.
+    const event = recurringEvent();
+    await applyDateAutoFix(event, "sportshub");
+    expect(event.start_time).toBe("2026-10-03T00:00:00.000Z");
+    expect(event.end_time).toBe("2026-12-22T00:00:00.000Z");
+  });
+
+  it("still calls DeepSeek for a single-occurrence event", async () => {
+    // One occurrence is not a schedule — it is the ordinary case where the date
+    // pipeline resolved one day and DeepSeek may still add a real clock time.
+    processAutoFixMock.mockResolvedValue({
+      resolved: false,
+      deepseekResponse: { confidence: 40 },
+      ruleSaved: false,
+    });
+    const event = recurringEvent();
+    event._pendingOccurrences = [{ date: "2026-10-03" }];
+    await applyDateAutoFix(event, "sportshub");
+    expect(processAutoFixMock).toHaveBeenCalled();
+  });
+
+  it("still calls DeepSeek when there are no occurrences at all", async () => {
+    // The genuinely-unresolved case must keep its backstop. "National Stadium
+    // Experience" is this shape: contiguous run, no occurrence rows.
+    processAutoFixMock.mockResolvedValue({
+      resolved: false,
+      deepseekResponse: { confidence: 95 },
+      ruleSaved: false,
+    });
+    const event = recurringEvent();
+    delete (event as { _pendingOccurrences?: unknown })._pendingOccurrences;
+    await applyDateAutoFix(event, "sportshub");
+    expect(processAutoFixMock).toHaveBeenCalled();
+    expect(event.review_status).toBe("needs_review");
+  });
+});

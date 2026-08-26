@@ -38,6 +38,25 @@ import { recordDateAutoResolved, recordDateNeedsReview, recordPriceFix } from ".
 export async function applyDateAutoFix(event: ScraperEvent, source: string): Promise<void> {
   if (!event.raw_date_text) return;
 
+  // An event that already carries a multi-day schedule has its dates resolved —
+  // by a machine-readable source, not by prose — so there is nothing to ask and
+  // nothing to review.
+  //
+  // WHY THIS GUARD EXISTS (2026-08-26). Four sportshub rows sat in
+  // /admin/review permanently: the AEM card ships a `dates[]` array, so
+  // cardToEvent had already built the exact per-day `_pendingOccurrences`, but
+  // `raw_date_text` is the prose "Multiple dates". DeepSeek answered that
+  // correctly and with high confidence — "this names no single day", i.e. no
+  // `start_date` — which `processAutoFix` reports as `resolved: false`, and the
+  // branch below turned into `needs_review`. So every run paid for a call to be
+  // told what the card already said, then queued a COMPLETE event for a human.
+  // Clearing the queue could not help; the next scrape re-flagged it.
+  //
+  // Threshold is > 1, not >= 1: a single occurrence is not a schedule, it is the
+  // ordinary one-day case where DeepSeek can still contribute a real clock time.
+  // Events with NO occurrences keep the backstop unchanged.
+  if ((event._pendingOccurrences?.length ?? 0) > 1) return;
+
   // Only the originator actually ran processAutoFix (siblings got the cached
   // promise), so `ruleSaved` must be true only there — otherwise `rulesSaved`
   // counts events instead of unique DB writes. Its title also labels the call in
