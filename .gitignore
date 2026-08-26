@@ -81,3 +81,9 @@ apps/scraper/scripts/_selected-*/
 apps/scraper/output/social/**/*
 !apps/scraper/output/social/**/
 !apps/scraper/output/social/**/caption.md
+
+# Cloudflare Worker local secrets — never commit
+.dev.vars
+.dev.vars.*
+**/.dev.vars
+.wrangler/

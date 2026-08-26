@@ -1,0 +1,161 @@
+---
+name: sg-today-ig-schedule
+description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote/FB/Threads still go through /sg-today-social-publish. It does NOT generate posts and does NOT re-render reels.
+---
+
+# SG Today — Instagram publish scheduling
+
+Hands a reviewed week of reels to the `sgtoday-ig-publisher` Cloudflare Worker,
+which posts each one at its slot through the Instagram Graph API.
+
+## ⚠️  This is the one skill that publishes without a human present
+
+`sg-today-social-publish` deliberately stops at a draft and never clicks Share.
+This skill is the exception, by the owner's decision (2026-08-26): the human gate
+moves **earlier** rather than disappearing. You watch the reels, then hand them
+over. Once scheduled, they go out unattended.
+
+That changes what your job is here. You are the last person who sees these reels
+before they are public, so the confirmation step below is not paperwork — it is
+the review. A mistake you wave through will be on the account at 09:00 on a
+Monday with nobody watching.
+
+Two consequences worth internalising:
+
+- **Never schedule a reel you have not actually watched.** Reading a caption is
+  not watching a reel. Open the mp4.
+- **The worker ships with `PUBLISH_ENABLED = "0"`.** In that state it records
+  what it *would* have posted and stops. Leave it off until a dry run has come
+  back clean, and tell the user plainly which mode they are in — someone who
+  thinks they scheduled a real post and got a dry run will find out days later.
+
+## Prerequisites
+
+| Thing | How to check |
+| --- | --- |
+| Reels rendered **with audio** | `ffprobe -select_streams a` shows an `aac` stream. A silent reel means `social:reel` reported `AUDIO MISSING` — fix before scheduling |
+| Assets on R2 | `pnpm --filter @sg-today/scraper social:r2-push -- --date {date}` |
+| Public URL reachable | `curl -sI https://cdn.sgtoday.sg/{date}/instagram/{theme}/reel-{date}.mp4` → 200 |
+| Captions pass the linter | `pnpm --filter @sg-today/scraper social:caption-lint -- {date}` |
+| Worker deployed | `curl https://sgtoday-ig-publisher.<subdomain>.workers.dev/health` → `ok` |
+| `SCHEDULE_TOKEN` available | Ask the user; never print it back |
+
+The R2 step is not optional and not cosmetic: **Meta's servers fetch the video
+themselves**, so a file that exists only on the laptop cannot be published. This
+is the single most common way a schedule fails hours later instead of now.
+
+## Workflow
+
+### Step 1 — Find what is ready
+
+Look under `apps/scraper/output/social/{date}/instagram/{theme}/` for the target
+week. For each candidate report: theme, publish date, reel duration, whether it
+has an audio track, and the caption's first line. Present that as a table.
+
+### Step 2 — Confirm with the user, one post at a time
+
+Show the reel path and ask the user to confirm each. Ask explicitly whether they
+have watched it. If they say "all of them look fine" without having opened any,
+say so plainly and ask them to check — you are the last gate, and agreeing too
+readily here is what makes the automation dangerous rather than useful.
+
+Anything unconfirmed is excluded. A shorter schedule is fine.
+
+### Step 3 — Build the timetable
+
+Publish dates come from the cadence in `docs/marketing/strategy/overview.md` §2,
+matching the directory the batch already wrote to:
+
+| Theme | Day |
+| --- | --- |
+| `week-preview` | Monday |
+| `family` | Wednesday |
+| `weekend-essentials` | Friday |
+| `next-week` | Sunday |
+
+Times are **SGT (UTC+8)** and must be converted to epoch milliseconds for the
+worker. Confirm the clock time with the user rather than assuming one — the
+cadence document records the day but not the hour.
+
+Sanity-check every slot before sending:
+
+- **In the future.** The worker rejects a past `publishAt`, but catching it here
+  gives a clearer error than a 400.
+- **At least a few hours out.** A slot minutes away leaves no room to cancel.
+- **Not clashing.** Two reels in the same hour read as spam.
+
+### Step 4 — Push it
+
+```bash
+curl -sS -X POST "$WORKER_URL/schedule" \
+  -H "Authorization: Bearer $SCHEDULE_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"posts":[
+        {"id":"2026-09-07/week-preview",
+         "publishAt":1788000000000,
+         "videoUrl":"https://cdn.sgtoday.sg/2026-09-07/instagram/week-preview/reel-2026-09-07.mp4",
+         "caption":"…the ## Caption section, verbatim…",
+         "theme":"week-preview"}
+      ]}'
+```
+
+`id` is `{date}/{theme}`. Re-sending an id **replaces** that entry rather than
+adding a second one, which is what makes a corrected time safe to re-push.
+
+The caption is the `## Caption` section of `caption.md` verbatim, plus the
+hashtags — that is what appears under the post, so send exactly what the user
+approved, not a paraphrase.
+
+A `400` returns per-post errors; fix and re-push. Report what came back rather
+than assuming success.
+
+### Step 5 — Verify and report
+
+```bash
+curl -sS "$WORKER_URL/status" -H "Authorization: Bearer $SCHEDULE_TOKEN"
+```
+
+Report `publishEnabled`, each post's state, and the next alarm time **in SGT**
+(the API returns epoch ms; a raw number tells the user nothing). If
+`publishEnabled` is false, say clearly that nothing will actually post.
+
+## Inspecting and cancelling
+
+```bash
+# What is queued
+curl -sS "$WORKER_URL/status" -H "Authorization: Bearer $SCHEDULE_TOKEN"
+
+# Drop one post
+curl -sS -X POST "$WORKER_URL/cancel" -H "Authorization: Bearer $SCHEDULE_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"id":"2026-09-07/family"}'
+```
+
+To change a time, re-schedule the same `id` — no need to cancel first.
+
+## When something fails
+
+`state: "failed"` carries an `error`. The useful distinction:
+
+| Error | Meaning | Fix |
+| --- | --- | --- |
+| `PUBLISH_ENABLED is not 1` | Dry run — nothing posted | Set the var, re-schedule |
+| `abandoned: alarm fired Nh late` | Fired too long after its slot, so it was dropped rather than posted stale | Re-schedule for a fresh slot |
+| `Invalid OAuth token` | Token expired or wrong | New token via `wrangler secret put IG_ACCESS_TOKEN` |
+| `container EXPIRED` | Containers die after 24h | Re-schedule |
+| `Media type not supported` | Reel is out of spec | Re-render; check H264 / 1080×1920 / ≤300MB |
+| 5xx / 429 | Transient | The worker retries up to 6 times with backoff; watch `attempts` |
+
+A retriable failure returns the post to `pending` and the runtime retries the
+alarm. A permanent one goes to `failed` and stays — that is deliberate, so a bad
+token cannot burn six attempts and then give up having posted nothing.
+
+## What this skill does not do
+
+- **Generate posts** → `/sg-today-weekly-batch`
+- **Upload to R2** → `pnpm social:r2-push`
+- **Other platforms** → `/sg-today-social-publish` (RedNote, FB, Threads)
+- **Re-render a reel** → `pnpm social:reel`
+
+Instagram-only is a licence constraint, not a scope choice: the reel's audio bed
+comes from the Meta Sound Collection, which may only ship in content published to
+Meta products. Scheduling that file anywhere else would breach it.

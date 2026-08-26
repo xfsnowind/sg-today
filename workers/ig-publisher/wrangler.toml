@@ -1,0 +1,29 @@
+name = "sgtoday-ig-publisher"
+main = "src/index.ts"
+compatibility_date = "2026-05-22"
+
+# SQLite-backed Durable Objects are available on the Workers FREE plan; the
+# key-value flavour is not. Free tier: 100k requests/day, 13k GB-s — this worker
+# fires ~4 alarms a week, so it sits far inside that.
+[[durable_objects.bindings]]
+name = "IG_SCHEDULER"
+class_name = "IgScheduler"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["IgScheduler"]
+
+[observability]
+enabled = true
+
+[vars]
+# Kill switch. "1" publishes for real; anything else is a dry run that records
+# what WOULD have gone out. Ships OFF on purpose — this worker posts publicly
+# with no human confirmation, so enabling it must be an explicit act.
+PUBLISH_ENABLED = "0"
+# sgtodaysg — read from the public profile API, not a secret.
+IG_USER_ID = "17841438439411131"
+
+# Secrets — set these, never commit them:
+#   wrangler secret put IG_ACCESS_TOKEN
+#   wrangler secret put SCHEDULE_TOKEN
