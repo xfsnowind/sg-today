@@ -12,7 +12,7 @@ Three worth planning around:
 
 Plus film screenings, Tamil storytelling across four libraries, and a young authors' showcase.
 
-Swipe for all 9 — link in bio 📌
+Full list → sgtoday.sg (link in bio) 📌
 
 ## Hashtags
 

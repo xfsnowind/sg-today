@@ -120,9 +120,15 @@ curl -sS -X POST "$WORKER_URL/schedule" \
 `id` is `{date}/{theme}`. Re-sending an id **replaces** that entry rather than
 adding a second one, which is what makes a corrected time safe to re-push.
 
-The caption is the `## Caption` section of `caption.md` verbatim, plus the
-hashtags — that is what appears under the post, so send exactly what the user
+The caption is the `## Caption` section of `caption.md` plus the `## Hashtags`
+section — that is what appears under the post, so send exactly what the user
 approved, not a paraphrase.
+
+**Markdown is stripped by the worker, not by you.** Instagram renders none of it,
+so `**bold**` would reach the feed as literal asterisks — the 2026-08-25 post on
+sgtodaysg still shows `**Sisterhood of Speakers**` verbatim, because it was
+published by hand. `captionForInstagram` handles this at publish time, which
+keeps `caption.md` a reviewable source file. Send the caption as written.
 
 A `400` returns per-post errors; fix and re-push. Report what came back rather
 than assuming success.

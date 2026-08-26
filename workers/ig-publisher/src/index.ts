@@ -34,6 +34,7 @@ import {
   refreshAccessToken,
   GraphError,
 } from "./graph.js";
+import { captionForInstagram } from "./caption.js";
 import { pickToken, needsRefresh, daysUntilExpiry, type StoredToken } from "./token-store.js";
 import {
   nextDue,
@@ -233,7 +234,9 @@ export class IgScheduler {
         igUserId,
         accessToken,
         videoUrl: due.videoUrl,
-        caption: due.caption,
+        // Instagram renders no markdown — see caption.ts. Applied here rather
+        // than at schedule time so the stored caption stays the reviewed text.
+        caption: captionForInstagram(due.caption),
       });
       due.containerId = containerId;
 
