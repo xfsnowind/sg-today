@@ -137,7 +137,11 @@ assertEventsAreFuture(events, RELEASE, "_prep-2026-05-20-instagram-family");
 
 The helper throws with a labelled count + first 3 violations if any event has `start_time < releaseDate`. Run it BEFORE any image download / SVG render / manifest write — failing fast saves a 30-second image download loop on a broken event list.
 
-**Lead-time buffer (mandatory).** Future is not enough — the event must also be **far enough in the future for the reader to act**. Treat the release datetime as `R = YYYY-MM-DD 09:00 SGT` (typical morning publish time, derived from the directory date). For each candidate:
+**Lead-time buffer (mandatory).** Future is not enough — the event must also be **far enough in the future for the reader to act**. Treat the release datetime as `R` = the directory date at that theme's actual
+publish slot: **Mon/Wed 08:00, Fri/Sun 17:30 SGT** (source of truth:
+`workers/ig-publisher/src/slots.ts`). The Friday/Sunday evening slots leave far
+less lead time than a morning one, which is exactly why the buffer is computed
+from the real slot rather than a blanket 09:00. For each candidate:
 
 ```
 event.start_time >= R + 12 hours
@@ -751,7 +755,15 @@ Verify before reporting: every `reel/*.jpg` is exactly 1080×1920, emoji-strippe
 
 (`social:reel` has a legacy fallback that pads finished 4:5 `cover.jpg`/`event-*.jpg` with edge-sampled bars when no `reel/` set exists — but this skill always renders `reel/`, so that path never fires here.)
 
-Audio is added in-app at publish (trending audio drives reach and can't be baked in server-side).
+A royalty-free **audio bed is mixed in by `social:reel`** (Meta Sound Collection,
+picked per theme — see `apps/scraper/assets/audio/README.md`). If it reports
+`⚠️  AUDIO MISSING` the reel shipped silent and needs re-running; a silent reel is
+publishable but not intended.
+
+Trending in-app audio remains the manual alternative when reach matters more than
+automation — it is licensed by reference, not for embedding, so it cannot be baked
+in server-side. Choosing it means publishing that reel by hand instead of through
+`/sg-today-ig-schedule`.
 
 ### Step 3 — Generate the English caption
 
@@ -820,7 +832,7 @@ rewrite loop wastes a whole render cycle.
 
 `mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md`.
 
-**caption.md heading contract (MANDATORY — downstream parser depends on it).** The `sg-today-social-publish` skill parses each `caption.md` via `parse_caption.py`, which keys off `## H2` section names + `**Bold label:**` markers. Use these headings VERBATIM — any deviation makes the parser return empty and breaks the publish flow silently.
+**caption.md heading contract (MANDATORY — two downstream parsers depend on it).** `sg-today-social-publish` parses FB/Threads/RedNote captions via `parse_caption.py`, and `/sg-today-ig-schedule` reads the IG `## Caption` + `## Hashtags` sections to build the Graph API payload. Both key off `## H2` section names + `**Bold label:**` markers. Use these headings VERBATIM — any deviation makes the parser return empty and breaks the publish flow silently.
 
 | Platform | Required headings | Required body markers |
 |---|---|---|

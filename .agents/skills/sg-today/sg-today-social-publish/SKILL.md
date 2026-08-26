@@ -1,6 +1,6 @@
 ---
 name: sg-today-social-publish
-description: Publish pre-generated SG Today social posts to Facebook, Instagram, Threads, and Xiaohongshu (RedNote) by walking the rendered images + caption through each platform's web composer using CDP browser automation. Always stops at draft / pre-share review — NEVER auto-publishes. Reads from `apps/scraper/output/social/{date}/{platform}/{theme}/`. Use whenever the user wants to "publish today's social posts", "push to FB/IG/Threads/RedNote", "save social drafts", "upload weekend-guide posts to all platforms", "fill the IG composer with this week's events", or any phrasing that means "take the rendered post.json + images + caption.md and put them into the platform's UI for human review". Depends on the `web-access` skill for CDP control and assumes the four accounts are already logged into the user's daily Chrome.
+description: Publish pre-generated SG Today social posts to Facebook, Threads, and Xiaohongshu (RedNote) by walking the rendered images + caption through each platform's web composer using CDP browser automation. Always stops at draft / pre-share review — NEVER auto-publishes. Reads from `apps/scraper/output/social/{date}/{platform}/{theme}/`. Use whenever the user wants to "publish today's social posts", "push to FB/Threads/RedNote", "save social drafts", "upload weekend-guide posts to those platforms", or any phrasing that means "take the rendered post.json + images + caption.md and put them into the platform's UI for human review". **Instagram is NOT handled here** — IG reels publish automatically through `/sg-today-ig-schedule` and the Cloudflare worker; route any IG request there. Depends on the `web-access` skill for CDP control and assumes the three accounts are already logged into the user's daily Chrome.
 ---
 
 # SG Today — Social Publish (Draft Mode)
@@ -9,7 +9,7 @@ Automates the "last mile" of social posting: takes the already-generated images 
 
 ## Why this skill exists
 
-We already produce images + captions deterministically (`/sg-today-instagram`, `/sg-today-rednote`, etc.). The remaining manual work — open four browser tabs, upload eight images each, paste the right caption section, click "Save as draft" — is repetitive, error-prone (wrong theme, wrong date, hashtags dropped), and burns ~15 minutes of human attention per post day. This skill collapses that into one command while preserving the human review at the final "Share" step. Drafts and pre-share composers are the safety net: a human always confirms before anything is public.
+We already produce images + captions deterministically (`/sg-today-instagram`, `/sg-today-rednote`, etc.). The remaining manual work — open three browser tabs, upload the images, paste the right caption section, click "Save as draft" — is repetitive, error-prone (wrong theme, wrong date, hashtags dropped), and burns ~15 minutes of human attention per post day. This skill collapses that into one command while preserving the human review at the final "Share" step. (Instagram left this flow on 2026-08-26 — its reels now publish unattended via `/sg-today-ig-schedule`, because the web composer cannot upload a Reel at all.) Drafts and pre-share composers are the safety net: a human always confirms before anything is public.
 
 ## When to invoke
 
@@ -41,12 +41,21 @@ Read from `apps/scraper/output/social/{DATE}/`:
 
 | Platform | Folder | Files used |
 |---|---|---|
-| Facebook | `facebook/{theme}/` | `caption.md` only. Media reused from `instagram/{theme}/` — the **reel** (`reel-{date}.mp4` / `reel/*.jpg`). |
-| Instagram | `instagram/{theme}/` | `caption.md`, and the **1080×1920 reel**: `reel-{date}.mp4` (video; legacy runs before 2026-08-10 used `reel.mp4` — match `reel*.mp4`) + `reel/00-cover.jpg` … `reel/NN.jpg` (the vertical stills). **No top-level `cover.jpg` / `event-*.jpg`** — IG is reel-first now. |
+| Facebook | `facebook/{theme}/` | `caption.md` only. Media reused from `instagram/{theme}/` — `reel-{date}.mp4`, or the `reel/*.jpg` stills if the composer refuses the video. |
 | Threads | `threads/{theme}/` | `caption.md`. **Also attaches** `instagram/{theme}/reel/00-cover.jpg` + `reel/01.jpg` … (vertical stills; Threads supports up to 10 images per post). |
 | RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-8.jpg` — carousel, unchanged. |
 
-> **IG/FB are reel-first (1080×1920).** Instagram and Facebook now publish a **Reel** (`reel-{date}.mp4`), not a 4:5 image carousel. Two consequences for this skill: (1) read media from `instagram/{theme}/reel/` + `reel-{date}.mp4` (legacy runs: `reel.mp4`), not top-level `cover.jpg`/`event-*.jpg`; (2) the IG/FB **web composer cannot upload Reels** (per `docs/marketing/playbooks/social-channel-diagnosis-2026-07.md` — Reel upload needs the Graph API for business accounts). Until a Graph-API Reel-upload path is wired, the CDP web flow can only post the `reel/*.jpg` vertical stills as an image post / carousel or save the date-stamped `reel-{date}.mp4` for manual in-app upload. Flag this to the user rather than silently posting the wrong format.
+> **Instagram is not published here.** IG reels go out automatically via
+> `/sg-today-ig-schedule` → the `sgtoday-ig-publisher` Cloudflare worker → the
+> Instagram Graph API. The CDP web composer *cannot upload a Reel at all*
+> (documented in `docs/marketing/playbooks/social-channel-diagnosis-2026-07.md`),
+> so the old flow could only post the `reel/*.jpg` stills as an image carousel —
+> the wrong format for a reel-first account. First live auto-publish: 2026-08-26.
+>
+> **Facebook and Threads still read from `instagram/{theme}/`** — that is where
+> the shared media lives (`reel/00-cover.jpg` … `reel/NN.jpg`, and
+> `reel-{date}.mp4` for FB). Reading that directory is fine; what moved away is
+> only IG's own posting step.
 
 **Refuse to run** if any of the four `caption.md` files is missing — list the missing paths and exit.
 
@@ -58,14 +67,13 @@ Each platform's `caption.md` has a different structure. Use `scripts/parse_capti
 
 ```bash
 python3 .claude/skills/sg-today-social-publish/scripts/parse_caption.py \
-    --platform <facebook|instagram|threads|xiaohongshu> \
+    --platform <facebook|threads|xiaohongshu> \
     --file apps/scraper/output/social/2026-05-13/<platform>/family/caption.md
 ```
 
 | Platform | What the parser returns |
 |---|---|
 | facebook | Body under `## Page post` → after `**Body (Page post):**` (hook stripped, group cross-post ignored). |
-| instagram | `## Caption` body + blank line + `## Hashtags` body. One blob. |
 | threads | `## Threads post …` → after `**Main thread:**`. Reply-bait variants ignored. |
 | xiaohongshu | JSON `{"title": "…", "body": "…"}`. **Body must be ≤ 900 chars** (XHS hard limit is 1000, but we cap at 900 to leave headroom for paragraph breaks + 话题 chips that get appended after paste. Field-tested: at ~950+ chars XHS's editor starts dropping `\n` line breaks during paste, producing a wall of text). Hashtags in body are stripped — they are added separately via the platform's 话题 picker. |
 
@@ -78,7 +86,6 @@ We know which break method each platform's editor accepts. **Always pass the sin
 | Platform | Editor | Primary method | Renders as | Fallback chain (if primary fails) |
 |---|---|---|---|---|
 | Facebook | Lexical | `beforeinputParagraph` | `<br>` inside one `<p>` | `beforeinputParagraph,insertParagraph,innerHTML` |
-| Instagram | Lexical | `beforeinputParagraph` | `<br>` inside one `<p>` | `beforeinputParagraph,insertParagraph,innerHTML` |
 | Threads | Lexical | `insertLineBreak` (per editor) | per-editor `<br>` — but main+replies are SEPARATE editors via "Add to thread" so most threads have ≤ 3 line breaks each | `insertLineBreak,beforeinputParagraph` |
 | Xiaohongshu | Vue contenteditable | `insertParagraph` | real `<p>` block breaks | `insertParagraph,beforeinputParagraph,innerHTML` |
 
@@ -160,7 +167,7 @@ For one invocation:
    - Parse XHS caption to `/tmp/sgp-{date}/xhs.json` with `{title, body, tags}` where body has hashtags stripped to a separate tags array.
    - **If XHS body > 900 chars after stripping hashtags, trim from the end** (drop the last `📌 收藏…` / `更多活动 👉` lines first; never truncate mid-sentence). The 900-char ceiling is below XHS's 1000-char hard limit and leaves room for paragraph break overhead — at ≥ 950 chars the editor empirically drops `\n` during paste and renders the body as a wall of text. The upstream `/sg-today-rednote` generator should also clamp 正文 to 900 to avoid the post-strip trim.
 
-6. **For each platform sequentially [Facebook → Instagram → Threads → RedNote]**:
+6. **For each platform sequentially [Facebook → Threads → RedNote]**:
    - Read the per-platform reference (`references/{platform}.md`).
    - Open a new CDP tab via `/new?url=…`.
    - Walk the platform-specific flow.
@@ -176,7 +183,6 @@ For one invocation:
 | Platform | Best state we can reach | Why |
 |---|---|---|
 | Facebook | Composer with images + caption, audience set to most-restricted available, Post settings screen | FB Pages have NO inline "Save as draft" since the modern composer. Workaround: set audience to "Reach restricted" if available, OR leave at Post settings so user can manually Schedule for future. Drafts proper live in Meta Business Suite at `business.facebook.com`, which we may navigate to as a future enhancement. |
-| Instagram | Composer at Caption step with images + caption + location, "Share" button visible but NOT clicked | IG has no draft API. We use Original aspect ratio (preserves whatever our generated slides render at), and attach `Singapore` location so the post is geo-tagged. |
 | Threads | Composer with image attached + body pasted | Threads has no draft API. Image attached first (Threads supports up to 10 images per post — we attach the IG cover image), then body. |
 | RedNote | `[✓] Draft saved` in 草稿箱 | XHS has native drafts via the "暂存离开" button. Hashtags become real 话题 chips via the "话题" button, not pasted as text. We also tick 原创声明 before saving so the draft carries the original-content flag. |
 
@@ -187,7 +193,6 @@ Each platform's exact button discovery, click sequence, and known gotchas live i
 | File | Read when |
 |---|---|
 | `references/facebook.md` | Before the Facebook flow |
-| `references/instagram.md` | Before the Instagram flow |
 | `references/threads.md` | Before the Threads flow |
 | `references/xiaohongshu.md` | Before the RedNote flow |
 
@@ -230,7 +235,7 @@ Selectors should use single-quoted attribute values or `*=` substring operators 
 Before running this skill against live accounts, verify caption parsing first (no browser):
 
 ```bash
-for p in facebook instagram threads xiaohongshu; do
+for p in facebook threads xiaohongshu; do
   echo "=== $p ==="
   python3 .claude/skills/sg-today-social-publish/scripts/parse_caption.py \
     --platform $p \

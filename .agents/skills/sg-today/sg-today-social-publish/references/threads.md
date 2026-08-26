@@ -2,7 +2,7 @@
 
 Start URL: `https://www.threads.com/@sgtoday.sg`
 Caption source: `apps/scraper/output/social/{DATE}/threads/{theme}/caption.md` — parser returns JSON `{"main": "...", "replies": ["A body", "B body", …]}`. Main goes into the first thread; **each variant becomes a chained reply via "Add to thread"** (the chain is the whole post on Threads — that's what users see). The full chain is then saved as a draft via Threads' native draft feature.
-Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — Threads supports up to 10 images per post. We attach all 9 IG slides (`cover.jpg` + `event-1.jpg` … `event-8.jpg`) before pasting the body.
+Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — Threads supports up to 10 images per post. We attach the IG reel stills (`reel/00-cover.jpg` + `reel/01.jpg` … `reel/NN.jpg`) before pasting the body. **The old top-level `cover.jpg` / `event-*.jpg` (4:5) no longer exists** — IG went reel-first.
 
 ## No native draft
 
@@ -38,10 +38,10 @@ So the canonical order is: open composer → attach images → wait for thumbnai
    curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
      "selector": "[role=dialog] input[type=file]",
      "files": [
-       "/abs/path/instagram/family/cover.jpg",
-       "/abs/path/instagram/family/event-1.jpg",
+       "/abs/path/instagram/family/reel/00-cover.jpg",
+       "/abs/path/instagram/family/reel/01.jpg",
        "...",
-       "/abs/path/instagram/family/event-8.jpg"
+       "/abs/path/instagram/family/reel/09.jpg"
      ]
    }'
    ```

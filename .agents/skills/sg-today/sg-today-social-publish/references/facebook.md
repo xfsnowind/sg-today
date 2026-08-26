@@ -2,7 +2,7 @@
 
 Start URL: `https://www.facebook.com/profile.php?id=61589266501043`
 Caption source: `apps/scraper/output/social/{DATE}/facebook/{theme}/caption.md`
-Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — `cover.jpg` + `event-1.jpg` … `event-8.jpg` (9 files). FB has no FB-specific images; reuses IG slides.
+Image source: `apps/scraper/output/social/{DATE}/instagram/{theme}/` — `reel/00-cover.jpg` + `reel/01.jpg` … `reel/NN.jpg` (the 1080×1920 stills). FB has no FB-specific images; it reuses IG's reel set. **The old top-level `cover.jpg` / `event-*.jpg` (4:5) no longer exists** — IG went reel-first, so paths that reference them will simply not resolve.
 
 ## Reality check — FB Pages have NO inline "Save as draft" (verified 2026-05-13)
 
@@ -54,10 +54,10 @@ Useful labels (verified 2026-05-13):
 curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
   "selector": "[role=dialog] input[type=file][multiple]",
   "files": [
-    "/abs/path/instagram/family/cover.jpg",
-    "/abs/path/instagram/family/event-1.jpg",
+    "/abs/path/instagram/family/reel/00-cover.jpg",
+    "/abs/path/instagram/family/reel/01.jpg",
     "...",
-    "/abs/path/instagram/family/event-8.jpg"
+    "/abs/path/instagram/family/reel/09.jpg"
   ]
 }'
 ```

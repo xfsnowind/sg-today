@@ -49,7 +49,7 @@ Verify   (main thread)            Check all 16 caption files + 8 image sets exis
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. Total ~8 caption files of ~250 words each = light writing, faster done in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
 
-**Output stops at "drafts ready for human review." This skill never calls `social:r2-push` and never invokes `sg-today-social-publish`.** Sync + publish are deliberately separate so the user can read every caption before anything goes near R2 or a platform composer.
+**Output stops at "drafts ready for human review." This skill never calls `social:r2-push`, `/sg-today-ig-schedule` or `sg-today-social-publish`.** Sync, schedule and publish are deliberately separate so the user can watch every reel and read every caption first. That separation matters more now that Instagram publishes unattended: scheduling is the last point a human sees a reel before it is public.
 
 ## Output Directories — by publish date, NOT release date
 
@@ -503,11 +503,20 @@ Two soft cross-checks (warn, don't block):
   5. Verify Threads main thread sounds conversational
 
 🚀 Next steps when ready:
+  # 1. Push assets to R2 — REQUIRED before scheduling IG: Meta fetches the
+  #    video from a public URL, so a reel that exists only on this laptop
+  #    cannot be published.
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Mon}    # week-preview assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Wed}    # family assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Fri}    # weekend-essentials assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Sun}    # next-week assets
-  /sg-today-social-publish {Mon date} week-preview                  # publish week-preview
+
+  # 2. Watch the four reels yourself, then schedule them. IG publishes
+  #    UNATTENDED at its slot, so this is the last human gate.
+  /sg-today-ig-schedule                                             # all four IG reels
+
+  # 3. The other platforms stay manual (CDP composer, stops before Share).
+  /sg-today-social-publish {Mon date} week-preview                  # FB / Threads / RedNote
   ...etc per theme
 ```
 

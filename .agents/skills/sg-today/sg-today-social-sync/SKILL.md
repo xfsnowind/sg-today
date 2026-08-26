@@ -1,6 +1,6 @@
 ---
 name: sg-today-social-sync
-description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish.
+description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish (FB / Threads / RedNote) or /sg-today-ig-schedule (Instagram, automated).
 ---
 
 # SG Today — Social Asset Sync (R2)
@@ -39,7 +39,8 @@ Trigger on phrases like:
 Do NOT trigger on:
 
 - "Generate the rednote slides" / "render the IG reel" → `/sg-today-rednote`, `/sg-today-instagram`
-- "Publish to RedNote / IG / FB" → `/sg-today-social-publish`
+- "Publish to RedNote / FB / Threads" → `/sg-today-social-publish`
+- "Schedule / publish the IG reels" → `/sg-today-ig-schedule` (IG is automated; it needs assets on R2 FIRST, because Meta fetches the video from a public URL)
 - "Edit the caption" → that's a manual `.md` edit; this skill never touches `caption.md`
 
 ## Default folder
