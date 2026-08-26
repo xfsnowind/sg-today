@@ -1044,3 +1044,107 @@ describe("sendScrapeDigest", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * A structural parser break must appear in the digest (2026-08-26).
+ *
+ * It is a third failure category, distinct from the two already reported: the
+ * fetch succeeded (200, full body) and the source still yields events from its
+ * other signals, so neither `fetchFailures` nor `zeroFoundSources` fires — yet
+ * one extractor has silently stopped contributing and data quality quietly
+ * reverts. That is exactly the shape that hid the June 2026 AEM rebuild for 60
+ * days, so it gets its own line and its own escalation.
+ */
+/**
+ * A structural parser break must appear in the digest (2026-08-26).
+ *
+ * It is a third failure category, distinct from the two already reported: the
+ * fetch succeeded (200, full body) and the source still yields events from its
+ * other signals, so neither `fetchFailures` nor `zeroFoundSources` fires — yet
+ * one extractor has silently stopped contributing and data quality quietly
+ * reverts. That is exactly the shape that hid the June 2026 AEM rebuild for 60
+ * days, so it gets its own line and its own subject escalation.
+ */
+describe("digest — parser structure warnings", () => {
+  const WARNING = {
+    source: "sportshub",
+    selector: "i.icon-calendar inside .tkg-detail-card__group-info",
+    detail: "panel present but no calendar row — date markup changed",
+    sample: '<p class="detail-label">Dates</p>',
+    count: 31,
+  };
+
+  // Local factory: the suite above scopes its own `makeDigest` privately.
+  const digest = (over: Record<string, unknown> = {}) =>
+    ({
+      totalProcessed: 100,
+      date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+      category: { fixed: [], rulesSaved: 0 },
+      price: { fixed: [], rulesSaved: 0 },
+      ruleSaveFailures: [],
+      ...over,
+    }) as unknown as ScrapeDigest;
+
+  const health = (over: Record<string, unknown> = {}) => ({
+    failedSources: [],
+    zeroFoundSources: [],
+    occurrenceFallbackHits: 0,
+    structureWarnings: [WARNING],
+    ...over,
+  });
+
+  beforeEach(() => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.ADMIN_EMAIL = "ops@example.com";
+  });
+
+  it("names the source, the detail, the selector and the count", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(digest({ health: health() }));
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toMatch(/structure changed/i);
+    expect(body.text).toContain("sportshub");
+    expect(body.text).toContain("icon-calendar");
+    expect(body.text).toContain("×31");
+  });
+
+  it("includes the markup sample so the new shape is visible from the email", async () => {
+    // Without it the operator must re-fetch the page to learn what changed.
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(digest({ health: health() }));
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain("detail-label");
+    // And it must say what to do — loosening the selector is the wrong fix.
+    expect(body.text).toMatch(/do not loosen/i);
+  });
+
+  it("escalates the subject — a silent quality regression is not background noise", async () => {
+    const { hasEscalatedHealth } = await import("../../src/lib/email.js");
+    expect(hasEscalatedHealth(health() as ScrapeDigest["health"])).toBe(true);
+  });
+
+  it("says nothing when no parser reported a mismatch", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      digest({
+        health: health({ structureWarnings: [] }),
+        date: {
+          autoResolved: [{ title: "x", source: "y", time: "z" }],
+          needsReview: [],
+          rulesSaved: 0,
+        },
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).not.toMatch(/structure changed/i);
+  });
+});

@@ -1,0 +1,79 @@
+/**
+ * Process-wide record of parsers whose expected HTML STRUCTURE was not found,
+ * so the digest can distinguish "the markup changed under us" from both a fetch
+ * failure and a genuinely empty listing.
+ *
+ * WHY THIS IS A THIRD CATEGORY. We already report two failure modes:
+ * `fetch-failure-stats.ts` covers "the upstream refused us" (403/timeout) and
+ * `zero-streaks.ts` covers "the source returned nothing for N days". A
+ * structural break fits neither: the fetch succeeded (200, full page body) and
+ * the source still yields events from its other signals, so nothing goes to
+ * zero — yet one specific extractor has silently stopped contributing.
+ *
+ * That gap is not hypothetical. thekallang.com.sg rebuilt onto Adobe AEM in
+ * June 2026 and the old endpoint kept answering HTTP 200 with a content-less
+ * shell, which is exactly why the break went unnoticed for 60 days. Any parser
+ * that reads a site by CSS structure is one redesign away from the same fate,
+ * and the more accurate the selector, the more specific — and thus more
+ * fragile — it is.
+ *
+ * Mirrors the `fetch-failure-stats.ts` / `deepseek-stats.ts` pattern:
+ * increments live at the call site, the orchestrator drains once per scrape.
+ * Recording must NEVER throw — a telemetry failure must not fail a scrape.
+ */
+
+export interface StructureWarning {
+  source: string;
+  /** The selector / shape that was expected, e.g. `tkg-detail-card .group-label`. */
+  selector: string;
+  /** What was actually wrong, in operator language. */
+  detail: string;
+  url?: string;
+  /** One short markup excerpt, so the new shape is visible from the email. */
+  sample?: string;
+  count?: number;
+}
+
+/** Keyed `source|selector|detail` so repeats aggregate into a count. */
+const warnings = new Map<string, StructureWarning>();
+
+/** Longest markup excerpt kept per warning — enough to see the new shape. */
+const MAX_SAMPLE = 300;
+
+/**
+ * Record one structural mismatch. Safe to call from inside a parser.
+ *
+ * Repeat calls with the same (source, selector, detail) increment `count`
+ * rather than adding rows: 31 Kallang detail pages losing the same selector is
+ * ONE regression, and 31 identical lines would bury the signal they exist to
+ * surface.
+ */
+export function recordStructureWarning(w: Omit<StructureWarning, "count">): void {
+  try {
+    const key = `${w.source}|${w.selector}|${w.detail}`;
+    const existing = warnings.get(key);
+    if (existing) {
+      existing.count = (existing.count ?? 1) + 1;
+      return;
+    }
+    warnings.set(key, {
+      ...w,
+      sample: w.sample ? w.sample.slice(0, MAX_SAMPLE) : undefined,
+      count: 1,
+    });
+  } catch {
+    // Telemetry must never break a scrape.
+  }
+}
+
+/** Snapshot and clear — called once per scrape by the orchestrator. */
+export function drainStructureWarnings(): StructureWarning[] {
+  const out = [...warnings.values()];
+  warnings.clear();
+  return out;
+}
+
+/** Test helper: drop all recorded warnings without returning them. */
+export function resetStructureWarnings(): void {
+  warnings.clear();
+}

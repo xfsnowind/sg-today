@@ -1,0 +1,83 @@
+/**
+ * A structural parser that stops matching must announce itself.
+ *
+ * `extractKallangDatesPanel` reads the Kallang detail page's "Event
+ * Information" card by CSS structure (`group-label` + `icon-calendar`). That is
+ * the most accurate signal available — it is the only place the real per-day
+ * schedule and the 12pm-7pm times exist — but it is also the most brittle: the
+ * site moved to AEM in June 2026 and broke every selector once already, and
+ * that rebuild went unnoticed for 60 days because a 200 with no events looks
+ * exactly like a quiet day.
+ *
+ * So the panel reader must be able to say "the page loaded, it has the card, but
+ * the shape I expected is gone" — a signal that is neither a fetch failure nor a
+ * zero-event day, and therefore had nowhere to go before this module.
+ */
+import { describe, expect, it, beforeEach } from "vitest";
+import {
+  recordStructureWarning,
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
+
+describe("structure-warnings", () => {
+  beforeEach(() => resetStructureWarnings());
+
+  it("records a warning with its source, selector and sample", () => {
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "tkg-detail-card .group-label",
+      detail: "no Date panel found",
+      url: "https://www.thekallang.com.sg/x.html",
+    });
+    const [w] = drainStructureWarnings();
+    expect(w.source).toBe("sportshub");
+    expect(w.selector).toBe("tkg-detail-card .group-label");
+    expect(w.detail).toBe("no Date panel found");
+    expect(w.count).toBe(1);
+  });
+
+  it("aggregates repeats into a count instead of one row per page", () => {
+    // 31 detail pages losing the same selector is ONE regression, not 31.
+    for (let i = 0; i < 31; i++) {
+      recordStructureWarning({
+        source: "sportshub",
+        selector: "icon-calendar",
+        detail: "panel present but no calendar row",
+      });
+    }
+    const out = drainStructureWarnings();
+    expect(out).toHaveLength(1);
+    expect(out[0].count).toBe(31);
+  });
+
+  it("keeps distinct selectors apart", () => {
+    recordStructureWarning({ source: "sportshub", selector: "a", detail: "x" });
+    recordStructureWarning({ source: "sportshub", selector: "b", detail: "x" });
+    expect(drainStructureWarnings()).toHaveLength(2);
+  });
+
+  it("drains exactly once, so the next scrape starts clean", () => {
+    recordStructureWarning({ source: "sportshub", selector: "a", detail: "x" });
+    expect(drainStructureWarnings()).toHaveLength(1);
+    expect(drainStructureWarnings()).toHaveLength(0);
+  });
+
+  it("never throws — telemetry must not break a scrape", () => {
+    expect(() =>
+      recordStructureWarning(null as unknown as Parameters<typeof recordStructureWarning>[0]),
+    ).not.toThrow();
+  });
+
+  it("keeps one sample of the surrounding markup for diagnosis", () => {
+    // Without a sample the operator has to re-fetch the page to learn what the
+    // new shape is; with it, the fix is usually visible from the email.
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "group-label",
+      detail: "unexpected label",
+      sample: '<p class="detail-label">Dates</p>',
+    });
+    expect(drainStructureWarnings()[0].sample).toContain("detail-label");
+  });
+});

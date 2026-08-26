@@ -67,6 +67,7 @@ import { drainAutoFix, type AutoFixSnapshot } from "./autofix-buffer.js";
 import { getActiveRuleCount } from "./active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "./zero-streaks.js";
 import { drainFetchFailures } from "./fetch-failure-stats.js";
+import { drainStructureWarnings } from "./structure-warnings.js";
 import {
   getOccurrenceFallbackHits,
   resetOccurrenceFallbackHits,
@@ -146,6 +147,7 @@ async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest
     expectedEmptySources,
     zeroStreaks,
     fetchFailures: drainFetchFailures(),
+    structureWarnings: drainStructureWarnings(),
     occurrenceFallbackHits: getOccurrenceFallbackHits(),
   };
 }

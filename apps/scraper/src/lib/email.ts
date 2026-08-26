@@ -117,6 +117,21 @@ export interface ScrapeDigest {
       error?: string;
       count?: number;
     }>;
+    /**
+     * Parsers whose expected HTML STRUCTURE was missing. A third category: the
+     * fetch succeeded and the source still produced events, so this is neither
+     * a fetch failure nor a dry day — one extractor just stopped contributing.
+     * Without this line a site redesign silently degrades data quality, which is
+     * how the June 2026 AEM rebuild hid for 60 days.
+     */
+    structureWarnings?: Array<{
+      source: string;
+      selector: string;
+      detail: string;
+      url?: string;
+      sample?: string;
+      count?: number;
+    }>;
   };
 }
 
@@ -538,6 +553,9 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // A 404 is upstream data rot needing no action from us; only a refusal or a
   // network failure warrants an ACTION REQUIRED subject.
   if (health.fetchFailures?.some((f) => f.status !== 404)) return true;
+  // A structural break degrades data quality silently while everything else
+  // still looks green — the failure mode most in need of a visible subject.
+  if (health.structureWarnings?.length) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -550,13 +568,15 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     zeroStreaks,
     expectedEmptySources = [],
     fetchFailures = [],
+    structureWarnings = [],
   } = health;
   if (
     failedSources.length === 0 &&
     zeroFoundSources.length === 0 &&
     occurrenceFallbackHits === 0 &&
     expectedEmptySources.length === 0 &&
-    fetchFailures.length === 0
+    fetchFailures.length === 0 &&
+    structureWarnings.length === 0
   ) {
     return null;
   }
@@ -582,6 +602,25 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
           .join(", ")}`,
       );
     }
+  }
+  if (structureWarnings.length > 0) {
+    // Deliberately ABOVE the fetch/zero lines: those two mean "no data arrived",
+    // which is loud. This one means "data arrived and is quietly worse than it
+    // was", which is the failure an operator is least likely to catch — the page
+    // is 200, the source still reports events, every CI run is green.
+    lines.push("Parser structure changed (page loaded fine, but an extractor stopped matching):");
+    for (const w of structureWarnings) {
+      const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
+      lines.push(`  - ${w.source}: ${w.detail}${times}`);
+      lines.push(`      expected: ${w.selector}`);
+      // The sample is what makes the fix possible without re-fetching the page.
+      if (w.sample) lines.push(`      saw: ${w.sample}`);
+      if (w.url) lines.push(`      at: ${w.url}`);
+    }
+    lines.push(
+      "  → Re-read a live page and UPDATE the selectors; do not loosen them. " +
+        "A selector that matches the wrong panel is worse than one that reports honestly.",
+    );
   }
   if (fetchFailures.length > 0) {
     // A 404 is upstream data rot (a listing/sitemap pointing at a withdrawn
