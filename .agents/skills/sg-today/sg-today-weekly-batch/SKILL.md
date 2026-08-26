@@ -396,6 +396,11 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
 3. Caption rules: {RN: all Chinese, ## 标题+## 正文, ≤10 tags, NEVER #SGToday |
    IG: English, ## Caption+## Hashtags, ≤20 tags, #SGToday OK}; hero/hook MUST NOT
    headline 免费/0元/$0/"free". Verify weekday matches the date.
+   **Lengths are NOT eyeballed — run the linter on this post's caption:**
+   `lintCaption(platform, readFileSync(captionPath,'utf8'))` from
+   `src/social/caption-lint.ts`. Non-empty result = FAIL. Bounds and the reason
+   behind each: `_shared/caption-limits.md`. (RN title ≤20 chars counting emoji;
+   IG body 250–2000; Threads ≤500 PER POST incl. each variant; FB hook 60–80.)
 4. Count integrity: image count = caption numbered items = cover/title count; no duplicate
    event across two slides padding the count. **Count floor: FAIL any rednote post with
    fewer than 12 event slides, or any instagram reel with fewer than 9 event slides.**
@@ -446,7 +451,23 @@ Two soft cross-checks (warn, don't block):
   ...
 
 📝 Review checklist:
-  1. Read each caption.md (4 files per theme × 4 themes = 16 files)
+  1. **Run the caption linter — this is a GATE, not advice.**
+
+     ```bash
+     pnpm --filter @sg-today/scraper social:caption-lint
+     ```
+
+     Exits non-zero on any violation and names the file, the measured value and
+     the bound. **Any violation is a FAIL: rewrite that caption and re-run until
+     clean.** Do NOT report the batch as ready while it exits non-zero. Limits and
+     the reasoning behind each number: `_shared/caption-limits.md`.
+
+     Why a script and not a checklist item: these limits were already written in
+     the skills, and an audit of the 68 most recent caption files (2026-08-26)
+     found **19 violations** — every Instagram caption among them. Phase D scores
+     six *visual* axes and never counts a character, and asking a human to read 16
+     files per run is how a ~28% violation rate survived for weeks.
+
   2. Verify RN is Chinese, IG/FB/Threads English
   3. Verify FB Group post is rewritten enough vs Page post (FB groups have strict no-spam)
   4. Verify Threads main thread sounds conversational

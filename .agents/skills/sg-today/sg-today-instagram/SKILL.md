@@ -737,7 +737,12 @@ Audio is added in-app at publish (trending audio drives reach and can't be baked
 Using the events captured in Step 1, write a fresh Instagram caption.
 
 **Format:**
-- 200–500 characters (concise).
+- **250–2000 characters** for the `## Caption` body. Enforced by
+  `src/social/caption-lint.ts`; run it before you consider a caption done.
+  (Instagram's own ceiling is 2200 chars / 30 hashtags. The earlier "200–500"
+  was unachievable — this same skill mandates 9 event slides, each needing a
+  caption line, so every caption written under it overran: measured 436–1395
+  chars across 17 files on 2026-08-26. The rule was wrong, not the output.)
 - Numbered list with emoji prefixes per event.
 - Each event: emoji + title — venue, time.
 - End with CTA + "link in bio".
@@ -749,7 +754,7 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 - Identify what makes THIS set of events special and build the narrative around it.
 - Include a personal tip or recommendation.
 
-**Hashtags:** Select **up to 20** from this pool, picking a different subset each time. Place in the first comment when posting. `#SGToday` IS allowed on Instagram (English-language brand tag, unlike rednote). Source of truth: `docs/marketing/strategy/overview.md` Tag strategy table.
+**Hashtags:** Select **up to 20** (hard platform cap is 30; the linter fails >30) from this pool, picking a different subset each time. Place in the first comment when posting. `#SGToday` IS allowed on Instagram (English-language brand tag, unlike rednote). Source of truth: `docs/marketing/strategy/overview.md` Tag strategy table.
 
 ```
 #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend
@@ -766,8 +771,8 @@ Using the events captured in Step 1, write a fresh Instagram caption.
 **Companion captions on other platforms (mandatory).** Whenever you write the Instagram `caption.md`, you ALSO produce companion captions for the other three platforms in the same release day. Each platform has its own voice — captions don't share text — but the underlying event list is shared. Outputs:
 
 - `apps/scraper/output/social/{date}/instagram/{theme}/caption.md` — this skill's job.
-- `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — Chinese, 400-800 chars, ≤10 tags, never `#SGToday`. See `sg-today-rednote` SKILL.
-- `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook above the fold. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) for parent/expat groups.
+- `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — Chinese, **300–1000 chars**, ≤10 tags, title ≤20 chars, never `#SGToday`. See `sg-today-rednote` SKILL and `_shared/caption-limits.md`.
+- `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — **Reuses Instagram's image set** (no own images). Body opens with a **60–80 char hook** above the fold (linter FAILs outside that; a 202-char hook shipped 2026-08-26). UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) for parent/expat groups.
 - `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Conversational, text-only, no hashtags (Threads convention). UTM: `?utm_source=threads&utm_medium=post`.
   - **Per-post char limit: 500 chars HARD** for `**Main thread:**` AND for each `**Variant X (...):**` block individually. Threads enforces 500c per post (each thread in a chain is its own post). When main > 500c, Threads silently sets `aria-disabled="true"` on the "Add to thread" button — the publish skill cannot chain the reply variants, only the main posts. Clamp aggressively in the prompt; never produce a main > 500c.
   - **Reply variants are required, not optional.** Produce 2-4 `**Variant X (label):**` blocks under a `**Reply-bait variants:**` marker. Each variant becomes a chained reply post via the publish skill's automated Add-to-thread loop. The variant body is itself ≤500c. Common flavors: `(curiosity)`, `(practical)`, `(personal)`, `(contrarian)`.

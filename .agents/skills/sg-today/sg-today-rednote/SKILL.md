@@ -13,6 +13,12 @@ Produces ready-to-publish Xiaohongshu carousel slides — one slide per selected
 2. **For every event, render a bespoke P×S catalog SVG → PNG.** Pick a Photo Treatment `P01-P16` from the source photo's aspect/subject and a Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Each slide is its own complete SVG string (no shared header / footer / pill helpers across slides) with palette from `derivePaletteFromImage(base)`. Vary combos across the carousel so adjacent slides don't share both P and S.
 3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
 4. Write the Chinese caption + tags (and companion captions for instagram / facebook / threads).
+
+**Caption limits are mechanically enforced** — see `_shared/caption-limits.md`.
+For rednote: `## 标题` first line **≤ 20 chars** (emoji count), `## 正文` **300–1000 chars**,
+**≤ 10 tags**, and `#SGToday` is **forbidden** (no search volume in the Chinese index —
+it would waste one of only 10 slots). Verify with `src/social/caption-lint.ts` before
+calling a post done; a violation is a FAIL.
 5. Write `post.json`.
 6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
 

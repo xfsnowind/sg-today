@@ -1,0 +1,151 @@
+/**
+ * Caption length rules must be MEASURED, not merely written down.
+ *
+ * 2026-08-26 audit of the last 28 generated caption files found 10 violations of
+ * limits the skills already stated — including EVERY Instagram caption, whose
+ * posted body ran 436-1395 chars against a documented "200-500". Nothing had
+ * ever flagged one:
+ *
+ *   - the numbers lived in three different SKILL.md files, some as prose
+ *     ("~250 words") rather than bounds;
+ *   - Phase D's audit scores six VISUAL axes and never counts a character;
+ *   - the final verify step asks a human to "read each caption", which is how a
+ *     7/24 violation rate survived unnoticed.
+ *
+ * Character counts are computable facts. They belong in a deterministic check,
+ * not in a prompt the model is asked to police itself against.
+ *
+ * The Instagram case also showed a rule can be WRONG rather than the output:
+ * a 500-char cap is unreachable when the same skill mandates 9 event slides each
+ * needing a caption line. Limits here are set from what the platform actually
+ * enforces (IG 2200 chars / 30 tags) and what the format needs.
+ */
+import { describe, expect, it } from "vitest";
+import { lintCaption, PLATFORM_LIMITS } from "../../src/social/caption-lint.js";
+
+describe("lintCaption — instagram", () => {
+  const body = (n: number) => "x".repeat(n);
+  const file = (b: string, tags = 10) =>
+    `## Caption\n\n${b}\n\n## Hashtags\n\n${Array.from({ length: tags }, (_, i) => `#t${i}`).join(" ")}\n`;
+
+  it("accepts a caption inside the real bounds", () => {
+    expect(lintCaption("instagram", file(body(900)))).toEqual([]);
+  });
+
+  it("rejects a body over the platform ceiling", () => {
+    // Instagram itself refuses >2200 chars, so this is a publish-blocking fault.
+    const errs = lintCaption("instagram", file(body(2400)));
+    expect(errs.some((e) => /body/.test(e) && /2400/.test(e))).toBe(true);
+  });
+
+  it("rejects a body too short to carry the mandated event list", () => {
+    const errs = lintCaption("instagram", file(body(120)));
+    expect(errs.some((e) => /body/.test(e))).toBe(true);
+  });
+
+  it("rejects more than 30 hashtags — Instagram refuses to publish", () => {
+    const errs = lintCaption("instagram", file(body(900), 31));
+    expect(errs.some((e) => /hashtag/i.test(e))).toBe(true);
+  });
+
+  it("reports the missing section rather than silently passing", () => {
+    const errs = lintCaption("instagram", "no sections here");
+    expect(errs.some((e) => /Caption/.test(e))).toBe(true);
+  });
+});
+
+describe("lintCaption — rednote", () => {
+  const f = (title: string, bodyLen: number, tags = 8) =>
+    `## 标题\n\n${title}\n\n## 正文\n\n${"字".repeat(bodyLen)}\n\n${Array.from({ length: tags }, (_, i) => `#标签${i}`).join(" ")}\n`;
+
+  it("accepts a well-formed Chinese post", () => {
+    expect(lintCaption("rednote", f("新加坡本周末好去处", 600))).toEqual([]);
+  });
+
+  it("rejects a title over Xiaohongshu's 20-char cap", () => {
+    const errs = lintCaption(
+      "rednote",
+      f("这个标题实在是太长了完全超过了小红书的标题上限限制", 600),
+    );
+    expect(errs.some((e) => /title/i.test(e))).toBe(true);
+  });
+
+  it("rejects more than 10 tags", () => {
+    const errs = lintCaption("rednote", f("正常标题", 600, 11));
+    expect(errs.some((e) => /tag/i.test(e))).toBe(true);
+  });
+
+  it("rejects #SGToday — zero search volume in the Chinese index", () => {
+    const errs = lintCaption(
+      "rednote",
+      `## 标题\n\n标题\n\n## 正文\n\n${"字".repeat(600)}\n\n#SGToday\n`,
+    );
+    expect(errs.some((e) => /SGToday/.test(e))).toBe(true);
+  });
+});
+
+describe("lintCaption — threads", () => {
+  it("enforces the 500-char HARD per-post limit on the main post", () => {
+    // Threads silently disables "Add to thread" past 500c, which breaks the
+    // publish skill's chaining loop — so this is a hard failure, not style.
+    const errs = lintCaption(
+      "threads",
+      `## Threads post\n\n**Main thread:**\n${"x".repeat(560)}\n`,
+    );
+    expect(errs.some((e) => /500/.test(e))).toBe(true);
+  });
+
+  it("enforces 500 chars on each reply variant individually", () => {
+    const t = `## Threads post\n\n**Main thread:**\nshort\n\n## Reply-bait variants\n\n**Variant 1 (curiosity):**\n${"y".repeat(560)}\n`;
+    expect(lintCaption("threads", t).some((e) => /Variant 1/.test(e))).toBe(true);
+  });
+
+  it("matches a heading that carries a parenthetical note", () => {
+    // Files written before 2026-06 use
+    // `## Threads post (text-only, conversational, <=500 chars)`. An exact-match
+    // heading regex reported 6 such files as "missing section" — a linter bug
+    // that would have read as 6 broken captions.
+    const t = `## Threads post (text-only, conversational, \u2264500 chars)\n\n**Main thread:**\n${"x".repeat(300)}\n`;
+    expect(lintCaption("threads", t)).toEqual([]);
+  });
+
+  it("accepts a compliant thread", () => {
+    const t = `## Threads post\n\n**Main thread:**\n${"x".repeat(300)}\n\n## Reply-bait variants\n\n**Variant 1 (practical):**\n${"y".repeat(200)}\n`;
+    expect(lintCaption("threads", t)).toEqual([]);
+  });
+});
+
+describe("lintCaption — facebook", () => {
+  // Real Page posts run 1300-1800 chars; the fixture must clear bodyMin or the
+  // assertion tests the fixture rather than the hook rule.
+  const fb = (hook: string, rest = "b".repeat(300)) =>
+    `## Page post\n\n**Body (Page post):**\n${hook}\n${rest}\n\n## Group post\n\n**Body (Group post):**\nrewritten softer variant\n`;
+
+  it("rejects a hook outside 60-80 chars", () => {
+    // The hook is what shows above the fold; 198 chars was shipped on 2026-08-26.
+    expect(lintCaption("facebook", fb("y".repeat(198))).some((e) => /hook/i.test(e))).toBe(true);
+  });
+
+  it("accepts a hook in range", () => {
+    expect(lintCaption("facebook", fb("y".repeat(70)))).toEqual([]);
+  });
+
+  it("requires the Group post variant — FB groups enforce no-spam", () => {
+    const errs = lintCaption(
+      "facebook",
+      `## Page post\n\n**Body (Page post):**\n${"y".repeat(70)}\n`,
+    );
+    expect(errs.some((e) => /Group/.test(e))).toBe(true);
+  });
+});
+
+describe("PLATFORM_LIMITS", () => {
+  it("covers all four platforms so no platform silently skips linting", () => {
+    expect(Object.keys(PLATFORM_LIMITS).sort()).toEqual([
+      "facebook",
+      "instagram",
+      "rednote",
+      "threads",
+    ]);
+  });
+});
