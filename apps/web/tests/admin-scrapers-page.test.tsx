@@ -25,7 +25,7 @@ describe("/admin/scrapers page", () => {
   // 2026-08-15: was "all 14 active sources". luma / heritage-museum /
   // heritage-fest were being scraped in production but missing from the
   // schedule list, so this page under-reported the inventory by three.
-  it("lists all 17 active sources", () => {
+  it("lists all 15 active sources", () => {
     render(<AdminScrapersPage />);
     const text = document.body.textContent ?? "";
     for (const source of [
@@ -44,8 +44,6 @@ describe("/admin/scrapers page", () => {
       "mandai",
       "activesg",
       "meetup",
-      "heritage-museum",
-      "heritage-fest",
     ]) {
       expect(text).toContain(source);
     }

@@ -30,7 +30,6 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 | onepa         | https://www.onepa.gov.sg                | Public list API + detail   | 24h      |
 | meetup        | https://www.meetup.com                  | Public GraphQL endpoint    | 24h      |
 | luma          | https://luma.com                        | Public hydration JSON      | 24h      |
-| reddit        | https://www.reddit.com/r/singapore      | Public JSON listing        | 24h      |
 | nparks        | https://www.nparks.gov.sg               | Card scrape                | 24h      |
 | nlb           | https://www.nlb.gov.sg                  | Public events API          | 24h      |
 | esplanade     | https://www.esplanade.com               | HTML scrape                | 24h      |
@@ -41,8 +40,17 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 | sportshub     | https://www.kallangalive.sg             | HTML scrape + price panel  | 24h      |
 | stb           | https://www.visitsingapore.com          | Public events API          | 24h      |
 | activesg      | https://www.activesgcircle.gov.sg       | HTML scrape                | 24h      |
-| heritage-museum | https://www.heritage.sg               | HTML card scrape           | 24h      |
-| heritage-fest | https://www.heritage.sg/sgheritagefest  | HTML scrape + DeepSeek date | 24h     |
+
+## Paused sources
+
+Listed for transparency: previously collected, not currently fetched. Events
+already gathered may still appear until their dates pass.
+
+| Source        | Origin                                  | Paused since | Reason                    |
+| ------------- | --------------------------------------- | ------------ | ------------------------- |
+| heritage-museum | https://www.heritage.sg               | 2026-07-13   | Origin returns HTTP 403 to our requests |
+| heritage-fest | https://www.heritage.sg/sgheritagefest  | 2026-07-13   | Origin returns HTTP 403 to our requests |
+| reddit        | https://www.reddit.com/r/singapore      | —            | Disabled — content quality |
 
 ## Re-running and freshness
 

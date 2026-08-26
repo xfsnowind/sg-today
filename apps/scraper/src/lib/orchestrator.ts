@@ -58,7 +58,6 @@ import { scrapeNLB } from "../sources/nlb.js";
 import { scrapeMandai } from "../sources/mandai.js";
 import { scrapeActiveSG } from "../sources/activesg.js";
 import { scrapeLuma } from "../sources/luma.js";
-import { scrapeHeritageMuseum, scrapeHeritageFest } from "../sources/heritage.js";
 import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
 import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
@@ -226,8 +225,13 @@ export const ALL_SOURCES: readonly { source: string; fn: Parameters<typeof runSc
   { source: "mandai", fn: scrapeMandai },
   { source: "activesg", fn: scrapeActiveSG },
   { source: "meetup", fn: scrapeMeetup },
-  { source: "heritage-museum", fn: scrapeHeritageMuseum },
-  { source: "heritage-fest", fn: scrapeHeritageFest },
+  // heritage-museum / heritage-fest: disabled 2026-08-26. heritage.sg's
+  // CloudFront 403s datacenter ASNs, so CI could never reach it — 43 dry days
+  // holding the digest's ACTION REQUIRED line. The parsers are fine (13 and 127
+  // events from an SG IP) and stay in `sources/heritage.ts`; re-add both rows
+  // here alongside their SCHEDULES entries once an SG egress path exists.
+  // { source: "heritage-museum", fn: scrapeHeritageMuseum },
+  // { source: "heritage-fest", fn: scrapeHeritageFest },
   // { source: "reddit", fn: scrapeReddit }, // Temporarily disabled
 ] as const;
 

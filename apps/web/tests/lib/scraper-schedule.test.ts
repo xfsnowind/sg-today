@@ -8,9 +8,9 @@ describe("getScraperSchedules", () => {
   // `scrape` group, then moved to 03:00 SGT. The same commit fixed a drift —
   // luma / heritage-museum / heritage-fest were scraped by the orchestrator but
   // missing from this list, so /admin/scrapers reported 14 of 17 sources.
-  it("returns all 17 active scrapers", () => {
+  it("returns all 15 active scrapers", () => {
     const active = schedules.filter((s) => s.enabled);
-    expect(active).toHaveLength(17);
+    expect(active).toHaveLength(15);
   });
 
   it("runs every active scraper in one group daily at 03:00 SGT", () => {
@@ -20,8 +20,6 @@ describe("getScraperSchedules", () => {
       "esplanade",
       "eventbrite",
       "gbtb",
-      "heritage-fest",
-      "heritage-museum",
       "luma",
       "mandai",
       "meetup",

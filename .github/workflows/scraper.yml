@@ -1,11 +1,12 @@
 name: Scraper
 
 # Two cron windows in Asia/Singapore (CLAUDE.md cron schedule):
-#   03:00 SGT (19:00 UTC, prev day) — scrape all 17 sources (eventbrite / sistic /
+#   03:00 SGT (19:00 UTC, prev day) — scrape all 15 sources (eventbrite / sistic /
 #                                     onepa / luma / visitsg / gbtb / natgallery /
 #                                     sentosa / nparks / sportshub / esplanade /
-#                                     nlb / mandai / activesg / meetup /
-#                                     heritage-museum / heritage-fest)
+#                                     nlb / mandai / activesg / meetup)
+#                                     heritage-museum / heritage-fest disabled
+#                                     2026-08-26 (heritage.sg 403s datacenter IPs)
 #   04:00 SGT (20:00 UTC, prev day) — cross-source dedup
 #
 # History: scrapers were split into "fast" (02:00) and "slow" (04:00) groups

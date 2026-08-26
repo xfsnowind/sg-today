@@ -16,7 +16,7 @@
        ┌────────────────────────┴────────────────────────┐
        ▼                                                 ▼
    scrape group                                  Cross-source Dedup
-   (17 sources, ×1/day)                          (§2.9, ×1/day)
+   (15 sources, ×1/day)                          (§2.9, ×1/day)
        │                                                 │
        │           Per-source Pipeline (§2.2)            │
        │   fetch → parse → enrich → inline autofix       │
@@ -73,7 +73,7 @@ redeploy.
 
 | Aspect | Value |
 |--------|-------|
-| Active sources | 17 (4 fast + 13 slow) |
+| Active sources | 15 (heritage-museum / heritage-fest disabled — see below) |
 | Active events at any time | ~1,200 across 8 categories |
 | Where it runs | `.github/workflows/scraper.yml` — three independent crons |
 | Local one-shot | `pnpm --filter @sg-today/scraper start:local` (= `--mode` unset → slow → fast → dedup) |
@@ -82,6 +82,19 @@ redeploy.
 | Learned-rule output | `date_format_rules`, `price_patterns`, `category_keywords` |
 | LLM answer caches | `deepseek_date_cache`, `deepseek_category_cache` |
 | Config | `.env` (prod), `.env.audit` (local audit) |
+
+> **heritage-museum / heritage-fest are DISABLED since 2026-08-26.** heritage.sg's
+> CloudFront returns HTTP 403 to datacenter ASNs — verified from the Azure `eastus`
+> GitHub runner and an unrelated cloud proxy, while the same parsers return 13 and
+> 127 events from a Singapore IP, and robots.txt allows all. It is an IP block, not
+> a parser break and not a ToS refusal, so nothing in this repo can fix it; it sat
+> dry for 43 days holding the digest's ACTION REQUIRED line. Both rows are removed
+> from `ALL_SOURCES` and marked `group: "disabled"` in `SCHEDULES`. They are
+> deliberately NOT in `KNOWN_EMPTY_SOURCES` — that set is for sources we still
+> request, and putting a live 403 there is exactly what its guard test forbids.
+> `sources/heritage.ts` + tests are kept intact; re-enable both rows the day an SG
+> egress path (residential proxy / self-hosted SG runner) exists.
+
 
 ### 1.4 Cron schedule
 
@@ -92,7 +105,7 @@ function and exits.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
-| `03:00` | `0 19 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup, heritage-museum, heritage-fest |
+| `03:00` | `0 19 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup |
 | `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
 
 > **History of the cadence.** Scrapers used to be split into a `fast`
@@ -1370,8 +1383,8 @@ The 14 active sources fall into 4 ergonomic groups:
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `meetup.com/gql2` (POST) — `recommendedEvents` | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql2 stamps `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | Hydration JSON | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` | `enrichFromDetailJsonLd` capped best-effort override (display-window guard); cap 30/run | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
-| **heritage-museum** | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
-| **heritage-fest** | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
+| **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
+| **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
 
 > **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
 > but is commented out in `lib/orchestrator.ts:182`. See

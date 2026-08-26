@@ -178,7 +178,7 @@ describe("runScrapers", () => {
     expect(flushIdx).toBeGreaterThan(lastScrapeIdx);
   });
 
-  it("runs all 17 sources — the former fast and slow lists, in one pass", async () => {
+  it("runs all 15 sources — the former fast and slow lists, in one pass", async () => {
     await runScrapers();
 
     const scraperNames = callOrder
@@ -204,8 +204,6 @@ describe("runScrapers", () => {
         "mandai",
         "activesg",
         "meetup",
-        "heritage-museum",
-        "heritage-fest",
       ].sort(),
     );
   });
