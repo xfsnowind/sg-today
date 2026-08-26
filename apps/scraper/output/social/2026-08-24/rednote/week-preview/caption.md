@@ -16,9 +16,6 @@
 📱 数码技能 · 学会叫车
 Grab App 完全掌握 · 周六 2:00 · Woodlands Library · 免费
 
-🎷 Cool Cats 酷猫爵士
-周一至五晚间现场演出 · 周三 8:00 · Bras Basah · S$15起
-
 🎲 棋盘游戏日 B.F.F.
 大富翁 · Uno · Battleship · 周一 2:00 · Punggol Library · 免费
 
@@ -30,9 +27,6 @@ Grab App 完全掌握 · 周六 2:00 · Woodlands Library · 免费
 
 🤝 AIMX AI Club After Party
 认识创始人和工程师 · 周三 6:00 · 免费
-
-🌅 Sundown Social 夕阳社交
-日落社交 · 周五 6:00 · OS Singapore · S$10
 
 🎭 The Fifth Step · 英国国家剧院
 NC16 电影放映 · 周五 7:30 · Esplanade · S$28起

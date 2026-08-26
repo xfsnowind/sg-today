@@ -1,26 +1,18 @@
 ## Caption
 
-Your week ahead is packed — and every single thing on this list is free. 🗓️
+Your week ahead is packed — and every single thing on it is free 🗓️
 
-From AI agent showcases to cyanotype art workshops, community board games to group singing for the 50s crew, there is genuinely something for every kind of Saturday-plans person.
+Three worth blocking time for:
 
-Highlights:
+🌿 **Blueprints of Wonder** — cyanotype workshop. Real leaves, sunlight, prints you keep. Bedok Library, Mon 2pm.
 
-🤖 **Agentheon 2026** — Microsoft Copilot & Power Platform community day. No gatekeeping, just knowledge sharing. Mon 31 Aug, 1pm.
+🎵 **The Queentessentials** — group singing for adults 50+. No experience needed. Bishan Library, Tue 10:30am.
 
-🎲 **Board Games B.F.F.** — Monopoly Jr, Battleship, Uno. Adults 18+, walk-in. Punggol Library. Mon 31 Aug, 2pm.
+💻 **Beyond Vector Search** — RAG talk with Thoughtworks engineers. Wed 6:30pm.
 
-🌿 **Blueprints of Wonder** — Cyanotype workshop with artist Madhvee Deb. Use real leaves and sunlight to make prints you take home. Bedok Library. Mon 31 Aug, 2pm.
+Plus an AI showcase, board games and island folklore archives.
 
-🎵 **The Queentessentials** — Group singing for adults 50+. Folk, jazz, pop, musical theatre. No experience needed. Bishan Library. Tue 1 Sep, 10:30am.
-
-🏝️ **Islands of Memory and Myth** — Archival display on Singapore's offshore island folklore. National Archives. From 10am daily, free.
-
-💻 **Tech Talk: Beyond Vector Search** — RAG for complex questions with Thoughtworks engineers. Register required. Wed 2 Sep, 6:30pm.
-
-🍜 **Healthier Fishball Noodles** — Cook smarter, same great taste. Tampines Library. Thu 3 Sep, 11am.
-
-Full week guide at **sgtoday.sg** ↗
+Full week → sgtoday.sg ↗
 
 ## Hashtags
 

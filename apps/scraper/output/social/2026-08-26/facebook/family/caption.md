@@ -1,7 +1,9 @@
 ## Page post
 
 **Body (Page post):**
-7 family-friendly events this week in Singapore — from free NLB storytimes to art workshops and a piano adventure party for young kids. Here's your family calendar for Wed 27 – Sun 30 Aug 2026. 🎬📚🎨🎹
+7 family things to do in Singapore this week — mostly free 🎨📚
+
+Your family calendar for Wed 27 – Sun 30 Aug 2026.
 
 🎬 The Big Picture Film Screening — Central Arts Library, Thu 27 Aug · 6:30pm — Free
 📖 Tamil Storytelling — Woodlands Library, Thu 27 Aug · 7pm — Free

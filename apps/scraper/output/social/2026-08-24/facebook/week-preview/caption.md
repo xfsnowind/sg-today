@@ -1,7 +1,7 @@
 ## Page post
 
 **Body (Page post):**
-7 free things happening in Singapore this week — from a purpose hike to an AI after-party 🗓
+7 free things in Singapore this week — hikes, tai chi, an AI party 🗓
 
 1. 🥾 Rumble 4.0 — Fort Canning purpose hike, Tue 25 Aug · 9am (Clarke Quay)
 2. 🔬 Singapore Lab Expo — Free science showcase, Tue 25 Aug · 10am (Singapore Expo)
