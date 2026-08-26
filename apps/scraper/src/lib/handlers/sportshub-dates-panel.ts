@@ -1,0 +1,304 @@
+/**
+ * Read the per-day schedule and clock times out of a Kallang detail page's
+ * "Event Information" card.
+ *
+ * WHY THIS EXISTS. The AEM listing card ships a machine `dates[]` array, and
+ * `cardToEvent` trusts it — correctly most of the time, and it is what fixed the
+ * Power Station / Pokémon RUN prose drift. But measured over all 31 live detail
+ * pages on 2026-08-26, `dates[]` is wrong on ~10%:
+ *
+ *   - BIGBANG          dates[] 2027-02-20   page "Sat, 17 Oct 2026"  (4 months off)
+ *   - Fan Swap Zone    dates[] 28/29 OCT    page "28 & 29 Nov"; page also has
+ *                      20 Dec, which dates[] omits entirely
+ *   - Pickleball       dates[] carries two long-expired May days the page dropped
+ *
+ * The panel is also the ONLY source of the clock time — `dates[]` has no such
+ * field — which is why "Fan Swap Zone" renders as an 8:00 am placeholder when
+ * its real hours are 12pm-7pm.
+ *
+ * SHAPE (verified on 31/31 pages):
+ *
+ *   <div class="tkg-detail-card__group-info">
+ *     <p class="group-label">Dates</p>            <- "Date" on 30 of 31 pages
+ *     <ul class="tkg-icon-text">
+ *       <li><i class="icon icon-calendar"></i><span><p>3 Oct 2026, 12pm to 7pm</p>…</span></li>
+ *       <li><i class="icon icon-clock"></i><span>10AM - 8PM</span></li>
+ *
+ * Anchored on the ICON CLASS rather than the label text, because the label is
+ * inconsistent ("Dates" vs "Date") while `icon-calendar` / `icon-clock` are not.
+ *
+ * ────────────────────────────────────────────────────────────────────────────
+ * FRAGILITY — READ BEFORE TRUSTING THIS PARSER
+ *
+ * This is a STRUCTURAL reader: it depends on thekallang.com.sg's current CSS
+ * class names. That buys the best accuracy available and costs the most
+ * durability. The site rebuilt onto Adobe AEM in June 2026 and every selector
+ * changed at once — and because the old URL kept answering HTTP 200 with a
+ * content-less shell, nobody noticed for 60 days.
+ *
+ * So this module NEVER fails quietly. Every path that cannot find what it
+ * expects calls `recordStructureWarning`, which the orchestrator drains into the
+ * digest under "Structure warnings" with a markup sample. A structural break is
+ * neither a fetch failure (the page is 200 and complete) nor a zero-event day
+ * (the source still produces events from `dates[]`), so without that channel it
+ * would be invisible: this extractor would just stop contributing, silently
+ * reverting date accuracy to `dates[]`-only with nothing in any log.
+ *
+ * When the digest shows a warning from here, the fix is to re-read a live page
+ * and update the selectors below — NOT to loosen them. A permissive selector
+ * that matches the wrong panel is worse than one that reports honestly.
+ * ────────────────────────────────────────────────────────────────────────────
+ */
+import { DateTime } from "luxon";
+import { recordStructureWarning } from "../structure-warnings.js";
+
+const SOURCE = "sportshub";
+const SGT = "Asia/Singapore";
+
+export interface KallangDatesPanel {
+  /** Every day the panel lists, ascending `YYYY-MM-DD`, deduped. */
+  dates: string[];
+  /** Shared start time `HH:MM` (24h) when the panel states one, else null. */
+  startTime: string | null;
+  endTime: string | null;
+  /** True when `dates` is an unbroken run — a span rather than a series. */
+  contiguous: boolean;
+}
+
+const MONTHS: Record<string, number> = {
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
+  dec: 12,
+};
+
+const MONTH_RE = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
+
+function stripTags(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function iso(year: number, month: number, day: number): string | null {
+  const dt = DateTime.fromObject({ year, month, day }, { zone: SGT });
+  return dt.isValid ? dt.toFormat("yyyy-MM-dd") : null;
+}
+
+/** `12pm` / `7:30am` / `5PM` → `HH:MM`. */
+function parseClock(raw: string): string | null {
+  const m = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?$/i);
+  if (!m) return null;
+  let hour = parseInt(m[1], 10);
+  if (hour < 1 || hour > 12) return null;
+  const min = m[2] ?? "00";
+  const pm = m[3].toLowerCase() === "p";
+  if (hour === 12) hour = pm ? 12 : 0;
+  else if (pm) hour += 12;
+  return `${String(hour).padStart(2, "0")}:${min}`;
+}
+
+/**
+ * Expand one panel line into calendar days.
+ *
+ * Handles the four families that cover all 36 date lines observed across the 31
+ * pages. Anything else returns [] and the caller reports it.
+ */
+function parseDateLine(line: string): {
+  dates: string[];
+  start: string | null;
+  end: string | null;
+} {
+  // Trailing ", 12pm to 7pm" — strip it off before date parsing, keep the times.
+  let start: string | null = null;
+  let end: string | null = null;
+  const timeMatch = line.match(
+    /,\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:to|-|–|—)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*$/i,
+  );
+  let body = line;
+  if (timeMatch) {
+    start = parseClock(timeMatch[1]);
+    end = parseClock(timeMatch[2]);
+    body = line.slice(0, timeMatch.index).trim();
+  }
+
+  // Drop weekday decoration ("Thu, Sat, Sun, Tue, 17, 19…", "Sat & Sun, 7 & 8 Nov").
+  // Only leading names — a trailing one would be part of a range's second half.
+  body = body
+    .replace(/^(?:(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\s*[,&-]?\s*)+/gi, "")
+    .trim();
+
+  // Family: full range "29 Aug 2026 - 20 Sep 2026" / "21 Sep - 27 Sep 2026" /
+  // "16 - 17 Jan 2027" — expand every day inclusive.
+  const range = body.match(
+    new RegExp(
+      `^(\\d{1,2})\\s*(?:(${MONTH_RE})[a-z]*\\s*)?(\\d{4})?\\s*(?:-|–|—|to)\\s*` +
+        `(?:(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*,?\\s*)?` +
+        `(\\d{1,2})\\s+(${MONTH_RE})[a-z]*\\s+(\\d{4})$`,
+      "i",
+    ),
+  );
+  if (range) {
+    const endYear = parseInt(range[6], 10);
+    const endMonth = MONTHS[range[5].slice(0, 3).toLowerCase()];
+    const startMonth = range[2] ? MONTHS[range[2].slice(0, 3).toLowerCase()] : endMonth;
+    const startYear = range[3] ? parseInt(range[3], 10) : endYear;
+    const from = DateTime.fromObject(
+      { year: startYear, month: startMonth, day: parseInt(range[1], 10) },
+      { zone: SGT },
+    );
+    const to = DateTime.fromObject(
+      { year: endYear, month: endMonth, day: parseInt(range[4], 10) },
+      { zone: SGT },
+    );
+    if (from.isValid && to.isValid && to >= from) {
+      // Guard against a typo'd range spanning years of daily rows.
+      const span = to.diff(from, "days").days;
+      if (span <= 400) {
+        const out: string[] = [];
+        for (let d = from; d <= to; d = d.plus({ days: 1 })) out.push(d.toFormat("yyyy-MM-dd"));
+        return { dates: out, start, end };
+      }
+    }
+    return { dates: [], start, end };
+  }
+
+  // Family: day list sharing one month/year — "17, 19, 20 & 22 Dec 2026",
+  // "28 & 29 Nov 2026", "3 Oct 2026", "18 October 2026".
+  const list = body.match(new RegExp(`^([\\d\\s,&]+?)\\s*(${MONTH_RE})[a-z]*\\s+(\\d{4})$`, "i"));
+  if (list) {
+    const month = MONTHS[list[2].slice(0, 3).toLowerCase()];
+    const year = parseInt(list[3], 10);
+    const days = list[1]
+      .split(/[,&]/)
+      .map((d) => d.trim())
+      .filter((d) => /^\d{1,2}$/.test(d))
+      .map((d) => parseInt(d, 10));
+    const out = days.map((d) => iso(year, month, d)).filter((d): d is string => d !== null);
+    return { dates: out, start, end };
+  }
+
+  return { dates: [], start, end };
+}
+
+/**
+ * Extract the schedule from a detail page's Event Information card.
+ *
+ * Returns null — and records a structure warning naming the selector that
+ * failed — whenever the expected shape is absent. Callers must treat null as
+ * "no opinion" and fall back to `dates[]`, never as "no dates".
+ */
+export function extractKallangDatesPanel(html: string): KallangDatesPanel | null {
+  if (!html) return null;
+
+  // Every group-info block; the date one is identified by its icon, not label.
+  const groups = html.match(
+    /<div[^>]+class="[^"]*tkg-detail-card__group-info[^"]*"[^>]*>[\s\S]*?<\/ul>/gi,
+  );
+  if (!groups || groups.length === 0) {
+    recordStructureWarning({
+      source: SOURCE,
+      selector: "div.tkg-detail-card__group-info",
+      detail: "Event Information panel not found on detail page",
+      sample: html.slice(0, 200),
+    });
+    return null;
+  }
+
+  const calendarGroup = groups.find((g) => /icon-calendar/i.test(g));
+  if (!calendarGroup) {
+    recordStructureWarning({
+      source: SOURCE,
+      selector: "i.icon-calendar inside .tkg-detail-card__group-info",
+      detail: "panel present but no calendar row — date markup changed",
+      sample: groups[0].slice(0, 300),
+    });
+    return null;
+  }
+
+  // The <li> carrying the calendar icon; its <span> holds one <p> per line.
+  const items = calendarGroup.match(/<li>[\s\S]*?<\/li>/gi) ?? [];
+  const calItem = items.find((li) => /icon-calendar/i.test(li)) ?? calendarGroup;
+  const span = calItem.match(/<span>([\s\S]*?)<\/span>/i);
+  const inner = span ? span[1] : calItem;
+  const paragraphs = inner.match(/<p>[\s\S]*?<\/p>/gi);
+  const lines = (paragraphs ?? [inner]).map(stripTags).filter((l) => l.length > 0);
+
+  const dates = new Set<string>();
+  let startTime: string | null = null;
+  let endTime: string | null = null;
+  const unparsed: string[] = [];
+
+  for (const line of lines) {
+    const parsed = parseDateLine(line);
+    if (parsed.dates.length === 0) {
+      unparsed.push(line);
+      continue;
+    }
+    for (const d of parsed.dates) dates.add(d);
+    // First stated time wins; a later disagreeing line leaves it as-is rather
+    // than inventing a blend.
+    if (startTime === null && parsed.start) {
+      startTime = parsed.start;
+      endTime = parsed.end;
+    }
+  }
+
+  if (dates.size === 0) {
+    recordStructureWarning({
+      source: SOURCE,
+      selector: "calendar row date text",
+      detail: "no date parsed from the calendar row — date FORMAT changed",
+      sample: lines.join(" | ").slice(0, 300),
+    });
+    return null;
+  }
+
+  // Some lines parsed and some did not: the panel is still readable, but a
+  // format we do not cover has appeared. Report it WITHOUT discarding the days
+  // we did read — partial data beats none, as long as the gap is visible.
+  if (unparsed.length > 0) {
+    recordStructureWarning({
+      source: SOURCE,
+      selector: "calendar row date text",
+      detail: `${unparsed.length} of ${lines.length} date line(s) unrecognised — new format`,
+      sample: unparsed.join(" | ").slice(0, 300),
+    });
+  }
+
+  // Clock row: <li> with icon-clock, e.g. "10AM - 8PM". Only consulted when the
+  // date lines carried no inline time.
+  if (startTime === null) {
+    const clockItem = items.find((li) => /icon-clock/i.test(li));
+    if (clockItem) {
+      const text = stripTags(clockItem);
+      const m = text.match(
+        /(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:-|–|—|to)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)/i,
+      );
+      if (m) {
+        startTime = parseClock(m[1]);
+        endTime = parseClock(m[2]);
+      }
+    }
+  }
+
+  const sorted = [...dates].sort();
+  const contiguous = sorted.every((d, i) => {
+    if (i === 0) return true;
+    const prev = DateTime.fromISO(sorted[i - 1], { zone: SGT }).plus({ days: 1 });
+    return prev.toFormat("yyyy-MM-dd") === d;
+  });
+
+  return { dates: sorted, startTime, endTime, contiguous };
+}

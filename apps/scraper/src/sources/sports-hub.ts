@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
+import { extractKallangDatesPanel } from "../lib/handlers/sportshub-dates-panel.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import {
@@ -568,6 +569,59 @@ export async function scrapeSportsHub(): Promise<{
               }
             }
 
+            // 1b. Event Information panel — the AUTHORITATIVE schedule.
+            //
+            // Measured over all 31 live detail pages (2026-08-26) the card's
+            // machine `dates[]` is wrong on ~10%, and the panel is right every
+            // time: BIGBANG dates[] said 2027-02-20 for a 17 Oct 2026 show;
+            // Fan Swap Zone's dates[] put 28/29 Nov in OCTOBER and dropped
+            // 20 Dec; Pickleball's carried two long-expired May days. The panel
+            // also holds the only clock time on the page — `dates[]` has no such
+            // field, which is why multi-date events rendered at a midnight
+            // placeholder (8:00 am once shown in SGT).
+            //
+            // ADD, not replace: `dates[]` stays the fallback for any page whose
+            // panel does not parse, so the existing prose-drift corrections
+            // (Power Station, Pokémon RUN) are untouched. A null here means "no
+            // opinion", never "no dates" — and it has already been reported to
+            // the digest by the parser itself.
+            // NOTE: this block must NOT return — price extraction (step 2) and
+            // time enrichment (step 3) still have to run below. `panelResolved`
+            // records that the schedule is already authoritative so step 3 does
+            // not overwrite a panel time with a doors-open guess.
+            const panel = extractKallangDatesPanel(html);
+            let panelResolved = false;
+            if (panel && panel.dates.length > 0) {
+              panelResolved = panel.startTime !== null;
+              const first = panel.dates[0];
+              const last = panel.dates[panel.dates.length - 1];
+              const time = panel.startTime ?? "00:00";
+              event.start_time = `${first}T${time}:00+08:00`;
+              event.end_time =
+                panel.dates.length > 1 && panel.contiguous
+                  ? `${last}T${panel.endTime ?? "23:59"}:00+08:00`
+                  : panel.endTime && panel.dates.length === 1
+                    ? `${first}T${panel.endTime}:00+08:00`
+                    : null;
+
+              if (panel.dates.length > 1 && !panel.contiguous) {
+                // Non-contiguous: a first->last span would invent availability
+                // the venue never claimed, so it becomes a series.
+                event.is_recurring = true;
+                event.end_time = `${last}T${panel.endTime ?? "23:59"}:00+08:00`;
+                event._pendingOccurrences = panel.dates.map((date) => ({
+                  date,
+                  ...(panel.startTime ? { start_time: panel.startTime } : {}),
+                  ...(panel.endTime ? { end_time: panel.endTime } : {}),
+                }));
+              } else if (panel.dates.length > 1) {
+                // Contiguous run: keep it a span. Clear any card-derived
+                // occurrence list so the two cannot disagree.
+                event.is_recurring = false;
+                delete event._pendingOccurrences;
+              }
+            }
+
             // 2. Price extraction (always).
             const price = extractKallangPrice(html);
             if (price) {
@@ -577,7 +631,10 @@ export async function scrapeSportsHub(): Promise<{
             }
 
             // 3. Time enrichment (only when start_time has no time component).
-            if (!needsTime(event)) return;
+            // A panel-supplied time is authoritative — the panel states the
+            // event's own hours, whereas the strategies below fall back to
+            // doors-open prose that has drifted before (G.E.M. audit).
+            if (panelResolved || !needsTime(event)) return;
 
             // Strategy -1: JSON-LD startDate (full ISO instant). Coh CMS
             // always emits a structured Event/MusicEvent/SportsEvent node

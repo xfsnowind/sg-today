@@ -351,3 +351,81 @@ describe("scrapeSportsHub — dates[]-derived occurrences survive the late pass"
     expect(swap._pendingOccurrences?.length).toBeGreaterThan(1);
   });
 });
+
+/**
+ * The detail page's Event Information panel outranks the card's `dates[]`.
+ *
+ * Measured over all 31 live detail pages on 2026-08-26, `dates[]` is wrong on
+ * ~10% — and the panel is right in every one of those cases:
+ *   - BIGBANG       dates[] 2027-02-20  vs page "Sat, 17 Oct 2026"  (4 months)
+ *   - Fan Swap Zone dates[] 28/29 OCT   vs page "28 & 29 Nov", and dates[]
+ *                   omits 20 Dec entirely
+ *   - Pickleball    dates[] carries two long-expired May days
+ * The panel is also the only carrier of the clock time, which is why Fan Swap
+ * rendered as an 8:00 am placeholder when its real hours are 12pm-7pm.
+ *
+ * This is an ADD, not a rewrite: a more specific rule that wins ahead of the
+ * existing one. `dates[]` remains the fallback for every page whose panel does
+ * not parse, so the Power Station / Pokémon RUN prose-drift corrections above
+ * are untouched.
+ */
+describe("scrapeSportsHub — detail-page Dates panel overrides dates[]", () => {
+  it("replaces the card days and lifts the shared clock time", async () => {
+    const listing = loadFixture("sportshub", LISTING);
+    const panel = loadFixture("sportshub", "detail-panel-multidate-2026-08-26.html");
+
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === EVENTS_URL
+          ? { ok: true, text: async () => listing }
+          : { ok: true, text: async () => panel },
+      ),
+    );
+
+    await scrapeSportsHub();
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    const swap = inserted.find((e) => e.title.startsWith("Fan Swap Zone"))!;
+
+    // 9 days from the panel, NOT the 9 (wrong-month) days from the fixture card.
+    const occ = swap._pendingOccurrences?.map((o) => o.date) ?? [];
+    expect(occ).toContain("2026-11-28");
+    expect(occ).toContain("2026-11-29");
+    expect(occ).toContain("2026-12-20");
+    // The card's erroneous October pair must be gone.
+    expect(occ).not.toContain("2026-10-28");
+    expect(occ).not.toContain("2026-10-29");
+
+    // The real time, which dates[] has no field for.
+    expect(swap.start_time).toContain("12:00:00+08:00");
+  });
+
+  it("keeps the card dates when the panel markup is unrecognisable", async () => {
+    // Fallback must be silent-safe: a redesign degrades to dates[]-only rather
+    // than dropping the event, and the warning goes to the digest instead.
+    const listing = loadFixture("sportshub", LISTING);
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { drainStructureWarnings } = await import("../../src/lib/structure-warnings.js");
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === EVENTS_URL
+          ? { ok: true, text: async () => listing }
+          : { ok: true, text: async () => "<html><body>redesigned</body></html>" },
+      ),
+    );
+
+    await scrapeSportsHub();
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    const swap = inserted.find((e) => e.title.startsWith("Fan Swap Zone"))!;
+    // Still the card's own 9 days — the event survives.
+    expect(swap._pendingOccurrences?.length).toBe(9);
+    // And the operator hears about it.
+    expect(drainStructureWarnings().length).toBeGreaterThan(0);
+  });
+});

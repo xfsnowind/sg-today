@@ -1,0 +1,123 @@
+/**
+ * Read the Kallang detail page's "Event Information" card — the ONLY place the
+ * real per-day schedule and clock times exist.
+ *
+ * WHY (measured 2026-08-26 over all 31 live detail pages). The AEM listing
+ * card's machine `dates[]` array is what the scraper trusts today, and it is
+ * wrong on ~10% of pages:
+ *   - BIGBANG: dates[] said 2027-02-20, the page says 17 Oct 2026 (4 months off)
+ *   - Fan Swap Zone: dates[] said 28/29 OCT, the page says 28/29 NOV, and
+ *     dates[] omits 20 Dec entirely
+ *   - Pickleball: dates[] carries two long-expired May days the page dropped
+ * The panel also carries the times `dates[]` has no field for — Fan Swap's real
+ * "12pm to 7pm", which is why those events render as an 8:00 am placeholder.
+ *
+ * Panel shape, verified on 31/31 pages:
+ *   <div class="tkg-detail-card__group-info">
+ *     <p class="group-label">Dates</p>          <- singular "Date" on 30 of 31
+ *     <ul class="tkg-icon-text">
+ *       <li><i class="icon icon-calendar"></i><span><p>3 Oct 2026, 12pm to 7pm</p>…
+ *       <li><i class="icon icon-clock"></i><span>10AM - 8PM</span>
+ *
+ * Anchor on the ICON CLASS, not the label text: the label is "Dates" on one page
+ * and "Date" on the other 30, whereas icon-calendar/icon-clock are consistent.
+ *
+ * This parser is deliberately structural, which makes it the most accurate and
+ * the most brittle reader we have — thekallang rebuilt onto AEM once already and
+ * the old URL kept returning 200 for 60 days. So every non-match records a
+ * structure warning rather than returning a quiet null.
+ */
+import { describe, expect, it, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { extractKallangDatesPanel } from "../../../src/lib/handlers/sportshub-dates-panel.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../../src/lib/structure-warnings.js";
+
+const fixture = (name: string) =>
+  readFileSync(resolve(process.cwd(), `tests/fixtures/sportshub/${name}`), "utf8");
+
+describe("extractKallangDatesPanel", () => {
+  beforeEach(() => resetStructureWarnings());
+
+  it("reads a multi-line schedule with a shared clock time", () => {
+    const r = extractKallangDatesPanel(fixture("detail-panel-multidate-2026-08-26.html"));
+    expect(r).not.toBeNull();
+    // 9 discrete days — including the 28/29 NOV that dates[] got wrong as OCT,
+    // and the 20 Dec that dates[] omits entirely.
+    expect(r!.dates).toEqual([
+      "2026-10-03",
+      "2026-10-17",
+      "2026-10-18",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-12-17",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-22",
+    ]);
+    expect(r!.startTime).toBe("12:00");
+    expect(r!.endTime).toBe("19:00");
+    expect(r!.contiguous).toBe(false);
+  });
+
+  it("reads a comma day-list across two months", () => {
+    // Pickleball: "21, 22 Aug 2026" + "4, 5 Sep 2026". No time on this page.
+    const r = extractKallangDatesPanel(fixture("detail-panel-daylist-2026-08-26.html"));
+    expect(r!.dates).toEqual(["2026-08-21", "2026-08-22", "2026-09-04", "2026-09-05"]);
+    expect(r!.startTime).toBeNull();
+  });
+
+  it("reads a contiguous range and flags it as such", () => {
+    // National Stadium Experience: "29 Aug 2026 - 20 Sep 2026" = every day.
+    const r = extractKallangDatesPanel(fixture("detail-panel-range-2026-08-26.html"));
+    expect(r!.dates[0]).toBe("2026-08-29");
+    expect(r!.dates.at(-1)).toBe("2026-09-20");
+    expect(r!.dates).toHaveLength(23);
+    expect(r!.contiguous).toBe(true);
+  });
+
+  it("ignores leading weekday names in a day list", () => {
+    // BTS: "Thu, Sat, Sun, Tue, 17, 19, 20, 22 Dec 2026" — the weekdays are
+    // decoration and must not be read as day numbers.
+    const r = extractKallangDatesPanel(fixture("detail-panel-weekdays-2026-08-26.html"));
+    expect(r!.dates).toEqual(["2026-12-17", "2026-12-19", "2026-12-20", "2026-12-22"]);
+  });
+
+  it("records a structure warning and returns null when the card is gone", () => {
+    const r = extractKallangDatesPanel("<html><body><p>redesigned</p></body></html>");
+    expect(r).toBeNull();
+    const [w] = drainStructureWarnings();
+    expect(w.source).toBe("sportshub");
+    expect(w.detail).toMatch(/panel/i);
+  });
+
+  it("warns when the panel exists but the calendar row is gone", () => {
+    // The regression that matters most: card still there, our anchor removed.
+    const html = `<div class="tkg-detail-card__group-info">
+      <p class="group-label">Date</p>
+      <ul class="tkg-icon-text"><li><i class="icon icon-pin"></i><span><p>somewhere</p></span></li></ul>
+    </div>`;
+    expect(extractKallangDatesPanel(html)).toBeNull();
+    const [w] = drainStructureWarnings();
+    expect(w.detail).toMatch(/calendar/i);
+    // The sample is what lets the operator see the new shape from the email.
+    expect(w.sample).toBeTruthy();
+  });
+
+  it("warns when the calendar row is present but no date parses out of it", () => {
+    const html = `<div class="tkg-detail-card__group-info">
+      <p class="group-label">Date</p>
+      <ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>To be announced</p></span></li></ul>
+    </div>`;
+    expect(extractKallangDatesPanel(html)).toBeNull();
+    expect(drainStructureWarnings()[0].detail).toMatch(/no date/i);
+  });
+
+  it("records nothing on a healthy page", () => {
+    extractKallangDatesPanel(fixture("detail-panel-multidate-2026-08-26.html"));
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+});
