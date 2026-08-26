@@ -1,0 +1,207 @@
+{
+  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see docs. NOT for RedNote or any non-Meta platform.",
+  "_source": "https://www.facebook.com/sound/collection",
+  "_downloaded": "2026-08-26",
+  "themes": {
+    "week-preview": [
+      {
+        "file": "week-preview/a-little-opportunity.m4a",
+        "title": "A Little Opportunity",
+        "artist": "Fellow Travelers",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.5
+      },
+      {
+        "file": "week-preview/analog-circuits.m4a",
+        "title": "Analog Circuits",
+        "artist": "Afterlight",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 62.9
+      },
+      {
+        "file": "week-preview/ascent-mode.m4a",
+        "title": "Ascent Mode",
+        "artist": "Magnetic Sirens",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.9
+      },
+      {
+        "file": "week-preview/back-to-the-future.m4a",
+        "title": "Back To The Future",
+        "artist": "Lightbox Music",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 61.2
+      },
+      {
+        "file": "week-preview/careful-believer.m4a",
+        "title": "Careful Believer",
+        "artist": "Auralux",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 62.7
+      },
+      {
+        "file": "week-preview/flashpoint.m4a",
+        "title": "Flashpoint",
+        "artist": "Bloom",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.4
+      },
+      {
+        "file": "week-preview/runway-pop.m4a",
+        "title": "Runway Pop",
+        "artist": "Blake Phillips",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.1
+      }
+    ],
+    "family": [
+      {
+        "file": "family/8-track-heart-attack.m4a",
+        "title": "8 Track Heart Attack",
+        "artist": "Summer Islands",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 61.3
+      },
+      {
+        "file": "family/all-for-nothing.m4a",
+        "title": "All For Nothing (feat. Emilio Rojas)",
+        "artist": "ill Think in ink",
+        "genre": "Hip Hop",
+        "tempo": "Medium",
+        "duration_sec": 160.0
+      },
+      {
+        "file": "family/animal.m4a",
+        "title": "Animal",
+        "artist": "Baegod",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 160.9
+      },
+      {
+        "file": "family/another-day.m4a",
+        "title": "Another Day",
+        "artist": "LAVLO",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 60.7
+      },
+      {
+        "file": "family/are-you-sure.m4a",
+        "title": "Are You Sure",
+        "artist": "Company Money",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 69.4
+      }
+    ],
+    "weekend-essentials": [
+      {
+        "file": "weekend-essentials/catch.m4a",
+        "title": "Catch",
+        "artist": "Giulio Cercato",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 64.9
+      },
+      {
+        "file": "weekend-essentials/copy-room-coffee.m4a",
+        "title": "Copy Room Coffee",
+        "artist": "Neon Avenue",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 61.6
+      },
+      {
+        "file": "weekend-essentials/crystal-skies.m4a",
+        "title": "Crystal Skies",
+        "artist": "Alex Blue",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 157.8
+      },
+      {
+        "file": "weekend-essentials/don-t-walk-away.m4a",
+        "title": "Don't Walk Away",
+        "artist": "Danny Peter Wolf",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 62.6
+      },
+      {
+        "file": "weekend-essentials/doopty-doo.m4a",
+        "title": "Doopty Doo",
+        "artist": "erloom",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.1
+      },
+      {
+        "file": "weekend-essentials/everything-matching.m4a",
+        "title": "Everything Matching (feat. Baegod)",
+        "artist": "Zeefellaz",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 158.9
+      },
+      {
+        "file": "weekend-essentials/rendezvous.m4a",
+        "title": "Rendezvous",
+        "artist": "Flow Loris",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 137.3
+      }
+    ],
+    "next-week": [
+      {
+        "file": "next-week/battle.m4a",
+        "title": "Battle",
+        "artist": "Shanice",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 127.8
+      },
+      {
+        "file": "next-week/bedtime-story.m4a",
+        "title": "Bedtime Story",
+        "artist": "cloud cover",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 62.0
+      },
+      {
+        "file": "next-week/best-of-the-best.m4a",
+        "title": "Best Of The Best",
+        "artist": "Mark Rudin",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 61.8
+      },
+      {
+        "file": "next-week/better-for-me-remix.m4a",
+        "title": "Better For Me Remix (ill Think in ink)",
+        "artist": "Sleeping Lion",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 192.1
+      },
+      {
+        "file": "next-week/body-talk.m4a",
+        "title": "Body Talk",
+        "artist": "Sbvce",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 57.8
+      }
+    ]
+  }
+}
