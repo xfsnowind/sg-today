@@ -40,6 +40,10 @@ Two consequences worth internalising:
 | Worker deployed | `curl https://sgtoday-ig-publisher.<subdomain>.workers.dev/health` → `ok` |
 | `SCHEDULE_TOKEN` available | Ask the user; never print it back |
 
+⚠️ **Never echo a Graph API response verbatim.** Paginated responses embed the
+full `access_token` in their `next` URL, so relaying one leaks the credential.
+Report the fields you needed instead. (Learned the hard way on 2026-08-26.)
+
 The R2 step is not optional and not cosmetic: **Meta's servers fetch the video
 themselves**, so a file that exists only on the laptop cannot be published. This
 is the single most common way a schedule fails hours later instead of now.

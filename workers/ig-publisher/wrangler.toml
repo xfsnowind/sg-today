@@ -13,6 +13,13 @@ class_name = "IgScheduler"
 tag = "v1"
 new_sqlite_classes = ["IgScheduler"]
 
+# Weekly token refresh (Mondays 02:00 UTC = 10:00 SGT, well before the 09:00
+# Monday publish slot in case a refresh is what unblocks it). Long-lived
+# Instagram tokens expire after 60 days and never renew themselves; see
+# src/token-store.ts.
+[triggers]
+crons = ["0 2 * * 1"]
+
 [observability]
 enabled = true
 
@@ -21,7 +28,10 @@ enabled = true
 # what WOULD have gone out. Ships OFF on purpose — this worker posts publicly
 # with no human confirmation, so enabling it must be an explicit act.
 PUBLISH_ENABLED = "0"
-# sgtodaysg — read from the public profile API, not a secret.
+# The Graph RESOURCE id for sgtodaysg. NOT the id `/me` returns
+# (28287291274216517 — an app-scoped identity). Verified 2026-08-26:
+# `/17841438439411131/media` returns the account's posts, and Meta's own
+# pagination URLs are built with this id. Publishing to the /me id fails.
 IG_USER_ID = "17841438439411131"
 
 # Secrets — set these, never commit them:

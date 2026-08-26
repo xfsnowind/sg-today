@@ -26,7 +26,15 @@
  * A container is created only when its alarm fires — never in advance — because
  * containers EXPIRE 24 HOURS after creation and the schedule runs a week out.
  */
-import { createReelContainer, getContainerStatus, publishContainer, GraphError } from "./graph.js";
+import {
+  createReelContainer,
+  getContainerStatus,
+  publishContainer,
+  resolveIgUserId,
+  refreshAccessToken,
+  GraphError,
+} from "./graph.js";
+import { pickToken, needsRefresh, daysUntilExpiry, type StoredToken } from "./token-store.js";
 import {
   nextDue,
   nextAlarmAt,
@@ -40,8 +48,13 @@ export interface Env {
   IG_SCHEDULER: DurableObjectNamespace;
   /** Long-lived Instagram Graph token. `wrangler secret put IG_ACCESS_TOKEN`. */
   IG_ACCESS_TOKEN: string;
-  /** Instagram professional account id (sgtodaysg = 17841438439411131). */
-  IG_USER_ID: string;
+  /**
+   * Graph RESOURCE id for the account (17841438439411131). Deliberately NOT the
+   * id `/me` reports (28287291274216517) — that one is an app-scoped identity
+   * and publishing to it fails. Optional only so the worker can fall back to
+   * `/me` if config is missing.
+   */
+  IG_USER_ID?: string;
   /** Shared secret for the scheduling API. `wrangler secret put SCHEDULE_TOKEN`. */
   SCHEDULE_TOKEN: string;
   /** "1" to actually publish. Anything else = dry run. */
@@ -49,12 +62,61 @@ export interface Env {
 }
 
 const KEY = "posts";
+const TOKEN_KEY = "token";
 
 export class IgScheduler {
   constructor(
     private state: DurableObjectState,
     private env: Env,
   ) {}
+
+  /**
+   * The token to publish with. Prefers the rotated one in storage over the
+   * seed secret — see token-store.ts for why that order matters.
+   */
+  private async token(): Promise<string> {
+    const stored = (await this.state.storage.get<StoredToken>(TOKEN_KEY)) ?? null;
+    return pickToken(this.env.IG_ACCESS_TOKEN, stored);
+  }
+
+  /**
+   * Extend the token if it is due. Called from the weekly cron.
+   *
+   * Returns a human-readable outcome rather than throwing, because a failed
+   * refresh must not look like a failed publish — and because the operator needs
+   * to know WHICH state it is in: still fine, refreshed, or beyond saving.
+   */
+  async refreshToken(): Promise<{ ok: boolean; detail: string }> {
+    const now = Date.now();
+    const stored = (await this.state.storage.get<StoredToken>(TOKEN_KEY)) ?? null;
+
+    if (!needsRefresh(stored, now)) {
+      const left = daysUntilExpiry(stored, now);
+      if (left !== null && left <= 0) {
+        // Past expiry there is no API route back; say so plainly instead of
+        // retrying weekly forever against a token that can never work again.
+        return {
+          ok: false,
+          detail: `token EXPIRED ${-left}d ago — re-auth in the Meta dashboard and set IG_ACCESS_TOKEN again`,
+        };
+      }
+      return { ok: true, detail: `no refresh needed${left !== null ? ` (${left}d left)` : ""}` };
+    }
+
+    try {
+      const current = pickToken(this.env.IG_ACCESS_TOKEN, stored);
+      const next = await refreshAccessToken(current);
+      const entry: StoredToken = {
+        accessToken: next.accessToken,
+        refreshedAt: now,
+        expiresAt: now + next.expiresInDays * 86_400_000,
+      };
+      await this.state.storage.put(TOKEN_KEY, entry);
+      return { ok: true, detail: `refreshed, valid ${next.expiresInDays}d` };
+    } catch (err) {
+      return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+    }
+  }
 
   private async load(): Promise<ScheduledPost[]> {
     return (await this.state.storage.get<ScheduledPost[]>(KEY)) ?? [];
@@ -100,9 +162,16 @@ export class IgScheduler {
       return Response.json({ ok: true, scheduled: incoming.length, total: merged.length });
     }
 
+    if (url.pathname === "/refresh-token" && req.method === "POST") {
+      return Response.json(await this.refreshToken());
+    }
+
     if (url.pathname === "/status") {
       const posts = await this.load();
+      const stored = (await this.state.storage.get<StoredToken>(TOKEN_KEY)) ?? null;
       return Response.json({
+        tokenDaysLeft: daysUntilExpiry(stored, Date.now()),
+        tokenRotated: stored !== null,
         publishEnabled: this.env.PUBLISH_ENABLED === "1",
         nextAlarmAt: nextAlarmAt(posts, Date.now()),
         posts,
@@ -152,9 +221,17 @@ export class IgScheduler {
     await this.state.storage.put(KEY, posts);
 
     try {
+      // IG_USER_ID is the Graph RESOURCE id (17841438439411131), which is NOT
+      // the id `/me` reports (28287291274216517 — an app-scoped identity).
+      // Verified 2026-08-26: `/17841438439411131/media` returns the account's
+      // posts and Meta's own pagination URLs use it, while publishing to the
+      // `/me` id fails. Fall back to `/me` only if config is unset.
+      const accessToken = await this.token();
+      const igUserId = this.env.IG_USER_ID ?? (await resolveIgUserId(accessToken));
+
       const containerId = await createReelContainer({
-        igUserId: this.env.IG_USER_ID,
-        accessToken: this.env.IG_ACCESS_TOKEN,
+        igUserId,
+        accessToken,
         videoUrl: due.videoUrl,
         caption: due.caption,
       });
@@ -162,20 +239,16 @@ export class IgScheduler {
 
       // Poll until Meta finishes transcoding. Bounded so a stuck container
       // cannot hold the alarm open indefinitely.
-      let status = await getContainerStatus(containerId, this.env.IG_ACCESS_TOKEN);
+      let status = await getContainerStatus(containerId, accessToken);
       for (let i = 0; i < 20 && status === "IN_PROGRESS"; i += 1) {
         await new Promise((r) => setTimeout(r, 3000));
-        status = await getContainerStatus(containerId, this.env.IG_ACCESS_TOKEN);
+        status = await getContainerStatus(containerId, accessToken);
       }
       if (status !== "FINISHED") {
         throw new GraphError(`container ${status}`, "poll", status === "IN_PROGRESS");
       }
 
-      due.mediaId = await publishContainer(
-        this.env.IG_USER_ID,
-        containerId,
-        this.env.IG_ACCESS_TOKEN,
-      );
+      due.mediaId = await publishContainer(igUserId, containerId, accessToken);
       due.state = "published";
       delete due.error;
       console.log(`[ig-publisher] published ${due.id} → media ${due.mediaId}`);
@@ -201,6 +274,29 @@ export class IgScheduler {
 }
 
 export default {
+  /**
+   * Weekly token refresh.
+   *
+   * A cron is right here even though the publish path uses alarms: this is a
+   * genuinely periodic maintenance job, not a scheduled event. Long-lived tokens
+   * last 60 days and never renew themselves, so without this the publisher dies
+   * about two months after setup — silently, since nobody is watching a worker
+   * whose whole purpose is to run unattended.
+   *
+   * Weekly (not monthly) because the refresh window is one-sided: a token must
+   * still be valid to be refreshed, and once it lapses recovery means redoing the
+   * Meta dashboard flow by hand. Weekly leaves ~8 attempts before that.
+   */
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    const id = env.IG_SCHEDULER.idFromName("singleton");
+    const res = await env.IG_SCHEDULER.get(id).fetch("https://do/refresh-token", {
+      method: "POST",
+    });
+    const out = (await res.json()) as { ok: boolean; detail: string };
+    if (out.ok) console.log(`[ig-publisher] token: ${out.detail}`);
+    else console.error(`[ig-publisher] ⚠️  TOKEN REFRESH FAILED — ${out.detail}`);
+  },
+
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/health") return new Response("ok");

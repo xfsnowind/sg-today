@@ -38,17 +38,56 @@ correct `Content-Type`, and range requests honoured.
 
 ## Setup
 
+**Deploy BEFORE setting secrets.** `wrangler secret put` fails on a worker that
+has never been deployed ("the latest version of your Worker isn't currently
+deployed"), so the order matters:
+
 ```bash
 cd workers/ig-publisher
 pnpm install
+wrangler deploy                       # creates the worker + the SQLite DO namespace
 
-wrangler secret put IG_ACCESS_TOKEN   # long-lived Instagram Graph token
-wrangler secret put SCHEDULE_TOKEN    # shared secret for the scheduling API
-wrangler deploy
+wrangler secret put IG_ACCESS_TOKEN   # long-lived Instagram token (the SEED — see below)
+wrangler secret put SCHEDULE_TOKEN    # any strong random string: openssl rand -base64 32
+wrangler deploy                       # redeploy so the secrets are bound
 ```
 
-`IG_USER_ID` is in `wrangler.toml` (`17841438439411131`, sgtodaysg) — it is
-readable from the public profile API, so it is not a secret.
+`SCHEDULE_TOKEN` is not issued by anyone — it is a password you invent, gating
+the scheduling API (which can trigger a public post).
+
+## Token rotation — why this exists
+
+Long-lived Instagram tokens last **60 days and never renew themselves**. Without
+rotation the publisher dies ~2 months after setup, and it dies the quiet way: the
+alarm fires, Graph rejects the token, the post is marked failed, and nobody
+notices because the whole point of this worker is that nobody watches it.
+
+A weekly cron (`[triggers]` in wrangler.toml, Mondays 02:00 UTC) calls
+`refresh_access_token`. Weekly rather than monthly because the window is
+one-sided: a token must still be **valid** to be refreshed, and once it lapses
+recovery means redoing the Meta dashboard flow by hand. Weekly leaves ~8 attempts.
+
+**A Worker cannot rewrite its own secret** — `env` bindings are static. So
+`IG_ACCESS_TOKEN` is the SEED and rotated tokens live in the Durable Object's
+storage, which already exists for the schedule (no KV namespace, no extra
+binding, no latency on the publish path). The store is read FIRST; preferring the
+secret would silently keep using a token drifting toward expiry.
+
+`/status` reports `tokenDaysLeft` and `tokenRotated`. `POST /refresh-token`
+forces one.
+
+`IG_USER_ID` is in `wrangler.toml` (`17841438439411131`, sgtodaysg) — public
+information, not a secret.
+
+**Two ids exist for the same account and the wrong one fails at publish time.**
+`/me` returns `28287291274216517`, an app-scoped identity. Graph resource paths
+use `17841438439411131` — verified 2026-08-26: `/17841438439411131/media`
+returned the account's posts, and Meta's own pagination URLs are built with it.
+Config holds the resource id; `/me` is only a token liveness check.
+
+⚠️ **Redact tokens before pasting Graph API output anywhere.** Paginated
+responses embed the full `access_token` in their `next` URL, so a copied
+response leaks it. Rotate the token in the Meta dashboard if that happens.
 
 For local work put the two secrets in `.dev.vars` (gitignored) and run
 `wrangler dev`.
@@ -66,6 +105,7 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 | `/schedule` | POST | `{posts:[{id, publishAt, videoUrl, caption, theme}]}`. Validates all posts and rejects the batch on any error. Re-sending an `id` replaces it |
 | `/status` | GET | `publishEnabled`, `nextAlarmAt`, and every post's state |
 | `/cancel` | POST | `{id}` — remove a queued post |
+| `/refresh-token` | POST | Force a token refresh; the weekly cron calls this |
 
 `publishAt` is epoch **milliseconds**.
 
