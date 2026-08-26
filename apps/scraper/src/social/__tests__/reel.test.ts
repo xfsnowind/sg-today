@@ -125,7 +125,7 @@ describe("reel generator", () => {
   it.skipIf(!hasFfmpeg)(
     "assembles a silent 1080×1920 mp4 of sane duration",
     async () => {
-      const out = await generateReel(dir, {
+      const { path: out, audio } = await generateReel(dir, {
         maxEvents: 4,
         perFrameSec: 1.6,
         transitionSec: 0.4,
@@ -135,6 +135,9 @@ describe("reel generator", () => {
       expect(existsSync(out)).toBe(true);
       expect(ffprobe(out, "stream=width,height")).toBe("1080,1920");
       expect(ffprobe(out, "stream=codec_type=audio")).toBe(""); // no audio stream
+      // No theme passed, so silence is CORRECT here — not a missing-audio defect.
+      expect(audio.attached).toBe(false);
+      expect(audio.expected).toBe(true);
       const duration = parseFloat(ffprobe(out, "format=duration"));
       // cover + 4 events = 5 frames; ~5*1.6 - 4*0.4 = 6.4s
       expect(duration).toBeGreaterThan(3);

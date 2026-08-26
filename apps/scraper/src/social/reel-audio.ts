@@ -234,3 +234,103 @@ export function recordUsage(root: string, file: string): UsageLedger {
   writeFileSync(join(root, "usage.json"), `${JSON.stringify(usage, null, 2)}\n`);
   return usage;
 }
+
+/** Why a reel ended up without a bed, when it did. */
+export type AudioFailure = "pool-exhausted" | "mux-failed" | "manifest-missing";
+
+export interface AudioOutcome {
+  /** True when a bed was mixed in. */
+  attached: boolean;
+  /**
+   * True when the result is CORRECT — either audio attached, or silence was the
+   * right answer (non-Meta platform, `--silent`, no theme).
+   *
+   * False means audio was expected and is missing: a defect to report, not a
+   * line to scroll past. This distinction is the whole point of the type — the
+   * first version logged all four silence reasons at `warn` and returned only a
+   * path, so "deliberately silent" and "silently broken" looked identical.
+   */
+  expected: boolean;
+  reason: string;
+  track?: AudioTrack;
+  offsetSec?: number;
+  useCount?: number;
+}
+
+export function classifyAudioOutcome(input: {
+  platform: string;
+  theme?: string;
+  silent?: boolean;
+  failure?: AudioFailure;
+  detail?: string;
+  track?: AudioTrack;
+  offsetSec?: number;
+  useCount?: number;
+}): AudioOutcome {
+  if (input.track) {
+    return {
+      attached: true,
+      expected: true,
+      reason: "attached",
+      track: input.track,
+      offsetSec: input.offsetSec,
+      useCount: input.useCount,
+    };
+  }
+
+  // Expected-silence cases, checked before failures: a RedNote reel has no
+  // audio because it legally cannot, which is not a defect.
+  if (input.silent) {
+    return { attached: false, expected: true, reason: "silent requested explicitly" };
+  }
+  if (!META_PLATFORMS.has(input.platform)) {
+    return {
+      attached: false,
+      expected: true,
+      reason: `platform "${input.platform}" carries no bed — the Meta Sound Collection licence covers Instagram/Facebook only`,
+    };
+  }
+  if (!input.theme) {
+    return { attached: false, expected: true, reason: "no theme given, so no track pool" };
+  }
+
+  switch (input.failure) {
+    case "manifest-missing":
+      return {
+        attached: false,
+        expected: false,
+        reason: `audio manifest unreadable${input.detail ? `: ${input.detail}` : ""}`,
+      };
+    case "pool-exhausted":
+      return {
+        attached: false,
+        expected: false,
+        reason: `every track for theme "${input.theme}" is exhausted (all at the ${MAX_USES_PER_TRACK}-use cap) or too short${input.detail ? ` — ${input.detail}` : ""}`,
+      };
+    case "mux-failed":
+      return {
+        attached: false,
+        expected: false,
+        reason: `ffmpeg could not mix the bed${input.detail ? `: ${input.detail}` : ""}`,
+      };
+    default:
+      return { attached: false, expected: false, reason: "no bed attached, reason unrecorded" };
+  }
+}
+
+/**
+ * One log line for an outcome.
+ *
+ * An unexpected silence is prefixed `⚠️  AUDIO MISSING` in caps precisely so it
+ * cannot read as progress chatter: a weekly batch renders 8 posts, and a
+ * lowercase warning among that output is what lets a silent reel ship unnoticed.
+ */
+export function formatAudioOutcome(o: AudioOutcome): string {
+  if (o.attached && o.track) {
+    const use = o.useCount ? ` use #${o.useCount}/${MAX_USES_PER_TRACK}` : "";
+    const at = o.offsetSec != null ? ` from ${o.offsetSec.toFixed(1)}s` : "";
+    return `[reel] audio: ${o.track.title} (${o.track.file})${at},${use}`;
+  }
+  if (o.expected) return `[reel] no audio bed — ${o.reason}`;
+  return `[reel] ⚠️  AUDIO MISSING — ${o.reason}. The reel shipped SILENT; fix before publishing.`;
+}

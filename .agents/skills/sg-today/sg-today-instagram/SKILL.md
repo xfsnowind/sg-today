@@ -730,8 +730,16 @@ pnpm --filter @sg-today/scraper social:reel -- --date <d> --platform instagram -
 Collection track, `-c:v copy` so the video bitstream is never re-encoded (~19KB
 added). A track is used **at most 3 times**, least-used first, and a repeat use
 starts from a later offset so it does not sound identical. Anything that fails —
-no theme, exhausted pool, ffmpeg error — leaves the reel silent and logs why; a
-silent reel is publishable, an over-used track or a licence breach is not.
+exhausted pool, ffmpeg error, unreadable manifest — leaves the reel silent, but
+**reports it explicitly**: `generateReel` returns an `audio` outcome whose
+`expected: false` marks a silence that should NOT have happened, the log line is
+prefixed `⚠️  AUDIO MISSING`, and `social:reel` **exits non-zero**. Deliberate
+silence (RedNote, `--silent`, no theme) is `expected: true` and exits 0.
+
+**Never ship a reel whose audio outcome is `expected: false`.** A silent reel is
+publishable in principle, but an unnoticed one is the same failure shape as the
+scraper's silent zeroes — a batch renders 8 posts and a lowercase warning
+scrolls past.
 
 **Licence:** the bed may ONLY ship to Instagram/Facebook (Meta forbids use
 "separately from the Meta Company Products"), so `pickTrack` refuses every other

@@ -65,10 +65,18 @@ async function main(): Promise<void> {
   if (fps) opts.fps = Number(fps);
 
   console.log(`🎬 Rendering reel for ${platform}/${theme} (${date})…`);
-  const out = await generateReel(dir, opts);
+  const { path: out, audio } = await generateReel(dir, opts);
   console.log(`✅ ${out}`);
-  if (opts.silent || platform !== "instagram") {
-    console.log("   Silent — a Meta Sound Collection bed may only ship to Instagram/Facebook.");
+
+  // Exit non-zero when audio was EXPECTED and is missing, so a batch stops here
+  // instead of shipping a silent reel that scrolled past in the log. Expected
+  // silence (rednote, --silent, no theme) still exits 0.
+  if (!audio.attached && !audio.expected) {
+    console.error(
+      `\n❌ Audio bed missing on a reel that should have one.\n   ${audio.reason}\n` +
+        `   Re-run once fixed, or pass --silent to ship deliberately silent.`,
+    );
+    process.exit(1);
   }
 }
 

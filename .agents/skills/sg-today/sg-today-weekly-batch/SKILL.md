@@ -486,9 +486,21 @@ Two soft cross-checks (warn, don't block):
      six *visual* axes and never counts a character, and asking a human to read 16
      files per run is how a ~28% violation rate survived for weeks.
 
-  2. Verify RN is Chinese, IG/FB/Threads English
-  3. Verify FB Group post is rewritten enough vs Page post (FB groups have strict no-spam)
-  4. Verify Threads main thread sounds conversational
+  2. **Verify every IG reel actually carries its audio bed.** `social:reel` exits
+     non-zero and logs `⚠️  AUDIO MISSING` when a bed was expected but absent
+     (exhausted track pool, ffmpeg failure). Treat that as a FAIL — re-run the
+     reel, do not report the batch ready with a silent IG reel. Quick check:
+
+     ```bash
+     for f in apps/scraper/output/social/*/instagram/*/reel-*.mp4; do
+       ffprobe -v error -select_streams a -show_entries stream=codec_name \
+         -of csv=p=0 "$f" | grep -q aac || echo "NO AUDIO: $f"
+     done
+     ```
+
+  3. Verify RN is Chinese, IG/FB/Threads English
+  4. Verify FB Group post is rewritten enough vs Page post (FB groups have strict no-spam)
+  5. Verify Threads main thread sounds conversational
 
 🚀 Next steps when ready:
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Mon}    # week-preview assets

@@ -29,7 +29,9 @@ import {
   pickOffsetSec,
   muxAudio,
   audioRoot,
-  MAX_USES_PER_TRACK,
+  classifyAudioOutcome,
+  formatAudioOutcome,
+  type AudioOutcome,
 } from "./reel-audio.js";
 
 const W = 1080;
@@ -277,7 +279,17 @@ export function reelFileName(date?: string): string {
  *   2. padded finished 4:5 carousel slides (edge-sampled bars) — fallback.
  * Throws if the run has neither. Returns the output path.
  */
-export async function generateReel(dir: string, opts: ReelOptions = {}): Promise<string> {
+export interface ReelResult {
+  path: string;
+  /**
+   * What happened to the audio bed. Returned rather than only logged so a
+   * caller (the CLI, a batch skill) can FAIL on an unexpected silence instead of
+   * shipping a silent reel that nobody noticed.
+   */
+  audio: AudioOutcome;
+}
+
+export async function generateReel(dir: string, opts: ReelOptions = {}): Promise<ReelResult> {
   const out = join(dir, reelFileName(opts.date));
 
   const provided = await collectReelSlides(dir);
@@ -288,7 +300,9 @@ export async function generateReel(dir: string, opts: ReelOptions = {}): Promise
     );
   }
   await assembleReel(frames, out, opts);
-  return addAudioBed(out, frames.length, opts);
+  const audio = await addAudioBed(out, frames.length, opts);
+  console.log(formatAudioOutcome(audio));
+  return { path: out, audio };
 }
 
 /**
@@ -302,9 +316,18 @@ export async function generateReel(dir: string, opts: ReelOptions = {}): Promise
  * The usage count is recorded only AFTER the mux succeeds, so a failure does not
  * burn one of the track's three allowed plays.
  */
-async function addAudioBed(out: string, frameCount: number, opts: ReelOptions): Promise<string> {
-  if (opts.silent || !opts.theme) return out;
+async function addAudioBed(
+  out: string,
+  frameCount: number,
+  opts: ReelOptions,
+): Promise<AudioOutcome> {
   const platform = opts.platform ?? "instagram";
+  const base = { platform, theme: opts.theme, silent: opts.silent };
+
+  // Expected-silence paths short-circuit before any file work.
+  if (opts.silent || !opts.theme || !["instagram", "facebook"].includes(platform)) {
+    return classifyAudioOutcome(base);
+  }
 
   const perFrame = opts.perFrameSec ?? DEFAULTS.perFrameSec;
   const trans = opts.transitionSec ?? DEFAULTS.transitionSec;
@@ -314,20 +337,23 @@ async function addAudioBed(out: string, frameCount: number, opts: ReelOptions): 
   let manifest;
   try {
     manifest = loadManifest();
-  } catch {
-    console.warn("[reel] no audio manifest — leaving the reel silent");
-    return out;
+  } catch (err) {
+    return classifyAudioOutcome({
+      ...base,
+      failure: "manifest-missing",
+      detail: err instanceof Error ? err.message : String(err),
+    });
   }
 
   const root = audioRoot();
   const usage = loadUsage(root);
   const track = pickTrack(manifest, usage, opts.theme, platform, reelSec);
   if (!track) {
-    // Name which reason, so "why is this reel silent" is answerable from the log.
-    console.warn(
-      `[reel] no eligible audio for theme=${opts.theme} platform=${platform} (>=${reelSec.toFixed(1)}s, under the ${MAX_USES_PER_TRACK}-use cap) — leaving it silent`,
-    );
-    return out;
+    return classifyAudioOutcome({
+      ...base,
+      failure: "pool-exhausted",
+      detail: `need >= ${reelSec.toFixed(1)}s`,
+    });
   }
 
   const offset = pickOffsetSec(track, usage[track.file] ?? 0, reelSec);
@@ -340,14 +366,18 @@ async function addAudioBed(out: string, frameCount: number, opts: ReelOptions): 
     });
     renameSync(tmp, out);
     recordUsage(root, track.file);
-    console.log(
-      `[reel] audio: ${track.title} (${track.file}) from ${offset.toFixed(1)}s, use #${(usage[track.file] ?? 0) + 1}/${MAX_USES_PER_TRACK}`,
-    );
+    return classifyAudioOutcome({
+      ...base,
+      track,
+      offsetSec: offset,
+      useCount: (usage[track.file] ?? 0) + 1,
+    });
   } catch (err) {
-    console.warn(
-      `[reel] audio mux failed, keeping the silent reel: ${err instanceof Error ? err.message : String(err)}`,
-    );
     if (existsSync(tmp)) rmSync(tmp, { force: true });
+    return classifyAudioOutcome({
+      ...base,
+      failure: "mux-failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
   }
-  return out;
 }
