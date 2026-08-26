@@ -1,0 +1,236 @@
+/**
+ * Pick and mix a royalty-free audio bed into an Instagram reel.
+ *
+ * WHY A BED AT ALL. `social-reel.ts` produced a deliberately SILENT mp4, on the
+ * assumption that a human would add trending audio in the Instagram app at
+ * publish time. Automating the publish removes that step, so the bed has to be
+ * embedded during generation instead.
+ *
+ * WHY NOT THE TRENDING CATALOGUE. The music visible in the Instagram app is
+ * licensed for in-app *reference* by personal/creator accounts — it is attached
+ * to a reel by id, never embedded in the file. Downloading it and mixing it in
+ * converts a licensed reference into an embedded copy, which Meta Rights Manager
+ * fingerprints and which a brand account's licence does not cover. Automating
+ * that would turn a one-off exposure into a systematic one. So the beds come
+ * from the Meta Sound Collection (`assets/audio/`), which grants commercial use.
+ *
+ * LICENCE CONSTRAINT, enforced in `pickTrack` rather than left to callers:
+ * Meta forbids using this audio "separately from the Meta Company Products", so
+ * a bed may only ship in content published to Instagram or Facebook. RedNote and
+ * every other platform stay silent. Details: `assets/audio/README.md`.
+ */
+import { spawn } from "node:child_process";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** Platforms whose output may legally carry a Meta Sound Collection bed. */
+const META_PLATFORMS = new Set(["instagram", "facebook"]);
+
+/**
+ * Cap on how often one track may be reused. Owner's rule: always prefer the
+ * least-used track, and never exceed 3 — so the feed does not develop an
+ * audible signature tune while other tracks go unplayed.
+ */
+export const MAX_USES_PER_TRACK = 3;
+
+export interface AudioTrack {
+  /** Path relative to `assets/audio/`, e.g. `family/animal.m4a`. */
+  file: string;
+  title: string;
+  durationSec: number;
+  artist?: string;
+  genre?: string;
+  tempo?: string;
+}
+
+export interface AudioManifest {
+  themes: Record<string, AudioTrack[]>;
+}
+
+/** `{ "family/animal.m4a": 2 }` — how many times each track has shipped. */
+export type UsageLedger = Record<string, number>;
+
+/**
+ * Choose the bed for one post, or null when none is allowed or available.
+ *
+ * Returns null (rather than throwing or falling back) in every "no legal or
+ * suitable track" case, so the caller ships a SILENT reel and can warn. A silent
+ * reel is a much smaller fault than a licence breach or a track used a 4th time.
+ *
+ * `minDurationSec` guards against a bed shorter than the video, which would
+ * either loop audibly or cut out mid-reel.
+ */
+export function pickTrack(
+  manifest: AudioManifest,
+  usage: UsageLedger,
+  theme: string,
+  platform: string,
+  minDurationSec = 0,
+): AudioTrack | null {
+  if (!META_PLATFORMS.has(platform)) return null;
+
+  const candidates = manifest.themes[theme];
+  if (!candidates || candidates.length === 0) return null;
+
+  const eligible = candidates.filter(
+    (t) => (usage[t.file] ?? 0) < MAX_USES_PER_TRACK && t.durationSec >= minDurationSec,
+  );
+  if (eligible.length === 0) return null;
+
+  // Least-used wins; ties break on filename so a rerun picks the same track
+  // (a reel regenerated for the same date must not silently swap its music).
+  eligible.sort((a, b) => {
+    const ua = usage[a.file] ?? 0;
+    const ub = usage[b.file] ?? 0;
+    return ua !== ub ? ua - ub : a.file.localeCompare(b.file);
+  });
+  return eligible[0];
+}
+
+/**
+ * Where in the track to start, so repeat uses of the same bed differ.
+ *
+ * Skips the first 4s (intros are usually a slow build, which reads as dead air
+ * over a 20s reel) and advances by the use count. Clamped so the requested
+ * window always fits inside the track.
+ */
+export function pickOffsetSec(track: AudioTrack, timesUsed: number, reelSec: number): number {
+  const INTRO_SKIP = 4;
+  const latest = Math.max(0, track.durationSec - reelSec - 0.2);
+  if (latest <= INTRO_SKIP) return Math.max(0, latest);
+  const step = (latest - INTRO_SKIP) / MAX_USES_PER_TRACK;
+  return Math.min(latest, INTRO_SKIP + step * timesUsed);
+}
+
+/**
+ * Mux `audioPath` onto `videoPath`, writing `outPath`.
+ *
+ * `-c:v copy` — the video bitstream is NOT re-encoded. It was already verified
+ * to match Meta's Reels spec (H264 / 1080x1920 / 30fps / faststart), so
+ * re-encoding would only risk drifting out of spec and cost quality. Measured:
+ * adding AAC costs ~19KB on a 3MB reel.
+ *
+ * `-shortest` ends at the video, and the fades keep the trimmed bed from
+ * starting or stopping abruptly mid-phrase.
+ */
+export async function muxAudio(
+  videoPath: string,
+  audioPath: string,
+  outPath: string,
+  opts: { offsetSec?: number; durationSec: number; fadeSec?: number; ffmpegPath?: string } = {
+    durationSec: 0,
+  },
+): Promise<string> {
+  const fade = opts.fadeSec ?? 0.6;
+  const dur = opts.durationSec;
+  const fadeOutStart = Math.max(0, dur - fade);
+  const filter = `[1:a]afade=t=in:st=0:d=${fade},afade=t=out:st=${fadeOutStart.toFixed(2)}:d=${fade},aresample=48000[a]`;
+
+  const args = [
+    "-y",
+    "-i",
+    videoPath,
+    "-ss",
+    String(opts.offsetSec ?? 0),
+    "-t",
+    String(dur),
+    "-i",
+    audioPath,
+    "-filter_complex",
+    filter,
+    "-map",
+    "0:v",
+    "-map",
+    "[a]",
+    "-c:v",
+    "copy",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "128k",
+    "-shortest",
+    "-movflags",
+    "+faststart",
+    outPath,
+  ];
+
+  await new Promise<void>((resolve, reject) => {
+    const p = spawn(opts.ffmpegPath ?? "ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+    let err = "";
+    p.stderr?.on("data", (d) => (err += String(d)));
+    p.on("error", reject);
+    p.on("close", (code) =>
+      code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}:\n${err.slice(-1200)}`)),
+    );
+  });
+  return outPath;
+}
+
+/** `assets/audio/`, resolved from this module so callers need no path knowledge. */
+export function audioRoot(): string {
+  return resolve(dirname(fileURLToPath(import.meta.url)), "../../assets/audio");
+}
+
+/**
+ * Read `assets/audio/manifest.json` into the shape this module uses.
+ *
+ * The manifest stores `duration_sec` (snake, written by the download tooling)
+ * while `AudioTrack` uses `durationSec`. A silent mismatch here would make every
+ * track look zero-length, fail the min-duration filter, and produce silent reels
+ * with no error — so a test pins the mapping.
+ */
+export function loadManifest(root = audioRoot()): AudioManifest {
+  const raw = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")) as {
+    themes: Record<
+      string,
+      Array<{
+        file: string;
+        title: string;
+        duration_sec: number;
+        artist?: string;
+        genre?: string;
+        tempo?: string;
+      }>
+    >;
+  };
+  const themes: Record<string, AudioTrack[]> = {};
+  for (const [theme, tracks] of Object.entries(raw.themes)) {
+    themes[theme] = tracks.map((t) => ({
+      file: t.file,
+      title: t.title,
+      durationSec: t.duration_sec,
+      artist: t.artist,
+      genre: t.genre,
+      tempo: t.tempo,
+    }));
+  }
+  return { themes };
+}
+
+/**
+ * Read the usage ledger. A missing OR malformed file yields `{}` rather than
+ * throwing: losing the counts over-uses a track, which is a far smaller fault
+ * than failing an entire weekly batch on a corrupt bookkeeping file.
+ */
+export function loadUsage(root = audioRoot()): UsageLedger {
+  const p = join(root, "usage.json");
+  if (!existsSync(p)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(p, "utf8")) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as UsageLedger;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+/** Increment a track's count and persist. Call only after a reel is written. */
+export function recordUsage(root: string, file: string): UsageLedger {
+  const usage = loadUsage(root);
+  usage[file] = (usage[file] ?? 0) + 1;
+  writeFileSync(join(root, "usage.json"), `${JSON.stringify(usage, null, 2)}\n`);
+  return usage;
+}

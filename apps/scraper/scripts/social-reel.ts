@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   if (!date || !platform || !theme) {
     console.error(
       "Usage: social:reel -- --date YYYY-MM-DD --platform <instagram|rednote|facebook> --theme <theme>\n" +
-        "       [--max-events N] [--per-frame S] [--transition S] [--fps N]",
+        "       [--max-events N] [--per-frame S] [--transition S] [--fps N] [--silent]",
     );
     process.exit(1);
   }
@@ -52,7 +52,9 @@ async function main(): Promise<void> {
 
   // Date-stamped output (reel-{date}.mp4) so a downloaded reel stays
   // identifiable outside its folder at manual in-app upload.
-  const opts: ReelOptions = { date };
+  // theme + platform drive audio-bed selection; see src/social/reel-audio.ts.
+  const opts: ReelOptions = { date, theme, platform };
+  if (process.argv.includes("--silent")) opts.silent = true;
   const maxEvents = arg("max-events");
   const perFrame = arg("per-frame");
   const transition = arg("transition");
@@ -65,7 +67,9 @@ async function main(): Promise<void> {
   console.log(`🎬 Rendering reel for ${platform}/${theme} (${date})…`);
   const out = await generateReel(dir, opts);
   console.log(`✅ ${out}`);
-  console.log("   Silent by design — add trending audio in-app at publish for reach.");
+  if (opts.silent || platform !== "instagram") {
+    console.log("   Silent — a Meta Sound Collection bed may only ship to Instagram/Facebook.");
+  }
 }
 
 main().catch((err) => {

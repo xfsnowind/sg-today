@@ -17,10 +17,20 @@
 // platform app at publish time. The MP4 is the visual track only.
 
 import { writeFile, mkdir, rm, readdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import sharp from "sharp";
+import {
+  loadManifest,
+  loadUsage,
+  recordUsage,
+  pickTrack,
+  pickOffsetSec,
+  muxAudio,
+  audioRoot,
+  MAX_USES_PER_TRACK,
+} from "./reel-audio.js";
 
 const W = 1080;
 const H = 1920;
@@ -42,6 +52,20 @@ export interface ReelOptions {
   maxEvents?: number;
   /** override the ffmpeg binary (default "ffmpeg" on PATH) */
   ffmpegPath?: string;
+  /**
+   * Cadence theme (`family`, `next-week`, …) — selects which audio folder the
+   * bed comes from. Omit to leave the reel silent.
+   */
+  theme?: string;
+  /**
+   * Target platform. A Meta Sound Collection bed may ONLY ship in content
+   * published to Instagram/Facebook (licence forbids use "separately from the
+   * Meta Company Products"), so anything else stays silent. Default
+   * `"instagram"` because that is the only platform this generator serves.
+   */
+  platform?: string;
+  /** Set true to skip audio entirely even for a Meta platform. */
+  silent?: boolean;
 }
 
 const DEFAULTS = { perFrameSec: 2.4, transitionSec: 0.5, fps: 30, maxEvents: 6 } as const;
@@ -257,15 +281,73 @@ export async function generateReel(dir: string, opts: ReelOptions = {}): Promise
   const out = join(dir, reelFileName(opts.date));
 
   const provided = await collectReelSlides(dir);
-  if (provided.length > 0) {
-    return assembleReel(provided, out, opts);
-  }
-
-  const frames = await renderReelFrames(dir, opts);
+  const frames = provided.length > 0 ? provided : await renderReelFrames(dir, opts);
   if (frames.length === 0) {
     throw new Error(
       `No slides to build a reel from in ${dir} — expected a reel/ folder of 1080×1920 slides, or finished cover.jpg / event-*.jpg.`,
     );
   }
-  return assembleReel(frames, out, opts);
+  await assembleReel(frames, out, opts);
+  return addAudioBed(out, frames.length, opts);
+}
+
+/**
+ * Mix a royalty-free bed onto a freshly assembled reel, in place.
+ *
+ * Silence is the safe fallback everywhere: no theme given, a non-Meta platform,
+ * an exhausted track pool, or an ffmpeg failure all leave the silent reel that
+ * `assembleReel` just wrote. A silent reel is publishable; a licence breach, an
+ * over-used track, or a failed batch are not.
+ *
+ * The usage count is recorded only AFTER the mux succeeds, so a failure does not
+ * burn one of the track's three allowed plays.
+ */
+async function addAudioBed(out: string, frameCount: number, opts: ReelOptions): Promise<string> {
+  if (opts.silent || !opts.theme) return out;
+  const platform = opts.platform ?? "instagram";
+
+  const perFrame = opts.perFrameSec ?? DEFAULTS.perFrameSec;
+  const trans = opts.transitionSec ?? DEFAULTS.transitionSec;
+  // Same arithmetic buildFilter uses: frames overlap by one transition each.
+  const reelSec = Math.max(0.1, frameCount * perFrame - (frameCount - 1) * trans);
+
+  let manifest;
+  try {
+    manifest = loadManifest();
+  } catch {
+    console.warn("[reel] no audio manifest — leaving the reel silent");
+    return out;
+  }
+
+  const root = audioRoot();
+  const usage = loadUsage(root);
+  const track = pickTrack(manifest, usage, opts.theme, platform, reelSec);
+  if (!track) {
+    // Name which reason, so "why is this reel silent" is answerable from the log.
+    console.warn(
+      `[reel] no eligible audio for theme=${opts.theme} platform=${platform} (>=${reelSec.toFixed(1)}s, under the ${MAX_USES_PER_TRACK}-use cap) — leaving it silent`,
+    );
+    return out;
+  }
+
+  const offset = pickOffsetSec(track, usage[track.file] ?? 0, reelSec);
+  const tmp = `${out}.audio.mp4`;
+  try {
+    await muxAudio(out, join(root, track.file), tmp, {
+      offsetSec: offset,
+      durationSec: reelSec,
+      ffmpegPath: opts.ffmpegPath,
+    });
+    renameSync(tmp, out);
+    recordUsage(root, track.file);
+    console.log(
+      `[reel] audio: ${track.title} (${track.file}) from ${offset.toFixed(1)}s, use #${(usage[track.file] ?? 0) + 1}/${MAX_USES_PER_TRACK}`,
+    );
+  } catch (err) {
+    console.warn(
+      `[reel] audio mux failed, keeping the silent reel: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    if (existsSync(tmp)) rmSync(tmp, { force: true });
+  }
+  return out;
 }

@@ -75,11 +75,11 @@ Given the "release date = next Monday" anchor (see "Resolving the dates" below),
 | Platform | Files |
 |---|---|
 | Xiaohongshu (`rednote/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` — **carousel, unchanged** |
-| Instagram (`instagram/`) | `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg` (1080×1920 slides), `reel-{publish_date}.mp4`, `caption.md`, `post.json` — **reel-first, no 4:5 carousel** |
+| Instagram (`instagram/`) | `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg` (1080×1920 slides), `reel-{publish_date}.mp4` (with audio bed), `caption.md`, `post.json` — **reel-first, no 4:5 carousel** |
 | Facebook (`facebook/`) | `caption.md` only (reuses IG's `reel/` slides + `reel-{publish_date}.mp4` at publish time — see `sg-today-social-publish` SKILL) |
 | Threads (`threads/`) | `caption.md` only (reuses IG's `reel/` images at publish time) |
 
-**Platform format split (confirmed process):** RedNote stays a **1080×1440 carousel** (existing way). Instagram + Facebook go **reel-first**: the IG renderer produces 1080×1920 slides in `reel/` and composes `reel-{publish_date}.mp4` (date-stamped so the file stays identifiable when downloaded for manual in-app upload); FB reuses that IG reel set. RedNote and IG are still selected/rendered independently in Phases A/B; only IG's output *format* changed from 4:5 carousel to 9:16 reel.
+**Platform format split (confirmed process):** RedNote stays a **1080×1440 carousel** (existing way). Instagram + Facebook go **reel-first**: the IG renderer produces 1080×1920 slides in `reel/` and composes `reel-{publish_date}.mp4` (date-stamped, and carrying a royalty-free Meta Sound Collection bed chosen per theme — see `apps/scraper/assets/audio/README.md`); FB reuses that IG reel set. RedNote and IG are still selected/rendered independently in Phases A/B; only IG's output *format* changed from 4:5 carousel to 9:16 reel.
 
 ## Resolving the dates
 
