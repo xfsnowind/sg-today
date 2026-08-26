@@ -858,6 +858,53 @@ describe("HomeClient", () => {
   // <DateRangePicker> renders twice (mobile + desktop branches both exist in
   // the DOM; CSS hides one) so trigger queries use getAllByRole()[0].
   describe("date-range filter (issue #45)", () => {
+    /**
+     * Search must AND with the category, not replace it.
+     *
+     * `?date=week&category=tech&search=ai` used to drop the category entirely
+     * (home-client passed `category: search || category === "all" ? undefined
+     * : category`), a deliberate change from 2026-04-14 "make search global
+     * across all categories". The effect was that the chips stayed highlighted
+     * and `category=tech` stayed in the URL while the query ignored both, so
+     * the visible filters and the actual result set disagreed — a shared URL
+     * did not return what it says.
+     *
+     * A shareable URL should mean what it says, so all three narrow together.
+     */
+    it("ANDs search with the selected category instead of dropping it", async () => {
+      mockSearchParams.set("date", "week");
+      mockSearchParams.set("category", "tech");
+      mockSearchParams.set("search", "ai");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ date: "week", category: "tech", search: "ai" }),
+      );
+    });
+
+    it("still omits category when it is 'all', search or not", async () => {
+      // "all" is the absence of a category filter, so it must not reach the
+      // query as a literal value — `contains("category", ["all"])` matches
+      // nothing.
+      mockSearchParams.set("category", "all");
+      mockSearchParams.set("search", "ai");
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(mockGetEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ category: undefined, search: "ai" }),
+      );
+    });
+
     it("initializes the range from ?from=&to= and passes it to getEvents", async () => {
       mockSearchParams.set("from", "2026-04-18");
       mockSearchParams.set("to", "2026-04-19");

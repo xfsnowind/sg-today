@@ -157,7 +157,8 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     // -----------------------------------------------------------------------
     // Step 2: search debounce, override, empty state, pagination.
     // SearchBar debounces 300ms; we use page.waitForTimeout(500) to be safe.
-    // Search overrides any active category — both stay in URL but search wins.
+    // Search ANDs with any active category (changed 2026-08-26): both stay in
+    // the URL and both narrow the query, so the visible chips match the results.
     // -----------------------------------------------------------------------
     await test.step("search, empty state, pagination", async () => {
       await page.goto(`/?mockDate=${MOCK}`);
@@ -186,7 +187,9 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await page.waitForTimeout(500);
       await expect(searchInput).toHaveValue("yoga");
 
-      // Search overrides category: pick category=music, then change query.
+      // Search ANDs with category: pick category=music, then change the query.
+      // The chip stays selected and category= stays in the URL because both are
+      // genuinely applied now — previously the query silently dropped category.
       await searchInput.fill("");
       await page.waitForTimeout(500);
       const musicTab = filterArea.locator('[role="tab"]').filter({ hasText: "Music & Nightlife" });

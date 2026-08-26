@@ -282,7 +282,14 @@ function HomeClientInner({
           date,
           from: range.from ?? undefined,
           to: range.to ?? undefined,
-          category: search || category === "all" ? undefined : category,
+          // AND, not replace. Until 2026-08-26 an active search dropped the
+          // category ("make search global across all categories", 2026-04-14),
+          // but the chips stayed highlighted and `category=` stayed in the URL
+          // while the query ignored both — so the visible filters and the real
+          // result set disagreed, and a shared link did not return what it says.
+          // `all` still maps to undefined: it means "no category filter", and
+          // passing it literally would match nothing.
+          category: category === "all" ? undefined : category,
           search: search || undefined,
           offset: newOffset,
           limit: PAGE_SIZE,
