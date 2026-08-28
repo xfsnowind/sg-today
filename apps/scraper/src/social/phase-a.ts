@@ -148,7 +148,26 @@ const isVietnameseOrOnline = (e: Event) => {
   // Four picks in one live run carried it and all four were Zoom-only on
   // nlb.libcal.com. The word "Zoom" lives only inside the poster image, so this
   // prefix is the only signal available in the data.
-  return /^\s*📍\s*N\/A\b/.test(e.description ?? "");
+  if (/^\s*📍\s*N\/A\b/.test(e.description ?? "")) return true;
+
+  // Other sources say it in prose. "Free 2 Day Microsoft Power App Workshop"
+  // reached a rendered slide under a poster reading "VIRTUAL 2-DAY BOOTCAMP",
+  // and its meetup description said "virtual bootcamp" in plain text — the
+  // filter simply was not reading the description.
+  //
+  // Match the FORMAT being online, not the booking step: "register online" and
+  // "sign up online" appear in in-person listings constantly, so a bare
+  // "online" is not enough.
+  const desc = e.description ?? "";
+  return (
+    /\bthis is an online event\b|\bconducted (?:entirely )?online\b|\bheld (?:online|virtually)\b/i.test(
+      desc,
+    ) ||
+    /\bvirtual (?:bootcamp|workshop|event|session|tour|meetup|talk|class)\b/i.test(desc) ||
+    /\b(?:on|via|over)\s+zoom\b|\bzoom (?:link|webinar|session|call)\b/i.test(desc) ||
+    /\bwebinar\b/i.test(desc) ||
+    /\b(?:microsoft|ms)\s+teams\b|\bgoogle meet\b/i.test(desc)
+  );
 };
 /**
  * Lead-gen events: property expos, investment/trading seminars, MLM pitches.

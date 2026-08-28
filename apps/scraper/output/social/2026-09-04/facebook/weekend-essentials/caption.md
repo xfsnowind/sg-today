@@ -1,33 +1,31 @@
 ## Page post
 **Body (Page post):**
-Heritage trails, a sunset flow, and a pink library bus rolling in
-This weekend in Singapore is mostly outdoors and mostly free. Saturday and Sunday, nine picks.
+Nine Botanic Gardens heritage tours, a caterpillar storytime, and free tech
+This weekend in Singapore is mostly outdoors and entirely free. Saturday and Sunday, nine picks.
 
-🌳 Heritage Festival 2026 weekend
-• Heritage Rally kicks things off (Sat)
-• Gallop Extension Tour and Healing Garden Tour — free guided walks
-• Singapore Botanic Gardens & Fort Canning Park Heritage Festival hub, with a free shuttle between the two parks
+🌳 Heritage Festival 2026 at the Botanic Gardens
+• Nature Sketching in the Gardens (Sat 8:30am) — bring your own sketchbook
+• Rain Forest Tour — a recurring canopy walk
+• Healing Garden Tour (Mandarin) — medicinal & healing plants
+• In a Day's Work: Orchid Specialist — behind-the-scenes with the Gardens team
+• Botanical Art Gallery Exhibition Tour — caps off the festival week
 
 🆓 Also free
-• MOLLY Weekend Outreach at Eastlink I @ Canberra — the mobile library bus
-• Storytime at Bukit Batok Library
-• Make Inclusive Tech Sunday at Tampines Library — kids building real assistive tech
-
-🧘 One ticketed pick
-• Sundown Yoga at Studio M Hotel, $16 — poolside, golden hour
-
-One listing on this weekend's board is an investment seminar rather than an outing; skip that one.
+• The Very Hungry Caterpillar storytime at Pasir Ris Library (Sat 11am)
+• Nassim Road Walking Tour — Singapore's priciest street, on foot
+• Make Inclusive Tech Sunday at Tampines Library — co-creating assistive tech
+• Free 2-Day Power Apps Bootcamp — build a working app from scratch, no coding background needed
 
 Full details → https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=page&utm_campaign=weekend-essentials
-Heritage tour or poolside yoga — which way are you leaning?
+Which tour is calling your name — the rainforest or the orchid garden?
 
 ## Group post
 **Body (Group post):**
 Weekend round-up for Singapore, in case it helps anyone plan.
 
-The Botanic Gardens and Fort Canning Heritage Festival runs all weekend with free guided tours and a shuttle between the two parks. The MOLLY mobile library bus is at Eastlink I @ Canberra. Tampines Library has MakeIT Sunday, where kids build actual assistive tech.
+The Botanic Gardens' Heritage Festival runs all weekend with five different free guided tours — rainforest canopy, healing garden, orchid specialist, botanical art gallery, and a Saturday-morning sketching session. Pasir Ris Library has a dramatized Very Hungry Caterpillar storytime for the little ones, and Tampines Library's MakeIT Sunday has people co-creating real assistive tech devices.
 
-One ticketed pick: Sundown Yoga at Studio M, $16, by the pool at golden hour.
+If you'd rather walk than sit still, the Nassim Road Walking Tour covers Singapore's most expensive street on foot, free and guided.
 
 Times and venues here:
 https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=group&utm_campaign=weekend-essentials

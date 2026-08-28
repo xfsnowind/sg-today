@@ -255,6 +255,57 @@ describe("narrowCandidates", () => {
     expect(out.map((e) => e.id)).toEqual(["b"]);
   });
 
+  it("drops an event the description calls virtual, even with a physical-sounding title", () => {
+    // "Free 2 Day Microsoft Power App Workshop" reached a rendered slide with a
+    // poster reading "FREE · VIRTUAL 2-DAY BOOTCAMP". Unlike the NLB Zoom case
+    // this one WAS catchable — its meetup description says "virtual bootcamp"
+    // in plain text — but the filter only looked at the title.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "Free 2 Day Microsoft Power App Workshop",
+          description: "I'm running my first free 2-day Power Apps virtual bootcamp for beginners.",
+        }),
+        makeEvent({
+          id: "b",
+          title: "Rain Forest Tour",
+          description: "A guided walk through the rainforest at the Botanic Gardens.",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["b"]);
+  });
+
+  it("catches the other ways a listing says it is not in the room", () => {
+    for (const description of [
+      "This is an online event. Event URL will be sent via registration email.",
+      "Join us on Zoom for an evening of discussion.",
+      "A live webinar for anyone curious about the topic.",
+      "Held virtually over Microsoft Teams.",
+    ]) {
+      const out = narrowCandidates([makeEvent({ id: "x", title: "A Talk", description })], 1);
+      expect(out, description).toHaveLength(0);
+    }
+  });
+
+  it("keeps an in-person event that merely mentions an online sign-up", () => {
+    // The words appear constantly in registration boilerplate. Only treat them
+    // as disqualifying when they describe the FORMAT, not the booking step.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "Storytime at Bishan Library",
+          description: "Register online at nlb.gov.sg. Meet at the Children's Section, Level 2.",
+        }),
+      ],
+      1,
+    );
+    expect(out.map((e) => e.id)).toEqual(["a"]);
+  });
+
   it("does not drop an event merely because it has no description", () => {
     // The N/A marker is specific. A pick with an empty description is normal
     // for most sources and must stay.

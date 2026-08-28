@@ -1,7 +1,7 @@
 ## Caption
 
-Heritage trails, a poolside sunset flow, and a pink library bus rolling through Canberra — this weekend's got range. Our picks: the Botanic Gardens & Fort Canning Heritage Festival kicks off Saturday with free guided tours, Studio M's Sundown Yoga catches golden hour by the pool, and Tampines Library's MakeIT Sunday has kids building real assistive tech. 9 spots, swipe through for the full lineup + times. Visit sgtoday.sg for more 🌿
+Nine Botanic Gardens tours don't happen every weekend — Heritage Festival brings guided walks through the rainforest canopy, healing garden, and orchid backstage, all free. Add a caterpillar storytime for the kids, a walk down Singapore's priciest road, and a couple of hands-on tech workshops. Swipe for the full lineup + times. Visit sgtoday.sg for more 🌿
 
 ## Hashtags
 
-#SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SingaporeLife #ExploreSingapore #SGArts #SingaporeExhibitions #MuseumsSG #SGFamily #SingaporeKids #FamilyFunSG #ThingsToDoInSingapore #SingaporeTravel #VisitSingapore #WhatToDoSG #SGWeekendPlans #SingaporeLocal
+#SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SingaporeLife #ExploreSingapore #SGArts #SGFamily #SingaporeKids #FamilyFunSG #ThingsToDoInSingapore #SingaporeTravel #VisitSingapore #WhatToDoSG #SGWeekendPlans #SingaporeLocal

@@ -1,20 +1,25 @@
 ## Threads post
 **Main thread:**
-This weekend in Singapore is a heritage-trail weekend.
+This weekend in Singapore is a Botanic Gardens weekend.
 
-Free guided tours across the Botanic Gardens and Fort Canning, with a shuttle running between them. The pink MOLLY library bus is parked at Canberra. Kids at Tampines Library are building real assistive tech.
+Heritage Festival brings five free guided tours — rainforest canopy, healing garden, orchid specialist backstage, botanical art gallery, and a Saturday sketching session. Add a caterpillar storytime for the kids and a walk down Singapore's priciest road.
 
-One paid: $16 poolside yoga at sunset.
+Two free tech workshops too, if that's more your thing.
 
 → sgtoday.sg/events/weekend?utm_source=threads&utm_medium=post
 
-## Reply-bait variants
+**Reply-bait variants:**
 **Variant A (curiosity):**
-Free guided heritage walk through the Botanic Gardens, or $16 poolside yoga at golden hour?
+Five different guided tours through the Botanic Gardens this weekend, all free, all part of Heritage Festival.
 
-Both Saturday. Genuinely a coin flip.
+Rainforest canopy walk or orchid specialist backstage tour? Genuinely hard to pick.
 
 **Variant B (practical):**
-If you have kids and a free Sunday:
+If you've got a free Saturday morning and a sketchbook:
 
-Make Inclusive Tech Sunday at Tampines Library. They build actual assistive devices, not a craft-kit version of one. Free.
+Nature Sketching in the Gardens, 8:30am, Botanic Gardens. Free, no registration. Bring pencils and a water bottle.
+
+**Variant C (personal):**
+Did the Nassim Road Walking Tour once out of curiosity about how the other half lives.
+
+Worth it just for the trees. Free, Saturday 9am, guided.
