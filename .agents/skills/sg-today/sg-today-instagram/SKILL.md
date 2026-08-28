@@ -832,7 +832,7 @@ rewrite loop wastes a whole render cycle.
 
 `mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("instagram only"). Strategy reference: `docs/marketing/strategy/overview.md`.
 
-**caption.md heading contract (MANDATORY — two downstream parsers depend on it).** `sg-today-social-publish` parses FB/Threads/RedNote captions via `parse_caption.py`, and `/sg-today-ig-schedule` reads the IG `## Caption` + `## Hashtags` sections to build the Graph API payload. Both key off `## H2` section names + `**Bold label:**` markers. Use these headings VERBATIM — any deviation makes the parser return empty and breaks the publish flow silently.
+**caption.md heading contract (MANDATORY — two downstream parsers depend on it).** `sg-today-social-publish` parses the RedNote caption via `parse_caption.py` (which still handles FB/Threads sections for manual posting), and `/sg-today-ig-schedule` reads the IG `## Caption` + `## Hashtags` sections to build the Graph API payload. Both key off `## H2` section names + `**Bold label:**` markers. Use these headings VERBATIM — any deviation makes the parser return empty and breaks the publish flow silently.
 
 | Platform | Required headings | Required body markers |
 |---|---|---|

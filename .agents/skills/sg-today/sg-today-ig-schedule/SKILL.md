@@ -1,6 +1,6 @@
 ---
 name: sg-today-ig-schedule
-description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote/FB/Threads still go through /sg-today-social-publish. It does NOT generate posts and does NOT re-render reels.
+description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote goes through /sg-today-social-publish, while FB/Threads are posted by hand. It does NOT generate posts and does NOT re-render reels.
 ---
 
 # SG Today — Instagram publish scheduling
@@ -177,7 +177,7 @@ token cannot burn six attempts and then give up having posted nothing.
 
 - **Generate posts** → `/sg-today-weekly-batch`
 - **Upload to R2** → `pnpm social:r2-push`
-- **Other platforms** → `/sg-today-social-publish` (RedNote, FB, Threads)
+- **Other platforms** → `/sg-today-social-publish` (RedNote only; FB / Threads are manual copy-paste from their generated `caption.md`)
 - **Re-render a reel** → `pnpm social:reel`
 
 Instagram-only is a licence constraint, not a scope choice: the reel's audio bed
