@@ -2,11 +2,16 @@ import { describe, it, expect } from "vitest";
 import { parseStepMode, VALID_MODES } from "../../src/lib/parse-step-mode.js";
 
 describe("parseStepMode", () => {
-  it("exposes exactly the two post-merge modes", () => {
-    expect([...VALID_MODES]).toEqual(["scrape", "dedup"]);
+  // 2026-08-28: `all` joined the set when scrape + dedup merged into a single
+  // cron slot. It is what the scheduled Actions run fires, so a regression here
+  // stops the entire daily pipeline (index.ts exits 1 on an unknown mode).
+  // `scrape` / `dedup` stay for manual single-step dispatch.
+  it("exposes exactly the three post-merge modes", () => {
+    expect([...VALID_MODES]).toEqual(["all", "scrape", "dedup"]);
   });
 
   it("resolves each valid mode", () => {
+    expect(parseStepMode(["--mode", "all"])).toEqual({ mode: "all" });
     expect(parseStepMode(["--mode", "scrape"])).toEqual({ mode: "scrape" });
     expect(parseStepMode(["--mode", "dedup"])).toEqual({ mode: "dedup" });
   });

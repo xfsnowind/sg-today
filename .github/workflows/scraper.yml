@@ -1,30 +1,18 @@
 name: Scraper
 
-# Two cron windows in Asia/Singapore (CLAUDE.md cron schedule):
-#   03:00 SGT (19:00 UTC, prev day) — scrape all 15 sources (eventbrite / sistic /
-#                                     onepa / luma / visitsg / gbtb / natgallery /
-#                                     sentosa / nparks / sportshub / esplanade /
-#                                     nlb / mandai / activesg / meetup)
-#                                     heritage-museum / heritage-fest disabled
-#                                     2026-08-26 (heritage.sg 403s datacenter IPs)
-#   04:00 SGT (20:00 UTC, prev day) — cross-source dedup
+# One cron window in Asia/Singapore: 03:00 SGT (19:00 UTC, prev day) — scrape
+# all 15 sources, then cross-source dedup in the same job.
+# heritage-museum / heritage-fest disabled 2026-08-26 (heritage.sg 403s
+# datacenter IPs).
 #
-# History: scrapers were split into "fast" (02:00) and "slow" (04:00) groups
-# back when fast ran twice daily (00:00 + 12:00 SGT). The 12:00 slot was
-# dropped — once-daily is enough cadence for event data and halves DeepSeek +
-# Supabase load — which left two once-daily groups with no reason to be
-# separate, so they merged on 2026-08-15, and the merged pair then moved an
-# hour earlier to 03:00 / 04:00 SGT. That saves a whole job's
-# checkout + pnpm install, one digest email, and one Pages redeploy. See
-# apps/scraper/src/lib/orchestrator.ts for the full rationale.
+# The fast/slow split merged 2026-08-15; dedup's separate 04:00 slot merged
+# 2026-08-28, after Actions delayed the scrape trigger 7h26m and then dropped
+# the dedup trigger outright. See apps/scraper/src/lib/run-daily.ts.
 #
 # GitHub Actions cron runs in UTC; comments show the SGT equivalent.
 on:
   schedule:
-    - cron: "0 19 * * *"     # scrape — 03:00 SGT
-    - cron: "0 20 * * *"     # dedup — 04:00 SGT (must follow scrape: it collapses
-                             # duplicates ACROSS sources, so every source has to
-                             # be in the DB first)
+    - cron: "0 19 * * *"     # scrape → dedup — 03:00 SGT
   workflow_dispatch:
     inputs:
       step:
@@ -63,59 +51,45 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Map the trigger to a --mode value:
-      #   manual dispatch → user-supplied input
-      #   cron 0 19       → scrape
-      #   cron 0 20       → dedup
-      #
-      # Two steps must never share a cron string: this `case` would match only
-      # the first branch and the other step would silently stop running.
+      # One schedule entry, so there is nothing to disambiguate off
+      # `github.event.schedule` — the scheduled path resolves straight to `all`.
       - name: Resolve scrape step
         id: step
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ inputs.step }}" >> "$GITHUB_OUTPUT"
           else
-            case "${{ github.event.schedule }}" in
-              "0 19 * * *")   echo "mode=scrape" >> "$GITHUB_OUTPUT" ;;
-              "0 20 * * *")   echo "mode=dedup"  >> "$GITHUB_OUTPUT" ;;
-              *)
-                echo "Unknown schedule '${{ github.event.schedule }}'" >&2
-                exit 1
-                ;;
-            esac
+            echo "mode=all" >> "$GITHUB_OUTPUT"
           fi
 
-      # `all` runs scrape → dedup sequentially in a single job (the default
-      # `start` script with no `--mode` already does this); the other values
-      # pass through to `--mode` for a single step.
+      # `scrape_ok` tracks whether the SCRAPE half wrote fresh events — a
+      # different question from the exit code, since `all` also exits 1 when
+      # only dedup failed and the SSG snapshots still need refreshing.
+      # continue-on-error lets the redeploy run first; the final step re-fails.
       - name: Run scraper (${{ steps.step.outputs.mode }})
+        id: run
+        continue-on-error: true
         run: |
-          if [ "${{ steps.step.outputs.mode }}" = "all" ]; then
-            pnpm --filter @sg-today/scraper start
+          set -o pipefail
+          pnpm --filter @sg-today/scraper start -- --mode ${{ steps.step.outputs.mode }} \
+            2>&1 | tee /tmp/scraper.log
+          status=$?
+          if grep -q "^SCRAPE_OK$" /tmp/scraper.log; then
+            echo "scrape_ok=true" >> "$GITHUB_OUTPUT"
           else
-            pnpm --filter @sg-today/scraper start -- --mode ${{ steps.step.outputs.mode }}
+            echo "scrape_ok=false" >> "$GITHUB_OUTPUT"
           fi
+          exit $status
 
-      # Cloudflare Pages doesn't support Next.js ISR via @cloudflare/next-on-pages,
-      # so SSG snapshots (homepage, /events/[date]/*, sitemap, llms.txt, JSON-LD)
-      # would otherwise stay stale until the next push to main. Trigger a Pages
-      # redeploy after each successful scrape so fresh data lands in SSG within
-      # a few minutes (Pages builds typically take 2–5 min). Skipped for the
-      # dedup step since dedup rarely materially changes the SSG payload and
-      # would otherwise burn a Pages build for no user-visible delta.
-      #
-      # Set CLOUDFLARE_DEPLOY_HOOK to a Cloudflare Pages "Deploy Hook" URL
-      # (Settings → Builds & deployments → Deploy Hooks). The step is a no-op
-      # when the secret is unset — gated INSIDE the run script (round-7 REL-1).
+      # Cloudflare next-on-pages has no Next.js ISR, so SSG snapshots would stay
+      # stale until the next push to main. Skipped for a manual `--mode dedup`
+      # dispatch, which rarely changes the SSG payload.
       #
       # The unset-secret check MUST live in the run script, not the step `if:`:
-      # a step's own `env:` block is NOT available to that same step's `if:`
-      # expression (GitHub only exposes workflow/job-level env there), so
-      # `env.CF_HOOK != ''` was ALWAYS false and this step never ran — the SSG
-      # redeploy silently never fired after any scrape.
+      # a step's own `env:` is not available to its own `if:`, so
+      # `env.CF_HOOK != ''` was always false and the redeploy never fired.
       - name: Trigger Cloudflare Pages redeploy for SSG freshness
-        if: ${{ success() && steps.step.outputs.mode != 'dedup' }}
+        if: ${{ steps.run.outputs.scrape_ok == 'true' && steps.step.outputs.mode != 'dedup' }}
         env:
           CF_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
         run: |
@@ -128,3 +102,10 @@ jobs:
             -d '{}' \
             && echo "Cloudflare Pages redeploy triggered" \
             || echo "Cloudflare Pages redeploy hook failed (continuing)"
+
+      # continue-on-error would otherwise report success with a dead step.
+      - name: Fail the job if the scraper step failed
+        if: ${{ steps.run.outcome == 'failure' }}
+        run: |
+          echo "Scraper step failed (see 'Run scraper' above) — failing the job." >&2
+          exit 1

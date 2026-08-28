@@ -73,7 +73,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 | 活跃源数 | 15（heritage-museum / heritage-fest 已禁用 —— 见下）|
 | 任意时刻活跃事件 | ~1,200 条，分布在 8 个分类 |
 | 运行环境 | `.github/workflows/scraper.yml` —— 三个独立 cron |
-| 本地一次性运行 | `pnpm --filter @sg-today/scraper start:local`（即 `--mode` 不传 → slow → fast → dedup） |
+| 本地一次性运行 | `pnpm --filter @sg-today/scraper start:local`（即 `--mode` 不传 → scrape → dedup） |
 | 单个源 | `cd apps/scraper && pnpm tsx src/sources/<source>.ts` |
 | DB 输出 | `events` + `event_occurrences`（recurring 会话） |
 | 学习规则输出 | `date_format_rules`, `price_patterns`, `category_keywords` |
@@ -93,38 +93,45 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 
 ### 1.4 Cron 调度
 
-GitHub Actions workflow（`.github/workflows/scraper.yml`）跑三个独立
-cron。每个调用 scraper 时带 `--mode` 标记；
-`apps/scraper/src/index.ts` 路由到对应 orchestrator 函数后退出。
+GitHub Actions workflow（`.github/workflows/scraper.yml`）跑**一个** cron。
+它调用 scraper 时带 `--mode all`；`apps/scraper/src/index.ts` 路由到
+`lib/run-daily.ts` 里的 `runScrapeThenDedup` 时序器，两步在同一进程内跑完。
 
 | SGT (Asia/Singapore) | UTC | `--mode` | 跑什么 | 源 |
 |----------------------|-----|----------|--------|-----|
-| `03:00` | `0 19 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup |
-| `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | 跨源 `(title, venue, day)` 折叠 |
+| `03:00` | `0 19 * * *` | `all` | `runScrapers()` → `runDedup()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup；随后跨源 `(title, venue, day)` 折叠 |
 
 > **节奏的来历。** 抓取器历史上分成 `fast` 组（eventbrite / sistic /
 > onepa / luma）和 `slow` 组（其余），原因是 `fast` 一天跑两次
 > （00:00 + 12:00 SGT）而 `slow` 只跑一次。后来废掉了 12:00 那次
 > —— 一天一次足够覆盖列表更新节奏，且大致把 DeepSeek 与 Supabase
 > 的写入流量减半 —— 于此剩下两个一天一次的组，再无分开的理由。
-> 2026-08-15 合并成上表这一个 `scrape` 组，随后整对又提前一小时挪到
-> 03:00 / 04:00 SGT。dedup 的一小时后续间隔不变 —— 完整一轮 scrape
-> 实测约 8–11 分钟，这个间隔很宽裕。
+> 2026-08-15 合并成一个 `scrape` 组，随后整对又提前一小时挪到
+> 03:00 / 04:00 SGT。
 >
-> 合并**没有**改变两件事。**meetup 保持一天一次**，理由见
+> **2026-08-28：dedup 独立的 04:00 slot 也一并合并进来。** 它当初保留自己的
+> cron，一是必须跑在所有源之后，二是独立 job 给了它一个独立失败域。第一个理由
+> 依然成立；第二个搬进了代码。真正击穿这个设计的是它底下的假设：Actions
+> **不保证准时**。当天 GitHub 把 19:00 UTC 的 scrape 触发推迟了 **7 小时 26
+> 分**（02:26 UTC 启动 = 10:26 SGT），然后**丢弃了 20:00 UTC 的 dedup 触发**
+> —— 积压的 schedule 事件会被丢掉 —— 于是 dedup 完全没跑，digest 里也没有任何
+> 提示。改成进程内顺序执行后，顺序变成结构性保证，也消除了反向竞态。
+> `lib/run-daily.ts` 在 scrape 抛异常时仍会跑 dedup，并以退出码 1 让 job 变红
+> （`tests/run-daily.test.ts`）。顺带省掉一个 job 的 checkout + `pnpm install`。
+>
+> 所有这些合并都**没有**改变一件事：**meetup 保持一天一次**，理由见
 > `docs/legal-compliance-audit.md`（ToS §5.4 禁止商业抓取，
 > robots.txt 屏蔽 `/gql*`）—— 如果哪天提高这个组的频率，必须把
-> meetup 拆回独立的低频 slot，而不是让它跟着一起提。**dedup 保留
-> 自己的 cron slot**：它必须跑在所有源之后，而且它是 scrape job
-> 本身挂掉时唯一还能修数据的步骤。
+> meetup 拆回独立的低频 slot，而不是让它跟着一起提。
 >
-> 旧的命名当时也已经和现实反过来了。生产实测：4 个源的 "fast" 组要
-> 5–7 分钟（eventbrite 的逐事件 detail 抓取 + sistic/onepa 的 inline
-> DeepSeek），13 个源的 "slow" 组只要 2–3.5 分钟。
+> 旧的 `fast`/`slow` 命名当时也已经和现实反过来了。生产实测：4 个源的
+> "fast" 组要 5–7 分钟（eventbrite 的逐事件 detail 抓取 + sistic/onepa
+> 的 inline DeepSeek），13 个源的 "slow" 组只要 2–3.5 分钟。
 
 手动触发：GitHub UI → Actions → Scraper → Run workflow。`step` 输入有
-三个选项：`all`（默认 —— scrape → dedup 单 job 顺序跑）、`scrape`、
-`dedup`。`--mode fast` 与 `--mode slow` 仍作为 `scrape` 的废弃别名被
+三个选项：`all`（默认，也是 cron 实际触发的 —— scrape → dedup 在同一
+进程内顺序跑）、`scrape`、`dedup`。后两个单步选项保留供手动使用，
+例如单独重跑一次 dedup。`--mode fast` 与 `--mode slow` 仍作为 `scrape` 的废弃别名被
 接受（打 warning 后继续跑），这样过期的书签或 dispatch 选项不会以
 退出码 1 失败、被误读成抓取器坏了。
 

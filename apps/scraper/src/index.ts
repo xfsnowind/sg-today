@@ -3,6 +3,7 @@ import { runScraper, type ScraperFn } from "./runner.js";
 import { runScrapers, ALL_SOURCES } from "./lib/orchestrator.js";
 import { SCHEDULE_GROUPS } from "./lib/scraper-schedule.js";
 import { parseStepMode, VALID_MODES } from "./lib/parse-step-mode.js";
+import { runScrapeThenDedup } from "./lib/run-daily.js";
 import { dedup } from "./dedup.js";
 
 // ---------------------------------------------------------------------------
@@ -100,23 +101,28 @@ if (sourceArg) {
   console.log(`=== SG Today Scraper (--mode ${stepMode}) ===`);
   console.log(`Started at ${new Date().toISOString()}\n`);
 
-  if (stepMode === "scrape") {
+  if (stepMode === "all") {
+    const result = await runScrapeThenDedup({ scrape: runScrapers, dedup: runDedup });
+    console.log(`\nDone at ${new Date().toISOString()}`);
+    // Exit non-zero so a dead step never reads as a green run.
+    if (result.failed) process.exit(1);
+  } else if (stepMode === "scrape") {
     await runScrapers();
+    console.log(`\nDone at ${new Date().toISOString()}`);
   } else {
     await runDedup();
+    console.log(`\nDone at ${new Date().toISOString()}`);
   }
-
-  console.log(`\nDone at ${new Date().toISOString()}`);
 } else if (mode === "once") {
   // Manual / CI run: scrape every source (sends one email digest), then dedup.
   // No tail validation step — that logic now runs inline during scrape.
   console.log("=== SG Today Scraper ===");
   console.log(`Started at ${new Date().toISOString()}\n`);
 
-  await runScrapers();
-  await runDedup();
+  const result = await runScrapeThenDedup({ scrape: runScrapers, dedup: runDedup });
 
   console.log(`\nAll scrapers complete at ${new Date().toISOString()}`);
+  if (result.failed) process.exit(1);
 } else {
   // Production cron mode: keep the process alive and schedule runs
   console.log("=== SG Today Scraper (cron mode) ===");
@@ -127,15 +133,14 @@ if (sourceArg) {
   // this scheduler can never disagree. Update the central module to
   // change cadence; the yaml parity test enforces alignment with
   // .github/workflows/scraper.yml.
-  const { scrape, dedup } = SCHEDULE_GROUPS;
+  const { daily } = SCHEDULE_GROUPS;
+  const runDaily = () => runScrapeThenDedup({ scrape: runScrapers, dedup: runDedup });
 
-  cron.schedule(scrape.cronSgt, runScrapers, { timezone: scrape.timezone });
-  console.log(`[scheduler] Scrapers: ${scrape.label}`);
-
-  cron.schedule(dedup.cronSgt, runDedup, { timezone: dedup.timezone });
-  console.log(`[scheduler] Dedup: ${dedup.label}`);
+  cron.schedule(daily.cronSgt, runDaily, { timezone: daily.timezone });
+  console.log(`[scheduler] Scrape → dedup: ${daily.label}`);
 
   // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
-  runScrapers().then(runDedup).catch(console.error);
+  // Never rejects and must not exit — this process stays alive across failures.
+  void runDaily();
 }

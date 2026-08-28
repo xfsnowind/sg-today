@@ -35,11 +35,12 @@
  *    once-daily. If this group's cadence is ever raised, meetup must be split
  *    back out rather than carried along — see its row in
  *    `lib/scraper-schedule.ts`.
- *  - **dedup's separate cron slot.** `runDedup` stays its own step at 04:00
- *    SGT. It must follow every source (it collapses duplicates ACROSS
- *    sources), and it is the one step that can still repair data when the
- *    scrape job itself dies — folding it in here would put all 17 sources and
- *    the repair pass in a single failure domain.
+ *  - **dedup does not belong inside `runScrapers`.** It must follow every
+ *    source and must survive a scrape failure — it is the one step that can
+ *    still repair data when the scrape dies. Until 2026-08-28 a separate cron
+ *    slot bought that; Actions then dropped the dedup trigger, so both
+ *    properties moved into `lib/run-daily.ts:runScrapeThenDedup`. Do not inline
+ *    dedup here.
  */
 
 import { runScraper, type ScraperRunSummary } from "../runner.js";

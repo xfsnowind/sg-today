@@ -21,47 +21,56 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
   const yaml = readFileSync(WORKFLOW_PATH, "utf-8");
   const yamlCrons = extractCronUtcs(yaml);
 
-  // 2026-08-15: the fast/slow split was merged into one `scrape` group. The
-  // split's only remaining justification was a cadence difference (fast used
-  // to run twice daily) that had already been removed, and the labels had
-  // become actively misleading — the 4-source "fast" group measured 5-7 min
-  // against the 13-source "slow" group's 2-3.5 min. dedup deliberately KEEPS
-  // its own slot: it must follow every source, and it is the one step that
-  // can still repair data when the scrape job itself dies.
-  it("yaml exposes exactly two cron entries (scrape / dedup)", () => {
-    expect(yamlCrons).toHaveLength(2);
+  // dedup's separate slot merged in 2026-08-28: Actions delayed that morning's
+  // scrape trigger 7h26m and then dropped the dedup trigger, so a cron gap
+  // never really ordered them. Ordering + failure isolation now live in
+  // lib/run-daily.ts (see run-daily.test.ts).
+  it("yaml exposes exactly one cron entry (scrape → dedup in a single job)", () => {
+    expect(yamlCrons).toHaveLength(1);
   });
 
-  it("scrape cron in yaml matches SCHEDULE_GROUPS.scrape.cronUtc", () => {
-    expect(yamlCrons).toContain(SCHEDULE_GROUPS.scrape.cronUtc);
+  it("the single cron in yaml matches SCHEDULE_GROUPS.daily.cronUtc", () => {
+    expect(yamlCrons).toContain(SCHEDULE_GROUPS.daily.cronUtc);
   });
 
-  it("dedup cron in yaml matches SCHEDULE_GROUPS.dedup.cronUtc", () => {
-    expect(yamlCrons).toContain(SCHEDULE_GROUPS.dedup.cronUtc);
-  });
-
-  // Two jobs must never share a crontab: the workflow's dispatch `case`
-  // keys off `github.event.schedule`, so a shared string would match only
-  // the first branch and the other step would silently stop running.
-  it("scrape and dedup occupy distinct cron slots", () => {
-    expect(SCHEDULE_GROUPS.scrape.cronUtc).not.toBe(SCHEDULE_GROUPS.dedup.cronUtc);
-  });
-
-  // dedup collapses duplicates ACROSS sources, so every source has to be in
-  // the DB first.
-  it("dedup runs after scrape", () => {
-    const scrapeHour = Number(SCHEDULE_GROUPS.scrape.cronSgt.split(" ")[1]);
-    const dedupHour = Number(SCHEDULE_GROUPS.dedup.cronSgt.split(" ")[1]);
-    expect(dedupHour).toBeGreaterThan(scrapeHour);
+  // A leftover dispatch `case` branch would be dead code that skips a step.
+  it("routes the scheduled run through the combined all mode", () => {
+    expect(yaml).toMatch(/mode=all/);
   });
 
   it("SGT and UTC crontabs are 8h apart for each group", () => {
     // SGT = UTC + 8 → every SGT hour `H` is UTC hour `(H + 16) mod 24`
-    for (const group of [SCHEDULE_GROUPS.scrape, SCHEDULE_GROUPS.dedup]) {
+    for (const group of Object.values(SCHEDULE_GROUPS)) {
       const sgtHour = Number(group.cronSgt.split(" ")[1]);
       const utcHour = Number(group.cronUtc.split(" ")[1]);
       expect((sgtHour + 16) % 24).toBe(utcHour);
     }
+  });
+
+  // /admin/runs clusters sessions by a 30-min gap and pages by DAY, so a run
+  // straddling SGT midnight renders as two wrong halves. Combined job ~7-12 min.
+  it("keeps the daily run clear of SGT midnight", () => {
+    const hour = Number(SCHEDULE_GROUPS.daily.cronSgt.split(" ")[1]);
+    expect(hour).toBeGreaterThanOrEqual(1);
+    expect(hour).toBeLessThan(23);
+  });
+
+  // `--mode all` exits 1 on a dedup-only failure too, but the scrape already
+  // wrote fresh events — gating on success() alone would leave SSG stale a day.
+  it("still refreshes SSG when only the dedup half failed", () => {
+    const step = yaml.slice(yaml.indexOf("Trigger Cloudflare Pages redeploy"));
+    const ifLine = step.slice(0, step.indexOf("\n        env:"));
+    // `success()` alone would skip the redeploy on a dedup-only failure.
+    expect(ifLine).not.toMatch(/if:\s*\$\{\{\s*success\(\)\s*&&/);
+    // `always()` would fire it even when the scrape itself died with no data.
+    expect(ifLine).not.toMatch(/always\(\)/);
+    expect(ifLine).toMatch(/scrape_ok/);
+  });
+
+  // continue-on-error alone would report success with a dead step.
+  it("re-fails the job when the scraper step failed", () => {
+    expect(yaml).toMatch(/continue-on-error: true/);
+    expect(yaml).toMatch(/steps\.run\.outcome == 'failure'/);
   });
 
   // Round-7 REL-1: a step's own env: block is NOT available to that same
@@ -79,14 +88,14 @@ describe("getScraperSchedules row → group mapping", () => {
 
   it("each scrape row's cron matches the scrape group's SGT cron", () => {
     for (const row of rows) {
-      if (row.group === "scrape") expect(row.cron).toBe(SCHEDULE_GROUPS.scrape.cronSgt);
+      if (row.group === "scrape") expect(row.cron).toBe(SCHEDULE_GROUPS.daily.cronSgt);
       if (row.group === "disabled") expect(row.cron).toBe("");
     }
   });
 
   it("each row's frequency label matches its group's label", () => {
     for (const row of rows) {
-      if (row.group === "scrape") expect(row.frequency).toBe(SCHEDULE_GROUPS.scrape.label);
+      if (row.group === "scrape") expect(row.frequency).toBe(SCHEDULE_GROUPS.daily.label);
     }
   });
 

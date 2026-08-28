@@ -2,7 +2,9 @@
 // tested. index.ts cannot be imported by a test: its top level initialises
 // Supabase (which throws without credentials) and registers `cron.schedule`.
 
-export const VALID_MODES = ["scrape", "dedup"] as const;
+// `all` = scrape → dedup in one process (lib/run-daily.ts), what the daily cron
+// fires; `scrape` / `dedup` remain for manual single-step dispatch.
+export const VALID_MODES = ["all", "scrape", "dedup"] as const;
 export type StepMode = (typeof VALID_MODES)[number];
 
 /**

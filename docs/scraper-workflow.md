@@ -76,7 +76,7 @@ redeploy.
 | Active sources | 15 (heritage-museum / heritage-fest disabled — see below) |
 | Active events at any time | ~1,200 across 8 categories |
 | Where it runs | `.github/workflows/scraper.yml` — three independent crons |
-| Local one-shot | `pnpm --filter @sg-today/scraper start:local` (= `--mode` unset → slow → fast → dedup) |
+| Local one-shot | `pnpm --filter @sg-today/scraper start:local` (= `--mode` unset → scrape → dedup) |
 | Single source | `cd apps/scraper && pnpm tsx src/sources/<source>.ts` |
 | DB output | `events` + `event_occurrences` (recurring sessions) |
 | Learned-rule output | `date_format_rules`, `price_patterns`, `category_keywords` |
@@ -98,15 +98,14 @@ redeploy.
 
 ### 1.4 Cron schedule
 
-GitHub Actions workflow (`.github/workflows/scraper.yml`) runs three
-independent crons. Each one calls the scraper with a `--mode` flag;
-`apps/scraper/src/index.ts` dispatches to the matching orchestrator
-function and exits.
+GitHub Actions workflow (`.github/workflows/scraper.yml`) runs a single
+cron. It calls the scraper with `--mode all`;
+`apps/scraper/src/index.ts` routes that to the `runScrapeThenDedup`
+sequencer in `lib/run-daily.ts`, which runs both steps in one process.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
-| `03:00` | `0 19 * * *` | `scrape` | `runScrapers()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup |
-| `04:00` | `0 20 * * *` | `dedup` | `runDedup()` | cross-source `(title, venue, day)` collapse |
+| `03:00` | `0 19 * * *` | `all` | `runScrapers()` → `runDedup()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup; then cross-source `(title, venue, day)` collapse |
 
 > **History of the cadence.** Scrapers used to be split into a `fast`
 > group (eventbrite / sistic / onepa / luma) and a `slow` group (the
@@ -114,27 +113,37 @@ function and exits.
 > `slow` ran once. The 12:00 slot was retired — once-daily proved
 > enough for the listing cadence and roughly halved DeepSeek +
 > Supabase write traffic — which left two once-daily groups with no
-> reason to be apart. They merged on 2026-08-15 into the single
-> `scrape` group above, and the merged pair then moved an hour earlier
-> to 03:00 / 04:00 SGT. dedup's one-hour follow-on gap is unchanged —
-> comfortable, since a full scrape measures ~8–11 min.
+> reason to be apart. They merged on 2026-08-15 into a single
+> `scrape` group, and the merged pair then moved an hour earlier
+> to 03:00 / 04:00 SGT.
 >
-> Two things the merge did NOT change. **meetup stays once-daily** for
+> **2026-08-28: dedup's separate 04:00 slot merged in as well.** It had kept its
+> own cron because it must follow every source and because a separate job gave it
+> an independent failure domain. The first reason survives; the second moved into
+> code. What broke the design was the assumption underneath: Actions makes **no
+> punctuality guarantee**. That morning GitHub delayed the 19:00 UTC scrape
+> trigger by **7h26m** (starting 02:26 UTC = 10:26 SGT) and then **dropped the
+> 20:00 UTC dedup trigger** — it discards backed-up schedule events — so dedup
+> never ran and the digest said nothing. Sequencing in-process makes ordering
+> structural and removes the reverse race too. `lib/run-daily.ts` still runs
+> dedup when scrape throws, and exits 1 so the job goes red
+> (`tests/run-daily.test.ts`). Saves a job's checkout + `pnpm install`.
+>
+> One thing none of the merges changed: **meetup stays once-daily** for
 > the compliance reason in `docs/legal-compliance-audit.md` (ToS §5.4
 > forbids commercial scraping, robots.txt blocks `/gql*`) — if this
 > group's cadence is ever raised, meetup must be split back out rather
-> than carried along. **dedup keeps its own cron slot**: it must follow
-> every source, and it is the one step that can still repair data when
-> the scrape job itself dies.
+> than carried along.
 >
-> The old names had also inverted against reality. Measured on
-> production, the 4-source "fast" group took 5–7 min (eventbrite's
+> The old `fast`/`slow` names had also inverted against reality. Measured
+> on production, the 4-source "fast" group took 5–7 min (eventbrite's
 > per-event detail fetches plus sistic/onepa inline DeepSeek) while the
 > 13-source "slow" group took 2–3.5 min.
 
 Manual trigger: GitHub UI → Actions → Scraper → Run workflow. The
-`step` input has three values: `all` (default — scrape → dedup
-sequentially in one job), `scrape`, `dedup`. `--mode fast` and `--mode
+`step` input has three values: `all` (default, and what the cron fires —
+scrape → dedup sequentially in one process), `scrape`, `dedup`. The two
+single-step values remain for manual use, e.g. re-running dedup alone. `--mode fast` and `--mode
 slow` are still accepted as deprecated aliases for `scrape` (they warn
 and continue) so a stale bookmark or dispatch choice doesn't exit 1 and
 read as a broken scraper.

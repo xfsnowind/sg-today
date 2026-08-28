@@ -23,37 +23,22 @@ export interface ScheduleGroupSpec {
   readonly label: string;
 }
 
-// 2026-08-10: shifted fast 00:00→02:00 and slow 03:00→04:00 SGT. dedup moved
-// 04:00→05:00 to stay AFTER slow — it collapses duplicates across sources, so
-// every source must already be in the DB. (Sharing a crontab with slow would
-// also have broken the workflow's dispatch `case`, which keys off the cron
-// string, and silently stopped dedup from ever running.)
+// History: fast (02:00) + slow (04:00) merged into one `scrape` group
+// 2026-08-15; dedup's 04:00 slot merged in 2026-08-28 after Actions delayed the
+// scrape trigger 7h26m and then dropped the dedup trigger. Ordering now lives
+// in `lib/run-daily.ts`, not in the cron gap.
 //
-// 2026-08-15: the fast (02:00) and slow (04:00) groups merged into one `scrape`
-// group, then the pair was shifted an hour earlier to 03:00 / 04:00 SGT.
-// Rationale for the merge itself lives in `lib/orchestrator.ts`'s module
-// header; the constraints to preserve here are:
-//   - `scrape` and `dedup` must never share a crontab. The workflow's dispatch
-//     `case` keys off the cron string, so a shared slot matches only the first
-//     branch and the other step silently stops running.
-//   - `dedup` must stay AFTER `scrape` — it collapses duplicates across
-//     sources, so every source has to be in the DB first. The one-hour gap is
-//     comfortable: a full scrape measures ~8-11 min.
-//   - Both slots must stay clear of SGT midnight. `/admin/runs` clusters rows
-//     into sessions by a 30-minute `started_at` gap and pages by DAY, so a
-//     session straddling midnight would render as two wrong half-sessions.
+// Constraints: the slot must stay clear of SGT midnight (/admin/runs clusters
+// sessions by a 30-min gap and pages by DAY, so a straddling session renders as
+// two wrong halves), and cadence stays once-daily — meetup's ToS §5.4 posture
+// (docs/legal-compliance-audit.md) depends on it, so split meetup out rather
+// than raising this.
 export const SCHEDULE_GROUPS = {
-  scrape: {
+  daily: {
     cronSgt: "0 3 * * *",
     cronUtc: "0 19 * * *",
     timezone: "Asia/Singapore",
     label: "Daily at 03:00 SGT",
-  },
-  dedup: {
-    cronSgt: "0 4 * * *",
-    cronUtc: "0 20 * * *",
-    timezone: "Asia/Singapore",
-    label: "Daily at 04:00 SGT",
   },
 } as const satisfies Record<string, ScheduleGroupSpec>;
 
@@ -69,13 +54,13 @@ export interface ScraperSchedule {
   disabledReason?: string;
 }
 
-const scrape = SCHEDULE_GROUPS.scrape;
+const daily = SCHEDULE_GROUPS.daily;
 
 const SCRAPE_DEFAULTS = {
   group: "scrape" as const,
-  cron: scrape.cronSgt,
-  timezone: scrape.timezone,
-  frequency: scrape.label,
+  cron: daily.cronSgt,
+  timezone: daily.timezone,
+  frequency: daily.label,
   enabled: true,
 };
 
