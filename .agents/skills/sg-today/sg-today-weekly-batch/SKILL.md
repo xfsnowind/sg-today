@@ -315,6 +315,19 @@ OVERWRITE it with the final shape at Step 4.
    - Each renderer bespoke 80-140 LOC, no shared chrome
    - Mandatory: editorial body slot, ≥40px schedule, LH≥1.4×, B.1 (text≠photo bbox),
      preserveAspectRatio="meet", source-photo vetoes
+   - **NEVER pin the schedule / venue / price / CTA cluster to a fixed offset from the
+     bottom of the canvas** (`H-130`, `H-150`, …). That is the single biggest source of
+     rejected slides: any event whose body copy runs short tears open a 250–450px dead
+     band in the middle of the slide, and axis C fails. Instead FLOAT that cluster
+     directly below wherever the body content actually ends, clamped so it can never
+     overshoot the footer when the body runs long. Track a running `y` cursor; do not
+     hardcode bottom-anchored y-values for content blocks. (The footer CTA bar itself
+     may stay pinned to the bottom edge — it is chrome, not content.)
+   - **Latin title lines must be sized by measured width, not by the CJK maximum.**
+     Latin glyphs run ≈0.55 em-width vs CJK ≈1.0, so a size that fits 4 CJK chars
+     clips a 5-letter Latin word. Compute the rendered width and shrink until the
+     string fits inside an 80px margin on BOTH sides. A clipped word is an axis-A
+     FAIL, and it has already shipped once ("PICKS" lost its S off the right edge).
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
    - Render the cover using the ASSIGNED cover template **{cover_template}** (read
@@ -335,6 +348,16 @@ OVERWRITE it with the final shape at Step 4.
    Verify pre-flight + six axes A-F + every slide is exactly its platform size. Fix + re-render
    until all pass. (This self-audit is necessary but NOT the final gate — Phase D runs a
    fresh independent auditor over your output; be honest here so Phase D finds nothing.)
+   **You do NOT have discretion to pass a measured breach.** The axis-C threshold is
+   1/6 of the canvas height (240px on rednote, 320px on instagram). If you measure a
+   band over it, fix it — do not report it as "borderline", "acceptable", or "reads as
+   intentional whitespace". If you genuinely cannot close it without inventing copy,
+   say so explicitly as an unresolved FAIL and explain what blocked you; that is a
+   legitimate outcome, silently reclassifying it is not.
+   **Close bands by redistributing content that already exists** — grow the photo,
+   enlarge type and leading, add a low-opacity index/kicker watermark. Never invent
+   factual claims; every line must trace to the event's own fields in
+   /tmp/{platform}-{theme}.json.
 7. Return ≤ 250 words: output path, per-slide P×S, cover subtitle, caption title + tags,
    1-line per axis pass/fail, any re-renders + why.
 

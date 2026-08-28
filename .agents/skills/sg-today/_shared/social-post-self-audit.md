@@ -191,6 +191,7 @@ Open the rendered PNG and check EVERY text row's bounding box against the canvas
 
 **Sub-lines are the most common failure** — designers focus on title font-size and forget the sub-line inherits a different (often smaller-but-still-too-big) font. Field example 2026-05-18: IG slide 5 (`Data Analytics with Python`) shipped with sub-line `Python · for absolute beginners` (28 chars × 76px serif italic × 0.55 ≈ 1170px width) — both leading `P` and trailing `s` cut off the canvas. The title `Data Analytics` was fine but the sub-line wasn't measured. Re-check sub-lines explicitly.
 
+- **Size Latin by measured width, not by the CJK maximum.** Latin glyphs average ≈0.55 em-width against CJK's ≈1.0, so the *same* font-size that comfortably fits 4 CJK characters clips a 5-letter Latin word. A template whose CJK ceiling is 156px is typically a 140px ceiling for Latin, and less again for a wide word at display weight. Estimate as `chars × size × 0.55` for Latin (`× 1.0` for CJK) and shrink until the string clears an 80px margin on **both** sides. Field example 2026-09-01: an IG cover set the numeral-row word at 200px, putting `PICKS` 5px from the right edge — the final `S` was cut off, and the renderer's self-audit still reported axis A as passing.
 - **Common failure mode:** mixed-language titles with explanatory subtitles (`日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` or `Claude Code Workshop: From Installation to Building Apps with AI Level 01`) attempted as a single line at display sizes.
 - **Fix recipes:** (a) drop font-size by 20-30% and re-render; (b) call `wrapCJK` / `wrapLatin` and stack 2-3 lines; (c) split at the colon / middle-dot — main title above (large), subtitle below (smaller); (d) Last resort: derive a shorter `titleEn` / `sublineEn` from the original (`Python beginners` instead of `Python · for absolute beginners`).
 - **Common failure (CJK):** a single-line title at ~96px rendered with a 47-char mixed-CJK-Latin string (e.g. `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!`) has a bounding box wider than the 1080px viewBox; the rasteriser silently crops both edges.
@@ -264,6 +265,12 @@ The 250 px threshold matters because that is the size of the user's thumb at swi
 - **Add a meaningful decorative band** — a horizontal divider with a centred tag pill, a date-ribbon, or a "save this post" inline callout. Not just a sticker; the band must read as content.
 
 Choose the fix that fits the combo's structure. Don't paper-over with random stickers — that turns Memphis chaos. The goal is *content* density, not decoration density.
+
+**Root cause — the bottom-pinned block.** In practice nearly every dead-zone slide has the same bug: the schedule / venue / price / CTA cluster is drawn at a **fixed offset from the bottom of the canvas** (`H-130`, `H-150`, `H-210`, …) instead of below wherever the body copy actually ended. That is fine on the one slide the author eyeballed and broken on every slide whose copy runs shorter. Verified across a full 12-slide RedNote post: ten of twelve renderers pinned the cluster, and every short-copy slide tore open a 250–520 px band.
+
+The fix is structural, not per-slide: **float the cluster off a running `y` cursor**, clamped so a long body cannot push it into the footer. Only true chrome (the footer CTA bar) may stay pinned to the bottom edge. If you are writing a renderer, do not hardcode bottom-anchored y-values for content blocks; if you are auditing one, grep it for `H-` constants on content and treat them as a defect waiting for the next short event.
+
+**No discretion on a measured breach.** The ⅙ threshold is a thereshold, not a suggestion. A renderer that measures 330 px on a 1440 px canvas and reports it as "borderline", "acceptable", or "reads as intentional whitespace" has failed the audit twice — once on the slide and once on the report. If a band genuinely cannot be closed without inventing copy, report it as an **unresolved FAIL with the reason**; that is a legitimate outcome. Silently reclassifying it is not.
 
 ### Axis D — Spacing rhythm
 
