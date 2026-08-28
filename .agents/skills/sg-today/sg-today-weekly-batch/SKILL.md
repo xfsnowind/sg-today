@@ -1,6 +1,6 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the entire upcoming week — all FOUR cadence themes (week-preview + family + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 8 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 8 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 4 FB + 4 Threads captions in the main thread reusing IG image sets, then Phase D fans out 8 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + caption/persona/lead-time rules — any FAIL loops back to the renderer until the post passes (renderer self-audits over-claim, so this independent pass is mandatory). Each theme is written to its own publish-date directory matching the `overview.md` §2 cadence (week-preview→Mon, family→Wed, weekend-essentials→Fri, next-week→Sun) — NOT all under one folder. weekend-guide (Sat) was dropped from the weekly cadence on 2026-07-25 (Friday's weekend-essentials already covers the weekend) and remains ad-hoc only; week-preview (Mon) was restored on 2026-07-26. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
+description: Batch-generate SG Today social posts for the entire upcoming week — all FOUR cadence themes (week-preview + family + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 8 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 8 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 4 FB + 4 Threads captions in the main thread reusing IG image sets, then Phase D fans out 8 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + caption/persona/lead-time rules — any FAIL loops back to the renderer until the post passes (renderer self-audits over-claim, so this independent pass is mandatory). Each theme is written to its own publish-date directory matching the `overview.md` §2 cadence (week-preview→Mon, family→Wed, weekend-essentials→Fri, next-week→Sun) — NOT all under one folder. weekend-guide (Sat) is NOT part of the weekly cadence — ad-hoc only. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
 ---
 
 # SG Today — Weekly Four-Platform × Four-Theme Batch
@@ -9,7 +9,7 @@ One-shot wrapper that produces the entire weekly social cadence for **all four p
 
 **Total output per run:** 4 themes × 4 platforms = **16 caption.md files** + 4 RN image sets + 4 IG image sets (FB and Threads reuse IG images at publish time).
 
-**Cadence history:** `weekend-guide` (Sat) was dropped on 2026-07-25 — Friday-night's `weekend-essentials` already covers the weekend, so a Saturday follow-up was redundant. It still exists in the code and can be generated ad hoc via `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>`. `week-preview` (Mon) was briefly dropped in the same trim but **restored on 2026-07-26** — the Monday slot is part of the cadence again.
+**`weekend-guide` (Sat) is not in the weekly cadence** — Friday's `weekend-essentials` already covers the weekend. It still exists in the code for ad-hoc use via `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>`.
 
 **Architecture — four phases (A / B / C / D) + a final verify:**
 
@@ -55,7 +55,7 @@ Verify   (main thread)            Check all 16 caption files + 8 image sets exis
 
 **Each theme writes to its own publish-date directory, matching the `overview.md` §2 weekly cadence.** This is what `sg-today-social-publish` expects when it walks the directory tree.
 
-Given the "release date = next Monday" anchor (see "Resolving the dates" below), the four themes map to four different publish-date directories (nothing publishes Sat since the 2026-07-25 trim):
+Given the "release date = next Monday" anchor (see "Resolving the dates" below), the four themes map to four different publish-date directories (nothing publishes Sat):
 
 | Theme | Publish weekday | Publish date (e.g. release=Mon 2026-06-08) | Directory |
 |---|---|---|---|
@@ -74,12 +74,12 @@ Given the "release date = next Monday" anchor (see "Resolving the dates" below),
 
 | Platform | Files |
 |---|---|
-| Xiaohongshu (`rednote/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` — **carousel, unchanged** |
+| Xiaohongshu (`rednote/`) | `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` — **1080×1440 carousel** |
 | Instagram (`instagram/`) | `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg` (1080×1920 slides), `reel-{publish_date}.mp4` (with audio bed), `caption.md`, `post.json` — **reel-first, no 4:5 carousel** |
-| Facebook (`facebook/`) | `caption.md` only (reuses IG's `reel/` slides + `reel-{publish_date}.mp4` at publish time — see `sg-today-social-publish` SKILL) |
+| Facebook (`facebook/`) | `caption.md` only (reuses IG's `reel/` slides + `reel-{publish_date}.mp4`; posted by hand — no publish automation) |
 | Threads (`threads/`) | `caption.md` only (reuses IG's `reel/` images at publish time) |
 
-**Platform format split (confirmed process):** RedNote stays a **1080×1440 carousel** (existing way). Instagram + Facebook go **reel-first**: the IG renderer produces 1080×1920 slides in `reel/` and composes `reel-{publish_date}.mp4` (date-stamped, and carrying a royalty-free Meta Sound Collection bed chosen per theme — see `apps/scraper/assets/audio/README.md`); FB reuses that IG reel set. RedNote and IG are still selected/rendered independently in Phases A/B; only IG's output *format* changed from 4:5 carousel to 9:16 reel.
+**Platform format split:** RedNote is a **1080×1440 carousel**. Instagram + Facebook are **reel-first**: the IG renderer produces 1080×1920 slides in `reel/` and composes `reel-{publish_date}.mp4` (date-stamped, carrying a royalty-free Meta Sound Collection bed chosen per theme — see `apps/scraper/assets/audio/README.md`); FB reuses that IG reel set. RedNote and IG are selected and rendered independently in Phases A/B.
 
 ## Resolving the dates
 
@@ -110,7 +110,7 @@ publish_dates = {
 
 ## Cross-theme event dedup — automatic via `loadRecentSelectedUrls`
 
-`loadRecentSelectedUrls(publish_date, platform)` in `apps/scraper/src/social/query.ts:363` scans `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*/post.json` for `publish_date` AND the 6 prior calendar days, collects every `events[].source_url`, returns them as `Set<string>`. `queryEvents` passes the set to `scoreEvent` which applies `-5` for each match.
+`loadRecentSelectedUrls(publish_date, platform)` in `apps/scraper/src/social/query.ts` scans `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*/post.json` for `publish_date` AND the 6 prior calendar days, collects every `events[].source_url`, returns them as `Set<string>`. `queryEvents` passes the set to `scoreEvent` which applies `-5` for each match.
 
 For weekly-batch the dedup chain works out as:
 
@@ -131,7 +131,7 @@ The 6-day window covers the whole cadence. **No same-day cluster — every theme
 
 1. **Compute `release_date` and `publish_dates`** per the table above.
 2. **Apply `--date` override if provided.** Reject if `release_date` would be a past date (must be `>= today`). Soft-reject if `--date` is not a Monday — print "release date should be a Monday for weekly-batch; got {weekday}. Use --date {next-monday} or drop the flag."
-3. **Resolve theme set.** Default = all 4 themes in canonical order (week-preview → family → weekend-essentials → next-week). If `--themes a,b,c` is given, filter the canonical order. Reject invalid names (`weekend-guide` is NOT valid here — it was dropped from the cadence 2026-07-25; point the user at the single-theme skills instead).
+3. **Resolve theme set.** Default = all 4 themes in canonical order (week-preview → family → weekend-essentials → next-week). If `--themes a,b,c` is given, filter the canonical order. Reject invalid names (`weekend-guide` is NOT valid here — it is not in the weekly cadence; point the user at the single-theme skills instead).
 4. **Check for existing output.** For each `(platform, theme)` pair, check if `{publish_dates[theme]}/{platform}/{theme}/caption.md` already exists. If any exist, list them and ask the user:
    - **Skip existing.** Run only themes where all 4 platforms are empty for that publish date.
    - **Overwrite all.** Delete the existing target directories and regenerate.
@@ -165,23 +165,24 @@ for (const j of jobs) {
   // Local filters: drop cancelled / networking / Vietnamese-online / learn-Mandarin
   // Local dedup: collapse same-activity-different-occurrence
   // Cluster cap walk: ≤ 2 per cluster (see clusterOf() helper)
+  // queryEvents already ran resolveBestImage over its own selection
+  // (options.enrichImages defaults to true), so picks carry a resolved image_url.
   const picked = clusterCapWalk(candidates, j.max);
-  const enriched = await enrichImages(picked);               // resolveBestImage per event
   fs.writeFileSync(`/tmp/${j.platform}-${j.theme}.json`,     // for sub-agents
-                   JSON.stringify({ events: enriched, dateRange, releaseDate: pub }));
+                   JSON.stringify({ events: picked, dateRange, releaseDate: pub }));
   fs.mkdirSync(`output/social/${pub}/${j.platform}/${j.theme}`, { recursive: true });
   fs.writeFileSync(                                          // placeholder for cross-post dedup
     `output/social/${pub}/${j.platform}/${j.theme}/post.json`,
     JSON.stringify({
       platform: j.platform, theme: j.theme, generated_at: new Date().toISOString(),
       date_range: dateRange, _placeholder: true,
-      events: enriched.map(e => ({ source_url: e.source_url, title: e.title, image_url: e.image_url })),
+      events: picked.map(e => ({ source_url: e.source_url, title: e.title, image_url: e.image_url })),
     })
   );
 }
 ```
 
-Implementation lives in `apps/scraper/scripts/_phase-a-{release-date}.mjs` (gitignored). Use the existing `_phase-a-2026-06-08.mjs` as a template — adapt the date constant and verify the publish_dates map matches. Note that template predates the 2026-07-25 trim: drop its `weekend-guide` job (keep week-preview / family / weekend-essentials / next-week). Do NOT copy `_phase-a-2026-07-27.mjs` blindly — that one was written during the brief week-preview removal and only has 3 themes.
+Implementation lives in `apps/scraper/scripts/_phase-a-{release-date}.mjs` (gitignored, so what is on disk varies by machine). Use the most recent `_phase-a-*.mjs` as a template — adapt the date constant and verify the publish_dates map matches. **Check the template's job list against the current 4-theme cadence before running it**: older ones carry a `weekend-guide` job (drop it), and some carry only 3 themes (add `week-preview` back). The job list in this SKILL is the authority, not whatever the template happens to hold.
 
 **Outputs after Phase A (for a run with release_date = 2026-06-08):**
 
@@ -227,7 +228,7 @@ function activityKey(e) {
 }
 ```
 
-Then cluster cap walk (≤ 2 per cluster). Cluster taxonomy in `_phase-a-{release-date}.mjs`'s `clusterOf()`. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
+Then cluster cap walk (≤ 2 per cluster). `clusterCapWalk()` / `clusterOf()` are local helpers in `_phase-a-{release-date}.mjs`, NOT exports from `src/social/` — carry them over when adapting a template. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
 
 **Assign a cover C-template per theme — Phase A's job, NOT the renderer's.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so if each picks its own cover they all converge on the same one (this is the C02-monotony failure mode — every theme rendered an identical C02 grid). Phase A owns the assignment:
 
@@ -239,7 +240,7 @@ There is **NO default cover** — never hardcode C02. A run where all four cover
 
 ### Step 2 — Phase B: dispatch 8 parallel sub-agents
 
-Once Phase A is complete, fan out 8 `Agent` calls in a **single message** (so they run concurrently). **Every one of these `Agent` calls MUST set `model: "sonnet"`** (the Phase D auditors below too). Rendering is high-volume templated work; dispatching all renderers on the session's default Opus-class model burns the account session limit mid-run — on 2026-07-12 four of ten renderers died on "session limit" before writing any output. Each sub-agent gets a self-contained brief:
+Once Phase A is complete, fan out 8 `Agent` calls in a **single message** (so they run concurrently). **Every one of these `Agent` calls MUST set `model: "sonnet"`** (the Phase D auditors below too). Rendering is high-volume templated work; dispatching 8 renderers on the session's default Opus-class model can exhaust the account session limit mid-run, killing renderers before they write any output. Each sub-agent gets a self-contained brief:
 
 **Sub-agent prompt template** (adapt platform + theme + publish_date + max + cover_template):
 
@@ -269,11 +270,12 @@ OVERWRITE it with the final shape at Step 4.
 - .agents/skills/sg-today/_shared/social-post-self-audit.md
 
 ## Reference template
-- Recent matching post under apps/scraper/scripts/_render-...
-- Reference: apps/scraper/scripts/_prep-2026-06-07-rednote-next-week.mjs (prep skeleton)
+- Most recent matching `apps/scraper/scripts/_render-*-{platform}-*.mjs` + `_prep-*.mjs`
+  if present (both gitignored — they may be absent on a fresh clone; if so, build from
+  the skill + `single-image-templates.md` rather than hunting for a file).
 
 **Platform output format (READ FIRST):**
-- **rednote** → 1080×1440 **carousel** (existing way): render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.
+- **rednote** → 1080×1440 **carousel**: render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.
 - **instagram** → 1080×1920 **reel** (reel-first, NO 4:5 carousel): render the cover + every event slide at 1080×1920 into `reel/00-cover.jpg` + `reel/01.jpg` … `reel/NN.jpg`, then compose `reel-{publish_date}.mp4`. FB reuses this reel set — you do NOT render FB separately.
 
 ## Steps
@@ -283,8 +285,10 @@ OVERWRITE it with the final shape at Step 4.
 2. Write scripts/_render-{publish_date}-{platform}-{theme}.mjs:
    - Canvas + output by platform: **rednote → `W=1080 H=1440`, save `cover.jpg` + `event-{i}.jpg`;
      instagram → `W=1080 H=1920`, save `reel/00-cover.jpg` + `reel/{NN}.jpg`** (fill the taller
-     9:16 frame — larger title block, taller photo, editorial body uses the extra room; see
-     `apps/scraper/scripts/_render-2026-07-05-instagram-next-week-reel.mjs`).
+     9:16 frame — larger title block, taller photo, editorial body uses the extra room).
+     If a previous reel-format renderer is still on disk (`_render-*-instagram-*.mjs`,
+     gitignored) use it as the geometry reference; otherwise derive from
+     `single-image-templates.md`.)
    - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
    - Each renderer bespoke 80-140 LOC, no shared chrome
    - Mandatory: editorial body slot, ≥40px schedule, LH≥1.4×, B.1 (text≠photo bbox),
@@ -299,7 +303,9 @@ OVERWRITE it with the final shape at Step 4.
    - Schedule subtitle: actual dateRange from /tmp/...json (verify format)
 3. **instagram only — compose the reel:** run
    `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date} --platform instagram --theme {theme}`.
-   Verify `reel-{publish_date}.mp4` is 1080×1920 with no audio stream. (rednote: skip.)
+   Verify `reel-{publish_date}.mp4` is 1080×1920 **and carries its audio bed** (an aac
+   stream). `social:reel` exits non-zero if a bed was expected and is missing — treat that
+   as a failure, don't ship a silent reel. (rednote: skip.)
 4. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
 5. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
    (instagram: `cover: "reel/00-cover.jpg"`, `images: ["reel/01.jpg", …]`.)
@@ -405,7 +411,7 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
 ## Do
 1. Read-VIEW EVERY image at full res (rednote: cover.jpg + event-*.jpg; instagram: reel/*.jpg).
    Trust pixels, not filenames. Verify each is exactly its platform size (rednote 1080×1440,
-   instagram 1080×1920); instagram: confirm reel-{publish_date}.mp4 exists at 1080×1920 with no audio stream.
+   instagram 1080×1920); instagram: confirm reel-{publish_date}.mp4 exists at 1080×1920 WITH an aac audio stream.
 2. Per image score 6 axes: A font (schedule ≥40px, no clip, no tofu/CJK-glyph loss),
    B collisions (B.1 text bbox ≠ photo bbox; no double-stamp of a poster's burned-in title),
    C dead space (no band ≥ ~1/6 height — on instagram the 9:16 frame must be FILLED,
@@ -418,7 +424,7 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    `lintCaption(platform, readFileSync(captionPath,'utf8'))` from
    `src/social/caption-lint.ts`. Non-empty result = FAIL. Bounds and the reason
    behind each: `_shared/caption-limits.md`. (RN title ≤20 chars counting emoji;
-   IG body 250–2000; Threads ≤500 PER POST incl. each variant; FB hook 60–80.)
+   IG body 150–500; Threads ≤500 PER POST incl. each variant; FB hook 60–80.)
 4. Count integrity: image count = caption numbered items = cover/title count; no duplicate
    event across two slides padding the count. **Count floor: FAIL any rednote post with
    fewer than 12 event slides, or any instagram reel with fewer than 9 event slides.**
@@ -442,7 +448,7 @@ Verify all 16 caption files + 8 image sets:
 | Per theme | Required files |
 |---|---|
 | RN | `cover.jpg`, ≥1 `event-*.jpg`, non-empty `caption.md` with `## 标题`+`## 正文`, valid JSON `post.json` |
-| IG | `reel/00-cover.jpg`, ≥1 `reel/NN.jpg` (all 1080×1920), `reel-{publish_date}.mp4` (1080×1920, silent), non-empty `caption.md` with `## Caption`+`## Hashtags`, valid JSON `post.json` |
+| IG | `reel/00-cover.jpg`, ≥1 `reel/NN.jpg` (all 1080×1920), `reel-{publish_date}.mp4` (1080×1920, with aac audio bed), non-empty `caption.md` with `## Caption`+`## Hashtags`, valid JSON `post.json` |
 | FB | non-empty `caption.md` with `## Page post`+`## Group post` |
 | Threads | non-empty `caption.md` with `## Threads post`+`## Reply-bait variants` |
 
@@ -480,16 +486,16 @@ Two soft cross-checks (warn, don't block):
      clean.** Do NOT report the batch as ready while it exits non-zero. Limits and
      the reasoning behind each number: `_shared/caption-limits.md`.
 
-     Why a script and not a checklist item: these limits were already written in
-     the skills, and an audit of the 68 most recent caption files (2026-08-26)
-     found **19 violations** — every Instagram caption among them. Phase D scores
-     six *visual* axes and never counts a character, and asking a human to read 16
-     files per run is how a ~28% violation rate survived for weeks.
+     Why a script and not a checklist item: Phase D scores six *visual* axes and
+     never counts a character, and these limits went unenforced for weeks while
+     written in the skills — roughly a quarter of captions were over, Instagram
+     worst. Asking a human to hand-check 16 files per run does not work.
 
   2. **Verify every IG reel actually carries its audio bed.** `social:reel` exits
-     non-zero and logs `⚠️  AUDIO MISSING` when a bed was expected but absent
-     (exhausted track pool, ffmpeg failure). Treat that as a FAIL — re-run the
-     reel, do not report the batch ready with a silent IG reel. Quick check:
+     non-zero and logs `❌ Audio bed missing on a reel that should have one.` when
+     a bed was expected but absent (unreadable manifest, ffmpeg failure). Treat that
+     as a FAIL — re-run the reel, do not report the batch ready with a silent IG
+     reel. Deliberate silence (`--silent`, or rednote) exits 0. Quick check:
 
      ```bash
      for f in apps/scraper/output/social/*/instagram/*/reel-*.mp4; do
@@ -516,7 +522,7 @@ Two soft cross-checks (warn, don't block):
   /sg-today-ig-schedule                                             # all four IG reels
 
   # 3. The other platforms stay manual (CDP composer, stops before Share).
-  /sg-today-social-publish {Mon date} week-preview                  # FB / Threads / RedNote
+  /sg-today-social-publish {Mon date} week-preview                  # RedNote only (FB / Threads: manual)
   ...etc per theme
 ```
 
@@ -546,12 +552,12 @@ Two soft cross-checks (warn, don't block):
 ## What this skill explicitly does NOT do
 
 - **Does not call `pnpm generate:social`.** That hits the deprecated LAYOUTS fallback (memory rule `feedback_social_skill_usage`).
-- **Does not render new images for FB or Threads.** They reuse `instagram/{theme}/` images at publish time (`sg-today-social-publish` SKILL).
+- **Does not render new images for FB or Threads.** They reuse `instagram/{theme}/` images, posted by hand — neither has publish automation.
 - **Does not push to R2.** Use `pnpm social:r2-push` or `/sg-today-social-sync` after captions are reviewed.
 - **Does not publish to any platform.** Use `/sg-today-social-publish` per theme.
 - **Does not parallelise Phase A theme generation.** Sub-agents running selection in parallel would all see an empty dedup set → defeat the −5 penalty entirely. Phase A is mandatorily serial.
 - **Does not run a single theme.** Use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
-- **Does not generate `weekend-guide`.** Dropped from the weekly cadence on 2026-07-25 (Friday's weekend-essentials already covers the weekend). For an ad-hoc one, use the single-theme skills. (`week-preview` was restored to the cadence on 2026-07-26.)
+- **Does not generate `weekend-guide`.** Not part of the weekly cadence — Friday's weekend-essentials already covers the weekend. For an ad-hoc one, use the single-theme skills.
 - **Does not anchor to today.** Release date is always next Monday in SGT. Each theme's publish date is derived from that anchor + theme offset.
 - **Does not pile all 4 themes into one folder.** Each theme writes to its own publish-date directory matching the `overview.md` §2 cadence and `sg-today-social-publish`'s date-walking convention.
 - **Does not treat the renderer's Phase B self-audit as the final gate.** Phase D's independent audit is mandatory; a run with an unresolved Phase D FAIL is NOT complete, regardless of what the renderer self-reported.
@@ -560,9 +566,9 @@ Two soft cross-checks (warn, don't block):
 
 - Theme set + cadence: `docs/marketing/strategy/overview.md` §2 Social Media Strategy "Content schedule" table.
 - Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
-- Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` `loadRecentSelectedUrls` (line 363) + `scoreEvent` (line 126, the `-5` branch). Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
+- Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` — `loadRecentSelectedUrls` + the `-5` branch in `scoreEvent`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
-- FB / Threads caption.md file format: `sg-today-social-publish` SKILL.md "Caption parsing" table.
+- FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is still the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
-- Phase A reference implementation: `apps/scraper/scripts/_phase-a-2026-06-08.mjs`.
+- Phase A reference implementation: the most recent `apps/scraper/scripts/_phase-a-*.mjs` (gitignored; verify its theme list against the 4-theme cadence before reuse).
 - Memory rules that constrain this skill: `feedback_caption_platforms` (4-platform coverage required), `feedback_social_skill_usage` (skill path mandatory, no `pnpm generate:social`), `feedback_rednote_tags` (≤10 tags, no `#SGToday` on RN).
