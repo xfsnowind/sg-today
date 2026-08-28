@@ -227,6 +227,41 @@ describe("narrowCandidates", () => {
     expect(out.map((e) => e.id)).toEqual(["d"]);
   });
 
+  it("drops NLB online-only events, which the feed marks as venue N/A", () => {
+    // Four picks in one live run led with "\u{1F4CD} N/A" and ALL FOUR turned out to
+    // be Zoom-only when their nlb.libcal.com pages were checked. src/sources/nlb.ts
+    // builds that prefix from `location.venue`, so "N/A" is NLB's own way of
+    // saying there is no room to turn up to. The word "Zoom" appears only inside
+    // the poster image, so no keyword filter on the text can catch these.
+    //
+    // These are not Singapore outings — an events reel that sends a reader to a
+    // library that is not hosting anything is worse than one slide short.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "Breast Health Matters: Every Woman, Every Age",
+          description:
+            "\u{1F4CD} N/A \u2014 About the Event Breast cancer remains one of the most common",
+        }),
+        makeEvent({
+          id: "b",
+          title: "Storytime at Bishan Library",
+          description: "\u{1F4CD} Bishan Library \u2014 Join us for stories",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["b"]);
+  });
+
+  it("does not drop an event merely because it has no description", () => {
+    // The N/A marker is specific. A pick with an empty description is normal
+    // for most sources and must stay.
+    const out = narrowCandidates([makeEvent({ id: "a", description: null })], 1);
+    expect(out.map((e) => e.id)).toEqual(["a"]);
+  });
+
   it("drops an investment seminar the title keywords alone would miss", () => {
     // Live weekend-essentials run: "Singapore Stocks Are Hitting Record Highs.
     // Should You Invest Now?" survived, because the title says "Stocks" and the

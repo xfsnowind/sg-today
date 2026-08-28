@@ -140,8 +140,16 @@ const isNetworking = (e: Event) =>
   /BNI|business meeting|networking (?:meeting|hub|event)|virtual (?:career|job)/i.test(
     e.title ?? "",
   );
-const isVietnameseOrOnline = (e: Event) =>
-  /miễn phí|online.*conversation practice|🌎.*online/i.test(e.title ?? "");
+const isVietnameseOrOnline = (e: Event) => {
+  if (/miễn phí|online.*conversation practice|🌎.*online/i.test(e.title ?? "")) return true;
+
+  // NLB marks an online-only programme by returning `location.venue = "N/A"`,
+  // which src/sources/nlb.ts renders as a leading "📍 N/A —" in the description.
+  // Four picks in one live run carried it and all four were Zoom-only on
+  // nlb.libcal.com. The word "Zoom" lives only inside the poster image, so this
+  // prefix is the only signal available in the data.
+  return /^\s*📍\s*N\/A\b/.test(e.description ?? "");
+};
 /**
  * Lead-gen events: property expos, investment/trading seminars, MLM pitches.
  *
