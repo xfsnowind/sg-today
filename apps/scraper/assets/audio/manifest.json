@@ -1,5 +1,5 @@
 {
-  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see docs. NOT for RedNote or any non-Meta platform.",
+  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) \u2014 see docs. NOT for RedNote or any non-Meta platform. tech and live-music reuse files from the other pools (same licence, no new downloads \u2014 Meta requires a real user gesture to download).",
   "_source": "https://www.facebook.com/sound/collection",
   "_downloaded": "2026-08-26",
   "themes": {
@@ -61,6 +61,48 @@
         "duration_sec": 63.1
       }
     ],
+    "tech": [
+      {
+        "file": "week-preview/analog-circuits.m4a",
+        "title": "Analog Circuits",
+        "artist": "Afterlight",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 62.9
+      },
+      {
+        "file": "week-preview/ascent-mode.m4a",
+        "title": "Ascent Mode",
+        "artist": "Magnetic Sirens",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.9
+      },
+      {
+        "file": "week-preview/flashpoint.m4a",
+        "title": "Flashpoint",
+        "artist": "Bloom",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.4
+      },
+      {
+        "file": "next-week/best-of-the-best.m4a",
+        "title": "Best Of The Best",
+        "artist": "Mark Rudin",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 61.8
+      },
+      {
+        "file": "weekend-essentials/copy-room-coffee.m4a",
+        "title": "Copy Room Coffee",
+        "artist": "Neon Avenue",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 61.6
+      }
+    ],
     "family": [
       {
         "file": "family/8-track-heart-attack.m4a",
@@ -101,6 +143,48 @@
         "genre": "Pop",
         "tempo": "Medium",
         "duration_sec": 69.4
+      }
+    ],
+    "live-music": [
+      {
+        "file": "weekend-essentials/crystal-skies.m4a",
+        "title": "Crystal Skies",
+        "artist": "Alex Blue",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 157.8
+      },
+      {
+        "file": "weekend-essentials/rendezvous.m4a",
+        "title": "Rendezvous",
+        "artist": "Flow Loris",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 137.3
+      },
+      {
+        "file": "weekend-essentials/everything-matching.m4a",
+        "title": "Everything Matching (feat. Baegod)",
+        "artist": "Zeefellaz",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 158.9
+      },
+      {
+        "file": "week-preview/runway-pop.m4a",
+        "title": "Runway Pop",
+        "artist": "Blake Phillips",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.1
+      },
+      {
+        "file": "next-week/better-for-me-remix.m4a",
+        "title": "Better For Me Remix (ill Think in ink)",
+        "artist": "Sleeping Lion",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 192.1
       }
     ],
     "weekend-essentials": [

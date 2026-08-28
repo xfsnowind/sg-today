@@ -54,7 +54,9 @@ describe("loadManifest", () => {
     const m = loadManifest();
     expect(Object.keys(m.themes).sort()).toEqual([
       "family",
+      "live-music",
       "next-week",
+      "tech",
       "week-preview",
       "weekend-essentials",
     ]);

@@ -124,3 +124,36 @@ describe("pickOffsetSec", () => {
     expect(pickOffsetSec(tight, 2, 20)).toBeLessThanOrEqual(1);
   });
 });
+
+describe("the real manifest covers the cadence", () => {
+  // Guard, not a unit test: `tech` and `live-music` were added to BATCH_THEMES
+  // with no track pool, and pickTrack returns null for an unknown theme, which
+  // classifyAudioOutcome reports as a DEFECT (expected:false -> social:reel
+  // exits 1). Nothing caught it until a batch run was attempted. Every theme
+  // that publishes to Instagram needs a pool.
+  it("has a non-empty pool for every BATCH_THEMES entry", async () => {
+    const { loadManifest, audioRoot } = await import("../../src/social/reel-audio.js");
+    const { BATCH_THEMES } = await import("../../src/social/types.js");
+    const manifest = loadManifest(audioRoot());
+    for (const theme of BATCH_THEMES) {
+      expect(manifest.themes[theme], `no audio pool for theme "${theme}"`).toBeDefined();
+      expect(
+        manifest.themes[theme].length,
+        `empty audio pool for theme "${theme}"`,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it("points every manifest entry at a file that exists", async () => {
+    const { loadManifest, audioRoot } = await import("../../src/social/reel-audio.js");
+    const { existsSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const root = audioRoot();
+    const manifest = loadManifest(root);
+    for (const [theme, tracks] of Object.entries(manifest.themes)) {
+      for (const t of tracks) {
+        expect(existsSync(join(root, t.file)), `${theme}: missing ${t.file}`).toBe(true);
+      }
+    }
+  });
+});
