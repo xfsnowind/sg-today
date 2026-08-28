@@ -151,13 +151,31 @@ const isVietnameseOrOnline = (e: Event) =>
  */
 const isSalesPitch = (e: Event) => {
   const t = (e.title ?? "").toLowerCase();
-  return (
+  const titleHit =
     /property (?:expo|showcase|investment)|passive income|\breits?\b|wealth (?:seminar|masterclass)/.test(
       t,
     ) ||
     /forex|crypto trading|trading (?:masterclass|bootcamp|workshop)|financial freedom/.test(t) ||
-    /\bvcs? across\b|startup founder meetup/.test(t)
-  );
+    /\bvcs? across\b|startup founder meetup/.test(t);
+  if (titleHit) return true;
+
+  // Title keywords alone are not enough: "Singapore Stocks Are Hitting Record
+  // Highs. Should You Invest Now?" reads like editorial and slipped through,
+  // while its description was the standard funnel copy ("FREE Seminar •
+  // Learn from Market Experts • Limited Seats").
+  //
+  // So pair an investment SUBJECT with a lead-gen MARKER. Both are required,
+  // which is what keeps a genuine NLB budgeting talk in the pool.
+  const blob = `${t} ${(e.description ?? "").toLowerCase()}`;
+  const investmentSubject =
+    /\b(?:stocks?|shares|equities|invest(?:ing|ment)?|portfolio|dividends?|crypto|bitcoin|trading)\b/.test(
+      blob,
+    );
+  const leadGenMarker =
+    /limited seats|market experts?|free seminar|register now to secure|financial advis|wealth (?:coach|mentor)|guaranteed returns/.test(
+      blob,
+    );
+  return investmentSubject && leadGenMarker;
 };
 
 /**

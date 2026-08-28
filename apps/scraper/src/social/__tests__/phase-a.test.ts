@@ -227,6 +227,43 @@ describe("narrowCandidates", () => {
     expect(out.map((e) => e.id)).toEqual(["d"]);
   });
 
+  it("drops an investment seminar the title keywords alone would miss", () => {
+    // Live weekend-essentials run: "Singapore Stocks Are Hitting Record Highs.
+    // Should You Invest Now?" survived, because the title says "Stocks" and the
+    // first pass only keyed on REITs / property / passive-income / forex. Its
+    // description is the giveaway: "FREE Seminar in Pasir Ris • Learn from
+    // Market Experts • Limited Seats" — the classic lead-gen shape.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "Singapore Stocks Are Hitting Record Highs. Should You Invest Now?",
+          description:
+            "FREE Seminar in Pasir Ris \u2022 Learn from Market Experts \u2022 Limited Seats",
+        }),
+        makeEvent({ id: "b", title: "Storytime at Bukit Batok Library" }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["b"]);
+  });
+
+  it("keeps a legitimate talk that merely mentions money", () => {
+    // The filter must not swallow real programming. A library talk about
+    // household budgeting is a genuine free public event, not a sales funnel.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "Managing Your Household Budget",
+          description: "An NLB talk on everyday budgeting for families.",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["a"]);
+  });
+
   it("drops an event whose title is too short to mean anything", () => {
     // A live weekend-essentials run picked an event titled exactly "What".
     // A one-word title cannot carry a slide.
