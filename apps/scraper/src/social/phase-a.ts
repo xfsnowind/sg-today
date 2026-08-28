@@ -178,27 +178,54 @@ const TITLE_ENTITIES: Record<string, string> = {
   "&quot;": '"',
   "&apos;": "'",
   "&nbsp;": " ",
-  "&#39;": "'",
   "&hellip;": "…",
   "&mdash;": "—",
   "&ndash;": "–",
+  // Curly quotes and bullets are what the sources actually emit most. The
+  // first version of this map omitted them, and a sweep of 12 live posts still
+  // found 19 fields carrying &rsquo; / &lsquo; / &ldquo; / &rdquo; / &bull;.
+  "&rsquo;": "\u2019",
+  "&lsquo;": "\u2018",
+  "&rdquo;": "\u201d",
+  "&ldquo;": "\u201c",
+  "&bull;": "•",
+  "&middot;": "·",
+  "&deg;": "°",
+  "&eacute;": "é",
+  "&egrave;": "è",
+  "&uuml;": "ü",
+  "&ouml;": "ö",
+  "&auml;": "ä",
+  "&times;": "×",
+  "&trade;": "™",
+  "&reg;": "®",
+  "&copy;": "©",
 };
 
 /**
- * Decode HTML entities in a scraped title.
+ * Decode HTML entities in scraped text (title, description, venue).
  *
  * Applied at SELECTION time, not in a renderer. `src/social/image.ts` has its
- * own decode, but the reel path runs titles through `escapeXml`, which would
+ * own decode, but the reel path runs text through `escapeXml`, which would
  * re-escape an entity and print "&#39;" on the slide — and each post's renderer
  * is bespoke, so relying on 12 of them to remember is how "In a Day&#39;s Work"
  * reached a live selection. Decoding once here covers every downstream path.
+ *
+ * Handles named entities from the table above plus ANY numeric entity
+ * (&#8217; / &#x2019;), because the sources mix all three forms. An unknown
+ * named entity is left untouched rather than mangled.
  */
 export function decodeTitleEntities(text: string): string {
-  // Double-encoded first ("&amp;amp;" -> "&amp;" -> "&"), else the inner entity
-  // survives as visible text.
-  return text
-    .replace(/&amp;(amp|lt|gt|quot|apos|nbsp|#39|hellip|mdash|ndash);/g, "&$1;")
-    .replace(/&(amp|lt|gt|quot|apos|nbsp|#39|hellip|mdash|ndash);/g, (m) => TITLE_ENTITIES[m] ?? m);
+  return (
+    text
+      // Double-encoded first ("&amp;rsquo;" -> "&rsquo;" -> "'"), else the
+      // inner entity survives as visible text.
+      .replace(/&amp;(#?\w+;)/g, "&$1")
+      .replace(/&\w+;/g, (m) => TITLE_ENTITIES[m] ?? m)
+      // Numeric: decimal and hex.
+      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  );
 }
 
 /**

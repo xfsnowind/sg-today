@@ -319,6 +319,34 @@ describe("decodeTitleEntities", () => {
     expect(decodeTitleEntities("A &mdash; B")).toBe("A — B");
   });
 
+  it("decodes the curly quotes and bullets that scraped descriptions actually use", () => {
+    // The first pass only covered 10 named entities and missed the ones the
+    // sources emit most: a sweep of 12 live posts still found 19 fields
+    // carrying &rsquo; / &lsquo; / &ldquo; / &rdquo; / &bull;. These reach the
+    // slide's editorial body slot, so they print literally.
+    // Curly forms are preserved as curly — that is correct typography, not a
+    // straight-quote substitution.
+    expect(decodeTitleEntities("Tai Chi&rsquo;s deliberate pace")).toBe(
+      "Tai Chi\u2019s deliberate pace",
+    );
+    expect(decodeTitleEntities("&lsquo;end date&rsquo;")).toBe("\u2018end date\u2019");
+    expect(decodeTitleEntities("&ldquo;Waste to Wealth&rdquo;")).toBe(
+      "\u201cWaste to Wealth\u201d",
+    );
+    expect(decodeTitleEntities("&bull; Develop skills")).toBe("• Develop skills");
+    expect(decodeTitleEntities("A &ndash; B &mdash; C")).toBe("A – B — C");
+  });
+
+  it("decodes numeric entities, not just named ones", () => {
+    expect(decodeTitleEntities("Day&#8217;s Work")).toBe("Day\u2019s Work");
+    expect(decodeTitleEntities("&#8220;quoted&#8221;")).toBe("\u201cquoted\u201d");
+    expect(decodeTitleEntities("caf&#233;")).toBe("café");
+  });
+
+  it("leaves an unknown entity untouched rather than mangling it", () => {
+    expect(decodeTitleEntities("&notarealentity; stays")).toBe("&notarealentity; stays");
+  });
+
   it("handles double-encoded ampersands", () => {
     expect(decodeTitleEntities("Arts &amp;amp; Crafts")).toBe("Arts & Crafts");
   });
