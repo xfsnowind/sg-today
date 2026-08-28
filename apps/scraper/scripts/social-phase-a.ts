@@ -19,7 +19,7 @@
  * this file is the IO shell.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildJobs,
@@ -61,9 +61,13 @@ async function main() {
   }
 
   const themesArg = arg("themes");
+  const platformArg = arg("platform");
   let jobs;
   try {
-    jobs = themesArg ? buildJobs(themesArg.split(",").map((t) => t.trim())) : buildJobs();
+    jobs = buildJobs(
+      themesArg ? themesArg.split(",").map((t) => t.trim()) : undefined,
+      platformArg as never,
+    );
   } catch (err) {
     console.error(`✗ ${err instanceof Error ? err.message : err}`);
     process.exit(1);
@@ -133,9 +137,28 @@ async function main() {
 
     // The placeholder must land before the next theme's queryEvents runs — that
     // is what makes the -5 cross-post dedup penalty fire.
+    //
+    // But NEVER downgrade a finished post.json back to a placeholder. With
+    // --force this clobbered three already-rendered posts in one batch: the
+    // renderer's final metadata (cover, images, reel, per-slide fields) is not
+    // reconstructible from Phase A, so losing it means rebuilding by hand.
+    // A finished post already has its source_urls on disk for the dedup scan,
+    // so skipping the write costs nothing.
     mkdirSync(outDir, { recursive: true });
+    const postPath = join(outDir, "post.json");
+    if (existsSync(postPath)) {
+      try {
+        const existing = JSON.parse(readFileSync(postPath, "utf8")) as { _placeholder?: boolean };
+        if (existing._placeholder !== true) {
+          console.log(`  ↷ kept finalised ${postPath} (not overwriting with a placeholder)`);
+          continue;
+        }
+      } catch {
+        // Unreadable JSON — fall through and rewrite it.
+      }
+    }
     writeFileSync(
-      join(outDir, "post.json"),
+      postPath,
       JSON.stringify(
         {
           platform: job.platform,

@@ -105,6 +105,33 @@ describe("computePublishDates", () => {
   });
 });
 
+describe("buildJobs — platform scoping", () => {
+  // --force re-selects, and re-selection rewrites post.json as a placeholder.
+  // Three times in one batch that clobbered FINALISED posts on the platform I
+  // was not trying to fix, because --themes has no platform companion. Scoping
+  // the job list is the fix: no job, no overwrite.
+  it("restricts to one platform when asked", () => {
+    const jobs = buildJobs(undefined, "instagram");
+    expect(jobs).toHaveLength(6);
+    expect(jobs.every((j) => j.platform === "instagram")).toBe(true);
+  });
+
+  it("combines a platform and a theme subset", () => {
+    const jobs = buildJobs(["weekend-essentials"], "instagram");
+    expect(jobs).toEqual([
+      { platform: "instagram", theme: "weekend-essentials", audience: "general", max: 9 },
+    ]);
+  });
+
+  it("still returns both platforms when none is named", () => {
+    expect(new Set(buildJobs().map((j) => j.platform))).toEqual(new Set(["rednote", "instagram"]));
+  });
+
+  it("rejects an unknown platform rather than silently running everything", () => {
+    expect(() => buildJobs(undefined, "tiktok" as never)).toThrow(/tiktok/);
+  });
+});
+
 describe("buildJobs", () => {
   it("produces 12 jobs — 6 themes x 2 platforms", () => {
     expect(buildJobs()).toHaveLength(12);

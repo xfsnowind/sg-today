@@ -84,7 +84,14 @@ export function computePublishDates(releaseDate: string): Record<string, string>
  * set of the themes that ran before it. Cadence order means each post dedups
  * against the ones its readers have actually seen.
  */
-export function buildJobs(themes: readonly string[] = BATCH_THEMES): PhaseAJob[] {
+export function buildJobs(
+  themes: readonly string[] = BATCH_THEMES,
+  platform?: Platform,
+): PhaseAJob[] {
+  const PLATFORMS: readonly Platform[] = ["rednote", "instagram"];
+  if (platform !== undefined && !PLATFORMS.includes(platform)) {
+    throw new Error(`Unknown platform: ${platform}. Valid: ${PLATFORMS.join(", ")}.`);
+  }
   const unknown = themes.filter((t) => !BATCH_THEMES.includes(t as ThemeKey));
   if (unknown.length > 0) {
     throw new Error(
@@ -95,13 +102,16 @@ export function buildJobs(themes: readonly string[] = BATCH_THEMES): PhaseAJob[]
   }
   const selected = BATCH_THEMES.filter((t) => themes.includes(t));
   const jobs: PhaseAJob[] = [];
-  for (const platform of ["rednote", "instagram"] as const) {
+  // Scoping to one platform is what makes --force safe: re-selection rewrites
+  // post.json as a placeholder, so a job for a platform you did not intend to
+  // touch silently destroys a finished post's metadata.
+  for (const p of platform ? [platform] : PLATFORMS) {
     for (const theme of selected) {
       jobs.push({
-        platform,
+        platform: p,
         theme,
-        audience: platform === "rednote" ? "cn" : "general",
-        max: eventFloor(theme, platform),
+        audience: p === "rednote" ? "cn" : "general",
+        max: eventFloor(theme, p),
       });
     }
   }
