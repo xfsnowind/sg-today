@@ -2,7 +2,9 @@ export type Platform = "rednote" | "instagram";
 
 export type ThemeKey =
   | "week-preview"
+  | "tech"
   | "family"
+  | "live-music"
   | "weekend-essentials"
   | "weekend-guide"
   | "next-week";
@@ -10,6 +12,11 @@ export type ThemeKey =
 export type ValueBias = "free" | "value" | "balanced";
 
 export interface ThemeConfig {
+  /**
+   * The theme's own key. Lets code holding only a ThemeConfig (e.g. queryEvents)
+   * apply theme-scoped scoring without threading the key through separately.
+   */
+  key: ThemeKey;
   dateFilter: string;
   categoryFilter: string;
   rednoteTitleHint: string;
@@ -19,6 +26,7 @@ export interface ThemeConfig {
 
 export const THEMES: Record<ThemeKey, ThemeConfig> = {
   "week-preview": {
+    key: "week-preview",
     dateFilter: "week",
     categoryFilter: "all",
     rednoteTitleHint: "本周活动预览",
@@ -26,6 +34,7 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     valueBias: "balanced",
   },
   family: {
+    key: "family",
     // family posts ship on Wed in the marketing cadence; the audience is
     // parents planning the upcoming weekend. The window "weekend-lookahead"
     // covers [release, next Mon) so Wed→Sun-night events surface, but a Mon
@@ -38,6 +47,7 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     valueBias: "balanced",
   },
   "weekend-essentials": {
+    key: "weekend-essentials",
     dateFilter: "weekend",
     // categoryFilter stays "all". valueBias "free" gives each free event a +1
     // score boost — intentionally small so paid picks at signature venues
@@ -50,6 +60,7 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     valueBias: "free",
   },
   "weekend-guide": {
+    key: "weekend-guide",
     dateFilter: "weekend",
     categoryFilter: "all",
     rednoteTitleHint: "周末活动攻略",
@@ -57,19 +68,60 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     valueBias: "value",
   },
   "next-week": {
+    key: "next-week",
     dateFilter: "next-week",
     categoryFilter: "all",
     rednoteTitleHint: "下周值得期待",
     instagramTitleHint: "Next Week Preview",
     valueBias: "balanced",
   },
+  // Tue slot. Category-filtered to `tech`, which is a much thinner pool than the
+  // "all" themes — measured 14 usable events in the nearest week but only 5 in
+  // each of the two weeks after. `eventFloor` gives it a lower slide floor
+  // rather than padding the post with workshop filler.
+  tech: {
+    key: "tech",
+    dateFilter: "week",
+    categoryFilter: "tech",
+    rednoteTitleHint: "本周科技活动",
+    instagramTitleHint: "Tech This Week",
+    valueBias: "balanced",
+  },
+  // Thu slot — concerts, parties and festivals. There is no such category, so
+  // this filters on `music` (the closest) and leans on LIVE_MUSIC_KEYWORDS in
+  // scoreEvent to lift the actual gigs above routine community-band listings.
+  // valueBias "value" because a ticketed marquee show is the draw here.
+  "live-music": {
+    key: "live-music",
+    dateFilter: "weekend-lookahead",
+    categoryFilter: "music",
+    rednoteTitleHint: "本周演出现场",
+    instagramTitleHint: "Live This Week",
+    valueBias: "value",
+  },
 };
 
+/**
+ * Slide-count floor per (theme, platform).
+ *
+ * The 12 / 9 default assumes an "all"-category pool that can always fill it.
+ * `tech` cannot: its category is narrow enough that most weeks offer ~5 usable
+ * events, so holding it to 12 would mean either repeating events or widening
+ * into generic workshops. A shorter, honest tech post beats a padded one.
+ */
+export function eventFloor(theme: ThemeKey, platform: Platform): number {
+  if (theme === "tech") return 6;
+  return platform === "rednote" ? 12 : 9;
+}
+
+// Publish-date order across the week: Mon, Tue, Wed, Thu, Fri, Sun.
+// `weekend-guide` (Sat) is deliberately absent — ad-hoc only.
 export const BATCH_THEMES: ThemeKey[] = [
   "week-preview",
+  "tech",
   "family",
+  "live-music",
   "weekend-essentials",
-  "weekend-guide",
   "next-week",
 ];
 

@@ -50,9 +50,11 @@ Files written: `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` (plus 
 | `weekend essentials` / `weekend picks` | `weekend-essentials` | weekend | **all** | free (+1 soft boost) |
 | `weekend` / `weekend guide` | `weekend-guide` | weekend | all | value |
 | `week` / `week preview` | `week-preview` | week | all | balanced |
-| `family` | `family` | week | family | balanced |
+| `tech` | `tech` | week | **tech** | balanced |
+| `family` | `family` | weekend-lookahead | family | balanced |
+| `live music` / `concert` / `festival` | `live-music` | weekend-lookahead | **music** | value |
 | `next week` / `next-week` | `next-week` | next-week | all | balanced |
-| `batch` | runs the 4 cadence themes (week-preview + family + weekend-essentials + next-week) | — | — | — |
+| `batch` | runs the 6 cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) | — | — | — |
 | (no args) | `weekend-essentials` | — | — | — |
 
 Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
@@ -61,7 +63,7 @@ Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 
 **Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("100% 免费" / "$0 weekend") unless the carousel actually delivers it.
 
-**Event count is a HARD FLOOR of 12, not a soft cap (mandatory).** A RedNote carousel MUST ship exactly **12 event slides** (plus the cover) — never fewer. If lead-time, cluster-cap, or image-quality filtering drains the picked set below 12, you MUST backfill from the wider candidate pool (`queryEvents` is called with `max * 3` candidates precisely so a floor of 12 survives the filters) until 12 valid events remain. If the pool genuinely cannot supply 12, widen the date window; only if that still fails do you relax the cluster cap (cluster-3 is a lesser evil than a short carousel). Shipping 8 or 10 slides "because the rest were filtered" is a DEFECT — a fresh audit will FAIL the post on count. Do NOT "lower the cap to match what's left."
+**Event count is a HARD FLOOR, not a soft cap (mandatory).** A RedNote carousel MUST ship exactly **12 event slides** (plus the cover) — never fewer. **Exception: the `tech` theme's floor is 6**, because it is filtered to a single narrow category whose pool runs ~5–14 usable events per week; read the floor from `eventFloor(theme, "rednote")` in `src/social/types.ts` rather than assuming 12. If lead-time, cluster-cap, or image-quality filtering drains the picked set below 12, you MUST backfill from the wider candidate pool (`queryEvents` is called with `max * 3` candidates precisely so a floor of 12 survives the filters) until 12 valid events remain. If the pool genuinely cannot supply 12, widen the date window; only if that still fails do you relax the cluster cap (cluster-3 is a lesser evil than a short carousel). Shipping 8 or 10 slides "because the rest were filtered" is a DEFECT — a fresh audit will FAIL the post on count. Do NOT "lower the cap to match what's left."
 
 Optional flags the user may specify:
 - `--max-events N` — event count per post (default and floor: 12; raising it is allowed, lowering below 12 is not for normal generation).
@@ -660,7 +662,7 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 ### Step 2.F — Render a cover slide (mandatory for multi-event compilations)
 
-Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra `cover.jpg` as **slide 0** of the carousel. Skip only for single-event posts.
+Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `tech`, `family`, `live-music`, `next-week`), render an extra `cover.jpg` as **slide 0** of the carousel. Skip only for single-event posts.
 
 The cover is NOT a P×S composition. It picks ONE template from the **C-template catalog** in `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`) — full geometry, font sizes, palette-token mapping, and "best for / avoid when" notes live there. This step only covers (a) how to pick a C-template, (b) the rednote-specific language matching, and (c) the date-range rule that applies to every C-template.
 
@@ -678,7 +680,7 @@ The cover is NOT a P×S composition. It picks ONE template from the **C-template
 | `C07-swiss-color-block` | Split canvas, big Swiss-style numeral + word top, bold sans title bottom | Count-driven headlines (`9 picks`, `12 free events`). Modernist / design-conscious weeks. Mixed-source photos that look bad gridded. | No clear count headline. Photo-driven post. Brand voice needs warmth (Swiss reads cool). |
 | `C01-photo-mosaic` | Legacy 3×3 with info-badge cell — kept as fallback only | Don't pick by default. Use only when C02's grid fails on visually-identical photo sets. | Default new posts — use C02 instead. |
 
-**Vary across the run.** A weekly batch (week-preview + family + weekend-essentials + next-week) where every theme uses C02 produces 4 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. week-preview → C03 (quiet announcement), family → C06 (4 kid-friendly photos), weekend-essentials → C02 (full grid), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
+**Vary across the run.** A weekly batch (week-preview + tech + family + live-music + weekend-essentials + next-week) where every theme uses C02 produces 6 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. week-preview → C03 (quiet announcement), tech → C05 (listing), family → C06 (4 kid-friendly photos), live-music → C01 (single marquee hero), weekend-essentials → C02 (full grid), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
 
 **Universal title-block contract — applies to every C-template:**
 

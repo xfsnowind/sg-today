@@ -67,12 +67,14 @@ Anything unconfirmed is excluded. A shorter schedule is fine.
 
 ### Step 3 — Build the timetable
 
-The slots are fixed (owner, 2026-08-26), all **Asia/Singapore**:
+The slots are fixed (owner), all **Asia/Singapore**:
 
 | Theme | Slot |
 | --- | --- |
 | `week-preview` | **Monday 08:00** |
+| `tech` | **Tuesday 08:00** |
 | `family` | **Wednesday 08:00** |
+| `live-music` | **Thursday 08:00** |
 | `weekend-essentials` | **Friday 17:30** |
 | `next-week` | **Sunday 17:30** |
 
@@ -84,13 +86,20 @@ helper also verifies the date's weekday matches the theme, so Wednesday's reel
 cannot be scheduled onto a Thursday (the batch names directories by publish date,
 so passing the wrong one is a realistic slip).
 
+Run it via a temp file, not `pnpm tsx -e`: `-e` resolves relative imports from
+the CWD rather than from a file, and `tsx` is only installed in `apps/scraper`.
+(Verified working as written.)
+
 ```bash
-cd apps/scraper && pnpm tsx -e '
-  import { publishAtFor } from "../../workers/ig-publisher/src/slots.js";
-  for (const [t, d] of [["week-preview","2026-08-31"],["family","2026-09-02"],
-                        ["weekend-essentials","2026-09-04"],["next-week","2026-09-06"]])
-    console.log(t, d, publishAtFor(t, d));
-'
+ROOT=$(git rev-parse --show-toplevel)
+cat > /tmp/slots-check.mts <<EOF
+import { publishAtFor } from "$ROOT/workers/ig-publisher/src/slots.js";
+for (const [t, d] of [["week-preview","2026-08-31"],["tech","2026-09-01"],
+                      ["family","2026-09-02"],["live-music","2026-09-03"],
+                      ["weekend-essentials","2026-09-04"],["next-week","2026-09-06"]])
+  console.log(t.padEnd(20), d, publishAtFor(t, d));
+EOF
+cd "$ROOT/apps/scraper" && pnpm exec tsx /tmp/slots-check.mts
 ```
 
 A `null` means the theme is unknown, the date is malformed, or the weekday is

@@ -4,7 +4,9 @@
  * Owner's slots (2026-08-26), all Asia/Singapore:
  *
  *   week-preview        Monday    08:00
+ *   tech                Tuesday   08:00
  *   family              Wednesday 08:00
+ *   live-music          Thursday  08:00
  *   weekend-essentials  Friday    17:30
  *   next-week           Sunday    17:30
  *
@@ -31,7 +33,9 @@ export interface Slot {
 
 export const THEME_SLOTS: Record<string, Slot> = {
   "week-preview": { weekday: 1, hour: 8, minute: 0 },
+  tech: { weekday: 2, hour: 8, minute: 0 },
   family: { weekday: 3, hour: 8, minute: 0 },
+  "live-music": { weekday: 4, hour: 8, minute: 0 },
   "weekend-essentials": { weekday: 5, hour: 17, minute: 30 },
   "next-week": { weekday: 0, hour: 17, minute: 30 },
 };

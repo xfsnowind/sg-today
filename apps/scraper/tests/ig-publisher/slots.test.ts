@@ -21,10 +21,12 @@ import { describe, expect, it } from "vitest";
 import { slotFor, publishAtFor, THEME_SLOTS } from "../../../../workers/ig-publisher/src/slots.js";
 
 describe("THEME_SLOTS", () => {
-  it("covers all four cadence themes", () => {
+  it("covers all six cadence themes", () => {
     expect(Object.keys(THEME_SLOTS).sort()).toEqual([
       "family",
+      "live-music",
       "next-week",
+      "tech",
       "week-preview",
       "weekend-essentials",
     ]);
@@ -32,7 +34,9 @@ describe("THEME_SLOTS", () => {
 
   it("matches the owner's chosen times", () => {
     expect(slotFor("week-preview")).toEqual({ weekday: 1, hour: 8, minute: 0 });
+    expect(slotFor("tech")).toEqual({ weekday: 2, hour: 8, minute: 0 });
     expect(slotFor("family")).toEqual({ weekday: 3, hour: 8, minute: 0 });
+    expect(slotFor("live-music")).toEqual({ weekday: 4, hour: 8, minute: 0 });
     expect(slotFor("weekend-essentials")).toEqual({ weekday: 5, hour: 17, minute: 30 });
     expect(slotFor("next-week")).toEqual({ weekday: 0, hour: 17, minute: 30 });
   });
@@ -64,6 +68,23 @@ describe("publishAtFor", () => {
   it("returns null on a malformed date instead of an Invalid Date", () => {
     expect(publishAtFor("family", "not-a-date")).toBeNull();
     expect(publishAtFor("family", "2026-13-40")).toBeNull();
+  });
+
+  it("schedules the Tuesday tech slot at 08:00 SGT", () => {
+    // 2026-09-08 is a Tuesday. 08:00 SGT = 00:00 UTC the same day.
+    const at = publishAtFor("tech", "2026-09-08");
+    expect(new Date(at!).toISOString()).toBe("2026-09-08T00:00:00.000Z");
+  });
+
+  it("schedules the Thursday live-music slot at 08:00 SGT", () => {
+    // 2026-09-10 is a Thursday.
+    const at = publishAtFor("live-music", "2026-09-10");
+    expect(new Date(at!).toISOString()).toBe("2026-09-10T00:00:00.000Z");
+  });
+
+  it("enforces the weekday for the new themes too", () => {
+    expect(publishAtFor("tech", "2026-09-10")).toBeNull(); // Thu, not Tue
+    expect(publishAtFor("live-music", "2026-09-08")).toBeNull(); // Tue, not Thu
   });
 
   it("produces an integer, since the API takes epoch ms", () => {

@@ -115,6 +115,89 @@ describe("computeDateWindow — weekend-lookahead", () => {
   });
 });
 
+describe("scoreEvent — live-music keyword boost", () => {
+  // The Thursday theme is sold as "concert / party / festival", but there is no
+  // such category — `music` is the closest. These keywords lift the actual
+  // concerts and festivals above the routine community-band listings that share
+  // the category, without hard-filtering anything out.
+  it("boosts a titled festival above an otherwise identical event", () => {
+    const plain = makeEvent({ title: "Community Band Rehearsal" });
+    const festival = makeEvent({ title: "Baybeats Festival 2026" });
+    expect(scoreEvent(festival, "value", "general", null, "live-music")).toBeGreaterThan(
+      scoreEvent(plain, "value", "general", null, "live-music"),
+    );
+  });
+
+  it("boosts concert / party / live / gig titles too", () => {
+    const plain = scoreEvent(
+      makeEvent({ title: "Music Appreciation Talk" }),
+      "value",
+      "general",
+      null,
+      "live-music",
+    );
+    for (const title of [
+      "JJ Lin Concert 2026",
+      "Rooftop Party — NYE Edition",
+      "Live at the Esplanade",
+      "Indie Gig Night",
+    ]) {
+      expect(
+        scoreEvent(makeEvent({ title }), "value", "general", null, "live-music"),
+      ).toBeGreaterThan(plain);
+    }
+  });
+
+  it("applies the boost ONLY to the live-music theme", () => {
+    const festival = makeEvent({ title: "Baybeats Festival 2026" });
+    const plain = makeEvent({ title: "Community Band Rehearsal" });
+    // Same pair scored without a theme key must tie — otherwise the boost has
+    // leaked into every other theme's ranking.
+    expect(scoreEvent(festival, "value", "general", null)).toBe(
+      scoreEvent(plain, "value", "general", null),
+    );
+    expect(scoreEvent(festival, "value", "general", null, "weekend-essentials")).toBe(
+      scoreEvent(plain, "value", "general", null, "weekend-essentials"),
+    );
+  });
+
+  it("is case-insensitive", () => {
+    const lower = scoreEvent(
+      makeEvent({ title: "baybeats festival 2026" }),
+      "value",
+      "general",
+      null,
+      "live-music",
+    );
+    const upper = scoreEvent(
+      makeEvent({ title: "BAYBEATS FESTIVAL 2026" }),
+      "value",
+      "general",
+      null,
+      "live-music",
+    );
+    expect(lower).toBe(upper);
+  });
+
+  it("does not stack the boost when several keywords appear", () => {
+    const one = scoreEvent(
+      makeEvent({ title: "Sundown Festival" }),
+      "value",
+      "general",
+      null,
+      "live-music",
+    );
+    const many = scoreEvent(
+      makeEvent({ title: "Sundown Festival — Live Concert Party" }),
+      "value",
+      "general",
+      null,
+      "live-music",
+    );
+    expect(many).toBe(one);
+  });
+});
+
 describe("scoreEvent — dedup penalty", () => {
   it("subtracts 5 when event's source_url is in dedupUrls", () => {
     const e = makeEvent({ source_url: "https://example.com/marquee" });

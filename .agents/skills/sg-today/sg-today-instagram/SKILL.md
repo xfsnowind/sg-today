@@ -40,9 +40,11 @@ No top-level 4:5 `cover.jpg` / `event-*.jpg` — Instagram/Facebook are reel-fir
 | `weekend essentials` / `weekend picks` | `weekend-essentials` | weekend | **all** | free (+1 soft boost) |
 | `weekend` / `weekend guide` | `weekend-guide` | weekend | all | value |
 | `week` / `week preview` | `week-preview` | week | all | balanced |
-| `family` | `family` | week | family | balanced |
+| `tech` | `tech` | week | **tech** | balanced |
+| `family` | `family` | weekend-lookahead | family | balanced |
+| `live music` / `concert` / `festival` | `live-music` | weekend-lookahead | **music** | value |
 | `next week` / `next-week` | `next-week` | next-week | all | balanced |
-| `batch` | runs the 4 cadence themes (week-preview + family + weekend-essentials + next-week) | — | — | — |
+| `batch` | runs the 6 cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) | — | — | — |
 | (no args) | `weekend-essentials` | — | — | — |
 
 Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
@@ -51,7 +53,7 @@ Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 
 **Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("$0 weekend" / "every one free") unless the carousel actually delivers it.
 
-**Event count is a HARD FLOOR of 9, not a soft cap (mandatory).** An Instagram reel MUST ship exactly **9 event slides** (plus the cover) — never fewer. If lead-time, cluster-cap, or image-quality filtering drains the picked set below 9, you MUST backfill from the wider candidate pool (`queryEvents` is called with `max * 3` candidates precisely so a floor of 9 survives the filters) until 9 valid events remain. If the pool genuinely cannot supply 9, widen the date window; only if that still fails do you relax the cluster cap (cluster-3 is a lesser evil than an 8-slide reel). Shipping 7 or 8 slides "because the rest were filtered" is a DEFECT — a fresh audit will FAIL the post on count. Do NOT "lower the cap to match what's left."
+**Event count is a HARD FLOOR, not a soft cap (mandatory).** An Instagram reel MUST ship exactly **9 event slides** (plus the cover) — never fewer. **Exception: the `tech` theme's floor is 6**, because it is filtered to a single narrow category whose pool runs ~5–14 usable events per week; read the floor from `eventFloor(theme, "instagram")` in `src/social/types.ts` rather than assuming 9. If lead-time, cluster-cap, or image-quality filtering drains the picked set below 9, you MUST backfill from the wider candidate pool (`queryEvents` is called with `max * 3` candidates precisely so a floor of 9 survives the filters) until 9 valid events remain. If the pool genuinely cannot supply 9, widen the date window; only if that still fails do you relax the cluster cap (cluster-3 is a lesser evil than an 8-slide reel). Shipping 7 or 8 slides "because the rest were filtered" is a DEFECT — a fresh audit will FAIL the post on count. Do NOT "lower the cap to match what's left."
 
 Optional flags the user may specify:
 - `--max-events N` — event count per post (default and floor: 9; raising it is allowed, lowering below 9 is not for normal generation).

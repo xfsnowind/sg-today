@@ -1,5 +1,5 @@
 import type { Event } from "@sg-today/types";
-import type { SelectedEvent, ThemeConfig } from "./types.js";
+import type { SelectedEvent, ThemeConfig, ThemeKey } from "./types.js";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,6 +57,33 @@ const CN_FRIENDLY_KEYWORDS = [
 ];
 const CJK_RE = /[一-鿿㐀-䶿]/;
 
+/**
+ * Titles that mark a real gig rather than a routine listing in the `music`
+ * category. The Thursday `live-music` theme is sold as "concert / party /
+ * festival" but no such category exists, so these lift the actual shows above
+ * the community-band and music-appreciation entries that share the category.
+ *
+ * Deliberately a SOFT +2, not a filter: a marquee show with no keyword in its
+ * title (an artist name alone is common) must still be able to win on image +
+ * venue + price signals.
+ */
+const LIVE_MUSIC_KEYWORDS = [
+  "festival",
+  "fest ",
+  "concert",
+  "party",
+  "live",
+  "gig",
+  "tour",
+  "night",
+] as const;
+
+function liveMusicBonus(event: Event): number {
+  const title = (event.title ?? "").toLowerCase();
+  // Flat bonus — a title naming three of these is not three times the draw.
+  return LIVE_MUSIC_KEYWORDS.some((k) => title.includes(k)) ? 2 : 0;
+}
+
 function chineseFriendlyBonus(event: Event): number {
   const title = event.title ?? "";
   if (CJK_RE.test(title)) return 2;
@@ -84,6 +111,7 @@ export function scoreEvent(
   bias: ValueBias = "free",
   audience: Audience = "general",
   dedupUrls: Set<string> | null = null,
+  theme: ThemeKey | null = null,
 ): number {
   let score = 0;
   if (event.image_url) score += 3;
@@ -121,6 +149,10 @@ export function scoreEvent(
   // Xiaohongshu / mainland tourism viewers.
   if (audience === "cn") score += chineseFriendlyBonus(event);
 
+  // Theme-specific keyword lift. Scoped to `live-music` so it cannot reorder
+  // any other theme's pool — every other theme passes theme=null or its own key.
+  if (theme === "live-music") score += liveMusicBonus(event);
+
   // Cross-post dedup penalty. Applied last so it competes with audience +
   // signature bonuses on equal footing. See JSDoc on scoreEvent.
   if (dedupUrls && event.source_url && dedupUrls.has(event.source_url)) {
@@ -136,9 +168,13 @@ export function selectEvents(
   bias: ValueBias = "free",
   audience: Audience = "general",
   dedupUrls: Set<string> | null = null,
+  theme: ThemeKey | null = null,
 ): Event[] {
   const active = events.filter((e) => !e.is_sold_out && e.status === "active" && e.image_url);
-  const scored = active.map((e) => ({ event: e, score: scoreEvent(e, bias, audience, dedupUrls) }));
+  const scored = active.map((e) => ({
+    event: e,
+    score: scoreEvent(e, bias, audience, dedupUrls, theme),
+  }));
   scored.sort((a, b) => b.score - a.score);
 
   const selected: Event[] = [];
@@ -590,6 +626,7 @@ export async function queryEvents(
     theme.valueBias ?? "free",
     audience,
     dedupUrls,
+    theme.key ?? null,
   );
 
   // Compute date range string from the events. `selected` was re-ranked by

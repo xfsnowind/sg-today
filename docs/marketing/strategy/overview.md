@@ -200,15 +200,28 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 | Day | Time (SGT) | Content |
 |-----|-----------|---------|
 | Monday | 12:00 PM | 本周活动预览 (This Week Preview) |
+| Tuesday | 12:00 PM | 科技活动 (Tech) |
 | Wednesday | 12:00 PM | 亲子/家庭活动 (Family Events) |
+| Thursday | 12:00 PM | 演出现场 (Live Music — concerts / parties / festivals) |
 | Friday | 11:00 AM | 周末活动攻略 (Weekend Guide) — **best performing slot** |
 | Sunday | 6:00 PM | 下周值得期待 (Next Week Preview) |
 
-> Cadence history: the Saturday "Free Events Roundup" slot was dropped 2026-07-25 (Friday night's Weekend Guide already covers the weekend). The Monday "This Week Preview" slot was briefly dropped in the same trim and restored 2026-07-26.
+> There is no Saturday slot — Friday night's Weekend Guide already covers the weekend.
+
+> **`tech` ships shorter than the other themes on purpose.** It is the only theme
+> filtered to a single narrow category, and the measured pool runs ~5–14 usable
+> events per week against 12 for the "all"-category themes. Its slide floor is 6
+> (`eventFloor` in `apps/scraper/src/social/types.ts`); padding it out with generic
+> digital-skills workshops would cost more than the shorter post does.
+
+> **`live-music` has no category of its own.** It filters on `music` and leans on a
+> +2 keyword bonus (festival / concert / party / live / gig / tour / night) in
+> `scoreEvent` to lift real gigs above community-band listings, with
+> `valueBias: "value"` so ticketed marquee shows outrank generic free ones.
 
 > **The table above is Xiaohongshu's.** Instagram publishes on the same days at
-> **different times** — Mon 08:00, Wed 08:00, Fri 17:30, Sun 17:30 SGT (set
-> 2026-08-26). Two sets on purpose: the audiences differ, and Friday 11:00 AM is
+> **different times** — Mon 08:00, Tue 08:00, Wed 08:00, Thu 08:00, Fri 17:30,
+> Sun 17:30 SGT. Two sets on purpose: the audiences differ, and Friday 11:00 AM is
 > RedNote's measured best-performing slot, so it is not something to overwrite for
 > consistency's sake. The Instagram times are the source of truth in
 > `workers/ig-publisher/src/slots.ts`, which the auto-publisher reads directly —
