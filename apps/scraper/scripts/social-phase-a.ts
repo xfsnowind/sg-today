@@ -1,0 +1,173 @@
+/**
+ * Phase A of the weekly social batch — event selection for all 12 posts.
+ *
+ *   pnpm --filter @sg-today/scraper social:phase-a
+ *   pnpm --filter @sg-today/scraper social:phase-a -- --date 2026-09-07
+ *   pnpm --filter @sg-today/scraper social:phase-a -- --themes tech,live-music
+ *   pnpm --filter @sg-today/scraper social:phase-a -- --dry-run
+ *
+ * Writes, per (platform, theme):
+ *   /tmp/{platform}-{theme}.json                      the pre-selected event list
+ *   output/social/{publish_date}/.../post.json        placeholder, for cross-post dedup
+ *
+ * Runs the jobs SERIALLY on purpose: `loadRecentSelectedUrls` reads the
+ * placeholder post.json files off disk, so a theme can only dedup against
+ * themes whose files already exist. Running these in parallel gives every
+ * theme an empty dedup set and they all pick the same marquee event.
+ *
+ * Selection logic and the job list live in `src/social/phase-a.ts` (tested);
+ * this file is the IO shell.
+ */
+
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  buildJobs,
+  computePublishDates,
+  narrowCandidates,
+  resolveReleaseDate,
+  clusterOf,
+  isMonday,
+} from "../src/social/phase-a.js";
+import { queryEvents, toSelectedEvent } from "../src/social/query.js";
+import { THEMES } from "../src/social/types.js";
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+function sgtToday(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+}
+
+async function main() {
+  const dryRun = process.argv.includes("--dry-run");
+  const force = process.argv.includes("--force");
+
+  const explicitDate = arg("date");
+  const release = explicitDate ?? resolveReleaseDate(sgtToday());
+
+  if (!isMonday(release)) {
+    console.error(
+      `✗ release date ${release} is not a Monday. weekly-batch anchors on Monday;\n` +
+        `  pass --date <a Monday> or drop the flag to use the next one.`,
+    );
+    process.exit(1);
+  }
+  if (release < sgtToday()) {
+    console.error(`✗ release date ${release} is in the past (today is ${sgtToday()} SGT).`);
+    process.exit(1);
+  }
+
+  const themesArg = arg("themes");
+  let jobs;
+  try {
+    jobs = themesArg ? buildJobs(themesArg.split(",").map((t) => t.trim())) : buildJobs();
+  } catch (err) {
+    console.error(`✗ ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  }
+
+  const publishDates = computePublishDates(release);
+
+  console.log(`Phase A — release ${release} (Mon), ${jobs.length} jobs\n`);
+  for (const j of jobs) {
+    console.log(
+      `  ${j.platform.padEnd(9)} ${j.theme.padEnd(19)} pub ${publishDates[j.theme]}  floor ${j.max}`,
+    );
+  }
+  if (dryRun) {
+    console.log("\n--dry-run: no queries, nothing written.");
+    return;
+  }
+  console.log("");
+
+  const short: string[] = [];
+
+  for (const job of jobs) {
+    const pub = publishDates[job.theme];
+    const outDir = `./output/social/${pub}/${job.platform}/${job.theme}`;
+    const label = `${job.platform}/${job.theme}`;
+
+    if (!force && existsSync(join(outDir, "caption.md"))) {
+      console.log(`=== ${label} (pub ${pub}) — SKIP, already complete ===`);
+      continue;
+    }
+
+    console.log(`=== ${label} (pub ${pub}, audience=${job.audience}, floor=${job.max}) ===`);
+
+    // max * 3 candidates so the floor survives the local filters + cluster cap.
+    const { events: candidates, dateRange } = await queryEvents(
+      THEMES[job.theme],
+      job.max * 3,
+      job.audience,
+      { releaseDate: pub, platform: job.platform },
+    );
+
+    const picked = narrowCandidates(candidates, job.max);
+    console.log(`  ${picked.length}/${job.max} selected from ${candidates.length} candidates`);
+    console.log(`  window: ${dateRange}`);
+    picked.forEach((e, i) =>
+      console.log(`    ${String(i + 1).padStart(2)}. [${clusterOf(e)}] ${e.title.slice(0, 58)}`),
+    );
+
+    if (picked.length < job.max) {
+      // Never pad and never silently ship short — the report has to say so.
+      console.warn(`  ⚠ UNDER FLOOR: ${picked.length} < ${job.max}`);
+      short.push(`${label}: ${picked.length}/${job.max}`);
+    }
+
+    // queryEvents already resolved a best image per pick (enrichImages defaults
+    // to true), so no second enrichment pass is needed here.
+    const events = picked.map((e) => ({
+      ...toSelectedEvent(e),
+      description: e.description ?? "",
+      source: e.source,
+      source_url: e.source_url,
+    }));
+
+    const tmpPath = `/tmp/${job.platform}-${job.theme}.json`;
+    writeFileSync(tmpPath, JSON.stringify({ events, dateRange, releaseDate: pub }, null, 2));
+    console.log(`  ✓ ${tmpPath}`);
+
+    // The placeholder must land before the next theme's queryEvents runs — that
+    // is what makes the -5 cross-post dedup penalty fire.
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(
+      join(outDir, "post.json"),
+      JSON.stringify(
+        {
+          platform: job.platform,
+          theme: job.theme,
+          generated_at: new Date().toISOString(),
+          date_range: dateRange,
+          _placeholder: true,
+          _note: "Phase A — the Phase B sub-agent overwrites this with slide metadata",
+          events: events.map((e) => ({
+            source_url: e.source_url,
+            title: e.title,
+            image_url: e.image_url,
+            time: e.time,
+            venue: e.venue,
+            price: e.price,
+          })),
+        },
+        null,
+        2,
+      ),
+    );
+    console.log(`  ✓ ${outDir}/post.json (placeholder)\n`);
+  }
+
+  console.log(`✓ Phase A complete — ${jobs.length} jobs, release ${release}`);
+  if (short.length > 0) {
+    console.log(`\n⚠ ${short.length} post(s) under floor — report these, do NOT pad:`);
+    for (const s of short) console.log(`    ${s}`);
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

@@ -167,49 +167,41 @@ For each theme in canonical broad→narrow order, AND for each platform in `[red
 
 **If even the lowered floor cannot be met** (a dead week for `tech`, say), do NOT pad and do NOT silently ship short: surface it in the final report as a named limitation and let the user decide whether to skip that theme for the week.
 
-```ts
-// Pseudocode — actually executed via a single tsx script
-// max comes from eventFloor(theme, platform) — do not hardcode.
-const jobs = [
-  { platform: "rednote",   theme: "week-preview",       audience: "cn",      max: 12 },
-  { platform: "rednote",   theme: "tech",               audience: "cn",      max:  6 },
-  { platform: "rednote",   theme: "family",             audience: "cn",      max: 12 },
-  { platform: "rednote",   theme: "live-music",         audience: "cn",      max: 12 },
-  { platform: "rednote",   theme: "weekend-essentials", audience: "cn",      max: 12 },
-  { platform: "rednote",   theme: "next-week",          audience: "cn",      max: 12 },
-  { platform: "instagram", theme: "week-preview",       audience: "general", max:  9 },
-  { platform: "instagram", theme: "tech",               audience: "general", max:  6 },
-  { platform: "instagram", theme: "family",             audience: "general", max:  9 },
-  { platform: "instagram", theme: "live-music",         audience: "general", max:  9 },
-  { platform: "instagram", theme: "weekend-essentials", audience: "general", max:  9 },
-  { platform: "instagram", theme: "next-week",          audience: "general", max:  9 },
-];
+Run the committed script — do NOT hand-roll a per-run `.mjs` any more:
 
-for (const j of jobs) {
-  const pub = publish_dates[j.theme];                        // theme's own publish date
-  const candidates = await queryEvents(THEMES[j.theme], j.max * 3, j.audience,
-                                       { releaseDate: pub, platform: j.platform });
-  // Local filters: drop cancelled / networking / Vietnamese-online / learn-Mandarin
-  // Local dedup: collapse same-activity-different-occurrence
-  // Cluster cap walk: ≤ 2 per cluster (see clusterOf() helper)
-  // queryEvents already ran resolveBestImage over its own selection
-  // (options.enrichImages defaults to true), so picks carry a resolved image_url.
-  const picked = clusterCapWalk(candidates, j.max);
-  fs.writeFileSync(`/tmp/${j.platform}-${j.theme}.json`,     // for sub-agents
-                   JSON.stringify({ events: picked, dateRange, releaseDate: pub }));
-  fs.mkdirSync(`output/social/${pub}/${j.platform}/${j.theme}`, { recursive: true });
-  fs.writeFileSync(                                          // placeholder for cross-post dedup
-    `output/social/${pub}/${j.platform}/${j.theme}/post.json`,
-    JSON.stringify({
-      platform: j.platform, theme: j.theme, generated_at: new Date().toISOString(),
-      date_range: dateRange, _placeholder: true,
-      events: picked.map(e => ({ source_url: e.source_url, title: e.title, image_url: e.image_url })),
-    })
-  );
-}
+```bash
+cd apps/scraper
+
+# See the plan without querying anything (dates + per-theme floors):
+pnpm social:phase-a -- --dry-run
+
+# Real run. Defaults to the next Monday; --date overrides (must be a Monday).
+pnpm social:phase-a
+
+# Partial retry:
+pnpm social:phase-a -- --themes tech,live-music
 ```
 
-Implementation lives in `apps/scraper/scripts/_phase-a-{release-date}.mjs` (gitignored, so what is on disk varies by machine). Use the most recent `_phase-a-*.mjs` as a template — adapt the date constant and verify the publish_dates map matches. **Check the template's job list against the current 4-theme cadence before running it**: older ones carry a `weekend-guide` job (drop it), and some carry only 3 themes (add `week-preview` back). The job list in this SKILL is the authority, not whatever the template happens to hold.
+| Flag | Effect |
+|---|---|
+| `--date YYYY-MM-DD` | Override the release date. Must be a Monday and not in the past. |
+| `--themes a,b` | Restrict to a subset; cadence order is preserved regardless of the order you type. |
+| `--dry-run` | Print the resolved plan and exit. No queries, nothing written. |
+| `--force` | Re-select even where a finished `caption.md` already exists (default is to skip those). |
+
+The script derives its 12 jobs from `BATCH_THEMES` + `eventFloor()` in
+`src/social/types.ts`, so **adding or removing a theme needs no change here** —
+edit `types.ts` and the next run picks it up. Selection logic lives in
+`src/social/phase-a.ts` and is unit-tested (`__tests__/phase-a.test.ts`); the
+script is just the IO shell. It runs the jobs serially for the dedup reason
+above, and prints an `⚠ UNDER FLOOR` line plus an end-of-run summary for any
+post whose pool could not fill its floor — **surface those to the user; never
+pad them.**
+
+> This replaced the old `scripts/_phase-a-{release-date}.mjs` copy-per-run
+> pattern. Those copies were gitignored and drifted: the last two on disk still
+> carried the retired `weekend-guide` job and predated `tech` / `live-music`, so
+> running one silently generated the wrong cadence. They have been deleted.
 
 **Outputs after Phase A (for a run with release_date = 2026-06-08):**
 
@@ -231,7 +223,7 @@ output/social/2026-06-14/{rednote,instagram}/next-week/post.json           (plac
 
 **Local cluster cap walk + filters that Phase A applies on top of the query.ts scoring:**
 
-Drop these BEFORE cluster cap walk:
+`narrowCandidates()` drops these BEFORE the cluster cap walk:
 - `isCancelled(e)` — `^\[CANCELLED\]|cancelled` in title
 - `isNetworking(e)` — `BNI|Networking Meeting|business meeting` (RN persona doesn't read these)
 - `isVietnameseOrOnline(e)` — `miễn phí|online.*conversation practice|🌎.*online` (these are not Singapore-physical)
@@ -251,7 +243,7 @@ function activityKey(e) {
 }
 ```
 
-Then cluster cap walk (≤ 2 per cluster). `clusterCapWalk()` / `clusterOf()` are local helpers in `_phase-a-{release-date}.mjs`, NOT exports from `src/social/` — carry them over when adapting a template. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
+Then cluster cap walk (≤ 2 per cluster), with **backfill past the cap if that is the only way to reach the floor** — a short post reads as broken, a third event from one cluster only reads as slightly repetitive. `narrowCandidates()` / `clusterOf()` in `src/social/phase-a.ts` implement all of this; the script calls them. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
 
 **The two category-filtered themes (`tech` Tue, `live-music` Thu) need extra care in Phase A.**
 
@@ -612,5 +604,5 @@ Two soft cross-checks (warn, don't block):
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is still the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
-- Phase A reference implementation: the most recent `apps/scraper/scripts/_phase-a-*.mjs` (gitignored; verify its theme list against the 4-theme cadence before reuse).
+- Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventFloor()`.
 - Memory rules that constrain this skill: `feedback_caption_platforms` (4-platform coverage required), `feedback_social_skill_usage` (skill path mandatory, no `pnpm generate:social`), `feedback_rednote_tags` (≤10 tags, no `#SGToday` on RN).

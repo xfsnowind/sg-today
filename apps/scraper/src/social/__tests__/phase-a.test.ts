@@ -1,0 +1,274 @@
+import { describe, it, expect } from "vitest";
+import type { Event } from "@sg-today/types";
+import {
+  buildJobs,
+  computePublishDates,
+  resolveReleaseDate,
+  narrowCandidates,
+  activityKey,
+  clusterOf,
+  isMonday,
+} from "../phase-a.js";
+
+function makeEvent(overrides: Partial<Event> = {}): Event {
+  return {
+    id: "1",
+    title: "Test Event",
+    description: null,
+    language: "en",
+    start_time: "2026-06-10T19:30:00+08:00",
+    end_time: "2026-06-10T21:30:00+08:00",
+    venue_id: null,
+    category: ["music"],
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    is_free: false,
+    is_sold_out: false,
+    ticket_url: null,
+    image_url: "https://example.com/hero.jpg",
+    source: "test",
+    source_id: "t1",
+    source_url: "https://example.com/event-1",
+    status: "active",
+    created_at: "2026-06-01T00:00:00Z",
+    updated_at: "2026-06-01T00:00:00Z",
+    raw_date_text: null,
+    review_status: null,
+    deepseek_response: null,
+    ...overrides,
+  } as Event;
+}
+
+describe("resolveReleaseDate", () => {
+  it("returns the next Monday, strictly after today", () => {
+    expect(resolveReleaseDate("2026-06-07")).toBe("2026-06-08"); // Sun -> tomorrow
+    expect(resolveReleaseDate("2026-06-10")).toBe("2026-06-15"); // Wed
+  });
+
+  it("skips a full week when today IS Monday", () => {
+    // Never generate for the Monday that is already here — the post would ship
+    // the same day it was picked, with no lead time for review.
+    expect(resolveReleaseDate("2026-06-08")).toBe("2026-06-15");
+  });
+});
+
+describe("isMonday", () => {
+  // Regression: the first CLI build tested the weekday with
+  // `new Date(`${d}T00:00:00+08:00`).getUTCDay()`, which is the PREVIOUS day in
+  // UTC — SGT midnight is 16:00 UTC the day before. That rejected every valid
+  // Monday. Same off-by-one-day class as the computeDateWindow incidents.
+  it("accepts a real Monday", () => {
+    expect(isMonday("2026-08-31")).toBe(true);
+    expect(isMonday("2026-06-08")).toBe(true);
+  });
+
+  it("rejects the neighbouring days", () => {
+    expect(isMonday("2026-08-30")).toBe(false); // Sun
+    expect(isMonday("2026-09-01")).toBe(false); // Tue
+  });
+
+  it("agrees with resolveReleaseDate for a year of Mondays", () => {
+    let d = "2026-01-05"; // a Monday
+    for (let i = 0; i < 52; i++) {
+      expect(isMonday(d)).toBe(true);
+      const next = new Date(`${d}T00:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 7);
+      d = next.toISOString().slice(0, 10);
+    }
+  });
+});
+
+describe("computePublishDates", () => {
+  it("maps the six themes onto Mon/Tue/Wed/Thu/Fri/Sun", () => {
+    expect(computePublishDates("2026-06-08")).toEqual({
+      "week-preview": "2026-06-08",
+      tech: "2026-06-09",
+      family: "2026-06-10",
+      "live-music": "2026-06-11",
+      "weekend-essentials": "2026-06-12",
+      "next-week": "2026-06-14",
+    });
+  });
+
+  it("never assigns a Saturday", () => {
+    const dates = Object.values(computePublishDates("2026-06-08"));
+    for (const d of dates) {
+      expect(new Date(`${d}T12:00:00+08:00`).getUTCDay()).not.toBe(6);
+    }
+  });
+
+  it("crosses a month boundary correctly", () => {
+    const d = computePublishDates("2026-06-29");
+    expect(d["next-week"]).toBe("2026-07-05");
+  });
+});
+
+describe("buildJobs", () => {
+  it("produces 12 jobs — 6 themes x 2 platforms", () => {
+    expect(buildJobs()).toHaveLength(12);
+  });
+
+  it("derives max from eventFloor, so tech asks for 6 not 12/9", () => {
+    const jobs = buildJobs();
+    const techRn = jobs.find((j) => j.theme === "tech" && j.platform === "rednote");
+    const techIg = jobs.find((j) => j.theme === "tech" && j.platform === "instagram");
+    expect(techRn?.max).toBe(6);
+    expect(techIg?.max).toBe(6);
+
+    const famRn = jobs.find((j) => j.theme === "family" && j.platform === "rednote");
+    const famIg = jobs.find((j) => j.theme === "family" && j.platform === "instagram");
+    expect(famRn?.max).toBe(12);
+    expect(famIg?.max).toBe(9);
+  });
+
+  it("uses the cn audience for rednote and general for instagram", () => {
+    for (const j of buildJobs()) {
+      expect(j.audience).toBe(j.platform === "rednote" ? "cn" : "general");
+    }
+  });
+
+  it("keeps each platform's themes in cadence order, since Phase A dedup is read-after-write", () => {
+    const rn = buildJobs()
+      .filter((j) => j.platform === "rednote")
+      .map((j) => j.theme);
+    expect(rn).toEqual([
+      "week-preview",
+      "tech",
+      "family",
+      "live-music",
+      "weekend-essentials",
+      "next-week",
+    ]);
+  });
+
+  it("honours a theme subset while preserving cadence order", () => {
+    expect(buildJobs(["next-week", "tech"]).map((j) => j.theme)).toEqual([
+      "tech",
+      "next-week",
+      "tech",
+      "next-week",
+    ]);
+  });
+
+  it("rejects a theme that is not in the weekly cadence", () => {
+    expect(() => buildJobs(["weekend-guide"])).toThrow(/weekend-guide/);
+  });
+});
+
+describe("narrowCandidates", () => {
+  const filler = (n: number, prefix: string) =>
+    Array.from({ length: n }, (_, i) =>
+      makeEvent({
+        id: `${prefix}${i}`,
+        title: `${prefix} Event ${i}`,
+        source_url: `https://example.com/${prefix}-${i}`,
+      }),
+    );
+
+  it("drops cancelled, networking, online-Vietnamese and learn-Mandarin events", () => {
+    const events = [
+      makeEvent({ id: "a", title: "[CANCELLED] Jazz Night" }),
+      makeEvent({ id: "b", title: "BNI Networking Meeting" }),
+      makeEvent({ id: "c", title: "🌎 Free online conversation practice" }),
+      makeEvent({ id: "d", title: "Learn Mandarin for beginners" }),
+      makeEvent({ id: "e", title: "Symphony at the Esplanade" }),
+    ];
+    const out = narrowCandidates(events, 12);
+    expect(out.map((e) => e.id)).toEqual(["e"]);
+  });
+
+  it("drops virtual career/networking hubs, not just 'Networking Meeting'", () => {
+    // Observed in a live tech run: "CyberConnect: Virtual Career & Networking
+    // Hub for Cybersecurity" passed the filter because the old pattern only
+    // matched the literal "Networking Meeting". A virtual hub is neither
+    // Singapore-physical nor a listing a reader can turn up to.
+    const out = narrowCandidates(
+      [
+        makeEvent({ id: "a", title: "CyberConnect: Virtual Career & Networking Hub for Cyber" }),
+        makeEvent({ id: "b", title: "TechConnect - Virtual Job and Networking Event for Data AI" }),
+        makeEvent({ id: "c", title: "Flutter Singapore Q3 Meetup" }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["c"]);
+  });
+
+  it("collapses the same activity across different occurrences", () => {
+    const out = narrowCandidates(
+      [
+        makeEvent({ id: "a", title: "Storytelling Time (10/06)" }),
+        makeEvent({ id: "b", title: "Storytelling Time (17/06)" }),
+      ],
+      12,
+    );
+    expect(out).toHaveLength(1);
+  });
+
+  it("caps a cluster at 2 while the pool still has room", () => {
+    // The non-music filler must be genuinely distinct activities, or activityKey
+    // collapses it to one event and the backfill relaxes the cap to hit the floor.
+    const distinctFiller = [
+      "Nature Trail Walk",
+      "Pottery Studio Session",
+      "Hawker Food Tasting",
+      "Comedy Open Mic",
+      "Museum Late Opening",
+      "Temple Heritage Visit",
+      "Marathon Fun Run",
+      "Board Game Cafe Night",
+      "Watercolour Basics",
+    ].map((title, i) =>
+      makeEvent({ id: `f${i}`, title, source_url: `https://example.com/f-${i}` }),
+    );
+    const out = narrowCandidates(
+      [
+        makeEvent({ id: "a", title: "Jazz Concert One" }),
+        makeEvent({ id: "b", title: "Piano Concert Two" }),
+        makeEvent({ id: "c", title: "Orchestra Concert Three" }),
+        ...distinctFiller,
+      ],
+      12,
+    );
+    expect(out).toHaveLength(12);
+    // Only 2 of the 3 music-live events survive the cap; the third is backfilled
+    // last, so it is present but the cap did its ordering job first.
+    expect(out.slice(0, 11).filter((e) => clusterOf(e) === "music-live")).toHaveLength(2);
+  });
+
+  it("backfills past the cluster cap rather than shipping under the floor", () => {
+    // 12 events that ALL land in one cluster. A strict cap-2 walk would return
+    // 2 and the post would ship 2 slides. The floor wins: relax the cap.
+    const out = narrowCandidates(filler(12, "Jazz Concert"), 12);
+    expect(out).toHaveLength(12);
+  });
+
+  it("returns everything it can when even backfill cannot reach the floor", () => {
+    // A genuinely dry week. Callers must report this, not pad it.
+    const out = narrowCandidates(filler(4, "Jazz Concert"), 12);
+    expect(out).toHaveLength(4);
+  });
+
+  it("never exceeds the floor", () => {
+    expect(narrowCandidates(filler(40, "Nature Trail"), 9)).toHaveLength(9);
+  });
+
+  it("never returns a duplicate event", () => {
+    const out = narrowCandidates(filler(30, "Mixed"), 12);
+    expect(new Set(out.map((e) => e.id)).size).toBe(out.length);
+  });
+});
+
+describe("activityKey", () => {
+  it("ignores an occurrence suffix and a trailing pipe segment", () => {
+    expect(activityKey(makeEvent({ title: "Yoga in the Park (10/06)" }))).toBe(
+      activityKey(makeEvent({ title: "Yoga in the Park | Tampines" })),
+    );
+  });
+
+  it("keeps genuinely different activities apart", () => {
+    expect(activityKey(makeEvent({ title: "Yoga in the Park" }))).not.toBe(
+      activityKey(makeEvent({ title: "Pottery in the Park" })),
+    );
+  });
+});

@@ -27,7 +27,8 @@
     "social:r2-push": "tsx --env-file=../../.env scripts/social-r2-push.ts",
     "social:r2-pull": "tsx --env-file=../../.env scripts/social-r2-pull.ts",
     "social:reel": "tsx scripts/social-reel.ts",
-    "social:caption-lint": "tsx scripts/social-caption-lint.ts"
+    "social:caption-lint": "tsx scripts/social-caption-lint.ts",
+    "social:phase-a": "tsx --env-file=../../.env scripts/social-phase-a.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",

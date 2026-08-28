@@ -1,0 +1,213 @@
+/**
+ * Phase A of the weekly social batch: pick the events for every post.
+ *
+ * WHY THIS IS A MODULE AND NOT A PER-RUN SCRIPT. Phase A used to be hand-copied
+ * into `scripts/_phase-a-<date>.mjs` for each run, with the theme list, the
+ * publish-date map and the per-platform `max` written out by hand. Those copies
+ * drifted: the two left on disk still carry the retired `weekend-guide` job and
+ * predate both `tech` and `live-music`, so running one would silently generate
+ * last quarter's cadence. Deriving the job list from BATCH_THEMES + eventFloor
+ * means adding a theme is a one-line change in types.ts and every run picks it
+ * up, and it lets the selection logic carry tests.
+ *
+ * The date math and the candidate narrowing are pure functions so they can be
+ * tested without Supabase; the IO lives in `runPhaseA`.
+ */
+
+import type { Event } from "@sg-today/types";
+import type { Audience } from "./query.js";
+import { BATCH_THEMES, eventFloor, type Platform, type ThemeKey } from "./types.js";
+
+/** Weekday offset from the Monday release date to each theme's publish date. */
+const THEME_DAY_OFFSET: Record<ThemeKey, number> = {
+  "week-preview": 0, // Mon
+  tech: 1, // Tue
+  family: 2, // Wed
+  "live-music": 3, // Thu
+  "weekend-essentials": 4, // Fri
+  "weekend-guide": 5, // Sat — not in BATCH_THEMES; ad-hoc only
+  "next-week": 6, // Sun
+};
+
+const CLUSTER_CAP = 2;
+
+export interface PhaseAJob {
+  platform: Platform;
+  theme: ThemeKey;
+  audience: Audience;
+  /** The theme's slide floor — Phase A must deliver exactly this many. */
+  max: number;
+}
+
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Is this SGT calendar date a Monday?
+ *
+ * Parse as UTC midnight, NOT `T00:00:00+08:00`: SGT midnight is 16:00 UTC the
+ * PREVIOUS day, so the +08:00 form reports the wrong weekday and rejects every
+ * valid Monday. Same off-by-one-day trap as the computeDateWindow incidents.
+ */
+export function isMonday(dateIso: string): boolean {
+  return new Date(`${dateIso}T00:00:00Z`).getUTCDay() === 1;
+}
+
+/**
+ * The next Monday strictly after `today` (SGT calendar date, YYYY-MM-DD).
+ *
+ * Strictly after: generating for the Monday that has already arrived would ship
+ * a post the same day it was picked, leaving no room for the human review the
+ * whole pipeline is built around.
+ */
+export function resolveReleaseDate(today: string): string {
+  let d = addDays(today, 1);
+  while (!isMonday(d)) d = addDays(d, 1);
+  return d;
+}
+
+/** Each cadence theme's own publish date, derived from the Monday anchor. */
+export function computePublishDates(releaseDate: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const theme of BATCH_THEMES) out[theme] = addDays(releaseDate, THEME_DAY_OFFSET[theme]);
+  return out;
+}
+
+/**
+ * The 12 selection jobs, in the order Phase A must run them.
+ *
+ * Order matters within a platform: `loadRecentSelectedUrls` reads the
+ * placeholder post.json files already on disk, so a theme only sees the dedup
+ * set of the themes that ran before it. Cadence order means each post dedups
+ * against the ones its readers have actually seen.
+ */
+export function buildJobs(themes: readonly string[] = BATCH_THEMES): PhaseAJob[] {
+  const unknown = themes.filter((t) => !BATCH_THEMES.includes(t as ThemeKey));
+  if (unknown.length > 0) {
+    throw new Error(
+      `Not weekly-cadence themes: ${unknown.join(", ")}. ` +
+        `Valid: ${BATCH_THEMES.join(", ")}. ` +
+        `(weekend-guide is ad-hoc only — use /sg-today-rednote or /sg-today-instagram.)`,
+    );
+  }
+  const selected = BATCH_THEMES.filter((t) => themes.includes(t));
+  const jobs: PhaseAJob[] = [];
+  for (const platform of ["rednote", "instagram"] as const) {
+    for (const theme of selected) {
+      jobs.push({
+        platform,
+        theme,
+        audience: platform === "rednote" ? "cn" : "general",
+        max: eventFloor(theme, platform),
+      });
+    }
+  }
+  return jobs;
+}
+
+export function clusterOf(e: Event): string {
+  const t = (e.title || "").toLowerCase();
+  if (/storytelling|storytime|read|book|library club|kokkarakko/.test(t)) return "library-reading";
+  if (/dance|tai chi|yoga|meditation|mindful|禅坐|qigong|barre/.test(t)) return "wellness-movement";
+  if (/board game|trivia|meetup|networking/.test(t)) return "social-game";
+  if (/sketch|paint|watercolour|craft|ceramic|pottery|knit/.test(t)) return "craft-workshop";
+  if (/musician|concert|jazz|symphony|piano|live music|live at|melodies|orchestra|opera/.test(t))
+    return "music-live";
+  if (/cook|tasting|fish ball|wine|beer|market|brunch|hawker/.test(t)) return "food";
+  if (/nature|garden|trail|hunt|outdoor|forest|hike|kayak|sail|park run|bird/.test(t))
+    return "outdoor-nature";
+  if (/\bai\b|tech|code|digital|vibe code|cyber|workshop ai/.test(t)) return "tech";
+  if (/pub crawl|walking tour|heritage walk|guided walk/.test(t)) return "tour-walk";
+  if (/comedy|stand-?up|improv/.test(t)) return "comedy";
+  if (/movie|cinema|film screening|screening/.test(t)) return "cinema";
+  if (/exhibition|gallery|museum/.test(t)) return "exhibition";
+  if (/temple|church|religious/.test(t)) return "religion";
+  if (/festival|carnival|fair/.test(t)) return "festival";
+  if (/race|run\b|marathon|cycling/.test(t)) return "sport";
+  return "other";
+}
+
+const isCancelled = (e: Event) => /^\[CANCELLED\]|cancelled/i.test(e.title ?? "");
+// Widened from the original `BNI|Networking Meeting|business meeting` after a
+// live tech run kept "CyberConnect: Virtual Career & Networking Hub" — the tech
+// pool carries several virtual career/networking hubs, which are neither
+// Singapore-physical nor something a reader can turn up to. ADD-only: every
+// title the old pattern caught is still caught.
+const isNetworking = (e: Event) =>
+  /BNI|business meeting|networking (?:meeting|hub|event)|virtual (?:career|job)/i.test(
+    e.title ?? "",
+  );
+const isVietnameseOrOnline = (e: Event) =>
+  /miễn phí|online.*conversation practice|🌎.*online/i.test(e.title ?? "");
+const isLearnLang = (e: Event) =>
+  /learn mandarin|learn chinese|mandarin practice|chinese practice|华语练习|学中文|学华语|普通话练习/i.test(
+    e.title ?? "",
+  );
+
+/**
+ * Collapse "same activity, different occurrence" to one key.
+ *
+ * A weekly storytelling session appears once per date in the DB; without this,
+ * a carousel can be four slides of the same thing at four times.
+ */
+export function activityKey(e: Event): string {
+  return (e.title || "")
+    .replace(/^\[.*?\]\s*/, "")
+    .replace(/\s*\(\d+\/\d+\)\s*/g, "")
+    .replace(/\s*\|.*$/g, "")
+    .replace(/\s*[-—–]\s*Singapore.*$/i, "")
+    .replace(/\s*\((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun).*?\)/gi, "")
+    .replace(/[^a-zA-Z0-9一-龥]/g, "")
+    .toLowerCase()
+    .slice(0, 30);
+}
+
+/**
+ * Narrow a scored candidate list down to exactly `floor` events.
+ *
+ * Three passes, in order of what we are least willing to give up:
+ *   1. hard drops (cancelled / networking / online / learn-language) — never kept
+ *   2. same-activity dedup — never kept
+ *   3. cluster cap of 2 — relaxed if that is the only way to hit the floor
+ *
+ * The floor beats cluster variety because a short post reads as a broken post,
+ * while a third event from one cluster only reads as a slightly repetitive one.
+ * Returns fewer than `floor` only when the pool genuinely cannot supply it —
+ * callers MUST surface that rather than padding.
+ */
+export function narrowCandidates(candidates: Event[], floor: number): Event[] {
+  const eligible: Event[] = [];
+  const seen = new Set<string>();
+  for (const e of candidates) {
+    if (isCancelled(e) || isNetworking(e) || isVietnameseOrOnline(e) || isLearnLang(e)) continue;
+    const k = activityKey(e);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    eligible.push(e);
+  }
+
+  const picked: Event[] = [];
+  const clusters = new Map<string, number>();
+  for (const e of eligible) {
+    if (picked.length >= floor) break;
+    const c = clusterOf(e);
+    const n = clusters.get(c) ?? 0;
+    if (n >= CLUSTER_CAP) continue;
+    clusters.set(c, n + 1);
+    picked.push(e);
+  }
+
+  // Backfill: the cluster cap is a preference, the floor is a requirement.
+  if (picked.length < floor) {
+    const taken = new Set(picked.map((e) => e.id));
+    for (const e of eligible) {
+      if (picked.length >= floor) break;
+      if (!taken.has(e.id)) picked.push(e);
+    }
+  }
+
+  return picked;
+}
