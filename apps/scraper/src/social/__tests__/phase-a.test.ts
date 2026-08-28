@@ -8,6 +8,7 @@ import {
   activityKey,
   clusterOf,
   isMonday,
+  decodeTitleEntities,
 } from "../phase-a.js";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -194,6 +195,52 @@ describe("narrowCandidates", () => {
     expect(out.map((e) => e.id)).toEqual(["c"]);
   });
 
+  it("collapses a numbered-session series to one slide", () => {
+    // Observed in a live next-week run: "The Great Heritage Hunt (Session 2)"
+    // and "(Session 3)" both shipped. The occurrence-suffix strip only handled
+    // "(10/06)" style dates, so a session series read as distinct activities.
+    const out = narrowCandidates(
+      [
+        makeEvent({ id: "a", title: "The Great Heritage Hunt (Session 1)" }),
+        makeEvent({ id: "b", title: "The Great Heritage Hunt (Session 2)" }),
+        makeEvent({ id: "c", title: "The Great Heritage Hunt (Session 3)" }),
+      ],
+      12,
+    );
+    expect(out).toHaveLength(1);
+  });
+
+  it("drops investment / property / MLM sales pitches", () => {
+    // A live week-preview run surfaced four of these at once: a Dubai property
+    // expo, a REITs passive-income seminar, a VC panel and a founder meetup.
+    // They are lead-gen events, not things an SG Today reader goes out to do,
+    // and they read as spam in a consumer feed.
+    const out = narrowCandidates(
+      [
+        makeEvent({ id: "a", title: "Exclusive Dubai Property Expo in Singapore" }),
+        makeEvent({ id: "b", title: "Invest To Build Passive Income With Singapore REITs" }),
+        makeEvent({ id: "c", title: "Forex & Crypto Trading Masterclass" }),
+        makeEvent({ id: "d", title: "Storytime at Sengkang Library" }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["d"]);
+  });
+
+  it("drops an event whose title is too short to mean anything", () => {
+    // A live weekend-essentials run picked an event titled exactly "What".
+    // A one-word title cannot carry a slide.
+    const out = narrowCandidates(
+      [
+        makeEvent({ id: "a", title: "What" }),
+        makeEvent({ id: "b", title: "Hi" }),
+        makeEvent({ id: "c", title: "Rain Forest Tour" }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["c"]);
+  });
+
   it("collapses the same activity across different occurrences", () => {
     const out = narrowCandidates(
       [
@@ -256,6 +303,46 @@ describe("narrowCandidates", () => {
   it("never returns a duplicate event", () => {
     const out = narrowCandidates(filler(30, "Mixed"), 12);
     expect(new Set(out.map((e) => e.id)).size).toBe(out.length);
+  });
+});
+
+describe("decodeTitleEntities", () => {
+  // A live weekend-essentials run selected "In a Day&#39;s Work: Orchid
+  // Specialist". Only src/social/image.ts decodes entities; the reel path runs
+  // titles through escapeXml, which would RE-escape the ampersand and print
+  // "&#39;" on the slide. Decoding at selection time means every downstream
+  // renderer — carousel, reel, caption — gets a clean string.
+  it("decodes the entities that show up in scraped titles", () => {
+    expect(decodeTitleEntities("In a Day&#39;s Work")).toBe("In a Day's Work");
+    expect(decodeTitleEntities("Arts &amp; Crafts")).toBe("Arts & Crafts");
+    expect(decodeTitleEntities("&quot;Quoted&quot;")).toBe('"Quoted"');
+    expect(decodeTitleEntities("A &mdash; B")).toBe("A — B");
+  });
+
+  it("handles double-encoded ampersands", () => {
+    expect(decodeTitleEntities("Arts &amp;amp; Crafts")).toBe("Arts & Crafts");
+  });
+
+  it("leaves a clean title untouched", () => {
+    expect(decodeTitleEntities("Storytime at Sengkang Library")).toBe(
+      "Storytime at Sengkang Library",
+    );
+  });
+
+  it("is applied by narrowCandidates, not just available", () => {
+    const out = narrowCandidates([makeEvent({ title: "In a Day&#39;s Work" })], 1);
+    expect(out[0].title).toBe("In a Day's Work");
+  });
+
+  it("also cleans the description, which renderers use for the body slot", () => {
+    // 22 of 116 picks in a live run had entities in the description. The
+    // editorial body slot is mandatory on every slide, so a raw "&amp;" there
+    // is just as visible as one in the title.
+    const out = narrowCandidates(
+      [makeEvent({ title: "Clean Title", description: "Arts &amp; Crafts for kids" })],
+      1,
+    );
+    expect(out[0].description).toBe("Arts & Crafts for kids");
   });
 });
 

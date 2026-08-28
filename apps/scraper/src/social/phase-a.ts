@@ -142,10 +142,64 @@ const isNetworking = (e: Event) =>
   );
 const isVietnameseOrOnline = (e: Event) =>
   /miễn phí|online.*conversation practice|🌎.*online/i.test(e.title ?? "");
+/**
+ * Lead-gen events: property expos, investment/trading seminars, MLM pitches.
+ *
+ * Observed together in one live week-preview run (Dubai property expo, a REITs
+ * passive-income seminar, a VC panel, a founder meetup). They are free because
+ * they sell something in the room, and they read as spam in a consumer feed.
+ */
+const isSalesPitch = (e: Event) => {
+  const t = (e.title ?? "").toLowerCase();
+  return (
+    /property (?:expo|showcase|investment)|passive income|\breits?\b|wealth (?:seminar|masterclass)/.test(
+      t,
+    ) ||
+    /forex|crypto trading|trading (?:masterclass|bootcamp|workshop)|financial freedom/.test(t) ||
+    /\bvcs? across\b|startup founder meetup/.test(t)
+  );
+};
+
+/**
+ * A title too short to carry a slide. A live run picked one titled exactly
+ * "What" — the renderer has nothing to typeset and the reader learns nothing.
+ */
+const isTitleTooShort = (e: Event) => (e.title ?? "").trim().length < 6;
+
 const isLearnLang = (e: Event) =>
   /learn mandarin|learn chinese|mandarin practice|chinese practice|华语练习|学中文|学华语|普通话练习/i.test(
     e.title ?? "",
   );
+
+const TITLE_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&apos;": "'",
+  "&nbsp;": " ",
+  "&#39;": "'",
+  "&hellip;": "…",
+  "&mdash;": "—",
+  "&ndash;": "–",
+};
+
+/**
+ * Decode HTML entities in a scraped title.
+ *
+ * Applied at SELECTION time, not in a renderer. `src/social/image.ts` has its
+ * own decode, but the reel path runs titles through `escapeXml`, which would
+ * re-escape an entity and print "&#39;" on the slide — and each post's renderer
+ * is bespoke, so relying on 12 of them to remember is how "In a Day&#39;s Work"
+ * reached a live selection. Decoding once here covers every downstream path.
+ */
+export function decodeTitleEntities(text: string): string {
+  // Double-encoded first ("&amp;amp;" -> "&amp;" -> "&"), else the inner entity
+  // survives as visible text.
+  return text
+    .replace(/&amp;(amp|lt|gt|quot|apos|nbsp|#39|hellip|mdash|ndash);/g, "&$1;")
+    .replace(/&(amp|lt|gt|quot|apos|nbsp|#39|hellip|mdash|ndash);/g, (m) => TITLE_ENTITIES[m] ?? m);
+}
 
 /**
  * Collapse "same activity, different occurrence" to one key.
@@ -154,15 +208,19 @@ const isLearnLang = (e: Event) =>
  * a carousel can be four slides of the same thing at four times.
  */
 export function activityKey(e: Event): string {
-  return (e.title || "")
-    .replace(/^\[.*?\]\s*/, "")
-    .replace(/\s*\(\d+\/\d+\)\s*/g, "")
-    .replace(/\s*\|.*$/g, "")
-    .replace(/\s*[-—–]\s*Singapore.*$/i, "")
-    .replace(/\s*\((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun).*?\)/gi, "")
-    .replace(/[^a-zA-Z0-9一-龥]/g, "")
-    .toLowerCase()
-    .slice(0, 30);
+  return (
+    (e.title || "")
+      .replace(/^\[.*?\]\s*/, "")
+      .replace(/\s*\(\d+\/\d+\)\s*/g, "")
+      // "(Session 2)" / "(Part 3)" / "(Day 2)" — a numbered series is ONE activity.
+      .replace(/\s*\((?:session|part|day|week|round)\s*\d+\)\s*/gi, "")
+      .replace(/\s*\|.*$/g, "")
+      .replace(/\s*[-—–]\s*Singapore.*$/i, "")
+      .replace(/\s*\((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun).*?\)/gi, "")
+      .replace(/[^a-zA-Z0-9一-龥]/g, "")
+      .toLowerCase()
+      .slice(0, 30)
+  );
 }
 
 /**
@@ -181,8 +239,29 @@ export function activityKey(e: Event): string {
 export function narrowCandidates(candidates: Event[], floor: number): Event[] {
   const eligible: Event[] = [];
   const seen = new Set<string>();
-  for (const e of candidates) {
-    if (isCancelled(e) || isNetworking(e) || isVietnameseOrOnline(e) || isLearnLang(e)) continue;
+  for (const raw of candidates) {
+    // Decode first so the filters and activityKey compare real text. The
+    // description matters too — it fills each slide's editorial body slot.
+    const hasEntity = (v: string | null | undefined) => !!v && /&[a-z#0-9]+;/i.test(v);
+    const e: Event =
+      hasEntity(raw.title) || hasEntity(raw.description)
+        ? {
+            ...raw,
+            title: hasEntity(raw.title) ? decodeTitleEntities(raw.title) : raw.title,
+            description: hasEntity(raw.description)
+              ? decodeTitleEntities(raw.description as string)
+              : raw.description,
+          }
+        : raw;
+    if (
+      isCancelled(e) ||
+      isNetworking(e) ||
+      isVietnameseOrOnline(e) ||
+      isLearnLang(e) ||
+      isSalesPitch(e) ||
+      isTitleTooShort(e)
+    )
+      continue;
     const k = activityKey(e);
     if (seen.has(k)) continue;
     seen.add(k);
