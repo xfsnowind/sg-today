@@ -315,6 +315,54 @@ That visual check is the gate: the switch's class list does NOT expose checked
 state (it stays `d-switch d-clickable d-switch-default` either way), so DOM
 inspection alone cannot tell you whether it is on.
 
+## Switching to the 图文 tab: use `/click`, not `/clickAt`
+
+`/clickAt` (real CDP mouse) lands on the right pixel and the tab still does not
+switch — reproduced across fresh tabs on 2026-09-03, four attempts each. Plain
+`/click` (JS `el.click()`) switches it first time, every time.
+
+Target the span's **parent DIV**, not the span. And verify by re-reading the file
+input's `accept` — it flips from the video list to `.jpg,.jpeg,.png,.webp`.
+That check is the only reliable signal; the tab's active styling lags.
+
+```bash
+curl -s -X POST ".../eval?target=$T" --data-binary \
+  '(()=>{const sp=[...document.querySelectorAll("span")].filter(e=>(e.textContent||"").trim()==="上传图文"&&e.getBoundingClientRect().top>0&&e.getBoundingClientRect().top<200).pop();sp.parentElement.id="sgt-t";return "ok"})()'
+curl -s -X POST ".../click?target=$T" -d '#sgt-t'
+```
+
+## Picking a location silently links the post to a 关联活动 campaign
+
+Every run that set 新加坡 came back with a campaign attached (小红书外人节 in one
+case) — visible as a `取消关联` button in the 关联活动 block where an unlinked
+campaign shows `关联`. The location picker appears to auto-associate whatever
+campaign is currently promoted.
+
+**Check for it before committing, on every run**, and click 取消关联 unless the
+campaign is wanted:
+
+```js
+/取消关联/.test(document.body.innerText)   // true => a campaign is attached
+```
+
+Unlinking does not disturb the armed timer.
+
+## Never bulk-strip `#` from the editor
+
+A regex that removes `#tag` from all text nodes will also strip the `#` inside
+the chip anchors, which unwraps every chip — 10 chips became 10 bare words in one
+run, and the body had to be repaired by hand. If a cleanup pass is needed, skip
+nodes whose `parentElement.closest("a[data-topic]")` is non-null, and re-read the
+chip count afterwards to prove nothing was lost.
+
+## The proxy 400s intermittently under load
+
+With 5+ managed tabs open, `/eval` starts returning HTTP 400 mid-loop and the
+CDP connection can drop (`/health` shows `connected: false`; re-run
+`web-access`'s `check-deps.mjs` to reconnect). Wrap calls in a retry, close each
+post's tab once it is committed, and make the tag loop resumable — read the chips
+already present and skip those rather than restarting from zero.
+
 ## Retrying a failed 话题 chip leaves plain text behind
 
 If stage 3 returns `NO_ITEM` (the tippy dropdown had not loaded), the ` #tag`
