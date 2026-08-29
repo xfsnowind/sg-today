@@ -14,7 +14,7 @@ This weekend in Singapore is mostly outdoors and entirely free. Saturday and Sun
 • The Very Hungry Caterpillar storytime at Pasir Ris Library (Sat 11am)
 • Nassim Road Walking Tour — Singapore's priciest street, on foot
 • Make Inclusive Tech Sunday at Tampines Library — co-creating assistive tech
-• Free 2-Day Power Apps Bootcamp — build a working app from scratch, no coding background needed
+• MOLLY the Mobile Library at Eastlink I @ Canberra — browse and borrow books for all ages, right in the neighbourhood
 
 Full details → https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=page&utm_campaign=weekend-essentials
 Which tour is calling your name — the rainforest or the orchid garden?

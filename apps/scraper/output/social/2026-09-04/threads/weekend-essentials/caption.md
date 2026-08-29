@@ -4,7 +4,7 @@ This weekend in Singapore is a Botanic Gardens weekend.
 
 Heritage Festival brings five free guided tours — rainforest canopy, healing garden, orchid specialist backstage, botanical art gallery, and a Saturday sketching session. Add a caterpillar storytime for the kids and a walk down Singapore's priciest road.
 
-Two free tech workshops too, if that's more your thing.
+A free tech workshop and a mobile library pop-up too, if that's more your thing.
 
 → sgtoday.sg/events/weekend?utm_source=threads&utm_medium=post
 
