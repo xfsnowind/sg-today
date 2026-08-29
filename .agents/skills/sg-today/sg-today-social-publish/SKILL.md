@@ -258,17 +258,36 @@ So text-matching selectors all return `[]`. What works:
    `/clickAt` its selector — `/clickAt` takes a **CSS selector**, not coordinates,
    so the proxy is how you aim a real mouse event at a spot.
 
-Never guess which half of the strip you are on. 发布 publishes immediately.
+**The right-hand button's LABEL CHANGES with the timer.** With 定时发布 off it
+reads `发布` and publishes immediately. With the timer armed it reads
+`定时发布` — and *that* is the button that commits the schedule. So:
+
+- Timer armed → click the **right** button (`定时发布`). It redirects to
+  `/publish/success` and the note appears in 笔记管理 as
+  `定时发布 {date} {HH:MM}`.
+- `暂存离开` (left) also preserves an armed timer, but it is the draft path;
+  prefer the explicit `定时发布`.
+
+Screenshot the strip and read the label before clicking — do not assume which
+half you are on.
 
 ## Setting the location to 新加坡
 
 Under 添加组件 → 添加地点. Every post gets 新加坡 — it is the whole account's
 subject, and XHS surfaces location in local discovery.
 
-Click the 添加地点 row, type `新加坡` into the search field it opens, wait ~1.5s
-for the server-side list, then click the matching entry. Verify afterwards that
-the row's own text changed from `添加地点` to `新加坡`; the picker closing is not
-proof it committed.
+Click the 添加地点 row — it focuses an inline field with no `placeholder`, so
+`document.activeElement` is what you type into (`execCommand('insertText', …)`
+works; there is no queryable input to target). Wait ~3s for the server list.
+
+**Pick the exact match, not the first row.** Searching `新加坡` returns mostly
+China POIs whose *names* contain the string — 新加坡玉溪市…, 新加坡杭州科技园,
+新加坡鱼尾狮 (Changsha), 新加坡国际学校 (Hong Kong). Singapore the country is the
+entry whose text is exactly `新加坡` with no address tail. Enumerate the options,
+de-duplicate, and match on `text === "新加坡"`.
+
+Verify afterwards that the row's own text changed from `添加地点` to `新加坡`; the
+picker closing is not proof it committed.
 
 ## Arming 定时发布
 
@@ -281,8 +300,38 @@ while actually arming a timer. Anchor by the switch's own label text, tag the
 element with a unique `id`, then `/clickAt` that id, and re-read the label to
 confirm which one flipped.
 
-After enabling, set the datetime to the theme's slot and **screenshot the 更多设置
-block** to confirm both the toggle state and the value before saving.
+There are **eight** `.custom-switch-card` elements and the labels come in
+duplicate pairs (原创声明 ×2, 允许合拍 ×2, 允许正文复制 ×2, 定时发布 ×2), so index-based
+picking is a coin flip. Filter cards by their own label text, tag that card's
+`.d-switch` with a unique `id`, and `/clickAt` the id **in the same step** — Vue
+re-renders drop a `data-*` attribute set in an earlier eval.
+
+After enabling, the datetime field defaults to roughly now+20min. Set it with the
+native-setter trick (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,
+"value").set` + `input`/`change` events) — plain `.value =` does not reach Vue.
+
+Then **screenshot the 定时发布 row** and read the toggle colour and the value.
+That visual check is the gate: the switch's class list does NOT expose checked
+state (it stays `d-switch d-clickable d-switch-default` either way), so DOM
+inspection alone cannot tell you whether it is on.
+
+## Retrying a failed 话题 chip leaves plain text behind
+
+If stage 3 returns `NO_ITEM` (the tippy dropdown had not loaded), the ` #tag`
+text typed in stage 1 is still sitting in the body as plain text. Retrying the
+same tag then produces **both** a plain `#tag` and a real chip — visible in the
+rendered post as a duplicated hashtag.
+
+Two rules:
+
+- On `NO_ITEM`, delete the leftover `span.suggestion` before moving on.
+- After the whole loop, walk the editor's text nodes and strip any `#tag`
+  occurrence whose parent is not inside `a[data-topic]`. Checking
+  `span.suggestion` count alone is not enough — once the span is gone the text
+  survives as a bare node under the `<p>`.
+
+A 3s wait after placing the cursor is more reliable than 1.5s; the first pass of
+the 09-01 run lost 2 of 10 tags at the shorter delay and both succeeded on retry.
 
 ## Safety rules — these always hold
 
