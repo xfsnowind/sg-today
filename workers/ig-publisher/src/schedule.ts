@@ -45,12 +45,20 @@ export function nextDue(posts: ScheduledPost[], now: number): ScheduledPost | nu
 
 /** Earliest future publishAt, for setting the next alarm. */
 export function nextAlarmAt(posts: ScheduledPost[], now: number): number | null {
-  const future = posts
-    .filter((p) => p.state === "pending")
-    .map((p) => p.publishAt)
-    .filter((t) => t > now)
-    .sort((a, b) => a - b);
-  return future[0] ?? null;
+  const pending = posts.filter((p) => p.state === "pending").map((p) => p.publishAt);
+  if (pending.length === 0) return null;
+
+  // An OVERDUE pending post must arm the alarm for `now`, not be skipped.
+  // Skipping it is how 2026-08-31/week-preview was lost: its container was
+  // still IN_PROGRESS when the 60s poll expired, alarm() correctly returned it
+  // to `pending` for a retry, and then no alarm was ever set for it — the next
+  // alarm belonged to Tuesday's post, so Monday's sat at attempts=1 of 6 until
+  // isStale abandoned it. nextDue() already knows how to pick it up; it just
+  // needs the runtime to call alarm() again.
+  const overdue = pending.filter((t) => t <= now);
+  if (overdue.length > 0) return now;
+
+  return pending.filter((t) => t > now).sort((a, b) => a - b)[0] ?? null;
 }
 
 /**

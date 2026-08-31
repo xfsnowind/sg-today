@@ -183,8 +183,39 @@ export class IgScheduler {
       const { id } = (await req.json()) as { id?: string };
       const posts = await this.load();
       const kept = posts.filter((p) => p.id !== id);
-      await this.state.storage.put(KEY, kept);
+      // save() rather than a bare put: cancelling the post that owned the next
+      // alarm must re-arm for whatever is now soonest, or the rest of the queue
+      // stalls behind a slot that no longer exists.
+      await this.save(kept);
       return Response.json({ ok: true, removed: posts.length - kept.length });
+    }
+
+    /**
+     * Re-arm the alarm for anything already overdue and still pending.
+     *
+     * Recovery hatch for the 2026-08-31 incident: week-preview's container was
+     * still IN_PROGRESS when the 60s poll expired, alarm() put it back to
+     * `pending` for a retry, and the retry alarm was never set. Once its slot is
+     * in the past, /schedule cannot re-arm it either — validatePost rejects a
+     * past publishAt, and a themed post may only sit on its own weekly slot.
+     *
+     * This does not change any post's data, only the alarm, so it cannot post
+     * something that was not already due and approved.
+     */
+    if (url.pathname === "/run-due" && req.method === "POST") {
+      const posts = await this.load();
+      const now = Date.now();
+      const overdue = posts.filter((p) => p.state === "pending" && p.publishAt <= now);
+      if (overdue.length === 0) {
+        return Response.json({ ok: true, armed: false, detail: "nothing overdue and pending" });
+      }
+      await this.state.storage.setAlarm(now);
+      return Response.json({
+        ok: true,
+        armed: true,
+        ids: overdue.map((p) => p.id),
+        staleIds: overdue.filter((p) => isStale(p, now)).map((p) => p.id),
+      });
     }
 
     return new Response("not found", { status: 404 });
@@ -230,14 +261,21 @@ export class IgScheduler {
       const accessToken = await this.token();
       const igUserId = this.env.IG_USER_ID ?? (await resolveIgUserId(accessToken));
 
-      const containerId = await createReelContainer({
-        igUserId,
-        accessToken,
-        videoUrl: due.videoUrl,
-        // Instagram renders no markdown — see caption.ts. Applied here rather
-        // than at schedule time so the stored caption stays the reviewed text.
-        caption: captionForInstagram(due.caption),
-      });
+      // REUSE a container from a previous attempt when one exists. Meta keeps
+      // transcoding after our 60s poll gives up, so on a retry the existing
+      // container is usually FINISHED already — rebuilding would throw that
+      // progress away and hit the same timeout. Containers live 24h, and
+      // createReelContainer is only reached when there is nothing to reuse.
+      const containerId =
+        due.containerId ??
+        (await createReelContainer({
+          igUserId,
+          accessToken,
+          videoUrl: due.videoUrl,
+          // Instagram renders no markdown — see caption.ts. Applied here rather
+          // than at schedule time so the stored caption stays the reviewed text.
+          caption: captionForInstagram(due.caption),
+        }));
       due.containerId = containerId;
 
       // Poll until Meta finishes transcoding. Bounded so a stuck container
@@ -248,6 +286,10 @@ export class IgScheduler {
         status = await getContainerStatus(containerId, accessToken);
       }
       if (status !== "FINISHED") {
+        // A reused container that EXPIRED or ERRORed cannot be recovered, but a
+        // fresh one can — drop the id so the next attempt rebuilds instead of
+        // re-polling a dead container forever.
+        if (status === "EXPIRED" || status === "ERROR") delete due.containerId;
         throw new GraphError(`container ${status}`, "poll", status === "IN_PROGRESS");
       }
 

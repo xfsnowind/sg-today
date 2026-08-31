@@ -78,8 +78,26 @@ describe("nextAlarmAt", () => {
     expect(nextAlarmAt([post({ state: "published" })], NOW)).toBeNull();
   });
 
-  it("ignores overdue posts — those are for nextDue, not a future alarm", () => {
-    expect(nextAlarmAt([post({ publishAt: NOW - 1 })], NOW)).toBeNull();
+  it("arms immediately for an overdue pending post rather than stranding it", () => {
+    // Regression, 2026-08-31: week-preview's container was still IN_PROGRESS
+    // when the 60s poll ran out, so alarm() put it back to `pending` for a
+    // retry. But this function only considered publishAt > now, so the retry
+    // alarm was never set — the next alarm went to Tuesday's post and Monday's
+    // sat pending until isStale abandoned it. attempts stopped at 1 of 6.
+    expect(nextAlarmAt([post({ publishAt: NOW - 1 })], NOW)).toBe(NOW);
+  });
+
+  it("prefers an overdue post over a future one, so a backlog drains first", () => {
+    const posts = [
+      post({ id: "future", publishAt: NOW + 5000 }),
+      post({ id: "late", publishAt: NOW - 60_000 }),
+    ];
+    expect(nextAlarmAt(posts, NOW)).toBe(NOW);
+  });
+
+  it("still ignores an overdue post that is no longer pending", () => {
+    expect(nextAlarmAt([post({ publishAt: NOW - 1, state: "failed" })], NOW)).toBeNull();
+    expect(nextAlarmAt([post({ publishAt: NOW - 1, state: "published" })], NOW)).toBeNull();
   });
 });
 
