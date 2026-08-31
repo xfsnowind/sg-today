@@ -182,6 +182,40 @@ A retriable failure returns the post to `pending` and the runtime retries the
 alarm. A permanent one goes to `failed` and stays — that is deliberate, so a bad
 token cannot burn six attempts and then give up having posted nothing.
 
+### The failure mode that looks like success
+
+On 2026-08-31 `week-preview` missed its 08:00 slot and nothing reported it. The
+post was neither `published` nor `failed` — it was `pending`, which looks healthy
+in every field except the clock. Three things came out of it:
+
+- **`nextAlarmAt` skipped overdue posts.** It only considered `publishAt > now`,
+  so once a slot passed with the post still pending, no alarm was ever armed
+  again. An overdue pending post now arms the alarm for `now`.
+- **`STALE_AFTER_MS` is 20h, was 6h.** 6h was tighter than the observed GitHub
+  Actions trigger drift (median 84min; recent days 3–9h), so a late alarm threw
+  away a post that was still fine. What actually expires is the Graph container
+  at 24h — the content does not.
+- **The worker emails its own alerts** (`src/alert.ts`). Any post reaching
+  `failed` sends one immediately, and an **hourly** cron sweeps for pending posts
+  past their slot, re-arms the alarm and emails. Needs `RESEND_API_KEY` and
+  `ADMIN_EMAIL` as worker secrets; without them alerts log loudly rather than
+  sending, so check the worker log if you expected mail.
+
+Manual equivalents of the sweep:
+
+```bash
+# Alert + re-arm anything overdue (what the hourly cron calls)
+curl -sS -X POST "$WORKER_URL/sweep-stuck" -H "Authorization: Bearer $SCHEDULE_TOKEN"
+
+# Re-arm only, no email
+curl -sS -X POST "$WORKER_URL/run-due" -H "Authorization: Bearer $SCHEDULE_TOKEN"
+```
+
+**`wrangler deploy` silently disables publishing.** It resets vars to the
+`wrangler.toml` defaults, and `PUBLISH_ENABLED` ships as `"0"` on purpose. Always
+deploy with `--var PUBLISH_ENABLED:1`, then confirm `publishEnabled: true` in
+`/status`.
+
 ## What this skill does not do
 
 - **Generate posts** → `/sg-today-weekly-batch`
