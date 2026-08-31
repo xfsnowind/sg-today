@@ -7,10 +7,12 @@
     "dev": "wrangler dev",
     "deploy:cf": "wrangler deploy",
     "tail:cf": "wrangler tail",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "queue": "tsx --env-file=../../.env --disable-warning=DEP0205 scripts/ig-queue.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4",
+    "tsx": "^4",
     "typescript": "^5",
     "wrangler": "^4"
   }

@@ -1,0 +1,150 @@
+/**
+ * Human-readable rendering of the publish queue.
+ *
+ * WHY THIS EXISTS. The queue lives in Durable Object storage written through the
+ * KV API, and nothing outside the worker can read it: the dashboard's Data Studio
+ * only queries SQL-API data (KV entries sit in a `__cf_kv` table it cannot read),
+ * `wrangler` has no Durable Objects command group at all, and the DO REST API
+ * exposes only a `hasStoredData` boolean. The worker's own /status is the single
+ * window onto the schedule — but it returns ~8.5KB of JSON that is three quarters
+ * caption text, which is not a window anyone reads.
+ *
+ * So this renders the same data as a table you can take in at a glance, and
+ * pulls the three things that have actually bitten us to the top: a pending post
+ * past its slot, pending posts with no alarm behind them, and dry-run mode.
+ *
+ * Kept free of IO so the output can be asserted without a token or a network
+ * call; `scripts/ig-queue.ts` does the fetching.
+ */
+
+export interface QueuePost {
+  id: string;
+  theme: string;
+  publishAt: number;
+  state: string;
+  attempts: number;
+  error?: string;
+  caption?: string;
+  videoUrl?: string;
+  containerId?: string;
+  mediaId?: string;
+}
+
+export interface StatusPayload {
+  publishEnabled: boolean;
+  tokenDaysLeft: number | null;
+  tokenRotated: boolean;
+  nextAlarmAt: number | null;
+  posts: QueuePost[];
+}
+
+const SGT_OFFSET_HOURS = 8;
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** `Mon 31 Aug 08:00` in SGT. Slots are authored in SGT, so UTC would read wrong. */
+export function formatSgt(epochMs: number): string {
+  const d = new Date(epochMs + SGT_OFFSET_HOURS * 3600_000);
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${hh}:${mm}`;
+}
+
+/** Days until expiry below this warns. Tokens last 60d and never self-renew. */
+const TOKEN_WARN_DAYS = 14;
+
+/**
+ * A pending post is briefly "past its slot" during a normal publish — the alarm
+ * fires at the slot and the container poll takes up to a minute. Only flag past
+ * that, so a healthy publish in flight does not read as broken.
+ */
+const OVERDUE_GRACE_MS = 30 * 60_000;
+
+const STATE_MARK: Record<string, string> = {
+  published: "✓",
+  pending: "·",
+  failed: "✗",
+};
+
+export function renderQueue(status: StatusPayload, now: number): string {
+  const out: string[] = [];
+  const posts = [...status.posts].sort((a, b) => a.publishAt - b.publishAt);
+  const pending = posts.filter((p) => p.state === "pending");
+  const overdue = pending.filter((p) => now - p.publishAt > OVERDUE_GRACE_MS);
+
+  out.push("IG publish queue");
+  out.push(`  as of ${formatSgt(now)} SGT`);
+  out.push("");
+
+  // Warnings first: the point of running this is to notice trouble, and trouble
+  // at the bottom of a table gets scrolled past.
+  const warnings: string[] = [];
+  if (!status.publishEnabled) {
+    warnings.push(
+      "⚠  DRY RUN — PUBLISH_ENABLED is not 1, so nothing will actually post.",
+      "   `wrangler deploy` resets it to the wrangler.toml default; redeploy with",
+      "   `--var PUBLISH_ENABLED:1`.",
+    );
+  }
+  if (overdue.length > 0) {
+    warnings.push(
+      `⚠  ${overdue.length} post(s) OVERDUE — past their slot and still pending.`,
+      '   Re-arm with: curl -X POST $WORKER_URL/run-due -H "Authorization: Bearer $SCHEDULE_TOKEN"',
+    );
+  }
+  if (pending.length > 0 && status.nextAlarmAt === null) {
+    warnings.push(
+      `⚠  ${pending.length} pending post(s) but NO ALARM armed — none of them will fire.`,
+    );
+  }
+  if (status.tokenDaysLeft !== null && status.tokenDaysLeft < TOKEN_WARN_DAYS) {
+    warnings.push(
+      `⚠  IG token expires in ${status.tokenDaysLeft}d — rotate with`,
+      "   `wrangler secret put IG_ACCESS_TOKEN`.",
+    );
+  }
+  if (warnings.length > 0) out.push(...warnings, "");
+
+  if (posts.length === 0) {
+    out.push("  (no posts scheduled)");
+  } else {
+    const idW = Math.max(4, ...posts.map((p) => p.id.length));
+    out.push(`    ${"slot (SGT)".padEnd(17)} ${"post".padEnd(idW)}  att  note`);
+    out.push(`    ${"-".repeat(17)} ${"-".repeat(idW)}  ---  ----`);
+    for (const p of posts) {
+      const isOverdue = p.state === "pending" && now - p.publishAt > OVERDUE_GRACE_MS;
+      const note = [isOverdue ? "OVERDUE" : "", p.state === "failed" ? "FAILED" : "", p.error ?? ""]
+        .filter(Boolean)
+        .join(" — ");
+      out.push(
+        `  ${STATE_MARK[p.state] ?? "?"} ${formatSgt(p.publishAt).padEnd(17)} ` +
+          `${p.id.padEnd(idW)}  ${String(p.attempts).padStart(3)}  ${note}`.trimEnd(),
+      );
+    }
+  }
+
+  out.push("");
+  const counts = posts.reduce<Record<string, number>>((acc, p) => {
+    acc[p.state] = (acc[p.state] ?? 0) + 1;
+    return acc;
+  }, {});
+  const tally = Object.entries(counts)
+    .map(([s, n]) => `${n} ${s}`)
+    .join(", ");
+  out.push(`  ${posts.length} post(s)${tally ? `: ${tally}` : ""}`);
+  out.push(
+    `  next alarm: ${
+      status.nextAlarmAt === null ? "none armed" : `${formatSgt(status.nextAlarmAt)} SGT`
+    }`,
+  );
+  out.push(
+    `  token: ${
+      status.tokenDaysLeft === null
+        ? "expiry unknown"
+        : `${status.tokenDaysLeft}d left${status.tokenRotated ? "" : " (never rotated)"}`
+    }`,
+  );
+  if (!status.publishEnabled) out.push("  publishing: DRY RUN");
+
+  return out.join("\n");
+}

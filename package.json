@@ -7,6 +7,7 @@
     "lint": "turbo lint",
     "test": "turbo test",
     "test:e2e": "pnpm --filter @sg-today/web test:e2e",
+    "ig:queue": "pnpm --filter @sg-today/ig-publisher queue",
     "format": "oxfmt",
     "prepare": "husky"
   },

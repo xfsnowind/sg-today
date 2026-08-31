@@ -155,8 +155,9 @@ Report `publishEnabled`, each post's state, and the next alarm time **in SGT**
 ## Inspecting and cancelling
 
 ```bash
-# What is queued
-curl -sS "$WORKER_URL/status" -H "Authorization: Bearer $SCHEDULE_TOKEN"
+# What is queued — one readable table (this is the one to reach for)
+pnpm ig:queue
+pnpm ig:queue --json     # raw /status, for piping
 
 # Drop one post
 curl -sS -X POST "$WORKER_URL/cancel" -H "Authorization: Bearer $SCHEDULE_TOKEN" \
@@ -164,6 +165,30 @@ curl -sS -X POST "$WORKER_URL/cancel" -H "Authorization: Bearer $SCHEDULE_TOKEN"
 ```
 
 To change a time, re-schedule the same `id` — no need to cancel first.
+
+`pnpm ig:queue` reads `/status` and prints slot (SGT) / post / attempts, pulling
+warnings to the top: a pending post past its slot, pending posts with no alarm
+armed, dry-run mode, and a token near expiry. It leaves captions out — they are
+~740 chars each and three quarters of why raw `/status` is unreadable.
+
+**There is no way to see the queue in the Cloudflare dashboard.** Verified
+2026-08-31, and worth knowing so nobody hunts for it:
+
+- **Cron triggers** (Settings → Trigger events) shows only the two worker-level
+  crons. Post scheduling is a Durable Object **alarm**, not a cron, and only one
+  alarm exists at a time — it points at the soonest pending slot.
+- **DO Data Studio** (Compute → Durable Objects → Data Studio) can only query
+  data written via the SQL API. This worker stores the queue with the KV API
+  (`storage.put`), which lands in a hidden `__cf_kv` table that the SQL API
+  explicitly cannot read.
+- **A pending alarm time is not exposed anywhere** — not the dashboard, not
+  `wrangler` (there is no `wrangler durable-objects` command at all), not the
+  REST API (whose DO surface is two GETs returning a `hasStoredData` boolean).
+  In-code `ctx.storage.getAlarm()` is the only read.
+
+Note that `/status`'s `nextAlarmAt` is *computed* from the queue, not read from
+storage — so it shows a plausible time even if the stored alarm were actually
+missing. That was the blind spot behind the 2026-08-31 miss.
 
 ## When something fails
 
