@@ -36,6 +36,7 @@ import {
 } from "./graph.js";
 import { captionForInstagram } from "./caption.js";
 import { pickToken, needsRefresh, daysUntilExpiry, type StoredToken } from "./token-store.js";
+import { renderFailureAlert, renderStuckAlert, sendAlert } from "./alert.js";
 import {
   nextDue,
   nextAlarmAt,
@@ -49,6 +50,14 @@ export interface Env {
   IG_SCHEDULER: DurableObjectNamespace;
   /** Long-lived Instagram Graph token. `wrangler secret put IG_ACCESS_TOKEN`. */
   IG_ACCESS_TOKEN: string;
+  /**
+   * Failure alerting. Without these the worker still publishes, but a failure
+   * is invisible — which is how 2026-08-31/week-preview went unnoticed. Set via
+   * `wrangler secret put RESEND_API_KEY` / `ADMIN_EMAIL`.
+   */
+  RESEND_API_KEY?: string;
+  ADMIN_EMAIL?: string;
+  RESEND_FROM?: string;
   /**
    * Graph RESOURCE id for the account (17841438439411131). Deliberately NOT the
    * id `/me` reports (28287291274216517) — that one is an app-scoped identity
@@ -202,6 +211,26 @@ export class IgScheduler {
      * This does not change any post's data, only the alarm, so it cannot post
      * something that was not already due and approved.
      */
+    /**
+     * Cron-driven sweep: alert on anything stuck past its slot, and re-arm it.
+     *
+     * Separate from /run-due (the manual hatch) because this one also emails.
+     * It is the safety net for the class of failure where no state says
+     * "failed" — a pending post with no alarm behind it looks healthy in every
+     * field except the clock.
+     */
+    if (url.pathname === "/sweep-stuck" && req.method === "POST") {
+      const posts = await this.load();
+      const now = Date.now();
+      const alert = renderStuckAlert(posts, now);
+      if (!alert) return Response.json({ armed: false, ids: [] });
+
+      const stuck = posts.filter((p) => p.state === "pending" && p.publishAt <= now);
+      await this.state.storage.setAlarm(now);
+      await sendAlert(alert, this.env);
+      return Response.json({ armed: true, ids: stuck.map((p) => p.id) });
+    }
+
     if (url.pathname === "/run-due" && req.method === "POST") {
       const posts = await this.load();
       const now = Date.now();
@@ -237,6 +266,7 @@ export class IgScheduler {
       due.error = `abandoned: alarm fired ${Math.round((now - due.publishAt) / 3.6e6)}h late`;
       console.error(`[ig-publisher] ${due.id} ${due.error}`);
       await this.save(posts);
+      await sendAlert(renderFailureAlert(due, now), this.env);
       return;
     }
 
@@ -245,6 +275,10 @@ export class IgScheduler {
       due.error = "PUBLISH_ENABLED is not 1 — dry run, nothing was posted";
       console.warn(`[ig-publisher] DRY RUN would publish ${due.id} → ${due.videoUrl}`);
       await this.save(posts);
+      // Worth an email: a deploy without `--var PUBLISH_ENABLED:1` silently
+      // resets this to the wrangler.toml default, so "we thought it was live"
+      // is a real failure mode, not a config typo someone would notice.
+      await sendAlert(renderFailureAlert(due, now), this.env);
       return;
     }
 
@@ -312,6 +346,7 @@ export class IgScheduler {
       }
       due.state = "failed";
       console.error(`[ig-publisher] ${due.id} FAILED permanently: ${due.error}`);
+      await sendAlert(renderFailureAlert(due, now), this.env);
     }
 
     await this.save(posts);
@@ -332,11 +367,29 @@ export default {
    * still be valid to be refreshed, and once it lapses recovery means redoing the
    * Meta dashboard flow by hand. Weekly leaves ~8 attempts before that.
    */
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env): Promise<void> {
     const id = env.IG_SCHEDULER.idFromName("singleton");
-    const res = await env.IG_SCHEDULER.get(id).fetch("https://do/refresh-token", {
-      method: "POST",
-    });
+    const stub = env.IG_SCHEDULER.get(id);
+
+    // The hourly sweep runs on every tick; the token refresh only on its weekly
+    // one. Keyed on the cron expression so adding a schedule cannot accidentally
+    // start refreshing the token 24x a day — each refresh mints a new token, and
+    // burning through them on a timer is how a working setup breaks quietly.
+    const WEEKLY_TOKEN_CRON = "0 2 * * 1";
+
+    // Sweep first, and unconditionally: a token failure must not swallow it.
+    // This is the check that would have caught 2026-08-31 — the post was neither
+    // published nor failed, just pending with no alarm behind it, and nothing
+    // anywhere reported that.
+    const sweep = await stub.fetch("https://do/sweep-stuck", { method: "POST" });
+    const swept = (await sweep.json()) as { armed: boolean; ids: string[] };
+    if (swept.armed) {
+      console.warn(`[ig-publisher] swept stuck posts, re-armed: ${swept.ids.join(", ")}`);
+    }
+
+    if (event.cron !== WEEKLY_TOKEN_CRON) return;
+
+    const res = await stub.fetch("https://do/refresh-token", { method: "POST" });
     const out = (await res.json()) as { ok: boolean; detail: string };
     if (out.ok) console.log(`[ig-publisher] token: ${out.detail}`);
     else console.error(`[ig-publisher] ⚠️  TOKEN REFRESH FAILED — ${out.detail}`);

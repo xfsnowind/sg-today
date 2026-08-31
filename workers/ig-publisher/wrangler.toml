@@ -13,12 +13,19 @@ class_name = "IgScheduler"
 tag = "v1"
 new_sqlite_classes = ["IgScheduler"]
 
-# Weekly token refresh (Mondays 02:00 UTC = 10:00 SGT, well before the 09:00
-# Monday publish slot in case a refresh is what unblocks it). Long-lived
-# Instagram tokens expire after 60 days and never renew themselves; see
-# src/token-store.ts.
+# Two jobs share `scheduled()`; it tells them apart by cron expression.
+#
+#  - Hourly: sweep for posts stuck past their slot, re-arm the alarm and email.
+#    Hourly rather than weekly because 2026-08-31/week-preview sat pending with
+#    no alarm behind it and would have been abandoned ~6h later — a weekly sweep
+#    would have found it the following Monday, long dead. Cheap: one storage
+#    read, and it only emails when something is actually stuck.
+#  - Weekly token refresh (Mondays 02:00 UTC = 10:00 SGT, before the Monday
+#    publish slot in case a refresh is what unblocks it). Long-lived Instagram
+#    tokens expire after 60 days and never renew themselves; see
+#    src/token-store.ts.
 [triggers]
-crons = ["0 2 * * 1"]
+crons = ["0 * * * *", "0 2 * * 1"]
 
 [observability]
 enabled = true

@@ -110,6 +110,26 @@ describe("isStale", () => {
     // A worker outage must not cause Friday's post to go out on Sunday.
     expect(isStale(post({ publishAt: NOW }), NOW + STALE_AFTER_MS + 1)).toBe(true);
   });
+
+  it("is 20h — wide enough to recover a same-day miss, inside the container's 24h life", () => {
+    // Raised from 6h on 2026-08-31. The old value was tuned as if the CONTENT
+    // went stale, but a "what's on this week" carousel does not expire in a few
+    // hours; what actually expires is the Graph container (24h). 6h also sat
+    // dangerously close to the observed GitHub Actions trigger drift (median
+    // 84min, several 3-9h days), so a late alarm could abandon a good post.
+    expect(STALE_AFTER_MS).toBe(20 * 60 * 60 * 1000);
+  });
+
+  it("still recovers a post found hours late", () => {
+    // The 2026-08-31 incident was noticed 2.3h after the slot. Under the old 6h
+    // ceiling, finding it 4h later would have been too late.
+    expect(isStale(post({ publishAt: NOW }), NOW + 10 * 3600_000)).toBe(false);
+  });
+
+  it("still refuses to publish a post a full day late", () => {
+    // The guard must keep its point: Monday's post never goes out on Tuesday.
+    expect(isStale(post({ publishAt: NOW }), NOW + 24 * 3600_000)).toBe(true);
+  });
 });
 
 describe("validatePost", () => {

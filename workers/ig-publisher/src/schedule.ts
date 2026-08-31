@@ -25,11 +25,21 @@ export interface ScheduledPost {
 export const MAX_ATTEMPTS = 6;
 
 /**
- * A container expires 24h after creation, so a post whose alarm fires far later
- * than planned (worker outage, a schedule set in the past) must not silently
- * publish stale content days late.
+ * How late a post may still publish before it is abandoned.
+ *
+ * Raised 6h → 20h on 2026-08-31. The original value was tuned as if the CONTENT
+ * went stale, but these carousels list "what's on this week" — a few hours late
+ * costs nothing. What genuinely expires is the Graph container (24h), so 20h
+ * keeps a 4h margin and still guarantees the real invariant: Monday's post never
+ * goes out on Tuesday, because the next slot arrives first.
+ *
+ * 6h was also uncomfortably close to observed infrastructure drift (GitHub
+ * Actions trigger delay ran a median of 84min with several 3-9h days), which
+ * would have abandoned a perfectly good post for being noticed late. The
+ * 2026-08-31 miss was found 2.3h in; under 6h, spotting it after lunch would
+ * have been too late.
  */
-export const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
+export const STALE_AFTER_MS = 20 * 60 * 60 * 1000;
 
 export function isStale(post: ScheduledPost, now: number): boolean {
   return now - post.publishAt > STALE_AFTER_MS;
