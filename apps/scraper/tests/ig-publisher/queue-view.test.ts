@@ -159,22 +159,118 @@ describe("renderQueue", () => {
     expect(out).toMatch(/no posts/i);
   });
 
-  it("shows the error on a failed post so the cause is visible in the table", () => {
-    const out = renderQueue(
-      payload({
-        posts: [
-          {
-            id: "x/tech",
-            theme: "tech",
-            publishAt: SLOT,
-            state: "failed",
-            attempts: 6,
-            error: "container EXPIRED",
-          },
-        ],
-      }),
-      SLOT + HOUR,
-    );
-    expect(out).toContain("container EXPIRED");
+  describe("renderQueue detail mode", () => {
+    const withContent = payload({
+      posts: [
+        {
+          id: "2026-09-01/tech",
+          theme: "tech",
+          publishAt: SLOT + 24 * HOUR,
+          state: "pending",
+          attempts: 0,
+          caption: "Six tech things worth your evenings.\n\n#SGToday #TechSG",
+          videoUrl: "https://cdn.sgtoday.sg/2026-09-01/instagram/tech/reel-2026-09-01.mp4",
+        },
+        {
+          id: "2026-09-02/family",
+          theme: "family",
+          publishAt: SLOT + 48 * HOUR,
+          state: "pending",
+          attempts: 0,
+          caption: "Family picks for the week.",
+          videoUrl: "https://cdn.sgtoday.sg/2026-09-02/instagram/family/reel.mp4",
+        },
+      ],
+    });
+
+    it("prints the caption that each slot will actually post", () => {
+      // The whole point: knowing WHAT goes out on Tuesday, not just that
+      // something does.
+      const out = renderQueue(withContent, SLOT, { detail: true });
+      expect(out).toContain("Six tech things worth your evenings.");
+      expect(out).toContain("#SGToday #TechSG");
+    });
+
+    it("prints the reel URL, since that is the other half of what gets posted", () => {
+      const out = renderQueue(withContent, SLOT, { detail: true });
+      expect(out).toContain("reel-2026-09-01.mp4");
+    });
+
+    it("keeps the summary table as well, so the overview is not lost", () => {
+      const out = renderQueue(withContent, SLOT, { detail: true });
+      expect(out).toContain("slot (SGT)");
+      expect(out).toContain("next alarm:");
+    });
+
+    it("groups content under each slot in slot order", () => {
+      const out = renderQueue(withContent, SLOT, { detail: true });
+      expect(out.indexOf("Six tech things")).toBeLessThan(out.indexOf("Family picks"));
+    });
+
+    it("labels each block with its slot time and theme", () => {
+      const out = renderQueue(withContent, SLOT, { detail: true });
+      expect(out).toContain("Tue 1 Sep 08:00");
+      expect(out).toContain("2026-09-01/tech");
+    });
+
+    it("filters to one theme when asked, so a single slot can be checked", () => {
+      const out = renderQueue(withContent, SLOT, { detail: true, only: "tech" });
+      expect(out).toContain("Six tech things");
+      expect(out).not.toContain("Family picks");
+    });
+
+    it("matches the filter against the id too, not just the theme", () => {
+      const out = renderQueue(withContent, SLOT, { detail: true, only: "2026-09-02" });
+      expect(out).toContain("Family picks");
+      expect(out).not.toContain("Six tech things");
+    });
+
+    it("says so plainly when a filter matches nothing", () => {
+      // Silence would read as "this slot has no caption", which is a different
+      // and much more alarming thing.
+      const out = renderQueue(withContent, SLOT, { detail: true, only: "nosuchtheme" });
+      expect(out).toMatch(/no posts match/i);
+    });
+
+    it("flags a pending post that has no caption stored", () => {
+      // A pending post with no caption would publish an empty caption. That is a
+      // defect worth seeing before the slot, not after.
+      const out = renderQueue(
+        payload({
+          posts: [
+            { id: "x/tech", theme: "tech", publishAt: SLOT + HOUR, state: "pending", attempts: 0 },
+          ],
+        }),
+        SLOT,
+        { detail: true },
+      );
+      expect(out).toMatch(/no caption/i);
+    });
+
+    it("stays off by default, keeping the plain table compact", () => {
+      const out = renderQueue(withContent, SLOT);
+      expect(out).not.toContain("Six tech things");
+    });
+  });
+
+  describe("renderQueue", () => {
+    it("shows the error on a failed post so the cause is visible in the table", () => {
+      const out = renderQueue(
+        payload({
+          posts: [
+            {
+              id: "x/tech",
+              theme: "tech",
+              publishAt: SLOT,
+              state: "failed",
+              attempts: 6,
+              error: "container EXPIRED",
+            },
+          ],
+        }),
+        SLOT + HOUR,
+      );
+      expect(out).toContain("container EXPIRED");
+    });
   });
 });

@@ -66,7 +66,14 @@ const STATE_MARK: Record<string, string> = {
   failed: "✗",
 };
 
-export function renderQueue(status: StatusPayload, now: number): string {
+export interface RenderOptions {
+  /** Also print the caption and reel URL each slot will publish. */
+  detail?: boolean;
+  /** Restrict the detail blocks to posts whose theme or id contains this. */
+  only?: string;
+}
+
+export function renderQueue(status: StatusPayload, now: number, opts: RenderOptions = {}): string {
   const out: string[] = [];
   const posts = [...status.posts].sort((a, b) => a.publishAt - b.publishAt);
   const pending = posts.filter((p) => p.state === "pending");
@@ -146,5 +153,50 @@ export function renderQueue(status: StatusPayload, now: number): string {
   );
   if (!status.publishEnabled) out.push("  publishing: DRY RUN");
 
+  if (opts.detail) out.push(...renderDetail(posts, opts.only));
+
   return out.join("\n");
+}
+
+/** Indent a caption's own line breaks so the block stays visually contained. */
+function indent(text: string, pad: string): string[] {
+  return text.split("\n").map((line) => (line.length > 0 ? pad + line : ""));
+}
+
+/**
+ * What each slot will actually publish: the caption and the reel.
+ *
+ * Worth seeing BEFORE the slot — once it posts, a wrong caption is public. The
+ * queue is also the only copy that matters: the local `caption.md` can be edited
+ * after scheduling without changing what the worker holds, so this is the real
+ * answer to "what goes out on Tuesday".
+ */
+function renderDetail(posts: QueuePost[], only?: string): string[] {
+  const needle = only?.toLowerCase();
+  const shown = needle
+    ? posts.filter(
+        (p) => p.theme.toLowerCase().includes(needle) || p.id.toLowerCase().includes(needle),
+      )
+    : posts;
+
+  const out = ["", "─".repeat(72), "Content per slot"];
+  if (shown.length === 0) {
+    out.push("", `  (no posts match "${only}")`);
+    return out;
+  }
+
+  for (const p of shown) {
+    out.push("", `▸ ${formatSgt(p.publishAt)} SGT — ${p.id}  [${p.state}]`);
+    out.push(`  reel: ${p.videoUrl ?? "⚠ none stored"}`);
+    out.push("");
+    if (p.caption) {
+      out.push(...indent(p.caption, "  "));
+    } else {
+      // A pending post with no caption would publish an empty one.
+      out.push(
+        `  ⚠ no caption stored${p.state === "pending" ? " — this slot would post blank" : ""}`,
+      );
+    }
+  }
+  return out;
 }

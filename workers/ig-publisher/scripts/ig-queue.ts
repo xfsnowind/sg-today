@@ -2,7 +2,9 @@
  * Print the IG publish queue.
  *
  *   pnpm ig:queue
- *   pnpm ig:queue --json     # raw /status, for piping
+ *   pnpm ig:queue --detail          # + the caption and reel each slot will post
+ *   pnpm ig:queue --detail tech     # just that theme (or a date, e.g. 2026-09-01)
+ *   pnpm ig:queue --json            # raw /status, for piping
  *
  * Reads the worker's /status, which is the only way to see the queue at all —
  * it lives in Durable Object KV storage, which the Cloudflare dashboard,
@@ -65,7 +67,14 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(renderQueue(status, Date.now()));
+  // `--detail` optionally takes a filter: `--detail tech`. Anything starting with
+  // `-` is another flag, not the filter.
+  const di = process.argv.indexOf("--detail");
+  const detail = di >= 0;
+  const next = detail ? process.argv[di + 1] : undefined;
+  const only = next && !next.startsWith("-") ? next : undefined;
+
+  console.log(renderQueue(status, Date.now(), { detail, only }));
 }
 
 main().catch((err) => {

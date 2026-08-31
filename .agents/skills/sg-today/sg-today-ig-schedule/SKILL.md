@@ -157,7 +157,13 @@ Report `publishEnabled`, each post's state, and the next alarm time **in SGT**
 ```bash
 # What is queued — one readable table (this is the one to reach for)
 pnpm ig:queue
-pnpm ig:queue --json     # raw /status, for piping
+
+# What each slot will actually POST — caption + reel URL
+pnpm ig:queue --detail
+pnpm ig:queue --detail tech          # one theme
+pnpm ig:queue --detail 2026-09-01    # or one date
+
+pnpm ig:queue --json                 # raw /status, for piping
 
 # Drop one post
 curl -sS -X POST "$WORKER_URL/cancel" -H "Authorization: Bearer $SCHEDULE_TOKEN" \
@@ -168,8 +174,15 @@ To change a time, re-schedule the same `id` — no need to cancel first.
 
 `pnpm ig:queue` reads `/status` and prints slot (SGT) / post / attempts, pulling
 warnings to the top: a pending post past its slot, pending posts with no alarm
-armed, dry-run mode, and a token near expiry. It leaves captions out — they are
-~740 chars each and three quarters of why raw `/status` is unreadable.
+armed, dry-run mode, and a token near expiry. Captions are omitted by default —
+they are ~740 chars each and three quarters of why raw `/status` is unreadable.
+
+`--detail` adds the caption and reel URL per slot, i.e. what that slot will
+actually publish. Worth checking before a slot fires, because **the queue holds
+its own copy of the caption**: editing the local `caption.md` after scheduling
+does not change what the worker will post. Re-schedule the same `id` to update
+it. A pending post with no caption stored is flagged — it would otherwise
+publish blank.
 
 **There is no way to see the queue in the Cloudflare dashboard.** Verified
 2026-08-31, and worth knowing so nobody hunts for it:
