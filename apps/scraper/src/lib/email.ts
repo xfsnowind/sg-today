@@ -658,6 +658,474 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
   return lines.join("\n");
 }
 
+/**
+ * The figures the summary is allowed to show, computed ONCE and shared by both
+ * the text and HTML renderers.
+ *
+ * Single source of truth on purpose. Two renderers each deriving "how many
+ * events" from the digest is how a summary starts disagreeing with the body it
+ * summarises, and the summary is the half that gets believed — so the numbers
+ * are computed here and merely formatted twice.
+ *
+ * `cacheHitsSaved` folds the date and category caches together: as one number it
+ * answers "how many calls did we not pay for", which is what makes the `calls`
+ * figure next to it interpretable. The per-source split stays in the DeepSeek
+ * section, which is where someone debugging a specific cache goes.
+ */
+interface DigestHighlights {
+  totalProcessed: number;
+  dateAutoResolved: number;
+  dateNeedsReview: number;
+  categoryFixed: number;
+  categoryRules: number;
+  priceFixed: number;
+  /** null when the run did no DeepSeek work at all — the line is then omitted. */
+  deepseek: { calls: number; tokens: number; cacheHitsSaved: number } | null;
+  /** First line of the health section, or null when healthy. */
+  healthHeadline: string | null;
+  escalated: boolean;
+}
+
+function computeHighlights(
+  digest: ScrapeDigest,
+  opts: { dateCacheTotal: number; categoryCacheTotal: number },
+): DigestHighlights {
+  const { totalProcessed, date, category, price, deepseek, health } = digest;
+  const calls = deepseek?.total_api_calls ?? 0;
+  const tokens = deepseek?.total_tokens?.total ?? 0;
+  const cacheHitsSaved = opts.dateCacheTotal + opts.categoryCacheTotal;
+
+  // Summarise health as the single most urgent fact rather than re-rendering the
+  // section: an escalated zero-streak outranks a fetch failure, which outranks a
+  // 404 (upstream data rot, explicitly no action — see renderHealthSection).
+  let healthHeadline: string | null = null;
+  if (health) {
+    const blocked = (health.fetchFailures ?? []).filter((f) => f.status !== 404);
+    const notFound = (health.fetchFailures ?? []).filter((f) => f.status === 404);
+    if (health.failedSources.length > 0) {
+      healthHeadline = `FAILED: ${health.failedSources.join(", ")}`;
+    } else if (hasEscalatedHealth(health)) {
+      healthHeadline = `dry ${ZERO_STREAK_ALERT_DAYS}+ days: ${health.zeroFoundSources.join(", ")}`;
+    } else if (blocked.length > 0) {
+      healthHeadline = `blocked: ${blocked.map((f) => f.source).join(", ")}`;
+    } else if (health.zeroFoundSources.length > 0) {
+      healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
+    } else if ((health.structureWarnings ?? []).length > 0) {
+      healthHeadline = `parser structure changed: ${(health.structureWarnings ?? [])
+        .map((w) => w.source)
+        .join(", ")}`;
+    } else if (notFound.length > 0) {
+      const n = notFound.reduce((sum, f) => sum + (f.count ?? 1), 0);
+      healthHeadline = `${n} dead upstream link${n === 1 ? "" : "s"} (no action)`;
+    }
+  }
+
+  return {
+    totalProcessed,
+    dateAutoResolved: date.autoResolved.length,
+    dateNeedsReview: date.needsReview.length,
+    categoryFixed: category.fixed.length,
+    categoryRules: category.rulesSaved,
+    priceFixed: price.fixed.length,
+    deepseek: calls > 0 || cacheHitsSaved > 0 ? { calls, tokens, cacheHitsSaved } : null,
+    healthHeadline,
+    escalated: health ? hasEscalatedHealth(health) : false,
+  };
+}
+
+/**
+ * AT A GLANCE — the scannable header for the TEXT part.
+ *
+ * The body is ~150 lines of per-event logs on a normal run and every number in
+ * it renders at identical weight, so the two an operator acts on (how much
+ * landed, what it cost) had to be hunted for. Same lesson as the 2026-08-24
+ * subject-line escalation: a figure that is present but not prominent is a
+ * figure that goes unread.
+ *
+ * Markers are deliberately sparse — ⚠️ only for things needing attention, ➖ for
+ * a genuine nothing-happened. If every line carried an icon the icons would
+ * carry no information.
+ */
+function renderHighlights(h: DigestHighlights): string {
+  const lines = ["  AT A GLANCE", `  ▸ ${fmtNum(h.totalProcessed)} events processed`];
+
+  const reviewMark = h.dateNeedsReview > 0 ? "  ⚠️ REVIEW" : "";
+  lines.push(
+    `  ▸ Date:     ${h.dateAutoResolved} auto-resolved · ${h.dateNeedsReview} need review${reviewMark}`,
+  );
+  lines.push(`  ▸ Category: ${h.categoryFixed} reclassified · ${h.categoryRules} rules saved`);
+  lines.push(`  ▸ Price:    ${h.priceFixed} corrected${h.priceFixed === 0 ? "  ➖" : ""}`);
+
+  if (h.deepseek) {
+    const d = h.deepseek;
+    lines.push(
+      `  ▸ DeepSeek: ${d.calls} call${d.calls === 1 ? "" : "s"} · ${fmtNum(d.tokens)} tok · ` +
+        `${fmtNum(d.cacheHitsSaved)} cache hits saved`,
+    );
+  }
+
+  if (h.healthHeadline) {
+    lines.push(`  ▸ Health:   ${h.escalated ? "⛔" : "⚠️"} ${h.healthHeadline}`);
+  }
+
+  return lines.join("\n");
+}
+
+/** HTML-escape untrusted text (scraped titles, upstream error strings). */
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
+
+/** Palette shared by the tiles and the body highlighter. */
+/**
+ * Palette shared by the tiles and the body highlighter.
+ *
+ * GitHub's light-theme accents, chosen because they are already tuned to sit on
+ * a near-white ground at small sizes and to stay distinguishable for the common
+ * red/green colour-vision deficiencies — the section hues (purple / pink / blue)
+ * differ in lightness as well as hue, so they do not rely on hue alone. Every
+ * pairing is also carried by weight or position, never colour on its own:
+ * `[one-off]` vs `[rule saved]` differ in boldness, a zero counter is dimmed as
+ * well as grey. A client that strips colour still yields a readable digest.
+ */
+const C = {
+  alert: "#cf222e",
+  warn: "#9a6700",
+  source: "#0969da",
+  ok: "#1a7f37",
+  muted: "#8c959f",
+  text: "#1f2328",
+  /** Date/time domain — resolved timestamps and the Date section header. */
+  date: "#8250df",
+  /** Category domain — the new label a batch decided on, and its header. */
+  category: "#bf3989",
+  /**
+   * Spend — every token figure and the DeepSeek section header.
+   *
+   * Its OWN hue rather than reusing `warn`. Amber was doing double duty for
+   * "a source needs attention" and "this is what the run cost", which are
+   * unrelated facts that happened to sit two lines apart in the digest; a reader
+   * scanning for one kept landing on the other. Teal also stays clear of
+   * `source` blue and `date` purple, so the DeepSeek block cannot be mistaken
+   * for a per-event line.
+   */
+  spend: "#0f7c81",
+};
+
+/**
+ * Syntax-highlight the ALREADY-ESCAPED digest body.
+ *
+ * ORDER IS A SECURITY PROPERTY: this runs on `esc()` output, never before it.
+ * Escaping first means a scraped event title reading
+ * `<b style="color:#cf222e">42</b>` has already become inert `&lt;b …`, so the
+ * only real tags in the result are the ones added here. Highlighting first and
+ * escaping after would destroy those tags; highlighting raw text and skipping
+ * the escape would make every event title an injection vector. A test pins the
+ * order by feeding a title shaped like this function's own output.
+ *
+ * What gets emphasis, and why only these:
+ *   - section rules (────) — the only structural landmarks in a ~150-line body
+ *   - the NUMBER in `Label: N` — the label is constant, the count is the news
+ *   - token figures — the spend signal, prioritised by the operator
+ *   - `(source)` — scanning for one repeated source is how a single broken
+ *     scraper is spotted; this is what the 2026-08-24 silent breaks needed
+ *   - ⚠️ / ⛔ / FAILED / ACTION REQUIRED lines — the whole point of the digest
+ *
+ * ZERO is deliberately greyed rather than bolded. `Needs review: 0` is the
+ * healthy steady state; rendering it at the same weight as a real 12 is exactly
+ * how a line stops being read. Same reasoning as the sparse markers in the text
+ * summary — emphasis only means something while it stays scarce.
+ *
+ * Operates line-by-line: a line already claimed as an alert is not re-processed,
+ * so nested replacements can't produce tags inside tag attributes.
+ */
+function highlightBody(escaped: string): string {
+  const num = (n: string) =>
+    n === "0" ? `<span style="color:${C.muted}">0</span>` : `<b>${n}</b>`;
+
+  return escaped
+    .split("\n")
+    .map((line) => {
+      // Section rules — each block gets the hue of its own domain, so finding
+      // "the spend section" while scrolling is a colour jump rather than a read.
+      // Colour is redundant here, never load-bearing: the header text still
+      // names the section.
+      if (/^────.*────$/.test(line)) {
+        const hue = /Date/.test(line)
+          ? C.date
+          : /Category/.test(line)
+            ? C.category
+            : /DeepSeek/.test(line)
+              ? C.spend
+              : /Price/.test(line)
+                ? C.ok
+                : C.text;
+        return `<b style="color:${hue}">${line}</b>`;
+      }
+      // The report banner and the ═/AT A GLANCE header lines.
+      if (/^={4,}$/.test(line) || /^SG Today Scraper Report$/.test(line)) {
+        return `<b>${line}</b>`;
+      }
+
+      // Alert lines: claimed whole, so the number/source passes below cannot
+      // inject markup into the style attribute this adds.
+      if (/ACTION REQUIRED|FAILED \(threw\)/.test(line)) {
+        return `<b style="color:${C.alert}">${line}</b>`;
+      }
+      if (/^⚠️|Scraper Health|Fetch failures|Parser structure changed/.test(line)) {
+        return `<b style="color:${C.warn}">${line}</b>`;
+      }
+
+      let out = line;
+
+      // Quoted event titles FIRST. They are the one span that may contain
+      // arbitrary upstream text — digits, "(brackets)", the word "resolved" — so
+      // colouring them up front stops the later rules from matching inside a
+      // title and gives the line's subject a colour of its own.
+      //
+      // Anchored to the digest's OWN quoting, not to any pair of quotes: every
+      // renderer emits a title as `"…"` either after `- ` or at line start. A
+      // scraped title may itself contain a quote character (which escapes to
+      // `&quot;`), and pairing on quotes alone then split one title into two
+      // mis-coloured spans — a test feeds exactly such a title. Matching to the
+      // LAST `&quot;` on the line keeps the whole title in one span.
+      out = out.replace(
+        /^(\s*-?\s*)&quot;(.*)&quot;/,
+        (_m, lead: string, t: string) =>
+          `${lead}<span style="color:${C.text}">&quot;${t}&quot;</span>`,
+      );
+
+      // Category transitions: `[others] -> [music]`. The NEW label is the
+      // decision worth reading; the old one is context, so it dims.
+      out = out.replace(
+        /\[([a-z, ]+)\](\s*-&gt;\s*)\[([a-z, ]+)\]/g,
+        (_m, oldC: string, arrow: string, newC: string) =>
+          `<span style="color:${C.muted}">[${oldC}]</span>${arrow}` +
+          `<b style="color:${C.category}">[${newC}]</b>`,
+      );
+
+      // Resolved timestamps. A mis-parsed date is this project's most common
+      // data defect and this is the field an operator eyeballs for it.
+      out = out.replace(
+        /\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z)?)/g,
+        (_m, ts: string) => `<b style="color:${C.date}">${ts}</b>`,
+      );
+
+      // Per-call outcome verdicts.
+      out = out.replace(
+        /→ (resolved|saved|applied)\b/g,
+        (_m, w: string) => `→ <b style="color:${C.ok}">${w}</b>`,
+      );
+      out = out.replace(
+        /→ (failed|rejected|error|no-rule|unresolved)\b/g,
+        (_m, w: string) => `→ <b style="color:${C.alert}">${w}</b>`,
+      );
+
+      // `[rule saved]` is the outcome that stops future spend on this format;
+      // `[one-off]` is the unremarkable default and dims.
+      out = out.replace(/\[rule saved\]/g, `<b style="color:${C.ok}">[rule saved]</b>`);
+      out = out.replace(/\[one-off\]/g, `<span style="color:${C.muted}">[one-off]</span>`);
+
+      // `Needs review:  3` → red when non-zero, grey when 0. Its own rule
+      // because it is the only counter that means "a human must act".
+      out = out.replace(
+        /^(Needs review:\s*)(\d+)$/,
+        (_m, label: string, n: string) =>
+          label +
+          (n === "0"
+            ? `<span style="color:${C.muted}">0</span>`
+            : `<b style="color:${C.alert}">${n}</b>`),
+      );
+
+      // Remaining `Label: N` counters (Auto-resolved, Rules saved, Events
+      // reclassified, Total processed, Batches, …). Anchored to line start so a
+      // colon inside an event title is never matched.
+      // `Total tokens:` is deliberately NOT matched here — it is spend, and the
+      // token block below owns it. Without this guard the generic rule claimed
+      // the figure first and rendered the run's total cost as an ordinary
+      // black-bold counter while its label went amber.
+      out = out.replace(/^([A-Z][A-Za-z/ .-]*:\s*)(\d[\d,]*)\b/, (m, label: string, n: string) =>
+        m.startsWith("Total tokens:") ? m : label + num(n),
+      );
+
+      // TOKEN FIGURES — amber throughout, because spend is one of the two axes
+      // the operator prioritised. A count appears in five distinct shapes and
+      // every one is covered here; the earlier version highlighted only the
+      // `N tok` form and the LABELS, which left the grand total — the single
+      // number saying what the run cost — rendering at plain body weight.
+      //
+      // The amber means "this is money". Cache hits stay green (a saving, not a
+      // cost) and plain counters stay black-bold, so the hue keeps its meaning.
+
+      // 1. `12,306 tok` in the per-call log. `?` is excluded by \d — an omitted
+      //    usage must never read as a figure, let alone a free call.
+      out = out.replace(
+        /\b(\d[\d,]*) tok\b/g,
+        (_m, n: string) => `<b style="color:${C.spend}">${n}</b> tok`,
+      );
+
+      // 2. `(in 8,268 / out 27,116)` — the split matters on its own: out ≫ in is
+      //    the signature of the rule-generation blowup behind commit ec034b1d.
+      out = out.replace(
+        /\b(in|out) (\d[\d,]*)\b/g,
+        (_m, w: string, n: string) => `${w} <b style="color:${C.spend}">${n}</b>`,
+      );
+
+      // 3. `Total tokens: 35,384` and 4. the `TOTAL  35,384` table row. The
+      //    label AND its figure, so the row reads as one amber unit. Applied
+      //    before the generic `Label: N` counter rule below, which would
+      //    otherwise claim the number as an ordinary black-bold count.
+      out = out.replace(
+        /\b(Total tokens|TOTAL)\b(:?\s+)(\d[\d,]*)/g,
+        (_m, label: string, gap: string, n: string) =>
+          `<b style="color:${C.spend}">${label}</b>${gap}<b style="color:${C.spend}">${n}</b>`,
+      );
+      // 5. Per-(source × kind) rows: `category  4 calls  35,384`. The trailing
+      //    total has no label of its own, so it is anchored to `N calls`.
+      out = out.replace(
+        /(\d+ calls?\s+)(\d[\d,]*)/g,
+        (_m, calls: string, n: string) => `${calls}<b style="color:${C.spend}">${n}</b>`,
+      );
+      // Any remaining bare `Total tokens` / `TOTAL` label (a legacy snapshot with
+      // no usage reported renders the label alone).
+      out = out.replace(
+        /\b(?:Total tokens|TOTAL)\b(?!<)/g,
+        (m) => `<b style="color:${C.spend}">${m}</b>`,
+      );
+
+      // Cache hits — the "calls we did not pay for" figure. MUST run before the
+      // `(source)` rule below, which would otherwise match this line's literal
+      // "(saved)" and colour the word instead of the number.
+      out = out.replace(
+        /(cache hits \(saved\):\s*)(\d[\d,]*)/gi,
+        (_m, label: string, n: string) => `${label}<b style="color:${C.ok}">${n}</b>`,
+      );
+
+      // `(sportshub)` on per-event lines. The exclusion list holds English words
+      // that appear parenthesised in digest prose and are not source names —
+      // without it "(saved)" / "(threw)" render as if they were scrapers.
+      out = out.replace(/\(([a-z][a-z0-9-]{2,})\)/g, (m, s: string) =>
+        /^(saved|threw|timeout|free|s|es)$/.test(s)
+          ? m
+          : `<span style="color:${C.source}">(${s})</span>`,
+      );
+
+      return out;
+    })
+    .join("\n");
+}
+
+/**
+ * The HTML alternative part.
+ *
+ * Design constraints, all imposed by mail clients rather than taste:
+ *   - INLINE styles only. Gmail strips `<style>` blocks in several contexts,
+ *     which would leave a bare unstyled dump.
+ *   - Tables, not flexbox, for the tile row — Outlook's Word engine ignores
+ *     modern layout.
+ *   - The detail sections are emitted verbatim inside `<pre>` with a monospace
+ *     stack. `renderCallLog` / `renderTokenUsage` align their columns with
+ *     `padEnd`, so a proportional font would destroy the alignment that code
+ *     exists to create. Re-implementing those tables as HTML would mean two
+ *     formats to keep in sync — the digest already learned that lesson with
+ *     numbers that disagree.
+ *   - No dark-mode media query: support is inconsistent and a half-applied one
+ *     inverts some panels and not others. Explicit light colours read correctly
+ *     in both, since clients that force-invert do so wholesale.
+ */
+function renderHtml(h: DigestHighlights, sections: string[], subject: string): string {
+  const tile = (label: string, value: string, note: string, accent: string) =>
+    `<td style="padding:0 6px 0 0;vertical-align:top;width:33%">` +
+    `<div style="background:#f6f8fa;border-left:3px solid ${accent};border-radius:4px;padding:10px 12px">` +
+    `<div style="font:11px/1.3 -apple-system,Segoe UI,sans-serif;color:#57606a;` +
+    `text-transform:uppercase;letter-spacing:.4px">${esc(label)}</div>` +
+    `<div style="font:600 24px/1.25 -apple-system,Segoe UI,sans-serif;color:#1f2328;` +
+    `margin-top:2px">${esc(value)}</div>` +
+    `<div style="font:12px/1.4 -apple-system,Segoe UI,sans-serif;color:#57606a">${esc(note)}</div>` +
+    `</div></td>`;
+
+  // Volume and spend get the tiles — the two the operator asked to see first.
+  const d = h.deepseek;
+  const tiles = [
+    tile(
+      "Events processed",
+      fmtNum(h.totalProcessed),
+      `${h.dateAutoResolved} dated · ${h.categoryFixed} recategorised`,
+      C.ok,
+    ),
+    d
+      ? tile(
+          "DeepSeek tokens",
+          fmtNum(d.tokens),
+          `${d.calls} call${d.calls === 1 ? "" : "s"} billed`,
+          C.spend,
+        )
+      : tile("DeepSeek tokens", "0", "no calls this run", C.muted),
+    d ? tile("Calls avoided", fmtNum(d.cacheHitsSaved), "served from cache", C.source) : "",
+  ].join("");
+
+  const rows: string[] = [];
+
+  if (h.healthHeadline) {
+    const accent = h.escalated ? C.alert : C.warn;
+    const bg = h.escalated ? "#fff1f0" : "#fff8e5";
+    rows.push(
+      `<div style="background:${bg};border-left:3px solid ${accent};border-radius:4px;` +
+        `padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328">` +
+        `<strong>${h.escalated ? "⛔ Action required" : "⚠️ Health"}</strong> — ` +
+        `${esc(h.healthHeadline)}</div>`,
+    );
+  }
+
+  rows.push(
+    `<table role="presentation" cellpadding="0" cellspacing="0" ` +
+      `style="width:100%;border-collapse:separate;margin:0 0 16px"><tr>${tiles}</tr></table>`,
+  );
+
+  // Detail sections verbatim, monospace, so existing alignment survives.
+  //
+  // The text summary is dropped here: the tiles above already say it, and in the
+  // HTML part the two rendered one under the other. The TEXT part keeps it — it
+  // has no tiles to replace it.
+  const detail = sections.filter((s) => !s.startsWith("  AT A GLANCE"));
+  rows.push(
+    // `font-variant-numeric:tabular-nums` + an explicit `font-weight` on <b>
+    // keeps the padEnd-aligned columns intact: in most monospace stacks the BOLD
+    // face is not metric-compatible with the regular one, so emphasising a number
+    // mid-table shifted every column after it (seen in-browser on the "Rules
+    // saved" / "TOTAL" rows). Tabular figures pin digit advance width across
+    // weights, so the alignment those padEnd calls exist to produce survives.
+    `<pre style="font:12px/1.5 ${MONO};font-variant-numeric:tabular-nums;` +
+      `color:#1f2328;background:#f6f8fa;` +
+      `border:1px solid #d1d9e0;border-radius:4px;padding:14px;` +
+      `white-space:pre-wrap;word-break:break-word;overflow-x:auto;margin:0">` +
+      // esc() FIRST, then highlight — see highlightBody's doc comment.
+      highlightBody(esc(detail.join("\n").trim())) +
+      `</pre>`,
+  );
+
+  return (
+    // The charset meta is REQUIRED, not boilerplate: the digest is full of
+    // non-ASCII (⚠️ ⛔ ➖ ▸, the ──── section rules, and event titles with CJK or
+    // curly quotes). Without it a client defaults to Latin-1 and every one of
+    // those renders as mojibake — verified in a browser before this line existed.
+    `<!doctype html><html><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
+    `<body style="margin:0;padding:16px;background:#ffffff">` +
+    `<div style="max-width:760px;margin:0 auto">` +
+    `<div style="font:600 16px/1.3 -apple-system,Segoe UI,sans-serif;color:#1f2328;` +
+    `margin:0 0 14px">${esc(subject)}</div>` +
+    rows.join("") +
+    `</div></body></html>`
+  );
+}
+
 export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
@@ -712,10 +1180,15 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   const alertPrefix = hasEscalatedHealth(health) ? "⛔ ACTION REQUIRED — " : "";
   const subject = `[SG Today] ${alertPrefix}${subjectLabel}: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
 
+  // Computed once, formatted twice (text + HTML) so the two parts cannot drift.
+  const highlights = computeHighlights(digest, { dateCacheTotal, categoryCacheTotal });
+
   const sections: string[] = [
     "SG Today Scraper Report",
     "========================",
     `Total processed: ${totalProcessed}`,
+    "",
+    renderHighlights(highlights),
   ];
 
   // Health first — a failed / silently-empty source is the most urgent thing
@@ -754,6 +1227,10 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   }
 
   const body = sections.join("\n");
+  // `html` is an ALTERNATIVE part, not a replacement: `text` keeps the exact
+  // format terminal / plain-text clients already get, and is the fallback if a
+  // client refuses the HTML.
+  const html = renderHtml(highlights, sections, subject);
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -770,6 +1247,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
         to: ADMIN_EMAIL,
         subject,
         text: body,
+        html,
       }),
       // L3: sendScrapeDigest is the last step of each orchestrator group; undici
       // fetch has no default timeout, so a hung Resend connection would stall
