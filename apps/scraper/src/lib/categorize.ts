@@ -329,6 +329,15 @@ const ARTS_SOURCES = new Set(["gbtb", "natgallery"]);
 // Sources that primarily host music concerts — used for music hinting
 const MUSIC_SOURCES = new Set(["sistic", "sportshub"]);
 
+/**
+ * thekallang's own show arenas, lower-cased for matching (#63).
+ *
+ * Deliberately NOT every venue the CMS reports: `Kallang Wave Mall`,
+ * `OCBC Arena`, `Other Precinct Spaces` and `Stadium Roar` host fan meets,
+ * community days and sport, so including them would mislabel those as shows.
+ */
+const ARENA_VENUES = ["national stadium", "singapore indoor stadium"];
+
 // Detect prices mentioned in description text (e.g., "$10", "SGD 25", "from $30")
 // Returns true if the description likely mentions a non-zero price
 const PRICE_PATTERNS = [
@@ -497,6 +506,32 @@ export function categorizeEvent(
       MUSIC_SOURCES.has(source) &&
       !categories.includes("music") &&
       /\b(tour|live)\b/i.test(title)
+    ) {
+      categories.push("music");
+    }
+
+    // Source-aware: a sportshub show at one of its own arenas is a show (#63).
+    //
+    // The rule above reads the title's WORDING, which a stadium tour can dodge
+    // entirely: "Maroon 5 Asia 2027" carries no tour/live/concert/band keyword,
+    // so it fell through to `others` and dropped out of /events/[date]/music.
+    // Artist names are unbounded, so no keyword table can close this.
+    //
+    // The venue can't be hidden by naming. thekallang's `venue` field is
+    // CMS-authoritative and only ever names its own venues, so an ARENA venue
+    // plus the CMS's own `Entertainment` tag identifies a show without reading
+    // the title at all. Owner's call (2026-09-02): "Music & Nightlife" covers
+    // shows generally — comedy and theatre included — so no genre split here.
+    //
+    // Deliberately narrow, because the arenas also host sport and community
+    // events: BOTH the Entertainment tag AND an arena must be present. Mall /
+    // OCBC Arena / precinct rows are excluded by ARENA_VENUES, and the tag keeps
+    // tennis and pickleball at the National Stadium out.
+    if (
+      source === "sportshub" &&
+      !categories.includes("music") &&
+      /\bEntertainment\b/i.test(titleText) &&
+      ARENA_VENUES.some((v) => text.toLowerCase().includes(v))
     ) {
       categories.push("music");
     }

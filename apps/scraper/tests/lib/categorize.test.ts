@@ -641,6 +641,89 @@ describe("categorizeEvent", () => {
     });
   });
 
+  // --- #63: big-name tours whose titles carry no music wording at all ---
+  //
+  // The `tour|live` hint above reads the title's WORDING, but a stadium tour can
+  // be named "<artist> <region> <year>" and match nothing: "Maroon 5 Asia 2027"
+  // has no tour/live/concert/band keyword, so it landed in `others` and fell out
+  // of /events/[date]/music entirely.
+  //
+  // The venue is the signal the wording can't hide: thekallang's `venue` field
+  // (sports-hub.ts:175, appended into `description` at :178) is CMS-authoritative
+  // and only ever names its own arenas. A ticketed sportshub event at the National
+  // Stadium or Singapore Indoor Stadium is a show — owner's call (2026-09-02) that
+  // "Music & Nightlife" covers shows generally, comedy and theatre included.
+  describe("source-aware — sportshub arena shows without music wording (#63)", () => {
+    // The real Maroon 5 blurb happens to contain "band" and "tour", so it would
+    // pass on the existing keyword table alone and prove nothing about the venue
+    // rule. Strip both words to isolate the behaviour under test: title and
+    // description carry NO music wording, only the arena.
+    it("tags a stadium show whose title and description have no music wording", () => {
+      const cats = categorizeEvent(
+        "Entertainment Maroon 5 Asia 2027",
+        "Three-time GRAMMY Award-winning multi-platinum group unveils the latest dates of their highly anticipated international run. (National Stadium)",
+        false,
+        "sportshub",
+      );
+      expect(cats).toContain("music");
+    });
+
+    // The genuine card as scraped — belt-and-braces, should stay music either way.
+    it("tags the real Maroon 5 card as music", () => {
+      const cats = categorizeEvent(
+        "Entertainment Maroon 5 Asia 2027",
+        "Three-time GRAMMY Award-winning multi-platinum band Maroon 5 unveils the latest dates of their highly anticipated international tour. (National Stadium)",
+        false,
+        "sportshub",
+      );
+      expect(cats).toContain("music");
+    });
+
+    it("tags an Indoor Stadium show as music", () => {
+      const cats = categorizeEvent(
+        "Entertainment Some Artist 2027",
+        "An evening with the artist. (Singapore Indoor Stadium)",
+        false,
+        "sportshub",
+      );
+      expect(cats).toContain("music");
+    });
+
+    // Guard: the arena rule must not swallow the non-show events sharing the venue.
+    it("does NOT tag a sports event at the National Stadium as music", () => {
+      const cats = categorizeEvent(
+        "Sport Singapore Tennis Open 2026",
+        "The ATP tour returns. (National Stadium)",
+        false,
+        "sportshub",
+      );
+      expect(cats).toContain("sports");
+      expect(cats).not.toContain("music");
+    });
+
+    it("does NOT tag a mall/community event as music", () => {
+      const cats = categorizeEvent(
+        "Lifestyle Fan Swap Zone at Kallang Wave Mall",
+        "Trade merch with other fans. (Kallang Wave Mall)",
+        false,
+        "sportshub",
+      );
+      expect(cats).not.toContain("music");
+    });
+
+    // Guard: the venue must come from a sportshub row, not any source that
+    // happens to mention a stadium in prose.
+    it("does NOT apply the arena rule to other sources", () => {
+      const cats = categorizeEvent(
+        "Some Unknown Event",
+        "Held at the National Stadium",
+        false,
+        "eventbrite",
+      );
+      expect(cats).not.toContain("music");
+    });
+  });
+
   // --- Fix 4: Meditation → workshops instead of sports ---
   describe("meditation — should be workshops not sports", () => {
     it("categorizes meditation as workshops", () => {
