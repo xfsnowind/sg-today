@@ -1039,7 +1039,551 @@ function highlightBody(escaped: string): string {
  *     inverts some panels and not others. Explicit light colours read correctly
  *     in both, since clients that force-invert do so wholesale.
  */
-function renderHtml(h: DigestHighlights, sections: string[], subject: string): string {
+/**
+ * One column of an HTML digest table.
+ *
+ * `align: "right"` is for figures only — magnitudes are compared by reading down
+ * a column, and a ragged right edge defeats that. `nowrap` protects short atomic
+ * values (a source name, a timestamp) from being broken mid-token when a long
+ * title squeezes the row.
+ */
+interface Col {
+  head: string;
+  align?: "right";
+  nowrap?: boolean;
+  /** Pre-built HTML for the cell. MUST already be escaped by the caller. */
+  cell: (row: never) => string;
+}
+
+/**
+ * Render one bordered + zebra table.
+ *
+ * Table markup rather than divs because Outlook's Word rendering engine ignores
+ * flexbox and grid, and inline styles on every cell because Gmail strips
+ * <style> blocks in several contexts — the same two constraints that shaped the
+ * tile row.
+ *
+ * Cell content arrives ALREADY ESCAPED from the caller. This function adds only
+ * structure, so a scraped event title cannot introduce markup through a cell —
+ * the same escape-then-decorate order `highlightBody` documents, and a test
+ * feeds an <img onerror> title through a cell to pin it.
+ *
+ * Returns "" for an empty row set: a table with nothing but a header row is
+ * chrome without information, and the digest already omits empty sections.
+ */
+function renderTable<T>(
+  title: string,
+  cols: Array<Col & { cell: (row: T) => string }>,
+  rows: T[],
+): string {
+  if (rows.length === 0) return "";
+
+  const th = cols
+    .map(
+      (c) =>
+        // `scope="col"` so a screen reader can associate each cell with its
+        // header — without it "sportshub" is announced with no hint that it is
+        // the Source. Found by the Web Interface Guidelines review.
+        `<th scope="col" style="font:600 11px/1.4 -apple-system,Segoe UI,sans-serif;` +
+        `color:#57606a;text-transform:uppercase;letter-spacing:.4px;` +
+        `text-align:${c.align ?? "left"};padding:7px 10px;` +
+        `border-bottom:2px solid #d1d9e0;white-space:nowrap">${esc(c.head)}</th>`,
+    )
+    .join("");
+
+  const tr = rows
+    .map((row, i) => {
+      const bg = i % 2 === 1 ? "#f6f8fa" : "#ffffff";
+      const td = cols
+        .map(
+          (c) =>
+            `<td style="font:12px/1.5 ${MONO};font-variant-numeric:tabular-nums;` +
+            `color:#1f2328;text-align:${c.align ?? "left"};padding:6px 10px;` +
+            `border-bottom:1px solid #eaeef2;vertical-align:top` +
+            `${c.nowrap ? ";white-space:nowrap" : ";word-break:break-word"}">${c.cell(row)}</td>`,
+        )
+        .join("");
+      return `<tr style="background:${bg}">${td}</tr>`;
+    })
+    .join("");
+
+  return (
+    // <h3>: a table title is subordinate to the <h2> section card that holds it,
+    // completing the h1 → h2 → h3 hierarchy the guidelines ask for. First-child
+    // top margin is handled by the card's own padding.
+    `<h3 style="font:600 13px/1.4 -apple-system,Segoe UI,sans-serif;color:#57606a;` +
+    `text-transform:uppercase;letter-spacing:.5px;margin:20px 0 7px">${esc(title)}</h3>` +
+    // NO role="presentation" here. This is a DATA table, and that role tells a
+    // screen reader to ignore the table semantics — which silenced all 41 <th>
+    // headers and left a blind operator an unlabelled stream of numbers. The role
+    // belongs only on the tile LAYOUT table. `<caption>` carries the accessible
+    // name (visually hidden, since the styled title div above already shows it).
+    `<table cellpadding="0" cellspacing="0" ` +
+    `style="width:100%;border-collapse:collapse;border:1px solid #d1d9e0;` +
+    `border-radius:4px;margin:0 0 4px">` +
+    `<caption style="position:absolute;width:1px;height:1px;overflow:hidden;` +
+    `clip:rect(0 0 0 0);white-space:nowrap">${esc(title)}</caption>` +
+    `<thead><tr style="background:#f6f8fa">${th}</tr></thead><tbody>${tr}</tbody></table>`
+  );
+}
+
+/**
+ * Drop the list bodies that were promoted to tables, so the HTML part does not
+ * show the same rows twice.
+ *
+ * Removes ONLY the bulleted body under each promoted heading — the counters
+ * ("Auto-resolved: 6", "Rules saved: 14") stay, because they summarise the table
+ * rather than repeat it, and the TOTAL/`Tokens by source` figures still appear in
+ * the aggregate lines an operator reconciles against the DeepSeek console.
+ *
+ * Anchored on the exact headings the renderers emit and stops at the first blank
+ * line, so an unrecognised block is left untouched rather than silently eaten —
+ * a heading rename makes the HTML show a duplicate (visible, harmless) instead of
+ * dropping data (invisible, not).
+ *
+ * The TEXT part never goes through this: it keeps every line it has today.
+ */
+function stripTabulatedBlocks(section: string): string {
+  // Headed blocks: the heading plus its indented / bulleted body go.
+  const PROMOTED = [
+    "Auto-Resolved:",
+    "Needs Manual Review:",
+    "Calls by event (",
+    "Tokens by source:",
+    "Rule learning:",
+    "Events in category batches (",
+  ];
+  // Self-contained lines with no body of their own. `Date (N calls) by source:`
+  // and `Price (…)` DO have a bulleted body, which the skip logic below consumes.
+  const PROMOTED_RE = [
+    /^Date cache hits \(saved\):/,
+    /^Category cache hits \(saved\):/,
+    /^ {2}of which via normalised title:/,
+    /^Date \(\d+ calls?.*\) by source:$/,
+    /^Price \(\d+ calls?\) by source:$/,
+  ];
+  const lines = section.split("\n");
+  const kept: string[] = [];
+  let skipping = false;
+
+  for (const line of lines) {
+    if (PROMOTED.some((p) => line.startsWith(p)) || PROMOTED_RE.some((r) => r.test(line))) {
+      skipping = true;
+      continue;
+    }
+    // A blank line ends the block; the "- " prefix is its body.
+    if (skipping) {
+      if (line.trim() === "") {
+        skipping = false;
+        continue;
+      }
+      if (line.startsWith("- ") || line.startsWith("  ")) continue;
+      skipping = false;
+    }
+    kept.push(line);
+  }
+
+  // The category / price fix lists have no heading of their own — they are a
+  // bare bulleted block right after the counters. Drop those bullets only in the
+  // sections whose lists became tables.
+  if (section.startsWith("──── Category ────")) {
+    return kept
+      .filter((l) => !l.startsWith('- "'))
+      .join("\n")
+      .trimEnd();
+  }
+  return kept.join("\n").trimEnd();
+}
+
+/** `2026-11-06T16:00:00+00:00` → `2026-11-06 16:00` for a table cell. */
+function shortTime(iso: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
+  // Unparseable input is shown verbatim rather than blanked — a malformed
+  // timestamp is exactly the defect this column exists to reveal.
+  return m ? `${m[1]} ${m[2]}` : iso;
+}
+
+/**
+ * Every uniform list as a table, GROUPED BY the digest section it belongs to.
+ *
+ * Keyed rather than returned as one flat string: the first cut emitted all eight
+ * tables in a run and pushed every counter into a single <pre> below them, which
+ * left "Auto-resolved: 3" several screens from the table it summarises and the
+ * spend totals separated from the token tables they total. `renderHtml` uses
+ * these keys to interleave each section's counters with its own tables.
+ *
+ * Only uniform lists are here: every row of each carries the same fields, so the
+ * grid is the shape the data already had. Scalar counters and the health lines
+ * stay as prose — a one-cell table is chrome, and health prose varies in shape
+ * per warning type, so forcing a grid there would make "is a table" stop meaning
+ * "has columns".
+ */
+interface SectionTables {
+  date: string;
+  category: string;
+  deepseek: string;
+}
+
+function renderTables(digest: ScrapeDigest): SectionTables {
+  const dateOut: string[] = [];
+  const categoryOut: string[] = [];
+  const out: string[] = [];
+  const { date, category, deepseek } = digest;
+
+  dateOut.push(
+    renderTable<AutoResolvedItem>(
+      "Date / Time — auto-resolved",
+      [
+        { head: "Event", cell: (e) => `<span>${esc(e.title)}</span>` },
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (e) => `<span style="color:${C.source}">${esc(e.source)}</span>`,
+        },
+        {
+          head: "Resolved to",
+          nowrap: true,
+          cell: (e) => `<b style="color:${C.date}">${esc(shortTime(e.time))}</b>`,
+        },
+        {
+          head: "Rule",
+          nowrap: true,
+          cell: (e) =>
+            e.ruleSaved
+              ? `<b style="color:${C.ok}">saved</b>`
+              : `<span style="color:${C.muted}">one-off</span>`,
+        },
+      ],
+      date.autoResolved,
+    ),
+  );
+
+  dateOut.push(
+    renderTable<NeedsReviewItem>(
+      "Date / Time — needs manual review",
+      [
+        { head: "Event", cell: (e) => `<span>${esc(e.title)}</span>` },
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (e) => `<span style="color:${C.source}">${esc(e.source)}</span>`,
+        },
+        {
+          head: "Confidence",
+          align: "right",
+          cell: (e) => `<b style="color:${C.alert}">${e.confidence}</b>`,
+        },
+        { head: "Raw text", cell: (e) => `<span>${esc(e.rawText.slice(0, 60))}</span>` },
+      ],
+      date.needsReview,
+    ),
+  );
+
+  categoryOut.push(
+    renderTable<CategoryFixItem>(
+      "Category — reclassified",
+      [
+        { head: "Event", cell: (e) => `<span>${esc(e.title)}</span>` },
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (e) => `<span style="color:${C.source}">${esc(e.source)}</span>`,
+        },
+        {
+          head: "From",
+          nowrap: true,
+          cell: (e) => `<span style="color:${C.muted}">${esc(e.oldCategory.join(", "))}</span>`,
+        },
+        {
+          head: "To",
+          nowrap: true,
+          cell: (e) => `<b style="color:${C.category}">${esc(e.newCategory.join(", "))}</b>`,
+        },
+      ],
+      category.fixed,
+    ),
+  );
+
+  const calls = deepseek?.calls ?? [];
+  out.push(
+    renderTable<(typeof calls)[number]>(
+      "DeepSeek — calls by event",
+      [
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (c) => `<span style="color:${C.source}">${esc(c.source)}</span>`,
+        },
+        { head: "Event", cell: (c) => `<span>${esc(c.title)}</span>` },
+        { head: "Kind", nowrap: true, cell: (c) => `<span>${esc(c.kind)}</span>` },
+        {
+          head: "Outcome",
+          nowrap: true,
+          cell: (c) => {
+            const bad = /fail|reject|error|unresolved/i.test(c.outcome);
+            return `<b style="color:${bad ? C.alert : C.ok}">${esc(c.outcome)}</b>`;
+          },
+        },
+        {
+          head: "Tokens",
+          align: "right",
+          nowrap: true,
+          cell: (c) => {
+            // `?` (not 0) when the provider omitted usage — an unknown cost must
+            // never read as a free call, the same rule the text log follows.
+            if (!c.usage) return `<span style="color:${C.muted}">?</span>`;
+            const retries = (c.attempts ?? 1) > 1 ? ` ×${c.attempts}` : "";
+            return `<b style="color:${C.spend}">${fmtNum(c.usage.total)}</b>${retries}`;
+          },
+        },
+      ],
+      calls,
+    ),
+  );
+
+  const usage = deepseek?.token_usage_by_source ?? {};
+  const usageRows = Object.entries(usage)
+    .flatMap(([source, byKind]) =>
+      Object.entries(byKind).map(([kind, b]) => ({ source, kind, ...b! })),
+    )
+    .sort((a, b) => b.total - a.total);
+  if (usageRows.length > 0) {
+    const t = deepseek?.total_tokens;
+    // The TOTAL row is a real <tbody> row, not a <tfoot>: several clients drop
+    // tfoot styling, and the grand total is the one figure that must not
+    // silently lose its emphasis. `isTotal` discriminates it explicitly rather
+    // than by probing for absent fields.
+    type UsageRow = {
+      isTotal: boolean;
+      source: string;
+      kind: string;
+      calls: number;
+      total: number;
+      prompt: number;
+      completion: number;
+    };
+    const tableRows: UsageRow[] = usageRows.map((r) => ({ ...r, isTotal: false }));
+    if (t) {
+      tableRows.push({
+        isTotal: true,
+        source: "",
+        kind: "",
+        calls: 0,
+        total: t.total,
+        prompt: t.prompt,
+        completion: t.completion,
+      });
+    }
+
+    out.push(
+      renderTable<UsageRow>(
+        "DeepSeek — tokens by source",
+        [
+          {
+            head: "Source",
+            nowrap: true,
+            cell: (r) =>
+              r.isTotal
+                ? `<b style="color:${C.spend}">TOTAL</b>`
+                : `<span style="color:${C.source}">${esc(r.source)}</span>`,
+          },
+          { head: "Kind", nowrap: true, cell: (r) => (r.isTotal ? "" : esc(r.kind)) },
+          { head: "Calls", align: "right", cell: (r) => (r.isTotal ? "" : String(r.calls)) },
+          {
+            head: "Tokens",
+            align: "right",
+            nowrap: true,
+            cell: (r) => `<b style="color:${C.spend}">${fmtNum(r.total)}</b>`,
+          },
+          {
+            head: "In / out",
+            align: "right",
+            nowrap: true,
+            cell: (r) =>
+              `<span style="color:${C.muted}">${fmtNum(r.prompt)} / ${fmtNum(r.completion)}</span>`,
+          },
+        ],
+        tableRows,
+      ),
+    );
+  }
+
+  // Cache hits — the calls we did NOT pay for. Date and category caches share
+  // one table with a `Cache` column: they answer the same question and splitting
+  // them into two near-identical grids reads as more structure than there is.
+  //
+  // Was a "·"-joined run that grew a segment per source — the 2026-09-01 digest
+  // had ten on one wrapped line, which is precisely the shape a column fixes.
+  type CacheRow = { cache: string; source: string; hits: number; viaTitle: number | null };
+  const titleHits = deepseek?.category_cache_title_hits_by_source ?? {};
+  const cacheRows: CacheRow[] = [
+    ...Object.entries(deepseek?.date_cache_hits_by_source ?? {}).map(([source, hits]) => ({
+      cache: "date",
+      source,
+      hits,
+      // The normalised-title fallback is category-only, so a date row has no
+      // sub-count. `null` renders as an em dash, not a misleading 0.
+      viaTitle: null,
+    })),
+    ...Object.entries(deepseek?.category_cache_hits_by_source ?? {}).map(([source, hits]) => ({
+      cache: "category",
+      source,
+      hits,
+      viaTitle: titleHits[source] ?? 0,
+    })),
+  ].sort((a, b) => b.hits - a.hits);
+
+  out.push(
+    renderTable<CacheRow>(
+      "DeepSeek — cache hits (calls avoided)",
+      [
+        { head: "Cache", nowrap: true, cell: (r) => esc(r.cache) },
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (r) => `<span style="color:${C.source}">${esc(r.source)}</span>`,
+        },
+        {
+          head: "Cache hits (saved)",
+          align: "right",
+          cell: (r) => `<b style="color:${C.ok}">${fmtNum(r.hits)}</b>`,
+        },
+        {
+          head: "via title",
+          align: "right",
+          cell: (r) =>
+            r.viaTitle === null
+              ? `<span style="color:${C.muted}">—</span>`
+              : `<span style="color:${C.muted}">${fmtNum(r.viaTitle)}</span>`,
+        },
+      ],
+      cacheRows,
+    ),
+  );
+
+  // Per-source date and price call counts. One table, `Kind` telling them apart —
+  // both are "how many calls did this source cost", so two grids would be noise.
+  type CallCountRow = { kind: string; source: string; calls: number };
+  const callCountRows: CallCountRow[] = [
+    ...Object.entries(deepseek?.date_calls_by_source ?? {}).map(([source, calls]) => ({
+      kind: "date",
+      source,
+      calls,
+    })),
+    ...Object.entries(deepseek?.price_calls_by_source ?? {}).map(([source, calls]) => ({
+      kind: "price",
+      source,
+      calls,
+    })),
+  ].sort((a, b) => b.calls - a.calls);
+
+  out.push(
+    renderTable<CallCountRow>(
+      "DeepSeek — calls by source",
+      [
+        { head: "Kind", nowrap: true, cell: (r) => esc(r.kind) },
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (r) => `<span style="color:${C.source}">${esc(r.source)}</span>`,
+        },
+        {
+          head: "Calls",
+          align: "right",
+          cell: (r) => `<b style="color:${C.spend}">${fmtNum(r.calls)}</b>`,
+        },
+      ],
+      callCountRows,
+    ),
+  );
+
+  // What phase-2 rule learning actually BOUGHT. The companion to the `learn`
+  // rows in "tokens by source": those say what it cost, this says what came of
+  // it. Rejection reasons stay individual rather than tallied — `unsafe-body`
+  // (generated JS tried to escape its sandbox) must not hide among the
+  // `failed-validation` that one-off prose produces as a matter of course.
+  const learn = deepseek?.learn_outcomes ?? [];
+  out.push(
+    renderTable<(typeof learn)[number]>(
+      `DeepSeek — rule learning (${learn.filter((o) => o.saved).length} of ${learn.length} saved)`,
+      [
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (o) => `<span style="color:${C.source}">${esc(o.source)}</span>`,
+        },
+        { head: "Event", cell: (o) => esc(o.title) },
+        {
+          head: "Verdict",
+          nowrap: true,
+          cell: (o) =>
+            o.saved
+              ? `<b style="color:${C.ok}">saved</b>`
+              : `<span style="color:${C.alert}">${esc(o.reason ?? "rejected")}</span>`,
+        },
+        {
+          head: "Pattern",
+          nowrap: true,
+          cell: (o) =>
+            o.saved
+              ? `<span style="color:${C.date}">${esc(o.pattern_name ?? "?")}</span>`
+              : `<span style="color:${C.muted}">—</span>`,
+        },
+      ],
+      learn,
+    ),
+  );
+
+  // The events inside each batched category call. A batch is billed as one call,
+  // so its row in "calls by event" can only say "17 events" — naming the members
+  // is what distinguishes a genuine mis-categorisation worth paying for from the
+  // same event being re-sent every run because its cache write never landed.
+  type BatchRow = { batch: string; source: string; title: string; id: string };
+  const batchRows: BatchRow[] = (deepseek?.calls ?? [])
+    .filter((c) => (c.batch_titles?.length ?? 0) > 0)
+    .flatMap((c, bi) =>
+      (c.batch_titles ?? []).map((t, j) => ({
+        batch: `${bi + 1} (${c.outcome})`,
+        source: (c.batch_sources ?? [])[j] ?? "",
+        title: t,
+        id: (c.batch_source_ids ?? [])[j] ?? "",
+      })),
+    );
+
+  out.push(
+    renderTable<BatchRow>(
+      "DeepSeek — events in category batches",
+      [
+        { head: "Batch", nowrap: true, cell: (r) => esc(r.batch) },
+        {
+          head: "Source",
+          nowrap: true,
+          cell: (r) => `<span style="color:${C.source}">${esc(r.source)}</span>`,
+        },
+        { head: "Event", cell: (r) => esc(r.title) },
+        {
+          head: "Source id",
+          nowrap: true,
+          cell: (r) => `<span style="color:${C.muted}">${esc(r.id)}</span>`,
+        },
+      ],
+      batchRows,
+    ),
+  );
+
+  return {
+    date: dateOut.filter(Boolean).join(""),
+    category: categoryOut.filter(Boolean).join(""),
+    deepseek: out.filter(Boolean).join(""),
+  };
+}
+
+function renderHtml(
+  h: DigestHighlights,
+  sections: string[],
+  subject: string,
+  digest: ScrapeDigest,
+): string {
   const tile = (label: string, value: string, note: string, accent: string) =>
     `<td style="padding:0 6px 0 0;vertical-align:top;width:33%">` +
     `<div style="background:#f6f8fa;border-left:3px solid ${accent};border-radius:4px;padding:10px 12px">` +
@@ -1088,39 +1632,150 @@ function renderHtml(h: DigestHighlights, sections: string[], subject: string): s
       `style="width:100%;border-collapse:separate;margin:0 0 16px"><tr>${tiles}</tr></table>`,
   );
 
-  // Detail sections verbatim, monospace, so existing alignment survives.
+  // Sections, each self-contained: heading → its counters → its own tables.
   //
-  // The text summary is dropped here: the tiles above already say it, and in the
-  // HTML part the two rendered one under the other. The TEXT part keeps it — it
-  // has no tiles to replace it.
-  const detail = sections.filter((s) => !s.startsWith("  AT A GLANCE"));
-  rows.push(
-    // `font-variant-numeric:tabular-nums` + an explicit `font-weight` on <b>
-    // keeps the padEnd-aligned columns intact: in most monospace stacks the BOLD
-    // face is not metric-compatible with the regular one, so emphasising a number
-    // mid-table shifted every column after it (seen in-browser on the "Rules
-    // saved" / "TOTAL" rows). Tabular figures pin digit advance width across
-    // weights, so the alignment those padEnd calls exist to produce survives.
-    `<pre style="font:12px/1.5 ${MONO};font-variant-numeric:tabular-nums;` +
-      `color:#1f2328;background:#f6f8fa;` +
-      `border:1px solid #d1d9e0;border-radius:4px;padding:14px;` +
-      `white-space:pre-wrap;word-break:break-word;overflow-x:auto;margin:0">` +
-      // esc() FIRST, then highlight — see highlightBody's doc comment.
-      highlightBody(esc(detail.join("\n").trim())) +
-      `</pre>`,
-  );
+  // The text summary is dropped: the tiles above already say it, and in the HTML
+  // part the two rendered one under the other. The TEXT part keeps it — it has no
+  // tiles to replace it.
+  //
+  // Blocks promoted to tables are stripped from the prose, for the same reason:
+  // rendering each one twice in the same email is worse than either form alone.
+  // The counters are NOT stripped — "Auto-resolved: 3" summarises its table
+  // rather than duplicating it, which is exactly why it belongs beside it.
+  const tables = renderTables(digest);
+  // Matched on the section's OWN heading line, not on `includes` over the whole
+  // block: the DeepSeek section body contains a "Category:" sub-block (batch
+  // counts), so a substring test over the block handed the DeepSeek section the
+  // Category table and dropped every DeepSeek one.
+  const tablesFor = (headingText: string): string => {
+    if (headingText.includes("Date")) return tables.date;
+    if (headingText.includes("DeepSeek")) return tables.deepseek;
+    if (headingText.includes("Category")) return tables.category;
+    return "";
+  };
+
+  for (const raw of sections) {
+    if (raw.startsWith("  AT A GLANCE")) continue;
+    // The report banner is replaced by the subject line + tiles above.
+    if (raw.startsWith("SG Today Scraper Report") || /^=+$/.test(raw.trim())) continue;
+    if (raw.trim() === "") continue;
+
+    const prose = stripTabulatedBlocks(raw);
+
+    // The heading line is promoted out of the monospace block into a real
+    // heading; `────` rules were a plain-text stand-in for one.
+    const lines = prose.split("\n");
+    const isRuled = /^────.*────$/.test(lines[0] ?? "");
+    const heading = isRuled ? lines[0].replace(/─/g, "").trim() : null;
+    const bodyLines = isRuled ? lines.slice(1) : lines;
+    const body = bodyLines.join("\n").trim();
+
+    // Keyed off the heading only — see tablesFor.
+    const sectionTables = heading ? tablesFor(heading) : "";
+
+    // Nothing left to show once the tables took the rows and the heading was
+    // lifted out — skip rather than emit an empty shell.
+    if (!body && !sectionTables) continue;
+
+    // Each section's hue plus a pre-mixed pale tint for its heading bar.
+    //
+    // Solid tints, NOT 8-digit hex alpha (`#8250df0f`): Outlook's Word engine
+    // drops the alpha channel and renders the colour at full strength, which
+    // would put white-on-purple-tinted text on a saturated purple bar. These are
+    // the same hues composited on white at ~6%, computed once here.
+    const [hue, tint] = heading
+      ? /Date/.test(heading)
+        ? [C.date, "#f5f1fe"]
+        : /Category/.test(heading)
+          ? [C.category, "#fdf0f6"]
+          : /DeepSeek/.test(heading)
+            ? [C.spend, "#eef7f7"]
+            : /Price/.test(heading)
+              ? [C.ok, "#eff7f1"]
+              : [C.text, "#f6f8fa"]
+      : [C.text, "#f6f8fa"];
+
+    // Spacing carries the rest of the grouping: 32px above each title bar versus
+    // 20px between a section's own table titles, so the between-section break
+    // still dominates the within-section rhythm even where colour is stripped.
+    const inner: string[] = [];
+
+    if (body) {
+      inner.push(
+        // `font-variant-numeric:tabular-nums` keeps the padEnd-aligned columns
+        // intact: in most monospace stacks the BOLD face is not metric-compatible
+        // with the regular one, so emphasising a number mid-table shifted every
+        // column after it. Tabular figures pin digit advance width across weights.
+        `<pre style="font:12px/1.5 ${MONO};font-variant-numeric:tabular-nums;` +
+          `color:#1f2328;background:#f6f8fa;` +
+          `border:1px solid #d1d9e0;border-radius:4px;padding:12px 14px;` +
+          `white-space:pre-wrap;word-break:break-word;overflow-x:auto;margin:0">` +
+          // esc() FIRST, then highlight — see highlightBody's doc comment.
+          highlightBody(esc(body)) +
+          `</pre>`,
+      );
+    }
+
+    if (sectionTables) inner.push(sectionTables);
+
+    if (heading) {
+      // A TINTED TITLE BAR, no wrapper. Two heavier treatments were tried and
+      // rejected: a 3px coloured left rule on an indented wrapper (read as
+      // decoration, and marks where a section starts but never where it ends),
+      // then a full bordered card (too much chrome — the contents are already
+      // nothing but bordered tables and panels, so the card boxed a box).
+      //
+      // What survives is the part that was actually doing the work: the heading
+      // on its own pale bar in the section's hue. The bar spans the full column
+      // width, so it reads as a divider between sections rather than an ornament
+      // on one, and the bordered tables beneath supply their own edges. Contents
+      // sit flush at the same left edge as the tiles — one column, no inset.
+      rows.push(
+        // The tint alone marks the section — no border on any side. A left rule
+        // here was the same device already rejected once, just shorter, and the
+        // pale ground plus the hue-coloured heading text is enough to separate
+        // sections without adding another line to the page.
+        `<div style="background:${tint};border-radius:4px;` +
+          `padding:11px 14px;margin:32px 0 14px">` +
+          // 20px/700 with tight tracking: the old 15px sat BELOW the 16px subject
+          // line and only 2px above the 13px table titles it parents, which
+          // inverted the hierarchy. <h2> gives assistive tech real section
+          // navigation; margin is zeroed since the bar supplies the spacing.
+          `<h2 style="font:700 20px/1.25 -apple-system,Segoe UI,sans-serif;` +
+          `letter-spacing:-.01em;color:${hue};margin:0;text-wrap:balance">` +
+          `${esc(heading)}</h2></div>` +
+          inner.join(""),
+      );
+    } else {
+      // The health block has no ──── rule of its own; it keeps its own emphasis
+      // (amber/red heading text inside the <pre>) and is not carded.
+      rows.push(...inner);
+    }
+  }
 
   return (
     // The charset meta is REQUIRED, not boilerplate: the digest is full of
     // non-ASCII (⚠️ ⛔ ➖ ▸, the ──── section rules, and event titles with CJK or
     // curly quotes). Without it a client defaults to Latin-1 and every one of
     // those renders as mojibake — verified in a browser before this line existed.
-    `<!doctype html><html><head><meta charset="utf-8">` +
+    // `lang` so a screen reader picks the right voice rather than guessing — this
+    // digest mixes English prose with CJK and Tamil event titles.
+    //
+    // `color-scheme: light only` because the palette is deliberately light: it
+    // stops a dark-mode client auto-inverting some panels and not others, which
+    // is exactly what produces a half-inverted table. Both found by the Web
+    // Interface Guidelines review.
+    `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+    `<meta name="color-scheme" content="light only">` +
+    `<meta name="theme-color" content="#ffffff">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
     `<body style="margin:0;padding:16px;background:#ffffff">` +
     `<div style="max-width:760px;margin:0 auto">` +
-    `<div style="font:600 16px/1.3 -apple-system,Segoe UI,sans-serif;color:#1f2328;` +
-    `margin:0 0 14px">${esc(subject)}</div>` +
+    // <h1> — the document's one top-level heading, so the <h2> section cards
+    // hang off something. `balance` keeps the long subject from leaving a
+    // one-word widow when it wraps on a phone.
+    `<h1 style="font:700 17px/1.35 -apple-system,Segoe UI,sans-serif;color:#1f2328;` +
+    `letter-spacing:-.01em;margin:0 0 16px;text-wrap:balance">${esc(subject)}</h1>` +
     rows.join("") +
     `</div></body></html>`
   );
@@ -1230,7 +1885,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // `html` is an ALTERNATIVE part, not a replacement: `text` keeps the exact
   // format terminal / plain-text clients already get, and is the fallback if a
   // client refuses the HTML.
-  const html = renderHtml(highlights, sections, subject);
+  const html = renderHtml(highlights, sections, subject, digest);
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
