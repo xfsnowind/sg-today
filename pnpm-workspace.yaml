@@ -72,6 +72,19 @@ overrides:
   ip-address: "^10.3.1"
   "brace-expansion@1": "^1.1.18"
   "brace-expansion@5": "^5.0.9"
+  # 2026-09 advisory wave — override rather than allow-list, same reasoning as
+  # every entry above: an actual fix beats an ignore, and 4.28.7 is a
+  # same-minor patch bump so no consumer is force-jumped.
+  # - browserslist GHSA-c83g-rgw3-j3cx (unbounded cache growth → OOM) +
+  #   GHSA-73wf-gq98-2v4g (prototype write via untrusted browserslist-stats.json).
+  #   Both patched in >=4.28.7; the lockfile resolved 4.28.2 and failed the CI
+  #   high gate on main (run 33650679678). Reaches prod as a BUILD-time
+  #   transitive only (next > styled-jsx > @babel/core >
+  #   @babel/helper-compilation-targets > browserslist, 4 paths), never on the
+  #   request path — but it is a plain patch bump, so fix it instead of
+  #   growing the ignore list. The tree carries a single 4.x line and consumers
+  #   ask for ">= 4.21.0", so an unscoped override is safe here.
+  browserslist: "^4.28.7"
 # round-4 M5: the remaining prod-high advisories are ALL build-toolchain-only
 # transitives under @cloudflare/next-on-pages > vercel > @vercel/* (path-to-regexp,
 # minimatch, undici) — build-time, never on the request path. They cannot be
