@@ -1644,3 +1644,42 @@ describe("getEvents — concertsOnly is insensitive to date (#60)", () => {
     expect(data).toHaveLength(0);
   });
 });
+
+describe("getEvents — source filter (#60 SSR payload)", () => {
+  const wednesday = new Date("2026-04-15T12:00:00+08:00");
+
+  // Why this filter exists: the /concerts SSR read is bounded, and ordering it
+  // by `on_sale_at` put ZERO thekallang rows in the payload (every headliner
+  // has a null release time, so they sort to the tail of ~250). Ordering by
+  // `start_time` instead still cut 19 of 22, because 100 chronological rows
+  // only reach a month out. Fetching them explicitly is the only fix.
+  it("restricts to the requested source", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { source: "sportshub" });
+
+    expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
+  });
+
+  it("applies alongside concertsOnly, which returns early", async () => {
+    // The concert branch short-circuits past the shared filters below it, so a
+    // filter added there would be silently dropped on this exact path — the
+    // one it was added for.
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, source: "sportshub" });
+
+    expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
+    expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
+    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+  });
+
+  it("is not applied when omitted", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true });
+
+    const sourceCalls = eventsQuery.eq.mock.calls.filter((c: unknown[]) => c[0] === "source");
+    expect(sourceCalls).toHaveLength(0);
+  });
+});

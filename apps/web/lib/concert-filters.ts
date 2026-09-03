@@ -53,3 +53,53 @@ export function matchesConcertFilter(e: Event, key: ConcertFilterKey | null, now
   if (sinceRelease < 0) return false;
   return sinceRelease <= JUST_ON_SALE_DAYS;
 }
+
+/** The non-chip axes a chip count must already respect. */
+export type ConcertScope = {
+  /** Lowercased search term, matched against title and description. */
+  search?: string;
+  /** Inclusive `YYYY-MM-DD` bounds from `DateRangePicker`. */
+  from?: string | null;
+  to?: string | null;
+};
+
+/** Apply every axis EXCEPT the chips. Shared so counts and the grid agree. */
+export function applyConcertScope(events: Event[], scope: ConcertScope): Event[] {
+  let out = events;
+  if (scope.from) out = out.filter((e) => e.start_time.slice(0, 10) >= scope.from!);
+  if (scope.to) out = out.filter((e) => e.start_time.slice(0, 10) <= scope.to!);
+  const q = scope.search?.trim().toLowerCase();
+  if (q) {
+    out = out.filter(
+      (e) => e.title.toLowerCase().includes(q) || (e.description ?? "").toLowerCase().includes(q),
+    );
+  }
+  return out;
+}
+
+/**
+ * Chip counts, scoped to the OTHER axes.
+ *
+ * A chip label is a promise about what clicking it yields. Counting the
+ * unscoped set breaks that promise the moment a search or a date range is
+ * active: typing "BTS" left the strip reading "All · 250 / Just on sale · 32"
+ * above a grid of one row, so every number on screen was wrong.
+ *
+ * Each count therefore answers "how many of what I am ALREADY looking at match
+ * this chip" — search and date range applied, chips not. The chip's own axis is
+ * excluded on purpose: including it would make the active chip report its own
+ * result count and the inactive one report zero, which tells the user nothing
+ * about where clicking would take them.
+ */
+export function concertFilterCounts(
+  events: Event[],
+  now: Date,
+  scope: ConcertScope = {},
+): Record<ConcertFilterKey, number> & { all: number } {
+  const scoped = applyConcertScope(events, scope);
+  return {
+    all: scoped.length,
+    "on-sale-recent": scoped.filter((e) => matchesConcertFilter(e, "on-sale-recent", now)).length,
+    "has-tickets": scoped.filter((e) => matchesConcertFilter(e, "has-tickets", now)).length,
+  };
+}

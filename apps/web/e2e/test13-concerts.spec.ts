@@ -104,6 +104,19 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
       }
     });
 
+    // The SERVER render matters on its own: crawlers, LLMs and first paint see
+    // it before any client refetch. The bounded SSR read ordered by
+    // `on_sale_at` contained ZERO thekallang rows (every headliner has a null
+    // release time, so they sort to the tail of ~250) and the page served
+    // community karaoke to Google. Assert on the raw HTML, not the hydrated
+    // DOM, or the client refetch masks the regression entirely.
+    await test.step("server HTML already carries the headliners", async () => {
+      if (empty) return;
+      const res = await page.request.get("/concerts");
+      const html = await res.text();
+      expect(html).toContain("thekallang.com.sg");
+    });
+
     // thekallang/sportshub shows are the stadium headliners and ALL of them
     // have on_sale_at = null, so a pure release-time sort buried every one of
     // them behind ~250 SISTIC rows and the page opened on classical recitals.
@@ -275,6 +288,61 @@ test.describe("/concerts — chip filters", () => {
       await page.waitForLoadState("networkidle");
       await expect(allChip).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByText(/No concerts match these filters/)).toHaveCount(0);
+    });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Group 2b: chip counts must track the search box.
+// A chip label promises what clicking it yields, so a search that narrows the
+// grid must narrow every count with it — including "All · N".
+// Separate test(): it drives the nav SearchBar, which no other step here does.
+// ─────────────────────────────────────────────────────────────────────────────
+test.describe("/concerts — chip counts follow the search", () => {
+  test("counts narrow with the term, and a no-match search keeps the filter bar", async ({
+    page,
+  }) => {
+    await page.goto("/concerts");
+    await page.waitForLoadState("networkidle");
+
+    if (await isEmptyState(page)) {
+      test.skip(true, "No future concerts in fixture.");
+      return;
+    }
+
+    const strip = page.locator("div.sticky.top-0 .hidden.sm\\:flex");
+    const allChip = strip.getByRole("button", { name: /^All · \d+$/ });
+    const readAll = async () => Number(((await allChip.textContent()) ?? "").split("·")[1]!.trim());
+
+    const before = await readAll();
+    expect(before).toBeGreaterThan(0);
+
+    // Searching in place must not leave /concerts (the SELF_FILTERING_ROUTES
+    // fix) and must shrink the All count.
+    await test.step("a matching search shrinks All · N without leaving the page", async () => {
+      const input = page.getByRole("searchbox").first();
+      await input.fill("tour");
+      // The SearchBar debounces at 300ms and writes the param itself.
+      await expect(page).toHaveURL(/[?&]search=tour/);
+      await expect.poll(readAll, { timeout: 5000 }).toBeLessThan(before);
+      // Still on /concerts — not bounced to the home page.
+      await expect(page).toHaveURL(/\/concerts\?/);
+      expect(await readAll()).toBeGreaterThan(0);
+    });
+
+    // The trap this guards: `totalCount` is scope-aware, so a no-match search
+    // must NOT render the Layer-1 "no concerts at all" state, which drops the
+    // filter bar and removes the only control that could undo the search.
+    await test.step("a no-match search keeps the filter bar and shows Layer 2", async () => {
+      const input = page.getByRole("searchbox").first();
+      await input.fill("zzzznotanevent");
+      await expect(page).toHaveURL(/[?&]search=zzzznotanevent/);
+      await expect(page.getByText(/No concerts match these filters/)).toBeVisible();
+      // Layer 1's copy must NOT appear — the site does have concerts.
+      await expect(page.getByText(/No upcoming concerts right now/)).toHaveCount(0);
+      // And the bar the user needs to escape is still there, reading zero.
+      await expect(allChip).toBeVisible();
+      expect(await readAll()).toBe(0);
     });
   });
 });

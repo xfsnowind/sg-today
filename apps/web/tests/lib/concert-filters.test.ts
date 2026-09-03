@@ -6,7 +6,11 @@
  */
 import { describe, it, expect } from "vitest";
 import type { Event } from "@sg-today/types";
-import { CONCERT_FILTER_KEYS, matchesConcertFilter } from "@/lib/concert-filters";
+import {
+  CONCERT_FILTER_KEYS,
+  matchesConcertFilter,
+  concertFilterCounts,
+} from "@/lib/concert-filters";
 import { JUST_ON_SALE_DAYS } from "@/lib/concert-badge";
 
 const NOW = new Date("2026-09-03T12:00:00Z");
@@ -101,5 +105,87 @@ describe("matchesConcertFilter — on-sale-recent", () => {
 describe("matchesConcertFilter — no filter", () => {
   it("keeps everything when nothing is selected", () => {
     expect(matchesConcertFilter(ev({}), null, NOW)).toBe(true);
+  });
+});
+
+describe("concertFilterCounts — chips must reflect search and date range", () => {
+  // The bug: counts came from the unscoped list, so typing "BTS" left the
+  // strip reading "All · 250 / Just on sale · 32" above a grid of one row.
+  // A chip label is a promise about what clicking it yields.
+  const NOW = new Date("2026-09-03T12:00:00+08:00");
+  const DAY = 86_400_000;
+  const recent = new Date(NOW.getTime() - 3 * DAY).toISOString();
+  const old = new Date(NOW.getTime() - 200 * DAY).toISOString();
+
+  const ev = (over: Partial<Event>): Event =>
+    ({
+      title: "Concert",
+      description: null,
+      start_time: "2026-10-15T20:00:00+08:00",
+      on_sale_at: null,
+      is_sold_out: false,
+      is_sold_out_known: false,
+      ...over,
+    }) as unknown as Event;
+
+  const pool = [
+    ev({ title: "BTS World Tour", on_sale_at: recent }),
+    ev({ title: "Jay Chou Carnival", on_sale_at: old }),
+    ev({ title: "Opera 101", on_sale_at: recent, is_sold_out: true, is_sold_out_known: true }),
+    ev({ title: "Recital", start_time: "2027-01-20T20:00:00+08:00", on_sale_at: old }),
+  ];
+
+  it("counts the whole pool when no scope is active", () => {
+    const c = concertFilterCounts(pool, NOW);
+    expect(c.all).toBe(4);
+    expect(c["on-sale-recent"]).toBe(2); // BTS + Opera
+    expect(c["has-tickets"]).toBe(3); // all but the observed sold-out Opera
+  });
+
+  it("narrows every count to the search term", () => {
+    const c = concertFilterCounts(pool, NOW, { search: "bts" });
+    expect(c.all).toBe(1);
+    expect(c["on-sale-recent"]).toBe(1);
+    expect(c["has-tickets"]).toBe(1);
+  });
+
+  it("reports zero for a chip whose matches the search excluded", () => {
+    // "Jay" is on sale but not RECENTLY, so the on-sale chip must read 0 —
+    // and a 0-count chip self-hides, which is the correct affordance.
+    const c = concertFilterCounts(pool, NOW, { search: "jay" });
+    expect(c.all).toBe(1);
+    expect(c["on-sale-recent"]).toBe(0);
+    expect(c["has-tickets"]).toBe(1);
+  });
+
+  it("narrows every count to the date range", () => {
+    const c = concertFilterCounts(pool, NOW, { from: "2027-01-01", to: "2027-12-31" });
+    expect(c.all).toBe(1); // only the 2027 recital
+    expect(c["on-sale-recent"]).toBe(0);
+    expect(c["has-tickets"]).toBe(1);
+  });
+
+  it("stacks search and date range", () => {
+    const c = concertFilterCounts(pool, NOW, {
+      search: "recital",
+      from: "2027-01-01",
+      to: "2027-12-31",
+    });
+    expect(c.all).toBe(1);
+  });
+
+  it("matches the description, not just the title", () => {
+    const withDesc = [ev({ title: "Untitled", description: "A BTS tribute night" })];
+    expect(concertFilterCounts(withDesc, NOW, { search: "bts" }).all).toBe(1);
+  });
+
+  it("treats a whitespace-only search as no search", () => {
+    expect(concertFilterCounts(pool, NOW, { search: "   " }).all).toBe(4);
+  });
+
+  it("is case-insensitive", () => {
+    expect(concertFilterCounts(pool, NOW, { search: "BTS" }).all).toBe(
+      concertFilterCounts(pool, NOW, { search: "bts" }).all,
+    );
   });
 });

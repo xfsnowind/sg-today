@@ -148,6 +148,15 @@ export interface EventFilters {
   concertsOnly?: boolean;
   /** Sort column. Default `start_time`. */
   orderBy?: "start_time" | "on_sale_at";
+  /**
+   * Restrict to one scraper source. Added for the /concerts SSR payload:
+   * a bounded read ordered by `on_sale_at` contained ZERO thekallang rows
+   * (every headliner has a null release time, so they sort to the tail of
+   * ~250), and ordering by `start_time` instead still cut 19 of 22 because
+   * 100 chronological rows only reach a month out. Fetching the headliners
+   * explicitly is the only way a bounded payload can guarantee them.
+   */
+  source?: string;
   /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
   mockDate?: string;
 }

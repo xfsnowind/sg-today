@@ -227,6 +227,7 @@ export async function getEvents(
     fetchAll = false,
     concertsOnly = false,
     orderBy,
+    source,
     mockDate,
   } = filters;
 
@@ -270,6 +271,10 @@ export async function getEvents(
       .select("*, venue:venues(*)", { count: "exact" })
       .eq("status", "active")
       .eq("is_recurring", false);
+
+    // Applied before every branch below, including concertsOnly's early
+    // return, so no code path can silently drop it.
+    if (source) q1 = q1.eq("source", source);
 
     if (sortCol === "start_time") {
       q1 = q1.order("start_time", { ascending: !isPast });

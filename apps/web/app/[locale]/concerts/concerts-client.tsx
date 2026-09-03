@@ -11,6 +11,8 @@ import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
 import {
+  applyConcertScope,
+  concertFilterCounts,
   matchesConcertFilter,
   parseConcertFilter,
   type ConcertFilterKey,
@@ -105,34 +107,34 @@ export function ConcertsClient({
     return dedupConcerts(fresh);
   }, [events, now]);
 
-  const totalCount = upcoming.length;
+  // Search + date range, chips NOT applied. Every chip label — including
+  // "All · N" — is a promise about what clicking it yields, so all of them
+  // count within what the user is already looking at. Before this, typing
+  // "BTS" left the strip reading "All · 250 / Just on sale · 32" above a grid
+  // of one row.
+  const scope = useMemo(
+    () => ({ search, from: range.from, to: range.to }),
+    [search, range.from, range.to],
+  );
+  const scoped = useMemo(() => applyConcertScope(upcoming, scope), [upcoming, scope]);
 
-  const counts: ConcertFilterCounts = useMemo(() => {
-    const clock = now ?? new Date(0);
-    return {
-      "on-sale-recent": upcoming.filter((e) => matchesConcertFilter(e, "on-sale-recent", clock))
-        .length,
-      "has-tickets": upcoming.filter((e) => matchesConcertFilter(e, "has-tickets", clock)).length,
-    };
-  }, [upcoming, now]);
+  // The hero/see-all number tracks the scoped set for the same reason.
+  const totalCount = scoped.length;
+
+  const counts: ConcertFilterCounts = useMemo(
+    () => concertFilterCounts(upcoming, now ?? new Date(0), scope),
+    [upcoming, now, scope],
+  );
 
   const filtered = useMemo(() => {
     const clock = now ?? new Date(0);
-    let out = upcoming.filter((e) => matchesConcertFilter(e, active, clock));
-    if (range.from) out = out.filter((e) => e.start_time.slice(0, 10) >= range.from!);
-    if (range.to) out = out.filter((e) => e.start_time.slice(0, 10) <= range.to!);
-    if (search) {
-      out = out.filter(
-        (e) =>
-          e.title.toLowerCase().includes(search) ||
-          (e.description ?? "").toLowerCase().includes(search),
-      );
-    }
+    // `scoped` already carries search + range, so only the chip axis is left.
+    const out = scoped.filter((e) => matchesConcertFilter(e, active, clock));
     // Rank LAST, so it reorders only what survived the filters. `orderBy:
     // "on_sale_at"` from the query buries every thekallang headliner (all 19
     // have a null release time) behind ~250 SISTIC rows.
     return rankConcertList(out);
-  }, [upcoming, active, range, search, now]);
+  }, [scoped, active, now]);
 
   const writeParams = (next: {
     filter?: string | null;
@@ -183,7 +185,14 @@ export function ConcertsClient({
   // Layer 1 — nothing at all. A simplified layout with no sticky filter bar:
   // offering filters over an empty set is offering a control that cannot do
   // anything.
-  if (totalCount === 0) {
+  //
+  // 🚨 Keyed on the UNSCOPED pool, not `totalCount`. Once `totalCount` became
+  // scope-aware (so the chips stop lying during a search), a search matching
+  // nothing would otherwise render "No upcoming concerts" AND drop the filter
+  // bar — telling the user the site has no concerts and removing the only
+  // control that could undo their search. That is Layer 2's job, which keeps
+  // the bar precisely so they can get back out.
+  if (upcoming.length === 0) {
     return (
       <div className="min-h-screen bg-white flex flex-col">
         <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 pb-2">
