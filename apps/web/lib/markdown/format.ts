@@ -134,7 +134,11 @@ export function formatEventCard(event: Event & { occurrence_date?: string }): st
   }
 
   const status: string[] = [];
-  if (event.is_sold_out) status.push("Sold out");
+  // Gated on is_sold_out_known — the third place this gate is needed, after
+  // the JSON-LD availability and static-events. 13 of 16 scrapers hardcode
+  // is_sold_out without checking, and this markdown is what LLMs read, so
+  // stating it as fact on an unset value misinforms them.
+  if (event.is_sold_out_known && event.is_sold_out) status.push("Sold out");
   if (event.status === "cancelled") status.push("Cancelled");
   if (event.status === "postponed") status.push("Postponed");
   if (status.length > 0) {

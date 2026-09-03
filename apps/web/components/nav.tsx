@@ -130,6 +130,7 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
   // here is the next/navigation one (locale prefix preserved), so we match
   // both /exhibitions and /zh/exhibitions.
   const onExhibitionsPage = pathname === "/exhibitions" || pathname === "/zh/exhibitions";
+  const onConcertsPage = pathname === "/concerts" || pathname === "/zh/concerts";
 
   return (
     <nav
@@ -173,6 +174,15 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
               className="hidden sm:inline text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
             >
               {t("exhibitions")}
+            </Link>
+          )}
+          {!onConcertsPage && (
+            <Link
+              href="/concerts"
+              onClick={() => trackEvent("nav_concerts_click", { placement: "header" })}
+              className="hidden sm:inline text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-orange)] transition-colors"
+            >
+              {t("concerts")}
             </Link>
           )}
           <Link

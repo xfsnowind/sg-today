@@ -1,0 +1,266 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Link } from "@/i18n/navigation";
+import type { Event } from "@sg-today/types";
+import { getEvents } from "@sg-today/supabase-client";
+import { trackEvent } from "@sg-today/analytics";
+import { Footer } from "@/components/footer";
+import { EventCard } from "@/components/event-card";
+import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
+import {
+  matchesConcertFilter,
+  parseConcertFilter,
+  type ConcertFilterKey,
+} from "@/lib/concert-filters";
+import { dedupConcerts } from "@/lib/concert-rail-rank";
+import { ConcertFilters, ConcertFiltersMobile, type ConcertFilterCounts } from "./concert-filters";
+
+/**
+ * Concerts run months out — measured to 2027-04 — so the picker's usual 30-day
+ * ceiling would put most of the catalogue out of reach. Its built-in presets
+ * (today / weekend / +7d / +30d) are all too short for that span, hence
+ * `showPresets={false}`.
+ */
+const MAX_AHEAD_DAYS = 180;
+
+async function loadSupabase() {
+  const { getSupabase } = await import("@/lib/supabase");
+  return getSupabase();
+}
+
+export function ConcertsClient({
+  events: initialEvents,
+  browseAllSlot,
+}: {
+  events: Event[];
+  browseAllSlot?: React.ReactNode;
+}) {
+  const t = useTranslations("concerts");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [events, setEvents] = useState<Event[]>(initialEvents);
+
+  // 🚨 `now` starts as null, unlike exhibitions-client's
+  // `useState(() => new Date())`. There it only feeds chip counts; here it
+  // decides list MEMBERSHIP, and the server rendered with the last BUILD time
+  // (Cloudflare has no ISR), so a start_time between the two values would put a
+  // card in one tree and not the other and React would discard the subtree on
+  // hydrate. Null first, then the effect.
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const i = setInterval(() => setNow(new Date()), 600_000);
+    return () => clearInterval(i);
+  }, []);
+
+  const [active, setActiveState] = useState<ConcertFilterKey | null>(() =>
+    parseConcertFilter(searchParams.get("filter")),
+  );
+  const [range, setRangeState] = useState<DateRange>(() => ({
+    from: searchParams.get("from") || null,
+    to: searchParams.get("to") || null,
+  }));
+  const search = (searchParams.get("search") ?? "").trim().toLowerCase();
+
+  // The server fetch is capped (its payload ships in the HTML), so pull the
+  // complete set once mounted. `fetchAll` is count-driven inside getEvents —
+  // never a `batch.length < pageSize` heuristic, which has silently truncated
+  // this codebase twice.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await getEvents(await loadSupabase(), {
+          concertsOnly: true,
+          orderBy: "on_sale_at",
+          fetchAll: true,
+        });
+        if (cancelled) return;
+        setEvents(data);
+      } catch (err) {
+        // The SSR payload is already on screen, so a failed refresh degrades to
+        // "slightly stale" rather than an empty page.
+        console.error("Failed to refresh concerts:", err);
+        trackEvent("fetch_error", {
+          source: "concerts",
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const upcoming = useMemo(() => {
+    // Before the clock arrives, trust the query's own `start_time > now` bound
+    // rather than filtering against a value we do not have.
+    const fresh = now
+      ? events.filter((e) => new Date(e.start_time).getTime() > now.getTime())
+      : events;
+    return dedupConcerts(fresh);
+  }, [events, now]);
+
+  const totalCount = upcoming.length;
+
+  const counts: ConcertFilterCounts = useMemo(() => {
+    const clock = now ?? new Date(0);
+    return {
+      "on-sale-recent": upcoming.filter((e) => matchesConcertFilter(e, "on-sale-recent", clock))
+        .length,
+      "has-tickets": upcoming.filter((e) => matchesConcertFilter(e, "has-tickets", clock)).length,
+    };
+  }, [upcoming, now]);
+
+  const filtered = useMemo(() => {
+    const clock = now ?? new Date(0);
+    let out = upcoming.filter((e) => matchesConcertFilter(e, active, clock));
+    if (range.from) out = out.filter((e) => e.start_time.slice(0, 10) >= range.from!);
+    if (range.to) out = out.filter((e) => e.start_time.slice(0, 10) <= range.to!);
+    if (search) {
+      out = out.filter(
+        (e) =>
+          e.title.toLowerCase().includes(search) ||
+          (e.description ?? "").toLowerCase().includes(search),
+      );
+    }
+    return out;
+  }, [upcoming, active, range, search, now]);
+
+  const writeParams = (next: {
+    filter?: string | null;
+    from?: string | null;
+    to?: string | null;
+  }) => {
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [k, v] of Object.entries(next)) {
+      if (v) params.set(k, v);
+      else params.delete(k);
+    }
+    const qs = params.toString();
+    router.replace(`/concerts${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+
+  const setActive = (next: ConcertFilterKey | null) => {
+    trackEvent("concert_filter_change", {
+      old_value: active ?? "all",
+      new_value: next ?? "all",
+      total_count: totalCount,
+    });
+    setActiveState(next);
+    writeParams({ filter: next });
+  };
+
+  const setRange = (r: DateRange) => {
+    setRangeState(r);
+    writeParams({ from: r.from, to: r.to });
+  };
+
+  const backLink = (
+    <Link
+      href="/"
+      className="text-sm font-semibold text-[var(--color-orange)] hover:underline inline-flex items-center gap-1"
+    >
+      <span aria-hidden>←</span> {t("backHome")}
+    </Link>
+  );
+
+  const heading = (
+    <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl sm:text-5xl font-black tracking-tight leading-[1.1]">
+      {t.rich("pageHeading", {
+        city: (chunks) => <span className="text-[var(--color-orange)]">{chunks}</span>,
+      })}
+    </h1>
+  );
+
+  // Layer 1 — nothing at all. A simplified layout with no sticky filter bar:
+  // offering filters over an empty set is offering a control that cannot do
+  // anything.
+  if (totalCount === 0) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col">
+        <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 pb-2">
+          {backLink}
+          {heading}
+          <p className="mt-4 text-[var(--color-text-muted)]">{t("noConcerts")}</p>
+        </main>
+        {browseAllSlot}
+        <Footer />
+      </div>
+    );
+  }
+
+  const filtersActive = active !== null || !!range.from || !!range.to || !!search;
+
+  return (
+    <div className="min-h-screen bg-white flex flex-col">
+      <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 pb-6 w-full">
+        {backLink}
+        {heading}
+        <p className="mt-3 text-base text-[var(--color-text-secondary)] max-w-2xl">{t("intro")}</p>
+      </header>
+
+      <div className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[var(--color-border)]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2.5 flex items-center gap-2">
+          {/* Two genuinely different components, not a CSS variant — the mobile
+              one is a native <select> under a styled pill. */}
+          <div className="hidden sm:flex flex-wrap items-center gap-2">
+            <ConcertFilters
+              active={active}
+              totalCount={totalCount}
+              counts={counts}
+              onChange={setActive}
+            />
+          </div>
+          <div className="sm:hidden">
+            <ConcertFiltersMobile
+              active={active}
+              totalCount={totalCount}
+              counts={counts}
+              onChange={setActive}
+            />
+          </div>
+          <div className="ml-auto">
+            <DateRangePicker
+              value={range}
+              onChange={setRange}
+              i18nNamespace="concerts.datePicker"
+              analyticsPrefix="concerts_date"
+              disablePast
+              maxAheadDays={MAX_AHEAD_DAYS}
+              showPresets={false}
+              count={filtered.length}
+            />
+          </div>
+        </div>
+      </div>
+
+      <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
+        {filtersActive && (
+          <p className="text-sm text-[var(--color-text-muted)] mb-4">
+            {t("matchingCount", { count: filtered.length })}
+          </p>
+        )}
+
+        {/* Layer 2 — filtered down to nothing. The filter bar STAYS, because
+            the user needs the control that got them here to get back out. */}
+        {filtered.length === 0 ? (
+          <p className="text-base text-[var(--color-text-muted)] py-8">{t("noResults")}</p>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((event, i) => (
+              <EventCard key={event.id} event={event} priority={i < 6} />
+            ))}
+          </div>
+        )}
+      </main>
+
+      {browseAllSlot}
+      <Footer />
+    </div>
+  );
+}

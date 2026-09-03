@@ -7,6 +7,7 @@
   "nav": {
     "mainNavAriaLabel": "主导航",
     "exhibitions": "展览",
+    "concerts": "演唱会",
     "feedback": "反馈",
     "savedAria": "{count} 个已收藏活动",
     "switchToZh": "中",
@@ -262,6 +263,49 @@
     "typeImmersive": "灯光、声音与沉浸体验",
     "typeFamily": "亲子与主题乐园",
     "typeOther": "其他体验"
+  },
+  "concerts": {
+    "pageTitle": "新加坡演唱会与现场音乐 | SG Today",
+    "pageHeading": "<city>新加坡</city>演唱会",
+    "metaDescription": "新加坡所有即将举行的演唱会与现场音乐演出，含开票时间、票价与场馆。",
+    "backHome": "返回今日",
+    "intro": "从体育馆巡演到小场地演出，并标注开票时刻，让你一眼看到刚开售的场次。",
+    "noConcerts": "暂时没有即将举行的演唱会，稍后再来看看。",
+    "noResults": "没有符合这些筛选条件的演唱会，试着取消一项。",
+    "matchingCount": "{count, plural, =0 {没有符合的演唱会} other {符合的演唱会 # 场}}",
+    "filters": {
+      "all": "全部 · {count}",
+      "onSaleRecent": "刚开售",
+      "hasTickets": "有票",
+      "ariaLabel": "筛选演唱会"
+    },
+    "datePicker": {
+      "trigger": "任意日期",
+      "triggerFrom": "{date} 起",
+      "triggerUntil": "截至 {date}",
+      "triggerRange": "{from} → {to}",
+      "triggerSingleDay": "{date}",
+      "ariaLabel": "按演出日期筛选",
+      "ariaDialog": "选择演出日期",
+      "heading": "哪几天？",
+      "subtitle": "只显示在你所选日期演出的场次。",
+      "today": "今天",
+      "thisWeekend": "本周末",
+      "next7days": "未来 7 天",
+      "next30days": "未来 30 天",
+      "apply": "应用",
+      "cancel": "取消",
+      "clear": "清除",
+      "preview": "{from} → {to} · {nights, plural, other {# 晚}}",
+      "previewSameDay": "当天",
+      "previewOpenFrom": "{date} 起，不限结束",
+      "previewEndBy": "在 {date} 前结束的全部",
+      "previewPickRange": "选择单个日期或一个区间。",
+      "errInvalidRange": "「起」必须早于或等于「至」。",
+      "errOutOfBounds": "请选择 {min} 至 {max} 之间的日期。",
+      "prevMonth": "上个月",
+      "nextMonth": "下个月"
+    }
   },
   "report": {
     "modalTitle": "反馈错误",

@@ -9,6 +9,7 @@ import {
 } from "@/lib/markdown/static";
 import { renderEventsMarkdown } from "@/lib/markdown/events";
 import { renderExhibitionsMarkdown } from "@/lib/markdown/exhibitions";
+import { renderConcertsMarkdown } from "@/lib/markdown/concerts";
 import { DATES, CATEGORIES, DATE_LABELS, CATEGORY_LABELS } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
 import { isValidIsoDay } from "@sg-today/types";
@@ -48,6 +49,7 @@ The path \`${slug}\` doesn't have a markdown view. The HTML site is the source o
 - [/contact](https://sgtoday.sg/contact)
 - [/privacy](https://sgtoday.sg/privacy)
 - [/exhibitions](https://sgtoday.sg/exhibitions)
+- [/concerts](https://sgtoday.sg/concerts)
 - [/events/today](https://sgtoday.sg/events/today)
 - [/events/{date}/{category}](https://sgtoday.sg/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / tech / others
 `;
@@ -80,6 +82,23 @@ async function fetchExhibitions(): Promise<Event[]> {
   try {
     const supabase = getServerSupabase();
     const { data } = await getEvents(supabase, { date: "week", limit: 200 });
+    return data;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchConcerts(): Promise<Event[]> {
+  try {
+    const supabase = getServerSupabase();
+    // Same shape as fetchExhibitions: a bounded server read, since this body
+    // is the response. The HTML page's client refetches; a markdown consumer
+    // gets the first 200, which is the whole catalogue today (211 measured).
+    const { data } = await getEvents(supabase, {
+      concertsOnly: true,
+      orderBy: "start_time",
+      limit: 200,
+    });
     return data;
   } catch {
     return [];
@@ -193,6 +212,12 @@ export async function GET(
       if (rest.length === 0) {
         const events = await fetchExhibitions();
         return markdownResponse(renderExhibitionsMarkdown({ events }));
+      }
+      break;
+    case "concerts":
+      if (rest.length === 0) {
+        const events = await fetchConcerts();
+        return markdownResponse(renderConcertsMarkdown({ events }));
       }
       break;
     case "events": {
