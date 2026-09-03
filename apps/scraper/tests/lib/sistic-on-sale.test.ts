@@ -246,3 +246,137 @@ describe("batch key consistency (架构约束 4)", () => {
     expect(keySets[0]).toBe("is_sold_out,is_sold_out_known,on_sale_at");
   });
 });
+
+describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
+  function makeInsert(id: string, startTime: string) {
+    return {
+      title: `Event ${id}`,
+      start_time: startTime,
+      category: ["music"],
+      is_free: false,
+      source: "sistic",
+      source_id: id,
+    };
+  }
+
+  // A real 19:30 SGT start needs no time enrichment, so before #60 it was
+  // never fetched — which is exactly why 100% of concerts had no release time.
+  it("fetches an event that needs no time enrichment but has no known release time", async () => {
+    const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ on_sale_date: "2026-07-20T15:00:00", soldout_status: 0 }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const sink = new Map();
+    await enrichWithDetailTimes(
+      [makeInsert("known-time", "2026-04-05T11:30:00.000Z")] as never,
+      new Map([["known-time", 0]]),
+      undefined,
+      sink,
+      new Set(),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sink.get("known-time")).toMatchObject({ on_sale_date: "2026-07-20T15:00:00" });
+    vi.unstubAllGlobals();
+  });
+
+  // 🔴 The whole point of the gate: SISTIC has ~343 events against
+  // MAX_DETAIL_FETCHES = 350, so without this every run would burn the entire
+  // budget re-reading release times that never change.
+  it("skips an event whose release time is already stored", async () => {
+    const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ on_sale_date: "2026-07-20T15:00:00" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await enrichWithDetailTimes(
+      [makeInsert("already", "2026-04-05T11:30:00.000Z")] as never,
+      new Map([["already", 0]]),
+      undefined,
+      new Map(),
+      new Set(["already"]),
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  // Time enrichment is the ORIGINAL reason to fetch and must survive the gate:
+  // a stored release time says nothing about whether the start time is a
+  // midnight placeholder.
+  it("still fetches for time enrichment even when the release time is known", async () => {
+    const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ event_date: "Sun, 5 Apr 2026, 2pm" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await enrichWithDetailTimes(
+      [makeInsert("needs-time", "2026-04-05T00:00:00.000Z")] as never,
+      new Map([["needs-time", 0]]),
+      undefined,
+      new Map(),
+      new Set(["needs-time"]),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  // Omitting the set must preserve the pre-#60 behaviour exactly — the 78
+  // assertions in tests/sources/sistic.test.ts call it without one.
+  it("falls back to time-enrichment-only when no known-id set is passed", async () => {
+    const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ event_date: "Sun, 5 Apr 2026, 2pm" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await enrichWithDetailTimes(
+      [makeInsert("known-time", "2026-04-05T11:30:00.000Z")] as never,
+      new Map([["known-time", 0]]),
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  // 🚨 CLAUDE.md: a truncation must never be silent. Hitting the cap reads as
+  // a perfectly normal count in the log — 350 looks like an answer, not a
+  // ceiling — so the operator has to be told how many were dropped.
+  it("reports how many events it dropped when the budget is exhausted", async () => {
+    const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }),
+    );
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...a) => {
+      errors.push(a.join(" "));
+    });
+
+    const n = 360;
+    const inserts = Array.from({ length: n }, (_, i) =>
+      makeInsert(`e${i}`, "2026-04-05T00:00:00.000Z"),
+    );
+    const aliasMap = new Map(inserts.map((e, i) => [e.source_id, i]));
+
+    await enrichWithDetailTimes(inserts as never, aliasMap);
+
+    expect(errors.join("\n")).toMatch(/budget exhausted/i);
+    expect(errors.join("\n")).toContain("10");
+    spy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});

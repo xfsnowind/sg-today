@@ -19,6 +19,7 @@ import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concur
 import { fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
+import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -504,18 +505,55 @@ export async function enrichWithDetailTimes(
   // (keyed by source_id, same as aliasMap) so the caller can map ticket state
   // without paying for a second round of requests.
   detailSink?: Map<string, SisticDetailResponse>,
+  // #60 — source_ids whose release time is already stored, from
+  // `loadKnownOnSaleIds`. Omit it and this function behaves exactly as it did
+  // before #60 (time enrichment only), which is how the 78 assertions in
+  // tests/sources/sistic.test.ts call it.
+  knownOnSaleIds?: Set<string>,
 ): Promise<void> {
-  // Collect events that need time enrichment (midnight or suspicious early-morning SGT)
+  // Collect events that need time enrichment (midnight or suspicious
+  // early-morning SGT) or whose release time we have never captured (#60).
   const candidates: { idx: number; alias: string }[] = [];
+  let skippedForBudget = 0;
+  // Split so the log distinguishes the two triggers: this count IS the number
+  // of detail requests, and it is the only signal that proves the incremental
+  // gate works in production (run twice, the on-sale half should collapse).
+  let forTime = 0;
+  let forOnSale = 0;
   for (const [alias, idx] of aliasMap) {
-    if (candidates.length >= MAX_DETAIL_FETCHES) break;
+    if (candidates.length >= MAX_DETAIL_FETCHES) {
+      skippedForBudget += 1;
+      continue;
+    }
     const ev = inserts[idx];
-    if (needsTimeEnrichment(ev.start_time)) {
+    // `alias` IS the source_id — aliasMap is built with `aliasMap.set(sourceId, …)`
+    // and the parameter name is historical. Time enrichment stays the first
+    // condition so its behaviour is unchanged when no known-id set is passed.
+    const needsTime = needsTimeEnrichment(ev.start_time);
+    const needsOnSale = knownOnSaleIds != null && !knownOnSaleIds.has(alias);
+    if (needsTime || needsOnSale) {
       candidates.push({ idx, alias });
+      if (needsTime) forTime += 1;
+      else forOnSale += 1;
     }
   }
 
-  console.log(`[sistic] Fetching detail times for ${candidates.length} events (needs enrichment)`);
+  // 🚨 A silent truncation here is indistinguishable from "that's all there
+  // was": `candidates.length` would read as exactly MAX_DETAIL_FETCHES, which
+  // looks like an answer rather than a ceiling. SISTIC runs ~343 events
+  // against a 350 budget, so the first run after #60 ships sits 7 away from
+  // this line. CLAUDE.md: scraper failures must never be silent.
+  if (skippedForBudget > 0) {
+    console.error(
+      `[sistic] detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
+        `${skippedForBudget} events skipped this run`,
+    );
+  }
+
+  console.log(
+    `[sistic] Fetching ${candidates.length} event details ` +
+      `(${forTime} need a start time, ${forOnSale} need a release time)`,
+  );
 
   for (let i = 0; i < candidates.length; i += DETAIL_BATCH_SIZE) {
     const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
@@ -818,8 +856,16 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Enrich events that have midnight-UTC times by fetching the detail API
+  // #60 — one query per scrape, filtered in SQL. Without this gate every one
+  // of SISTIC's ~343 events would cost a detail request each run just to
+  // re-read an immutable release time, against a 350-request budget.
+  const knownOnSaleIds = await loadKnownOnSaleIds("sistic");
+  console.log(
+    `[sistic] ${knownOnSaleIds.size} events already have a release time — skipping their detail fetch`,
+  );
+
   const detailMap = new Map<string, SisticDetailResponse>();
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap);
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
