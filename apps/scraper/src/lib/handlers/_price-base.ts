@@ -21,13 +21,23 @@
  * voucher / minimum spend / opening-special promo banner, NOT a ticket
  * price.
  *
+ * `per ticket` was added 2026-09-04: The Kallang detail pages carry SISTIC's
+ * booking-fee TABLE ("$3 per ticket for tickets between $20.01 - $40; $1 per
+ * ticket for tickets $20 & below"), and the parser lifted a THRESHOLD out of
+ * it — Avenged Sevenfold shipped a visible "S$20" while the real range was
+ * $128–$258. The phrase immediately before such a match is just "$1 per
+ * ticket for tickets ", which carried no fee token, and "booking fee" sits
+ * ~320 chars earlier — far outside `hasFeeContextBefore`'s 40-char window.
+ * Widening that window was rejected (it would suppress legitimate prices in
+ * any long paragraph); matching the schedule's own phrasing is narrower.
+ *
  * Union of: sportshub `SKIP_CONTEXT_RE` (deposit/booking/refund/service
  * fee), mandai `FEE_CONTEXT` (voucher/spend/minimum-spend/opening-special
  * promo banner), and the audit verifier's `FEE_CONTEXT_RE` (a copy of the
  * first).
  */
 export const FEE_CONTEXT_RE =
-  /(non[- ]?refundable|refundable|deposit|service\s+(?:charge|fee)|admin(?:istration)?\s+fee|booking\s+fee|processing\s+fee|handling\s+fee|cancellation\s+fee|fee\s+of|voucher|spend\s+\$|minimum\s+spend|opening\s+special)/i;
+  /(non[- ]?refundable|refundable|deposit|service\s+(?:charge|fee)|admin(?:istration)?\s+fee|booking\s+fee|processing\s+fee|handling\s+fee|cancellation\s+fee|fee\s+of|voucher|spend\s+\$|minimum\s+spend|opening\s+special|per\s+ticket)/i;
 
 /**
  * Free-admission verb-anchored phrases — every alternative explicitly
