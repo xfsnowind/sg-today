@@ -1,0 +1,166 @@
+/**
+ * The single badge a concert card carries (#60).
+ *
+ * Two rules drive every case below and both are deliberate:
+ *
+ * 1. **Imminence outranks novelty.** A show three days out is actionable now
+ *    (resale, swaps, last-minute plans) while a fresh release three months out
+ *    can wait, so "this week" wins over "just on sale".
+ * 2. **Sold-out is claimed only when OBSERVED.** `is_sold_out` is hardcoded
+ *    `false` by 13 scrapers without ever checking, so the column alone means
+ *    "nobody looked". `is_sold_out_known` is what makes the claim honest — see
+ *    the migration in #60.
+ */
+import { describe, it, expect } from "vitest";
+import type { Event } from "@sg-today/types";
+import { concertBadge, THIS_WEEK_DAYS, JUST_ON_SALE_DAYS } from "@/lib/concert-badge";
+
+const NOW = new Date("2026-09-03T12:00:00Z");
+
+const base = {
+  id: "c1",
+  title: "Concert",
+  description: null,
+  language: "en",
+  start_time: "2026-12-01T12:00:00Z",
+  end_time: null,
+  venue_id: null,
+  category: ["music"],
+  price_min: null,
+  price_max: null,
+  currency: "SGD",
+  is_free: false,
+  is_sold_out: false,
+  on_sale_at: null,
+  is_sold_out_known: false,
+  ticket_url: null,
+  image_url: null,
+  source: "sistic",
+  source_id: "s1",
+  source_url: null,
+  status: "active",
+  created_at: "2026-09-01T00:00:00Z",
+  updated_at: "2026-09-01T00:00:00Z",
+  raw_date_text: null,
+  raw_price_text: null,
+  review_status: null,
+  deepseek_response: null,
+  reviewed_at: null,
+  is_recurring: false,
+  recurrence_pattern: null,
+  schedule_pattern: null,
+} satisfies Event;
+
+describe("concertBadge", () => {
+  it("flags an observed sold-out show", () => {
+    expect(concertBadge({ ...base, is_sold_out: true, is_sold_out_known: true }, NOW)).toBe(
+      "sold-out",
+    );
+  });
+
+  it("flags a show inside the next week", () => {
+    expect(concertBadge({ ...base, start_time: "2026-09-06T12:00:00Z" }, NOW)).toBe("this-week");
+  });
+
+  // Imminence outranks novelty — a show this week is actionable now.
+  it("prefers this-week over just-on-sale", () => {
+    expect(
+      concertBadge(
+        { ...base, start_time: "2026-09-06T12:00:00Z", on_sale_at: "2026-09-02T00:00:00Z" },
+        NOW,
+      ),
+    ).toBe("this-week");
+  });
+
+  // Sold-out outranks everything, including an imminent show: a ticket you
+  // cannot buy is the more useful fact.
+  it("prefers an observed sold-out over this-week", () => {
+    expect(
+      concertBadge(
+        {
+          ...base,
+          start_time: "2026-09-06T12:00:00Z",
+          is_sold_out: true,
+          is_sold_out_known: true,
+        },
+        NOW,
+      ),
+    ).toBe("sold-out");
+  });
+
+  it("flags a recent release as just-on-sale", () => {
+    expect(concertBadge({ ...base, on_sale_at: "2026-08-25T00:00:00Z" }, NOW)).toBe("just-on-sale");
+  });
+
+  it("falls back to on-sale for an older release", () => {
+    expect(concertBadge({ ...base, on_sale_at: "2026-01-15T00:00:00Z" }, NOW)).toBe("on-sale");
+  });
+
+  it("shows nothing when there is no release time and the show is far off", () => {
+    expect(concertBadge(base, NOW)).toBeNull();
+  });
+
+  // Without this guard daysToShow goes negative, falls through to the
+  // on_sale_at branch, and an in-progress concert renders "just on sale".
+  it("returns null for a show already under way", () => {
+    expect(
+      concertBadge(
+        { ...base, start_time: "2026-09-02T10:00:00Z", on_sale_at: "2026-08-25T00:00:00Z" },
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
+  // 🚨 The guard that makes the whole is_sold_out_known column worth having.
+  // Needs a FAR start date: a nearer one matches "this-week" first and would
+  // mask what this test isolates.
+  it("ignores sold-out when it was never actually checked", () => {
+    expect(
+      concertBadge(
+        {
+          ...base,
+          start_time: "2026-12-01T12:00:00Z",
+          on_sale_at: "2026-08-25T00:00:00Z",
+          is_sold_out: true,
+          is_sold_out_known: false,
+        },
+        NOW,
+      ),
+    ).toBe("just-on-sale");
+  });
+
+  // The window was set to 30 days after measuring the real data: 14 days
+  // covered only 6% of upcoming SISTIC music events (5 of 90) and the badge
+  // would have been empty on many days — the "permanently empty feature"
+  // failure mode. 30 days covers 16%; 60 would reach 38%, close enough to
+  // "everything is on sale" to stop meaning anything.
+  it("uses a 30-day just-on-sale window", () => {
+    expect(JUST_ON_SALE_DAYS).toBe(30);
+    expect(THIS_WEEK_DAYS).toBe(7);
+  });
+
+  it("treats the window edges as inclusive", () => {
+    const dayMs = 86_400_000;
+    const atEdge = new Date(NOW.getTime() - JUST_ON_SALE_DAYS * dayMs).toISOString();
+    expect(concertBadge({ ...base, on_sale_at: atEdge }, NOW)).toBe("just-on-sale");
+
+    const pastEdge = new Date(NOW.getTime() - (JUST_ON_SALE_DAYS + 1) * dayMs).toISOString();
+    expect(concertBadge({ ...base, on_sale_at: pastEdge }, NOW)).toBe("on-sale");
+  });
+});
+
+describe("concertBadge — a release time in the FUTURE", () => {
+  // SISTIC lists an event only after its sale starts, so this is 0% today
+  // (measured over 108 upcoming events). #61 changes that: thekallang
+  // publishes release ladders BEFORE tickets open, so this shape is arriving.
+  //
+  // `sinceRelease` goes negative, which is `<= JUST_ON_SALE_DAYS` and renders
+  // "just on sale" for tickets that are NOT yet purchasable — the worst kind of
+  // wrong, because the user clicks through to a page that cannot sell them
+  // anything. Guarded now rather than left for #61 to trip over.
+  it("does not claim a not-yet-open sale is on sale", () => {
+    const future = new Date(NOW.getTime() + 5 * 86_400_000).toISOString();
+    expect(concertBadge({ ...base, on_sale_at: future }, NOW)).not.toBe("just-on-sale");
+    expect(concertBadge({ ...base, on_sale_at: future }, NOW)).not.toBe("on-sale");
+  });
+});
