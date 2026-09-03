@@ -16,7 +16,12 @@ import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { ExhibitionRail } from "@/components/exhibition-rail";
 import { ConcertRail, CONCERT_RAIL_MAX } from "@/components/concert-rail";
-import { dedupConcerts, excludeFromExhibitionRail, fillRailQuota } from "@/lib/concert-rail-rank";
+import {
+  dedupConcerts,
+  excludeFromExhibitionRail,
+  fillRailQuota,
+  HEADLINER_SOURCE,
+} from "@/lib/concert-rail-rank";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 
@@ -51,6 +56,18 @@ const PAGE_SIZE = 200;
  * it must not cost more than the page it garnishes.
  */
 const CONCERT_QUERY_LIMIT = 16;
+
+/**
+ * Headliners are fetched SEPARATELY, never left to a bounded release-time page.
+ *
+ * `fillRailQuota` reserves 5 of the rail's 8 slots for `HEADLINER_SOURCE`, but
+ * a quota cannot reserve slots for rows that were never fetched: every
+ * thekallang show has `on_sale_at = null`, so an `orderBy: "on_sale_at"` read
+ * sorts all 22 to the tail of ~250 and a 16-row page contained NONE of them —
+ * the rail rendered 8 SISTIC recitals and zero headliners. Same defect as the
+ * /concerts SSR payload, same fix. Small because the set is small (22 live).
+ */
+const HEADLINER_QUERY_LIMIT = 12;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
 
 const EMPTY_RANGE: DateRange = { from: null, to: null };
@@ -320,7 +337,7 @@ function HomeClientInner({
         // `loadSupabase` exists to avoid — and would need its own copy of the
         // `fetchSeq` staleness guard. Merged here, it inherits it.
         const supabase = await loadSupabase();
-        const [mainResult, concertResult] = await Promise.all([
+        const [mainResult, concertResult, headlinerResult] = await Promise.all([
           getEvents(supabase, {
             date,
             from: range.from ?? undefined,
@@ -356,12 +373,26 @@ function HomeClientInner({
             limit: CONCERT_QUERY_LIMIT,
             mockDate: mockDateParam,
           }),
+          // Second, tiny read so the quota always has headliners to place.
+          getEvents(supabase, {
+            concertsOnly: true,
+            source: HEADLINER_SOURCE,
+            category: category === "all" ? undefined : category,
+            limit: HEADLINER_QUERY_LIMIT,
+            mockDate: mockDateParam,
+          }),
         ]);
         const { data, count, hasMore: more, nextOffset } = mainResult;
         // A newer fetch superseded this one (filter changed mid-flight) — drop
         // this result so a slow earlier request can't clobber the current view.
         if (isStale()) return;
-        setConcerts(concertResult.data);
+        // Merge by id so a headliner already in the release-time page is not
+        // duplicated. The rail's own `fillRailQuota` decides placement.
+        const concertSeen = new Set(concertResult.data.map((e) => e.id));
+        setConcerts([
+          ...concertResult.data,
+          ...headlinerResult.data.filter((e) => !concertSeen.has(e.id)),
+        ]);
         setConcertCount(concertResult.count);
         // Resume exactly where the server stopped (variable rows per call
         // under fetchAll). Fallback stride covers responses without the field.

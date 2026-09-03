@@ -508,6 +508,40 @@ test.describe("Home — concert rail", () => {
       await expect(seeAll).toHaveAttribute("href", "/concerts");
     });
 
+    // The quota reserves 5 of 8 slots for headliners, but a quota cannot
+    // reserve slots for rows that were never FETCHED. The home query is
+    // bounded and ordered by `on_sale_at`, and every thekallang show has a
+    // null release time, so all 22 sorted to the tail of ~250 and a 16-row
+    // page contained none — the rail rendered 8 SISTIC recitals and zero
+    // headliners. Headliners are now fetched separately; this pins that they
+    // arrive AND that they lead.
+    await test.step("headliners are present and lead the rail", async () => {
+      const hosts = await rail
+        .locator("[role='listitem'] a")
+        .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
+      if (hosts.length === 0) return;
+      const isHeadliner = (h: string) => /thekallang|sportshub/i.test(h);
+      const headliners = hosts.filter(isHeadliner);
+
+      // 🚨 Do NOT early-return on zero headliners. Zero IS the bug — that is
+      // precisely what the truncated fetch produced, so skipping the assertion
+      // there makes this test pass against the very regression it guards.
+      // Cross-check against the DB-backed /concerts page: if headliners exist
+      // at all, the rail must have some.
+      const pageHosts = await page.request.get("/concerts").then(async (r) => {
+        const html = await r.text();
+        return isHeadliner(html) ? "present" : "absent";
+      });
+      if (pageHosts === "absent") return; // no headliners in the data at all
+      expect(headliners.length, "rail fetched zero headliners").toBeGreaterThan(0);
+
+      // Every headliner must sit ahead of every non-headliner: the first
+      // non-headliner index equals the headliner count. (Not `findLastIndex` —
+      // it needs lib es2023 and this project targets lower.)
+      const firstOther = hosts.findIndex((h) => !isHeadliner(h));
+      expect(firstOther === -1 ? hosts.length : firstOther).toBe(headliners.length);
+    });
+
     // CONCERT_RAIL_MAX = 8. Count only real event cards (target=_blank); the
     // end card is an internal link and must not inflate the total.
     await test.step("at most 8 event cards", async () => {

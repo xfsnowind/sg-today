@@ -6,14 +6,11 @@ import { Link } from "@/i18n/navigation";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { concertBadge } from "@/lib/concert-badge";
-import { dedupConcerts, fillRailQuota } from "@/lib/concert-rail-rank";
+import { dedupConcerts, fillRailQuota, HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
 import { ConcertCard } from "./concert-card";
 import { ConcertEndCard } from "./concert-end-card";
 
 export const CONCERT_RAIL_MAX = 8;
-
-/** The source whose slots the quota reserves — the stadium-scale headliners. */
-const HEADLINER_SOURCE = "sportshub";
 
 export function ConcertRail({
   events,
