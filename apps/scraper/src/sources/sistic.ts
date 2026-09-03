@@ -82,10 +82,23 @@ function splitIso(iso: string): { date: string; time: string } | null {
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
 const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
+// 30 is the API's own ceiling, not a choice: `limit=50` and `limit=100` both
+// return an empty body (probed 2026-09-03).
 const PAGE_SIZE = 30;
-const MAX_PAGES = 11;
+// Headroom over what upstream publishes, NOT a tight fit. This was 11 (= 330
+// events), sized when the catalogue was ~300; by 2026-09-03 upstream reported
+// total_records 346, so every run silently dropped 16 events — and
+// `first=330&limit=30` proved they were reachable all along, led by "Moulin
+// Rouge! The Musical", exactly the kind of large-venue show #60 exists to
+// surface. The loop already stops on `page * PAGE_SIZE >= totalRecords`, so a
+// generous cap costs nothing on a normal run; it is only a runaway guard. The
+// alert after the walk fires if upstream ever outgrows this too.
+const MAX_PAGES = 40;
 const DETAIL_BATCH_SIZE = 5;
-const MAX_DETAIL_FETCHES = 350;
+// Must stay above MAX_PAGES * PAGE_SIZE (1200) or this becomes the binding
+// ceiling instead — and unlike the listing walk, exhausting it drops events
+// that were already fetched and parsed.
+export const MAX_DETAIL_FETCHES = 1250;
 
 interface SisticEvent {
   id: string;
@@ -540,14 +553,23 @@ export async function enrichWithDetailTimes(
 
   // 🚨 A silent truncation here is indistinguishable from "that's all there
   // was": `candidates.length` would read as exactly MAX_DETAIL_FETCHES, which
-  // looks like an answer rather than a ceiling. SISTIC runs ~343 events
-  // against a 350 budget, so the first run after #60 ships sits 7 away from
-  // this line. CLAUDE.md: scraper failures must never be silent.
+  // looks like an answer rather than a ceiling. CLAUDE.md: scraper failures
+  // must never be silent. The budget now sits above the listing walk's own
+  // ceiling, so this should not fire — which is exactly why it must say so
+  // loudly if it ever does.
   if (skippedForBudget > 0) {
-    console.error(
-      `[sistic] detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
-        `${skippedForBudget} events skipped this run`,
-    );
+    const detail =
+      `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
+      `${skippedForBudget} events skipped this run`;
+    console.error(`[sistic] ${detail}`);
+    // Same reason as the listing cap above: a ceiling that reports success has
+    // to reach the digest, not just stdout.
+    recordStructureWarning({
+      source: "sistic",
+      selector: "detailFetchBudget",
+      detail,
+      url: DETAIL_API_URL,
+    });
   }
 
   console.log(
@@ -851,14 +873,41 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     page++;
   }
 
+  // 🚨 MAX_PAGES is a hard ceiling on the listing walk, and the loop exits it
+  // SILENTLY: the run then reports a plausible `found` and reads like a
+  // complete scrape. Measured on production 2026-09-03 — upstream reported
+  // total_records 346 while 11 × 30 stopped us at 330, so 16 events were
+  // dropped every single run with nothing saying so.
+  //
+  // Routed through recordStructureWarning (not console) because that is what
+  // reaches the digest email — CLAUDE.md: every failure signal goes in the
+  // digest, and a truncation that reports success is the same class of problem
+  // as the 60-day silent breakage this telemetry was built for.
+  const reachable = MAX_PAGES * PAGE_SIZE;
+  if (Number.isFinite(totalRecords) && totalRecords > reachable) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "listingPagination",
+      detail:
+        `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
+        `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
+      url: API_URL,
+    });
+  }
+
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
   }
 
   // Enrich events that have midnight-UTC times by fetching the detail API
-  // #60 — one query per scrape, filtered in SQL. Without this gate every one
-  // of SISTIC's ~343 events would cost a detail request each run just to
-  // re-read an immutable release time, against a 350-request budget.
+  // #60 — one query per scrape, filtered in SQL.
+  //
+  // ⚠️ Measured 2026-09-03: on SISTIC this saves ZERO requests today, because
+  // the listing API carries no clock time so `needsTimeEnrichment` already
+  // selects every event and this gate is a subset of it. Kept because it is
+  // the correct mechanism, costs one query, and is what stops the behaviour
+  // being expensive for a source whose listing does carry a time. See
+  // lib/on-sale-state.ts for the full measurement and the follow-up.
   const knownOnSaleIds = await loadKnownOnSaleIds("sistic");
   console.log(
     `[sistic] ${knownOnSaleIds.size} events already have a release time — skipping their detail fetch`,

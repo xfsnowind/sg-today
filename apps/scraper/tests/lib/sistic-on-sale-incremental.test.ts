@@ -5,9 +5,13 @@
  * Why the filter must live in the QUERY: `price-auto-fix.ts:155` records the
  * lesson in its own comment — "Without this filter the repeat billing just
  * moves out of the scrape and into every audit run." Here the currency is HTTP
- * detail requests rather than DeepSeek tokens, but the shape is identical, and
- * SISTIC's ~343 events against `MAX_DETAIL_FETCHES = 350` leave almost no
- * headroom for waste.
+ * detail requests rather than DeepSeek tokens, but the shape is identical.
+ *
+ * ⚠️ On SISTIC specifically the gate saves nothing today — its listing API
+ * carries no clock time, so time enrichment already selects every event.
+ * Measured on production 2026-09-03 and explained in lib/on-sale-state.ts.
+ * These tests pin the MECHANISM, which is what has to be right before the
+ * blocking half (narrowing `needsTimeEnrichment`) can be attempted.
  *
  * Why no TTL and no content hash: a ticket release timestamp is immutable
  * history. Contrast #61, where a promoter may APPEND a presale tier to prose

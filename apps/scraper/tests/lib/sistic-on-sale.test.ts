@@ -366,8 +366,11 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
       errors.push(a.join(" "));
     });
 
-    const n = 360;
-    const inserts = Array.from({ length: n }, (_, i) =>
+    // Sized off the constant rather than a literal, so raising the budget does
+    // not silently stop exercising the alert (it did exactly that when the cap
+    // moved from 350 to 1250).
+    const { MAX_DETAIL_FETCHES } = await import("../../src/sources/sistic.js");
+    const inserts = Array.from({ length: MAX_DETAIL_FETCHES + 10 }, (_, i) =>
       makeInsert(`e${i}`, "2026-04-05T00:00:00.000Z"),
     );
     const aliasMap = new Map(inserts.map((e, i) => [e.source_id, i]));

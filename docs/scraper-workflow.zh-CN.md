@@ -1296,8 +1296,35 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。
-- **上限：** `MAX_DETAIL_FETCHES=350`、`MAX_PAGES=11`、batch=5
-  并发 detail 抓取。
+- **上限：** `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`、batch=5
+  并发 detail 抓取。`PAGE_SIZE=30` 是 API 自身上限 ——
+  `limit=50` 与 `limit=100` 都返回空 body。**两个上限都会自我
+  告警**（`recordStructureWarning`，selector 为
+  `listingPagination` / `detailFetchBudget`），因为退出一个有界
+  循环与"抓全了"在日志上无法区分：`MAX_PAGES` 原本是 11
+  （= 330 个事件），而上游报 `total_records: 346`，于是每轮静默
+  丢掉 16 个事件、持续时长未知；而 `first=330&limit=30` 证明它们
+  一直可达 —— 打头的是 "Moulin Rouge! The Musical"（实测
+  2026-09-03，#60）。
+- **`on_sale_at` / `is_sold_out_known`（#60）。** detail payload
+  带 `on_sale_date`（SGT 墙上时间，**无 offset**）与
+  `soldout_status` —— 它是唯一真正上报售罄状态、而非硬编码
+  `false` 的源。`parseOnSaleDate` 先校验**形状**再解析，因为
+  Luxon 的 `{ zone }` 只是**默认值**：带 offset 的字符串仍然
+  `isValid`，但会偏 8 小时。无法识别的形状会触发 structure
+  warning；字段缺失是非票务活动的正常情况，保持静默。
+  `mapDetailToTicketFields` 永远返回全部三列 —— 部分对象会污染
+  批内 `columns=` 并集，而 `is_sold_out not null` 会因此拒绝
+  **整批**。
+- ⚠️ **增量门控（`loadKnownOnSaleIds`）在本源上目前省不下任何
+  请求。** listing API 返回的是无时间的日期**范围**
+  （`"Mon, 01 Sep - Mon, 28 Sep 2026"`），所以内存里的
+  `start_time` 恒为占位值、`needsTimeEnrichment` 对几乎每个事件
+  都为真 —— 时间补全已经选中了全部目录，门控只是它的子集。
+  连续两轮都发出 330 次 detail 请求，而其中 319 个开票时间已入库
+  （2026-09-03）。保留该门控是因为机制本身正确；要让它真正生效
+  需收窄 `needsTimeEnrichment`，那是对一条已挡住两个真实日期
+  bug 的规则做 MODIFY —— 作为 #60 的后续项跟踪。
 
 #### onepa
 

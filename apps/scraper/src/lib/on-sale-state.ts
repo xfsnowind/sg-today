@@ -9,9 +9,22 @@
  * 🔴 The filter runs in the QUERY, not in memory. `price-auto-fix.ts:155`
  * records why in its own comment: "Without this filter the repeat billing just
  * moves out of the scrape and into every audit run." Here the currency is HTTP
- * detail requests rather than DeepSeek tokens, but the shape is identical, and
- * SISTIC's ~343 events against `MAX_DETAIL_FETCHES = 350` leave almost no
- * headroom for waste.
+ * detail requests rather than DeepSeek tokens, but the shape is identical.
+ *
+ * ⚠️ MEASURED ON PRODUCTION 2026-09-03: on SISTIC this gate currently saves
+ * ZERO requests, and that is not a bug in this function. SISTIC's listing API
+ * returns date RANGES with no clock time at all (`"Mon, 01 Sep - Mon, 28 Sep
+ * 2026"`), so the in-memory `start_time` built from it is always a midnight /
+ * early-morning placeholder and `needsTimeEnrichment` is true for
+ * essentially EVERY event. Time enrichment therefore already selects the whole
+ * catalogue, and this gate is a strict subset of it — two consecutive runs both
+ * issued 330 detail requests with 319 release times already stored.
+ *
+ * The gate is kept because it is the correct mechanism and it is what makes the
+ * behaviour cheap for any source whose listing DOES carry a time. Making it
+ * actually bite on SISTIC means narrowing `needsTimeEnrichment`'s reach, which
+ * is a MODIFY of a rule that has guarded two real date bugs — tracked as
+ * follow-up work on #60, not smuggled in here.
  *
  * KNOWN LIMIT, deliberate: this gates on `on_sale_at` only, so an event whose
  * release time we hold is not re-fetched — and its `is_sold_out` therefore
