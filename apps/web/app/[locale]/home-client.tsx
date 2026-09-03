@@ -38,7 +38,19 @@ const PAGE_SIZE = 200;
 // Enough to fill an 8-slot rail after the source quota, dedup and the
 // client-side freshness filter have all taken their cut, without pulling the
 // whole 200-row catalogue into the home page's payload.
-const CONCERT_QUERY_LIMIT = 40;
+/**
+ * Rows the concert rail needs to fill its 8 slots.
+ *
+ * Sized from the requirement, not picked round: `CONCERT_RAIL_MAX` is 8 and
+ * `dedupConcerts` collapses a multi-night run into one card, so a little
+ * headroom covers the worst realistic case (a few residencies in the window).
+ *
+ * It was 40, which made the mobile home page fetch 40 image-bearing rows to
+ * display 8 and tripled the mobile e2e project's wall-clock (45s → 2.1m) until
+ * `waitForLoadState("networkidle")` timed out. The rail is a secondary shelf;
+ * it must not cost more than the page it garnishes.
+ */
+const CONCERT_QUERY_LIMIT = 16;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
 
 const EMPTY_RANGE: DateRange = { from: null, to: null };

@@ -13,11 +13,13 @@
  * local programming instead of eight arena shows.
  */
 import { describe, it, expect } from "vitest";
+import type { Event } from "@sg-today/types";
 import {
   dedupConcerts,
   excludeFromExhibitionRail,
   fillRailQuota,
   HEADLINER_QUOTA,
+  rankConcertList,
 } from "@/lib/concert-rail-rank";
 
 const ev = (id: string) => ({ id, start_time: "2026-12-01T12:00:00Z", on_sale_at: null }) as never;
@@ -190,5 +192,57 @@ describe("excludeFromExhibitionRail", () => {
     const all = [{ id: "on-rail" }, { id: "off-rail-concert" }] as never;
 
     expect(excludeFromExhibitionRail(all, concerts).map((e) => e.id)).toEqual(["off-rail-concert"]);
+  });
+});
+
+describe("rankConcertList — headliners must not be buried by a null release time", () => {
+  // The bug: all 19 future thekallang/sportshub shows have on_sale_at = null,
+  // so ordering the full list by release time put every stadium headliner
+  // behind ~250 SISTIC rows and /concerts opened on classical recitals.
+  const headliner = (id: string, start: string) =>
+    ({ id, source: "sportshub", start_time: start, on_sale_at: null }) as unknown as Event;
+  const sistic = (id: string, start: string, onSale: string | null) =>
+    ({ id, source: "sistic", start_time: start, on_sale_at: onSale }) as unknown as Event;
+
+  it("puts headliners first even though their release time is unknown", () => {
+    const out = rankConcertList([
+      sistic("s1", "2026-10-01T20:00:00+08:00", "2026-09-01T10:00:00Z"),
+      headliner("h1", "2026-11-01T20:00:00+08:00"),
+      sistic("s2", "2026-10-02T20:00:00+08:00", "2026-08-01T10:00:00Z"),
+    ]);
+    expect(out.map((e) => e.id)).toEqual(["h1", "s1", "s2"]);
+  });
+
+  it("orders headliners by soonest show, not by id or input order", () => {
+    const out = rankConcertList([
+      headliner("late", "2027-03-01T20:00:00+08:00"),
+      headliner("soon", "2026-09-11T20:00:00+08:00"),
+      headliner("mid", "2026-11-25T20:00:00+08:00"),
+    ]);
+    expect(out.map((e) => e.id)).toEqual(["soon", "mid", "late"]);
+  });
+
+  it("keeps newest-release-first among the remainder, unknowns last", () => {
+    const out = rankConcertList([
+      sistic("old", "2026-10-01T20:00:00+08:00", "2026-07-01T10:00:00Z"),
+      sistic("unknown", "2026-10-01T20:00:00+08:00", null),
+      sistic("new", "2026-10-01T20:00:00+08:00", "2026-09-01T10:00:00Z"),
+    ]);
+    expect(out.map((e) => e.id)).toEqual(["new", "old", "unknown"]);
+  });
+
+  it("does not drop or duplicate any row", () => {
+    const input = [
+      headliner("h1", "2026-11-01T20:00:00+08:00"),
+      sistic("s1", "2026-10-01T20:00:00+08:00", "2026-09-01T10:00:00Z"),
+      sistic("s2", "2026-10-02T20:00:00+08:00", null),
+    ];
+    const out = rankConcertList(input);
+    expect(out).toHaveLength(3);
+    expect(new Set(out.map((e) => e.id))).toEqual(new Set(["h1", "s1", "s2"]));
+  });
+
+  it("returns an empty list unchanged", () => {
+    expect(rankConcertList([])).toEqual([]);
   });
 });

@@ -15,7 +15,7 @@ import {
   parseConcertFilter,
   type ConcertFilterKey,
 } from "@/lib/concert-filters";
-import { dedupConcerts } from "@/lib/concert-rail-rank";
+import { dedupConcerts, rankConcertList } from "@/lib/concert-rail-rank";
 import { ConcertFilters, ConcertFiltersMobile, type ConcertFilterCounts } from "./concert-filters";
 
 /**
@@ -128,7 +128,10 @@ export function ConcertsClient({
           (e.description ?? "").toLowerCase().includes(search),
       );
     }
-    return out;
+    // Rank LAST, so it reorders only what survived the filters. `orderBy:
+    // "on_sale_at"` from the query buries every thekallang headliner (all 19
+    // have a null release time) behind ~250 SISTIC rows.
+    return rankConcertList(out);
   }, [upcoming, active, range, search, now]);
 
   const writeParams = (next: {
@@ -251,7 +254,11 @@ export function ConcertsClient({
         {filtered.length === 0 ? (
           <p className="text-base text-[var(--color-text-muted)] py-8">{t("noResults")}</p>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          // 2 columns max, matching `EventGrid` on the home page. EventCard is
+          // a HORIZONTAL row (a flex-shrink-0 220px image beside the text) with
+          // a natural width around 536px, so a third column squeezed it until
+          // the image overflowed the cell and titles wrapped to three words.
+          <div className="grid grid-cols-1 min-[768px]:grid-cols-2 gap-1">
             {filtered.map((event, i) => (
               <EventCard key={event.id} event={event} priority={i < 6} />
             ))}

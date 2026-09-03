@@ -86,6 +86,39 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
       expect(await cards.count()).toBeGreaterThan(0);
     });
 
+    // Grid cards must not overflow their cell. EventCard is a HORIZONTAL row
+    // (flex, with a flex-shrink-0 220px image beside the text) needing ~536px,
+    // so a 3-column grid squeezed it until the image spilled out and titles
+    // wrapped to three words. The home page caps at 2 columns for this reason
+    // and /concerts now matches. jsdom has no layout engine — only e2e sees it.
+    await test.step("grid cards stay inside their cell", async () => {
+      if (empty) return;
+      const cards = page.locator("main a[target='_blank']");
+      const n = Math.min(await cards.count(), 6);
+      for (let i = 0; i < n; i++) {
+        const m = await cards.nth(i).evaluate((el) => ({
+          cell: (el.parentElement ?? el).getBoundingClientRect().width,
+          content: el.scrollWidth,
+        }));
+        expect(m.content, `grid card ${i} overflows its cell`).toBeLessThanOrEqual(m.cell + 1);
+      }
+    });
+
+    // thekallang/sportshub shows are the stadium headliners and ALL of them
+    // have on_sale_at = null, so a pure release-time sort buried every one of
+    // them behind ~250 SISTIC rows and the page opened on classical recitals.
+    await test.step("headliners lead the list, not buried by a null release", async () => {
+      if (empty) return;
+      const sources = await page
+        .locator("main a[target='_blank']")
+        .evaluateAll((els) => els.map((el) => (el as HTMLAnchorElement).href));
+      if (sources.length === 0) return;
+      const firstKallang = sources.findIndex((h) => /sportshub|kallang/i.test(h));
+      if (firstKallang === -1) return; // fixture has none
+      // If any headliner is present it must be at the very front of the list.
+      expect(firstKallang).toBe(0);
+    });
+
     // Crawler surfaces. StaticEventsForCrawlers is sr-only, so assert on the
     // DOM heading rather than visibility.
     await test.step("StaticEventsForCrawlers heading in DOM", async () => {
@@ -160,7 +193,11 @@ test.describe("/concerts — chip filters", () => {
       return;
     }
 
-    const strip = page.locator("div.sticky.top-0");
+    // Scope to the DESKTOP strip specifically. Both filter UIs live inside
+    // `div.sticky.top-0` — the chip strip (`hidden sm:flex`) and the mobile
+    // `<select>` pill (`sm:hidden`) — so a locator on the sticky bar alone can
+    // reach into the wrong one.
+    const strip = page.locator("div.sticky.top-0 .hidden.sm\\:flex");
     const allChip = strip.getByRole("button", { name: /^All · \d+$/ });
 
     // The strip is the desktop variant (sm:flex). Its All chip carries the
@@ -172,29 +209,48 @@ test.describe("/concerts — chip filters", () => {
 
     // Clicking a filter chip: aria-pressed moves, All un-presses, URL gains
     // ?filter=. Only run when the fixture actually produced a chip.
+    //
+    // 🚨 Pin the chip BY NAME, never positionally. `ConcertFilters` builds
+    // `visibleKeys` from `counts[k] > 0 || active === k`, so activating one
+    // filter can drop the OTHER chip to count 0 and unmount it — the strip
+    // reorders under you. A `.first()` locator re-resolves on every assertion
+    // and then points at a different button than the one that was clicked,
+    // which is exactly how this read "clicked chip is not pressed" on CI while
+    // the URL assertion right above it passed.
     await test.step("chip click → aria-pressed + ?filter= in URL", async () => {
-      const chip = strip
-        .getByRole("button", { name: /^(Just on sale|Tickets available) · \d+$/ })
-        .first();
+      const named = (re: RegExp) => strip.getByRole("button", { name: re });
+      const onSale = named(/^Just on sale · \d+$/);
+      const hasTickets = named(/^Tickets available · \d+$/);
+      const chip = (await onSale.count()) > 0 ? onSale : hasTickets;
       if ((await chip.count()) === 0) return; // both counts 0 → strip is All-only
-      const label = ((await chip.textContent()) ?? "").trim();
-      await chip.click();
-      await expect(page).toHaveURL(/[?&]filter=(on-sale-recent|has-tickets)/);
-      await expect(chip).toHaveAttribute("aria-pressed", "true");
-      await expect(allChip).toHaveAttribute("aria-pressed", "false");
 
-      // Single-select: no second chip may be pressed at the same time.
-      const pressed = strip.locator('button[aria-pressed="true"]');
-      await expect(pressed).toHaveCount(1);
+      // The count in the label changes when the filter applies, so match the
+      // stable prefix rather than the exact string it had before the click.
+      const prefix = ((await chip.textContent()) ?? "").split("·")[0]!.trim();
+      const stable = named(new RegExp(`^${prefix} · \\d+$`));
+
+      await stable.click();
+      await expect(page).toHaveURL(/[?&]filter=(on-sale-recent|has-tickets)/);
+
+      // Assert the STRIP's state, not one node's attribute. The refetch
+      // (`fetchAll` on mount) can land between the click and the assertion and
+      // re-render the strip; on CI, where the run is slower and single-worker,
+      // that is likely rather than rare. Exactly one chip pressed, and it is
+      // not All, is the invariant that actually matters and it survives a
+      // re-render.
+      await expect(strip.locator('button[aria-pressed="true"]')).toHaveCount(1);
+      await expect(allChip).toHaveAttribute("aria-pressed", "false");
+      await expect(strip.locator('button[aria-pressed="true"]')).toHaveText(
+        new RegExp(`^${prefix} · \\d+$`),
+      );
 
       // The "N concerts matching" line only appears once a filter is active.
       await expect(page.getByText(/\d+ concerts? matching|No concerts matching/)).toBeVisible();
 
       // Clicking the same chip again toggles back off and clears the param.
-      await chip.click();
+      await stable.click();
       await expect.poll(() => page.url(), { timeout: 3000 }).not.toMatch(/[?&]filter=/);
       await expect(allChip).toHaveAttribute("aria-pressed", "true");
-      expect(label).toBeTruthy();
     });
 
     // Deep link: ?filter= is parsed on the first client render, so the chip is
@@ -204,7 +260,11 @@ test.describe("/concerts — chip filters", () => {
       await page.waitForLoadState("networkidle");
       const chip = strip.getByRole("button", { name: /^Tickets available · \d+$/ });
       if ((await chip.count()) === 0) return; // fixture has no ticketed concerts
-      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      // State-based for the same reason as above.
+      await expect(strip.locator('button[aria-pressed="true"]')).toHaveCount(1);
+      await expect(strip.locator('button[aria-pressed="true"]')).toHaveText(
+        /^Tickets available · \d+$/,
+      );
       await expect(allChip).toHaveAttribute("aria-pressed", "false");
     });
 
@@ -399,6 +459,43 @@ test.describe("Home — concert rail", () => {
       await expect(endCard).toContainText("Browse all concerts");
       await expect(endCard).not.toContainText("exhibitions");
       await expect(endCard).toHaveAttribute("href", "/concerts");
+    });
+
+    // Cards must not overflow their own wrapper. The rail wrapper pins each
+    // slot to w-[280px]/sm:w-[300px]; a card whose content is wider spills
+    // across its neighbour and clips the next title mid-word. EventCard is a
+    // HORIZONTAL row (flex, with a flex-shrink-0 w-[220px] image beside the
+    // text) whose natural width exceeds 300px, which is exactly how this
+    // regressed. jsdom has no layout engine, so this can only be caught here.
+    await test.step("card content stays inside its slot", async () => {
+      const items = rail.locator("[role='listitem']");
+      const n = await items.count();
+      expect(n).toBeGreaterThan(0);
+      for (let i = 0; i < n; i++) {
+        const m = await items.nth(i).evaluate((el) => ({
+          slot: el.getBoundingClientRect().width,
+          content: (el.firstElementChild ?? el).scrollWidth,
+        }));
+        // 1px tolerance for sub-pixel rounding.
+        expect(m.content, `card ${i} overflows its slot`).toBeLessThanOrEqual(m.slot + 1);
+      }
+    });
+
+    // Neighbouring slots must not visually overlap.
+    await test.step("adjacent cards do not overlap", async () => {
+      const items = rail.locator("[role='listitem']");
+      const n = await items.count();
+      if (n < 2) return;
+      const boxes: { left: number; right: number }[] = [];
+      for (let i = 0; i < n; i++) {
+        const b = await items.nth(i).boundingBox();
+        if (b) boxes.push({ left: b.x, right: b.x + b.width });
+      }
+      for (let i = 1; i < boxes.length; i++) {
+        expect(boxes[i]!.left, `card ${i} starts before card ${i - 1} ends`).toBeGreaterThanOrEqual(
+          boxes[i - 1]!.right - 1,
+        );
+      }
     });
 
     // Same items-stretch + h-full contract as the exhibitions rail: 1-line and

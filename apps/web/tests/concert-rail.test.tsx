@@ -38,10 +38,15 @@ vi.mock("@/i18n/navigation", () => ({
 const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }));
 vi.mock("@sg-today/analytics", () => ({ trackEvent: mockTrackEvent }));
 
-// EventCard pulls in the saved-events store, calendar popovers and next/image;
-// none of that is what these tests are about.
-vi.mock("@/components/event-card", () => ({
-  EventCard: ({ event }: { event: Event }) => <div data-testid="card">{event.title}</div>,
+// The rail renders ConcertCard, not EventCard — EventCard is a horizontal row
+// whose ~536px natural width overflowed the rail slot. The mock also surfaces
+// `now` so the tests below can assert the clock reaches the card at all.
+vi.mock("@/components/concert-card", () => ({
+  ConcertCard: ({ event, now }: { event: Event; now: Date | null }) => (
+    <div data-testid="card" data-has-clock={now ? "yes" : "no"}>
+      {event.title}
+    </div>
+  ),
 }));
 
 import { ConcertRail } from "@/components/concert-rail";

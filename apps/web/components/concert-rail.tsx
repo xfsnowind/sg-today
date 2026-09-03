@@ -7,7 +7,7 @@ import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { concertBadge } from "@/lib/concert-badge";
 import { dedupConcerts, fillRailQuota } from "@/lib/concert-rail-rank";
-import { EventCard } from "./event-card";
+import { ConcertCard } from "./concert-card";
 import { ConcertEndCard } from "./concert-end-card";
 
 export const CONCERT_RAIL_MAX = 8;
@@ -99,17 +99,16 @@ export function ConcertRail({
         style={{ scrollPaddingLeft: "16px" }}
       >
         {railEvents.map((event, i) => (
-          // The click handler sits on the WRAPPER, not on EventCard. Adding
-          // props to EventCard would be a MODIFY of the component every card
-          // on the home page renders through — four-step audit territory — and
-          // a bubbled click captures the same interaction. `badge` is the only
+          // The click handler sits on the WRAPPER, not inside ConcertCard, so
+          // the `badge` dimension is computed in exactly one place and a
+          // bubbled click captures the same interaction. `badge` is the only
           // signal that can answer whether the release-time work is worth
           // anything: it reports WHICH badge the clicked card carried,
           // mirroring exhibition-card's `time_kind`.
           <div
             key={event.id}
             role="listitem"
-            className="snap-start flex w-[280px] sm:w-[300px] shrink-0"
+            className="snap-start flex"
             onClick={() =>
               trackEvent("concert_card_click", {
                 event_id: event.id,
@@ -119,7 +118,7 @@ export function ConcertRail({
               })
             }
           >
-            <EventCard event={event} priority={i < 3} />
+            <ConcertCard event={event} now={clock} priority={i < 3} />
           </div>
         ))}
         {remaining > 0 && (

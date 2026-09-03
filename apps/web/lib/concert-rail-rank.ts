@@ -68,6 +68,33 @@ export function fillRailQuota(headliners: Event[], sistic: Event[], max: number)
   return out;
 }
 
+/** The source whose shows are the stadium-scale headliners (thekallang). */
+export const HEADLINER_SOURCE = "sportshub";
+
+/**
+ * Ordering for the full /concerts list.
+ *
+ * `orderBy: "on_sale_at"` alone buries the headliners. Every one of the 19
+ * future sportshub/thekallang shows — The Weeknd, Jay Chou, Maroon 5, Stray
+ * Kids, BIGBANG, Guns N' Roses — has `on_sale_at = null`, so a release-time
+ * sort with nulls last pushes the entire marquee to the back of ~250 rows and
+ * the page opens on SISTIC recitals. That is the opposite of what a visitor
+ * looking for concerts wants.
+ *
+ * So headliners lead, soonest first, and the release-ordered remainder
+ * follows. This is the same trade `fillRailQuota` makes for the rail, applied
+ * to the full list: a null release time means "we have not captured it", never
+ * "this is less important".
+ *
+ * Applied AFTER filters and search so it reorders only what the user is
+ * already looking at.
+ */
+export function rankConcertList(events: Event[]): Event[] {
+  const headliners = events.filter((e) => e.source === HEADLINER_SOURCE).sort(byStartAsc);
+  const rest = events.filter((e) => e.source !== HEADLINER_SOURCE).sort(byOnSaleDesc);
+  return [...headliners, ...rest];
+}
+
 /**
  * One row per concert, keeping the SOONEST occurrence (#60).
  *
