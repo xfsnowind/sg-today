@@ -481,3 +481,46 @@ describe("scrapeSportsHub — never invents an end time (2026-09-04)", () => {
     ).toEqual([]);
   });
 });
+
+describe("scrapeSportsHub — a timed contiguous run is a SERIES, not a span", () => {
+  // Verified against the live pages 2026-09-04: BIGBANG ("Sat, Sun, 17 & 18
+  // Oct 2026"), Westlife ("Sat - Sun, 16 - 17 Jan 2027") and Stray Kids
+  // ("Sat & Sun, 6 & 7 Mar 2027") are each TWO separate shows at a fixed
+  // hour. The contiguous branch forced `is_recurring = false` and deleted the
+  // occurrence list, so the run survived only as a first→last span — and once
+  // the fabricated 23:59 end was removed, night 2 vanished from the site
+  // entirely (3 shows affected).
+  //
+  // The discriminator is the clock. A contiguous run WITHOUT a start time is
+  // a genuine multi-day event (a fair, a race, the 23-day National Stadium
+  // Experience) and must keep spanning. With one, each listed day is its own
+  // performance.
+  it("emits one occurrence per night when the panel states a start time", async () => {
+    const listing = loadFixture("sportshub", LISTING);
+    const panel = loadFixture("sportshub", "detail-panel-two-nights-timed-2026-09-04.html");
+
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === EVENTS_URL
+          ? { ok: true, text: async () => listing }
+          : { ok: true, text: async () => panel },
+      ),
+    );
+
+    await scrapeSportsHub();
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    const ev = inserted[0]!;
+
+    // Both nights must be recorded, not just the first.
+    expect(ev.is_recurring).toBe(true);
+    const dates = ev._pendingOccurrences?.map((o) => o.date) ?? [];
+    expect(dates).toEqual(["2027-03-06", "2027-03-07"]);
+    // And each night carries the real hours from the panel.
+    expect(ev._pendingOccurrences?.[0]?.start_time).toBe("18:00");
+    expect(ev._pendingOccurrences?.[0]?.end_time).toBe("22:00");
+  });
+});

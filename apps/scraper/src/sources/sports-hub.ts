@@ -614,9 +614,20 @@ export async function scrapeSportsHub(): Promise<{
                 ? `${panel.dates.length > 1 && panel.contiguous ? last : first}T${panel.endTime}:00+08:00`
                 : null;
 
-              if (panel.dates.length > 1 && !panel.contiguous) {
-                // Non-contiguous: a first->last span would invent availability
-                // the venue never claimed, so it becomes a series.
+              // A contiguous run WITH a clock time is a series of separate
+              // performances, not one continuous event: "Sat & Sun, 6 & 7 Mar"
+              // at 6PM is two shows. Treated as a span it advertised ~52
+              // continuous hours, and once the fabricated 23:59 end was
+              // removed it kept only night 1 — BIGBANG, Westlife and Stray
+              // Kids each lost a night from the site. A run with NO clock time
+              // stays a span, because that is a genuine multi-day event (a
+              // fair, a race, the 23-day National Stadium Experience).
+              const timedRun = panel.dates.length > 1 && panel.startTime !== null;
+
+              if (panel.dates.length > 1 && (!panel.contiguous || timedRun)) {
+                // Non-contiguous, or contiguous-but-timed: a first->last span
+                // would invent availability the venue never claimed (or merge
+                // separate performances), so it becomes a series.
                 event.is_recurring = true;
                 // Same rule: the span exists only to bound the series, so it
                 // ends on the last listed DAY, not at a made-up clock time.
