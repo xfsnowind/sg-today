@@ -598,18 +598,29 @@ export async function scrapeSportsHub(): Promise<{
               const last = panel.dates[panel.dates.length - 1];
               const time = panel.startTime ?? "00:00";
               event.start_time = `${first}T${time}:00+08:00`;
-              event.end_time =
-                panel.dates.length > 1 && panel.contiguous
-                  ? `${last}T${panel.endTime ?? "23:59"}:00+08:00`
-                  : panel.endTime && panel.dates.length === 1
-                    ? `${first}T${panel.endTime}:00+08:00`
-                    : null;
+              // 🚨 NEVER synthesise an end time. This used to pad a
+              // contiguous run's last day with `?? "23:59"`, which put
+              // "8:00 pm – 11:59 pm" on the live site for The Weeknd's
+              // "2 - 3 Oct 2026" — two separate 8pm shows, advertised as 52
+              // continuous hours. Real Kallang concert panels carry no
+              // icon-clock entry AT ALL (verified on the live Avenged
+              // Sevenfold and The Weeknd pages 2026-09-04), so upstream
+              // publishes no end time for a concert and 9 of 24 future rows
+              // had a fabricated one. A null end is already the normal case
+              // here (12 of 24) and the UI renders a bare start time for it,
+              // which is honest. When the panel DOES state hours they are
+              // used, for one day or a span alike.
+              event.end_time = panel.endTime
+                ? `${panel.dates.length > 1 && panel.contiguous ? last : first}T${panel.endTime}:00+08:00`
+                : null;
 
               if (panel.dates.length > 1 && !panel.contiguous) {
                 // Non-contiguous: a first->last span would invent availability
                 // the venue never claimed, so it becomes a series.
                 event.is_recurring = true;
-                event.end_time = `${last}T${panel.endTime ?? "23:59"}:00+08:00`;
+                // Same rule: the span exists only to bound the series, so it
+                // ends on the last listed DAY, not at a made-up clock time.
+                event.end_time = panel.endTime ? `${last}T${panel.endTime}:00+08:00` : null;
                 event._pendingOccurrences = panel.dates.map((date) => ({
                   date,
                   ...(panel.startTime ? { start_time: panel.startTime } : {}),

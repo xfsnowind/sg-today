@@ -429,3 +429,55 @@ describe("scrapeSportsHub — detail-page Dates panel overrides dates[]", () => 
     expect(drainStructureWarnings().length).toBeGreaterThan(0);
   });
 });
+
+describe("scrapeSportsHub — never invents an end time (2026-09-04)", () => {
+  // Reported from the live site: The Weeknd rendered "8:00 pm – 11:59 pm" for
+  // "2 - 3 Oct 2026". Two things were wrong.
+  //
+  // 1. The 11:59pm is FABRICATED. `?? "23:59"` padded the last day whenever
+  //    the panel stated no end time — and the real concert panels carry no
+  //    icon-clock entry at all (verified on the live Avenged Sevenfold and
+  //    The Weeknd pages), so upstream publishes NO end time for concerts.
+  //    9 of 24 future sportshub rows carried a 23:59 end.
+  // 2. A multi-night tour is not one continuous event. "2 - 3 Oct" is two 8pm
+  //    shows; a first→last span advertises 52 continuous hours.
+  //
+  // Fix: when the panel gives no endTime, leave end_time null. A null end is
+  // already the normal case here (12 of 24 rows) and the UI renders a bare
+  // start time for it, which is honest. Spanning behaviour for genuine
+  // all-day multi-day runs (Good Pet Fair, Pokémon RUN, the 23-day National
+  // Stadium Experience) is unchanged — those come from dates[] or a panel
+  // that does state hours.
+  it("leaves end_time null when the panel states no end time", async () => {
+    const listing = loadFixture("sportshub", LISTING);
+    // Must be a panel with NO endTime — the multidate fixture states
+    // "12pm to 7pm" and so never reaches the fallback, which made an earlier
+    // version of this test pass vacuously.
+    const panel = loadFixture("sportshub", "detail-panel-multinight-no-endtime-2026-09-04.html");
+
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === EVENTS_URL
+          ? { ok: true, text: async () => listing }
+          : { ok: true, text: async () => panel },
+      ),
+    );
+
+    await scrapeSportsHub();
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+
+    // No row may carry a 23:59 SGT end time — that value only ever came from
+    // the fallback, never from a source.
+    const fabricated = inserted.filter(
+      (e) => typeof e.end_time === "string" && e.end_time.includes("23:59"),
+    );
+    expect(
+      fabricated.map((e) => e.title),
+      "23:59 end times are fabricated, not sourced",
+    ).toEqual([]);
+  });
+});
