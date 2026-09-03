@@ -21,6 +21,7 @@ import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concur
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -859,6 +860,14 @@ export async function scrapeSportsHub(): Promise<{
 
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
   await persistPendingOccurrences("sportshub", inserts);
+
+  // Upstream can change how it generates slugs, and `UNIQUE(source, source_id)`
+  // treats a slug as a permanent identity — so such a change orphans the old
+  // rows while they keep `status: "active"` and a future start_time, i.e. they
+  // stay on the site and are never updated again. That happened here on
+  // 2026-08-24 and was found only by accident 71 days later. Runs after the
+  // upsert so this run's ids are already persisted and cannot be flagged.
+  await reportAbandonedRows("sportshub", new Set(inserts.map((e) => e.source_id)));
 
   return { found: inserts.length, created, updated };
 }
