@@ -25,6 +25,19 @@ Prefer `is_active = false` over `DELETE` when the rows are still worth reviewing
 in `/admin`. Physical deletes should wait until a cron cycle confirms nothing
 regressed.
 
+## When SQL cannot express the predicate
+
+Some repairs need to know something no SQL statement can determine — typically
+what an upstream API currently returns. Those belong in `apps/scraper/scripts/`
+as a dry-run-by-default tsx script, not here: a file in this directory could
+only hardcode today's ids, making it single-use, and these faults recur.
+
+The existing example is `scripts/retire-abandoned-rows.ts` (`pnpm --filter
+@sg-today/scraper retire:abandoned -- --source <name>`), which retires rows an
+upstream listing has stopped mentioning after an id/slug change. It shares its
+predicate with the digest detector (`lib/abandoned-rows.ts`) so the reported
+count and the repaired count can never disagree.
+
 ## Applied
 
 Record the date once a script has been run against production, so the next reader
