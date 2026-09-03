@@ -1,0 +1,119 @@
+import type { Event } from "@sg-today/types";
+
+/**
+ * Rail slots reserved for the headliner source (#60).
+ *
+ * WHY A QUOTA AND NOT ONE `ORDER BY`. The stadium-scale shows — BTS, Bruno
+ * Mars, Jay Chou, Guns N' Roses, The Weeknd — come from sportshub, and measured
+ * on 2026-09-03 all 26 of its future music events have `on_sale_at = null`
+ * because that source publishes no release time. SISTIC has 189, most with one.
+ * So `on_sale_at DESC NULLS LAST` sorts every headliner behind every SISTIC row
+ * and the rail fills entirely with SISTIC: the concert section would ship
+ * without a single arena show on it.
+ *
+ * A hard quota rather than blanket headliner priority, so the rail keeps some
+ * local programming instead of eight arena shows.
+ *
+ * NOTE ON WHAT THIS MODEL DOES NOT EXPRESS: urgency. A show three days out gets
+ * no rail preference here — the quota only looks at source and, within a group,
+ * time or release recency. Imminence is carried by the `⏰ this week` badge
+ * (`concertBadge` returns it ahead of the sales badges) and by the `this-week`
+ * filter on /concerts. That is a deliberate trade of the quota model, not an
+ * oversight.
+ */
+export const HEADLINER_QUOTA = 5;
+
+/** Soonest show first. */
+function byStartAsc(a: Event, b: Event): number {
+  return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+}
+
+/**
+ * Newest release first, unknown releases last.
+ *
+ * The explicit null handling is required, not cosmetic: every sportshub row has
+ * `on_sale_at = null`, and a bare `b - a` on nulls yields NaN. A comparator
+ * returning NaN is undefined behaviour and V8's ordering becomes unstable — on
+ * the most important group in the rail.
+ */
+function byOnSaleDesc(a: Event, b: Event): number {
+  const av = a.on_sale_at ? new Date(a.on_sale_at).getTime() : null;
+  const bv = b.on_sale_at ? new Date(b.on_sale_at).getTime() : null;
+  if (av === null && bv === null) return 0;
+  if (av === null) return 1;
+  if (bv === null) return -1;
+  return bv - av;
+}
+
+/**
+ * Sort each group, then merge under the quota, letting either side backfill the
+ * other's unused slots so the rail never renders short while candidates remain.
+ *
+ * Sorting lives HERE rather than in the caller so the tests can pin it: a
+ * "pass me pre-sorted lists" contract is untestable from outside, and fixtures
+ * carrying only `id` would pass while the ordering silently regressed.
+ */
+export function fillRailQuota(headliners: Event[], sistic: Event[], max: number): Event[] {
+  const hs = [...headliners].sort(byStartAsc);
+  const ss = [...sistic].sort(byOnSaleDesc);
+  const h = hs.slice(0, HEADLINER_QUOTA);
+  const s = ss.slice(0, Math.max(0, max - h.length));
+  const out = [...h, ...s];
+  if (out.length < max) {
+    // Both sides took their share and the rail is still short: spend the
+    // remaining slots on whatever candidates are left, headliners first.
+    const rest = [...hs.slice(h.length), ...ss.slice(s.length)];
+    out.push(...rest.slice(0, max - out.length));
+  }
+  return out;
+}
+
+/**
+ * One row per concert, keeping the SOONEST occurrence (#60).
+ *
+ * A touring show can be `is_recurring`, and the query layer expands one such
+ * event into one row per occurrence — same `id`, different `_occurrence_date`.
+ * A three-night run would otherwise eat three rail slots with the same concert.
+ *
+ * 🚨 NOT `dedupExhibitionEvents`, which does two things: it dedups AND rewrites
+ * `start_time` to `_parent_start_time`, the SERIES start. That is right for an
+ * exhibition (its lifecycle bucketing needs the campaign window) and wrong
+ * here: a concert card shows the NEXT performance, so taking the series start
+ * would display the wrong date and sort the rail by the wrong key.
+ */
+export function dedupConcerts(events: Event[]): Event[] {
+  const byId = new Map<string, Event>();
+  for (const e of events) {
+    const kept = byId.get(e.id);
+    // Soonest wins — that is the performance the card is about.
+    if (!kept || new Date(e.start_time).getTime() < new Date(kept.start_time).getTime()) {
+      byId.set(e.id, e);
+    }
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * Drop events the concert rail is already showing, so nothing renders twice on
+ * one screen (#60).
+ *
+ * Measured 2026-09-03: 24 future music events satisfy BOTH the concert set and
+ * `isAllDayEvent` — 8 sportshub, 16 sistic — because both sources are in
+ * `NO_TIME_SOURCES` and their listing pages carry no clock time, so the scraper
+ * stores SGT midnight and `isAllDayEvent` reads that as an all-day attraction.
+ * BTS, Jay Chou and Maroon 5 are among them: the rail's most prominent cards.
+ *
+ * Filtered on the CONSUMER rather than by changing `isAllDayEvent`. That
+ * function is a MODIFY needing the four-step audit, and its sistic/sportshub
+ * branches each encode a real audited failure (G.E.M.'s start=end midnight row,
+ * the historical null-end shape) — this is an ADD that disturbs none of it.
+ *
+ * Keyed on what the rail ACTUALLY shows, not on "is a concert": the rail is
+ * capped, so a concert that did not make the cut stays available to the
+ * exhibition rail rather than disappearing from the page.
+ */
+export function excludeFromExhibitionRail(events: Event[], railConcerts: Event[]): Event[] {
+  if (railConcerts.length === 0) return events;
+  const shown = new Set(railConcerts.map((e) => e.id));
+  return events.filter((e) => !shown.has(e.id));
+}

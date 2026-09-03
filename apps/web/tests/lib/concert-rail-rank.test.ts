@@ -1,0 +1,194 @@
+/**
+ * The home-page concert rail's source quota (#60).
+ *
+ * Why a quota rather than one SQL `ORDER BY`. The stadium-scale headliners
+ * (BTS, Bruno Mars, Jay Chou, Guns N' Roses, The Weeknd) come from sportshub —
+ * measured 2026-09-03: 26 future music events there, and EVERY ONE has
+ * `on_sale_at = null` because that source publishes no release time. SISTIC has
+ * 189, most with a release time. So `on_sale_at DESC NULLS LAST` sorts all 26
+ * headliners behind all 189 SISTIC rows and the rail fills entirely with
+ * SISTIC — the feature would ship without a single arena show on it.
+ *
+ * A hard quota rather than blanket sportshub priority, so the rail keeps some
+ * local programming instead of eight arena shows.
+ */
+import { describe, it, expect } from "vitest";
+import {
+  dedupConcerts,
+  excludeFromExhibitionRail,
+  fillRailQuota,
+  HEADLINER_QUOTA,
+} from "@/lib/concert-rail-rank";
+
+const ev = (id: string) => ({ id, start_time: "2026-12-01T12:00:00Z", on_sale_at: null }) as never;
+const many = (n: number, p: string) => Array.from({ length: n }, (_, i) => ev(`${p}${i}`));
+
+describe("fillRailQuota", () => {
+  it("splits the rail 5 headliner / 3 sistic", () => {
+    const out = fillRailQuota(many(26, "k"), many(189, "s"), 8);
+    expect(out).toHaveLength(8);
+    expect(out.filter((e) => e.id.startsWith("k"))).toHaveLength(HEADLINER_QUOTA);
+    expect(out.filter((e) => e.id.startsWith("s"))).toHaveLength(3);
+  });
+
+  it("lets sistic backfill when headliners are short", () => {
+    const out = fillRailQuota(many(2, "k"), many(189, "s"), 8);
+    expect(out).toHaveLength(8);
+    expect(out.filter((e) => e.id.startsWith("k"))).toHaveLength(2);
+  });
+
+  it("lets headliners overflow their quota when sistic is empty", () => {
+    const out = fillRailQuota(many(26, "k"), [], 8);
+    expect(out).toHaveLength(8);
+  });
+
+  it("returns what exists when both are short", () => {
+    expect(fillRailQuota(many(2, "k"), many(1, "s"), 8)).toHaveLength(3);
+  });
+
+  it("returns empty for no input", () => {
+    expect(fillRailQuota([], [], 8)).toHaveLength(0);
+  });
+
+  it("keeps headliners ahead of sistic", () => {
+    const out = fillRailQuota(many(5, "k"), many(5, "s"), 8);
+    expect(out.slice(0, 5).every((e) => e.id.startsWith("k"))).toBe(true);
+  });
+
+  it("fills from sistic alone when there are no headliners", () => {
+    expect(fillRailQuota([], many(3, "s"), 8)).toHaveLength(3);
+  });
+
+  it("overflows the quota by one when sistic has a single row", () => {
+    const out = fillRailQuota(many(6, "k"), many(1, "s"), 8);
+    expect(out).toHaveLength(7);
+    expect(out.filter((e) => e.id.startsWith("k"))).toHaveLength(6);
+  });
+
+  // 🚨 Every assertion above checks only LENGTH and SOURCE — they would all
+  // pass with the intra-group ordering missing entirely. These two pin it.
+  it("orders headliners by soonest show", () => {
+    const out = fillRailQuota(
+      [
+        { id: "k-late", start_time: "2027-04-13T12:00:00Z", on_sale_at: null },
+        { id: "k-soon", start_time: "2026-10-17T12:00:00Z", on_sale_at: null },
+      ] as never,
+      [],
+      8,
+    );
+    expect(out.map((e) => e.id)).toEqual(["k-soon", "k-late"]);
+  });
+
+  it("orders sistic by newest release, nulls last", () => {
+    const out = fillRailQuota(
+      [],
+      [
+        { id: "s-old", start_time: "2026-12-01T12:00:00Z", on_sale_at: "2026-05-01T00:00:00Z" },
+        { id: "s-null", start_time: "2026-12-01T12:00:00Z", on_sale_at: null },
+        { id: "s-new", start_time: "2026-12-01T12:00:00Z", on_sale_at: "2026-08-28T00:00:00Z" },
+      ] as never,
+      8,
+    );
+    expect(out.map((e) => e.id)).toEqual(["s-new", "s-old", "s-null"]);
+  });
+
+  // A comparator that returns NaN is undefined behaviour and V8's sort order
+  // becomes unstable. Every sportshub row has on_sale_at = null, so a bare
+  // `b - a` would hit this on the most important group in the rail.
+  it("does not go unstable when every release time is null", () => {
+    const out = fillRailQuota([], [ev("s-a"), ev("s-b"), ev("s-c")] as never, 8);
+    expect(out.map((e) => e.id)).toEqual(["s-a", "s-b", "s-c"]);
+  });
+
+  it("never emits the same event twice", () => {
+    const out = fillRailQuota(many(6, "k"), many(6, "s"), 8);
+    expect(new Set(out.map((e) => e.id)).size).toBe(out.length);
+  });
+});
+
+describe("dedupConcerts", () => {
+  // A touring show can be `is_recurring`, and the query layer expands one
+  // recurring event into one row PER OCCURRENCE (same id, different
+  // `_occurrence_date`). A three-night run would otherwise eat three rail
+  // slots with the same concert.
+  it("collapses occurrence-expanded rows to one per event", () => {
+    const out = dedupConcerts([
+      { id: "tour", start_time: "2026-12-01T12:00:00Z", _occurrence_date: "2026-12-01" },
+      { id: "tour", start_time: "2026-12-02T12:00:00Z", _occurrence_date: "2026-12-02" },
+      { id: "tour", start_time: "2026-12-03T12:00:00Z", _occurrence_date: "2026-12-03" },
+    ] as never);
+
+    expect(out).toHaveLength(1);
+  });
+
+  // 🚨 The reason this is not `dedupExhibitionEvents`. That helper rewrites
+  // start_time to `_parent_start_time` — the SERIES start — which is right for
+  // an exhibition's lifecycle bucketing and wrong here: a concert card shows
+  // the NEXT performance, so rewriting it to the series start would both
+  // display the wrong date and sort the rail incorrectly.
+  it("keeps the soonest occurrence rather than the series start", () => {
+    const out = dedupConcerts([
+      {
+        id: "tour",
+        start_time: "2026-12-02T12:00:00Z",
+        _parent_start_time: "2026-06-01T12:00:00Z",
+        _occurrence_date: "2026-12-02",
+      },
+      {
+        id: "tour",
+        start_time: "2026-12-01T12:00:00Z",
+        _parent_start_time: "2026-06-01T12:00:00Z",
+        _occurrence_date: "2026-12-01",
+      },
+    ] as never);
+
+    expect(out).toHaveLength(1);
+    expect(out[0].start_time).toBe("2026-12-01T12:00:00Z");
+  });
+
+  it("leaves distinct events alone", () => {
+    const out = dedupConcerts([
+      { id: "a", start_time: "2026-12-01T12:00:00Z" },
+      { id: "b", start_time: "2026-12-02T12:00:00Z" },
+    ] as never);
+
+    expect(out.map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
+  it("survives an empty list", () => {
+    expect(dedupConcerts([])).toEqual([]);
+  });
+});
+
+describe("excludeFromExhibitionRail", () => {
+  // 🚨 Measured 2026-09-03: 24 future music events satisfy BOTH the concert set
+  // and `isAllDayEvent` — 8 sportshub, 16 sistic — and BTS, Jay Chou and
+  // Maroon 5 are among them. Those are the most prominent cards in the rail,
+  // and without this they render twice on one screen.
+  //
+  // Excluded HERE rather than by changing `isAllDayEvent`: that function is a
+  // MODIFY needing the four-step audit, and its sistic/sportshub branches each
+  // encode a real audited failure (G.E.M.'s start=end midnight row, the
+  // null-end historical shape). Filtering the consumer is an ADD.
+  it("removes events the concert rail is already showing", () => {
+    const concerts = [{ id: "bts" }, { id: "jay" }] as never;
+    const all = [{ id: "bts" }, { id: "jay" }, { id: "museum" }] as never;
+
+    expect(excludeFromExhibitionRail(all, concerts).map((e) => e.id)).toEqual(["museum"]);
+  });
+
+  it("leaves everything alone when the concert rail is empty", () => {
+    const all = [{ id: "a" }, { id: "b" }] as never;
+    expect(excludeFromExhibitionRail(all, [])).toHaveLength(2);
+  });
+
+  // The concert rail is capped, so an event that is a concert but did NOT make
+  // the rail must stay available to the exhibition rail rather than vanishing
+  // from the page entirely.
+  it("keeps a concert that did not make the rail", () => {
+    const concerts = [{ id: "on-rail" }] as never;
+    const all = [{ id: "on-rail" }, { id: "off-rail-concert" }] as never;
+
+    expect(excludeFromExhibitionRail(all, concerts).map((e) => e.id)).toEqual(["off-rail-concert"]);
+  });
+});
