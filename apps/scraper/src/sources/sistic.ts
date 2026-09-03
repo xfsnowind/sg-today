@@ -16,6 +16,9 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
+import { fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
+import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -108,6 +111,87 @@ interface SisticDetailResponse {
   event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
   event_date_notes?: string | null; // HTML with detailed schedule
   publish_end_date_time?: string | null; // always 23:59, NOT event time
+  /**
+   * Ticket release moment, SGT wall-clock with NO offset
+   * (`"2026-07-20T15:00:00"`). Present on 100% of upcoming concert details
+   * (108/108 sampled 2026-09-02). Historical, not a forecast — SISTIC lists
+   * an event only after its sale has started.
+   */
+  on_sale_date?: string | null;
+  /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
+  soldout_status?: number | null;
+}
+
+// `fromSGTWallClock` is contracted for strings KNOWN to carry no offset
+// (sgt-time.ts:22-29). Luxon's `{ zone }` is only a DEFAULT: an input that
+// carries its own offset wins and `isValid` stays true — verified 2026-09-03,
+// `"2026-07-20T15:00:00Z"` comes back valid and 8 HOURS OFF. A bare date is
+// equally wrong (`"2026-07-20"` -> SGT midnight -> the day before, 16:00 UTC).
+// So validate the shape before trusting the wrapper.
+const BARE_SGT_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+/**
+ * Read SISTIC's `on_sale_date` as an SGT wall-clock instant (#60).
+ *
+ * Returns null — never a guess — on any shape we do not recognise, because a
+ * silently wrong instant is worse than an absent one: users would arrive for
+ * the ticket drop at the wrong moment. An unrecognised NON-EMPTY value also
+ * raises a structure warning so upstream format drift reaches the digest
+ * rather than only stdout (CLAUDE.md: scraper failures must never be silent).
+ * An absent field is the normal case for a non-ticketed event and is NOT
+ * reported.
+ */
+export function parseOnSaleDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (!BARE_SGT_LOCAL.test(raw)) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "on_sale_date",
+      detail: "unexpected shape — expected bare SGT local datetime",
+      sample: raw.slice(0, 60),
+    });
+    return null;
+  }
+  const dt = fromSGTWallClock(raw);
+  // isValid MUST be checked before toUtcIso: its `!` assertion (sgt-time.ts:52)
+  // is only safe on a checked DateTime.
+  return dt.isValid ? toUtcIso(dt) : null;
+}
+
+/**
+ * Project a SISTIC detail payload onto our ticket-state columns (#60).
+ *
+ * 🚨 Returns ALL THREE fields, always — never a partial object. postgrest-js
+ * computes `columns=` as the union of every key in the batch
+ * (PostgrestQueryBuilder.ts:1080), and upsert.ts passes no `defaultToNull`, so
+ * `Prefer: missing=default` is NOT sent. A row missing a key the batch union
+ * contains gets NULL from json_to_recordset — and `is_sold_out` is `not null`
+ * (initial_schema.sql:28), so the request is rejected and the ENTIRE batch is
+ * lost. That is the 2026-08-11 failure mode, not a smaller version of it.
+ *
+ * `prior` carries the stored row, so an absent observation preserves what we
+ * already knew instead of asserting false. Same no-clobber shape as
+ * `image_url` in upsert.ts.
+ */
+export function mapDetailToTicketFields(
+  detail: SisticDetailResponse | undefined,
+  prior?: { on_sale_at?: string | null; is_sold_out?: boolean; is_sold_out_known?: boolean },
+): { on_sale_at: string | null; is_sold_out: boolean; is_sold_out_known: boolean } {
+  const kept = {
+    on_sale_at: prior?.on_sale_at ?? null,
+    is_sold_out: prior?.is_sold_out ?? false,
+    is_sold_out_known: prior?.is_sold_out_known ?? false,
+  };
+  if (!detail) return kept; // no observation this run
+
+  const onSaleAt = parseOnSaleDate(detail.on_sale_date);
+  const observed = detail.soldout_status != null;
+  return {
+    // A parse failure must not erase a release time captured earlier.
+    on_sale_at: onSaleAt ?? kept.on_sale_at,
+    is_sold_out: observed ? detail.soldout_status === 1 : kept.is_sold_out,
+    is_sold_out_known: observed || kept.is_sold_out_known,
+  };
 }
 
 /**
@@ -123,6 +207,32 @@ export function isScheduleText(text: string): boolean {
   );
   const hasTimePattern = /\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)/i.test(text);
   return (hasDayNames && hasTimePattern) || (hasDatePattern && hasTimePattern);
+}
+
+/**
+ * Fetch one SISTIC detail payload (#60).
+ *
+ * Extracted so both `fetchDetailTime` (schedule) and
+ * `generateSisticOccurrences` (event_date_notes) share ONE code path — they
+ * each hit DETAIL_API_URL separately today, so the same alias could cost two
+ * calls against MAX_DETAIL_FETCHES. Also the only path that keeps the RAW
+ * payload, which `on_sale_date` / `soldout_status` need: `fetchDetailTime`
+ * discards it and returns a `ScheduleResult`.
+ *
+ * Returns null on a non-OK status. Network errors propagate — every existing
+ * caller already wraps its call in try/catch and has done so since before
+ * this extraction.
+ */
+export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
+  const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
+  const res = await politeFetch(url, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": SGTODAY_UA,
+    },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as SisticDetailResponse;
 }
 
 /**
@@ -144,17 +254,17 @@ export function isScheduleText(text: string): boolean {
 export async function fetchDetailTime(
   alias: string,
   bounds?: { startDate?: string | null; endDate?: string | null },
+  // #60 — out-param rather than a wider return type: ~20 existing assertions
+  // read `result!.start` / `result!.date` directly, so changing the return
+  // shape would be a MODIFY of an established export. Callers that want the
+  // raw payload (for `on_sale_date` / `soldout_status`) pass a sink; callers
+  // that do not are byte-identical to before.
+  rawSink?: { detail: SisticDetailResponse | null },
 ): Promise<ScheduleResult | null> {
   try {
-    const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-    const res = await politeFetch(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": SGTODAY_UA,
-      },
-    });
-    if (!res.ok) return null;
-    const detail = (await res.json()) as SisticDetailResponse;
+    const detail = await fetchDetail(alias);
+    if (rawSink) rawSink.detail = detail;
+    if (!detail) return null;
 
     // 1. Try multi-session parsing from event_date_notes (most precise)
     //    Handles recurring, specific sessions, grouped dates
@@ -390,6 +500,10 @@ export async function enrichWithDetailTimes(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
   boundsMap?: Map<string, { startDate?: string | null; endDate?: string | null }>,
+  // #60 — when provided, every detail payload fetched here is also recorded
+  // (keyed by source_id, same as aliasMap) so the caller can map ticket state
+  // without paying for a second round of requests.
+  detailSink?: Map<string, SisticDetailResponse>,
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious early-morning SGT)
   const candidates: { idx: number; alias: string }[] = [];
@@ -408,7 +522,9 @@ export async function enrichWithDetailTimes(
     await Promise.all(
       batch.map(async ({ idx, alias }) => {
         const bounds = boundsMap?.get(alias);
-        const result = await fetchDetailTime(alias, bounds);
+        const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
+        const result = await fetchDetailTime(alias, bounds, rawSink);
+        if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
         if (!result || !result.start) return;
 
         const existing = inserts[idx].start_time;
@@ -503,17 +619,8 @@ export async function generateSisticOccurrences(
     // Fetch the detail API to get event_date_notes
     let notes: string | null = null;
     try {
-      const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-      const res = await politeFetch(url, {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": SGTODAY_UA,
-        },
-      });
-      if (res.ok) {
-        const detail = (await res.json()) as SisticDetailResponse;
-        notes = detail.event_date_notes ?? null;
-      }
+      const detail = await fetchDetail(alias);
+      notes = detail?.event_date_notes ?? null;
     } catch {
       // Network failure — leave event as non-recurring; DeepSeek post-scrape
       // pass can revisit it later
@@ -711,7 +818,19 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Enrich events that have midnight-UTC times by fetching the detail API
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap);
+  const detailMap = new Map<string, SisticDetailResponse>();
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap);
+
+  // After enrichment: detail payloads now exist. Assign rather than spread at
+  // construction time — the insert objects were built before any detail was
+  // fetched. `prior` is intentionally omitted: upsert.ts owns the no-clobber
+  // fallback via its existingMap read, so this pass writes only what THIS run
+  // actually observed.
+  if (onSaleColumnEnabled()) {
+    for (const ev of inserts) {
+      Object.assign(ev, mapDetailToTicketFields(detailMap.get(ev.source_id)));
+    }
+  }
 
   // Fix A — drop events that enrichWithDetailTimes recovered a real
   // start_time for. `needsTimeEnrichment` returns true only for midnight

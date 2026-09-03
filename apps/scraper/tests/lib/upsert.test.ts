@@ -246,9 +246,111 @@ describe("upsertEvents", () => {
 
     await upsertEvents(events);
 
-    expect(mockSelect).toHaveBeenCalledWith("id, source_id, image_url");
+    expect(mockSelect).toHaveBeenCalledWith(
+      "id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known",
+    );
     expect(mockEq).toHaveBeenCalledWith("source", "eventbrite");
     expect(mockIn).toHaveBeenCalledWith("source_id", ["eb-1", "eb-2"]);
+  });
+
+  // #60 Step 6 — the no-clobber fallback for on_sale_at / is_sold_out reads
+  // the STORED row out of this same batch query. Without the extra columns
+  // `prior` is always undefined and a run that observes no detail silently
+  // rewrites a real release time to null — and nothing fails, because the
+  // `?? null` defaults make the wrong answer look like a working one. This is
+  // an existing batched read, so widening it costs no extra round trip.
+  it("reads the ticket-state columns so the no-clobber fallback has data", async () => {
+    const events = [makeEvent({ source: "sistic", source_id: "s-1" })];
+    mockIn.mockResolvedValue({ data: [], error: null });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+    await upsertEvents(events);
+
+    const cols = mockSelect.mock.calls.at(-1)?.[0] as string;
+    expect(cols).toContain("on_sale_at");
+    expect(cols).toContain("is_sold_out_known");
+  });
+
+  // Reading the columns is only half of it — the values have to reach the
+  // payload. A detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES
+  // cutoff) and the scraper then sends on_sale_at: null; writing that through
+  // would oscillate a real release time to null and back every other run.
+  it("keeps a stored on_sale_at when this run carries none", async () => {
+    mockIn.mockResolvedValue({
+      data: [
+        {
+          id: "row-1",
+          source_id: "s-1",
+          image_url: null,
+          on_sale_at: "2026-07-20T07:00:00.000Z",
+          is_sold_out: true,
+          is_sold_out_known: true,
+        },
+      ],
+      error: null,
+    });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+    await upsertEvents([
+      makeEvent({ source: "sistic", source_id: "s-1", on_sale_at: null, is_sold_out: false }),
+    ]);
+
+    const row = mockUpsert.mock.calls.at(-1)?.[0][0];
+    expect(row.on_sale_at).toBe("2026-07-20T07:00:00.000Z");
+    expect(row.is_sold_out).toBe(true);
+    expect(row.is_sold_out_known).toBe(true);
+  });
+
+  // A fresh observation MUST win — the fallback is for absence, not for
+  // disagreement. Otherwise a concert could never come back on sale.
+  it("lets a fresh observation overwrite the stored state", async () => {
+    mockIn.mockResolvedValue({
+      data: [
+        {
+          id: "row-1",
+          source_id: "s-1",
+          image_url: null,
+          on_sale_at: "2026-07-20T07:00:00.000Z",
+          is_sold_out: true,
+          is_sold_out_known: true,
+        },
+      ],
+      error: null,
+    });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+    await upsertEvents([
+      makeEvent({
+        source: "sistic",
+        source_id: "s-1",
+        on_sale_at: "2026-08-01T02:00:00.000Z",
+        is_sold_out: false,
+        is_sold_out_known: true,
+      }),
+    ]);
+
+    const row = mockUpsert.mock.calls.at(-1)?.[0][0];
+    expect(row.on_sale_at).toBe("2026-08-01T02:00:00.000Z");
+    expect(row.is_sold_out).toBe(false);
+  });
+
+  // The OLD behaviour, deliberately preserved behind the flag: naming a column
+  // the deployed schema lacks fails the WHOLE request (verified in production
+  // 2026-08-11), so a pre-migration deploy must still read only the three
+  // original columns.
+  it("omits the new columns entirely when ON_SALE_COLUMN is off", async () => {
+    process.env.ON_SALE_COLUMN = "0";
+    try {
+      const events = [makeEvent({ source: "sistic", source_id: "s-1" })];
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+      await upsertEvents(events);
+
+      expect(mockSelect).toHaveBeenCalledWith("id, source_id, image_url");
+    } finally {
+      delete process.env.ON_SALE_COLUMN;
+    }
   });
 
   it("handles null data from existing events query gracefully", async () => {
