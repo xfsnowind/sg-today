@@ -135,6 +135,19 @@ export interface EventFilters {
    * set this: the payload is embedded in the rendered output.
    */
   fetchAll?: boolean;
+  /**
+   * Future concerts regardless of the `date` window (#60): category contains
+   * music AND start_time > now. Deliberately bypasses every `date` branch —
+   * the point of the concert section is that it is NOT bound to "today".
+   *
+   * NOTE: the server's `now` is the last Cloudflare build time (there is no
+   * ISR — see docs/deployment-and-ops.md), so consumers MUST re-filter
+   * client-side against a live clock. This flag bounds the payload; it is not
+   * authoritative.
+   */
+  concertsOnly?: boolean;
+  /** Sort column. Default `start_time`. */
+  orderBy?: "start_time" | "on_sale_at";
   /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
   mockDate?: string;
 }
