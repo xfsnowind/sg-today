@@ -84,6 +84,47 @@ function liveMusicBonus(event: Event): number {
   return LIVE_MUSIC_KEYWORDS.some((k) => title.includes(k)) ? 2 : 0;
 }
 
+/**
+ * How recently a concert's tickets must have gone on sale to count as news.
+ *
+ * Mirrors `JUST_ON_SALE_DAYS` in `apps/web/lib/concert-badge.ts` — the badge a
+ * reader sees on the site and the lift a post gets should agree on what "just
+ * on sale" means. It is duplicated rather than imported because the scraper
+ * cannot reach into apps/web; if you change one, change both.
+ */
+const JUST_ON_SALE_DAYS = 30;
+
+/**
+ * Lift for a concert whose tickets went on sale in the last
+ * `JUST_ON_SALE_DAYS` — the one piece of genuinely fresh news a weekly post
+ * can carry.
+ *
+ * Deliberately a SOFT +2, capped there on purpose. The cross-post dedup
+ * penalty is -5 and its JSDoc already notes it sits at the edge of being
+ * outvoted; anything above +2 would let a marquee concert repeat every week
+ * for a month after its tickets dropped, which is precisely what the dedup
+ * penalty exists to prevent. There is deliberately NO filter on `on_sale_at`:
+ * 26 of sportshub's future music events have it null, and excluding those
+ * would drop every stadium headliner from the pool.
+ *
+ * `nowIso` is the RELEASE DATE, not `Date.now()` — post output is committed,
+ * so re-running a past release week must reproduce the same ranking.
+ */
+function justOnSaleBonus(event: Event, nowIso: string | null): number {
+  if (!nowIso) return 0;
+  const onSale = event.on_sale_at;
+  if (!onSale) return 0; // no observation is neutral, never a penalty
+  const releasedMs = Date.parse(onSale);
+  const nowMs = Date.parse(`${nowIso}T00:00:00+08:00`);
+  if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return 0;
+  const sinceRelease = (nowMs - releasedMs) / 86_400_000;
+  // A negative value means the release is still in the FUTURE — tickets are
+  // not on sale yet, so there is no news. Guarding this is the same trap
+  // concert-badge.ts documents.
+  if (sinceRelease < 0) return 0;
+  return sinceRelease <= JUST_ON_SALE_DAYS ? 2 : 0;
+}
+
 function chineseFriendlyBonus(event: Event): number {
   const title = event.title ?? "";
   if (CJK_RE.test(title)) return 2;
@@ -112,6 +153,12 @@ export function scoreEvent(
   audience: Audience = "general",
   dedupUrls: Set<string> | null = null,
   theme: ThemeKey | null = null,
+  /**
+   * Release date (`YYYY-MM-DD`, SGT midnight) used as the clock for
+   * ticket-release recency. Omitted → no just-on-sale boost, so every
+   * pre-existing caller scores exactly as before.
+   */
+  releaseDate: string | null = null,
 ): number {
   let score = 0;
   if (event.image_url) score += 3;
@@ -151,7 +198,13 @@ export function scoreEvent(
 
   // Theme-specific keyword lift. Scoped to `live-music` so it cannot reorder
   // any other theme's pool — every other theme passes theme=null or its own key.
-  if (theme === "live-music") score += liveMusicBonus(event);
+  // The just-on-sale lift is scoped the same way: ticket-release recency is
+  // only the story on the concert theme, and leaking it elsewhere would
+  // reorder pools where it means nothing.
+  if (theme === "live-music") {
+    score += liveMusicBonus(event);
+    score += justOnSaleBonus(event, releaseDate);
+  }
 
   // Cross-post dedup penalty. Applied last so it competes with audience +
   // signature bonuses on equal footing. See JSDoc on scoreEvent.
@@ -169,11 +222,12 @@ export function selectEvents(
   audience: Audience = "general",
   dedupUrls: Set<string> | null = null,
   theme: ThemeKey | null = null,
+  releaseDate: string | null = null,
 ): Event[] {
   const active = events.filter((e) => !e.is_sold_out && e.status === "active" && e.image_url);
   const scored = active.map((e) => ({
     event: e,
-    score: scoreEvent(e, bias, audience, dedupUrls, theme),
+    score: scoreEvent(e, bias, audience, dedupUrls, theme, releaseDate),
   }));
   scored.sort((a, b) => b.score - a.score);
 
@@ -627,6 +681,7 @@ export async function queryEvents(
     audience,
     dedupUrls,
     theme.key ?? null,
+    releaseDate,
   );
 
   // Compute date range string from the events. `selected` was re-ranked by

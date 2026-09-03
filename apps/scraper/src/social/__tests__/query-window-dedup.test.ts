@@ -198,6 +198,100 @@ describe("scoreEvent — live-music keyword boost", () => {
   });
 });
 
+describe("scoreEvent — just-on-sale boost (#60)", () => {
+  // A concert whose tickets JUST went on sale is the one piece of genuinely
+  // fresh news a weekly post can carry, so it earns a lift — but a SOFT one,
+  // for the same reason `liveMusicBonus` is soft: a marquee show that went on
+  // sale months ago must still be able to win on image + venue + price.
+  //
+  // The clock is the RELEASE DATE, not Date.now(). Post output is committed,
+  // so re-running a past release week has to reproduce the same ranking.
+  const RELEASE = "2026-06-05";
+  const daysBefore = (n: number) =>
+    new Date(Date.parse(`${RELEASE}T00:00:00+08:00`) - n * 86_400_000).toISOString();
+
+  it("boosts a concert that went on sale inside the window", () => {
+    const fresh = makeEvent({ on_sale_at: daysBefore(3) });
+    const stale = makeEvent({ on_sale_at: daysBefore(200) });
+    expect(scoreEvent(fresh, "value", "general", null, "live-music", RELEASE)).toBeGreaterThan(
+      scoreEvent(stale, "value", "general", null, "live-music", RELEASE),
+    );
+  });
+
+  it("is exactly +2 — no more, so it cannot outvote the -5 dedup penalty", () => {
+    const e = makeEvent({ on_sale_at: daysBefore(3) });
+    const withoutClock = scoreEvent(e, "value", "general", null, "live-music");
+    const withClock = scoreEvent(e, "value", "general", null, "live-music", RELEASE);
+    expect(withClock).toBe(withoutClock + 2);
+  });
+
+  it("a just-on-sale REPEAT still loses to an equal fresh event", () => {
+    // The whole point of the +2 ceiling. Dedup is -5; if the on-sale boost
+    // could cancel it, a marquee concert would repeat every single week for a
+    // month after its tickets dropped, which is exactly what the dedup penalty
+    // exists to prevent.
+    const repeat = makeEvent({
+      id: "1",
+      on_sale_at: daysBefore(3),
+      source_url: "https://example.com/already-posted",
+    });
+    const freshPick = makeEvent({
+      id: "2",
+      on_sale_at: null,
+      source_url: "https://example.com/never-posted",
+    });
+    const dedup = new Set(["https://example.com/already-posted"]);
+    expect(scoreEvent(repeat, "value", "general", dedup, "live-music", RELEASE)).toBeLessThan(
+      scoreEvent(freshPick, "value", "general", dedup, "live-music", RELEASE),
+    );
+  });
+
+  it("null on_sale_at is neutral, never a penalty", () => {
+    // 26 of sportshub's future music events have on_sale_at = null. If absence
+    // scored below a known-stale release, every stadium headliner would sink
+    // below club gigs purely because we have not captured its release time.
+    const unknown = makeEvent({ on_sale_at: null });
+    const stale = makeEvent({ on_sale_at: daysBefore(200) });
+    expect(scoreEvent(unknown, "value", "general", null, "live-music", RELEASE)).toBe(
+      scoreEvent(stale, "value", "general", null, "live-music", RELEASE),
+    );
+  });
+
+  it("a FUTURE release date earns nothing — it is not on sale yet", () => {
+    // `now - on_sale_at` goes negative, which is trivially <= the window and
+    // would advertise "just on sale" for tickets nobody can buy. Same trap the
+    // web badge guards at concert-badge.ts.
+    const notYet = makeEvent({
+      on_sale_at: new Date(Date.parse(`${RELEASE}T00:00:00+08:00`) + 5 * 86_400_000).toISOString(),
+    });
+    const stale = makeEvent({ on_sale_at: daysBefore(200) });
+    expect(scoreEvent(notYet, "value", "general", null, "live-music", RELEASE)).toBe(
+      scoreEvent(stale, "value", "general", null, "live-music", RELEASE),
+    );
+  });
+
+  it("applies ONLY to the live-music theme", () => {
+    const fresh = makeEvent({ on_sale_at: daysBefore(3) });
+    const stale = makeEvent({ on_sale_at: daysBefore(200) });
+    // Same pair on any other theme must tie, or the boost has leaked into
+    // pools where ticket-release recency is not the story.
+    expect(scoreEvent(fresh, "value", "general", null, null, RELEASE)).toBe(
+      scoreEvent(stale, "value", "general", null, null, RELEASE),
+    );
+    expect(scoreEvent(fresh, "value", "general", null, "weekend-essentials", RELEASE)).toBe(
+      scoreEvent(stale, "value", "general", null, "weekend-essentials", RELEASE),
+    );
+  });
+
+  it("no clock passed → no boost, so every existing caller is unchanged", () => {
+    const fresh = makeEvent({ on_sale_at: daysBefore(3) });
+    const stale = makeEvent({ on_sale_at: daysBefore(200) });
+    expect(scoreEvent(fresh, "value", "general", null, "live-music")).toBe(
+      scoreEvent(stale, "value", "general", null, "live-music"),
+    );
+  });
+});
+
 describe("scoreEvent — dedup penalty", () => {
   it("subtracts 5 when event's source_url is in dedupUrls", () => {
     const e = makeEvent({ source_url: "https://example.com/marquee" });
