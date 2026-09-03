@@ -2,7 +2,8 @@
 
 Detail moved out of `CLAUDE.md` (2026-08-24) so the context-loaded file stays a
 summary. This is the reference for learned-rule safety, the DeepSeek cost/cache
-model, date & price extraction internals, and DB/cache invariants.
+model, date & price extraction internals, DB/cache invariants, and row-level
+staleness detection.
 
 Companion docs: `scraper-workflow.md` (end-to-end pipeline + per-source
 playbook), `web-architecture.md` (Next.js app).
@@ -135,3 +136,39 @@ DeepSeek is called inline during scraping (no post-scrape cron) when:
   - **Why bounded rather than `Promise.all`:** `acquireThrottleSlot` spaces request *starts*, not completions, so unbounded fan-out would hold dozens of simultaneous 5-minute fetches and re-create the 429 cascade the throttle exists to prevent.
   - **The invariant that makes this safe:** because starts are serialized, **effective RPM stays capped at 60 by `DEEPSEEK_MIN_INTERVAL_MS` regardless of fan-out** — 25 concurrent sockets are 25 sockets *waiting*, not 25 RPM of pressure. So do **NOT** raise `DEEPSEEK_CONCURRENCY` and lower `DEEPSEEK_MIN_INTERVAL_MS` together: the spacing is the only thing bounding RPM once the loops fan out. A guard test pins that `acquireThrottleSlot` is still awaited.
   - **gbtb differs:** its call sat mid-loop before `inserts.push(event)`, so targets are collected during pagination and fanned out after — still before detail enrichment and upsert, preserving the original ordering.
+
+## 5. Row-level staleness — rows the upstream listing abandoned
+
+The fourth failure category, and the one the other three cannot see. `lib/fetch-failure-stats.ts` reports a refused fetch, `lib/zero-streaks.ts` a source that has gone dry, `lib/structure-warnings.ts` markup that vanished. All three answer *"has this source stopped working?"* — and a source can answer "no" while specific rows quietly stop tracking reality.
+
+**The mechanism.** `UNIQUE(source, source_id)` treats an upstream slug as a permanent identity. A CMS can change how it generates slugs, and then the upsert creates a NEW row and never touches the old one. The old row keeps `status: "active"` and a future `start_time`, so it stays on the site — displayed, never updated, and invisible to every alert we had.
+
+**Measured.** thekallang.com.sg changed its slug pipeline on 2026-08-24: it now replaces each punctuation character individually instead of collapsing runs, so `'Arirang'` contributes two hyphens and `Guns N'` one.
+
+| before (pre-rebuild parser) | after (upstream `webDetailPath`) |
+| --- | --- |
+| `bts-world-tour-arirang-singapore` | `bts-world-tour--arirang--in-singapore` |
+| `guns-n-roses-world-tour-2026` | `guns-n--roses-world-tour-2026` |
+| `weeknd-after-hours-til-dawn-tour` | `the-weeknd--after-hours-til-dawn-tour` |
+
+Nine future rows were live on 2026-09-03 — BTS 71 days untouched with a start date one day off the live listing's — and they were found by accident while building #60, not by any alert. Note the two parse paths in `sources/sports-hub.ts` are **mutually exclusive** (Path B runs only when Path A yields zero), so this was never "both parsers ran"; `created_at` confirms it — every double-hyphen row is dated 2026-08-24, their twins April–June.
+
+**Detection (`lib/abandoned-rows.ts`).** `reportAbandonedRows(source, seenIds)` runs at the end of a source's scrape, after the upsert, and reports the difference between the ids this run saw and the source's future active rows. It raises a `recordStructureWarning` with selector `abandonedRows`, which escalates the digest subject line — so the next occurrence surfaces on the day it happens.
+
+**Repair (`scripts/retire-abandoned-rows.ts`).**
+
+```bash
+pnpm --filter @sg-today/scraper retire:abandoned -- --source sportshub          # dry-run
+pnpm --filter @sg-today/scraper retire:abandoned -- --source sportshub --apply
+```
+
+Four properties that are load-bearing, not conveniences:
+
+1. **One shared predicate.** `findAbandonedRows` backs both the detector and the script. Two implementations would drift silently — the digest reporting 9 while the repair touches 8, with no way to tell which is right.
+2. **Only PAIRED rows are retired.** `pairAbandonedRows` matches an abandoned row to a live one **by normalised title**, because the slug is precisely what changed (stored titles carry `&#039;`/`&lt;` where the listing has real punctuation). A row with no live counterpart may be a genuine cancellation whose row is the only record we hold, so it is reported for a human and never written. Pairing needs ≥2 tokens of ≥4 characters or a generic title would match half the listing and retire a live row.
+3. **An empty listing is refused, in both paths.** Every row looks abandoned when the fetch or parse fails — that is a break the other telemetry already covers, not a mass cancellation. For the digest it would be an alert crying wolf; for the repair it would cancel the source's entire future.
+4. **Soft-cancel, not DELETE.** `status = "cancelled"` stays reviewable in `/admin`, reverses with one UPDATE, and leaves `event_occurrences` intact. Same treatment `pruneCancelledEventbriteEvents` gives a 404ing URL.
+
+**Not automated, deliberately.** Retiring on a schedule needs a hysteresis rule (absent for N consecutive runs) and hard guards against partial listings. Choosing N needs measured data on how much the listing fluctuates, and the detection above is what produces it. Automating it before that is the same mistake as hiding a real outage in `KNOWN_EMPTY_SOURCES` — treating a failure as "upstream deleted it".
+
+**Why the repair is a script and not `supabase/maintenance/*.sql`.** The predicate needs to know what the upstream listing currently contains, which no SQL statement can determine; a maintenance file could only hardcode today's ids, making it single-use for a fault that recurs by nature. `supabase/maintenance/README.md` records this split.

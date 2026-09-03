@@ -1423,6 +1423,29 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
   门票价格）。
+- 🚨 **上游 2026-08-24 改了 slug 生成口径，遗弃了旧行。** 新口径把
+  标点**逐字符**替换、不再折叠连续标点，所以 `'Arirang'` 产生两个
+  连字符：`bts-world-tour-arirang-singapore` 变成
+  `bts-world-tour--arirang--in-singapore`。由于
+  `UNIQUE(source, source_id)` 把 slug 当作永久身份，upsert 建了
+  **新行**、旧行再也不会被碰 —— 而旧行仍是 `status: "active"`、
+  `start_time` 仍在未来，于是继续对外展示、永不更新。2026-09-03
+  实测有 9 行（BTS 已 71 天未更新，日期还与实时列表差一天），且是
+  **偶然发现**的，没有任何告警提到过。现在每轮 sportshub 抓取结束
+  都会由 `reportAbandonedRows` 报进 digest；修复用
+  `pnpm --filter @sg-today/scraper retire:abandoned -- --source
+  sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
+  maintenance SQL：`docs/data-pipeline.md` §5。
+- **两条解析路径是互斥的**，所以上面的问题从来不是"两个解析器都
+  跑了"：`parseEventCards`（旧 Drupal DOM）只在
+  `parseCardListingJson`（AEM，主路径）返回 0 时才跑。**请保持互斥**
+  —— 两个都跑会让每个事件以两种 slug 拼法各插一行，那正是上面那个
+  故障，只是会变成永久性的。
+- **多日期日历行是已知解析缺口。** dates panel 对
+  `28 & 29 Nov 2026`、`17, 19, 20 & 22 Dec 2026` 这类分组格式会报
+  `no date parsed from the calendar row`
+  （`lib/handlers/sportshub-dates-panel.ts`）。告警机制是正常工作的；
+  解析器尚未覆盖这些格式。
 
 #### mandai
 
