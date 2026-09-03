@@ -48,7 +48,12 @@ export function StaticEventsForCrawlers({
           // prose (#111).
           let cost: string;
           if (e.is_free) cost = "Free";
-          else if (e.is_sold_out) cost = "Sold out";
+          // Gated on is_sold_out_known for the same reason as the JSON-LD
+          // availability: 13 of 16 scrapers hardcode is_sold_out without ever
+          // checking, and this page exists specifically to be read by crawlers
+          // and LLMs — so it must not tell them a show is gone on the strength
+          // of a value nobody set.
+          else if (e.is_sold_out_known && e.is_sold_out) cost = "Sold out";
           else if (e.price_min != null && e.price_max != null && e.price_max > e.price_min) {
             cost = `${e.currency ?? "SGD"} ${e.price_min}-${e.price_max}`;
           } else if (e.price_min != null) {

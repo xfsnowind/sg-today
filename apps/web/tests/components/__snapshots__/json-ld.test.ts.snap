@@ -1,0 +1,65 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildEventSchema — structural guard > emits a stable shape for a fully-populated event 1`] = `
+{
+  "@type": "MusicEvent",
+  "description": "An evening of music.",
+  "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+  "eventStatus": "https://schema.org/EventScheduled",
+  "image": "https://example.com/i.jpg",
+  "location": {
+    "@type": "Place",
+    "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "SG",
+      "addressLocality": "Singapore",
+    },
+    "name": "Singapore",
+  },
+  "name": "Some Concert",
+  "offers": {
+    "@type": "Offer",
+    "availability": "https://schema.org/InStock",
+    "price": 68,
+    "priceCurrency": "SGD",
+    "priceSpecification": {
+      "@type": "PriceSpecification",
+      "priceRange": "$68–$188",
+    },
+    "url": "https://example.com/tickets",
+  },
+  "organizer": {
+    "@type": "Organization",
+    "name": "test",
+  },
+  "performer": {
+    "@type": "PerformingGroup",
+    "name": "Some Concert",
+  },
+  "startDate": "2026-04-13T10:00:00Z",
+}
+`;
+
+exports[`buildEventSchema — structural guard > emits a stable shape for an unchecked, price-less event 1`] = `
+{
+  "@type": "Event",
+  "description": "A test event",
+  "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+  "eventStatus": "https://schema.org/EventScheduled",
+  "location": {
+    "@type": "Place",
+    "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "SG",
+      "addressLocality": "Singapore",
+    },
+    "name": "Singapore",
+  },
+  "name": "Some Talk",
+  "organizer": {
+    "@type": "Organization",
+    "name": "test",
+  },
+  "startDate": "2026-04-13T10:00:00Z",
+}
+`;

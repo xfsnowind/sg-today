@@ -79,11 +79,22 @@ describe("<StaticEventsForCrawlers>", () => {
     expect(dds[1]).toBe("Singapore");
   });
 
-  it("renders 'Sold out' as Cost when the event is sold out and not free", () => {
-    const events = [makeEvent({ is_sold_out: true })];
+  it("renders 'Sold out' as Cost when a source observed it", () => {
+    const events = [makeEvent({ is_sold_out: true, is_sold_out_known: true })];
     const { container } = render(<StaticEventsForCrawlers events={events} />);
     const dds = Array.from(container.querySelectorAll("dd")).map((n) => n.textContent);
     expect(dds[2]).toBe("Sold out");
+  });
+
+  // 🚨 Same gate as the JSON-LD availability, for the same reason: 13 of 16
+  // scrapers hardcode `is_sold_out` without checking, so this page — which
+  // exists specifically to be read by crawlers and LLMs — must not tell them a
+  // show is gone on the strength of a value nobody ever set.
+  it("does not claim 'Sold out' when no source ever checked", () => {
+    const events = [makeEvent({ is_sold_out: true, is_sold_out_known: false, price_min: 40 })];
+    const { container } = render(<StaticEventsForCrawlers events={events} />);
+    const dds = Array.from(container.querySelectorAll("dd")).map((n) => n.textContent);
+    expect(dds[2]).not.toBe("Sold out");
   });
 
   it("renders an SGD price range when both min and max are set", () => {
