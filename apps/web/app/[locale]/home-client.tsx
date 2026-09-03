@@ -80,6 +80,15 @@ function deviceBreakpoint(): "mobile" | "desktop" {
 interface HomeClientProps {
   initialEvents: Event[];
   initialCount: number;
+  /**
+   * Server-prefetched concerts for the rail (#60). Without these the rail
+   * seeded from `[]`, returned null for the whole load, and then popped in
+   * when the client query resolved — the section appeared "suddenly" after the
+   * loading indicator cleared and shifted everything below it. The client
+   * still refetches on mount; this only removes the empty first paint.
+   */
+  initialConcerts?: Event[];
+  initialConcertCount?: number;
   // Server's real page-fullness signal from getEvents (round-5 FE-1). Used as
   // the initial "Load more" gate instead of the discredited
   // `events.length < initialCount` formula (which over-counts and could flash a
@@ -104,6 +113,8 @@ let stickyFilterEngagedFired = false;
 function HomeClientInner({
   initialEvents,
   initialCount,
+  initialConcerts = [],
+  initialConcertCount = 0,
   initialHasMore,
   initialDate,
   initialCategory,
@@ -129,8 +140,8 @@ function HomeClientInner({
   // months out, so not one of them is in that result set. The exhibition rail
   // gets away with filtering `events` because exhibitions are, by definition,
   // running now.
-  const [concerts, setConcerts] = useState<Event[]>([]);
-  const [concertCount, setConcertCount] = useState(0);
+  const [concerts, setConcerts] = useState<Event[]>(initialConcerts);
+  const [concertCount, setConcertCount] = useState(initialConcertCount);
   // Measured 2026-09-03: 24 future music events satisfy BOTH the concert set
   // and `isAllDayEvent` (8 sportshub, 16 sistic — BTS, Jay Chou and Maroon 5
   // among them), because both sources are in NO_TIME_SOURCES and their listing

@@ -17,7 +17,7 @@ import {
   parseConcertFilter,
   type ConcertFilterKey,
 } from "@/lib/concert-filters";
-import { dedupConcerts, rankConcertList } from "@/lib/concert-rail-rank";
+import { dedupConcerts, splitStadiumConcerts } from "@/lib/concert-rail-rank";
 import { ConcertFilters, ConcertFiltersMobile, type ConcertFilterCounts } from "./concert-filters";
 
 /**
@@ -31,6 +31,25 @@ const MAX_AHEAD_DAYS = 180;
 async function loadSupabase() {
   const { getSupabase } = await import("@/lib/supabase");
   return getSupabase();
+}
+
+/**
+ * 2 columns max, matching `EventGrid` on the home page. EventCard is a
+ * HORIZONTAL row (a flex-shrink-0 220px image beside the text) with a natural
+ * width around 536px, so a third column squeezed it until the image overflowed
+ * the cell and titles wrapped to three words.
+ *
+ * `priorityFrom` offsets the eager-loading window so only the first few cards
+ * ON THE PAGE get `priority`, not the first few of each section.
+ */
+function ConcertGrid({ events, priorityFrom }: { events: Event[]; priorityFrom: number }) {
+  return (
+    <div className="grid grid-cols-1 min-[768px]:grid-cols-2 gap-1">
+      {events.map((event, i) => (
+        <EventCard key={event.id} event={event} priority={priorityFrom + i < 6} />
+      ))}
+    </div>
+  );
 }
 
 export function ConcertsClient({
@@ -130,11 +149,14 @@ export function ConcertsClient({
     const clock = now ?? new Date(0);
     // `scoped` already carries search + range, so only the chip axis is left.
     const out = scoped.filter((e) => matchesConcertFilter(e, active, clock));
-    // Rank LAST, so it reorders only what survived the filters. `orderBy:
-    // "on_sale_at"` from the query buries every thekallang headliner (all 19
-    // have a null release time) behind ~250 SISTIC rows.
-    return rankConcertList(out);
+    return out;
   }, [scoped, active, now]);
+
+  // Two labelled blocks instead of one undifferentiated grid. `orderBy:
+  // "on_sale_at"` from the query buries every Sports Hub show (all of them
+  // have a null release time) behind ~250 SISTIC rows, so the split both
+  // surfaces them AND makes the boundary visible.
+  const { stadium, rest } = useMemo(() => splitStadiumConcerts(filtered), [filtered]);
 
   const writeParams = (next: {
     filter?: string | null;
@@ -263,15 +285,48 @@ export function ConcertsClient({
         {filtered.length === 0 ? (
           <p className="text-base text-[var(--color-text-muted)] py-8">{t("noResults")}</p>
         ) : (
-          // 2 columns max, matching `EventGrid` on the home page. EventCard is
-          // a HORIZONTAL row (a flex-shrink-0 220px image beside the text) with
-          // a natural width around 536px, so a third column squeezed it until
-          // the image overflowed the cell and titles wrapped to three words.
-          <div className="grid grid-cols-1 min-[768px]:grid-cols-2 gap-1">
-            {filtered.map((event, i) => (
-              <EventCard key={event.id} event={event} priority={i < 6} />
-            ))}
-          </div>
+          <>
+            {/* Sports Hub block first. Rendered only when it has rows — an
+                empty section with a heading reads as a loading failure. */}
+            {stadium.length > 0 && (
+              <section aria-labelledby="stadium-heading" className="mb-8">
+                <div className="mb-3">
+                  <h2
+                    id="stadium-heading"
+                    className="font-[family-name:var(--font-display)] text-xl sm:text-2xl font-bold tracking-tight inline-flex items-baseline gap-2"
+                  >
+                    <span aria-hidden>🏟️</span>
+                    {t("stadiumSection")}
+                    <span className="text-sm font-semibold text-[var(--color-text-muted)] tabular-nums">
+                      {stadium.length}
+                    </span>
+                  </h2>
+                  <p className="mt-0.5 text-sm text-[var(--color-text-muted)]">{t("stadiumSub")}</p>
+                </div>
+                <ConcertGrid events={stadium} priorityFrom={0} />
+              </section>
+            )}
+
+            {/* Everything else. The heading is suppressed when there is no
+                stadium block above it, since "Everywhere else" only means
+                something as a contrast. */}
+            {rest.length > 0 && (
+              <section aria-labelledby={stadium.length > 0 ? "rest-heading" : undefined}>
+                {stadium.length > 0 && (
+                  <h2
+                    id="rest-heading"
+                    className="mb-3 font-[family-name:var(--font-display)] text-xl sm:text-2xl font-bold tracking-tight inline-flex items-baseline gap-2"
+                  >
+                    {t("restSection")}
+                    <span className="text-sm font-semibold text-[var(--color-text-muted)] tabular-nums">
+                      {rest.length}
+                    </span>
+                  </h2>
+                )}
+                <ConcertGrid events={rest} priorityFrom={stadium.length} />
+              </section>
+            )}
+          </>
         )}
       </main>
 

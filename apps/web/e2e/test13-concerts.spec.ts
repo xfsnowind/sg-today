@@ -117,6 +117,36 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
       expect(html).toContain("thekallang.com.sg");
     });
 
+    // The Sports Hub block is its own labelled section above everything else,
+    // so the boundary is visible rather than the cards sitting in one grid.
+    await test.step("Sports Hub section leads, with its own heading", async () => {
+      if (empty) return;
+      const stadium = page.getByRole("heading", { name: /At the Singapore Sports Hub/ });
+      if ((await stadium.count()) === 0) return; // no sportshub rows in fixture
+      await expect(stadium).toBeVisible();
+
+      // Every card inside the section must be a Sports Hub show.
+      const section = page.locator("section[aria-labelledby='stadium-heading']");
+      const hosts = await section
+        .locator("a[target='_blank']")
+        .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
+      expect(hosts.length).toBeGreaterThan(0);
+      expect(hosts.every((h) => /thekallang|sportshub/i.test(h))).toBe(true);
+
+      // And it sits ABOVE the other section.
+      const rest = page.getByRole("heading", { name: /Everywhere else/ });
+      if ((await rest.count()) === 0) return;
+      const a = await stadium.boundingBox();
+      const b = await rest.boundingBox();
+      expect(a!.y).toBeLessThan(b!.y);
+
+      // The "everywhere else" block must contain NO Sports Hub show.
+      const restHosts = await page
+        .locator("section[aria-labelledby='rest-heading'] a[target='_blank']")
+        .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
+      expect(restHosts.some((h) => /thekallang|sportshub/i.test(h))).toBe(false);
+    });
+
     // thekallang/sportshub shows are the stadium headliners and ALL of them
     // have on_sale_at = null, so a pure release-time sort buried every one of
     // them behind ~250 SISTIC rows and the page opened on classical recitals.
@@ -497,6 +527,26 @@ test.describe("Home — concert rail", () => {
       return;
     }
     await expect(rail).toBeVisible();
+
+    // The rail must be in the SERVER HTML, not painted in later. It used to
+    // seed from `useState([])` with no SSR value, so it was absent for the
+    // whole load and then appeared once the client query resolved — shifting
+    // everything below it just as the exhibition loader cleared. Assert on the
+    // raw HTML: the hydrated DOM looks identical either way.
+    await test.step("rail is server-rendered, not popped in after load", async () => {
+      const html = await page.request.get("/").then((r) => r.text());
+      // Count CARDS, not the heading. The heading string also appears in the
+      // serialised i18n message table (which is why an earlier window-based
+      // assertion measured the wrong region entirely), and the server
+      // component prefetches regardless — so a `useState([])` regression would
+      // still emit the section shell. `role="listitem"` only exists once rows
+      // reached the client tree, because the rail returns null on an empty
+      // list. Verified: 0 with the regression, 16 with the fix.
+      expect(
+        (html.match(/role="listitem"/g) ?? []).length,
+        "rail rendered with no cards — initialConcerts was not seeded",
+      ).toBeGreaterThan(0);
+    });
 
     // Header: title + "N upcoming" + See-all. The count is the DB total, which
     // is intentionally larger than the rail — that is what motivates the link.

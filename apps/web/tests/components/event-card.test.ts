@@ -19,12 +19,26 @@ afterEach(() => {
 describe("formatTime", () => {
   // ---- SGT midnight + NO_TIME_SOURCES => null (placeholder/all-day events) ----
   describe("returns null for SGT midnight from NO_TIME_SOURCES", () => {
-    const noTimeSources = ["esplanade", "natgallery", "sportshub", "visitsg"];
+    // sportshub was REMOVED from this group on 2026-09-04 — see the
+    // deliberate-change test below.
+    const noTimeSources = ["esplanade", "natgallery", "visitsg"];
     for (const source of noTimeSources) {
       it(`returns null for source "${source}"`, () => {
         expect(formatTime("2026-04-15T00:00:00+08:00", null, source)).toBeNull();
       });
     }
+  });
+
+  it("returns a time string for SGT midnight from sportshub (deliberate 2026-09-04)", () => {
+    // Pins the OLD behaviour as intentionally gone. Jay Chou and Maroon 5
+    // rendered NO date and NO time on the live site, because an all-day
+    // verdict makes getEventTimeDisplay return null and the date went with
+    // it. Upstream publishes no time for these shows (no `icon-clock` on the
+    // detail page), so midnight means "unknown", not "all day" — and the date
+    // is known and worth showing. Same treatment, and same reasoning, as the
+    // onepa case immediately below: surface the broken time in a time bucket
+    // rather than hiding the row in /exhibitions.
+    expect(formatTime("2026-04-15T00:00:00+08:00", null, "sportshub")).toBeTruthy();
   });
 
   it("returns a time string for SGT midnight from onepa (no longer a NO_TIME source)", () => {

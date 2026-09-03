@@ -96,6 +96,31 @@ export function rankConcertList(events: Event[]): Event[] {
 }
 
 /**
+ * Split the list into the Sports Hub block and everything else.
+ *
+ * `rankConcertList` already puts Sports Hub shows first, but they sat in ONE
+ * grid with no boundary, so a reader could not see where the block ended.
+ * Returning two groups lets the page give each its own heading.
+ *
+ * Ordering inside each group is identical to `rankConcertList`'s — soonest
+ * show first for the stadium block (a null `on_sale_at` there means "release
+ * time not captured", never "less important"), newest release first for the
+ * rest — so the two functions cannot drift apart.
+ *
+ * "Stadium" is the whole Sports Hub precinct, not the National Stadium alone:
+ * `source` is the only venue signal we have, since every sportshub row has a
+ * null `venue` (the upstream `Location` panel exists but is not scraped yet —
+ * measured 2026-09-04: National Stadium 10, Indoor Stadium 12, Kallang Wave
+ * Mall 3, OCBC Arena 1). Splitting by real venue needs that field first.
+ */
+export function splitStadiumConcerts(events: Event[]): { stadium: Event[]; rest: Event[] } {
+  return {
+    stadium: events.filter((e) => e.source === HEADLINER_SOURCE).sort(byStartAsc),
+    rest: events.filter((e) => e.source !== HEADLINER_SOURCE).sort(byOnSaleDesc),
+  };
+}
+
+/**
  * One row per concert, keeping the SOONEST occurrence (#60).
  *
  * A touring show can be `is_recurring`, and the query layer expands one such

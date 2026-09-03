@@ -217,3 +217,29 @@ describe("<ConcertRail>", () => {
     expect(screen.queryAllByTestId("card")).toHaveLength(0);
   });
 });
+
+describe("<ConcertRail> — renders from server data before any client fetch", () => {
+  // Reported from the live site: the concert rail "comes out suddenly" after
+  // the exhibition section's loading indicator clears. Cause: home-client
+  // seeded `concerts` with `useState<Event[]>([])` — no SSR value — while the
+  // main list came from `initialEvents`. The rail returns null on an empty
+  // list, so it was absent through the whole load and then popped in when the
+  // client query resolved, shifting everything below it.
+  //
+  // The fix is to pass server-prefetched concerts in, so this pins the
+  // property that matters: given events, the rail renders WITHOUT waiting for
+  // an effect or a fetch.
+  it("renders synchronously on first paint when given events", () => {
+    // No act(), no timers, no awaits — this is the very first render, exactly
+    // what the server emits and the client hydrates.
+    const { container } = render(<ConcertRail events={[concert({ id: "1" })]} totalCount={5} />);
+    expect(container.querySelector("section")).not.toBeNull();
+    expect(screen.getByRole("region", { name: "Upcoming concerts" })).toBeTruthy();
+    expect(screen.getAllByTestId("card").length).toBeGreaterThan(0);
+  });
+
+  it("is absent only when there are genuinely no concerts", () => {
+    const { container } = render(<ConcertRail events={[]} totalCount={0} />);
+    expect(container.querySelector("section")).toBeNull();
+  });
+});

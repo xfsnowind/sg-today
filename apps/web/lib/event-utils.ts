@@ -169,15 +169,20 @@ export function isAllDayEvent(e: {
     // enrichment failure for a single-day concert, not a real all-day
     // attraction — show it in a time bucket where the broken time is
     // visible. Multi-day sportshub (span >= 2d) or recurring rows still
-    // pass through this branch. sportshub rows with end_time=null stay as
-    // exhibition too — that null-end shape is historical / pre-enrichment
-    // and the existing "no end" treatment is the right fallback.
-    if (
-      e.source === "sportshub" &&
-      !e.is_recurring &&
-      e.end_time &&
-      new Date(e.end_time).getTime() - new Date(e.start_time).getTime() < MULTI_DAY_THRESHOLD_MS
-    ) {
+    // pass through this branch.
+    //
+    // `end_time: null` counts as single-day too (changed 2026-09-04). It used
+    // to fall through to "exhibition", which made `getEventTimeDisplay` return
+    // null and hid the DATE along with the time — Jay Chou and Maroon 5 showed
+    // no date at all next to cards reading "Wed, 25 Nov · 8:00 pm". Midnight
+    // on a sportshub concert means "time unknown" (upstream publishes no
+    // `icon-clock` for them), never "runs all day", and the date is both known
+    // and useful. The shape became common only when the fabricated 23:59 end
+    // times were cleared, which is what surfaced this.
+    const spanMs = e.end_time
+      ? new Date(e.end_time).getTime() - new Date(e.start_time).getTime()
+      : 0;
+    if (e.source === "sportshub" && !e.is_recurring && spanMs < MULTI_DAY_THRESHOLD_MS) {
       return false;
     }
     return true;

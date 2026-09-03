@@ -305,7 +305,10 @@
       "errOutOfBounds": "请选择 {min} 至 {max} 之间的日期。",
       "prevMonth": "上个月",
       "nextMonth": "下个月"
-    }
+    },
+    "stadiumSection": "国家体育场",
+    "stadiumSub": "加冷一带的大型场馆演出",
+    "restSection": "其他场馆"
   },
   "report": {
     "modalTitle": "反馈错误",

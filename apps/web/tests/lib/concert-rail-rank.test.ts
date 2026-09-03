@@ -20,6 +20,7 @@ import {
   fillRailQuota,
   HEADLINER_QUOTA,
   rankConcertList,
+  splitStadiumConcerts,
 } from "@/lib/concert-rail-rank";
 
 const ev = (id: string) => ({ id, start_time: "2026-12-01T12:00:00Z", on_sale_at: null }) as never;
@@ -244,5 +245,55 @@ describe("rankConcertList — headliners must not be buried by a null release ti
 
   it("returns an empty list unchanged", () => {
     expect(rankConcertList([])).toEqual([]);
+  });
+});
+
+describe("splitStadiumConcerts — Sports Hub gets its own section", () => {
+  // The full-list ordering already put sportshub first, but the cards sat in
+  // ONE grid with no boundary, so a reader could not tell where the Sports Hub
+  // block ended. This splits the list into two labelled groups instead.
+  const kallang = (id: string, start: string) =>
+    ({ id, source: "sportshub", start_time: start, on_sale_at: null }) as unknown as Event;
+  const other = (id: string, start: string, onSale: string | null) =>
+    ({ id, source: "sistic", start_time: start, on_sale_at: onSale }) as unknown as Event;
+
+  it("separates Sports Hub shows from everything else", () => {
+    const { stadium, rest } = splitStadiumConcerts([
+      other("s1", "2026-10-01T20:00:00+08:00", "2026-09-01T10:00:00Z"),
+      kallang("k1", "2026-11-01T20:00:00+08:00"),
+      other("s2", "2026-10-02T20:00:00+08:00", null),
+      kallang("k2", "2026-09-20T20:00:00+08:00"),
+    ]);
+    expect(stadium.map((e) => e.id)).toEqual(["k2", "k1"]); // soonest first
+    expect(rest.map((e) => e.id)).toEqual(["s1", "s2"]); // newest release first
+  });
+
+  it("returns an empty stadium group when no Sports Hub show is present", () => {
+    const { stadium, rest } = splitStadiumConcerts([
+      other("s1", "2026-10-01T20:00:00+08:00", null),
+    ]);
+    expect(stadium).toEqual([]);
+    expect(rest.map((e) => e.id)).toEqual(["s1"]);
+  });
+
+  it("returns an empty rest group when every show is at the Sports Hub", () => {
+    const { stadium, rest } = splitStadiumConcerts([kallang("k1", "2026-09-20T20:00:00+08:00")]);
+    expect(stadium.map((e) => e.id)).toEqual(["k1"]);
+    expect(rest).toEqual([]);
+  });
+
+  it("never drops or duplicates a row", () => {
+    const input = [
+      kallang("k1", "2026-11-01T20:00:00+08:00"),
+      other("s1", "2026-10-01T20:00:00+08:00", null),
+      kallang("k2", "2026-09-20T20:00:00+08:00"),
+    ];
+    const { stadium, rest } = splitStadiumConcerts(input);
+    expect(stadium.length + rest.length).toBe(3);
+    expect(new Set([...stadium, ...rest].map((e) => e.id))).toEqual(new Set(["k1", "s1", "k2"]));
+  });
+
+  it("handles an empty list", () => {
+    expect(splitStadiumConcerts([])).toEqual({ stadium: [], rest: [] });
   });
 });

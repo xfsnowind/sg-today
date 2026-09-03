@@ -305,7 +305,10 @@
       "errOutOfBounds": "Pick dates between {min} and {max}.",
       "prevMonth": "Previous month",
       "nextMonth": "Next month"
-    }
+    },
+    "stadiumSection": "National Stadium",
+    "stadiumSub": "Arena shows across the Kallang precinct",
+    "restSection": "Everywhere else"
   },
   "report": {
     "modalTitle": "Report an issue",

@@ -369,3 +369,57 @@ describe("isAllDayEvent", () => {
     ).toBe(false);
   });
 });
+
+describe("isAllDayEvent — a sportshub concert at SGT midnight is not all-day", () => {
+  // Reported from the live site: Jay Chou and Maroon 5 showed NO date and NO
+  // time at all, while every neighbouring card showed "Wed, 25 Nov · 8:00 pm".
+  //
+  // Both sit at SGT midnight because upstream publishes no time for them
+  // (verified 2026-09-04: the Maroon 5 detail page has a Date and a Location
+  // panel and no `icon-clock` at all). Midnight there means "time unknown",
+  // NOT "runs all day" — and `getEventTimeDisplay` returns null for an all-day
+  // event, so the DATE disappeared with the time. The date is known and useful.
+  //
+  // This shape only became common when the fabricated 23:59 end times were
+  // cleared: `end_time: null` at SGT midnight is exactly the branch the
+  // existing comment routes to "exhibition".
+  const base = {
+    source: "sportshub",
+    is_recurring: false,
+    schedule_pattern: null,
+  };
+
+  it("single-day concert at SGT midnight with no end_time", () => {
+    expect(
+      isAllDayEvent({
+        ...base,
+        start_time: "2027-02-11T16:00:00+00:00", // 2027-02-12 00:00 SGT
+        end_time: null,
+      }),
+    ).toBe(false);
+  });
+
+  it("still treats a genuine multi-day sportshub run as all-day", () => {
+    // PGL Major / Tennis Open: midnight start AND a multi-day span.
+    expect(
+      isAllDayEvent({
+        ...base,
+        start_time: "2026-12-09T16:00:00+00:00",
+        end_time: "2026-12-12T16:00:00+00:00",
+      }),
+    ).toBe(true);
+  });
+
+  it("leaves other no-time sources untouched", () => {
+    // sistic midnight rows keep their existing treatment — this narrows the
+    // change to sportshub only.
+    expect(
+      isAllDayEvent({
+        ...base,
+        source: "sistic",
+        start_time: "2027-02-11T16:00:00+00:00",
+        end_time: null,
+      }),
+    ).toBe(true);
+  });
+});
