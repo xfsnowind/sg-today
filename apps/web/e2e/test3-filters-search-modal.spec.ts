@@ -239,7 +239,17 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
       await page.goto(`/?date=past&mockDate=${MOCK}`);
       await page.waitForLoadState("networkidle");
 
-      const eventCards = page.locator("a").filter({ has: page.locator("h3, h4") });
+      // Grid cards only. The concert rail (#60) renders ABOVE the grid and
+      // is deliberately outside the `events.length > 0` guard, so on
+      // ?date=past it shows FUTURE concerts while the grid shows past events.
+      // A bare `locator("a")` therefore resolved `.first()` to a rail card,
+      // whose `group-hover:scale-105` image never settles and the click never
+      // became stable. Both rails wrap their cards in role="listitem"; the
+      // grid does not, so excluding that is the semantic discriminator.
+      const eventCards = page
+        .locator("a")
+        .filter({ has: page.locator("h3, h4") })
+        .filter({ hasNot: page.locator("xpath=ancestor::*[@role='listitem']") });
       if ((await eventCards.count()) === 0) return;
 
       const firstCard = eventCards.first();
