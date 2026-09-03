@@ -461,6 +461,8 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     currency: "SGD",
     is_free: overrides.is_free ?? false,
     is_sold_out: overrides.is_sold_out ?? false,
+    on_sale_at: overrides.on_sale_at ?? null,
+    is_sold_out_known: overrides.is_sold_out_known ?? false,
     ticket_url: overrides.ticket_url ?? null,
     image_url: overrides.image_url ?? "https://example.com/img.jpg",
     source: overrides.source ?? "eventbrite",

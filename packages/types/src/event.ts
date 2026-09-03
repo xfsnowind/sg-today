@@ -41,6 +41,13 @@ export interface Event {
   currency: string;
   is_free: boolean;
   is_sold_out: boolean;
+  /**
+   * When tickets went on sale (SGT semantics, stored UTC). null = unknown.
+   * NOT a forecast — see #60. Future release times arrive with #61.
+   */
+  on_sale_at: string | null;
+  /** True once a source actually REPORTED sold-out state. See #60. */
+  is_sold_out_known: boolean;
   ticket_url: string | null;
   image_url: string | null;
   source: string;
@@ -145,6 +152,8 @@ export interface EventInsert {
   currency?: string;
   is_free: boolean;
   is_sold_out?: boolean;
+  on_sale_at?: string | null;
+  is_sold_out_known?: boolean;
   ticket_url?: string | null;
   image_url?: string | null;
   source: string;

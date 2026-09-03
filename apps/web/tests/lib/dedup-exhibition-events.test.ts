@@ -17,6 +17,8 @@ function ev(partial: Partial<Event>): Event {
     currency: "SGD",
     is_free: false,
     is_sold_out: false,
+    on_sale_at: null,
+    is_sold_out_known: false,
     ticket_url: null,
     image_url: null,
     source: "mandai",
