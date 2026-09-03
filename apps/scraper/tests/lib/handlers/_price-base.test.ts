@@ -189,3 +189,52 @@ describe("extractJsonLdOffers", () => {
     expect(extractJsonLdOffers(html)?.min).toBe(30);
   });
 });
+
+describe("FEE_CONTEXT_RE — booking-fee schedules (2026-09-04)", () => {
+  // Avenged Sevenfold shipped a visible "S$20" on the live site while the real
+  // range was $128–$258. The Kallang detail page carries SISTIC's booking-fee
+  // TABLE, and the parser lifted a threshold out of it:
+  //
+  //   "$6 per ticket for tickets above $60.01; $4 per ticket for tickets
+  //    between $40.01 - $60; $3 per ticket for tickets between $20.01 - $40;
+  //    $1 per ticket for tickets $20 & below"
+  //
+  // These are fee TIERS, not ticket prices. `hasFeeContextBefore` missed them
+  // because "booking fee" sits ~320 chars earlier — the phrase immediately
+  // before the match is only "$1 per ticket for tickets ", which carried no
+  // fee token at all. Widening the window was rejected: it would suppress
+  // legitimate prices in any long paragraph. Matching the schedule's own
+  // phrasing is the narrow fix.
+  const SCHEDULE =
+    "Booking fees are as follows: $6 per ticket for tickets above $60.01; " +
+    "$4 per ticket for tickets between $40.01 - $60; $3 per ticket for tickets " +
+    "between $20.01 - $40; $1 per ticket for tickets $20 & below";
+
+  it("treats every threshold in the schedule as fee context", () => {
+    // Each "$N" in the tail half of the schedule must be recognised, since any
+    // one of them could be the first match a parser lands on.
+    for (const needle of ["$60.01", "$40.01", "$20.01", "$20 & below"]) {
+      const idx = SCHEDULE.indexOf(needle);
+      expect(idx, `"${needle}" not in fixture`).toBeGreaterThan(-1);
+      expect(hasFeeContextBefore(SCHEDULE, idx), `missed fee context before ${needle}`).toBe(true);
+    }
+  });
+
+  it("matches the bare per-ticket phrasing without the word fee nearby", () => {
+    const t = "$1 per ticket for tickets $20 & below";
+    expect(hasFeeContextBefore(t, t.indexOf("$20"))).toBe(true);
+  });
+
+  it("still does NOT suppress a genuine price in a neighbouring sentence", () => {
+    // The guard that keeps this ADD narrow: a fee mention in the PREVIOUS
+    // sentence must not contaminate a real price.
+    const t = "A booking fee applies per ticket. Tickets from $128";
+    expect(hasFeeContextBefore(t, t.indexOf("$128"))).toBe(false);
+  });
+
+  it("still does NOT suppress a plain ticket price", () => {
+    const t = "Tickets $128 - $258";
+    expect(hasFeeContextBefore(t, t.indexOf("$128"))).toBe(false);
+    expect(hasFeeContextBefore(t, t.indexOf("$258"))).toBe(false);
+  });
+});
