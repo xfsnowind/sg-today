@@ -165,12 +165,29 @@
     "more": "more",
     "endCardAriaLabel": "Browse all exhibitions, {remaining} more"
   },
+  "concertRail": {
+    "ariaLabel": "Upcoming concerts",
+    "title": "Concerts & Live Music",
+    "upcoming": "{count} upcoming",
+    "seeAll": "See all {count} →",
+    "featuredAriaLabel": "Featured concerts",
+    "browseAll": "Browse all concerts",
+    "openFullGuide": "Open the full guide",
+    "more": "more",
+    "endCardAriaLabel": "Browse all concerts, {remaining} more"
+  },
   "exhibitionCard": {
     "free": "Free",
     "openNow": "Open now",
     "closingSoon": "Closing soon",
     "openingSoon": "Opening soon",
     "closed": "Closed"
+  },
+  "concertCard": {
+    "thisWeek": "This week",
+    "justOnSale": "Just on sale",
+    "onSale": "On sale",
+    "soldOut": "Sold out"
   },
   "timeSection": {
     "ended": "Ended",

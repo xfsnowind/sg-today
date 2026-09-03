@@ -165,12 +165,29 @@
     "more": "更多",
     "endCardAriaLabel": "浏览全部展览，还有 {remaining} 场"
   },
+  "concertRail": {
+    "ariaLabel": "即将举行的演唱会",
+    "title": "演唱会与现场音乐",
+    "upcoming": "{count} 场即将开演",
+    "seeAll": "查看全部 {count} 场 →",
+    "featuredAriaLabel": "精选演唱会",
+    "browseAll": "浏览全部演唱会",
+    "openFullGuide": "打开完整指南",
+    "more": "场",
+    "endCardAriaLabel": "浏览全部演唱会，还有 {remaining} 场"
+  },
   "exhibitionCard": {
     "free": "免费",
     "openNow": "当前开放",
     "closingSoon": "即将闭幕",
     "openingSoon": "即将开放",
     "closed": "已闭幕"
+  },
+  "concertCard": {
+    "thisWeek": "本周",
+    "justOnSale": "刚开售",
+    "onSale": "在售",
+    "soldOut": "已售罄"
   },
   "timeSection": {
     "ended": "已结束",

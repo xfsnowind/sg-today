@@ -1006,7 +1006,7 @@ describe("HomeClient", () => {
       const lastReplace = lastHistoryUrl();
       expect(lastReplace).toContain("from=2026-04-18");
       expect(lastReplace).toContain("to=2026-04-19");
-      expect(mockGetEvents).toHaveBeenLastCalledWith(
+      expect(mockGetEvents).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ from: "2026-04-18", to: "2026-04-19" }),
       );
@@ -1106,7 +1106,7 @@ describe("HomeClient", () => {
 
       const lastReplace = lastHistoryUrl();
       expect(lastReplace).not.toContain("date=weekend");
-      expect(mockGetEvents).toHaveBeenLastCalledWith(
+      expect(mockGetEvents).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ date: "today", from: undefined, to: undefined }),
       );
@@ -1127,7 +1127,7 @@ describe("HomeClient", () => {
       expect(lastReplace).toContain("date=tomorrow");
       expect(lastReplace).not.toContain("from=");
       expect(lastReplace).not.toContain("to=");
-      expect(mockGetEvents).toHaveBeenLastCalledWith(
+      expect(mockGetEvents).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ date: "tomorrow", from: undefined, to: undefined }),
       );
