@@ -199,6 +199,39 @@ function parseDateLine(line: string): {
  * failed — whenever the expected shape is absent. Callers must treat null as
  * "no opinion" and fall back to `dates[]`, never as "no dates".
  */
+/**
+ * Split a paragraph that carries SEVERAL date entries back into one per line.
+ *
+ * Upstream collapsed the six per-line `<p>` elements into one on 2026-09-04,
+ * so a whole run arrived as a single string:
+ *
+ *   "12 Sep 2026, 12pm to 8pm 3 Oct 2026, 12pm to 7pm 17 Oct 2026, ..."
+ *
+ * `parseDateLine` is per-line by design, so it found nothing usable and the
+ * panel returned null — 10 real dates lost, and the digest blamed the date
+ * FORMAT rather than the markup. Rather than loosen `parseDateLine` (which
+ * would risk matching the wrong panel — the warning text in this file says as
+ * much), restore the shape it expects: cut immediately BEFORE any
+ * day(s)+month+year group that is not at the start of the string.
+ *
+ * A single-entry line has no interior boundary and is returned unchanged, so
+ * the per-line shape still parses identically.
+ */
+export function splitMergedDateLine(line: string): string[] {
+  // Cut only after a CLOCK TIME, which is what terminates an entry in the
+  // merged shape ("… 12pm to 8pm |here| 3 Oct 2026, …"). Anchoring on the
+  // time rather than on the next day number is what keeps day lists
+  // ("21, 22 Aug 2026") and ranges ("29 Aug 2026 - 20 Sep 2026") intact —
+  // splitting on a bare day number tore all three of those apart.
+  const AFTER_TIME =
+    /(?<=\d\s?(?:am|pm))\s+(?=\d{1,2}(?:\s*[,&]\s*\d{1,2})*\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/gi;
+  const parts = line
+    .split(AFTER_TIME)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  return parts.length > 1 ? parts : [line];
+}
+
 export function extractKallangDatesPanel(html: string): KallangDatesPanel | null {
   if (!html) return null;
 
@@ -233,7 +266,8 @@ export function extractKallangDatesPanel(html: string): KallangDatesPanel | null
   const span = calItem.match(/<span>([\s\S]*?)<\/span>/i);
   const inner = span ? span[1] : calItem;
   const paragraphs = inner.match(/<p>[\s\S]*?<\/p>/gi);
-  const lines = (paragraphs ?? [inner]).map(stripTags).filter((l) => l.length > 0);
+  const rawLines = (paragraphs ?? [inner]).map(stripTags).filter((l) => l.length > 0);
+  const lines = rawLines.flatMap(splitMergedDateLine);
 
   const dates = new Set<string>();
   let startTime: string | null = null;
