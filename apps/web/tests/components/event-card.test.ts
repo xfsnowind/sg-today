@@ -38,7 +38,14 @@ describe("formatTime", () => {
     // is known and worth showing. Same treatment, and same reasoning, as the
     // onepa case immediately below: surface the broken time in a time bucket
     // rather than hiding the row in /exhibitions.
-    expect(formatTime("2026-04-15T00:00:00+08:00", null, "sportshub")).toBeTruthy();
+    // Returns the DATE, not a clock time: midnight here is a placeholder for
+    // "time unknown", so printing "12:00 am" would assert a start nobody
+    // published. `toBeTruthy` alone would also pass on a wrong time string, so
+    // assert the shape.
+    const out = formatTime("2026-04-15T00:00:00+08:00", null, "sportshub");
+    expect(out).toBeTruthy();
+    expect(out).not.toMatch(/12:00\s*am/i);
+    expect(out).toMatch(/15 Apr/);
   });
 
   it("returns a time string for SGT midnight from onepa (no longer a NO_TIME source)", () => {
@@ -46,7 +53,11 @@ describe("formatTime", () => {
     // doesn't generate this shape today), surface the broken time visibly in
     // a time bucket — same treatment as eventbrite/meetup — instead of
     // hiding it in /exhibitions.
-    expect(formatTime("2026-04-15T00:00:00+08:00", null, "onepa")).toBeTruthy();
+    // Same shape as sportshub above — the row stays in a time bucket rather
+    // than hiding in /exhibitions, and shows its date instead of a fake 12am.
+    const onepa = formatTime("2026-04-15T00:00:00+08:00", null, "onepa");
+    expect(onepa).toBeTruthy();
+    expect(onepa).not.toMatch(/12:00\s*am/i);
   });
 
   it("returns null for SGT midnight from sistic", () => {

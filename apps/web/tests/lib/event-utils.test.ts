@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent } from "@/lib/event-utils";
+import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent, formatTime } from "@/lib/event-utils";
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
@@ -421,5 +421,30 @@ describe("isAllDayEvent — a sportshub concert at SGT midnight is not all-day",
         end_time: null,
       }),
     ).toBe(true);
+  });
+});
+
+describe("formatTime — a midnight placeholder shows the date, not 12:00 am", () => {
+  // Maroon 5 rendered "Fri, 12 Feb · 12:00 am". The date is right and worth
+  // showing; the time is not — upstream publishes no clock for these shows
+  // (verified: the detail page has Date and Location panels, no icon-clock),
+  // so SGT midnight is a placeholder meaning "unknown", and printing it as
+  // 12:00 am states a start time nobody claimed.
+  //
+  // Last of the four symptoms tracing back to the fabricated 23:59 ends:
+  // clearing them routed these rows out of the all-day branch, which
+  // correctly restored the DATE and incorrectly exposed the placeholder.
+  it("shows the date and omits the midnight time", () => {
+    // Far future so the date cue always renders regardless of "today".
+    const out = formatTime("2027-02-11T16:00:00+00:00", null, "sportshub", "all", false, "en");
+    expect(out).toBeTruthy();
+    expect(out).toMatch(/12 Feb/);
+    expect(out).not.toMatch(/12:00\s*am/i);
+    expect(out!.trim().endsWith("·")).toBe(false);
+  });
+
+  it("still shows a real clock time", () => {
+    const out = formatTime("2026-11-25T12:00:00+00:00", null, "sportshub", "all", false, "en");
+    expect(out).toMatch(/8:00\s*pm/i);
   });
 });

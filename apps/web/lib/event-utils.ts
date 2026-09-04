@@ -268,6 +268,19 @@ export function formatTime(
   const showDate = isMultiDayFilter || (eventDay !== todayDay && !isLongRunning);
   const datePrefix = showDate ? `${dateFmt(startStr)} · ` : "";
 
+  // A midnight start that reached this far is a PLACEHOLDER, not a show at
+  // 12am: sportshub rows land here when upstream states a date and no clock
+  // (no `icon-clock` on the detail page). Print the date alone — "12:00 am"
+  // asserts a start time nobody published. Returning null instead would hide
+  // the date too, which is the bug this replaced.
+  if (isSGTMidnight(startStr)) {
+    // ALWAYS the date, even when `showDate` is false (same-day events drop the
+    // date cue because the time carries the information). Here there is no
+    // time, so dropping the date too would return null and blank the line —
+    // exactly the bug this replaced.
+    return dateFmt(startStr);
+  }
+
   const startTime = timeFmt(startStr);
   if (endStr && !isSGTMidnight(endStr)) {
     const endTime = timeFmt(endStr);
