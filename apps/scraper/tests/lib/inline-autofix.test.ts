@@ -31,6 +31,17 @@ const { supabaseFromMock } = vi.hoisted(() => ({
   supabaseFromMock: vi.fn(),
 }));
 
+const { getCachedMock, putCachedMock } = vi.hoisted(() => ({
+  // Default to a cache MISS so every pre-existing test keeps exercising the
+  // live DeepSeek path it was written for.
+  getCachedMock: vi.fn(async () => null),
+  putCachedMock: vi.fn(async () => undefined),
+}));
+vi.mock("../../src/lib/deepseek-cache.js", () => ({
+  getCachedDeepSeekDate: getCachedMock,
+  putCachedDeepSeekDate: putCachedMock,
+}));
+
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
     from: supabaseFromMock,
@@ -395,6 +406,10 @@ describe("applyOccurrenceAutoFix", () => {
     callDeepSeekMock.mockReset();
     processAutoFixMock.mockReset();
     processPriceAutoFixMock.mockReset();
+    // Reset to a cache MISS, not just mockReset() — a bare reset leaves the
+    // mock returning undefined, and the implementation awaits a promise.
+    getCachedMock.mockReset().mockResolvedValue(null);
+    putCachedMock.mockReset().mockResolvedValue(undefined);
     resetSupabaseMockToDefault();
     clearScrapeSessionDedup();
   });
@@ -476,6 +491,50 @@ describe("applyOccurrenceAutoFix", () => {
     await applyOccurrenceAutoFix(event, "esplanade");
 
     expect(event._pendingOccurrences ?? null).toBeNull();
+  });
+
+  // 🚨 The 70–79 band is the expensive one: too low to apply, and until now
+  // never cached, so every scrape re-asked and re-paid forever. That is
+  // exactly the shape CLAUDE.md names — "confirming answers must be cached,
+  // not just corrections — caching only changes IS the bug that re-billed 89%
+  // of suspicious events every run".
+  //
+  // Measured 2026-09-04: one gbtb event ("Various Timings" over a 39-day
+  // span) cost 11,243 tokens, scored 70–79, was discarded, and left no cache
+  // row — so it was billed again on the next run.
+  it("caches an answer it REJECTS, so the same text is never re-billed", async () => {
+    getCachedMock.mockResolvedValue(null);
+    putCachedMock.mockClear();
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: null },
+      is_reusable: false,
+      confidence: 75,
+      rule: null,
+    });
+
+    const event = makeEvent({ raw_date_text: "Various Timings" });
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(event._pendingOccurrences ?? null).toBeNull();
+    expect(putCachedMock).toHaveBeenCalledTimes(1);
+    // Namespaced so a rejected occurrence answer cannot be served to the date
+    // path, which applies at a LOWER threshold (70) and would accept it.
+    expect(putCachedMock.mock.calls[0][0]).toBe("occurrence:esplanade");
+  });
+
+  it("serves a cached answer instead of calling DeepSeek again", async () => {
+    getCachedMock.mockResolvedValue({
+      startTime: null,
+      endTime: null,
+      confidence: 75,
+      occurrenceDates: null,
+    });
+    callDeepSeekMock.mockClear();
+
+    const event = makeEvent({ raw_date_text: "Various Timings" });
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(callDeepSeekMock).not.toHaveBeenCalled();
   });
 
   it("is a no-op when DeepSeek returns null (SKIP_DEEPSEEK / no API key)", async () => {
