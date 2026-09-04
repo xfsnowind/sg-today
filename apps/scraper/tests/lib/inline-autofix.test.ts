@@ -1002,3 +1002,90 @@ describe("applyDateAutoFix — events with a known per-day schedule", () => {
     expect(event.review_status).toBe("needs_review");
   });
 });
+
+describe("autofix-buffer integration — applyOccurrenceAutoFix", () => {
+  // The occurrence backstop reported NOTHING to the digest. `outcomeFor` in
+  // deepseek.ts labels a call `resolved` on confidence >= 70, and its comment
+  // justifies that by saying a stricter call site's "accept/reject decision is
+  // already visible in the auto-resolved / needs-review sections".
+  //
+  // That premise held for applyDateAutoFix, which calls
+  // recordDateAutoResolved / recordDateNeedsReview — but applyOccurrenceAutoFix
+  // called neither. So an answer in the 70–79 band printed `resolved` in the
+  // email while being silently discarded, and nothing anywhere said so. That
+  // is how one 11,243-token call (36% of the day's spend, gbtb "Various
+  // Timings") read as a success while persisting nothing.
+  //
+  // Fixed as an ADD: `outcomeFor` is untouched (deliberate, tested, and
+  // correct on its own terms); the backstop now feeds the same buffer the date
+  // path already does, which makes the existing "Needs review" section true.
+  beforeEach(async () => {
+    callDeepSeekMock.mockReset();
+    getCachedMock.mockReset().mockResolvedValue(null);
+    putCachedMock.mockReset().mockResolvedValue(undefined);
+    resetSupabaseMockToDefault();
+    clearScrapeSessionDedup();
+    const { resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+  });
+
+  it("reports a discarded 70–79 answer to the digest instead of staying silent", async () => {
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: null },
+      is_reusable: false,
+      confidence: 75,
+      rule: null,
+    });
+
+    const event = makeEvent({
+      title: "Race to Sustainability! 2026",
+      raw_date_text: "Thu, 22 Oct – Sun, 29 Nov 2026  Various Timings",
+    });
+    await applyOccurrenceAutoFix(event, "gbtb");
+
+    // Still discarded — this ADD does not lower the bar.
+    expect(event._pendingOccurrences ?? null).toBeNull();
+
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const s = getAutoFixSnapshot();
+    expect(s.date.needsReview).toHaveLength(1);
+    expect(s.date.needsReview[0]).toMatchObject({
+      title: "Race to Sustainability! 2026",
+      source: "gbtb",
+      confidence: 75,
+    });
+  });
+
+  it("does not report when the answer is accepted", async () => {
+    callDeepSeekMock.mockResolvedValue({
+      extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: null },
+      is_reusable: false,
+      confidence: 95,
+      rule: null,
+    });
+
+    const event = makeEvent({ raw_date_text: "Every Saturday" });
+    await applyOccurrenceAutoFix(event, "gbtb");
+
+    expect(event._pendingOccurrences).toHaveLength(1);
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    expect(getAutoFixSnapshot().date.needsReview).toHaveLength(0);
+  });
+
+  it("does not report a cache hit — the tokens were already paid once", async () => {
+    // A cached rejection must not re-appear in the digest every day; the
+    // decision was reported on the run that actually paid for it.
+    getCachedMock.mockResolvedValue({
+      startTime: null,
+      endTime: null,
+      confidence: 75,
+      occurrenceDates: null,
+    });
+
+    const event = makeEvent({ raw_date_text: "Various Timings" });
+    await applyOccurrenceAutoFix(event, "gbtb");
+
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    expect(getAutoFixSnapshot().date.needsReview).toHaveLength(0);
+  });
+});

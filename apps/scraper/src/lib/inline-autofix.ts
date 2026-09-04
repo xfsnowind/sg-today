@@ -314,6 +314,32 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
     });
   }
 
+  // 🚨 Report a discarded answer. `outcomeFor` in deepseek.ts labels a call
+  // `resolved` at confidence >= 70, justified by its comment on the grounds
+  // that a stricter call site's "accept/reject decision is already visible in
+  // the auto-resolved / needs-review sections". That was true of
+  // `applyDateAutoFix`, which records both — but this function recorded
+  // NEITHER, so an answer in the 70–79 band printed `resolved` in the digest
+  // while being silently thrown away. That is how the gbtb "Various Timings"
+  // call (11,243 tokens, 36% of the day's spend) read as a success having
+  // persisted nothing.
+  //
+  // Deliberately an ADD rather than changing `outcomeFor`: that floor is
+  // intentional, covered by tests, and correct on its own terms. What was
+  // missing is this path feeding the buffer the date path already feeds, which
+  // is what makes the existing "Needs review" line honest.
+  //
+  // Only on a FRESH call: a cached rejection must not resurface every day, as
+  // the decision was reported on the run that actually paid for it.
+  if (!cached && result && result.confidence < 80) {
+    recordDateNeedsReview({
+      title: event.title,
+      source,
+      rawText: event.raw_date_text,
+      confidence: result.confidence,
+    });
+  }
+
   if (!result || result.confidence < 80 || !result.extracted.start_date) return;
 
   event._pendingOccurrences = [
