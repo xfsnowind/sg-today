@@ -121,3 +121,51 @@ describe("extractKallangDatesPanel", () => {
     expect(drainStructureWarnings()).toEqual([]);
   });
 });
+
+describe("merged single-<p> date block (digest warning 2026-09-04)", () => {
+  // Upstream collapsed the six date lines into ONE <p>; they used to be one
+  // <p> per line. Captured live from /en/things-to-do/events/kwm-fan-swap-zone
+  // (the slug ALSO changed — the old one 404s).
+  //
+  // The whole run of days arrives as a single string:
+  //   "12 Sep 2026, 12pm to 8pm 3 Oct 2026, 12pm to 7pm 17 Oct 2026, ..."
+  //
+  // `parseDateLine` is written per-line, so it matched nothing usable and the
+  // panel returned null — 9 real dates lost. The digest then reported
+  // "date FORMAT changed", which points at the date format rather than at the
+  // markup change that actually happened.
+  it("reads every day out of one merged paragraph", () => {
+    const r = extractKallangDatesPanel(fixture("detail-panel-merged-p-2026-09-04.html"));
+    expect(r).not.toBeNull();
+    expect(r!.dates).toEqual([
+      "2026-09-12",
+      "2026-10-03",
+      "2026-10-17",
+      "2026-10-18",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-12-17",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-22",
+    ]);
+    // First stated time wins, as with the per-line shape.
+    expect(r!.startTime).toBe("12:00");
+    expect(r!.endTime).toBe("20:00");
+    // Non-contiguous → the caller turns this into a series, not a span.
+    expect(r!.contiguous).toBe(false);
+  });
+
+  it("reports nothing to the digest once the block parses", () => {
+    resetStructureWarnings();
+    extractKallangDatesPanel(fixture("detail-panel-merged-p-2026-09-04.html"));
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("still parses the per-line shape identically", () => {
+    // Guard against fixing the merged case by loosening the per-line path.
+    const r = extractKallangDatesPanel(fixture("detail-panel-multidate-2026-08-26.html"));
+    expect(r!.dates).toHaveLength(9);
+    expect(r!.startTime).toBe("12:00");
+  });
+});
