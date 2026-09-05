@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { THEMES, BATCH_THEMES, PLATFORM_DIMENSIONS, BRAND_ORANGE, eventFloor } from "../types.js";
+import {
+  THEMES,
+  BATCH_THEMES,
+  PLATFORM_DIMENSIONS,
+  BRAND_ORANGE,
+  eventFloor,
+  eventTarget,
+} from "../types.js";
 
 describe("social types", () => {
   it("has all 7 themes defined", () => {
@@ -51,6 +58,42 @@ describe("social types", () => {
     for (const t of BATCH_THEMES.filter((k) => k !== "tech")) {
       expect(eventFloor(t, "rednote")).toBe(12);
       expect(eventFloor(t, "instagram")).toBe(9);
+    }
+  });
+
+  // Target is what Phase A aims for; floor is only what the lint fails below.
+  // 17 / 14 EVENTS = 18 / 15 IMAGES once the cover is counted, and 18 is
+  // Xiaohongshu's hard per-note image cap — an 18th event slide would make a
+  // 19th image that the composer rejects.
+  it("targets 17 rednote / 14 instagram events for the all-category themes", () => {
+    for (const t of BATCH_THEMES.filter((k) => k !== "tech")) {
+      expect(eventTarget(t, "rednote")).toBe(17);
+      expect(eventTarget(t, "instagram")).toBe(14);
+    }
+  });
+
+  // tech deliberately does NOT expand: its category pool runs ~5 usable events
+  // most weeks, so a higher target would only backfill generic workshop filler
+  // — the exact outcome the lower floor exists to avoid.
+  it("leaves tech at 6 for both target and floor", () => {
+    expect(eventTarget("tech", "rednote")).toBe(6);
+    expect(eventTarget("tech", "instagram")).toBe(6);
+    expect(eventTarget("tech", "rednote")).toBe(eventFloor("tech", "rednote"));
+  });
+
+  it("never targets below the floor for any theme or platform", () => {
+    for (const t of BATCH_THEMES) {
+      for (const p of ["rednote", "instagram"] as const) {
+        expect(eventTarget(t, p)).toBeGreaterThanOrEqual(eventFloor(t, p));
+      }
+    }
+  });
+
+  // Guard the platform cap directly: cover + targeted events must stay ≤ 18 on
+  // rednote. If someone raises the target, this fails before a run does.
+  it("keeps rednote at or under Xiaohongshu's 18-image cap including the cover", () => {
+    for (const t of BATCH_THEMES) {
+      expect(1 + eventTarget(t, "rednote")).toBeLessThanOrEqual(18);
     }
   });
 

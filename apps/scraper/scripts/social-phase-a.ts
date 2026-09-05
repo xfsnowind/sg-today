@@ -30,6 +30,7 @@ import {
   isMonday,
 } from "../src/social/phase-a.js";
 import { queryEvents, toSelectedEvent } from "../src/social/query.js";
+import { eventFloor } from "../src/social/types.js";
 import { THEMES } from "../src/social/types.js";
 
 function arg(name: string): string | undefined {
@@ -78,7 +79,8 @@ async function main() {
   console.log(`Phase A — release ${release} (Mon), ${jobs.length} jobs\n`);
   for (const j of jobs) {
     console.log(
-      `  ${j.platform.padEnd(9)} ${j.theme.padEnd(19)} pub ${publishDates[j.theme]}  floor ${j.max}`,
+      `  ${j.platform.padEnd(9)} ${j.theme.padEnd(19)} pub ${publishDates[j.theme]}` +
+        `  target ${j.max}  floor ${eventFloor(j.theme, j.platform)}`,
     );
   }
   if (dryRun) {
@@ -88,6 +90,7 @@ async function main() {
   console.log("");
 
   const short: string[] = [];
+  const underTarget: string[] = [];
 
   for (const job of jobs) {
     const pub = publishDates[job.theme];
@@ -116,10 +119,17 @@ async function main() {
       console.log(`    ${String(i + 1).padStart(2)}. [${clusterOf(e)}] ${e.title.slice(0, 58)}`),
     );
 
-    if (picked.length < job.max) {
-      // Never pad and never silently ship short — the report has to say so.
-      console.warn(`  ⚠ UNDER FLOOR: ${picked.length} < ${job.max}`);
-      short.push(`${label}: ${picked.length}/${job.max}`);
+    // Two different outcomes, and conflating them is why the raised targets
+    // needed this split: missing the TARGET is normal on a thin week and the
+    // post still ships; dropping under the FLOOR means the post is too short
+    // to publish. Never pad either one — the report has to say so.
+    const floor = eventFloor(job.theme, job.platform);
+    if (picked.length < floor) {
+      console.warn(`  ⚠ UNDER FLOOR: ${picked.length} < floor ${floor} (target ${job.max})`);
+      short.push(`${label}: ${picked.length}/${floor} (floor)`);
+    } else if (picked.length < job.max) {
+      console.log(`  · under target: ${picked.length}/${job.max} (floor ${floor} met)`);
+      underTarget.push(`${label}: ${picked.length}/${job.max}`);
     }
 
     // queryEvents already resolved a best image per pick (enrichImages defaults
@@ -187,6 +197,12 @@ async function main() {
   if (short.length > 0) {
     console.log(`\n⚠ ${short.length} post(s) under floor — report these, do NOT pad:`);
     for (const s of short) console.log(`    ${s}`);
+  }
+  if (underTarget.length > 0) {
+    // Not a failure: the floor is met and the post ships. Still surfaced, so a
+    // week where the pool quietly dried up is visible rather than inferred.
+    console.log(`\n· ${underTarget.length} post(s) short of target (floor met, shipping):`);
+    for (const s of underTarget) console.log(`    ${s}`);
   }
 }
 

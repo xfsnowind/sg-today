@@ -51,13 +51,22 @@ Notes on the traps behind specific numbers:
   2200; 500 is an owner decision (2026-08-26) because a wall of text past the
   "…more" fold costs more attention than the detail buys. Do not raise it to
   2200 "because the platform allows it" — a test pins the value.
-  The way to fit 500 is to STOP enumerating all 9 events: at ~132 chars per
-  event line, 9 lines is ~1188 chars on their own. The reel's 9 slides carry the
-  list; the caption only has to earn the watch. The 9-event floor applies to
-  SLIDES, never to caption lines — 3 of the 4 most recent captions already list
-  zero events.
+  The way to fit 500 is to STOP enumerating the events: at ~132 chars per
+  event line, even 9 lines is ~1188 chars on their own, and the slide target is
+  now 14. The reel's 15 frames carry the list; the caption only has to earn the
+  watch. The slide target and floor apply to SLIDES, never to caption lines —
+  3 of the 4 most recent captions already list zero events, which is why the
+  2026-09-05 raise from 9 to 14 slides changed nothing here.
 - **RedNote 600–800.** Measured across 39 files: min 404, median 688, max 1059.
   800 sits just above the median and near where Xiaohongshu folds the body.
+  **This band did NOT move when the slide target went 12 → 17 (2026-09-05), so
+  the per-event line has to shrink instead:** the 12-event batch ran 34–49 chars
+  per line (avg 43) for bodies of 627–732, and five more lines at 43 would put
+  `live-music` at ~947 — past even the 900-char paste-safety line where XHS
+  starts dropping newlines. Budget **~30 chars per line at 17 events** (list
+  ~510, prose 90–290). Buy the difference by dropping bilingual title
+  duplication and using compact times (`周四 下午4:00` → `周四16:00`), not by
+  dropping the venue — on RN the venue is often the hook.
 - **Threads body is a section, not a post.** `## Threads post` holds the main
   post *plus* its chained variants, so its total is meaningless — only the
   per-post caps apply. Checking the section total produces false failures.
