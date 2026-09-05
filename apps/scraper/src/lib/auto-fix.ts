@@ -1,4 +1,9 @@
-import { callDeepSeek, type DeepSeekCallContext } from "./deepseek.js";
+import { callDeepSeekWithFailure, callDeepSeek, type DeepSeekCallContext } from "./deepseek.js";
+import {
+  answerToCache,
+  classifyCachedDate,
+  TRUNCATED_CONFIDENCE,
+} from "./deepseek-answer-policy.js";
 import {
   getCachedDeepSeekDate,
   putCachedDeepSeekDate,
@@ -32,6 +37,25 @@ export interface AutoFixResult {
   startTime: string | null;
   endTime: string | null;
   deepseekResponse: DeepSeekResponse | null;
+  /**
+   * An answer exists for this raw text — FRESH or FROM CACHE — even if it
+   * carries no date.
+   *
+   * Split from `deepseekResponse !== null`, which callers used as a proxy for
+   * it. That proxy was correct only while negative answers were never cached:
+   * the cached branch has always returned `deepseekResponse: null` (there is no
+   * response object to replay), so the moment a "no single date" answer became
+   * cacheable, `applyDateAutoFix` would have read the cache hit as "no call
+   * happened" and stopped queueing the event for review. The event would have
+   * vanished from the digest's needs-review count while still sitting in
+   * /admin/review — a reporting regression caused entirely by a caching fix.
+   *
+   * False for a truncation: we asked, twice, and got nothing to answer with.
+   */
+  answered: boolean;
+  /** Confidence of that answer, fresh or cached; null when there is none. Lets
+   * the caller report the same number whether or not a call was spent. */
+  confidence: number | null;
 }
 
 export async function processAutoFix(
@@ -56,6 +80,20 @@ export async function processAutoFix(
     );
   }
 
+  /** Persist whatever the shared policy allows. Best-effort: the date is
+   * already decided, so a cache-write blip costs a future call, not this one. */
+  const remember = async (row: ReturnType<typeof answerToCache>): Promise<void> => {
+    if (!row) return;
+    try {
+      await putCachedDeepSeekDate(source, rawText, row);
+    } catch (err) {
+      console.warn(
+        `[autofix] deepseek_date_cache write failed for ${source}:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  };
+
   if (cached) {
     recordDateCacheHit(source);
     return {
@@ -66,6 +104,11 @@ export async function processAutoFix(
       startTime: cached.startTime,
       endTime: cached.endTime,
       deepseekResponse: null,
+      // A cached row with no date IS an answer ("this prose names no single
+      // day") unless it is the unanswerable marker the truncation path writes,
+      // which is the only writer of TRUNCATED_CONFIDENCE.
+      answered: classifyCachedDate(cached) === "answer" || cached.confidence > TRUNCATED_CONFIDENCE,
+      confidence: cached.confidence,
     };
   }
 
@@ -74,9 +117,18 @@ export async function processAutoFix(
   // fast. Bundling rule generation here used to make it time out at 30s and
   // lose the date too; see the header of tests/lib/auto-fix-two-phase.test.ts
   // for the measured before/after.
-  const response = await callDeepSeek(source, rawText, ctx);
+  const { response, failure } = await callDeepSeekWithFailure(source, rawText, ctx);
 
   if (!response) {
+    // A prompt that truncated at BOTH the base and the escalated ceiling has
+    // been shown unanswerable within any sane budget, and that verdict is
+    // deterministic for this raw text — so it is cacheable, and caching it is
+    // what stops the daily re-bill. Deliberately narrow: `failure` is only
+    // `truncated` after the escalation in `callDeepSeekWithFailure` also
+    // truncated. Every other kind (http / timeout / network / unparseable) is
+    // transport or drift and must stay uncached, or one bad afternoon would
+    // freeze an event's date out of the site for CACHE_TTL_DAYS.
+    await remember(answerToCache({ response: null, failure }));
     return {
       resolved: false,
       ruleSaved: false,
@@ -85,6 +137,8 @@ export async function processAutoFix(
       startTime: null,
       endTime: null,
       deepseekResponse: null,
+      answered: false,
+      confidence: null,
     };
   }
 
@@ -232,20 +286,7 @@ export async function processAutoFix(
     // can skip DeepSeek entirely. Gate on ACTIVATE threshold (≥80) so
     // 70-79 borderline answers don't poison the cache. Cache write
     // errors are non-fatal — log and continue.
-    if (confidence >= CONFIDENCE_THRESHOLD_ACTIVATE) {
-      try {
-        await putCachedDeepSeekDate(source, rawText, {
-          startTime,
-          endTime,
-          confidence,
-        });
-      } catch (err) {
-        console.warn(
-          `[autofix] deepseek_date_cache write failed for ${source}:`,
-          err instanceof Error ? err.message : String(err),
-        );
-      }
-    }
+    await remember(answerToCache({ response, startTime, endTime }));
 
     return {
       resolved: true,
@@ -255,8 +296,21 @@ export async function processAutoFix(
       startTime,
       endTime,
       deepseekResponse: response,
+      answered: true,
+      confidence,
     };
   }
+
+  // The model answered, and the answer carries no usable date — either it named
+  // no day ("Multiple dates") or it was not confident enough. Cache the FORMER,
+  // under the same ACTIVATE gate the dated write uses: a 95-confidence "this
+  // prose names no single day" is a durable fact about the string, while a
+  // borderline one would freeze a recoverable miss for 60 days.
+  //
+  // This is the write that was missing. `deepseek_date_cache` held 125 rows and
+  // zero null-start_time rows on 2026-09-05 because every writer sat inside the
+  // dated branch above.
+  await remember(answerToCache({ response }));
 
   return {
     resolved: false,
@@ -266,5 +320,7 @@ export async function processAutoFix(
     startTime: null,
     endTime: null,
     deepseekResponse: response,
+    answered: true,
+    confidence,
   };
 }

@@ -242,9 +242,13 @@ export async function fetchDetailTime(
         .replace(/\s+/g, " ")
         .trim();
       if (isScheduleText(rawNotes)) {
-        const { callDeepSeek } = await import("../lib/deepseek.js");
+        // Failure-aware entry point: only the reason tells us whether a
+        // no-answer is worth remembering.
+        const { callDeepSeekWithFailure } = await import("../lib/deepseek.js");
         const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
           await import("../lib/deepseek-cache.js");
+        const { answerToCache, classifyCachedDate } =
+          await import("../lib/deepseek-answer-policy.js");
         const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
 
         // Include the event date range for context so DeepSeek knows the series bounds
@@ -264,6 +268,21 @@ export async function fetchDetailTime(
             err instanceof Error ? err.message : String(err),
           );
         }
+        // Asked before; the answer was that this prose carries no clock time.
+        // SKIP THE CALL ONLY — deliberately not an early `return null`.
+        //
+        // Steps 3 and 4 below run `parseTimeRange` / `parseTimeToHHMM` over
+        // `event_date` and `event_date_notes`; they cost nothing and know
+        // nothing about DeepSeek. A fresh negative answer falls through to them
+        // (nothing returns on that path), so a CACHED negative has to fall
+        // through too — otherwise the cache starts suppressing local parsers
+        // that still work, and a token fix quietly costs dates. Pinned by
+        // "fetchDetailTime — cached negative answer".
+        const knownNoTime = classifyCachedDate(cached) === "no-date";
+        if (knownNoTime) {
+          recordDateCacheHit("sistic");
+          console.log(`[sistic] cache hit (known no-time): "${alias}" — skipping call`);
+        }
         if (cached && cached.startTime) {
           recordDateCacheHit("sistic");
           const startParts = splitIso(cached.startTime);
@@ -282,29 +301,48 @@ export async function fetchDetailTime(
         // `alias` is the SISTIC event code — the only event identifier this
         // detail-fetch path holds (the title lives on the listing row). Same
         // label the surrounding log lines already use.
-        const dsResult = await callDeepSeek("sistic", contextText, { title: alias });
-        if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
-          console.log(
-            `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
-          );
+        const { response: dsResult, failure } = knownNoTime
+          ? { response: null, failure: undefined }
+          : await callDeepSeekWithFailure("sistic", contextText, { title: alias });
 
-          const startIso = `${dsResult.extracted.start_date}T${dsResult.extracted.start_time ?? "00:00"}:00+08:00`;
-          const endIso =
-            dsResult.extracted.end_date && dsResult.extracted.end_time
-              ? `${dsResult.extracted.end_date}T${dsResult.extracted.end_time}:00+08:00`
-              : null;
+        let resolvedStart: string | null = null;
+        let resolvedEnd: string | null = null;
+        /**
+         * Persist whatever the shared policy allows, on BOTH exits.
+         *
+         * The write used to sit inside the resolved branch only, so a confident
+         * "this prose carries no clock time" answer — and a truncation — were
+         * re-bought on every scrape. 2026-09-05: `axs-mone-2026` spent 1,319
+         * tokens, hit the 800-token ceiling, logged `failed`, stored nothing.
+         */
+        const remember = async (): Promise<void> => {
+          if (knownNoTime) return; // the row is already there
+          const row = answerToCache({
+            response: dsResult,
+            failure,
+            startTime: resolvedStart,
+            endTime: resolvedEnd,
+          });
+          if (!row) return;
           try {
-            await putCachedDeepSeekDate("sistic", contextText, {
-              startTime: startIso,
-              endTime: endIso,
-              confidence: dsResult.confidence,
-            });
+            await putCachedDeepSeekDate("sistic", contextText, row);
           } catch (err) {
             console.warn(
               `[sistic] deepseek_date_cache write failed:`,
               err instanceof Error ? err.message : String(err),
             );
           }
+        };
+        if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
+          console.log(
+            `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
+          );
+
+          resolvedStart = `${dsResult.extracted.start_date}T${dsResult.extracted.start_time ?? "00:00"}:00+08:00`;
+          resolvedEnd =
+            dsResult.extracted.end_date && dsResult.extracted.end_time
+              ? `${dsResult.extracted.end_date}T${dsResult.extracted.end_time}:00+08:00`
+              : null;
 
           // No phase-2 rule learning here — deliberately. This site mines a TIME
           // out of `rawNotes` prose (the DATE already came from `event_date`,
@@ -321,6 +359,7 @@ export async function fetchDetailTime(
           // trains on `event.raw_date_text` (= `ev.event_date`, the execution
           // stream). That is where the surviving active rules came from.
 
+          await remember();
           return {
             start: dsResult.extracted.start_time ?? "00:00",
             end: dsResult.extracted.end_time ?? null,
@@ -328,6 +367,7 @@ export async function fetchDetailTime(
             endDate: dsResult.extracted.end_date ?? null,
           };
         }
+        await remember();
       }
     }
 

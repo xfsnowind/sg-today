@@ -1,7 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
+// processAutoFix asks via `callDeepSeekWithFailure` (it needs the failure kind
+// to decide whether a no-answer is cacheable). Delegate it to the SAME spy so
+// every existing `vi.mocked(callDeepSeek)` setup and call-index assertion in
+// this file keeps its meaning — same adapter trick as category-fix-cache.test.ts.
+vi.mock("../../src/lib/deepseek.js", () => {
+  const callDeepSeek = vi.fn();
+  return {
+    callDeepSeek,
+    callDeepSeekWithFailure: async (...a: unknown[]) => ({ response: await callDeepSeek(...a) }),
+  };
+});
 vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule: vi.fn() }));
 vi.mock("../../src/lib/rule-validator.js", () => ({
   validateRuleBeforePersist: vi.fn(),

@@ -20,6 +20,12 @@ vi.mock("../../src/lib/price-auto-fix.js", () => ({
 
 vi.mock("../../src/lib/deepseek.js", () => ({
   callDeepSeek: callDeepSeekMock,
+  // The occurrence backstop asks via the failure-aware entry point (it needs to
+  // know a truncation from a timeout before caching). Delegating to the same
+  // spy keeps every `callDeepSeekMock` setup in this file meaning what it did.
+  callDeepSeekWithFailure: async (...a: unknown[]) => ({
+    response: await callDeepSeekMock(...a),
+  }),
 }));
 
 // Default supabase mock is permissive — every chained query returns
@@ -131,6 +137,8 @@ describe("applyDateAutoFix", () => {
       startTime: "2026-04-05T14:00:00+08:00",
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: true, confidence: 90, rule: null },
+      answered: true,
+      confidence: 90,
     });
 
     const event = makeEvent();
@@ -154,6 +162,8 @@ describe("applyDateAutoFix", () => {
       startTime: "2026-04-05T14:00:00+08:00",
       endTime: "2026-04-05T16:00:00+08:00",
       deepseekResponse: { extracted: {}, is_reusable: false, confidence: 75, rule: null },
+      answered: true,
+      confidence: 75,
     });
 
     const event = makeEvent();
@@ -171,6 +181,8 @@ describe("applyDateAutoFix", () => {
       startTime: null,
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: false, confidence: 40, rule: null },
+      answered: true,
+      confidence: 40,
     });
 
     const event = makeEvent();
@@ -190,6 +202,8 @@ describe("applyDateAutoFix", () => {
       startTime: null,
       endTime: null,
       deepseekResponse: null, // SKIP_DEEPSEEK or DEEPSEEK_API_KEY missing
+      answered: false,
+      confidence: null,
     });
 
     const event = makeEvent({ review_status: null });
@@ -207,6 +221,8 @@ describe("applyDateAutoFix", () => {
       startTime: "2026-04-05T14:00:00+08:00",
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: false, confidence: 80, rule: null },
+      answered: true,
+      confidence: 80,
     });
 
     const e1 = makeEvent({ source_id: "a" });
@@ -377,6 +393,8 @@ describe("applyPriceAutoFix", () => {
       startTime: "2026-04-05T14:00:00+08:00",
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: false, confidence: 80, rule: null },
+      answered: true,
+      confidence: 80,
     });
     processPriceAutoFixMock.mockResolvedValue({
       resolved: true,
@@ -593,6 +611,8 @@ describe("applyOccurrenceAutoFix", () => {
       startTime: "2026-04-13T10:00:00+08:00",
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: false, confidence: 80, rule: null },
+      answered: true,
+      confidence: 80,
     });
     callDeepSeekMock.mockResolvedValue({
       extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: null },
@@ -713,6 +733,8 @@ describe("autofix-buffer integration — applyDateAutoFix", () => {
       startTime: "2026-04-05T14:00:00+08:00",
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: true, confidence: 90, rule: null },
+      answered: true,
+      confidence: 90,
     });
 
     const event = makeEvent({ title: "Spring Workshop" });
@@ -739,6 +761,8 @@ describe("autofix-buffer integration — applyDateAutoFix", () => {
       startTime: "2026-04-05T14:00:00+08:00",
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: false, confidence: 75, rule: null },
+      answered: true,
+      confidence: 75,
     });
 
     const event = makeEvent({ title: "Edge-case Show" });
@@ -760,6 +784,8 @@ describe("autofix-buffer integration — applyDateAutoFix", () => {
       startTime: null,
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: false, confidence: 40, rule: null },
+      answered: true,
+      confidence: 40,
     });
 
     const event = makeEvent({ title: "Ambiguous Date Event", raw_date_text: "Sat, 2 May" });
@@ -786,6 +812,8 @@ describe("autofix-buffer integration — applyDateAutoFix", () => {
       startTime: null,
       endTime: null,
       deepseekResponse: null,
+      answered: false,
+      confidence: null,
     });
 
     const event = makeEvent();
@@ -878,6 +906,8 @@ describe("autofix-buffer integration — applyDateAutoFix", () => {
       startTime: "2026-04-05T14:00:00+08:00",
       endTime: null,
       deepseekResponse: { extracted: {}, is_reusable: true, confidence: 90, rule: null },
+      answered: true,
+      confidence: 90,
     });
 
     const e1 = makeEvent({ title: "Series A", source_id: "a" });
@@ -979,6 +1009,8 @@ describe("applyDateAutoFix — events with a known per-day schedule", () => {
     processAutoFixMock.mockResolvedValue({
       resolved: false,
       deepseekResponse: { confidence: 40 },
+      answered: true,
+      confidence: 40,
       ruleSaved: false,
     });
     const event = recurringEvent();
@@ -993,6 +1025,8 @@ describe("applyDateAutoFix — events with a known per-day schedule", () => {
     processAutoFixMock.mockResolvedValue({
       resolved: false,
       deepseekResponse: { confidence: 95 },
+      answered: true,
+      confidence: 95,
       ruleSaved: false,
     });
     const event = recurringEvent();
