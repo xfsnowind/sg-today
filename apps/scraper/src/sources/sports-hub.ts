@@ -22,6 +22,7 @@ import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -538,7 +539,18 @@ export async function scrapeSportsHub(): Promise<{
             const res = await politeFetch(event.source_url, {
               headers: { "User-Agent": SGTODAY_UA },
             });
-            if (!res.ok) return;
+            if (!res.ok) {
+              // A 403 and a page that genuinely carries no panel are otherwise
+              // byte-identical outcomes, and they need opposite fixes — a new
+              // egress IP vs new selectors. heritage.sg cost 41 days to that
+              // exact ambiguity (CLAUDE.md: never swallow a fetch failure).
+              recordFetchFailure({
+                source: "sportshub",
+                url: event.source_url,
+                status: res.status,
+              });
+              return;
+            }
             const html = await res.text();
 
             // 1. Date enrichment (always). The card date sometimes drifts
@@ -813,8 +825,14 @@ export async function scrapeSportsHub(): Promise<{
                 `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
               );
             }
-          } catch {
-            // ignore individual fetch failures
+          } catch (err) {
+            // Network/timeout failures were dropped here too, so a dead detail
+            // endpoint looked exactly like a healthy quiet one.
+            recordFetchFailure({
+              source: "sportshub",
+              url: event.source_url ?? undefined,
+              error: err instanceof Error ? err.message : String(err),
+            });
           }
         }),
       );

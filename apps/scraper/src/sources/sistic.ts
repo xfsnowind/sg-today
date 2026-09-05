@@ -14,6 +14,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
@@ -245,7 +246,14 @@ export async function fetchDetail(alias: string): Promise<SisticDetailResponse |
       "User-Agent": SGTODAY_UA,
     },
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    // A null here is read as "no observation this run" by
+    // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
+    // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
+    // move any number the digest reports — it has to be recorded explicitly.
+    recordFetchFailure({ source: "sistic", url, status: res.status });
+    return null;
+  }
   return (await res.json()) as SisticDetailResponse;
 }
 
@@ -764,12 +772,22 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         },
       });
       if (!res.ok) {
+        // `break` truncates the page walk, so a broken page 3 loses every
+        // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
+        // events per round, Moulin Rouge! never ingested). A console line
+        // reaches nobody; the digest has to carry it.
         console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
+        recordFetchFailure({ source: "sistic", url, status: res.status });
         break;
       }
       data = (await res.json()) as SisticResponse;
     } catch (err) {
       console.error(`[sistic] Fetch error on page ${page + 1}: ${err}`);
+      recordFetchFailure({
+        source: "sistic",
+        url,
+        error: err instanceof Error ? err.message : String(err),
+      });
       break;
     }
 
