@@ -313,8 +313,21 @@ OVERWRITE it with the final shape at Step 4.
      `single-image-templates.md`.)
    - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
    - Each renderer bespoke 80-140 LOC, no shared chrome
-   - Mandatory: editorial body slot, ≥40px schedule, LH≥1.4×, B.1 (text≠photo bbox),
+   - Mandatory: editorial body slot, LH≥1.4×, B.1 (text≠photo bbox),
      preserveAspectRatio="meet", source-photo vetoes
+   - **Type-size floors are structural, not per-slide tuning.** CJK hero title **≥72px at
+     weight ≥800** at this 1080 canvas (the table in `_shared/social-post-self-audit.md` is
+     specified at 1200 wide); Latin-caps hero ≥36px/700. Derive the schedule from the title —
+     `schedFs = Math.max(44, Math.round(titleFs * 0.62))` — so it clears 40px absolute AND
+     ≥60% of the title and cannot drift. **Then confirm the derived value actually reaches a
+     `<text font-size>`**: a renderer once computed exactly that expression into a variable
+     and never used it, shipping a hardcoded 26px schedule while the code read as compliant.
+     If a shrink-to-fit would push a title under the floor, the rubric's remedy is "drop
+     chrome, not type" — wrap to 2–3 lines, never shrink below 72px.
+   - **The poster image is NOT a source.** A time, host, cast list, employer or job title that
+     is legible on the key art but absent from the event's scraped fields counts as invented —
+     print 详情见官网 / "See Official Page" instead. Never lift a value off the artwork, and
+     never look one up on the web.
    - **NEVER pin the schedule / venue / price / CTA cluster to a fixed offset from the
      bottom of the canvas** (`H-130`, `H-150`, …). That is the single biggest source of
      rejected slides: any event whose body copy runs short tears open a 250–450px dead
@@ -481,8 +494,39 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    `eventFloor(theme, platform)` in `src/social/types.ts`. For `tech` the floor is 6 on
    both platforms; every other theme is 12 (rednote) / 9 (instagram). Do NOT FAIL a
    6-slide tech post for being short — that is its correct length.**
-   Lead-time: flag any pick < 12h after publish.
+   **Lead-time — note it, do NOT raise it as a MUST-FIX.** There is deliberately **no per-event
+   lead-time filter anywhere in `src/social/`**; the only lead-time concept in code is at the
+   release-date level (`resolveReleaseDate` refuses a Monday that has already arrived). Meanwhile
+   `week-preview`/`tech`/`family`/`live-music` publish at **08:00 on the day they open**, so a
+   same-day pick is structural to those themes, and the count floor is hard — dropping a pick
+   would ship short, which is the worse defect. Report a sub-12h pick in one line as a known
+   limitation and move on. (This template used to say "flag any pick < 12h after publish", which
+   auditors read as a failure and raised on nearly every post of the 2026-09-05 run.)
 5. post.json: every event has non-empty source_url; count matches images.
+6. **Axis A type-size table — score EVERY row, on EVERY slide, including the cover.** Audits
+   historically checked only "schedule ≥40px, no clipping" and skipped the rest of the table; a
+   2026-09-05 sweep then found ~68 slides breaching the ≥60%-of-title schedule ratio and ~21 CJK
+   titles under the floor, on posts already scored "Axis A ✅". The table in
+   `_shared/social-post-self-audit.md` is specified at a 1200-wide canvas; at the production
+   1080 canvas the CJK hero-title floor is **72px at weight ≥800** and the schedule must clear
+   **40px absolute AND ≥60% of the title's font-size**. Where the renderer derives the schedule
+   from the title, **confirm the derived value actually reaches a `<text font-size>`** — one
+   renderer computed it into a variable and never used it, printing a hardcoded 26px.
+7. **Measure the cover.** Scan `cover.jpg` / `reel/00-cover.jpg` for the axis-C band exactly as
+   rigorously as an event slide. Four covers in the 2026-09-05 run shipped 605 / 372 / 344 / 344px
+   bands while audits recorded "cover: clean".
+8. **Repeated-device count is a grep, not an impression.** Enumerate each candidate chrome atom
+   (kicker, schedule pill, footer CTA, fact card, eyebrow heading) across the post's renderers,
+   count the hits, and cross-check the pixels. No device on **≥3 slides**. Every skeleton
+   violation found in the 2026-09-05 run was a small chrome atom, and in every case the pass that
+   had just "fixed" it under-reported its own count (claimed 3 where grep found 5; claimed 1 where
+   3 remained).
+9. **Traceability after restructure.** Confirm every printed line traces to that event's own
+   scraped fields. **The poster image is not a source** — a time, host, cast list, employer or job
+   title legible on the artwork but absent from the fields counts as invented, and must be replaced
+   with 详情见官网 / "See Official Page". Check `caption.md` and `post.json` too; the same string is
+   usually in all three. Unsourced copy survived an earlier audit on one post and only surfaced
+   after a later pass rewrote the layout around it.
 
 ## Return (≤350 words)
 - Overall PASS / FAIL.
@@ -546,7 +590,33 @@ Two soft cross-checks (warn, don't block):
      written in the skills — roughly a quarter of captions were over, Instagram
      worst. Asking a human to hand-check 16 files per run does not work.
 
-  2. **Verify every IG reel actually carries its audio bed.** `social:reel` exits
+  2. **Run the image linter — also a GATE, not advice.**
+
+     ```bash
+     pnpm --filter @sg-today/scraper social:image-lint
+     ```
+
+     Mechanically checks every rendered slide: exact canvas size, the axis-C dead
+     band against the 1/6-height ceiling (**covers included**), reel size and the
+     presence of an aac audio stream, stray top-level `cover.jpg`/`event-*.jpg`
+     in a reel-first IG post, slide count vs `post.json`, `source_url` on every
+     event, and the per-theme count floor via `eventFloor()`. Exits non-zero and
+     names the file, the measured value and the bound.
+
+     Why a script and not an audit item: the 2026-09-05 run put 12 posts through
+     **three** rounds of independent visual audit and still shipped four covers
+     with 344–605px bands, each recorded as "cover: clean" — the auditors' scans
+     were skipping covers. Run against every post on disk when it was written the
+     gate reported **42 posts, 18 FAIL (43%)**, while all 12 reworked posts from
+     that batch passed. Two auditors also returned contradictory figures for the
+     same band. A pixel-row scan is a computable fact; delegating it to judgement
+     is what failed. Logic + rationale: `src/social/image-lint.ts`.
+
+     It does NOT check font sizes — the Axis A type-size table is invisible from
+     pixels alone. That axis stays an auditor check until renderers record
+     `title_px` / `sched_px` per event in `post.json`.
+
+  3. **Verify every IG reel actually carries its audio bed.** `social:reel` exits
      non-zero and logs `❌ Audio bed missing on a reel that should have one.` when
      a bed was expected but absent (unreadable manifest, ffmpeg failure). Treat that
      as a FAIL — re-run the reel, do not report the batch ready with a silent IG
@@ -559,9 +629,9 @@ Two soft cross-checks (warn, don't block):
      done
      ```
 
-  3. Verify RN is Chinese, IG/FB/Threads English
-  4. Verify FB Group post is rewritten enough vs Page post (FB groups have strict no-spam)
-  5. Verify Threads main thread sounds conversational
+  4. Verify RN is Chinese, IG/FB/Threads English
+  5. Verify FB Group post is rewritten enough vs Page post (FB groups have strict no-spam)
+  6. Verify Threads main thread sounds conversational
 
 🚀 Next steps when ready:
   # 1. Push assets to R2 — REQUIRED before scheduling IG: Meta fetches the

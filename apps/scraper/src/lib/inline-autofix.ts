@@ -15,6 +15,7 @@ import type { ScraperEvent } from "@sg-today/types";
 import { processAutoFix } from "./auto-fix.js";
 import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "./price-auto-fix.js";
 import { callDeepSeek } from "./deepseek.js";
+import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "./deepseek-cache.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
 import { supabase } from "./supabase.js";
 import { recordDateAutoResolved, recordDateNeedsReview, recordPriceFix } from "./autofix-buffer.js";
@@ -257,11 +258,87 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
     if (count && count > 0) return;
   }
 
-  const result = await dedupedDeepSeekCall(`occurrence:${source}`, event.raw_date_text, () =>
-    // kind: "occurrence" — this reuses the date endpoint, but the digest must
-    // attribute the cost to the occurrence backstop, not to date extraction.
-    callDeepSeek(source, event.raw_date_text!, { title: event.title, kind: "occurrence" }),
-  );
+  // 🚨 Cross-run answer cache. This path used to call DeepSeek DIRECTLY with no
+  // cache at all — `dedupedDeepSeekCall` is in-process only ("Dedup is
+  // intentionally NOT persistent across cron ticks"), so it collapses repeats
+  // within one run and nothing across days.
+  //
+  // The expensive band is 70–79: too low for the gate below to apply, and
+  // previously never stored, so every scrape re-asked and re-paid forever.
+  // Measured 2026-09-04: one gbtb event ("Various Timings" across a 39-day
+  // span) burned 11,243 tokens, scored in that band, was discarded, and left
+  // no cache row. That is precisely the failure CLAUDE.md names — caching only
+  // the answers you ACCEPT is the bug that re-billed 89% of suspicious events
+  // every run. So the write below is unconditional on confidence.
+  //
+  // The key is namespaced `occurrence:${source}` (same prefix the in-process
+  // dedup uses) so a rejected occurrence answer can never be served to the
+  // date path, which applies at a LOWER threshold (70) and would accept it.
+  const cacheKey = `occurrence:${source}`;
+  const cached = await getCachedDeepSeekDate(cacheKey, event.raw_date_text).catch((err) => {
+    // Best-effort: a Supabase blip must not stop the backstop, only cost a call.
+    console.warn(
+      `[occurrence-autofix] cache read failed for ${source} (continuing):`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return null;
+  });
+
+  const result = cached
+    ? {
+        extracted: {
+          start_date: cached.occurrenceDates?.[0] ?? null,
+          start_time: cached.startTime,
+          end_time: cached.endTime,
+        },
+        confidence: cached.confidence,
+      }
+    : await dedupedDeepSeekCall(cacheKey, event.raw_date_text, () =>
+        // kind: "occurrence" — this reuses the date endpoint, but the digest must
+        // attribute the cost to the occurrence backstop, not to date extraction.
+        callDeepSeek(source, event.raw_date_text!, { title: event.title, kind: "occurrence" }),
+      );
+
+  // Store BEFORE the gate, so a rejected answer is paid for exactly once.
+  if (!cached && result) {
+    await putCachedDeepSeekDate(cacheKey, event.raw_date_text, {
+      startTime: result.extracted.start_time ?? null,
+      endTime: result.extracted.end_time ?? null,
+      confidence: result.confidence,
+      occurrenceDates: result.extracted.start_date ? [result.extracted.start_date] : null,
+    }).catch((err) => {
+      console.warn(
+        `[occurrence-autofix] cache write failed for ${source} (continuing):`,
+        err instanceof Error ? err.message : String(err),
+      );
+    });
+  }
+
+  // 🚨 Report a discarded answer. `outcomeFor` in deepseek.ts labels a call
+  // `resolved` at confidence >= 70, justified by its comment on the grounds
+  // that a stricter call site's "accept/reject decision is already visible in
+  // the auto-resolved / needs-review sections". That was true of
+  // `applyDateAutoFix`, which records both — but this function recorded
+  // NEITHER, so an answer in the 70–79 band printed `resolved` in the digest
+  // while being silently thrown away. That is how the gbtb "Various Timings"
+  // call (11,243 tokens, 36% of the day's spend) read as a success having
+  // persisted nothing.
+  //
+  // Deliberately an ADD rather than changing `outcomeFor`: that floor is
+  // intentional, covered by tests, and correct on its own terms. What was
+  // missing is this path feeding the buffer the date path already feeds, which
+  // is what makes the existing "Needs review" line honest.
+  //
+  // Only on a FRESH call: a cached rejection must not resurface every day, as
+  // the decision was reported on the run that actually paid for it.
+  if (!cached && result && result.confidence < 80) {
+    recordDateNeedsReview({
+      title: event.title,
+      source,
+      rawText: event.raw_date_text,
+      confidence: result.confidence,
+    });
+  }
 
   if (!result || result.confidence < 80 || !result.extracted.start_date) return;
 

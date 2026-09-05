@@ -366,6 +366,31 @@ const PRICE_SYSTEM_PROMPT =
  * backstop read `extracted` + `confidence` and discard `rule`, so they default
  * to the cheap prompt.
  */
+/**
+ * Output ceilings. There was NONE, which cost real money.
+ *
+ * On 2026-09-04 a gbtb event whose `raw_date_text` read
+ * "Thu, 22 Oct – Sun, 29 Nov 2026 / Various Timings" produced 493 in and
+ * **10,750 out** — 36% of the day's entire token spend, on ONE event — and the
+ * answer was then discarded because it scored below the occurrence backstop's
+ * confidence gate. Nothing was persisted.
+ *
+ * The cause is not the prompt: the non-learn schema asks for four date fields
+ * and a confidence, tens of tokens. It is that the QUESTION has no determinate
+ * answer (a 39-day span with no fixed time), so a reasoning model burns
+ * unbounded chain-of-thought rather than returning low confidence quickly.
+ * Without a ceiling that is unbounded on EVERY call site, not just this one.
+ *
+ * Two values because the branches differ in kind: the date answer is a handful
+ * of fields, while rule learning emits regex + JS. 3000 clears the measured
+ * worst legitimate learn output (1,941) with headroom; one shared ceiling
+ * would either strangle rule learning or leave the date path effectively
+ * uncapped. A truncated response fails JSON parsing and is handled by the
+ * existing retry/null path — a bounded failure, unlike an unbounded bill.
+ */
+const DATE_MAX_TOKENS = 800;
+const LEARN_MAX_TOKENS = 3000;
+
 function buildUserPrompt(source: string, rawText: string, learnRule: boolean): string {
   const now = new Date().toLocaleString("en-SG", { timeZone: "Asia/Singapore" });
   const head = `INPUTS:
@@ -560,6 +585,7 @@ export async function callDeepSeek(
       ],
       temperature: 0.1,
       response_format: { type: "json_object" },
+      max_tokens: learnRule ? LEARN_MAX_TOKENS : DATE_MAX_TOKENS,
     },
     apiKey,
     learnRule ? "deepseek-learn" : "deepseek",

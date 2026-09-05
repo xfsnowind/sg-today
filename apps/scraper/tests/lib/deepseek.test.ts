@@ -316,6 +316,38 @@ describe("callDeepSeek", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("gives the rule-learning prompt a higher output ceiling", async () => {
+    // The learn branch generates rule CODE, so it legitimately needs more room
+    // than a four-field date answer. Measured worst legitimate learn output:
+    // 1,941 tokens. One ceiling for both would either strangle rule learning
+    // or leave the date path uncapped — which is what produced the 10,750.
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                extracted: { start_date: null, start_time: null, end_date: null, end_time: null },
+                is_reusable: false,
+                confidence: 10,
+                rule: null,
+              }),
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    await callDeepSeek("esplanade", "some date text", { learnRule: true });
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.max_tokens).toBe(3000);
+    expect(body.max_tokens).toBeGreaterThan(1941);
+  });
+
   it("sends correct model and temperature in request body", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
 
@@ -344,6 +376,15 @@ describe("callDeepSeek", () => {
     expect(body.model).toBe("deepseek-v4-flash");
     expect(body.temperature).toBe(0.1);
     expect(body.response_format).toEqual({ type: "json_object" });
+    // 🚨 An output ceiling is mandatory. There was none, and on 2026-09-04 a
+    // gbtb event whose raw text read "Thu, 22 Oct – Sun, 29 Nov 2026 /
+    // Various Timings" produced 493 in / 10,750 OUT — 36% of the day's entire
+    // token spend, for one event, and the answer was then discarded below the
+    // occurrence backstop's confidence gate. The question has no determinate
+    // answer (a 39-day span with no fixed time), so a reasoning model burns
+    // unbounded chain-of-thought on it. The non-learn schema asks for four
+    // date fields and a confidence — tens of tokens.
+    expect(body.max_tokens).toBe(800);
     expect(body.messages).toHaveLength(2);
     expect(body.messages[0].role).toBe("system");
     expect(body.messages[1].role).toBe("user");

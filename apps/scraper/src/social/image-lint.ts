@@ -1,0 +1,230 @@
+/**
+ * Deterministic geometry checks for generated social slide images.
+ *
+ * WHY THIS EXISTS. Same disease as `caption-lint.ts`, one axis over. The
+ * 2026-09-05 weekly batch ran THREE rounds of independent visual audit over 12
+ * posts, and the audits kept getting the *computable* facts wrong while sounding
+ * confident:
+ *
+ *   - Four covers shipped contiguous dead bands of 605 / 372 / 344 / 344px
+ *     against a 240–320px ceiling, and were each recorded as "cover: clean" —
+ *     the scans were skipping covers entirely. One auditor described the 605px
+ *     cover's ghost glyphs as "genuine decoration, confirmed not empty".
+ *   - A post scored a clean PASS with no must-fix still had a 344px band.
+ *   - Two auditors returned contradictory figures for the same band, and a
+ *     disputed 270px "band" turned out to be a photo's own stage backdrop.
+ *
+ * A single uniform scan over all 129 images settled every one of those in one
+ * run. So the measurement belongs in code, not in a prompt: `maxFlatBand` is
+ * the algorithm those audits were each re-inventing, and `lintPostImages` is the
+ * rule set they were each re-deriving.
+ *
+ * WHAT IT WOULD HAVE CAUGHT. Run against every post on disk at the time it was
+ * written: **42 posts, 18 FAIL — a 43% breach rate.** All 12 posts from the
+ * reworked 2026-09-05 batch pass; 18 of the 30 earlier ones do not, so the gate
+ * is neither vacuous nor over-strict — it separates reviewed output from
+ * unreviewed. Among the shipped defects it finds: a 412px band on an IG cover,
+ * a 406px band on a rednote slide from the batch two days prior, and eight
+ * silent reels from before `social:reel` started gating its own audio bed.
+ *
+ * WHAT THIS DELIBERATELY DOES NOT CHECK. Font sizes — the Axis A type-size
+ * table (CJK hero title ≥72px at this canvas, schedule ≥40px AND ≥60% of the
+ * title) is invisible from the pixels alone. That sweep found ~68 slides
+ * breaching the ratio and ~21 titles under the floor, so it is worth gating
+ * too, but it needs the renderers to record `title_px` / `sched_px` per event in
+ * `post.json` (which already carries `photo_treatment` / `style_example`, so
+ * there is precedent). Until they do, that axis stays a human/auditor check —
+ * see `_shared/social-post-self-audit.md` Axis A.
+ *
+ * This module is pure: measurements in, violation strings out. All IO —
+ * sharp, ffprobe, globbing — lives in `scripts/social-image-lint.ts`.
+ */
+
+import { eventFloor, type Platform, type ThemeKey } from "./types.js";
+
+export interface SlideGeometry {
+  width: number;
+  height: number;
+  /** Axis C ceiling: a contiguous flat band this long or longer is a failure. */
+  bandCeiling: number;
+}
+
+/**
+ * Canvas sizes for the SKILL-RENDERED pipeline.
+ *
+ * Deliberately not `PLATFORM_DIMENSIONS` from `types.ts`: that constant still
+ * reads instagram 1080×1350 — the retired 4:5 carousel — because ~20 modules
+ * under `src/social/layouts/` (the deprecated `generate:social` fallback the
+ * skills forbid calling) depend on it. It is correct for that path and wrong
+ * for this one, so this adds a constant rather than editing a load-bearing one.
+ */
+const CANVAS: Record<string, { width: number; height: number }> = {
+  rednote: { width: 1080, height: 1440 },
+  instagram: { width: 1080, height: 1920 },
+};
+
+/** Axis C: "no band ≥ 1/6 of the canvas height". Derived, never hardcoded. */
+const BAND_DIVISOR = 6;
+
+export function geometryFor(platform: string): SlideGeometry | null {
+  const c = CANVAS[platform];
+  if (!c) return null;
+  return { ...c, bandCeiling: Math.floor(c.height / BAND_DIVISOR) };
+}
+
+export interface RowStat {
+  /** Mean luminance across the row. */
+  mean: number;
+  /** Standard deviation of luminance across the row. */
+  sd: number;
+}
+
+export interface FlatBand {
+  length: number;
+  startRow: number;
+  endRow: number;
+  mean: number;
+}
+
+export interface FlatBandOptions {
+  /** A row flatter than this counts as featureless. JPEG noise sits well below 2. */
+  sdMax?: number;
+  /**
+   * How far a row's mean may drift from the run's first row before the run is
+   * considered a different region. Without this, a photo's smooth gradient
+   * merges with the chrome band beneath it and reports one huge false band.
+   */
+  meanDrift?: number;
+}
+
+/**
+ * Longest contiguous run of featureless rows.
+ *
+ * Returns the run's mean too, so a caller can distinguish blank chrome (a value
+ * near the paper tone) from a photo's own smooth region without re-reading
+ * pixels — the distinction two audits got wrong in opposite directions.
+ */
+export function maxFlatBand(rows: RowStat[], opts: FlatBandOptions = {}): FlatBand {
+  const sdMax = opts.sdMax ?? 2;
+  const meanDrift = opts.meanDrift ?? 6;
+
+  let best: FlatBand = { length: 0, startRow: 0, endRow: -1, mean: 0 };
+  let i = 0;
+  while (i < rows.length) {
+    if (rows[i].sd > sdMax) {
+      i += 1;
+      continue;
+    }
+    const anchor = rows[i].mean;
+    let j = i;
+    while (j < rows.length && rows[j].sd <= sdMax && Math.abs(rows[j].mean - anchor) < meanDrift) {
+      j += 1;
+    }
+    if (j - i > best.length) {
+      best = { length: j - i, startRow: i, endRow: j - 1, mean: anchor };
+    }
+    i = j;
+  }
+  return best;
+}
+
+export interface SlideMeasurement {
+  /** Path relative to the post directory, e.g. `cover.jpg` or `reel/04.jpg`. */
+  file: string;
+  isCover: boolean;
+  width: number;
+  height: number;
+  maxBandPx: number;
+}
+
+export interface ReelMeasurement {
+  file: string;
+  exists: boolean;
+  width: number;
+  height: number;
+  /** `null` when the container carries no audio stream at all. */
+  audioCodec: string | null;
+}
+
+export interface PostImageInput {
+  platform: string;
+  theme: string;
+  /** Cover plus every event slide, in carousel order. */
+  slides: SlideMeasurement[];
+  /** Instagram only. `null` for rednote, which ships no reel. */
+  reel: ReelMeasurement | null;
+  /**
+   * Top-level `cover.jpg` / `event-*.jpg` found in an instagram post directory.
+   * Instagram is reel-first; those files mean a renderer wrote the retired 4:5
+   * carousel shape, or a sub-agent leaked output into the wrong directory.
+   */
+  strayFiles: string[];
+  /** `post.json`'s events array, for the count and source_url cross-checks. */
+  events: { source_url?: string }[];
+}
+
+export function lintPostImages(input: PostImageInput): string[] {
+  const errs: string[] = [];
+  const geo = geometryFor(input.platform);
+  if (!geo) return [`unknown platform "${input.platform}" — no canvas geometry defined`];
+
+  const dims = (w: number, h: number) => `${w}×${h}`;
+
+  for (const s of input.slides) {
+    if (s.width !== geo.width || s.height !== geo.height) {
+      errs.push(`${s.file}: ${dims(s.width, s.height)} — expected ${dims(geo.width, geo.height)}`);
+    }
+    // Axis C. The cover is included on purpose; skipping it is exactly how four
+    // covers shipped 344-605px bands past three rounds of audit.
+    if (s.maxBandPx >= geo.bandCeiling) {
+      errs.push(
+        `${s.file}: dead band ${s.maxBandPx}px ≥ ceiling ${geo.bandCeiling}px (1/${BAND_DIVISOR} of canvas)`,
+      );
+    }
+  }
+
+  const eventSlides = input.slides.filter((s) => !s.isCover);
+
+  if (input.platform === "instagram") {
+    if (input.strayFiles.length > 0) {
+      errs.push(
+        `stray top-level carousel file(s) in a reel-first post: ${input.strayFiles.join(", ")}`,
+      );
+    }
+    const reel = input.reel;
+    if (!reel || !reel.exists) {
+      errs.push(`reel missing: ${reel?.file ?? "reel-{date}.mp4"} not found`);
+    } else {
+      if (reel.width !== geo.width || reel.height !== geo.height) {
+        errs.push(
+          `${reel.file}: ${dims(reel.width, reel.height)} — expected ${dims(geo.width, geo.height)}`,
+        );
+      }
+      if (reel.audioCodec === null) {
+        errs.push(`${reel.file}: no audio stream — silent reel (expected an aac bed)`);
+      }
+    }
+  } else if (input.reel && input.reel.exists) {
+    errs.push(`${input.reel.file}: rednote ships a carousel, not a reel — unexpected mp4`);
+  }
+
+  if (eventSlides.length !== input.events.length) {
+    errs.push(
+      `${eventSlides.length} event slide(s) but post.json lists ${input.events.length} event(s)`,
+    );
+  }
+
+  input.events.forEach((e, i) => {
+    if (!e.source_url) errs.push(`post.json event #${i + 1}: missing source_url`);
+  });
+
+  // Floor is per theme — `tech` is 6 on both platforms because its category
+  // pool is genuinely thin. Auditors repeatedly raised a correct 6-slide tech
+  // post as a shortfall, so this reads the real function rather than 12/9.
+  const floor = eventFloor(input.theme as ThemeKey, input.platform as Platform);
+  if (eventSlides.length < floor) {
+    errs.push(`${eventSlides.length} event slide(s) < floor ${floor} for theme "${input.theme}"`);
+  }
+
+  return errs;
+}
