@@ -6,6 +6,7 @@
  * here. `sources/sports-hub.ts` only hands us the HTML it already fetched for
  * date/price enrichment, so this adds ZERO upstream requests.
  */
+import { recordStructureWarning } from "./structure-warnings.js";
 
 /**
  * HTML → text with `textContent` semantics.
@@ -119,4 +120,128 @@ export function dropPromoCarousels(html: string): string {
   }
   out.push(html.slice(pos));
   return out.join("");
+}
+
+/**
+ * Release wording we care about. Deliberately broad: the tier LABELS upstream
+ * are wildly divergent — `Artist Presale`, `VISA Presale`, `Trip.com Presale`,
+ * `UOB Visa Cards Presale`, `KrisFlyer Priority Sale`, `OCBC Cardmembers
+ * Priority Sale`, `ARMY Membership Presale`, `BIGBANG V.I.P MEMBERSHIP
+ * PRESALE`, `Klook Sale` — so we match the release VERBS and the `Start:` /
+ * `End:` labels rather than trying to enumerate sponsors.
+ */
+const ONSALE_KEYWORDS =
+  /(Start:|End:|Presale|Pre-sale|General Sale|Public Sale|General On-?sale|Ballot|Priority Sale|On Sale)/i;
+
+/**
+ * Second line of defence only — the churn sources are already excluded by the
+ * keyword filter above, since none of them mention a release.
+ */
+const NOISE = /Give Feedback|opens in a new tab|OK,\s*Thanks|Privacy & Cookie/gi;
+
+/**
+ * Drop AEM's escaped-JSON attributes — `data-cmp-data-layer` duplicates the
+ * page's whole ticket ladder verbatim, and `data-props` carries escaped
+ * markup residue (#61).
+ *
+ * 🚨 MEASURED, and it changes the arithmetic every guard in this file depends
+ * on. Every tier appears TWICE on these pages: once inside the attribute as
+ * escaped markup (`&lt;b>Start:&lt;/b> 3 Jun 2026`) and once as the rendered
+ * text. Raw `Start:` counts are therefore exactly doubled — BTS 8 for 4 real
+ * tiers, The Weeknd 10 for 5, BIGBANG 8 for 4.
+ *
+ * Verified across all 8 fixtures: stripping the attribute halves the count
+ * precisely (8→4, 10→5, 4→2, 0→0) and ZERO release dates exist only inside
+ * the blob — the rendered text is complete on its own.
+ *
+ * Cut at the HTML layer while the attribute boundary still exists. Undoing it
+ * afterwards in text does not work: `detailToText` decodes `&amp;nbsp;` one
+ * level into a literal `&nbsp;`, so the two copies of a tier differ by that
+ * residue and no string comparison collapses them. A first attempt deduped
+ * fragments by "label + instant" instead and silently merged BTS's General
+ * Sale with its Klook Sale — both open `5 Jun 2026 : 12PM` — losing a real
+ * tier. Dropping the duplicate at the source has no such ambiguity.
+ *
+ * Its sibling `id="text-<hash>"` attributes are content-derived and identical
+ * across two fetches, so neither was ever a hash-churn source.
+ */
+export function dropEscapedDataLayer(html: string): string {
+  if (!html) return "";
+  // `data-props` is stripped alongside it: measured on all 8 fixtures it
+  // carries ZERO release markers (tier counts identical with and without it)
+  // but it does hold escaped markup whose `\r\n` residue would otherwise
+  // survive into the signature as noise.
+  return html.replace(/\sdata-(?:props|cmp-data-layer)="[^"]*"/g, " ");
+}
+
+/**
+ * The hash input for on-sale extraction caching (#61).
+ *
+ * 🚨 NOT the whole description, and NOT a sliced-out ticketing block. Both
+ * were measured and rejected:
+ *
+ *   - whole description → 15% two-run churn (5/34 pages) from the lazily
+ *     rendered `Give Feedback` widget: ~10 000 characters differing by 14,
+ *     similarity 0.999, a completely different hash, ≈22 wasted DeepSeek
+ *     calls per day.
+ *   - sliced block → 6/34 pages sliced to "" and all sharing sha256(""), BTS
+ *     among them while genuinely carrying tiers. Empty signature → constant
+ *     hash → permanent cache hit → that event's release info is NEVER read
+ *     again, presenting as a healthy cache-hit rate. Hashing the extraction
+ *     RESULT lets a bug in the extractor masquerade as "content unchanged".
+ *
+ * So: extract on-sale-bearing fragments from the FULL body with no
+ * block-boundary detection at all. `Give Feedback` carries no release keyword
+ * and is excluded by construction; NOISE is only a second line of defence.
+ *
+ * Fragments are joined with " | " so a tier added or removed changes the
+ * string, while unrelated marketing edits do not.
+ */
+export function onsaleSignature(body: string): string {
+  if (!body) return "";
+  const cleaned = body.replace(NOISE, " ");
+  // Split so each `Start:` / `End:` opens its own fragment, then keep only
+  // the fragments that carry release wording.
+  const parts = cleaned.split(/(?<=[.!?])\s+|(?=\bStart:)|(?=\bEnd:)/);
+  const out: string[] = [];
+  for (const raw of parts) {
+    const p = raw.replace(/\s+/g, " ").trim();
+    if (!p || !ONSALE_KEYWORDS.test(p)) continue;
+    out.push(p);
+  }
+  return out.join(" | ");
+}
+
+/**
+ * Consistency guard (#61). A signature that drops release markers present in
+ * the body is the one failure mode that hides itself: fewer markers → a stable
+ * but WRONG hash → permanent cache hit → that event's release info is never
+ * read again, while the digest reports a healthy cache-hit rate and the bill
+ * looks great.
+ *
+ * 🚨 Deliberately NOT triggered by an empty signature. 3 of the 8 captured
+ * pages (7 of 34 live) legitimately carry no ticketing block at all — a fun
+ * run, a pickleball series. Warning on those would put "parser structure
+ * changed: sportshub" in the digest SUBJECT LINE on every single run, which is
+ * both permanent noise and a mask over a genuine dates-panel break, since that
+ * uses the same source slot. Exactly the "day 1 and day 60 render the same
+ * line" failure CLAUDE.md rule 3 exists to prevent.
+ *
+ * Counted against the SAME text the signature was built from, so the caller
+ * must pass the body it actually signed. `dropEscapedDataLayer` runs at the
+ * HTML layer before either, which is why this can be a plain count and not a
+ * dedup — see that function for why deduping in text loses real tiers.
+ */
+export function assertSignatureConsistent(body: string, signature: string, url?: string): void {
+  const inBody = (body.match(/Start:/g) ?? []).length;
+  if (inBody === 0) return; // legitimately no ladder — silence is correct
+  const inSig = (signature.match(/Start:/g) ?? []).length;
+  if (inSig >= inBody) return; // healthy
+  recordStructureWarning({
+    source: "sportshub",
+    selector: "onsaleSignature",
+    detail: `signature dropped release markers (${inSig}/${inBody})`,
+    url,
+    sample: body.slice(0, 300),
+  });
 }
