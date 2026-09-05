@@ -1,6 +1,12 @@
 import type { Event } from "@sg-today/types";
 
-export type ConcertBadge = "this-week" | "just-on-sale" | "on-sale" | "sold-out" | null;
+export type ConcertBadge =
+  | "opening-soon"
+  | "this-week"
+  | "just-on-sale"
+  | "on-sale"
+  | "sold-out"
+  | null;
 
 const DAY_MS = 86_400_000;
 export const THIS_WEEK_DAYS = 7;
@@ -25,6 +31,12 @@ export const JUST_ON_SALE_DAYS = 30;
  *
  * - **Sold-out first.** A ticket you cannot buy is the most useful fact, so it
  *   outranks even an imminent show.
+ * - **A deadline outranks a date (#61).** `opening-soon` beats `this-week`,
+ *   which reverses the rule below for this one case. "Starts in 3 days" is
+ *   information; "you cannot buy a ticket until Thursday noon" is an ACTION
+ *   with an expiry. Miss the release and you cannot attend at all, whereas
+ *   knowing a show is imminent costs you nothing. It is the only badge in the
+ *   set that carries a deadline.
  * - **Imminence outranks novelty.** A show three days out is actionable now
  *   (resale, swaps, last-minute plans) while a fresh release three months out
  *   can wait.
@@ -51,21 +63,30 @@ export function concertBadge(e: Event, now: Date): ConcertBadge {
   // signal. Without this guard daysToShow goes negative, falls through to the
   // on_sale_at branch, and an in-progress concert renders "just on sale".
   if (daysToShow < 0) return null;
+
+  // #61 — tickets not purchasable yet. Checked BEFORE `this-week` (see the
+  // ordering note above) and with no upper bound on how far out the release
+  // is: a release six months away is still the only actionable fact about
+  // that concert, and no window could be justified from data we do not have.
+  //
+  // This branch was unreachable under #60 alone — SISTIC lists an event only
+  // after its sale opens, so 0 of 108 measured rows had a future release
+  // time. thekallang publishes ladders before tickets open, which is what
+  // makes the badge possible.
+  if (e.on_sale_at && new Date(e.on_sale_at).getTime() > now.getTime()) {
+    return "opening-soon";
+  }
+
   if (daysToShow <= THIS_WEEK_DAYS) return "this-week";
 
   if (!e.on_sale_at) return null;
   const sinceRelease = (now.getTime() - new Date(e.on_sale_at).getTime()) / DAY_MS;
-  // A release time in the FUTURE means tickets are not purchasable yet, so
-  // neither sales badge applies — `sinceRelease` would be negative, which
-  // satisfies `<= JUST_ON_SALE_DAYS` and would advertise "just on sale" for a
-  // sale that has not opened. That is the worst kind of wrong: the user clicks
-  // through to a page that cannot sell them anything.
-  //
-  // 0% of SISTIC rows look like this (it lists an event only after its sale
-  // starts, measured over 108 upcoming events), but #61 brings thekallang,
-  // which publishes release ladders BEFORE tickets open. Guarded here rather
-  // than left for that issue to trip over. A dedicated "opens in N days" badge
-  // is the natural follow-up once that data exists.
+  // Defence in depth. The `opening-soon` branch above now claims every future
+  // release, so this is unreachable in practice — but a negative
+  // `sinceRelease` satisfies `<= JUST_ON_SALE_DAYS` and would advertise "just
+  // on sale" for a sale that has not opened, which is the worst kind of wrong:
+  // the user clicks through to a page that cannot sell them anything. Cheap
+  // enough to keep as a floor under any future reordering.
   if (sinceRelease < 0) return null;
   return sinceRelease <= JUST_ON_SALE_DAYS ? "just-on-sale" : "on-sale";
 }

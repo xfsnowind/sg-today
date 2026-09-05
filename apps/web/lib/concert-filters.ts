@@ -2,9 +2,15 @@ import type { Event } from "@sg-today/types";
 import { JUST_ON_SALE_DAYS } from "./concert-badge";
 
 /**
- * The /concerts filter chips (#60).
+ * The /concerts filter chips (#60, `opening-soon` added by #61).
  *
- * Only two, and `free` is deliberately absent: `is_free` is effectively always
+ * `opening-soon` is listed first because it is the only chip carrying a
+ * DEADLINE: miss a release and you cannot attend at all. Its count is thin by
+ * nature — 2 of 34 live thekallang pages have a future release, the rest are
+ * already on sale — and the count>0 rule hides it on days when nothing is
+ * upcoming, so a thin signal self-hides rather than showing an empty grid.
+ *
+ * `free` is deliberately absent: `is_free` is effectively always
  * false for a concert, so that chip would sit at count 0 forever. The runtime
  * count>0 rule would hide it, but a reader of the code could not tell that was
  * intentional — not adding it says so plainly.
@@ -15,7 +21,7 @@ import { JUST_ON_SALE_DAYS } from "./concert-badge";
  * makes `free + this-week` inexpressible too. Time is an orthogonal second axis
  * carried by `DateRangePicker`.
  */
-export const CONCERT_FILTER_KEYS = ["on-sale-recent", "has-tickets"] as const;
+export const CONCERT_FILTER_KEYS = ["opening-soon", "on-sale-recent", "has-tickets"] as const;
 export type ConcertFilterKey = (typeof CONCERT_FILTER_KEYS)[number];
 
 const DAY_MS = 86_400_000;
@@ -43,6 +49,19 @@ export function matchesConcertFilter(e: Event, key: ConcertFilterKey | null, now
 
   if (key === "has-tickets") {
     return !(e.is_sold_out_known && e.is_sold_out);
+  }
+
+  if (key === "opening-soon") {
+    // 🚨 A null `on_sale_at` is NOT "opening soon" — it means no release time
+    // was ever read. Every sportshub headliner looked like this before #61, so
+    // including nulls would fill the chip with concerts that are probably
+    // already on sale: the exact opposite of what it promises.
+    //
+    // Shares its predicate shape with `concertBadge`'s `opening-soon` branch
+    // so a card and the chip that means the same thing cannot contradict —
+    // same discipline as `on-sale-recent` sharing JUST_ON_SALE_DAYS.
+    if (!e.on_sale_at) return false;
+    return new Date(e.on_sale_at).getTime() > now.getTime();
   }
 
   // on-sale-recent
@@ -99,6 +118,7 @@ export function concertFilterCounts(
   const scoped = applyConcertScope(events, scope);
   return {
     all: scoped.length,
+    "opening-soon": scoped.filter((e) => matchesConcertFilter(e, "opening-soon", now)).length,
     "on-sale-recent": scoped.filter((e) => matchesConcertFilter(e, "on-sale-recent", now)).length,
     "has-tickets": scoped.filter((e) => matchesConcertFilter(e, "has-tickets", now)).length,
   };

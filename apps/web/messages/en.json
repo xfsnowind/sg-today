@@ -185,6 +185,7 @@
     "closed": "Closed"
   },
   "concertCard": {
+    "openingSoon": "Opens soon",
     "thisWeek": "This week",
     "justOnSale": "Just on sale",
     "onSale": "On sale",
@@ -275,6 +276,7 @@
     "matchingCount": "{count, plural, =0 {No concerts} one {# concert} other {# concerts}} matching",
     "filters": {
       "all": "All · {count}",
+      "openingSoon": "Opening soon",
       "onSaleRecent": "Just on sale",
       "hasTickets": "Tickets available",
       "ariaLabel": "Filter concerts"

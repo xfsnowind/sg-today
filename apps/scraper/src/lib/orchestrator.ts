@@ -63,6 +63,7 @@ import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
 import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
 import { sendScrapeDigest, type RuleSaveFailure, type ScrapeDigest } from "./email.js";
+import { fetchUpcomingReleases } from "./upcoming-releases-query.js";
 import { getStats, resetStats } from "./deepseek-stats.js";
 import { drainAutoFix, type AutoFixSnapshot } from "./autofix-buffer.js";
 import { getActiveRuleCount } from "./active-rules.js";
@@ -186,6 +187,11 @@ async function buildScrapeDigest(summaries: ScraperRunSummary[]): Promise<Scrape
     ruleSaveFailures: collectRuleSaveFailures(drained),
     deepseek: getStats(),
     health: await buildHealth(summaries),
+    // #61 — read after the scrape, so it reflects release times this run just
+    // wrote. Never throws: it returns [] on any failure, because a digest is
+    // a report ABOUT failures and must not fail to send because one section
+    // could not be built.
+    upcomingReleases: await fetchUpcomingReleases(new Date()),
   };
 }
 

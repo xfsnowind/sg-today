@@ -34,6 +34,7 @@ export function ConcertFilters({
   const activeClass = "bg-[var(--color-orange)] text-white border-[var(--color-orange)]";
 
   const filterLabel: Record<ConcertFilterKey, string> = {
+    "opening-soon": t("openingSoon"),
     "on-sale-recent": t("onSaleRecent"),
     "has-tickets": t("hasTickets"),
   };
@@ -89,6 +90,7 @@ export function ConcertFiltersMobile({
   const value = active ?? "";
 
   const filterLabel: Record<ConcertFilterKey, string> = {
+    "opening-soon": t("openingSoon"),
     "on-sale-recent": t("onSaleRecent"),
     "has-tickets": t("hasTickets"),
   };

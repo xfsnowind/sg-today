@@ -149,6 +149,68 @@ describe("concertBadge", () => {
   });
 });
 
+/**
+ * `opening-soon` — tickets not yet purchasable (#61).
+ *
+ * 🚨 THIS IS THE BADGE THE WHOLE ISSUE EXISTS FOR. #60 could not have it:
+ * SISTIC lists an event only AFTER its sale opens, so 0% of 108 measured rows
+ * carried a future release time. thekallang does publish ladders before
+ * tickets open — Bruno Mars' artist presale is a live example — so the shape
+ * now exists in the data.
+ *
+ * It OUTRANKS `this-week`, which reverses that rule for this one case. The
+ * reasoning: "starts in 3 days" is information, but "you cannot buy a ticket
+ * until Thursday noon" is an ACTION with a deadline. A user who misses the
+ * release cannot attend at all, whereas a user who knows a show is imminent
+ * has already lost nothing. Nothing else in the badge set is a deadline.
+ */
+describe("concertBadge — opening-soon", () => {
+  const inDays = (n: number) => new Date(NOW.getTime() + n * 86_400_000).toISOString();
+
+  it("flags a concert whose tickets have not opened yet", () => {
+    expect(concertBadge({ ...base, on_sale_at: inDays(5) }, NOW)).toBe("opening-soon");
+  });
+
+  it("outranks this-week, because a release is a deadline and a date is not", () => {
+    // Show in 3 days AND tickets open in 1 day: the actionable fact is the
+    // release, since missing it means not attending at all.
+    expect(concertBadge({ ...base, start_time: inDays(3), on_sale_at: inDays(1) }, NOW)).toBe(
+      "opening-soon",
+    );
+  });
+
+  it("still yields to an observed sold-out", () => {
+    // Contradictory upstream data (not yet on sale, but reported sold out).
+    // "You cannot buy this" is the more useful fact either way.
+    expect(
+      concertBadge(
+        { ...base, on_sale_at: inDays(5), is_sold_out: true, is_sold_out_known: true },
+        NOW,
+      ),
+    ).toBe("sold-out");
+  });
+
+  it("does not apply once the release time has passed", () => {
+    expect(concertBadge({ ...base, on_sale_at: inDays(-1) }, NOW)).not.toBe("opening-soon");
+  });
+
+  it("applies however far out the release is", () => {
+    // No upper bound on purpose. A release 6 months away is still the only
+    // actionable fact about that concert — there is nothing else to say yet,
+    // and no window can be justified from data we do not have.
+    expect(concertBadge({ ...base, on_sale_at: inDays(180) }, NOW)).toBe("opening-soon");
+  });
+
+  it("does not fire for a show already under way", () => {
+    // A concert in progress with a future release time is contradictory data;
+    // the in-progress guard wins so the card says nothing rather than
+    // something wrong.
+    expect(
+      concertBadge({ ...base, start_time: inDays(-0.5), on_sale_at: inDays(5) }, NOW),
+    ).toBeNull();
+  });
+});
+
 describe("concertBadge — a release time in the FUTURE", () => {
   // SISTIC lists an event only after its sale starts, so this is 0% today
   // (measured over 108 upcoming events). #61 changes that: thekallang

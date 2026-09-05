@@ -185,6 +185,7 @@
     "closed": "已闭幕"
   },
   "concertCard": {
+    "openingSoon": "即将开售",
     "thisWeek": "本周",
     "justOnSale": "刚开售",
     "onSale": "在售",
@@ -275,6 +276,7 @@
     "matchingCount": "{count, plural, =0 {没有符合的演唱会} other {符合的演唱会 # 场}}",
     "filters": {
       "all": "全部 · {count}",
+      "openingSoon": "即将开售",
       "onSaleRecent": "刚开售",
       "hasTickets": "有票",
       "ariaLabel": "筛选演唱会"

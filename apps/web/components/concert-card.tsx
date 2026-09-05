@@ -28,6 +28,11 @@ import { concertBadge, type ConcertBadge } from "@/lib/concert-badge";
 
 const BADGE_TONE: Record<Exclude<ConcertBadge, null>, string> = {
   "sold-out": "bg-[var(--color-text-muted)] text-white",
+  // #61 — the only badge that is a DEADLINE, so it gets the strongest tone in
+  // the set. Indigo rather than reusing rose or orange: those already mean
+  // "imminent" and "just released", and a third meaning on a shared colour
+  // would make the rail unreadable at a glance.
+  "opening-soon": "bg-indigo-600 text-white",
   "this-week": "bg-rose-600 text-white",
   "just-on-sale": "bg-[var(--color-orange)] text-white",
   "on-sale": "bg-white/90 text-[var(--color-text-secondary)]",
@@ -58,6 +63,7 @@ export function ConcertCard({
   const badge = now ? concertBadge(event, now) : null;
   const badgeLabel: Record<Exclude<ConcertBadge, null>, string> = {
     "sold-out": t("soldOut"),
+    "opening-soon": t("openingSoon"),
     "this-week": t("thisWeek"),
     "just-on-sale": t("justOnSale"),
     "on-sale": t("onSale"),
