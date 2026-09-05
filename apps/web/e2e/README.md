@@ -230,6 +230,48 @@ await expect(page.getByText(/^All · \d+$/)).toBeVisible();
 
 ---
 
+## 8b. Wait for STATE, not for the network
+
+`page.waitForLoadState("networkidle")` is not "the page is ready" — it is
+"the network went quiet for 500ms", which is neither what a test means nor
+something a page with a dozen remote images guarantees. Playwright's own docs
+discourage it.
+
+It looks harmless while a page renders nothing. On 2026-09-05 the dev server
+started without env (see `docs/deployment-and-ops.md` §4), every page rendered
+its empty state, and every network-quiet wait resolved instantly. The moment
+the server had data, two specs began flaking:
+
+- `test3` weekend — two `goto` + networkidle pairs pushed the test past its
+  30s budget at ~1 run in 4. A request probe found ZERO pending requests 8s
+  after load: nothing was hanging, it was just slow waiting.
+- `test2` scroll-to-top — read `window.scrollY` once as a PREMISE and asserted
+  afterwards, so a re-render landing between those two lines changed the
+  document height, clamped the scroll under the button's 400px threshold, and
+  invalidated the premise the assertion still trusted.
+
+What to wait on instead, in order of preference:
+
+```ts
+// 1. The element the assertion is about (web-first, auto-retrying):
+await expect(filterArea.getByRole("button", { name: "Next Week" })).toBeVisible();
+
+// 2. The app's own loading state — `home-client` renders role="status" while
+//    fetching, so its absence means the list is final and the page height has
+//    stopped moving:
+await expect(page.getByRole("status")).toHaveCount(0);
+
+// 3. Never a premise read once and asserted later. Settle the page first,
+//    then drive the state absolutely so it holds while the assertion polls:
+await page.evaluate(() => window.scrollTo(0, 800));
+await expect(scrollTopButton).toHaveClass(/opacity-100/);
+```
+
+~70 `networkidle` calls remain in this suite. They pass today; converting them
+wholesale is its own change. This is the recipe when the next one flakes.
+
+---
+
 ## 9. Run
 
 ```bash

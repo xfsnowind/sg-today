@@ -295,15 +295,36 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     // verify date sections fall in the next-week window only.
     await test.step("Saturday → Next Week pill + date range", async () => {
       await page.goto(`/?mockDate=${SAT_MOCK}`);
-      await page.waitForLoadState("networkidle");
+
+      // Web-first waits, NOT `waitForLoadState("networkidle")`.
+      //
+      // This test flaked at ~1 run in 4 (measured 2026-09-05), always as
+      // "page.waitForLoadState: Test timeout of 30000ms exceeded" — and a
+      // request probe found ZERO pending requests 8s after load, so nothing
+      // was hanging. It was simply slow: two goto's, each followed by a
+      // network-quiet wait, against a page that now renders real rows and a
+      // dozen remote images. The empty page it used to render settled
+      // instantly; the flake appeared the moment the dev server got its env
+      // and the page had data to fetch.
+      //
+      // The fix is to wait for the STATE each assertion needs — the pill it
+      // reads, and the app's own `role="status"` fetch spinner clearing —
+      // rather than for the network to fall quiet, which is neither what the
+      // test means nor something a page with remote images guarantees.
+      // Playwright's own guidance is to never wait on networkidle. The rest
+      // of this suite still uses it in ~70 places; they pass today, and
+      // converting them wholesale is a separate change, but this comment is
+      // the recipe when the next one flakes.
+      const nextWeekPill = filterArea.getByRole("button", { name: "Next Week", exact: true });
+      await expect(nextWeekPill).toBeVisible();
 
       const satPills = await filterArea.locator("button").allTextContents();
-      expect(satPills).toContain("Next Week");
       expect(satPills).not.toContain("This Week");
 
-      await filterArea.getByRole("button", { name: "Next Week", exact: true }).click();
-      await page.waitForLoadState("networkidle");
+      await nextWeekPill.click();
       await expect(page).toHaveURL(/date=next-week/);
+      // The refetch has finished, so the sections read below are the new ones.
+      await expect(page.getByRole("status")).toHaveCount(0);
 
       // Date sections must be in 27 Apr – 3 May. Exclude Exhibitions section
       // which has its own undated h2.
@@ -331,9 +352,11 @@ test.describe("Test 3: Desktop — Filters, search, multi-day, report modal", ()
     // Sunday: same Next-Week-vs-This-Week pill swap.
     await test.step("Sunday → Next Week pill (no This Week)", async () => {
       await page.goto(`/?mockDate=${SUN_MOCK}`);
-      await page.waitForLoadState("networkidle");
+      // Same swap as Saturday; same web-first wait for the reason above.
+      await expect(
+        filterArea.getByRole("button", { name: "Next Week", exact: true }),
+      ).toBeVisible();
       const sunPills = await filterArea.locator("button").allTextContents();
-      expect(sunPills).toContain("Next Week");
       expect(sunPills).not.toContain("This Week");
     });
   });

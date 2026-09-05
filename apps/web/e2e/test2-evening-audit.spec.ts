@@ -91,12 +91,31 @@ test.describe("Test 2: Desktop — Friday evening full audit", () => {
     // Sticky bar still works at 8pm; scroll-to-top appears after sufficient scroll.
     await test.step("sticky filter + scroll-to-top still work in the evening", async () => {
       await page.goto(`/?mockDate=${MOCK}`);
-      await page.waitForLoadState("networkidle");
-      await page.mouse.wheel(0, 600);
-      await page.waitForTimeout(500);
+
+      // Wait for the app's OWN fetch to settle before touching the scroll
+      // position. `role="status"` is the spinner `home-client` renders while
+      // `loading` is true, so its absence means the list is final and the page
+      // height has stopped moving.
+      //
+      // Flaked at ~1 full-suite run in 6 (measured 2026-09-05) with the
+      // scroll-to-top button stuck at `opacity-0`: the old shape read
+      // `window.scrollY` ONCE as a premise and asserted afterwards, so a
+      // re-render landing between those two lines could change the document
+      // height, clamp the scroll back under the button's 400px threshold, and
+      // invalidate the premise the assertion was still trusting. Harmless
+      // while the page rendered nothing; a real race once it had rows.
+      await expect(page.getByRole("status")).toHaveCount(0);
 
       await expect(page.locator(".sticky.top-14")).toBeVisible();
-      if ((await page.evaluate(() => window.scrollY)) > 400) {
+
+      // Same tolerance as before — a page too short to scroll 400px has no
+      // button to show — but measured against a settled document, and driven
+      // by an absolute scroll so the premise holds while the assertion polls.
+      const canScrollPastThreshold = await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight > 400,
+      );
+      if (canScrollPastThreshold) {
+        await page.evaluate(() => window.scrollTo(0, 800));
         await expect(page.locator('[aria-label="Scroll to top"]')).toHaveClass(/opacity-100/);
       }
     });
