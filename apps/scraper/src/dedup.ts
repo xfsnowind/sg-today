@@ -46,6 +46,34 @@ interface ActiveEvent {
   start_time: string;
   status: string;
   source_url: string | null;
+  /**
+   * Maintained by the `events_updated_at` BEFORE UPDATE trigger
+   * (initial_schema.sql:80), NOT by scraper code. Every upsert is
+   * ON CONFLICT DO UPDATE, so this advances whenever the source re-lists a
+   * row — which makes it the only column that answers "is this slug still
+   * live?". Nullable because the column has a default, not a NOT NULL.
+   */
+  updated_at: string | null;
+}
+
+/**
+ * Rows written by the same scrape differ by milliseconds, so `updated_at`
+ * cannot rank them; only a gap this wide means one side genuinely stopped
+ * being re-listed while the other kept being touched. Below it, the caller
+ * keeps the original keep-first rule rather than inventing a winner.
+ */
+const KEEPER_STALENESS_GAP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The row the source appears to have abandoned, or null when the timestamps
+ * cannot tell them apart (missing value, or less than a day apart).
+ */
+export function staleOfPair<T extends { updated_at: string | null }>(a: T, b: T): T | null {
+  const at = a.updated_at ? Date.parse(a.updated_at) : NaN;
+  const bt = b.updated_at ? Date.parse(b.updated_at) : NaN;
+  if (Number.isNaN(at) || Number.isNaN(bt)) return null;
+  if (Math.abs(at - bt) < KEEPER_STALENESS_GAP_MS) return null;
+  return at < bt ? a : b;
 }
 
 /** Extract date string (YYYY-MM-DD) from ISO timestamp */
@@ -93,7 +121,7 @@ export async function dedup(): Promise<void> {
   for (;;) {
     const { data, error, count } = await supabase
       .from("events")
-      .select("id, title, source, start_time, status, source_url", { count: "exact" })
+      .select("id, title, source, start_time, status, source_url, updated_at", { count: "exact" })
       .neq("status", "duplicate")
       .order("start_time", { ascending: true })
       .range(events.length, events.length + PAGE_SIZE - 1);
@@ -196,10 +224,31 @@ export async function dedup(): Promise<void> {
           const venueVariant = sa.length >= 15 && sa === sb;
           const sameTimeFuzzy = a.start_time === b.start_time && areDuplicates(a.title, b.title);
           if (!venueVariant && !sameTimeFuzzy) continue;
+          // Keep the row the SOURCE still lists, not the one that sorts first.
+          //
+          // `start_time` order says nothing about which upstream slug is alive.
+          // Measured 2026-09-05 across all 13,246 active rows: of the 18
+          // same-source venue-variant pairs, the old "keep first" rule chose
+          // the staler row 18 times out of 18 — no agreements, no ties. The
+          // failure is systematic, not occasional, because `UNIQUE(source,
+          // source_id)` treats an upstream slug as a permanent identity: when
+          // a CMS regenerates slugs (onepa went "10710480" →
+          // "PA-Event-10710480") the upsert INSERTS a new row and never
+          // touches the old one, which keeps `status:"active"` and a future
+          // `start_time` and so stays on the site with its image, date and
+          // price frozen at the rename. Keeping it also retires the row the
+          // scraper can still update — the strictly worse of the two.
+          //
+          // Same signal and same question as `abandoned-rows.ts:127`.
+          const stale = staleOfPair(a, b);
+          const loser = stale ?? b; // no usable signal → pre-#60 keep-first
+          const winner = loser.id === a.id ? b : a;
           console.log(
-            `[dedup] Same-source ${venueVariant ? "series" : "republish"} on ${date}: "${a.title}" ≈ "${b.title}" — keeping first`,
+            `[dedup] Same-source ${venueVariant ? "series" : "republish"} on ${date}: "${a.title}" ≈ "${b.title}" — keeping ${
+              stale ? `freshest (${winner.source}/${winner.id})` : "first"
+            }`,
           );
-          toMark.push(b.id);
+          toMark.push(loser.id);
           continue;
         }
 

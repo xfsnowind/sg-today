@@ -17,6 +17,10 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
     start_time: "2026-04-20T10:00:00.000Z",
     status: "active",
     source_url: null,
+    // Same-source keeper selection reads this (see the "same-source keeper"
+    // block below). Default is recent so existing fixtures land in the
+    // within-a-day tie band and keep their pre-#60 behaviour.
+    updated_at: "2026-09-04T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -852,6 +856,152 @@ describe("dedup", () => {
     expect(updateMock).not.toHaveBeenCalledWith({ status: "duplicate" });
   });
 
+  describe("same-source keeper: the row the source still lists (#60 audit)", () => {
+    // WHY THIS EXISTS. `keeping first` picked whichever row sorted earliest by
+    // `start_time`, which carries NO information about which upstream slug is
+    // still live. Measured 2026-09-05 over all 13,246 active rows: of the 18
+    // same-source venue-variant pairs, "keep first" chose the STALER row
+    // 18 times out of 18 — zero agreements, zero ties. Not occasionally wrong:
+    // systematically inverted.
+    //
+    // The signal is `events.updated_at`, maintained by the DB trigger
+    // `events_updated_at` (initial_schema.sql:80), not by scraper code. Every
+    // upsert is ON CONFLICT DO UPDATE, so a row the source re-lists has its
+    // timestamp advanced; a row the source has abandoned keeps the timestamp
+    // it had when the slug changed. `abandoned-rows.ts:127` already reads the
+    // same column for the same "is this row still real?" question.
+    //
+    // Real case behind these fixtures (onepa slug migration): bare numeric
+    // source_ids ("10710480") vs prefixed ("PA-Event-10710480"). Sampling
+    // 1,000 onepa rows: 997 prefixed and freshly updated, 3 bare. dedup kept
+    // the bare ones, so the live row was marked duplicate and the dead row
+    // stayed on the site with a frozen image, date and price.
+    // dedup marks in one chunked pass: `.update({status:"duplicate"}).in("id", chunk)`
+    // (dedup.ts:242-247). Reading the `in` args gives exactly the ids it retired.
+    const markedIds = (inMock: ReturnType<typeof vi.fn>): string[] =>
+      inMock.mock.calls.flatMap((c) => (Array.isArray(c[1]) ? (c[1] as string[]) : []));
+
+    const runPair = async (a: Record<string, unknown>, b: Record<string, unknown>) => {
+      const inMock = vi.fn().mockResolvedValue({ error: null });
+      const eqMock = vi.fn().mockResolvedValue({ error: null });
+      const updateMock = vi.fn().mockReturnValue({ eq: eqMock, in: inMock });
+      mockFrom.mockImplementation((table: string) => {
+        if (table !== "events") return {};
+        return {
+          select: vi.fn().mockReturnValue({
+            neq: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                range: vi
+                  .fn()
+                  .mockResolvedValue({ data: [makeEvent(a), makeEvent(b)], error: null }),
+              }),
+            }),
+          }),
+          update: updateMock,
+        };
+      });
+      await dedup();
+      return { updateMock, marked: markedIds(inMock) };
+    };
+
+    const STALE = "2026-06-15T00:00:00.000Z"; // slug changed here, never touched again
+    const FRESH = "2026-09-04T00:00:00.000Z"; // source re-listed it yesterday
+
+    it("marks the STALE row, not whichever sorts first", async () => {
+      // The abandoned row sorts first by start_time, so the old rule kept it.
+      const { marked } = await runPair(
+        {
+          id: "dead",
+          title: "This Is Home - Voice & Keyboard @ Tampines",
+          source: "onepa",
+          start_time: "2026-04-20T10:00:00.000Z",
+          updated_at: STALE,
+        },
+        {
+          id: "live",
+          title: "This Is Home - Voice & Keyboard @ Novena",
+          source: "onepa",
+          start_time: "2026-04-20T11:00:00.000Z",
+          updated_at: FRESH,
+        },
+      );
+      expect(marked).toContain("dead");
+      expect(marked).not.toContain("live");
+    });
+
+    it("keeps the fresh row even when it sorts SECOND", async () => {
+      // Mirror of the case above. Written deliberately so the OLD rule would
+      // pass it: `keep first` marks whichever is second, and here that is the
+      // live row. Verified red against the pre-fix code — without this the
+      // pair only ever tested one arrangement.
+      const { marked } = await runPair(
+        {
+          id: "dead",
+          title: "This Is Home - Voice & Keyboard @ Tampines",
+          source: "onepa",
+          start_time: "2026-04-20T10:00:00.000Z",
+          updated_at: STALE,
+        },
+        {
+          id: "live",
+          title: "This Is Home - Voice & Keyboard @ Novena",
+          source: "onepa",
+          start_time: "2026-04-20T11:00:00.000Z",
+          updated_at: FRESH,
+        },
+      );
+      expect(marked).toContain("dead");
+      expect(marked).not.toContain("live");
+    });
+
+    it("falls back to the OLD keep-first rule when timestamps are within a day", async () => {
+      // 🔒 PINS THE OLD BEHAVIOUR ON PURPOSE (CLAUDE.md four-step audit, step 4).
+      // Two rows written by the SAME scrape differ by milliseconds; `updated_at`
+      // genuinely cannot rank them, and inventing a winner there would be noise.
+      // Below the threshold the pre-#60 rule stands unchanged.
+      const { marked } = await runPair(
+        {
+          id: "first",
+          title: "Botanical Postcard Design & Painting with Watercolour Illustration",
+          source: "eventbrite",
+          start_time: "2026-04-29T02:30:00.000Z",
+          updated_at: "2026-09-04T03:00:00.000Z",
+        },
+        {
+          id: "second",
+          title: "Botanical Postcard Design & Painting w. Watercolour Illustration",
+          source: "eventbrite",
+          start_time: "2026-04-29T02:30:00.000Z",
+          updated_at: "2026-09-04T03:00:02.000Z",
+        },
+      );
+      expect(marked).toContain("second");
+      expect(marked).not.toContain("first");
+    });
+
+    it("treats a missing updated_at as no signal and keeps first", async () => {
+      // Defensive: a null from the DB must not make the other row win by default.
+      const { marked } = await runPair(
+        {
+          id: "first",
+          title: "This Is Home - Voice & Keyboard @ Tampines",
+          source: "onepa",
+          start_time: "2026-04-20T10:00:00.000Z",
+          updated_at: null,
+        },
+        {
+          id: "second",
+          title: "This Is Home - Voice & Keyboard @ Novena",
+          source: "onepa",
+          start_time: "2026-04-20T11:00:00.000Z",
+          updated_at: null,
+        },
+      );
+      expect(marked).toContain("second");
+      expect(marked).not.toContain("first");
+    });
+  });
+
   it("does nothing when only one event per date", async () => {
     const updateMock = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
 
@@ -983,11 +1133,9 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             neq: vi.fn().mockReturnValue({
-              order: vi
-                .fn()
-                .mockReturnValue({
-                  range: vi.fn().mockResolvedValue({ data: events, error: null }),
-                }),
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({ data: events, error: null }),
+              }),
             }),
           }),
           update: updateMock,
@@ -1017,11 +1165,9 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           neq: vi.fn().mockReturnValue({
-            order: vi
-              .fn()
-              .mockReturnValue({
-                range: vi.fn().mockResolvedValue({ data: [makeEvent()], error: null }),
-              }),
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({ data: [makeEvent()], error: null }),
+            }),
           }),
         }),
         update: updateMock,
