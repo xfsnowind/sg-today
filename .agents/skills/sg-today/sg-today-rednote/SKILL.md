@@ -748,7 +748,7 @@ The first photo always seeds `palette.ink / paper / brand / accent` via `deriveP
 
 **Persist `cover: "cover.jpg"` on `post.json` AND `cover_template: "C0X-slug"`** to mark which template was used. The `cover_template` field lets retrospective audits compare engagement across C-templates.
 
-**Reference**: `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run) — implements the chosen C-template for both rednote and instagram in the same file. New runs should branch on a `template` argument so the script can render C02..C07 from one entry point.
+**Reference**: none on disk — the whole `scripts/_*` scratch family was swept on 2026-09-05 and `scripts/_*` is now gitignored wholesale, so expect no prior cover renderer to copy from. Build the chosen C-template from the catalog below. Write it as a one-shot `apps/scraper/scripts/_render-<date>-covers.mjs` that branches on a `template` argument, so C02..C07 render from one entry point for both rednote and instagram.
 
 ### Step 3 — Generate the Chinese caption
 

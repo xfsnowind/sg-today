@@ -213,9 +213,22 @@ post whose pool could not fill its floor — **surface those to the user; never
 pad them.**
 
 > This replaced the old `scripts/_phase-a-{release-date}.mjs` copy-per-run
-> pattern. Those copies were gitignored and drifted: the last two on disk still
-> carried the retired `weekend-guide` job and predated `tech` / `live-music`, so
-> running one silently generated the wrong cadence. They have been deleted.
+> pattern. Those copies were gitignored and drifted badly. Verified on
+> 2026-09-05, the last two on disk (`_phase-a-2026-08-17`, `_phase-a-2026-08-24`)
+> carried a hardcoded **four**-theme `JOBS` array — week-preview / family /
+> weekend-essentials / next-week — so they predated both `tech` and
+> `live-music`, and their `max: 12` / `max: 9` predated the target/floor split.
+> Running one silently generated the wrong cadence at the wrong counts. Both
+> have now been deleted, along with the whole `_`-prefixed scratch family
+> (91 files) and `apps/scraper/tmp/social-batch/`, which only those copies read.
+>
+> An earlier version of this note also claimed they carried the retired
+> `weekend-guide` job. They did not — neither file mentions it. The real drift
+> was the missing themes, which is the harder one to notice: a four-theme run
+> looks like a successful run.
+>
+> **Do not recreate the pattern.** `scripts/_*` is gitignored as a whole now, so
+> a new per-run copy would be invisible to `git status` and to the lint gate.
 
 **Outputs after Phase A (for a run with release_date = 2026-06-08):**
 
@@ -309,8 +322,10 @@ OVERWRITE it with the final shape at Step 4.
 
 ## Reference template
 - Most recent matching `apps/scraper/scripts/_render-*-{platform}-*.mjs` + `_prep-*.mjs`
-  if present (both gitignored — they may be absent on a fresh clone; if so, build from
-  the skill + `single-image-templates.md` rather than hunting for a file).
+  if present — but **expect them to be absent**: `scripts/_*` is gitignored wholesale and
+  the entire scratch family was swept on 2026-09-05, so a fresh clone AND this working
+  tree both have none. Build from the skill + `single-image-templates.md` rather than
+  hunting for a file.
 
 **Platform output format (READ FIRST):**
 - **rednote** → 1080×1440 **carousel**: render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.
