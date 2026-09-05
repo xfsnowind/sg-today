@@ -227,15 +227,39 @@ describe("extractOnSale", () => {
     expect(r.tiers).toHaveLength(3);
   });
 
-  it("reports on_sale_at null when every tier is in the past", async () => {
+  // 🚨 A PASSED RELEASE IS STILL A RELEASE. Tickets usually remain on sale
+  // after the release date, so "opened 5 Jun" is real, useful information —
+  // and discarding it makes the row indistinguishable from "we never read a
+  // release time at all", which is what null already means.
+  //
+  // Measured on the 5 fixtures with a ladder: 4 of them (BTS, The Weeknd,
+  // BIGBANG, Jay Chou) have EVERY tier in the past, so nulling them threw
+  // away the release info on 80% of the pages this feature exists to read,
+  // and their cards rendered no badge whatsoever.
+  it("keeps the most recent PAST release when no tier is upcoming", async () => {
     mockCacheMiss();
     modelReturns([
-      { label: "General Sale", start: { year: 2020, month: 1, day: 1, hour: 10, minute: 0 } },
+      { label: "Artist Presale", start: { year: 2020, month: 1, day: 1, hour: 10, minute: 0 } },
+      // The general sale opened later — that is the one still selling.
+      { label: "General Sale", start: { year: 2020, month: 3, day: 5, hour: 12, minute: 0 } },
     ]);
 
     const r = await extractOnSale("sportshub", SIG, { title: "x" });
-    expect(r.onSaleAt).toBeNull();
-    expect(r.tiers).toHaveLength(1);
+    expect(r.onSaleAt).toBe("2020-03-05T04:00:00.000Z");
+    expect(r.tiers).toHaveLength(2);
+  });
+
+  it("still prefers an upcoming tier over a past one", async () => {
+    // A future release is the actionable fact; a past one is context.
+    mockCacheMiss();
+    const y = new Date().getUTCFullYear();
+    modelReturns([
+      { label: "Artist Presale", start: { year: 2020, month: 1, day: 1, hour: 10, minute: 0 } },
+      { label: "General Sale", start: { year: y + 2, month: 6, day: 1, hour: 12, minute: 0 } },
+    ]);
+
+    const r = await extractOnSale("sportshub", SIG, { title: "x" });
+    expect(r.onSaleAt).toBe(`${y + 2}-06-01T04:00:00.000Z`);
   });
 
   it("keeps per-show ladders distinct (BIGBANG's two nights)", async () => {

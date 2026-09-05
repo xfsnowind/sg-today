@@ -165,21 +165,41 @@ Return JSON:
 }
 
 /**
- * The next release a user could still act on.
+ * The release instant to put on the row.
  *
- * The earliest OVERALL tier is usually a long-closed presale, which is exactly
- * the wrong thing to put on a badge — so `on_sale_at` is the earliest FUTURE
- * one, and null when every tier has passed. Past tiers are still reported in
- * `on_sale_tiers`: they are real history.
+ * Preference order, and the fallback is the part that matters:
+ *
+ *   1. the earliest tier still in the FUTURE — the actionable fact, "you can
+ *      buy at 12pm Thursday".
+ *   2. failing that, the LATEST tier already past — "tickets opened 5 Jun".
+ *
+ * 🚨 (2) EXISTS BECAUSE A PASSED RELEASE IS STILL A RELEASE. Tickets normally
+ * remain on sale after the release date, so the date is real information a
+ * user wants. Returning null instead made the row indistinguishable from "we
+ * never read a release time", which is what null already means — and that
+ * collision is not hypothetical: measured on the 5 captured pages that carry a
+ * ladder, 4 of them (BTS, The Weeknd, BIGBANG, Jay Chou) have EVERY tier in
+ * the past, so nulling them discarded the release info on 80% of the pages
+ * this feature exists to read, and their cards rendered no badge at all.
+ *
+ * The LATEST past tier, not the earliest: with several, the last one to open is
+ * the general sale, and that is the one still selling. The earliest is usually
+ * a members-only presale that closed months ago.
+ *
+ * Consumers distinguish the two cases by comparing against now — that is
+ * exactly what `concertBadge` does to choose between `opening-soon` and the
+ * `just-on-sale` / `on-sale` pair. Every tier, past ones included, is still
+ * reported in `on_sale_tiers`.
  */
-function earliestFuture(tiers: OnSaleTier[]): string | null {
+function releaseInstant(tiers: OnSaleTier[]): string | null {
   const nowMs = Date.now();
-  return (
-    tiers
-      .map((t) => t.startsAt)
-      .filter((s): s is string => !!s && new Date(s).getTime() > nowMs)
-      .sort()[0] ?? null
-  );
+  const stamps = tiers
+    .map((t) => t.startsAt)
+    .filter((s): s is string => !!s)
+    .sort();
+  const upcoming = stamps.find((s) => new Date(s).getTime() > nowMs);
+  if (upcoming) return upcoming;
+  return stamps.at(-1) ?? null;
 }
 
 export interface ExtractOnSaleResult {
@@ -231,7 +251,7 @@ export async function extractOnSale(
   // and with no failure mode that can silently zero the feature out.
   const parsed_tiers = parseOnSaleTiers(signature);
   if (parsed_tiers.length > 0) {
-    const onSaleAt = earliestFuture(parsed_tiers);
+    const onSaleAt = releaseInstant(parsed_tiers);
     await putCachedOnSale(source, signature, {
       onSaleAt,
       tiers: parsed_tiers,
@@ -349,7 +369,7 @@ export async function extractOnSale(
 
   const confidence = typeof obj.confidence === "number" ? obj.confidence : 0;
 
-  const onSaleAt = earliestFuture(tiers);
+  const onSaleAt = releaseInstant(tiers);
 
   recordCallDetail({
     source,

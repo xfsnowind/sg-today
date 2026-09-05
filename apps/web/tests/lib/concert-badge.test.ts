@@ -211,6 +211,41 @@ describe("concertBadge — opening-soon", () => {
   });
 });
 
+/**
+ * A PASSED release still badges (#61 follow-up).
+ *
+ * 🚨 THE CASE THAT WAS SILENTLY DROPPED. Tickets normally stay on sale after
+ * the release date, so "opened 5 Jun" is real information — and the scraper
+ * used to null `on_sale_at` whenever every tier was already past, which made
+ * those rows indistinguishable from "no release time was ever read" and left
+ * them with NO badge at all.
+ *
+ * Measured on the 5 captured thekallang pages that carry a ladder: 4 of them
+ * (BTS, The Weeknd, BIGBANG, Jay Chou) have every tier in the past. So this
+ * was 80% of the pages the feature exists to read, showing nothing.
+ *
+ * `releaseInstant` now keeps the latest past tier, and this asserts the badge
+ * turns that into the signal a user can act on.
+ */
+describe("concertBadge — a release that has already opened", () => {
+  const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
+
+  it("says on-sale for a long-opened release, not nothing", () => {
+    // BTS' shape: opened months ago, show still far out, tickets still sold.
+    expect(concertBadge({ ...base, on_sale_at: daysAgo(90) }, NOW)).toBe("on-sale");
+  });
+
+  it("says just-on-sale for a recent one", () => {
+    expect(concertBadge({ ...base, on_sale_at: daysAgo(5) }, NOW)).toBe("just-on-sale");
+  });
+
+  it("distinguishes a passed release from one never captured", () => {
+    // The distinction the null-collision destroyed.
+    expect(concertBadge({ ...base, on_sale_at: daysAgo(90) }, NOW)).toBe("on-sale");
+    expect(concertBadge({ ...base, on_sale_at: null }, NOW)).toBeNull();
+  });
+});
+
 describe("concertBadge — a release time in the FUTURE", () => {
   // SISTIC lists an event only after its sale starts, so this is 0% today
   // (measured over 108 upcoming events). #61 changes that: thekallang
