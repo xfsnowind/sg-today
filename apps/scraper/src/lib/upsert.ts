@@ -31,13 +31,33 @@ function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
   return parsed?.schedulePattern ?? null;
 }
 
-/** Strip transient scraper fields (prefixed with _) before DB upsert */
+/**
+ * Strip transient scraper fields (prefixed with `_`) before the DB upsert.
+ *
+ * 🚨 BY PREFIX, NOT BY NAME. This used to destructure `_pendingOccurrences`
+ * explicitly while its comment already claimed it stripped "fields prefixed
+ * with _". #61 added `_pendingOnSaleText`, which went straight through to
+ * PostgREST — and an unknown column does NOT degrade: the whole request is
+ * rejected (`Could not find the '_pendingOnSaleText' column of 'events'`) and
+ * `upsertEvents` throws, losing the ENTIRE batch of 36 sportshub events.
+ *
+ * Every unit test still passed, because they all mock the upsert; only running
+ * the scraper against the live API surfaced it. Enumerating names is a trap
+ * that re-arms itself every time a scraper needs to stash something, so the
+ * filter now matches the documented contract.
+ */
 function toEventInsert(ev: EventInsert | ScraperEvent): EventInsert {
-  if ("_pendingOccurrences" in ev) {
-    const { _pendingOccurrences, ...dbFields } = ev as ScraperEvent;
-    return dbFields;
+  const record = ev as unknown as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (!keys.some((k) => k.startsWith("_"))) return ev;
+  const dbFields: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (!k.startsWith("_")) dbFields[k] = record[k];
   }
-  return ev;
+  // Double assertion: `EventInsert` has required fields a Record cannot prove
+  // it carries, and the caller has already built a valid one — we are only
+  // removing keys, never adding or dropping a required column.
+  return dbFields as unknown as EventInsert;
 }
 
 export async function upsertEvents(

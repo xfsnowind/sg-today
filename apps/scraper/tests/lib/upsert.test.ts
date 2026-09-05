@@ -129,6 +129,34 @@ describe("upsertEvents", () => {
     mockPutCachedCategory.mockResolvedValue(undefined);
   });
 
+  /**
+   * 🚨 EVERY transient `_`-prefixed field must be stripped, not just the one
+   * the helper happens to name.
+   *
+   * `toEventInsert` destructured `_pendingOccurrences` by name while its own
+   * comment claimed it strips "fields prefixed with _". #61 added
+   * `_pendingOnSaleText` and it went straight through to PostgREST, which
+   * answered `Could not find the '_pendingOnSaleText' column of 'events'` and
+   * REJECTED THE WHOLE REQUEST — 36 sportshub events lost in one batch. Caught
+   * only by running the scraper against the live API; every unit test passed,
+   * because they all mock the upsert.
+   */
+  it("strips every transient _ field before the DB upsert", async () => {
+    await upsertEvents([
+      {
+        ...makeEvent({ source_id: "ev-strip" }),
+        _pendingOccurrences: [],
+        _pendingOnSaleText: "General Sale Start: 5 Jun 2026 : 12PM",
+      } as EventInsert,
+    ]);
+
+    const payload = mockUpsert.mock.calls[0][0] as Record<string, unknown>[];
+    for (const row of payload) {
+      const leaked = Object.keys(row).filter((k) => k.startsWith("_"));
+      expect(leaked).toEqual([]);
+    }
+  });
+
   it("returns zeros for empty array", async () => {
     const result = await upsertEvents([]);
 
