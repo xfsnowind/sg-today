@@ -1,12 +1,83 @@
 import type { Event } from "@sg-today/types";
 
-export type ConcertBadge =
-  | "opening-soon"
-  | "this-week"
-  | "just-on-sale"
-  | "on-sale"
-  | "sold-out"
-  | null;
+/**
+ * Every badge, in priority order — the order `concertBadge` resolves them.
+ *
+ * Exported as a value so the presentation tables below can be proven exhaustive
+ * by a test rather than by a type alone: a `Record<ConcertBadgeKey, …>` catches
+ * a MISSING entry at compile time, but nothing catches two badges sharing a
+ * colour, which is what actually went wrong.
+ */
+export const CONCERT_BADGES = [
+  "sold-out",
+  "opening-soon",
+  "this-week",
+  "just-on-sale",
+  "on-sale",
+] as const;
+
+export type ConcertBadgeKey = (typeof CONCERT_BADGES)[number];
+export type ConcertBadge = ConcertBadgeKey | null;
+
+/**
+ * Tailwind tone per badge — SHARED, and that is the whole point.
+ *
+ * 🚨 This used to be copy-pasted into `ConcertCard` and `EventCard`, and it had
+ * already drifted: `on-sale` rendered white-on-grey on the home rail and
+ * emerald on /concerts, so one signal had two appearances. Two
+ * `Record<ConcertBadge, …>` literals in two files will always drift, because
+ * nothing makes them agree — so the table lives beside the logic that produces
+ * the badge and both components read it.
+ *
+ * Colour assignments carry meaning and are not interchangeable:
+ *   sold-out      neutral grey  — a dead end, deliberately unexciting
+ *   opening-soon  indigo        — the ONLY badge with a deadline, so its own
+ *                                 colour; sharing rose or orange would blur it
+ *                                 into "imminent" or "just released"
+ *   this-week     rose          — imminence
+ *   just-on-sale  orange        — the brand accent, for freshness
+ *   on-sale       emerald       — tickets are buyable right now, which is a
+ *                                 positive, actionable state; green reads that
+ *                                 way at a glance where the earlier white chip
+ *                                 disappeared into the card. It is by far the
+ *                                 most common badge (128 of 162 on /concerts),
+ *                                 so it is toned down rather than saturated.
+ */
+export const BADGE_TONE: Record<ConcertBadgeKey, string> = {
+  "sold-out": "bg-[var(--color-text-muted)] text-white",
+  "opening-soon": "bg-indigo-600 text-white",
+  "this-week": "bg-rose-600 text-white",
+  "just-on-sale": "bg-[var(--color-orange)] text-white",
+  "on-sale": "bg-emerald-600/90 text-white",
+};
+
+/**
+ * i18n key per badge, per surface.
+ *
+ * The KEYS genuinely cannot be shared: `eventCard.openingSoon` already exists
+ * and means an EXHIBITION whose gallery run has not started — "Opens {date}",
+ * with a required date placeholder — so a concert badge cannot reuse it, and
+ * `concertCard.*` is not reachable from `EventCard`'s namespace either.
+ *
+ * The VALUES must still match, which a convention cannot enforce and a test
+ * can: see `concert-badge-presentation.test.ts`.
+ */
+export const BADGE_KEY = {
+  concertCard: {
+    "sold-out": "soldOut",
+    "opening-soon": "openingSoon",
+    "this-week": "thisWeek",
+    "just-on-sale": "justOnSale",
+    "on-sale": "onSale",
+  },
+  eventCard: {
+    "sold-out": "soldOut",
+    "opening-soon": "ticketsOpenSoon",
+    "this-week": "thisWeek",
+    "just-on-sale": "ticketsJustOnSale",
+    "on-sale": "ticketsOnSale",
+  },
+} as const satisfies Record<string, Record<ConcertBadgeKey, string>>;
 
 const DAY_MS = 86_400_000;
 export const THIS_WEEK_DAYS = 7;

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 import { prettySourceName } from "@/lib/source-utils";
-import { concertBadge, type ConcertBadge } from "@/lib/concert-badge";
+import { BADGE_KEY, BADGE_TONE, concertBadge } from "@/lib/concert-badge";
 
 /**
  * Vertical rail card for the concert rail (#60).
@@ -25,18 +25,6 @@ import { concertBadge, type ConcertBadge } from "@/lib/concert-badge";
  * Click tracking stays on the rail's wrapper (see `concert-rail.tsx`) so the
  * `badge` dimension is recorded in exactly one place.
  */
-
-const BADGE_TONE: Record<Exclude<ConcertBadge, null>, string> = {
-  "sold-out": "bg-[var(--color-text-muted)] text-white",
-  // #61 — the only badge that is a DEADLINE, so it gets the strongest tone in
-  // the set. Indigo rather than reusing rose or orange: those already mean
-  // "imminent" and "just released", and a third meaning on a shared colour
-  // would make the rail unreadable at a glance.
-  "opening-soon": "bg-indigo-600 text-white",
-  "this-week": "bg-rose-600 text-white",
-  "just-on-sale": "bg-[var(--color-orange)] text-white",
-  "on-sale": "bg-white/90 text-[var(--color-text-secondary)]",
-};
 
 const sgtDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Singapore",
@@ -61,13 +49,9 @@ export function ConcertCard({
   // it in the SSR tree and not the first client tree, and React discards the
   // subtree on hydrate.
   const badge = now ? concertBadge(event, now) : null;
-  const badgeLabel: Record<Exclude<ConcertBadge, null>, string> = {
-    "sold-out": t("soldOut"),
-    "opening-soon": t("openingSoon"),
-    "this-week": t("thisWeek"),
-    "just-on-sale": t("justOnSale"),
-    "on-sale": t("onSale"),
-  };
+  // Tone and key both come from `lib/concert-badge` so this card and
+  // `EventCard` cannot show the same signal differently — they already had
+  // ("Opens soon" vs "Tickets soon", white vs emerald).
 
   const venueLine = event.venue?.name || prettySourceName(event.source);
 
@@ -99,7 +83,7 @@ export function ConcertCard({
           <span
             className={`absolute top-2 left-2 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider shadow-sm ${BADGE_TONE[badge]}`}
           >
-            {badgeLabel[badge]}
+            {t(BADGE_KEY.concertCard[badge])}
           </span>
         )}
       </div>

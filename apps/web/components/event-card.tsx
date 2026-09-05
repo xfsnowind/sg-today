@@ -8,7 +8,7 @@ import type { Event } from "@sg-today/types";
 import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isNew } from "@/lib/event-utils";
-import { concertBadge, type ConcertBadge } from "@/lib/concert-badge";
+import { BADGE_KEY, BADGE_TONE, concertBadge, type ConcertBadge } from "@/lib/concert-badge";
 import { formatSchedulePattern } from "@/lib/schedule-pattern";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
@@ -46,33 +46,6 @@ function handleShare(e: React.MouseEvent, event: Event) {
 // Focusable-element selector for the mobile overflow sheet's focus trap (L3).
 const SHEET_FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/**
- * Tones for the release badges (#61). Indigo for `opening-soon` matches
- * `ConcertCard`, so the same signal reads the same on both surfaces; the
- * other two reuse the card's existing orange / neutral vocabulary.
- */
-const SALE_BADGE_TONE: Record<"opening-soon" | "just-on-sale" | "on-sale", string> = {
-  "opening-soon": "bg-indigo-600/90",
-  "just-on-sale": "bg-[var(--color-orange)]/90",
-  "on-sale": "bg-emerald-600/85",
-};
-
-/**
- * 🚨 DISTINCT KEYS, not `openingSoon` / `justOnSale` / `onSale`.
- *
- * `eventCard.openingSoon` already exists and means something else entirely:
- * "Opens {date}" — an EXHIBITION whose gallery run has not started, with a
- * required `{date}` placeholder. Reusing it here would put an unfilled
- * placeholder on a concert card and conflate "the gallery opens then" with
- * "tickets go on sale then". `justOnSale` / `onSale` live in the `concertCard`
- * namespace, not this one, so they are not available either.
- */
-const SALE_BADGE_KEY: Record<"opening-soon" | "just-on-sale" | "on-sale", string> = {
-  "opening-soon": "ticketsOpenSoon",
-  "just-on-sale": "ticketsJustOnSale",
-  "on-sale": "ticketsOnSale",
-};
 
 const CATEGORY_ICONS: Record<string, string> = {
   music: "🎵",
@@ -482,9 +455,9 @@ export const EventCard = memo(function EventCard({
         )}
         {!sold && saleBadge && (
           <span
-            className={`absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full text-white ${SALE_BADGE_TONE[saleBadge]}`}
+            className={`absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full ${BADGE_TONE[saleBadge]}`}
           >
-            {t(SALE_BADGE_KEY[saleBadge])}
+            {t(BADGE_KEY.eventCard[saleBadge])}
           </span>
         )}
         {!sold && !saleBadge && isNew(event.created_at) && (
