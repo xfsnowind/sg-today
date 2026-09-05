@@ -25,7 +25,7 @@ So the confirmation step is the review, not paperwork:
 
 ## Why this skill exists
 
-We already produce images + captions deterministically (`/sg-today-instagram`, `/sg-today-rednote`, etc.). The remaining manual work — open the browser, upload thirteen images, paste the right caption section, attach the 话题 chips, set the location, arm the timer — is repetitive, error-prone (wrong theme, wrong date, hashtags dropped as gray plain text, timer left off), and burns human attention on every post day. This skill collapses that into one command.
+We already produce images + captions deterministically (`/sg-today-instagram`, `/sg-today-rednote`, etc.). The remaining manual work — open the browser, upload up to eighteen images, paste the right caption section, attach the 话题 chips, set the location, arm the timer — is repetitive, error-prone (wrong theme, wrong date, hashtags dropped as gray plain text, timer left off), and burns human attention on every post day. This skill collapses that into one command.
 
 Two platforms left this flow:
 
@@ -64,7 +64,7 @@ Read from `apps/scraper/output/social/{DATE}/`:
 
 | Platform | Folder | Files used |
 |---|---|---|
-| RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-8.jpg` — carousel. |
+| RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-N.jpg` — carousel. **N is up to 17** (`eventTarget` in `src/social/types.ts`, raised from 12 on 2026-09-05), so a full post uploads **18 images**. |
 
 > **Instagram is not published here.** IG reels go out automatically via
 > `/sg-today-ig-schedule` → the `sgtoday-ig-publisher` Cloudflare worker → the
@@ -81,6 +81,19 @@ Read from `apps/scraper/output/social/{DATE}/`:
 
 **Refuse to run** if `rednote/{theme}/caption.md` is missing — print the path and exit.
 
+**18 images is Xiaohongshu's hard cap for a 图文 note**, and a full post now sits
+exactly on it (`cover.jpg` + `event-1..17.jpg`). Two consequences:
+
+- **Count the files before uploading.** More than 18 means the extras are
+  silently dropped or the upload errors — either way the post ships wrong.
+  `eventTarget` is 17 precisely so cover + events lands on 18, and
+  `types.test.ts` pins that arithmetic; if you find 18 event files, something
+  upstream is wrong, so stop rather than trimming one at random.
+- **Verify the accepted count after the upload step**, not just that the upload
+  returned. The composer reports its own image count in the DOM (the runs on
+  2026-09-05 read 35→47 `<img>` nodes for a 13-image post, so use the
+  thumbnail list, not a raw `img` count).
+
 **Warn-and-continue** if a cover or event image is missing. The upload uses whatever images do exist.
 
 ## Caption parsing
@@ -95,7 +108,15 @@ python3 .claude/skills/sg-today-social-publish/scripts/parse_caption.py \
 
 | Platform | What the parser returns |
 |---|---|
-| xiaohongshu | JSON `{"title": "…", "body": "…"}`. **Body must be ≤ 900 chars** (XHS hard limit is 1000, but we cap at 900 to leave headroom for paragraph breaks + 话题 chips that get appended after paste. Field-tested: at ~950+ chars XHS's editor starts dropping `\n` line breaks during paste, producing a wall of text). Hashtags in body are stripped — they are added separately via the platform's 话题 picker. |
+| xiaohongshu | JSON `{"title": "…", "body": "…"}`. **Body must be ≤ 900 chars** (XHS hard limit is 1000, but we cap at 900 to leave headroom for paragraph breaks + 话题 chips that get appended after paste. Field-tested: at ~950+ chars XHS's editor starts dropping `\n` line breaks during paste, producing a wall of text). |
+
+⚠️ **The parser does NOT strip hashtags and does NOT return a `tags` array** —
+verified 2026-09-05, it returns exactly `{title, body}` with the trailing
+`#tag #tag …` line still in `body`. Earlier wording here claimed otherwise. Do
+the split yourself before opening the browser: pull the final hashtag line out of
+`body` into a `tags: [...]` list (names without `#`), because pasted `#tag` text
+is inert — only the 话题 picker creates real chips, and a body that still ends in
+plain hashtags ships them as gray dead text next to the real ones.
 
 `caption.md`'s `## 正文` section often ends with `#tag #tag …`. Strip that final line from the body before pasting; instead pass the tag names as a separate `tags: ["tag1", "tag2"]` array, and use the 话题 button to attach them as real topic chips (see `references/xiaohongshu.md`). Pasted `#tag` text is NOT auto-linked by Xiaohongshu — it stays as gray plain text.
 
@@ -253,7 +274,13 @@ So text-matching selectors all return `[]`. What works:
 1. Read the host's box: `document.querySelector("xhs-publish-btn").getBoundingClientRect()`.
 2. Screenshot, crop that box, and **look** at where each button sits. At 1656px
    viewport the strip was 680×90 at (446, 812), with 暂存离开 centred near CSS
-   (714, 857) and 发布 ~109px to its right.
+   (714, 857). At 1364px viewport (2026-09-05, six posts) the host box was
+   680×90 at (330, 729), 暂存离开 centred at CSS (598, 774) and 定时发布 at
+   **(742, 774)** — i.e. `x + w/2 + 72`, so the two centres sit ~144px apart,
+   not the ~109px an earlier measurement recorded. Derive it from the host box
+   and confirm on the screenshot; do not carry either number over blind.
+   On the `/publish/update` edit page there is only ONE button, centred at
+   `x + w/2` — CSS (670, 774) at the same viewport.
 3. Append a `position:fixed; pointer-events:none` proxy div at that point, then
    `/clickAt` its selector — `/clickAt` takes a **CSS selector**, not coordinates,
    so the proxy is how you aim a real mouse event at a spot.
@@ -276,18 +303,37 @@ half you are on.
 Under 添加组件 → 添加地点. Every post gets 新加坡 — it is the whole account's
 subject, and XHS surfaces location in local discovery.
 
-Click the 添加地点 row — it focuses an inline field with no `placeholder`, so
-`document.activeElement` is what you type into (`execCommand('insertText', …)`
-works; there is no queryable input to target). Wait ~3s for the server list.
+**Open with `/clickAt`** — the 添加地点 row is inert to JS `.click()`. Then
+verify it opened (`.option-item` count > 0) and retry if not: a silent no-op
+here leaves every later step searching an empty list, and the run reports
+"location not set" without saying why. When it opens, `document.activeElement`
+becomes the search input.
+
+**Type with the native setter, NOT `execCommand`.** `insertText` leaves the
+right string in the box and never fires the query, so the list stays on its
+nearby-POI defaults (Jln Lempeng, etc.) and the exact-match search finds
+nothing. Use `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,
+"value").set` then `dispatchEvent(new Event("input", {bubbles:true}))`, all in
+ONE eval — focus is lost between calls. (Note this is the exact opposite of the
+body editor, which needs `execCommand` and rejects the setter.)
 
 **Pick the exact match, not the first row.** Searching `新加坡` returns mostly
-China POIs whose *names* contain the string — 新加坡玉溪市…, 新加坡杭州科技园,
-新加坡鱼尾狮 (Changsha), 新加坡国际学校 (Hong Kong). Singapore the country is the
-entry whose text is exactly `新加坡` with no address tail. Enumerate the options,
-de-duplicate, and match on `text === "新加坡"`.
+China POIs whose *names* contain the string — 新加坡杭州科技园, 新加坡鱼尾狮
+(Changsha), 新加坡国际学校 (Hong Kong). But four separate rows are *named*
+exactly `新加坡`, so name alone is not enough — the other three carry Chinese
+county subnames (临沧市凤庆县, 玉溪市新平彝族傣族自治县, 红河哈尼族彝族自治州金平…)
+and picking one geotags the post to Yunnan. Singapore the country is the row
+where **`.option-name` AND `.option-subname` are both `新加坡`**. Then commit it
+with `/click`.
 
-Verify afterwards that the row's own text changed from `添加地点` to `新加坡`; the
-picker closing is not proof it committed.
+**Verify the ROW, not the option list.** The row's own text must change from
+`添加地点` to `新加坡` — and exclude `.option-item` descendants when you look for
+it, because the collapsed dropdown keeps all 50 option nodes in the DOM with a
+live `offsetParent`. Counting them reports "still open" forever and proves
+nothing either way.
+
+Picking a location auto-links a 关联活动 campaign on most runs (see below) —
+unlink it after, not before.
 
 ## Arming 定时发布
 
@@ -300,20 +346,95 @@ while actually arming a timer. Anchor by the switch's own label text, tag the
 element with a unique `id`, then `/clickAt` that id, and re-read the label to
 confirm which one flipped.
 
-There are **eight** `.custom-switch-card` elements and the labels come in
-duplicate pairs (原创声明 ×2, 允许合拍 ×2, 允许正文复制 ×2, 定时发布 ×2), so index-based
-picking is a coin flip. Filter cards by their own label text, tag that card's
-`.d-switch` with a unique `id`, and `/clickAt` the id **in the same step** — Vue
-re-renders drop a `data-*` attribute set in an earlier eval.
+There are **four** `.custom-switch-card` elements — 原创声明, 允许合拍,
+允许正文复制, 定时发布, one each (measured 2026-09-05; an earlier note here
+claimed eight in duplicate pairs, which was wrong). Index-based picking is still
+a coin flip, so filter cards by their own label text, tag that card's `.d-switch`
+with a unique `id`, and `/clickAt` the id **in the same step** — Vue re-renders
+drop a `data-*` attribute set in an earlier eval.
 
-After enabling, the datetime field defaults to roughly now+20min. Set it with the
-native-setter trick (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,
-"value").set` + `input`/`change` events) — plain `.value =` does not reach Vue.
+**The switch is silent on failure — verify that the datetime field appeared.**
+`sched_value(t)` returning null means the switch did not flip; retry the click.
+Skipping this check produces a confusing downstream failure: the proxy 400s on a
+missing selector and the traceback blames `/clickAt`, not the switch. And note
+that 定时发布 is the only *unchecked* card, so once it is on, a later
+`.d-switch-simulator.unchecked` lookup (used for 原创声明) has nothing safe to
+grab — order matters.
+
+### Setting the datetime: drive the PANEL, never the input's value
+
+**The native-setter trick does NOT work here, and it fails silently in the worst
+possible way.** On 2026-09-05 `Object.getOwnPropertyDescriptor(...,"value").set`
++ `input`/`change` updated the visible input to `2026-09-08 08:00`; the
+pre-commit check read that same input, passed, and the commit armed the timer for
+the component's *internal* state — still the default now+20min. The post
+scheduled for **the same afternoon, three days early**, and 笔记管理 was the only
+place that showed it. The input's displayed value is a display, not the state.
+
+So click the picker, which is what actually moves the state. Every step is a real
+mouse click on the field to open, then a JS `.click()` on the cell:
+
+1. **Open**: the popover opens ONLY on `/clickAt` at the field's centre (via a
+   `position:fixed; pointer-events:none` proxy div). A second click **toggles it
+   shut**, so check `.d-datepicker-calendar` before clicking, never click blind.
+2. **Day**: locate the cell by offset from this month's `"1"`, not by text —
+   the grid shows trailing days of both neighbouring months, so 9/8 and 10/8 both
+   read `"8"`. Check the header contains `{year}年` and `{month}月` first and
+   abort if not, rather than clicking a cell in the wrong month.
+3. **Hour / minute**: two `.d-timepicker-timebar` columns; identify them by item
+   count (**24** = hours, **60** = minutes), not by x coordinate. Rows are
+   `.d-timepicker-time`.
+4. The panel closes after the day click and after the hour click — reopen before
+   each step.
+5. **The value updates asynchronously.** Reading the input immediately after a
+   cell click still shows the old value; wait ~2s. A too-early read here is what
+   made the first repair attempt look like it had failed when it had worked.
 
 Then **screenshot the 定时发布 row** and read the toggle colour and the value.
 That visual check is the gate: the switch's class list does NOT expose checked
 state (it stays `d-switch d-clickable d-switch-default` either way), so DOM
 inspection alone cannot tell you whether it is on.
+
+### Fixing a wrongly-armed timer
+
+A committed schedule is editable — the pencil icon on the 笔记管理 card is the
+middle of three `.note-card__action-btn` spans (the third has `--del`; do not
+confuse them). It opens `/publish/update?id=…` carrying every image, chip and
+setting intact, where the picker flow above applies unchanged and the single
+button reads 定时发布. Success redirects to `/publish/editSuccess`.
+
+## Which click for which control (read this before debugging a dead click)
+
+`/click` (JS `el.click()`) and `/clickAt` (real CDP mouse) are **not
+interchangeable in either direction**, and a wrong choice is silent — the proxy
+reports `clicked: true` with the correct element text, and nothing happens. This
+cost most of a session on 2026-09-05 before the pattern was mapped. Measured
+per control:
+
+| Control | Method | Note |
+| --- | --- | --- |
+| 上传图文 tab | **`/click`** | on the span's parent DIV |
+| 话题 dropdown row (`.tippy-box .item`) | **`/click`** | real mouse is swallowed by the ProseMirror suggestion plugin |
+| 原创声明 modal checkbox + 声明原创 button | **`/click`** | a stuck modal then covers the whole form |
+| 地点候选行 (`.option-item`) | **`/click`** | |
+| 取消关联 (campaign unlink) | **`/click`** | five `/clickAt` passes in a row did nothing |
+| 添加地点 row (to open the picker) | **`/clickAt`** | JS click is inert |
+| 定时发布 datetime field (to open the panel) | **`/clickAt`** | |
+| 定时发布 switch | **`/clickAt`** | |
+| Publish bar (定时发布 / 暂存离开) | **`/clickAt`** | via a proxy div; see below |
+| Calendar day / hour / minute cell | JS `.click()` in eval | |
+
+The rule of thumb that fits the data: **framework-owned widgets want `/click`,
+native-ish hit targets want `/clickAt`** — but the table is measured, so trust it
+over the rule. When a click does nothing, try the other method before assuming
+the element or the state is wrong.
+
+**Every click needs its own verification, and the verification must not be a
+proxy for the thing you care about.** Three checks looked right and were not:
+counting `.option-item` (nodes persist after the dropdown collapses), measuring
+`.d-modal-content`'s rect (it lingers on-screen through the fade-out — hit-test
+with `elementFromPoint` at its centre instead), and reading the datetime input's
+`value` (a display, not the component state).
 
 ## Switching to the 图文 tab: use `/click`, not `/clickAt`
 
@@ -378,8 +499,21 @@ Two rules:
   `span.suggestion` count alone is not enough — once the span is gone the text
   survives as a bare node under the `<p>`.
 
-A 3s wait after placing the cursor is more reliable than 1.5s; the first pass of
-the 09-01 run lost 2 of 10 tags at the shorter delay and both succeeded on retry.
+**Wait 6s after placing the cursor, not 3s.** 3s was itself an increase from
+1.5s after the 09-01 run lost 2 of 10 tags — and on 2026-09-05 it lost **all 8
+tags of one post**, every one reported `NO_ITEM`, which read exactly like the
+topic API rate-limiting the account. It was not: a single manual probe with a 6s
+wait returned 50 rows immediately. At 6s all six posts of that batch took every
+tag on the first pass. When a whole loop comes back empty, suspect your own
+timeout before you suspect the platform.
+
+**Pick the exact topic, and verify per tag.** The dropdown is prefix-ranked, so
+`#新加坡亲子` sits above `#新加坡亲子游` — but taking `.item` blindly can attach
+the wrong one. Match `(item.innerText.split("\n")[0]) === "#" + tag` and fall
+back to the first row only if there is no exact hit. Then poll up to ~4s for a
+chip carrying that tag before declaring failure: **clearing `span.suggestion`
+too early aborts a chip that was still rendering**, which is how one run turned
+8 working tags into 0 while reporting each as a failed pick.
 
 ## Safety rules — these always hold
 
@@ -462,7 +596,7 @@ These are written-down so the next run skips the trial-and-error:
 1. **These editors are hostile to programmatic editing.** `execCommand('insertText', multilineText)` always strips `\n`. `execCommand('insertLineBreak')` and `execCommand('insertParagraph')` are often silent no-ops. `execCommand('selectAll')`+`delete` also occasionally fails to clear content (re-paste then doubles the editor content!). The only reliable approach is `smart_paste.py` which tries up to 5 methods and verifies newline count. **Always use it; never paste captions ad-hoc.**
 2. **XHS body — hard limit 1000 chars, working ceiling 900 chars.** Above 1000 the form rejects 暂存离开 (silent no-op). Between 900–1000 the editor empirically drops paragraph breaks during paste, producing a wall of text with zero `\n` (observed even when smart_paste reports success). **Always clamp to ≤ 900** before paste — both in the upstream `/sg-today-rednote` generator and in the publish skill's pre-flight trim. `保存成功` alone does NOT prove a schedule was armed — it fires for a plain draft too. Confirm via `span.note-card__schedule` in 笔记管理.
 3. **"暂存离开" commits the form** — with 定时发布 armed it saves the timer; with the toggle off it only saves a draft. Same button, two outcomes, so the post-run check in 笔记管理 is what tells them apart.
-4. **XHS hashtags need the 话题 picker** to become real topic chips. Pasted `#tag` plain text is NOT auto-linked. The inline `#tag` flow has THREE stages: (1) type ` #tag` via execCommand (editor wraps it in a `<span class="suggestion">` placeholder); (2) **place the Selection cursor INSIDE the suggestion span at its text-node end** — this is what triggers the tippy-box dropdown to appear (cursor-position-inside-span is the trigger, not the typing itself); (3) click the `.item.is-selected` (default-highlighted first item) inside `.tippy-box` via `/clickAt` — native `el.click()` is silently ignored because tippy.js requires real CDP `Input.dispatchMouseEvent`. Skipping Stage 2 leaves the text as a gray `<span class="suggestion">` placeholder (NOT a real chip), and the XHS recommendation engine ignores it. See `references/xiaohongshu.md` "Path A — inline `#` trigger" for the full 3-stage click loop with Python code.
+4. **XHS hashtags need the 话题 picker** to become real topic chips. Pasted `#tag` plain text is NOT auto-linked. The inline `#tag` flow has THREE stages: (1) type ` #tag` via execCommand (editor wraps it in a `<span class="suggestion">` placeholder); (2) **place the Selection cursor INSIDE the suggestion span at its text-node end** — this is what triggers the tippy-box dropdown to appear (cursor-position-inside-span is the trigger, not the typing itself); (3) click the exact-matching `.item` inside `.tippy-box` via **`/click`** (JS `el.click()`) — this is the reverse of what an earlier version of this file claimed. Measured 2026-09-05: `/clickAt` lands on the right row (the proxy echoes back `#新加坡亲子1239.5万浏览`), the row highlights, the dropdown stays open, and NO chip is created; `/click` converts it first time, every time. Skipping Stage 2 leaves the text as a gray `<span class="suggestion">` placeholder (NOT a real chip), and the XHS recommendation engine ignores it. See `references/xiaohongshu.md` "Path A — inline `#` trigger" for the full 3-stage click loop with Python code.
 5. **XHS 原创声明 (original content declaration)** is a custom Vue switch in the publish form. Clicking the switch opens a confirmation **modal** with a checkbox ("我已阅读并同意《原创声明须知》") and a "声明原创" confirm button. Tick the modal's checkbox via `/clickAt` (the visible target is `.d-checkbox.d-checkbox-main-label`; the native `<input type=checkbox>` is hidden), then click the now-enabled "声明原创" button. If you skip the modal, the switch silently reverts when 暂存离开 saves the draft and the original-content flag is lost. See `references/xiaohongshu.md` "Tick 原创声明" for the full step-by-step click sequence.
 6. **XHS tab-switch must target the span's immediate parentElement div**, not the span itself and not `closest('div')` (which jumps to an off-screen ancestor at `top: -9934px`). Test with `getBoundingClientRect().top > 0 && < 200` to pick the on-screen tab.
 7. **Tabs may close unexpectedly** if the user clicks on them in their daily Chrome (the proxy treats them as user-owned afterward). Always re-verify `/info?target=$T` returns non-empty before each step. If the tab is gone, mark the flow as `[x] tab closed mid-flow` and stop.
