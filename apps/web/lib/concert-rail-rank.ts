@@ -68,6 +68,42 @@ export function fillRailQuota(headliners: Event[], sistic: Event[], max: number)
   return out;
 }
 
+/**
+ * Headliner ordering: an UPCOMING release leads, then soonest show.
+ *
+ * 🚨 FOUND ON THE LIVE PAGE, not by a test. Both callers below used to sort
+ * headliners purely by show date, justified by a comment saying a null
+ * `on_sale_at` means "not captured, never less important". That was true when
+ * EVERY sportshub row had a null. #61 changed it: measured 2026-09-06, 20 of
+ * 22 future sportshub concerts now carry a real release time, and the one with
+ * an UPCOMING release — Bruno Mars, opening 2026-09-11 — has the furthest-out
+ * show (2027-04-12), so show-date ordering put it dead LAST of 22.
+ *
+ * The consequence was that the only concert a user could still act on sat
+ * below everything else, and the `Opening soon` filter chip self-hid at count
+ * 0 because nothing in view matched it.
+ *
+ * Only a NOT-YET-OPEN sale jumps the queue — it is the single fact here with a
+ * deadline. A past release does not: tickets are already buyable, so the show
+ * date is what a browsing user wants. Two upcoming releases order by which
+ * opens first.
+ */
+function byUpcomingReleaseThenStart(now: Date) {
+  const opensAt = (e: Event): number | null => {
+    if (!e.on_sale_at) return null;
+    const t = new Date(e.on_sale_at).getTime();
+    return t > now.getTime() ? t : null;
+  };
+  return (a: Event, b: Event): number => {
+    const av = opensAt(a);
+    const bv = opensAt(b);
+    if (av !== null && bv !== null) return av - bv;
+    if (av !== null) return -1;
+    if (bv !== null) return 1;
+    return byStartAsc(a, b);
+  };
+}
+
 /** The source whose shows are the stadium-scale headliners (thekallang). */
 export const HEADLINER_SOURCE = "sportshub";
 
@@ -89,8 +125,9 @@ export const HEADLINER_SOURCE = "sportshub";
  * Applied AFTER filters and search so it reorders only what the user is
  * already looking at.
  */
-export function rankConcertList(events: Event[]): Event[] {
-  const headliners = events.filter((e) => e.source === HEADLINER_SOURCE).sort(byStartAsc);
+export function rankConcertList(events: Event[], now: Date = new Date()): Event[] {
+  const order = byUpcomingReleaseThenStart(now);
+  const headliners = events.filter((e) => e.source === HEADLINER_SOURCE).sort(order);
   const rest = events.filter((e) => e.source !== HEADLINER_SOURCE).sort(byOnSaleDesc);
   return [...headliners, ...rest];
 }
@@ -102,10 +139,11 @@ export function rankConcertList(events: Event[]): Event[] {
  * grid with no boundary, so a reader could not see where the block ended.
  * Returning two groups lets the page give each its own heading.
  *
- * Ordering inside each group is identical to `rankConcertList`'s — soonest
- * show first for the stadium block (a null `on_sale_at` there means "release
- * time not captured", never "less important"), newest release first for the
- * rest — so the two functions cannot drift apart.
+ * Ordering inside each group is identical to `rankConcertList`'s — both call
+ * `byUpcomingReleaseThenStart` for the stadium block and `byOnSaleDesc` for
+ * the rest — so the two functions cannot drift apart. (Until #61 the stadium
+ * block sorted on show date alone, because every sportshub row had a null
+ * `on_sale_at`; see that comparator for why an upcoming release now leads.)
  *
  * "Stadium" is the whole Sports Hub precinct, not the National Stadium alone:
  * `source` is the only venue signal we have, since every sportshub row has a
@@ -113,9 +151,14 @@ export function rankConcertList(events: Event[]): Event[] {
  * measured 2026-09-04: National Stadium 10, Indoor Stadium 12, Kallang Wave
  * Mall 3, OCBC Arena 1). Splitting by real venue needs that field first.
  */
-export function splitStadiumConcerts(events: Event[]): { stadium: Event[]; rest: Event[] } {
+export function splitStadiumConcerts(
+  events: Event[],
+  now: Date = new Date(),
+): { stadium: Event[]; rest: Event[] } {
   return {
-    stadium: events.filter((e) => e.source === HEADLINER_SOURCE).sort(byStartAsc),
+    stadium: events
+      .filter((e) => e.source === HEADLINER_SOURCE)
+      .sort(byUpcomingReleaseThenStart(now)),
     rest: events.filter((e) => e.source !== HEADLINER_SOURCE).sort(byOnSaleDesc),
   };
 }

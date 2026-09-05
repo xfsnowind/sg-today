@@ -153,10 +153,20 @@ export function ConcertsClient({
   }, [scoped, active, now]);
 
   // Two labelled blocks instead of one undifferentiated grid. `orderBy:
-  // "on_sale_at"` from the query buries every Sports Hub show (all of them
-  // have a null release time) behind ~250 SISTIC rows, so the split both
-  // surfaces them AND makes the boundary visible.
-  const { stadium, rest } = useMemo(() => splitStadiumConcerts(filtered), [filtered]);
+  // "on_sale_at"` from the query buries every Sports Hub show behind ~250
+  // SISTIC rows, so the split both surfaces them AND makes the boundary
+  // visible.
+  //
+  // `now` is threaded in rather than left to the comparator's default so the
+  // ORDER and the BADGES read the same clock — a fresh `new Date()` inside the
+  // sort would drift from the one the cards use. Before the clock arrives it
+  // falls back to epoch, which makes every release look already-past and so
+  // yields plain show-date order: the same list the server rendered, which is
+  // what keeps hydration stable (see the `now` state above).
+  const { stadium, rest } = useMemo(
+    () => splitStadiumConcerts(filtered, now ?? new Date(0)),
+    [filtered, now],
+  );
 
   const writeParams = (next: {
     filter?: string | null;

@@ -297,3 +297,77 @@ describe("splitStadiumConcerts — Sports Hub gets its own section", () => {
     expect(splitStadiumConcerts([])).toEqual({ stadium: [], rest: [] });
   });
 });
+
+/**
+ * An UPCOMING release leads the stadium block (#61 follow-up).
+ *
+ * 🚨 FOUND BY LOOKING AT THE LIVE PAGE, not by a test. Both `rankConcertList`
+ * and `splitStadiumConcerts` sorted headliners purely by `byStartAsc`, with a
+ * comment explaining that a null `on_sale_at` means "not captured, never less
+ * important". That was correct when EVERY sportshub row had a null. #61 changed
+ * it: measured on 2026-09-06, 20 of 22 future sportshub concerts now carry a
+ * real release time, and the ONE with an UPCOMING release — Bruno Mars,
+ * 2026-09-11 — has the furthest-out show date (2027-04-12), so start-time
+ * ordering put it dead LAST of 22.
+ *
+ * The result was that the only concert a user could still act on was the one
+ * row they had to scroll past everything to reach, and the `Opening soon`
+ * filter chip self-hid at count 0 because nothing in view matched.
+ *
+ * Show date remains the ordering for everything else — it is what a browsing
+ * user wants. Only a not-yet-open sale jumps the queue, because it is the one
+ * fact with a deadline.
+ */
+describe("upcoming release leads the stadium block", () => {
+  const NOW = new Date("2026-09-06T12:00:00Z");
+  const ev = (over: Partial<Event>): Event =>
+    ({
+      id: over.id ?? "x",
+      title: over.title ?? "Show",
+      source: "sportshub",
+      category: ["music"],
+      on_sale_at: null,
+      ...over,
+    }) as Event;
+
+  const soonShow = ev({ id: "soon", start_time: "2026-10-02T12:00:00Z" });
+  const farShowUpcomingRelease = ev({
+    id: "far",
+    start_time: "2027-04-12T12:00:00Z",
+    on_sale_at: "2026-09-11T04:00:00Z", // future relative to NOW
+  });
+
+  it("puts a not-yet-open sale first even when its show is furthest out", () => {
+    const { stadium } = splitStadiumConcerts([soonShow, farShowUpcomingRelease], NOW);
+    expect(stadium[0].id).toBe("far");
+    expect(stadium[1].id).toBe("soon");
+  });
+
+  it("keeps show-date order among rows with no upcoming release", () => {
+    // A PAST release must not jump the queue — tickets are already buyable, so
+    // there is no deadline and the show date is what matters.
+    const pastRelease = ev({
+      id: "past",
+      start_time: "2027-05-01T12:00:00Z",
+      on_sale_at: "2026-01-01T04:00:00Z",
+    });
+    const { stadium } = splitStadiumConcerts([pastRelease, soonShow], NOW);
+    expect(stadium.map((e) => e.id)).toEqual(["soon", "past"]);
+  });
+
+  it("applies the same ordering in rankConcertList, so the two cannot drift", () => {
+    const ranked = rankConcertList([soonShow, farShowUpcomingRelease], NOW);
+    expect(ranked[0].id).toBe("far");
+  });
+
+  it("orders two upcoming releases by which opens first", () => {
+    const later = ev({
+      id: "later",
+      start_time: "2026-10-05T12:00:00Z",
+      on_sale_at: "2026-09-20T04:00:00Z",
+    });
+    const { stadium } = splitStadiumConcerts([later, farShowUpcomingRelease], NOW);
+    // Bruno Mars opens 09-11, the other 09-20.
+    expect(stadium.map((e) => e.id)).toEqual(["far", "later"]);
+  });
+});
