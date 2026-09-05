@@ -105,6 +105,76 @@ function sgtInstant(
   return dt.isValid ? toUtcIso(dt) : null;
 }
 
+/**
+ * A per-show sub-heading, e.g. `17 October Show`.
+ *
+ * 🚨 A CONCERT CAN RUN SEVERAL NIGHTS WITH A LADDER EACH. BIGBANG plays 17 and
+ * 18 October and its page is two-dimensional — tier × show:
+ *
+ *   BIGBANG V.I.P MEMBERSHIP PRESALE
+ *     17 October Show   Start: 11 August 2026, 12PM
+ *     18 October Show   Start: 1 September 2026, 4PM
+ *   General Sale
+ *     17 October Show   Start: 13 August 2026, 10AM
+ *     18 October Show   Start: 3 September 2026, 4PM
+ *
+ * All four instants parsed before this existed, but every `showDate` was null,
+ * so "when do tickets for the 18th open?" was unanswerable.
+ *
+ * No year on the heading, so it is inferred from the release date that
+ * follows: tickets never go on sale AFTER the show, so a show month earlier
+ * than the release month means the next year.
+ */
+const SHOW_HEADING = new RegExp(String.raw`\b(\d{1,2})\s+(${MONTH_ALT})\s+Show\b`, "gi");
+
+interface ShowHeading {
+  index: number;
+  day: number;
+  month: number;
+}
+
+/** Read every per-show sub-heading in document order. */
+function readShowHeadings(text: string): ShowHeading[] {
+  const out: ShowHeading[] = [];
+  for (const m of text.matchAll(SHOW_HEADING)) {
+    const month = MONTHS[m[2].slice(0, 3).toLowerCase()];
+    if (!month) continue;
+    out.push({ index: m.index ?? 0, day: Number(m[1]), month });
+  }
+  return out;
+}
+
+/**
+ * The show night a marker at `index` belongs to — POSITIONAL, because that is
+ * exactly how the page is laid out. Guessing by proximity would be a heuristic
+ * where the document already states the answer.
+ *
+ * Returns null when the page has no sub-headings at all, which means "this
+ * ladder is not per-show" and never "we failed to read it". Only 1 of the 8
+ * captured pages uses them, so inventing a value for the rest would be
+ * fabrication.
+ */
+function showDateFor(
+  headings: ShowHeading[],
+  index: number,
+  releaseIso: string | null,
+): string | null {
+  if (headings.length === 0) return null;
+  let owner: ShowHeading | null = null;
+  for (const h of headings) {
+    if (h.index < index) owner = h;
+    else break;
+  }
+  if (!owner || !releaseIso) return null;
+
+  const release = new Date(releaseIso);
+  const releaseYear = release.getUTCFullYear();
+  // Tickets never open after the show, so an earlier month is next year.
+  const year = owner.month < release.getUTCMonth() + 1 ? releaseYear + 1 : releaseYear;
+  const dt = DateTime.fromObject({ year, month: owner.month, day: owner.day }, { zone: SGT });
+  return dt.isValid ? dt.toFormat("yyyy-MM-dd") : null;
+}
+
 interface Marker {
   kind: "start" | "end";
   at: string;
@@ -214,6 +284,7 @@ function labelBefore(text: string, index: number): string {
 export function parseOnSaleTiers(signature: string): OnSaleTier[] {
   if (!signature) return [];
   const markers = readMarkers(signature);
+  const headings = readShowHeadings(signature);
   const tiers: OnSaleTier[] = [];
   for (const m of markers) {
     if (m.kind === "start") {
@@ -221,7 +292,7 @@ export function parseOnSaleTiers(signature: string): OnSaleTier[] {
         label: labelBefore(signature, m.index),
         startsAt: m.at,
         endsAt: null,
-        showDate: null,
+        showDate: showDateFor(headings, m.index, m.at),
       });
     } else if (tiers.length > 0 && tiers[tiers.length - 1].endsAt === null) {
       tiers[tiers.length - 1].endsAt = m.at;

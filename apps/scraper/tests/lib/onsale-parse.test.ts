@@ -256,3 +256,75 @@ describe("minimalOnSaleText", () => {
     expect(minimalOnSaleText("A family day out at the stadium.")).toBe("");
   });
 });
+
+/**
+ * Per-show attribution (#61 follow-up).
+ *
+ * 🚨 A CONCERT CAN RUN SEVERAL NIGHTS, AND EACH NIGHT CAN HAVE ITS OWN LADDER.
+ * BIGBANG plays 17 and 18 October and the page is two-dimensional — tier ×
+ * show:
+ *
+ *   BIGBANG V.I.P MEMBERSHIP PRESALE
+ *     17 October Show   Start: 11 August 2026, 12PM
+ *     18 October Show   Start: 1 September 2026, 4PM
+ *   General Sale
+ *     17 October Show   Start: 13 August 2026, 10AM
+ *     18 October Show   Start: 3 September 2026, 4PM
+ *
+ * All four instants already parsed, but `showDate` was null on every one, so
+ * "when do tickets for the 18th open?" was unanswerable. Attribution is
+ * POSITIONAL — a `NN Month Show` sub-heading owns the tiers that follow it
+ * until the next sub-heading — because that is exactly how the page is laid
+ * out. Guessing by proximity would be a heuristic where the document already
+ * states the answer.
+ *
+ * The YEAR is not on the sub-heading ("17 October Show"), so it is inferred
+ * from the release date that follows: tickets never go on sale after the show,
+ * so a show month earlier than the release month means the next year.
+ */
+describe("parseOnSaleTiers — per-show ladders", () => {
+  it("attributes each tier to the show night it sits under", () => {
+    const tiers = parseOnSaleTiers(sigOf("bigbang"));
+    expect(tiers).toHaveLength(4);
+    expect(tiers.map((t) => t.showDate)).toEqual([
+      "2026-10-17",
+      "2026-10-18",
+      "2026-10-17",
+      "2026-10-18",
+    ]);
+  });
+
+  it("keeps the release instants unchanged while adding attribution", () => {
+    // The attribution work must not disturb what already worked.
+    const tiers = parseOnSaleTiers(sigOf("bigbang"));
+    expect(tiers.map((t) => t.startsAt)).toEqual([
+      "2026-08-11T04:00:00.000Z",
+      "2026-09-01T08:00:00.000Z",
+      "2026-08-13T02:00:00.000Z",
+      "2026-09-03T08:00:00.000Z",
+    ]);
+  });
+
+  it("leaves showDate null on a single-night page", () => {
+    // 🚨 Null means "this ladder is not per-show", NOT "we failed to read it".
+    // Only BIGBANG of the 8 captured pages uses sub-headings, so inventing a
+    // showDate for the rest would be fabrication.
+    for (const name of ["weeknd", "bts", "jaychou", "brunomars"]) {
+      for (const t of parseOnSaleTiers(sigOf(name))) {
+        expect(t.showDate, `${name} must not claim a show night`).toBeNull();
+      }
+    }
+  });
+
+  it("rolls the show year forward when the month precedes the release", () => {
+    // "8 January Show" with a release in November means January NEXT year —
+    // tickets never open after the show.
+    const tiers = parseOnSaleTiers("8 January Show General Sale | Start: 20 November 2026 : 10AM");
+    expect(tiers[0].showDate).toBe("2027-01-08");
+  });
+
+  it("keeps the same year when the show month follows the release", () => {
+    const tiers = parseOnSaleTiers("17 October Show Presale | Start: 11 August 2026 : 12PM");
+    expect(tiers[0].showDate).toBe("2026-10-17");
+  });
+});

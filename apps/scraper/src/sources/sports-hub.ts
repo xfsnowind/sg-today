@@ -13,6 +13,7 @@ import {
   needsTimeEnrichment,
 } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
+import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -684,7 +685,20 @@ export async function scrapeSportsHub(): Promise<{
             }
 
             // 2. Price extraction (always).
-            const price = extractKallangPrice(html);
+            // Prose first — "Price S$248 - S$388" — then the category TABLE.
+            //
+            // #61: the prose extractor returns null on BTS, BIGBANG, Jay Chou,
+            // The Weeknd and Anirudh, and 0 of the 10 nearest future music
+            // events carried a price, while the BTS page plainly lists seven
+            // categories from S$148 to S$388 in an HTML table no prose pattern
+            // can read. The table reader is a SIBLING rather than a widening
+            // of the prose one, whose 2026-04-29 fee-context audit is left
+            // untouched.
+            //
+            // Prose keeps priority: when a page states a headline range it is
+            // the editor's own summary, whereas the table is every seat
+            // category and can include restricted-view or package tiers.
+            const price = extractKallangPrice(html) ?? extractKallangPriceTable(html);
             if (price) {
               event.price_min = price.min;
               event.price_max = price.max;
