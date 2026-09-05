@@ -23,6 +23,16 @@ import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import {
+  assertSignatureConsistent,
+  detailToText,
+  dropEscapedDataLayer,
+  dropPromoCarousels,
+  onsaleSignature,
+} from "../lib/kallang-detail.js";
+import { extractOnSale } from "../lib/onsale-extract.js";
+import { onSaleTiersColumnEnabled } from "../lib/on-sale-tiers-column.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -602,6 +612,22 @@ export async function scrapeSportsHub(): Promise<{
             // time enrichment (step 3) still have to run below. `panelResolved`
             // records that the schedule is already authoritative so step 3 does
             // not overwrite a panel time with a doors-open guess.
+            // #61 — read the ticket-release ladder out of the SAME html the
+            // date/price enrichment already fetched, so this adds ZERO
+            // upstream requests. Only the SIGNATURE is stashed here; the
+            // extraction itself runs after the loop, because the gate depends
+            // on `start_time`, which this loop is still rewriting.
+            //
+            // Order is load-bearing: carousel cut and escaped-duplicate strip
+            // are HTML-layer, then text. Reversed, both are inert.
+            const onSaleBody = detailToText(dropEscapedDataLayer(dropPromoCarousels(html)));
+            const onSaleSig = onsaleSignature(onSaleBody);
+            // Warns ONLY when the signature drops markers the body carries —
+            // never on an empty signature, which 21% of pages legitimately
+            // produce and which would pin a warning into every digest subject.
+            assertSignatureConsistent(onSaleBody, onSaleSig, event.source_url ?? undefined);
+            if (onSaleSig) event._pendingOnSaleText = onSaleSig;
+
             const panel = extractKallangDatesPanel(html);
             let panelResolved = false;
             if (panel && panel.dates.length > 0) {
@@ -853,6 +879,66 @@ export async function scrapeSportsHub(): Promise<{
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
     applyDateAutoFix(event, "sportshub"),
   );
+
+  // #61 — ticket-release extraction.
+  //
+  // 🚨 HERE, NOT IN THE DETAIL LOOP. `event.start_time` is assigned EIGHT
+  // times inside that loop — :585 (card drift), :638 (Dates panel), :709
+  // (JSON-LD), :730 (text card), :773/:800/:826/:849 (prose scans) — and once
+  // more by `applyDateAutoFix` just above. The listing card's date can be four
+  // months wrong (BIGBANG's `dates[]` said 2027-02-20 for a 17 Oct 2026 show),
+  // so gating mid-loop reads a value that has not settled.
+  //
+  // Note this is an argument, not something today's fixtures prove: on the
+  // current listing an earlier drift correction happens to fix the date before
+  // the signature is stashed, so both placements pass. The hazard is real
+  // regardless of whether a fixture exposes it.
+  //
+  // Category is safe to read either side — it is assigned at parse time.
+  //
+  // The main path is a regex over the stashed signature and costs nothing; the
+  // DeepSeek fallback only fires for label-free prose (1 of 8 sampled pages),
+  // so `mapWithConcurrency` here is about bounding that rare case rather than
+  // the common one.
+  const onSaleTargets = inserts.filter(
+    (event) =>
+      event._pendingOnSaleText &&
+      event.category?.includes("music") &&
+      fromISO(event.start_time) > DateTime.now().setZone(SGT),
+  );
+
+  if (toEnrich.length >= MAX_DETAIL_FETCHES) {
+    // Never let a cap silently truncate coverage (CLAUDE.md). Today the
+    // listing is well under 100, but a growing listing would quietly stop
+    // extracting release times for everything past the cutoff.
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "MAX_DETAIL_FETCHES",
+      detail: `detail-page cap reached (${toEnrich.length}); on-sale extraction is truncated`,
+    });
+  }
+
+  await mapWithConcurrency(onSaleTargets, DEEPSEEK_CONCURRENCY, async (event) => {
+    try {
+      const result = await extractOnSale("sportshub", event._pendingOnSaleText!, {
+        title: event.title,
+        sourceId: event.source_id,
+        url: event.source_url ?? undefined,
+      });
+      if (result.onSaleAt) event.on_sale_at = result.onSaleAt;
+      if (result.tiers.length > 0 && onSaleTiersColumnEnabled()) {
+        event.on_sale_tiers = result.tiers;
+      }
+    } catch (err) {
+      // A release time we could not read is a missing badge; letting this
+      // throw would abort the scrape and lose the whole batch.
+      console.error(
+        `[sportshub] on-sale extraction failed for "${event.title?.slice(0, 40)}": ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  });
 
   // Generate occurrences for recurring events
   for (const event of inserts) {

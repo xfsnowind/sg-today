@@ -14,6 +14,7 @@
  * Shape follows `deepseek-category-cache.ts` rather than `deepseek-cache.ts`,
  * deliberately — see `hit_count` note on the read path below.
  */
+import type { OnSaleTier } from "@sg-today/types";
 import { hashRawText } from "./deepseek-cache.js";
 import { supabase } from "./supabase.js";
 
@@ -35,17 +36,9 @@ export const ONSALE_CACHE_TTL_DAYS = 365;
 /** Keep the audit sample readable in admin queries. */
 const RAW_SAMPLE_MAX_CHARS = 500;
 
-/** One release window as extracted from the page. */
-export interface OnSaleTier {
-  /** Upstream's own label — `Artist Presale`, `KrisFlyer Priority Sale`, … */
-  label: string;
-  /** UTC instant the tier opens. */
-  startsAt: string | null;
-  /** UTC instant it closes, when stated. */
-  endsAt?: string | null;
-  /** Which performance it belongs to, for per-show ladders (BIGBANG). */
-  showDate?: string | null;
-}
+// `OnSaleTier` lives in @sg-today/types because the web app reads it off the
+// row as well — it was defined locally here first, before the column existed.
+export type { OnSaleTier };
 
 export interface CachedOnSale {
   /** Earliest FUTURE tier at the time of extraction; null = none upcoming. */
