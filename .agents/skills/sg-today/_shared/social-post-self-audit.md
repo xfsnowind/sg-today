@@ -98,6 +98,15 @@ The `P × S` catalog promises that different combos produce **visibly different 
   - Whether a top "SG TODAY · NN/08" kicker even exists. Most combos do NOT want one — the kicker is one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
   - Decoration kit (flowers + brush headline for `S09`; saturated color block + reversed type for `S04`; oversize CJK + spaced bilingual for `S13`).
 - **"Tool function" vs "shared visual skeleton" — the dividing line.** Utility helpers that compute or format are fine to share: `derivePaletteFromImage`, `weekdayZh`, `embedAsBase64`, `escapeXml`, `wrapCJK`, font-family constants. Helpers that **emit SVG node strings reused across combos** are the forbidden kind, regardless of how they're named — `renderTopKicker()`, `renderSchedulePill()`, `renderFooterStrip()`, even `renderSchedulePillAt(x,y,…)` with parameters. Parameters don't save it. If the *shape and idiom* of the node group is identical across renderers, it's a shared skeleton.
+- **It is the small chrome atoms that actually break this rule — and you must `grep`, not eyeball.** Reviewers look at photo treatment and body layout, decide "these read as distinct designs", and miss that one tiny node group is copy-pasted underneath. Every violation found on 2026-09-05 was of exactly this shape, and **in each case the pass that had just "fixed" it under-reported its own count**:
+  - a schedule pill on 3 slides where only the `width` differed (RN weekend-essentials);
+  - a top-left `LABEL · SUBLABEL` kicker on 3 (IG week-preview) — the rework's report claimed "only 1 left";
+  - a closing highlight card (`rx=14` rect + label + body at fixed +44/+84 offsets) on 6 of 9 (IG weekend-essentials) — an earlier audit had signed these off as "genuinely varied" after reading only their *labels*;
+  - a footer CTA strip on 6 of 12 (RN next-week);
+  - a `ctaLine()` helper on 9 of 9 plus a "GOOD TO KNOW" label on 5 (IG family) — self-reported as "3".
+
+  So: **enumerate each candidate device with a grep across the renderers, count the hits, and cross-check against the pixels.** Threshold: no device on **≥3 slides**. A count you arrived at by looking is not a count.
+- **What the "required editorial slot" carve-out does and does not license.** Pre-flight #7 mandates a heading + bullets + pull-quote + CTA on every slide, so that *content* recurring is correct and is not a violation. It does **not** license one identical node shape at one identical position carrying it. Judge the shape, not the presence.
 - **The catalog reference image is the spec.** If `S09-collage-strips.jpg` shows pink daisies + handwritten title + tilted strips and your renderer skips the daisies and renders horizontal strips, the renderer doesn't match S09 — it's a different style. Re-read the thumbnail before writing the function.
 
 **Corner-window diversity test (executable).** Run this against the rendered carousel *before* declaring the run complete:
@@ -154,6 +163,14 @@ A slide that shows only hero photo + title + time + venue + `sgtoday.sg` looks v
 
 **Where the slot's content comes from.** The `SelectedEvent` has `description` (the original scraped body), `category`, `venue`, `price`, `is_free`. The render script extracts 3-5 specific facts from `description` (truncate sentences to fit) or composes them from category + venue. If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `WHAT YOU'LL DO` list of 3 verbs; nature → `WHAT TO BRING`; concerts → `LINE-UP` from the title's parenthetical. **Do not** invent specifics that aren't in the source.
 
+**The poster image is NOT a source. Reading a fact off the artwork counts as inventing it.** The event's scraped fields — `description`, `category`, `venue`, `price`, `is_free`, `time`, `title` — are the only source. A time, a support act, a host's name, a cast list, an employer or a job title that is legible on the key art but appears in **no** field must not be printed in the chrome. Where a needed field is empty or self-contradictory, the answer is a "see the official page" line (`详情见官网` / `See Official Page`) — never a guess, and never a value lifted from the image.
+
+Two things make this rule easy to break, and both happened on 2026-09-05:
+- **The claim looks verified because you can see it.** One post shipped four slides carrying poster-only facts, including a real person's job title («Liz Upton · Raspberry Pi 创始人») on an event whose `venue` **and** `description` were both empty. It also leaked into `caption.md` and `post.json`. Another printed a showtime lifted from key art; the renderer's own comment admitted the source.
+- **It survives a restructure.** These slides had already passed an audit; the unsourced copy only surfaced when a later pass rewrote the layout around it. So re-check traceability **after** any restructure, not just at first write, and check the caption and `post.json` too — the same string is usually in all three.
+
+Do not resolve a gap by looking the fact up on the web either. The event record is the boundary.
+
 **Anti-pattern this rule prevents:** every slide is hero photo + title + 3-column `WHEN/WHERE/COST` strip + `→ sgtoday.sg` and stops there, leaving 400-500px of empty whitespace. Without the editorial body slot the carousel reads as a *placeholder*; with a `WHAT YOU'LL DO` / `WHAT TO BRING` / `TRAIL FACTS` / `WHY THIS?` block plus a one-line italic pull-quote it reads as a *guide*.
 
 **Repeated P×S combos are allowed.** See Pre-flight #5 — chassis can repeat as long as the editorial body slot differs.
@@ -176,6 +193,18 @@ Render → read the PNG back → score each axis (A–F) → fix → re-render. 
 | Body / tags / meta cards  | 20–26px                        | Pills with 20px text need ≥44px height. |
 | Caption (English under CJK) | 16–22px                      | Use the muted palette color, not full ink. |
 | Micro-labels (UPPERCASE)  | 12–16px + letter-spacing 2–4   | Allowed only for kickers / date stamps / rednote-id; never for primary info. Schedule does NOT count as a micro-label even if styled with caps. |
+
+**⚠ Scale the table to the canvas you are actually rendering — then score it.** The figures above are specified at a **1200×1500** canvas. Production renders at **1080 wide** (rednote 1080×1440, instagram 1080×1920), so the equivalents are:
+
+| Element | Spec @1200 | **Floor @1080 (use this)** |
+|---|---|---|
+| Hero title (CJK) | 80px / w≥800 | **72px / w≥800** |
+| Hero title (Latin caps) | 36px / w≥700 | **~33px / w≥700** — in practice just use 36px, it is never the binding constraint |
+| Schedule + venue line | 40px / w≥600 | **40px absolute AND ≥60% of the title's font-size** (do not scale this one down; it is the most actionable metadata on the slide) |
+
+**This whole table went unscored for weeks.** Audits checked only "schedule ≥40px, no clipping" and never the title floor or the 60% ratio. A 2026-09-05 sweep across 118 slides then found **~68 breaching the 60% ratio** (schedule hardcoded at 40–52px while titles ran 52–130px) and **~21 CJK titles under the floor** — one at 46px, one whole post with 9 of 12 under. Two of those posts had already been scored "Axis A ✅". **Score every row of this table, on every slide, including the cover.**
+
+The durable fix is structural, not per-slide tuning: derive the schedule size from the title in the renderer, e.g. `schedFs = Math.max(44, Math.round(titleFs * 0.62))`, so the ratio cannot drift. And **verify the derived value actually reaches a `<text font-size>`** — one renderer computed exactly that expression into a variable and then never used it, shipping a hardcoded 26px schedule while the code read as compliant.
 
 Open the rendered PNG. If a single piece of primary info isn't readable when the image is scaled to a 200px-wide thumbnail (the size it appears in the Xiaohongshu / Instagram feed grid), the type is too small or too light. Fix.
 
@@ -234,6 +263,14 @@ A schedule row at `y=180` written **directly on top of** a photo at `y=170..310`
 **Photo-bbox check is mandatory.** Before rasterising, list every `<image>` and every `<text>` with its computed rect, and assert no intersection. This is a 30-line script (compute rects, run pairwise intersection, fail loudly). The Catalog `S09-collage-strips` style is NOT exempt — even if the catalog calls for "strip cuts," the strips must not have chrome text overlaid on them.
 
 ### Axis C — Empty space (positive **and** negative)
+
+**Measure this axis, and measure the cover too.** The ceiling is a contiguous flat band of **1/6 of the canvas height** — 240px on rednote (1440), 320px on instagram (1920). Run a pixel-row scan (per-row stddev across x, plus the row's mean so you can tell chrome-blank from a photo's own smooth region); never eyeball it, and never accept a renderer's reported figure.
+
+Two habits produce almost every failure here:
+- **Pinning a content cluster to a fixed offset from the canvas bottom** (`H-130`, `H-150`, …). Any event whose body copy runs short then tears open a 250–450px band. Float schedule / venue / price / CTA off a running `y` cursor instead; only a footer bar that is pure chrome may stay pinned.
+- **Skipping the cover.** On 2026-09-05 four covers shipped bands of **605 / 372 / 344 / 344px** while audits recorded "cover: clean" — one even described the 605px cover's ghost glyphs as "genuine decoration, confirmed not empty". Scan `cover.jpg` / `reel/00-cover.jpg` with exactly the same rigour as an event slide.
+
+Beware the inverse too: a naive variance scan flags a photo's own smooth dark region as blank. Sample the pixels before calling a band — a disputed 270px "band" turned out to be a stage backdrop, and a fully-textured slide legitimately scans as zero flat rows. Conversely, closing a band by enlarging a photo can *introduce* one via letterboxing; re-measure after any such change.
 
 Negative space is good; **empty quadrants are not.** For every quarter of the canvas (TL / TR / BL / BR) ask: "does this quadrant have at least one anchor element?" An anchor is anything ≥80px tall that the eye can land on (a title, a tag pill, a meta card, a sticker, a vertical CJK mark, a callout block).
 
@@ -311,12 +348,20 @@ Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for th
      - **AM/PM marker MUST be present** for English schedule unless using 24-hour form. `Sat · 2:00 pm` ✅, `Sat · 2:00` ❌ (ambiguous). 24-hour form (`Sat · 14:00`) is acceptable but pick one convention per carousel.
      - **No emoji prefix substituting for the label.** A schedule prefixed with `🗓` or `🕐` typically renders as a tofu square under rsvg-convert AND consumes the size budget. Drop the emoji; rely on a small UPPERCASE `WHEN` kicker (12–14px letter-spaced) above the schedule block if you need a label.
      - **No duplicate schedule with the photo's burned-in date.** Same anti-pattern as the title: if the poster has the date burned in, don't repeat it verbatim 40px away. Either move the external schedule far enough that hierarchy reads clearly, or rewrite the external schedule to add a missing detail (e.g. day-of-week if poster only has the date; time if poster only has the day).
-3. **`sgtoday.sg` test.** The URL must appear **exactly once** (don't dilute by repeating in 3 places) and must live in a footer CTA element that is one of:
+3. **`sgtoday.sg` test.** The URL must appear **exactly once** (don't dilute by repeating in 3 places) and must read as a **clickable affordance**, not as fine print.
+
+   **The hard, measurable requirements** — these are what an audit scores:
+   - minimum size 20px, weight ≥ 700, contrast ≥ 7:1 against whatever sits behind it;
+   - the literal string `sgtoday.sg` — not "sg today", not "SGToday.sg", not just a logo;
+   - a mandatory verb-phrase around it, and the URL token itself carrying all three of the `<tspan>` treatments described below (+4–6px, weight 900, accent fill).
+
+   **Proven container forms** that reliably deliver the above:
    - a filled pill / button using `ink` or `accent` background with `brand`/`paper` text, OR
    - reversed type ≥ 22px sitting on its own divider strip, OR
    - a corner badge with a contrasting fill.
 
-   The URL must read as a **clickable affordance**, not as fine print. Minimum size 20px, weight ≥ 700, contrast ≥ 7:1. The literal string `sgtoday.sg` must be present — not "sg today", not "SGToday.sg", not just a logo.
+   **These forms are the reliable route, not an exhaustive whitelist.** A plain text line is acceptable *provided* the accent-coloured URL token genuinely clears the ≥7:1 contrast and reads as separate from the verb-phrase — which is exactly what the worked example further down this section shows. What is NOT acceptable is a footer sharing the same ground colour as surrounding body copy with no accent lift, because then nothing makes the URL pop (see the anti-pattern list).
+   > Read this clause literally before failing a slide on it. It previously said the CTA "must be one of" the three container forms while this section's own canonical example is a container-less `<text>` + `<tspan>` line — an auditor and a renderer spent a cycle disagreeing over that contradiction (2026-09-05). Score the measurable properties; treat the container as one way to hit them.
 
    **CTA copy is mandatory — not just the URL.** Every post's goal is to drive traffic to the website, so the URL must sit inside an explicit verb-phrase that tells the reader to visit. Two canonical forms:
 

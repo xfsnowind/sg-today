@@ -314,6 +314,11 @@ The schedule + venue line is the *single most actionable* piece of metadata on t
 - Schedule + venue + price MUST render at ≥ **40px** on the 1080-wide canvas (≥ 36px is the absolute floor only when wrapped to 2+ lines for a long venue name; below that, re-design).
 - Visual weight target: schedule line ≥ 60% of the title's visual weight (font-size × stroke). A 110px bold CJK title paired with a 28px regular schedule fails this — the eye reads the title, swipes past, and never absorbs 时间/地点.
 - This is enforced in `../_shared/social-post-self-audit.md` Axis A (font size & legibility) — the schedule line gets a dedicated minimum, not just "is the title big enough".
+- **Make the 60% target structural, not aspirational.** Derive it: `schedFs = Math.max(44, Math.round(titleFs * 0.62))`. Then **check the derived value actually reaches a `<text font-size>`** — one renderer computed exactly that and never used it, printing a hardcoded 26px while the code read as compliant.
+- **The CJK hero title has its own floor: ≥72px at weight ≥800 on this 1080 canvas** (the shared table is specified at 1200 wide; 80px there ⇒ 72px here). If shrink-to-fit would drop below it, the remedy is "drop chrome, not type" — wrap to 2–3 lines, never shrink under 72px.
+- **These three rules were all already written down and still shipped broken**, because nothing measured them: a 2026-09-05 sweep across 118 slides found ~68 under the 60% ratio and ~21 CJK titles under the floor, several on posts already scored "Axis A ✅". Measure every slide, cover included.
+
+**Nothing on the slide may come from the poster image.** `description` / `category` / `venue` / `price` / `is_free` / `time` / `title` are the only sources. A time, host, support act, cast list, employer or job title that is legible on the artwork but absent from those fields **counts as invented** — print `详情见官网` instead, and never look it up on the web. Re-check this **after** any layout restructure and in `caption.md` / `post.json` too: unsourced copy has passed one audit and only surfaced when a later pass rewrote the slide around it.
 
 **Post-render diversity check** (also runs as Pre-flight #5 in self-audit; doing it before rasterising every slide saves a render loop):
 
