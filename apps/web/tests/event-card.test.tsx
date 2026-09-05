@@ -89,3 +89,98 @@ describe("<EventCard> outbound href scheme validation (M7)", () => {
     }
   });
 });
+
+/**
+ * The concert release badge on EventCard (#61 follow-up).
+ *
+ * 🚨 THE GAP THIS CLOSES. `concertBadge` shipped rendering only in
+ * `ConcertCard`, the home-page rail. But `/concerts` — the page the whole
+ * feature was built for — renders `EventCard`, which had no release badge at
+ * all. So every `opening-soon` / `on-sale` signal was invisible on the one
+ * surface a user browsing concerts actually sees.
+ *
+ * Priority is documented in the component: sold-out beats a release badge
+ * beats "new". A release badge outranks "new" because "tickets open Thursday"
+ * is actionable and "we added this listing 6 hours ago" is not.
+ */
+describe("EventCard — concert release badge", () => {
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+
+  it("shows opening-soon when tickets have not opened yet", () => {
+    render(
+      <EventCard
+        event={makeEvent({ start_time: inDays(60), on_sale_at: inDays(5), category: ["music"] })}
+      />,
+    );
+    expect(screen.getByText("ticketsOpenSoon")).toBeTruthy();
+  });
+
+  it("shows on-sale for a release that already opened", () => {
+    // The case the scraper used to discard: BTS, The Weeknd and Jay Chou all
+    // have every tier in the past and used to render no badge whatsoever.
+    render(
+      <EventCard
+        event={makeEvent({ start_time: inDays(60), on_sale_at: inDays(-90), category: ["music"] })}
+      />,
+    );
+    expect(screen.getByText("ticketsOnSale")).toBeTruthy();
+  });
+
+  it("shows just-on-sale for a recent release", () => {
+    render(
+      <EventCard
+        event={makeEvent({ start_time: inDays(60), on_sale_at: inDays(-5), category: ["music"] })}
+      />,
+    );
+    expect(screen.getByText("ticketsJustOnSale")).toBeTruthy();
+  });
+
+  // 🚨 Distinct keys from the exhibition badge. `eventCard.openingSoon`
+  // already means "Opens {date}" — a gallery run starting, with a required
+  // date placeholder — so reusing it would render an unfilled placeholder and
+  // conflate two different facts.
+  it("does not reuse the exhibition openingSoon key", () => {
+    render(
+      <EventCard
+        event={makeEvent({ start_time: inDays(60), on_sale_at: inDays(5), category: ["music"] })}
+      />,
+    );
+    expect(screen.queryByText("openingSoon")).toBeNull();
+  });
+
+  it("renders no release badge when no release time was captured", () => {
+    // null means "never read", not "opening soon" — it must stay silent.
+    render(<EventCard event={makeEvent({ start_time: inDays(60), on_sale_at: null })} />);
+    expect(screen.queryByText("ticketsOpenSoon")).toBeNull();
+    expect(screen.queryByText("ticketsOnSale")).toBeNull();
+    expect(screen.queryByText("ticketsJustOnSale")).toBeNull();
+  });
+
+  it("lets a confirmed sold-out win over a release badge", () => {
+    render(
+      <EventCard
+        event={makeEvent({
+          start_time: inDays(60),
+          on_sale_at: inDays(-5),
+          is_sold_out: true,
+          is_sold_out_known: true,
+        })}
+      />,
+    );
+    // Two legitimate renders: the image badge and the price text (:359).
+    expect(screen.getAllByText("soldOut").length).toBeGreaterThan(0);
+    expect(screen.queryByText("ticketsJustOnSale")).toBeNull();
+  });
+
+  it("does not badge a non-concert that happens to carry a release time", () => {
+    // 🚨 EventCard renders every category. A release badge on an exhibition or
+    // a fun run would be nonsense, so the badge is gated on the event being a
+    // concert rather than on the column being populated.
+    render(
+      <EventCard
+        event={makeEvent({ start_time: inDays(60), on_sale_at: inDays(5), category: ["arts"] })}
+      />,
+    );
+    expect(screen.queryByText("ticketsOpenSoon")).toBeNull();
+  });
+});

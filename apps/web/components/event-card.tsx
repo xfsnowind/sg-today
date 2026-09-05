@@ -8,6 +8,7 @@ import type { Event } from "@sg-today/types";
 import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isNew } from "@/lib/event-utils";
+import { concertBadge, type ConcertBadge } from "@/lib/concert-badge";
 import { formatSchedulePattern } from "@/lib/schedule-pattern";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
@@ -45,6 +46,33 @@ function handleShare(e: React.MouseEvent, event: Event) {
 // Focusable-element selector for the mobile overflow sheet's focus trap (L3).
 const SHEET_FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Tones for the release badges (#61). Indigo for `opening-soon` matches
+ * `ConcertCard`, so the same signal reads the same on both surfaces; the
+ * other two reuse the card's existing orange / neutral vocabulary.
+ */
+const SALE_BADGE_TONE: Record<"opening-soon" | "just-on-sale" | "on-sale", string> = {
+  "opening-soon": "bg-indigo-600/90",
+  "just-on-sale": "bg-[var(--color-orange)]/90",
+  "on-sale": "bg-emerald-600/85",
+};
+
+/**
+ * 🚨 DISTINCT KEYS, not `openingSoon` / `justOnSale` / `onSale`.
+ *
+ * `eventCard.openingSoon` already exists and means something else entirely:
+ * "Opens {date}" — an EXHIBITION whose gallery run has not started, with a
+ * required `{date}` placeholder. Reusing it here would put an unfilled
+ * placeholder on a concert card and conflate "the gallery opens then" with
+ * "tickets go on sale then". `justOnSale` / `onSale` live in the `concertCard`
+ * namespace, not this one, so they are not available either.
+ */
+const SALE_BADGE_KEY: Record<"opening-soon" | "just-on-sale" | "on-sale", string> = {
+  "opening-soon": "ticketsOpenSoon",
+  "just-on-sale": "ticketsJustOnSale",
+  "on-sale": "ticketsOnSale",
+};
 
 const CATEGORY_ICONS: Record<string, string> = {
   music: "🎵",
@@ -329,6 +357,37 @@ export const EventCard = memo(function EventCard({
   }, []);
 
   const sold = event.is_sold_out;
+
+  /**
+   * Ticket-release badge for concerts (#61).
+   *
+   * 🚨 WHY IT IS HERE AND NOT ONLY IN `ConcertCard`. `concertBadge` first
+   * shipped rendering in the home-page rail alone, but `/concerts` — the page
+   * the feature was built for — renders THIS component. So every
+   * `opening-soon` / `on-sale` signal was invisible on the one surface a user
+   * browsing concerts actually sees.
+   *
+   * Gated on the event being a concert, not on the column being populated:
+   * this card renders every category, and a release badge on an exhibition or
+   * a fun run would be nonsense.
+   *
+   * `Date.now()` during render matches `isNew` two lines below, which has done
+   * the same since this card shipped. `ConcertCard` threads a `now` prop
+   * instead because the rail decides list MEMBERSHIP from it, and a
+   * server/client clock difference there changes which cards exist and React
+   * discards the mismatched subtree. Here the clock only picks a label on a
+   * card that renders either way.
+   */
+  const releaseBadge: ConcertBadge = event.category.includes("music")
+    ? concertBadge(event, new Date())
+    : null;
+  // `this-week` is deliberately dropped: this card already shows the date, so
+  // the badge would repeat what is on screen. Only the sales signals are new
+  // information here.
+  const saleBadge =
+    releaseBadge === "opening-soon" || releaseBadge === "just-on-sale" || releaseBadge === "on-sale"
+      ? releaseBadge
+      : null;
   // M7 (round-4): scraped source_url / ticket_url are untrusted — gate the
   // scheme to http(s) BEFORE it becomes an href, so a `javascript:` / `data:`
   // URL can't ride into the link (the server email route already distrusts
@@ -413,13 +472,22 @@ export const EventCard = memo(function EventCard({
           </div>
         )}
 
-        {/* Badge on image — priority: Sold out > New */}
+        {/* Badge on image — priority: Sold out > ticket release > New.
+            A release badge outranks "new" because "tickets open Thursday" is
+            actionable while "we added this listing 6 hours ago" is not. */}
         {sold && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
             {t("soldOut")}
           </span>
         )}
-        {!sold && isNew(event.created_at) && (
+        {!sold && saleBadge && (
+          <span
+            className={`absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full text-white ${SALE_BADGE_TONE[saleBadge]}`}
+          >
+            {t(SALE_BADGE_KEY[saleBadge])}
+          </span>
+        )}
+        {!sold && !saleBadge && isNew(event.created_at) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
             {t("newBadge")}
           </span>

@@ -129,6 +129,9 @@
   "eventCard": {
     "soldOut": "已售罄",
     "newBadge": "新",
+    "ticketsOpenSoon": "即将开售",
+    "ticketsJustOnSale": "刚开售",
+    "ticketsOnSale": "在售",
     "shareEvent": "分享活动",
     "addToGoogleCalendar": "添加到 Google 日历",
     "downloadIcs": "下载 .ics 文件",

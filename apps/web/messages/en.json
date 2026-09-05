@@ -129,6 +129,9 @@
   "eventCard": {
     "soldOut": "Sold out",
     "newBadge": "New",
+    "ticketsOpenSoon": "Tickets soon",
+    "ticketsJustOnSale": "Just on sale",
+    "ticketsOnSale": "On sale",
     "shareEvent": "Share event",
     "addToGoogleCalendar": "Add to Google Calendar",
     "downloadIcs": "Download .ics file",
