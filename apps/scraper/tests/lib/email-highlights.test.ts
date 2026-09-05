@@ -416,7 +416,14 @@ describe("digest highlights", () => {
       // A mis-parsed date is the single most common data defect in this project;
       // the resolved timestamp is what an operator eyeballs for it. The table
       // cell drops the redundant seconds/offset that every row repeats.
-      expect(html).toMatch(/<b style="color:#8250df">2026-09-20 16:00<\/b>/);
+      //
+      // SPEC CHANGE (2026-09-05): this expected "2026-09-20 16:00", the literal
+      // digits of the fixture. That fixture is a real live value — the cached
+      // `timestamptz` for Singapore Tennis Open 2026, whose raw text reads
+      // "21 - 27 Sep 2026" — and 16:00Z IS SGT midnight on the 21st. So the old
+      // expectation encoded the off-by-one-day the column exists to expose. The
+      // cell now converts to SGT instead of slicing ISO digits.
+      expect(html).toMatch(/<b style="color:#8250df">2026-09-21 00:00<\/b>/);
       // The TEXT part keeps the full ISO string.
       expect(sentBody(mockFetch).text).toContain("2026-09-20T16:00:00+00:00");
     });

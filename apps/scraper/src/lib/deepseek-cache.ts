@@ -76,7 +76,13 @@ export async function getCachedDeepSeekDate(
 
   const { data, error } = await supabase
     .from("deepseek_date_cache")
-    .select("start_time, end_time, confidence, is_recurring, occurrence_dates, created_at")
+    // `hit_count` is in the list because the telemetry UPDATE below increments
+    // it from this row. It was missing, so `data.hit_count` was always
+    // undefined and every bump wrote 1 — measured 2026-09-05: 125 live rows,
+    // all at hit_count = 1, 118 of them demonstrably re-served on a later day.
+    .select(
+      "start_time, end_time, confidence, is_recurring, occurrence_dates, created_at, hit_count",
+    )
     .eq("source", source)
     .eq("raw_text_hash", hash)
     .maybeSingle();
