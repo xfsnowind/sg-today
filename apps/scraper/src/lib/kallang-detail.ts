@@ -140,6 +140,43 @@ const ONSALE_KEYWORDS =
 const NOISE = /Give Feedback|opens in a new tab|OK,\s*Thanks|Privacy & Cookie/gi;
 
 /**
+ * A fragment only earns its place if it actually states WHEN something opens.
+ *
+ * 🚨 THE COST GUARD, and it is load-bearing rather than tidy-up. Upstream
+ * repeats every tier's NAME in places that carry no time at all — the price
+ * table (`CAT 1 S$328`), the per-transaction caps (`4 tickets per account per
+ * event day for General Onsale`), the `Ticket Purchase Limit` block. Those
+ * match the keyword set above while offering nothing to extract.
+ *
+ * Measured on the BTS page, same four tiers either way:
+ *   full signature (1 217 chars)  -> reasoning 4 146 tokens
+ *   time-bearing only (633 chars) -> reasoning   931 tokens
+ * A 4.5x bill — and at the output cap the reasoning consumed the whole budget,
+ * so the visible answer truncated mid-object and EVERY ticketed page reported
+ * zero tiers while being billed in full. Raising the cap does not fix that;
+ * reasoning expands to fill whatever it is given.
+ *
+ * Matched on a date or a clock time, NOT on the `Start:` label: Bruno Mars and
+ * the Anirudh tour state their whole ladder in prose ("general onsale happens
+ * on Monday, September 14 at 10am") with no label anywhere, and a
+ * label-based trim would delete those events entirely.
+ */
+const HAS_RELEASE_TIME =
+  /\d{1,2}[:.]\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm)\b|\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i;
+
+/**
+ * Where the release ladder ends and the purchase rules begin.
+ *
+ * TRUNCATED here, deliberately, rather than used to discard the fragment. A
+ * first attempt dropped any fragment matching these words and silently lost a
+ * real tier on two pages: BTS's `Start: 5 Jun 2026 : 12PM ... Klook Sale` and
+ * BIGBANG's `Start: 3 September 2026, 4PM ...` both TRAIL INTO the price
+ * table, so discarding the fragment discarded its release time with it. The
+ * consistency guard caught it — 4 markers became 3.
+ */
+const PURCHASE_RULE_TAIL = /\s*(?:Ticket Prices|Ticket Purchase Limit|NOTE:\s*Limited to)[\s\S]*$/i;
+
+/**
  * Drop AEM's escaped-JSON attributes — `data-cmp-data-layer` duplicates the
  * page's whole ticket ladder verbatim, and `data-props` carries escaped
  * markup residue (#61).
@@ -207,7 +244,17 @@ export function onsaleSignature(body: string): string {
   for (const raw of parts) {
     const p = raw.replace(/\s+/g, " ").trim();
     if (!p || !ONSALE_KEYWORDS.test(p)) continue;
-    out.push(p);
+    // Keyword alone is not enough — see HAS_RELEASE_TIME for the 4.5x
+    // reasoning-token cost of keeping timeless tier mentions.
+    // Cut the price/purchase-rule tail off the END of a fragment rather than
+    // rejecting the fragment: the last real tier on several pages runs
+    // straight into it.
+    const trimmed = p.replace(PURCHASE_RULE_TAIL, "").trim();
+    if (!trimmed || !ONSALE_KEYWORDS.test(trimmed)) continue;
+    // Keyword alone is not enough — see HAS_RELEASE_TIME for the 4.5x
+    // reasoning-token cost of keeping timeless tier mentions.
+    if (!HAS_RELEASE_TIME.test(trimmed)) continue;
+    out.push(trimmed);
   }
   return out.join(" | ");
 }

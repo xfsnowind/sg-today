@@ -142,6 +142,40 @@ describe("onsaleSignature", () => {
     expect(sig).toContain("27 March");
   });
 
+  // 🚨 COST GUARD, and the number is measured not guessed. Fragments that
+  // mention a tier by NAME but state no release time — `Ticket Purchase Limit
+  // 4 tickets per account ... for General Onsale`, the price table, the
+  // per-transaction caps — match the keyword set while carrying nothing to
+  // extract. On the BTS page they made the difference between reasoning=931
+  // and reasoning=4146 tokens for the SAME four tiers: a 4.5x bill, and at the
+  // 4 000 output cap the answer was truncated to zero tiers on every ticketed
+  // page. Keeping them is not a small inefficiency, it broke the feature.
+  it("drops tier-name fragments that state no release time", () => {
+    const sig = onsaleSignature(BTS);
+    expect(sig).not.toContain("Ticket Purchase Limit");
+    expect(sig).not.toContain("per transaction");
+    expect(sig).not.toMatch(/CAT \d S\$/);
+  });
+
+  it("still keeps every fragment that carries a release time", () => {
+    // The trim must be by "has no time", never by "looks like boilerplate" —
+    // the four real tiers survive it.
+    expect(count(onsaleSignature(BTS), /Start:/g)).toBe(4);
+    expect(count(onsaleSignature(WEEKND), /Start:/g)).toBe(5);
+  });
+
+  it("keeps prose releases that name a date without a Start: label", () => {
+    // Bruno Mars states its ladder in prose only; a naive "must contain
+    // Start:" trim would delete the whole thing.
+    const sig = onsaleSignature(
+      "The artist presale and Live Nation presale for Singapore will start on " +
+        "Friday, September 11 from 12pm to 11.59pm, while general onsale happens " +
+        "on Monday, September 14 at 10am.",
+    );
+    expect(sig).toContain("September 11");
+    expect(sig).toContain("September 14");
+  });
+
   it("is idempotent across two extractions of the same page", () => {
     const once = onsaleSignature(BTS);
     const twice = onsaleSignature(BTS);

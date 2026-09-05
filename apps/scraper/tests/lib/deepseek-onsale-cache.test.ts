@@ -41,12 +41,10 @@ beforeEach(() => mockFrom.mockReset());
 function mockSelect(row: Record<string, unknown> | null) {
   const update = vi.fn().mockReturnValue({
     eq: vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
-        then: (ok: () => void) => {
-          ok();
-          return Promise.resolve();
-        },
-      }),
+      // supabase-js's builder is a lazy thenable: `.then()` is what issues
+      // the request. Returning a real promise reproduces that faithfully
+      // instead of hand-rolling `then` on a plain object.
+      eq: vi.fn().mockResolvedValue({ error: null }),
     }),
   });
   const select = vi.fn().mockReturnValue({
