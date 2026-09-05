@@ -58,20 +58,25 @@ apps/scraper/scripts/generate-ig-style-samples.ts
 apps/scraper/scripts/generate-ig-style-samples-v2.ts
 apps/scraper/scripts/generate-ig-style-samples-v3.ts
 
-# One-shot per-date social-post render scripts + temp event selections
-# (regenerated per post run)
-apps/scraper/scripts/_render-*.mjs
-apps/scraper/scripts/_prep-*.mjs
-apps/scraper/scripts/_phase-a-*.mjs
-apps/scraper/scripts/_fix-*.mjs
-apps/scraper/scripts/_download-*.mjs
-apps/scraper/scripts/_dl-*.mjs
-apps/scraper/scripts/_write-*.mjs
-apps/scraper/scripts/_postjson-*.mjs
-apps/scraper/scripts/_aspect-*.mjs
-apps/scraper/scripts/_*-selected.json
-apps/scraper/scripts/_*-events.json
-apps/scraper/scripts/_selected-*/
+# Scratch scripts and scratch output. The leading `_` IS the convention: any
+# `_`-prefixed file under scripts/ is a one-shot probe or a per-date render, not
+# a committed tool. Committed tools carry no underscore (social-*.ts, audit-*.ts).
+#
+# One rule per location, deliberately broad. This replaced nine narrow prefix
+# rules (_render-*, _prep-*, _phase-a-*, _fix-*, _download-*, _dl-*, _write-*,
+# _postjson-*, _aspect-*) on 2026-09-05: ten OTHER prefixes had accumulated
+# (_audit*, _check-*, _deadband*, _tmp_*, _swap-*, _normalize-*, _finalize-*,
+# _verify-*, _count-probe, _test-svg), so 29 scratch files were tracked as
+# untracked noise in `git status` and, because oxlint honours .gitignore, they
+# were the source of 8 of the 11 errors that had the `pnpm lint` gate red.
+# A prefix-by-prefix list re-opens that gap the next time someone invents a
+# prefix; this does not.
+apps/scraper/scripts/_*
+apps/scraper/_*_tmp.mjs
+# Scratch working dir. `tmp/social-batch/` is dead output from the retired
+# copy-per-run Phase A pattern — the committed social-phase-a.ts writes its
+# pick lists to the system /tmp, never here.
+apps/scraper/tmp/
 
 # Generated social posts — keep hand-written caption.md only. PNG + post.json
 # are large/regeneratable and live in Cloudflare R2 (bucket: sgtoday-social).

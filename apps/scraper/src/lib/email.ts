@@ -1,7 +1,8 @@
 // Email digest service using Resend API
 // Install: pnpm --filter @sg-today/scraper add resend
 
-import type { DeepSeekStats } from "./deepseek-stats.js";
+import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
+import { fromISO, SGT } from "./sgt-time.js";
 import { renderUpcomingReleases, type UpcomingRelease } from "./upcoming-releases.js";
 
 // Read at send time (not module load) with NO hardcoded fallback (round-8
@@ -354,6 +355,78 @@ function renderBatchDetail(calls: NonNullable<DeepSeekStats["calls"]>): string[]
  * steady state, while `unsafe-body` means generated JS tried to escape its
  * sandbox, and a combined "N rejected" would hide the second among the first.
  */
+/**
+ * Kinds whose spend cannot be reconciled against a per-event row, and why.
+ *
+ * `category` is billed per BATCH and confirming an existing category is a
+ * legitimate no-change outcome, so a batch with no corrections is the expected
+ * steady state, not a defect. `occurrence` succeeds by writing
+ * `_pendingOccurrences`, which the digest has no row for.
+ *
+ * Named in the rendered line rather than silently skipped — a check that
+ * quietly excludes two of five kinds reads as "everything is accounted for".
+ */
+const UNRECONCILED_KINDS: readonly string[] = ["category", "occurrence"];
+
+/**
+ * The reconciliation line. Prints the exclusions even when the count is zero-ish
+ * so the reader knows the boundary of the check they are trusting.
+ */
+function renderUnaccounted(unaccounted: DeepSeekCallRecord[]): string[] {
+  if (unaccounted.length === 0) return [];
+  const lines = [
+    "",
+    `⚠️  Paid calls with no reported outcome: ${unaccounted.length}`,
+    `    (excludes ${UNRECONCILED_KINDS.join(" + ")} calls, which have no per-event row)`,
+  ];
+  for (const c of unaccounted) {
+    lines.push(`- ${c.source}  ${c.title}  ${c.kind} → ${c.outcome}`);
+  }
+  lines.push(
+    "    Each of these was billed and claimed success while showing nothing.",
+    "    Usually a resolve path that does not feed autofix-buffer.",
+  );
+  return lines;
+}
+
+/**
+ * Paid calls that claimed success and produced nothing the digest shows.
+ *
+ * The digest is assembled from what each code path volunteers: the date
+ * section comes from `autofix-buffer`, whose `recordDateAutoResolved` had ONE
+ * caller while four paths resolve dates. Nothing compared the calls we paid for
+ * against the outcomes we print, so a path that forgot to report was invisible
+ * and the way we found out was a token bill weeks later. Three instances so
+ * far: the eventbrite date calls (2026-09-05, two `resolved` rows in no
+ * section), the occurrence answers discarded below the gate (fixed in
+ * bede869b), and the sistic `learn` calls that printed `resolved` having
+ * persisted nothing (2026-08-14, 15,402 tokens).
+ *
+ * Only `resolved` calls are chased: a `failed` / `truncated` /
+ * `low-confidence` row already states its own outcome, so there is nothing
+ * missing to find.
+ *
+ * Matching is by title, which is what the call log and the item lists have in
+ * common. A title collision can only ever HIDE a discrepancy, never invent
+ * one, so the check stays conservative.
+ */
+export function unaccountedPaidCalls(digest: ScrapeDigest): DeepSeekCallRecord[] {
+  const calls = digest.deepseek?.calls ?? [];
+  if (calls.length === 0) return [];
+
+  const reported = new Set<string>();
+  for (const i of digest.date?.autoResolved ?? []) reported.add(i.title);
+  for (const i of digest.date?.needsReview ?? []) reported.add(i.title);
+  for (const i of digest.price?.fixed ?? []) reported.add(i.title);
+  for (const i of digest.category?.fixed ?? []) reported.add(i.title);
+  for (const o of digest.deepseek?.learn_outcomes ?? []) reported.add(o.title);
+
+  return calls.filter(
+    (c) =>
+      c.outcome === "resolved" && !UNRECONCILED_KINDS.includes(c.kind) && !reported.has(c.title),
+  );
+}
+
 function renderLearnOutcomes(outcomes: NonNullable<DeepSeekStats["learn_outcomes"]>): string[] {
   if (outcomes.length === 0) return [];
 
@@ -405,7 +478,7 @@ function renderTokenUsage(stats: DeepSeekStats): string[] {
   return lines;
 }
 
-function renderDeepSeekSection(stats: DeepSeekStats): string {
+function renderDeepSeekSection(stats: DeepSeekStats, unaccounted: DeepSeekCallRecord[]): string {
   const lines = ["──── DeepSeek API ────", `Total API calls: ${stats.total_api_calls}`];
 
   // `total_api_calls` counts LOGICAL calls; the provider bills per HTTP
@@ -439,6 +512,7 @@ function renderDeepSeekSection(stats: DeepSeekStats): string {
   }
 
   lines.push(...renderCallLog(stats.calls ?? []));
+  lines.push(...renderUnaccounted(unaccounted));
   lines.push(...renderTokenUsage(stats));
 
   // Cross-cron answer cache (deepseek_date_cache). Hits are calls
@@ -453,19 +527,33 @@ function renderDeepSeekSection(stats: DeepSeekStats): string {
     lines.push("", `Date cache hits (saved): ${cacheTotal} — ${breakdown}`);
   }
 
-  // NOTE: this counter includes phase-2 rule-learning calls, which share the date
-  // endpoint and are billed the same way — `total_api_calls` reads it, so
-  // excluding them would under-report spend. The per-call log separates them by
-  // `kind` ("date" vs "learn"), and the label says so here because two learn
-  // calls silently doubling this number is what made the 2026-08-14 digest read
-  // as 4 date extractions when only 2 happened.
-  const dateEntries = Object.entries(stats.date_calls_by_source).sort((a, b) => b[1] - a[1]);
-  if (dateEntries.length > 0) {
-    const dateTotal = dateEntries.reduce((sum, [, n]) => sum + n, 0);
-    const learnCount = (stats.calls ?? []).filter((c) => c.kind === "learn").length;
-    const note = learnCount > 0 ? `, incl. ${learnCount} rule-learning` : "";
-    lines.push("", `Date (${dateTotal} calls${note}) by source:`);
-    for (const [source, count] of dateEntries) lines.push(`- ${source}: ${count}`);
+  // Per-source counts for every kind that bills per event, each in its own
+  // bucket. The date bucket used to absorb occurrence and rule-learning calls
+  // too, which is why the label had to disclaim itself — 2026-08-14 read as 4
+  // date extractions when only 2 happened, and 2026-09-05 credited gbtb with a
+  // date call it never made. The buckets are separate now, so the label can be
+  // literal.
+  const perKind: Array<[string, Record<string, number> | undefined]> = [
+    ["Date", stats.date_calls_by_source],
+    ["Occurrence", stats.occurrence_calls_by_source],
+    ["Rule learning", stats.learn_calls_by_source],
+    ["Price", stats.price_calls_by_source],
+  ];
+  for (const [label, map] of perKind) {
+    const entries = Object.entries(map ?? {}).sort((a, b) => b[1] - a[1]);
+    if (entries.length === 0) continue;
+    const total = entries.reduce((sum, [, n]) => sum + n, 0);
+    lines.push("", `${label} (${total} calls) by source:`);
+    for (const [source, count] of entries) lines.push(`- ${source}: ${count}`);
+  }
+  // Category is billed per BATCH across mixed sources, so it has no per-source
+  // row — but leaving it out of this block entirely is how 80% of the
+  // 2026-09-05 spend went unlisted here.
+  if (stats.category_batches > 0) {
+    lines.push(
+      "",
+      `Category (${stats.category_batches} batch${stats.category_batches === 1 ? "" : "es"}, ${stats.category_events} events) — billed per batch, mixed sources`,
+    );
   }
 
   lines.push(...renderLearnOutcomes(stats.learn_outcomes ?? []));
@@ -1208,11 +1296,31 @@ function stripTabulatedBlocks(section: string): string {
 }
 
 /** `2026-11-06T16:00:00+00:00` → `2026-11-06 16:00` for a table cell. */
-function shortTime(iso: string): string {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
+/**
+ * Render a timestamp for the digest, in SGT.
+ *
+ * Was a regex slice of the ISO digits, which is only correct when the string
+ * happens to be written in SGT. It is not always: `auto-fix.ts` builds
+ * `"...T00:00:00+08:00"` for a fresh answer, while the same answer replayed
+ * from `deepseek_date_cache` (a `timestamptz` column) comes back as
+ * `"2026-09-20T16:00:00+00:00"`. Slicing that printed SGT midnight as
+ * "2026-09-20 16:00" — one day early, with a 16:00 that is not a start time at
+ * all. On 2026-09-05 all six auto-resolved rows were cache hits, so all six
+ * were wrong, and the raw text of each ("21 - 27 Sep 2026" against a printed
+ * 2026-09-20) is what gives it away.
+ *
+ * Converting rather than slicing also makes the two shapes render identically,
+ * so an event no longer reads differently on the day it was paid for than on
+ * the days it is served from cache.
+ *
+ * Exported for the test that pins those live values.
+ */
+export function renderDigestTime(iso: string): string {
+  const dt = fromISO(iso);
   // Unparseable input is shown verbatim rather than blanked — a malformed
   // timestamp is exactly the defect this column exists to reveal.
-  return m ? `${m[1]} ${m[2]}` : iso;
+  if (!dt.isValid) return iso;
+  return dt.setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
 }
 
 /**
@@ -1255,7 +1363,7 @@ function renderTables(digest: ScrapeDigest): SectionTables {
         {
           head: "Resolved to",
           nowrap: true,
-          cell: (e) => `<b style="color:${C.date}">${esc(shortTime(e.time))}</b>`,
+          cell: (e) => `<b style="color:${C.date}">${esc(renderDigestTime(e.time))}</b>`,
         },
         {
           head: "Rule",
@@ -1332,7 +1440,10 @@ function renderTables(digest: ScrapeDigest): SectionTables {
           head: "Outcome",
           nowrap: true,
           cell: (c) => {
-            const bad = /fail|reject|error|unresolved/i.test(c.outcome);
+            // `truncated` is listed explicitly: it matches none of the words
+            // below, so a ceiling cut-off would have rendered in the OK colour
+            // — a wasted call reading as a good one.
+            const bad = /fail|reject|error|unresolved|truncated/i.test(c.outcome);
             return `<b style="color:${bad ? C.alert : C.ok}">${esc(c.outcome)}</b>`;
           },
         },
@@ -1473,20 +1584,29 @@ function renderTables(digest: ScrapeDigest): SectionTables {
     ),
   );
 
-  // Per-source date and price call counts. One table, `Kind` telling them apart —
-  // both are "how many calls did this source cost", so two grids would be noise.
+  // Per-source call counts for EVERY kind. One table, `Kind` telling them
+  // apart — they all answer "how many calls did this source cost", so separate
+  // grids would be noise.
+  //
+  // It used to read only the date and price buckets, and `recordDateCall` used
+  // to file occurrence and learn calls as `date`. Both showed on 2026-09-05:
+  // gbtb's occurrence call was labelled `date`, the two category batches (80%
+  // of the day's tokens) were absent entirely, and the rows summed to 5 under a
+  // printed "Total API calls: 7". The rows now reconcile to that total, and
+  // `email-call-count-table.test.ts` pins it.
   type CallCountRow = { kind: string; source: string; calls: number };
+  const byKind = (kind: string, map: Record<string, number> | undefined): CallCountRow[] =>
+    Object.entries(map ?? {}).map(([source, calls]) => ({ kind, source, calls }));
   const callCountRows: CallCountRow[] = [
-    ...Object.entries(deepseek?.date_calls_by_source ?? {}).map(([source, calls]) => ({
-      kind: "date",
-      source,
-      calls,
-    })),
-    ...Object.entries(deepseek?.price_calls_by_source ?? {}).map(([source, calls]) => ({
-      kind: "price",
-      source,
-      calls,
-    })),
+    ...byKind("date", deepseek?.date_calls_by_source),
+    ...byKind("occurrence", deepseek?.occurrence_calls_by_source),
+    ...byKind("learn", deepseek?.learn_calls_by_source),
+    ...byKind("price", deepseek?.price_calls_by_source),
+    // Billed per BATCH across mixed sources, hence the synthetic source name —
+    // the same one `token_usage_by_source` uses.
+    ...(deepseek?.category_batches
+      ? [{ kind: "category", source: "category-batch", calls: deepseek.category_batches }]
+      : []),
   ].sort((a, b) => b.calls - a.calls);
 
   out.push(
@@ -1892,7 +2012,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // always implies `total_api_calls > 0` and this guard already covers it. (A
   // learn-only run also could not reach here — `hasContent` above returns first.)
   if (deepseek && (deepseekTotal > 0 || dateCacheTotal > 0 || categoryCacheTotal > 0)) {
-    sections.push("", renderDeepSeekSection(deepseek));
+    sections.push("", renderDeepSeekSection(deepseek, unaccountedPaidCalls(digest)));
   }
 
   const failuresSection = renderFailuresSection(ruleSaveFailures);

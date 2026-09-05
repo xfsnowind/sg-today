@@ -53,10 +53,15 @@ Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 
 **Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("$0 weekend" / "every one free") unless the carousel actually delivers it.
 
-**Event count is a HARD FLOOR, not a soft cap (mandatory).** An Instagram reel MUST ship exactly **9 event slides** (plus the cover) — never fewer. **Exception: the `tech` theme's floor is 6**, because it is filtered to a single narrow category whose pool runs ~5–14 usable events per week; read the floor from `eventFloor(theme, "instagram")` in `src/social/types.ts` rather than assuming 9. If lead-time, cluster-cap, or image-quality filtering drains the picked set below 9, you MUST backfill from the wider candidate pool (`queryEvents` is called with `max * 3` candidates precisely so a floor of 9 survives the filters) until 9 valid events remain. If the pool genuinely cannot supply 9, widen the date window; only if that still fails do you relax the cluster cap (cluster-3 is a lesser evil than an 8-slide reel). Shipping 7 or 8 slides "because the rest were filtered" is a DEFECT — a fresh audit will FAIL the post on count. Do NOT "lower the cap to match what's left."
+**Event count has a TARGET and a FLOOR, and they are different numbers.** Read both from `src/social/types.ts` — never hardcode:
+
+- `eventTarget(theme, "instagram")` = **14** (tech: 6) — what to aim for. **14 events + `reel/00-cover.jpg` = 15 frames**, the owner's "15 pics, as many as possible" (2026-09-05). The reel runs **29.0s** at the default 2.4s/frame with 0.5s crossfades; every audio bed is ≥57.8s so the track picker is unaffected.
+- `eventFloor(theme, "instagram")` = **9** (tech: 6) — the only number that makes the post invalid. `social:image-lint` and a fresh audit FAIL below it.
+
+So: aim for 14, backfill from the wider candidate pool if lead-time / cluster-cap / image-quality filtering drains the set (`queryEvents` is called with `max * 3` candidates for exactly this), widen the date window before relaxing the cluster cap. **But a 12-slide reel is valid output, not a defect** — do not pad to reach 14 by duplicating an event or splitting one across two slides. Shipping under **9** is the defect. `tech` stays at 6 for both numbers because its category pool cannot honestly fill more."
 
 Optional flags the user may specify:
-- `--max-events N` — event count per post (default and floor: 9; raising it is allowed, lowering below 9 is not for normal generation).
+- `--max-events N` — event count per post (default = `eventTarget` = 14, tech 6; the FLOOR is 9, tech 6). Raising above the target is allowed; going below the floor is not for normal generation.
 - `--date YYYY-MM-DD` — override the reference date for the date filter.
 
 ## Event Selection — persona-driven (local SG citizen / Malaysian / SEA expat)
@@ -170,7 +175,7 @@ cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
     const { THEMES } = await import("./src/social/types.js");
     const { queryEvents, toSelectedEvent } = await import("./src/social/query.js");
     const theme = process.argv[1];
-    const maxEvents = parseInt(process.argv[2] ?? "9", 10);
+    const maxEvents = parseInt(process.argv[2] ?? "14", 10);   // eventTarget("<theme>", "instagram")
     const { events, dateRange } = await queryEvents(THEMES[theme], maxEvents, "general");
     console.log(JSON.stringify({ theme, dateRange, events: events.map(toSelectedEvent) }, null, 2));
   })();
@@ -793,7 +798,7 @@ Measured 2026-08-26, the last 17 captions ran **436–1395 chars** — every one
 budget. The cause was enumerating every event as its own line at ~132 chars each;
 9 of those is ~1188 chars before the hook. So:
 
-- **Do NOT list all 9 events.** The reel's 9 slides carry the full list — that is
+- **Do NOT list all 14 events.** The reel's 15 frames carry the full list — that is
   their job. The caption's job is to make someone watch it. (3 of the 4 most
   recent captions already enumerate zero events; the 9-slide floor applies to
   SLIDES, never to caption lines.)

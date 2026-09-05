@@ -25,7 +25,10 @@
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-const callDeepSeek = vi.fn();
+// vi.hoisted: the deepseek-cache mock below is now async (it spreads the real
+// module to keep the cache-write policy unstubbed), which moves factory
+// evaluation ahead of plain top-level consts.
+const { callDeepSeek } = vi.hoisted(() => ({ callDeepSeek: vi.fn() }));
 const saveRule = vi.fn();
 const isRuleBodySafe = vi.fn();
 const isRegexPatternSafe = vi.fn();
@@ -34,6 +37,7 @@ const recordLearnOutcome = vi.fn();
 
 vi.mock("../../src/lib/deepseek.js", () => ({
   callDeepSeek: (...a: unknown[]) => callDeepSeek(...a),
+  callDeepSeekWithFailure: async (...a: unknown[]) => ({ response: await callDeepSeek(...a) }),
 }));
 vi.mock("../../src/lib/rule-engine.js", () => ({
   saveRule: (...a: unknown[]) => saveRule(...a),

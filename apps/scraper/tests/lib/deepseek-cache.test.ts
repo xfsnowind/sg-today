@@ -214,3 +214,62 @@ describe("putCachedDeepSeekDate", () => {
     ).rejects.toThrow(/permission denied/);
   });
 });
+
+/**
+ * `hit_count` never left 1.
+ *
+ * The migration that created the table says "last_hit_at + hit_count let admins
+ * identify hot-vs-cold cache rows", and the read path does UPDATE it — with
+ * `(data.hit_count ?? 0) + 1`. But `hit_count` was not in the SELECT column
+ * list, so `data.hit_count` was always undefined and every bump wrote 1.
+ *
+ * Measured on the live table 2026-09-05: 125 rows, **125** of them at
+ * hit_count = 1, while 118 had a `last_hit_at` on a strictly later day than
+ * their `created_at` — i.e. they demonstrably were re-served, some of them for
+ * months. The digest reported 170 avoided calls that day and the only column
+ * that could show which rows earn their keep read 1 everywhere.
+ */
+describe("getCachedDeepSeekDate hit_count telemetry", () => {
+  function mockSelectCapturingUpdate(row: Record<string, unknown>) {
+    const updatePayloads: Record<string, unknown>[] = [];
+    const selectedColumns: string[] = [];
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockImplementation((cols: string) => {
+        selectedColumns.push(cols);
+        return {
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
+            }),
+          }),
+        };
+      }),
+      update: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
+        updatePayloads.push(payload);
+        return {
+          eq: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
+        };
+      }),
+    });
+    return { updatePayloads, selectedColumns };
+  }
+
+  it("increments from the row's real hit_count", async () => {
+    const { updatePayloads, selectedColumns } = mockSelectCapturingUpdate({
+      start_time: "2026-04-07T10:30:00+08:00",
+      end_time: null,
+      confidence: 95,
+      is_recurring: false,
+      occurrence_dates: null,
+      created_at: new Date(Date.now() - 1_000_000).toISOString(),
+      hit_count: 7,
+    });
+
+    await getCachedDeepSeekDate("sportshub", "21 - 27 Sep 2026");
+    // The telemetry UPDATE is fire-and-forget, so let the microtask run.
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(selectedColumns[0]).toContain("hit_count");
+    expect(updatePayloads[0]?.hit_count).toBe(8);
+  });
+});

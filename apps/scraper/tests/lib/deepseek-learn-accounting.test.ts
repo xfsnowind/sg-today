@@ -164,11 +164,17 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
     );
   });
 
-  it("keeps counting a learn call against the date-call quota tally", async () => {
+  it("keeps counting a learn call against the quota tally, in the learn bucket", async () => {
     // `recordDateCall` feeds `total_api_calls`, which the audit report reads as
     // "requests we spent". A learn call IS a billed request, so removing it from
-    // that tally would trade one under-reporting bug for another. Only the
-    // per-call log's `kind` changes.
+    // that tally would trade one under-reporting bug for another.
+    //
+    // UPDATED 2026-09-05: the counter now takes the KIND, because filing every
+    // kind under `date` is what let the digest credit gbtb with a date call it
+    // never made (it was an occurrence call). The claim this case protects —
+    // "a learn call still counts as spend" — is unchanged and is pinned on the
+    // total itself by deepseek-call-kind-buckets.test.ts; here we only check
+    // that the call is still counted, under the right kind.
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: { pattern_name: "p" } })),
@@ -177,6 +183,6 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
 
     await callDeepSeek("sistic", "raw", { title: "t", learnRule: true });
 
-    expect(recordDateCall).toHaveBeenCalledWith("sistic");
+    expect(recordDateCall).toHaveBeenCalledWith("sistic", "learn");
   });
 });

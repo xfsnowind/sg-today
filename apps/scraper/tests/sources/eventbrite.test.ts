@@ -6,6 +6,11 @@ vi.hoisted(() => {
   process.env.EVENTBRITE_API_KEY = "test-api-key";
 });
 
+const { mockGetCachedDate, mockPutCachedDate } = vi.hoisted(() => ({
+  mockGetCachedDate: vi.fn(),
+  mockPutCachedDate: vi.fn(),
+}));
+
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
     from: () => ({
@@ -24,8 +29,8 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 vi.mock("../../src/lib/deepseek-cache.js", () => ({
-  getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
-  putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
+  getCachedDeepSeekDate: mockGetCachedDate,
+  putCachedDeepSeekDate: mockPutCachedDate,
   hashRawText: (s: string, t: string) => `${s}:${t}`,
   CACHE_TTL_DAYS: 30,
 }));
@@ -123,6 +128,10 @@ const sampleEvents = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // clearAllMocks wipes the implementations set at declaration time, so the
+  // cache defaults (miss / write-ok) are restored per test.
+  mockGetCachedDate.mockResolvedValue(null);
+  mockPutCachedDate.mockResolvedValue(undefined);
   // Clear DEEPSEEK_API_KEY to avoid DeepSeek enrichment path
   delete process.env.DEEPSEEK_API_KEY;
 });
@@ -448,18 +457,20 @@ describe("scrapeEventbrite", () => {
 
   it("leaves review_status null when DeepSeek returns low confidence for a multi-day event", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
+    const lowConfidence = {
+      extracted: {
+        start_date: "2026-04-01",
+        start_time: "09:00",
+        end_date: null,
+        end_time: null,
+      },
+      is_reusable: false,
+      confidence: 50, // low → skipped, and too shaky to cache
+      rule: null,
+    };
     vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: vi.fn().mockResolvedValue({
-        extracted: {
-          start_date: "2026-04-01",
-          start_time: "09:00",
-          end_date: null,
-          end_time: null,
-        },
-        is_reusable: false,
-        confidence: 50, // low → skipped
-        rule: null,
-      }),
+      callDeepSeek: vi.fn().mockResolvedValue(lowConfidence),
+      callDeepSeekWithFailure: vi.fn().mockResolvedValue({ response: lowConfidence }),
     }));
 
     const recurringEvent = [
@@ -609,6 +620,9 @@ describe("scrapeEventbrite", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       callDeepSeek: mockCallDeepSeek,
+      callDeepSeekWithFailure: async (...a: unknown[]) => ({
+        response: await mockCallDeepSeek(...a),
+      }),
     }));
 
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
@@ -678,6 +692,9 @@ describe("scrapeEventbrite", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       callDeepSeek: mockCallDeepSeek,
+      callDeepSeekWithFailure: async (...a: unknown[]) => ({
+        response: await mockCallDeepSeek(...a),
+      }),
     }));
 
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
@@ -742,6 +759,9 @@ describe("scrapeEventbrite", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       callDeepSeek: mockCallDeepSeek,
+      callDeepSeekWithFailure: async (...a: unknown[]) => ({
+        response: await mockCallDeepSeek(...a),
+      }),
     }));
 
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
@@ -796,6 +816,9 @@ describe("scrapeEventbrite", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       callDeepSeek: mockCallDeepSeek,
+      callDeepSeekWithFailure: async (...a: unknown[]) => ({
+        response: await mockCallDeepSeek(...a),
+      }),
     }));
 
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
@@ -905,6 +928,9 @@ describe("scrapeEventbrite", () => {
 
     vi.doMock("../../src/lib/deepseek.js", () => ({
       callDeepSeek: mockCallDeepSeek,
+      callDeepSeekWithFailure: async (...a: unknown[]) => ({
+        response: await mockCallDeepSeek(...a),
+      }),
     }));
 
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
@@ -1797,5 +1823,204 @@ describe("title-based end_date fix", () => {
     const endDate = new Date(inserted[0].end_time);
     const endSGT = endDate.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
     expect(endSGT).toBe("2026-06-25");
+  });
+});
+
+describe("eventbrite DeepSeek answer cache", () => {
+  /**
+   * 2026-09-05: two calls for "Professional Business Networking Session with
+   * BNI Ambitious Singapore" (992 + 1,267 tokens, both logged `resolved`), and
+   * the events show up in NO section of the digest. The cache write sat inside
+   * the `confidence >= 80 && start_date` branch, so an answer that named no
+   * usable time was thrown away and re-bought on the next scrape — and on
+   * every scrape after that.
+   */
+  it("remembers a confident 'no usable time' answer instead of re-buying it", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const noTime = {
+      extracted: { start_date: null, start_time: null, end_date: null, end_time: null },
+      is_reusable: false,
+      confidence: 95,
+      rule: null,
+    };
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: vi.fn().mockResolvedValue(noTime),
+      callDeepSeekWithFailure: vi.fn().mockResolvedValue({ response: noTime }),
+    }));
+
+    const midnightEvent = [
+      {
+        id: "no-time-1",
+        name: "Professional Business Networking Session with BNI Ambitious Singapore",
+        summary: "A networking session whose description never names a clock time at all",
+        start_date: "2026-09-10",
+        start_time: "08:00",
+        end_date: "2026-09-10",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/bni.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
+      }
+      if (typeof url === "string" && url.includes("/events/no-time-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Join us for a productive networking session with local business owners. Bring plenty of business cards and an appetite for referrals.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+
+    expect(mockPutCachedDate).toHaveBeenCalledWith("eventbrite", expect.any(String), {
+      startTime: null,
+      endTime: null,
+      confidence: 95,
+    });
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("spends no call when the cache already holds that no-time answer", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    // ONE spy behind both entry points. Asserting only on
+    // `callDeepSeekWithFailure` would pass vacuously against any code that
+    // still went through `callDeepSeek` — verified: this case passed against
+    // the unfixed source for exactly that reason.
+    const askedDeepSeek = vi.fn().mockResolvedValue({ response: null });
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: askedDeepSeek,
+      callDeepSeekWithFailure: askedDeepSeek,
+    }));
+    mockGetCachedDate.mockResolvedValue({
+      startTime: null,
+      endTime: null,
+      confidence: 95,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+
+    const midnightEvent = [
+      {
+        id: "no-time-2",
+        name: "Professional Business Networking Session with BNI Ambitious Singapore",
+        summary: "The same series, one week later, same description, same missing clock time",
+        start_date: "2026-09-17",
+        start_time: "08:00",
+        end_date: "2026-09-17",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/bni.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
+      }
+      if (typeof url === "string" && url.includes("/events/no-time-2")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Join us for a productive networking session with local business owners. Bring plenty of business cards and an appetite for referrals.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+
+    expect(askedDeepSeek).not.toHaveBeenCalled();
+    // Nothing new to store, either — the row is already there.
+    expect(mockPutCachedDate).not.toHaveBeenCalled();
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+});
+
+/**
+ * Whatever DeepSeek fixes here has to show up in the digest.
+ *
+ * 2026-09-05: subject line "6 auto-fixed", table listing six sportshub rows —
+ * and, further down the same email, two eventbrite date calls marked
+ * `resolved`. Those two events appear in no section of the digest at all,
+ * because `recordDateAutoResolved` had a single caller in `lib/inline-autofix.ts`
+ * and eventbrite reaches DeepSeek by its own path. The live table holds 29
+ * eventbrite rows at `review_status = auto_resolved`, none of which was ever
+ * reported.
+ */
+describe("eventbrite date fixes reach the digest", () => {
+  it("reports a fresh DeepSeek resolution", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const answer = {
+      confidence: 95,
+      extracted: {
+        start_date: "2026-05-10",
+        start_time: "19:30",
+        end_date: null,
+        end_time: null,
+      },
+    };
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: vi.fn().mockResolvedValue(answer),
+      callDeepSeekWithFailure: vi.fn().mockResolvedValue({ response: answer }),
+    }));
+
+    const midnightEvent = [
+      {
+        id: "report-1",
+        name: "Mystery Night Show",
+        summary: "A mysterious show with no clear schedule info that is longer than twenty chars",
+        start_date: "2026-05-10",
+        start_time: "08:00",
+        end_date: "2026-05-10",
+        end_time: "08:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/mystery.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
+      }
+      if (typeof url === "string" && url.includes("/events/report-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Join us for an evening of mystery and excitement. The show starts when the sun goes down, doors open early for VIP guests.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const { drainAutoFix, resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    resetAutoFixBuffer();
+    await scrapeEventbrite();
+    const drained = drainAutoFix();
+
+    expect(drained.date.autoResolved).toEqual([
+      expect.objectContaining({ title: "Mystery Night Show", source: "eventbrite" }),
+    ]);
+
+    vi.doUnmock("../../src/lib/deepseek.js");
   });
 });

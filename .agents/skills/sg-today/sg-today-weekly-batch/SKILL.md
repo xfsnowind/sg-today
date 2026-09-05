@@ -45,7 +45,7 @@ Verify   (main thread)            Check all 24 caption files + 12 image sets exi
 **Why this split — the design rationale (DO NOT change without re-reading this).**
 
 - *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 12 sub-agents started selection in parallel, all 12 would see an empty dedup set → all 12 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
-- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~10-15 min job (download 9-12 raw images, write 9-12 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes). 8 in parallel finishes in ~the same wall-clock as 1, saving roughly an order of magnitude.
+- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write 6-17 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes — the 2026-09-05 target raise from 12/9 to 17/14 grew this per-agent, not the fan-out). 12 in parallel finishes in ~the same wall-clock as 1, saving roughly an order of magnitude.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. Total ~8 caption files of ~250 words each = light writing, faster done in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
 
@@ -154,18 +154,32 @@ The 6-day window covers the whole cadence. **No same-day cluster — every theme
 
 For each theme in canonical broad→narrow order, AND for each platform in `[rednote, instagram]`:
 
-**Event count is a HARD FLOOR, not a soft cap — and the floor is PER THEME.** Read it from `eventFloor(theme, platform)` in `src/social/types.ts`; never hardcode 12/9:
+**Event count has TWO numbers, both PER THEME, and they mean different things.** Read them from `src/social/types.ts`; never hardcode:
 
-| Theme | rednote floor | instagram floor |
+| Theme | `eventTarget` RN / IG | `eventFloor` RN / IG |
 |---|---|---|
-| `tech` | **6** | **6** |
-| every other theme | 12 | 9 |
+| `tech` | **6 / 6** | **6 / 6** |
+| every other theme | **17 / 14** | 12 / 9 |
 
-`tech` is category-filtered to a genuinely thin pool — measured 14 usable events in the nearest release week but only ~5 in each of the two weeks after. Holding it to 12 would force either duplicate events or a slide into generic digital-skills workshops, so it ships shorter instead. **A 6-slide tech post is correct output, not a failure.**
+- **`eventTarget(theme, platform)`** — what Phase A aims to fill. Raised from 12/9 to 17/14 on 2026-09-05 (owner's call: "IG 15 pics as many as possible, RedNote max 18").
+- **`eventFloor(theme, platform)`** — the only number that makes a post *invalid*. `social:image-lint` FAILs below it and Phase D FAILs below it. Unchanged.
 
-`queryEvents` is asked for `max * 3` candidates precisely so the floor survives the local filters (cancelled / networking / online / lead-time) and the ≤2-per-cluster cap walk. If the walk leaves fewer than the floor, Phase A MUST backfill from the remaining candidates (the `clusterCapWalk` backfill branch does this) — widening the date window first, and only as a last resort relaxing the cluster cap — so each `/tmp/{platform}-{theme}.json` carries EXACTLY its floor. Phase B renderers render every event in that file and MUST NOT trim below it; if a renderer must drop a genuinely broken pick, it backfills to keep the count, never ships short. Phase D FAILs any post whose slide count is under **its own theme's** floor.
+**These are EVENT counts; the shipped image count is one higher, because every post carries a cover:**
 
-**If even the lowered floor cannot be met** (a dead week for `tech`, say), do NOT pad and do NOT silently ship short: surface it in the final report as a named limitation and let the user decide whether to skip that theme for the week.
+| Platform | events | images | note |
+|---|---|---|---|
+| rednote | 17 | `cover.jpg` + `event-1..17.jpg` = **18** | 18 is Xiaohongshu's hard per-note cap — an 18th event slide would be a 19th image and the composer rejects it |
+| instagram | 14 | `reel/00-cover.jpg` + `01..14.jpg` = **15 frames** | reel runs **29.0s** (`15 × 2.4 − 14 × 0.5`); every audio bed is ≥57.8s so the track picker still has choices |
+
+**Missing the target is normal; dropping under the floor is not.** Phase A takes as many as the pool supplies. A 13-slide IG post is valid output — it PASSES the lint, and the script prints it under `· N post(s) short of target (floor met, shipping)`. Only `⚠ UNDER FLOOR` is a problem. Do NOT pad either case: never split one event across two slides, never widen into filler to reach 17.
+
+`tech` deliberately does NOT expand — target and floor are both 6. Its category is thin (measured 14 usable in the nearest release week but ~5 in each of the two after), and a 17-wide ask would only reach the cluster-cap backfill and pad the post with generic digital-skills workshops. **A 6-slide tech post is correct output, not a failure.**
+
+`queryEvents` is asked for `max * 3` candidates (so 51 for a 17-target RN post) precisely so the count survives the local filters (cancelled / networking / online / lead-time) and the ≤2-per-cluster cap walk. `narrowCandidates` backfills past the cluster cap when that is the only way to reach the target. **At 17 the cap effectively stops constraining** — 16 clusters × 2 = 32 in theory, but real weeks cluster far tighter, so the backfill branch now fires on most posts. Repetition, not shortfall, is the new failure mode: Phase D's rhythm axis is what catches it, so weight that check harder than you did at 12.
+
+Phase B renderers render every event in their `/tmp/{platform}-{theme}.json` and MUST NOT trim below the **floor**; if a renderer must drop a genuinely broken pick, it backfills to keep the count where it can.
+
+**If even the floor cannot be met** (a dead week for `tech`, say), do NOT pad and do NOT silently ship short: surface it in the final report as a named limitation and let the user decide whether to skip that theme for the week.
 
 Run the committed script — do NOT hand-roll a per-run `.mjs` any more:
 
@@ -189,7 +203,7 @@ pnpm social:phase-a -- --themes tech,live-music
 | `--dry-run` | Print the resolved plan and exit. No queries, nothing written. |
 | `--force` | Re-select even where a finished `caption.md` already exists (default is to skip those). |
 
-The script derives its 12 jobs from `BATCH_THEMES` + `eventFloor()` in
+The script derives its 12 jobs from `BATCH_THEMES` + `eventTarget()` in
 `src/social/types.ts`, so **adding or removing a theme needs no change here** —
 edit `types.ts` and the next run picks it up. Selection logic lives in
 `src/social/phase-a.ts` and is unit-tested (`__tests__/phase-a.test.ts`); the
@@ -199,9 +213,22 @@ post whose pool could not fill its floor — **surface those to the user; never
 pad them.**
 
 > This replaced the old `scripts/_phase-a-{release-date}.mjs` copy-per-run
-> pattern. Those copies were gitignored and drifted: the last two on disk still
-> carried the retired `weekend-guide` job and predated `tech` / `live-music`, so
-> running one silently generated the wrong cadence. They have been deleted.
+> pattern. Those copies were gitignored and drifted badly. Verified on
+> 2026-09-05, the last two on disk (`_phase-a-2026-08-17`, `_phase-a-2026-08-24`)
+> carried a hardcoded **four**-theme `JOBS` array — week-preview / family /
+> weekend-essentials / next-week — so they predated both `tech` and
+> `live-music`, and their `max: 12` / `max: 9` predated the target/floor split.
+> Running one silently generated the wrong cadence at the wrong counts. Both
+> have now been deleted, along with the whole `_`-prefixed scratch family
+> (91 files) and `apps/scraper/tmp/social-batch/`, which only those copies read.
+>
+> An earlier version of this note also claimed they carried the retired
+> `weekend-guide` job. They did not — neither file mentions it. The real drift
+> was the missing themes, which is the harder one to notice: a four-theme run
+> looks like a successful run.
+>
+> **Do not recreate the pattern.** `scripts/_*` is gitignored as a whole now, so
+> a new per-run copy would be invisible to `git status` and to the lint gate.
 
 **Outputs after Phase A (for a run with release_date = 2026-06-08):**
 
@@ -249,7 +276,7 @@ Then cluster cap walk (≤ 2 per cluster), with **backfill past the cap if that 
 
 Both narrow the pool with `categoryFilter` before any scoring happens, so the usual "widen the date window" escape hatch is weaker for them:
 
-- **`tech`** (`categoryFilter: "tech"`, `dateFilter: "week"`). The pool is dominated by AI/GenAI workshops, library MakeIT sessions and meetups. Two consequences: (1) the existing `isNetworking` filter drops a real slice of it (virtual career/networking hubs), so expect the post-filter count to fall well short of 12 — that is why its floor is 6; (2) the cluster cap does almost nothing, because nearly everything lands in one or two clusters. **Prefer variety of format** (hands-on workshop vs. talk vs. hackathon vs. meetup) over strict cluster arithmetic here, and prefer events at a named venue over a generic community-centre room.
+- **`tech`** (`categoryFilter: "tech"`, `dateFilter: "week"`). The pool is dominated by AI/GenAI workshops, library MakeIT sessions and meetups. Two consequences: (1) the existing `isNetworking` filter drops a real slice of it (virtual career/networking hubs), so expect the post-filter count to fall well short of 12 — that is why both its target and its floor are 6; (2) the cluster cap does almost nothing, because nearly everything lands in one or two clusters. **Prefer variety of format** (hands-on workshop vs. talk vs. hackathon vs. meetup) over strict cluster arithmetic here, and prefer events at a named venue over a generic community-centre room.
 - **`live-music`** (`categoryFilter: "music"`, `dateFilter: "weekend-lookahead"`, `valueBias: "value"`). The pool is healthy (12–18 usable most weeks), but `music` mixes marquee concerts with community-band and music-appreciation listings. `scoreEvent` applies a **+2 `LIVE_MUSIC_KEYWORDS` bonus** (festival / fest / concert / party / live / gig / tour / night) ONLY for this theme, and `valueBias: "value"` already rewards ticket price and signature venues. Do NOT hard-filter on those keywords — a marquee show often has only the artist's name in the title. If the top of the ranking still reads as community-hall recitals, that is a signal to check the week rather than to loosen the filter.
 
 **Assign a cover C-template per theme — Phase A's job, NOT the renderer's.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so if each picks its own cover they all converge on the same one (this is the C02-monotony failure mode — every theme rendered an identical C02 grid). Phase A owns the assignment:
@@ -277,11 +304,13 @@ The repo root (run `git rev-parse --show-toplevel` if unsure). All pnpm/tsx from
 ## What's already done — DO NOT redo
 Event list pre-selected, cluster-cap-walked, image-enriched, persisted to
 `/tmp/{platform}-{theme}.json`. AUTHORITATIVE — do NOT re-query Supabase, do NOT
-re-rank, do NOT drop/add events. **Render EVERY event in that file — the count is a
-HARD FLOOR (12 for rednote, 9 for instagram). Do NOT trim below it for lead-time,
-cluster, or image reasons (Phase A already applied those filters and backfilled to the
-floor). If one pick has a genuinely unusable image, use a photo-light P×S combo rather
-than dropping the slide — never ship fewer than the floor.**
+re-rank, do NOT drop/add events. **Render EVERY event in that file.** Phase A already applied the lead-time, cluster
+and dedup filters and backfilled as far as the pool allowed, so the file IS the post.
+Do NOT trim for lead-time, cluster, or image reasons. If one pick has a genuinely
+unusable image, use a photo-light P×S combo rather than dropping the slide.
+The file holds up to `eventTarget` (17 rednote / 14 instagram; tech 6) and may
+legitimately hold fewer on a thin week — **never drop below `eventFloor`
+(12 rednote / 9 instagram; tech 6), which is what the lint and Phase D fail on.**
 
 A placeholder post.json is already at output/social/{publish_date}/{platform}/{theme}/post.json.
 OVERWRITE it with the final shape at Step 4.
@@ -293,8 +322,10 @@ OVERWRITE it with the final shape at Step 4.
 
 ## Reference template
 - Most recent matching `apps/scraper/scripts/_render-*-{platform}-*.mjs` + `_prep-*.mjs`
-  if present (both gitignored — they may be absent on a fresh clone; if so, build from
-  the skill + `single-image-templates.md` rather than hunting for a file).
+  if present — but **expect them to be absent**: `scripts/_*` is gitignored wholesale and
+  the entire scratch family was swept on 2026-09-05, so a fresh clone AND this working
+  tree both have none. Build from the skill + `single-image-templates.md` rather than
+  hunting for a file.
 
 **Platform output format (READ FIRST):**
 - **rednote** → 1080×1440 **carousel**: render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.
@@ -386,11 +417,30 @@ OVERWRITE it with the final shape at Step 4.
   - **rednote**: `## 标题` first line **≤ 20 chars STRICT** (emoji count — a
     leading emoji costs 1-2 of the 20 and adds nothing searchable);
     `## 正文` **600–800 chars**.
+
+    ⚠️ **At 17 events the per-event line must come down to ~30 chars, or the
+    body blows the 800 ceiling.** Measured on the 12-event 2026-09-07 batch:
+    event lines ran 34–49 chars (avg 43) and bodies landed 627–732. Add five
+    more at 43 and every theme overruns — `live-music` would hit ~947, past
+    even the 900 paste-safety line where XHS starts dropping `\n`. So budget it:
+
+    | | at 12 events | at 17 events |
+    |---|---|---|
+    | per-event line | ~43 chars | **~30 chars** |
+    | list total | ~510 | ~510 |
+    | surrounding prose | 120–290 | **90–290** |
+
+    Get the 13 chars by dropping the **bilingual title duplication** (pick one
+    name — "Police Pals 警察小伙伴" → "Police Pals") and using compact times
+    (`周四 下午4:00` → `周四16:00`). Do NOT get them by dropping the venue: for
+    RN the venue is often the hook (图书馆遛娃, 滨海湾…). Keep all 17 enumerated —
+    the slides and the list should agree.
   - **instagram**: `## Caption` body **150–500 chars**. Instagram allows 2200 but
-    500 is a deliberate editorial cap. **Do NOT enumerate all 9 events** — at
-    ~132 chars per event line that alone is ~1188 chars. The reel's 9 slides
+    500 is a deliberate editorial cap. **Do NOT enumerate all 14 events** — at
+    ~132 chars per event line that alone is ~1850 chars. The reel's 15 frames
     carry the list; the caption earns the watch. Name 2-3 marquee picks as a
-    teaser. Hook + 2-3 teasers + CTA lands ~350-450 naturally.
+    teaser. Hook + 2-3 teasers + CTA lands ~350-450 naturally. (The raised slide
+    target changes nothing here — this cap was never a function of slide count.)
   - Full table + why each number: `_shared/caption-limits.md`.
   - The Phase-D linter is the BACKSTOP. Overrunning it costs a whole re-render
     cycle, so count as you draft.
@@ -490,10 +540,20 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    behind each: `_shared/caption-limits.md`. (RN title ≤20 chars counting emoji;
    IG body 150–500; Threads ≤500 PER POST incl. each variant; FB hook 60–80.)
 4. Count integrity: image count = caption numbered items = cover/title count; no duplicate
-   event across two slides padding the count. **Count floor is PER THEME — read it from
-   `eventFloor(theme, platform)` in `src/social/types.ts`. For `tech` the floor is 6 on
-   both platforms; every other theme is 12 (rednote) / 9 (instagram). Do NOT FAIL a
-   6-slide tech post for being short — that is its correct length.**
+   event across two slides padding the count. **FAIL only below `eventFloor(theme,
+   platform)` in `src/social/types.ts` — `tech` 6 on both platforms, every other theme
+   12 (rednote) / 9 (instagram). Do NOT FAIL a post for missing `eventTarget`
+   (17 / 14):** that is a thin-pool week, not a defect, and the Phase A log already
+   reported it under `· short of target`. A 6-slide tech post and a 13-slide IG post are
+   both correct output. What DOES fail here is padding — a duplicated event, one event
+   split across two slides, or filler added to reach 17.
+
+   **Repetition is the new thing to check.** At a 17-wide target the ≤2-per-cluster cap
+   almost always ends up relaxed by `narrowCandidates`' backfill, so three-plus events
+   from one cluster is now common. That is accepted at selection time, but it lands on
+   Axis D (rhythm): four consecutive library storytimes reads as a broken post even
+   though every count check passes. Score Axis D harder than you would at 12 and call
+   out runs of same-cluster slides so the renderer can re-order them apart.
    **Lead-time — note it, do NOT raise it as a MUST-FIX.** There is deliberately **no per-event
    lead-time filter anywhere in `src/social/`**; the only lead-time concept in code is at the
    release-date level (`resolveReleaseDate` refuses a Monday that has already arrived). Meanwhile
@@ -600,7 +660,8 @@ Two soft cross-checks (warn, don't block):
      band against the 1/6-height ceiling (**covers included**), reel size and the
      presence of an aac audio stream, stray top-level `cover.jpg`/`event-*.jpg`
      in a reel-first IG post, slide count vs `post.json`, `source_url` on every
-     event, and the per-theme count floor via `eventFloor()`. Exits non-zero and
+     event, and the per-theme count floor via `eventFloor()` (the FLOOR, not
+     `eventTarget` — a post short of target still passes). Exits non-zero and
      names the file, the measured value and the bound.
 
      Why a script and not an audit item: the 2026-09-05 run put 12 posts through
@@ -697,5 +758,5 @@ Two soft cross-checks (warn, don't block):
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is still the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
-- Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventFloor()`.
+- Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventTarget()`; `eventFloor()` is only the lint/audit threshold.
 - Memory rules that constrain this skill: `feedback_caption_platforms` (4-platform coverage required), `feedback_social_skill_usage` (skill path mandatory, no `pnpm generate:social`), `feedback_rednote_tags` (≤10 tags, no `#SGToday` on RN).

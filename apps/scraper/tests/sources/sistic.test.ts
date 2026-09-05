@@ -14,9 +14,13 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
+const { mockGetCachedDate, mockPutCachedDate } = vi.hoisted(() => ({
+  mockGetCachedDate: vi.fn().mockResolvedValue(null),
+  mockPutCachedDate: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../../src/lib/deepseek-cache.js", () => ({
-  getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
-  putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
+  getCachedDeepSeekDate: mockGetCachedDate,
+  putCachedDeepSeekDate: mockPutCachedDate,
   hashRawText: (s: string, t: string) => `${s}:${t}`,
   CACHE_TTL_DAYS: 30,
 }));
@@ -1660,6 +1664,63 @@ describe("fetchDetailTime — DeepSeek failure handling", () => {
     expect(result).not.toBeNull();
     expect(result!.start).toBe("15:00");
     expect(result!.date).toBeNull();
+  });
+});
+
+/**
+ * A cached negative must skip the CALL, not the free parsers.
+ *
+ * The twin of "falls back to simple extraction when DeepSeek returns null"
+ * above. Steps 3 and 4 of `fetchDetailTime` run `parseTimeRange` /
+ * `parseTimeToHHMM` over `event_date` and `event_date_notes`; they cost
+ * nothing and know nothing about DeepSeek. A fresh negative answer falls
+ * through to them, so a cached one has to as well.
+ *
+ * Caught while re-reading the caching change: the first cut returned null the
+ * moment it saw a no-date row, which would have let the cache suppress a local
+ * parser that still worked — a token fix quietly costing dates, on every
+ * subsequent run and only for events whose answers had been cached.
+ */
+describe("fetchDetailTime — cached negative answer", () => {
+  it("still runs the free fallback parsers, and spends no call", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    mockGetCachedDate.mockResolvedValueOnce({
+      startTime: null,
+      endTime: null,
+      confidence: 95,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+
+    let deepseekCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: "Sun, 5 Apr 2026, 3pm",
+            event_date_notes:
+              "<p>Check schedule: Mon to Fri, various times between 10am and 8pm depending on availability</p>",
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      if (urlStr.includes("deepseek.com")) {
+        deepseekCalls += 1;
+        return { ok: false, status: 500 };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await fetchDetailTime("cached-negative-event");
+
+    expect(deepseekCalls).toBe(0);
+    // Step 3 still lifted 3pm out of `event_date`.
+    expect(result).not.toBeNull();
+    expect(result!.start).toBe("15:00");
+    // Nothing to re-write: the row is already in the cache.
+    expect(mockPutCachedDate).not.toHaveBeenCalled();
   });
 });
 

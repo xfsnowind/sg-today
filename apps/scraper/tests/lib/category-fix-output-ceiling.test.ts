@@ -1,0 +1,205 @@
+/**
+ * The category batch had NO output ceiling, and a ceiling alone would have
+ * broken it.
+ *
+ * 506e323b capped the date path on 2026-09-04 after one event produced 10,750
+ * completion tokens for nothing. The category path was left uncapped, and the
+ * next day's digest shows what that costs: two batches, `in 3,413 / out 20,929`
+ * together, of which batch 2 (15 events, anchor lane) accounts for 20,434 total
+ * — at least 17,021 of it output. Since the two batches' inputs sum to 3,413, a
+ * retry is arithmetically impossible (a second attempt alone would have needed
+ * more prompt tokens than both batches used), so that was ONE generation of
+ * ~18,300 output tokens. 86% of the day's entire output bill.
+ *
+ * Two things this pins, because the obvious fix is a trap:
+ *
+ * 1. The ceiling has to be PER EVENT and lane-aware. Measured per-event output:
+ *    ~292 in the plain lane (batch 1: 9 events), ~1,220 in the anchor lane
+ *    (batch 2: 15 events) — the 4x that `partitionAnchorBatches` exists to
+ *    contain. A flat ceiling that looks generous next to the plain lane (say
+ *    2,000) would truncate every full plain batch of 20, destroying twenty
+ *    classifications at a time. That is the fix introducing the bug.
+ *
+ * 2. A truncation must not lose the batch. The classifications are the point;
+ *    the anchors are a bonus that buys future `category_keywords` rules. So a
+ *    truncated anchor batch is re-asked WITHOUT the anchor task — the expensive
+ *    half — rather than returning [] and leaving 20 events uncategorised (and
+ *    uncached, so they would come back tomorrow and truncate again).
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: vi.fn().mockImplementation(() => ({
+      update: vi.fn().mockImplementation(() => ({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+      })),
+      upsert: vi.fn().mockResolvedValue({ error: null }),
+    })),
+  },
+}));
+vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+  clearCategoryKeywordCache: vi.fn(),
+}));
+vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+  putCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
+  getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
+  invalidateCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
+}));
+
+const { mockFetchWithUsage } = vi.hoisted(() => ({ mockFetchWithUsage: vi.fn() }));
+vi.mock("../../src/lib/deepseek.js", () => ({
+  fetchDeepSeekJson: vi.fn(),
+  fetchDeepSeekJsonWithUsage: mockFetchWithUsage,
+  sanitizeUntrusted: (t: string) => t.replace(/<\/?untrusted_data>/gi, ""),
+  UNTRUSTED_NOTE: "",
+  callDeepSeek: vi.fn(),
+  callDeepSeekPrice: vi.fn(),
+}));
+
+import { processBatch } from "../../src/lib/category-fix.js";
+import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
+
+function makeBatch(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `db-${i}`,
+    source_id: `ev-${i}`,
+    title: `Event ${i}`,
+    description: null,
+    source: "onepa",
+    category: ["others"],
+    is_free: false,
+  }));
+}
+
+function results(n: number) {
+  return { results: Array.from({ length: n }, (_, i) => ({ id: `db-${i}`, category: ["music"] })) };
+}
+
+const usage = (completion: number) => ({
+  prompt: 2100,
+  completion,
+  total: 2100 + completion,
+});
+
+beforeEach(() => {
+  resetStats();
+  mockFetchWithUsage.mockReset();
+  process.env.DEEPSEEK_API_KEY = "test-key";
+  delete process.env.SKIP_DEEPSEEK;
+});
+
+describe("category batch output ceiling", () => {
+  it("caps output per event and asks for MORE in the anchor lane", async () => {
+    mockFetchWithUsage.mockResolvedValue({
+      parsed: results(15),
+      usage: usage(4000),
+      attempts: 1,
+      timedOut: false,
+    });
+
+    await processBatch(makeBatch(15), { learnAnchor: false });
+    const plain = mockFetchWithUsage.mock.calls[0][0].max_tokens;
+
+    mockFetchWithUsage.mockClear();
+    await processBatch(makeBatch(15), { learnAnchor: true });
+    const anchor = mockFetchWithUsage.mock.calls[0][0].max_tokens;
+
+    // A ceiling at all — there was none, which is the whole defect.
+    expect(plain).toBeGreaterThan(0);
+    // Room for the measured plain-lane cost (~292/event) with real headroom...
+    expect(plain).toBeGreaterThan(15 * 292);
+    // ...and for the anchor lane's measured ~1,220/event, which is why one
+    // shared number cannot serve both.
+    expect(anchor).toBeGreaterThan(15 * 1220);
+    expect(anchor).toBeGreaterThan(plain);
+  });
+
+  it("leaves a full 20-event plain batch room to finish", async () => {
+    mockFetchWithUsage.mockResolvedValue({
+      parsed: results(20),
+      usage: usage(5900),
+      attempts: 1,
+      timedOut: false,
+    });
+
+    await processBatch(makeBatch(20), { learnAnchor: false });
+
+    // 20 x ~292 = ~5,840. A ceiling below that would silently destroy the
+    // biggest batches the orchestrator ever sends.
+    expect(mockFetchWithUsage.mock.calls[0][0].max_tokens).toBeGreaterThan(5840);
+  });
+
+  it("re-asks without the anchor task when the anchor batch truncates", async () => {
+    mockFetchWithUsage
+      .mockResolvedValueOnce({
+        parsed: null,
+        usage: usage(30000),
+        attempts: 1,
+        timedOut: false,
+        failure: "truncated",
+      })
+      .mockResolvedValueOnce({
+        parsed: results(15),
+        usage: usage(4400),
+        attempts: 1,
+        timedOut: false,
+      });
+
+    const out = await processBatch(makeBatch(15), { learnAnchor: true });
+
+    expect(mockFetchWithUsage).toHaveBeenCalledTimes(2);
+    // The retry drops the anchor half of the prompt — that is what makes it fit.
+    const firstPrompt = mockFetchWithUsage.mock.calls[0][0].messages[1].content;
+    const retryPrompt = mockFetchWithUsage.mock.calls[1][0].messages[1].content;
+    expect(firstPrompt).toContain("anchor");
+    expect(retryPrompt).not.toContain("anchor");
+    // The classifications survive; only the anchors are given up.
+    expect(out.fixed).toBe(15);
+
+    // ONE digest row, billed for both generations, and marked so a reader can
+    // see why it cost 34,400 output tokens.
+    const stats = getStats();
+    const call = stats.calls!.find((c) => c.kind === "category")!;
+    expect(call.usage!.completion).toBe(34400);
+    expect(call.outcome).toBe("resolved");
+    expect(call.retried_without_anchor).toBe(true);
+    expect(call.anchor_lane).toBe(true);
+  });
+
+  it("does not re-ask a truncated PLAIN batch — there is nothing left to drop", async () => {
+    mockFetchWithUsage.mockResolvedValue({
+      parsed: null,
+      usage: usage(12500),
+      attempts: 1,
+      timedOut: false,
+      failure: "truncated",
+    });
+
+    const out = await processBatch(makeBatch(20), { learnAnchor: false });
+
+    expect(mockFetchWithUsage).toHaveBeenCalledTimes(1);
+    expect(out.fixed).toBe(0);
+    // Visible as a truncation, not as a generic failure: the ceiling or
+    // BATCH_SIZE is the thing to look at.
+    const call = getStats().calls!.find((c) => c.kind === "category")!;
+    expect(call.outcome).toBe("truncated");
+  });
+
+  it("records which lane a batch was, so the 4x cost gap is visible", async () => {
+    mockFetchWithUsage.mockResolvedValue({
+      parsed: results(9),
+      usage: usage(2600),
+      attempts: 1,
+      timedOut: false,
+    });
+
+    await processBatch(makeBatch(9), { learnAnchor: false });
+
+    const call = getStats().calls!.find((c) => c.kind === "category")!;
+    // 2026-09-05 printed two category rows a reader could not tell apart, one
+    // of which cost 5x the other for 1.7x the events.
+    expect(call.anchor_lane).toBe(false);
+    expect(call.retried_without_anchor).toBeUndefined();
+  });
+});

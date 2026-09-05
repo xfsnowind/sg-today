@@ -21,9 +21,15 @@ import { writeFileSync } from "node:fs";
 export type DeepSeekCallKind = "date" | "price" | "category" | "occurrence" | "learn" | "onsale";
 
 /** resolved → confident enough to apply; low-confidence → answered but below
- *  the apply threshold; failed → no usable answer (HTTP error, timeout, bad
- *  shape). */
-export type DeepSeekCallOutcome = "resolved" | "low-confidence" | "failed";
+ *  the apply threshold; truncated → the `max_tokens` ceiling cut the answer
+ *  off mid-generation (deterministic for this prompt — see
+ *  `DeepSeekFailureKind`); failed → no usable answer for a TRANSPORT reason
+ *  (HTTP error, timeout, network) or a body that isn't our schema.
+ *
+ *  `truncated` was split out of `failed` on 2026-09-05: two rows that day read
+ *  `failed` at exactly the 800-token ceiling, which reads as "the provider let
+ *  us down" when in fact we stopped paying mid-answer. */
+export type DeepSeekCallOutcome = "resolved" | "low-confidence" | "truncated" | "failed";
 
 /** Token cost of one call, normalised from the provider's
  * `usage.{prompt,completion,total}_tokens`. Absent when no usage block. */
@@ -90,6 +96,29 @@ export interface DeepSeekCallRecord {
    * absent — a missing id must leave a gap, never shift its neighbours.
    */
   batch_source_ids?: (string | undefined)[];
+  /**
+   * True when a truncated first generation was re-asked at the raised ceiling
+   * (see `DATE_MAX_TOKENS_ESCALATED`). Reported because it is the only thing
+   * that explains a date row costing 3,200 tokens instead of ~600, and because
+   * a run full of escalations means the base ceiling is set wrong.
+   */
+  escalated?: boolean;
+  /**
+   * Category batches only: which lane produced this row.
+   *
+   * `partitionAnchorBatches` splits anchor-needing events into their own call
+   * because the anchor task provokes reasoning — measured 2026-09-05 at ~1,220
+   * output tokens per event against ~292 in the plain lane. The digest printed
+   * both lanes identically, so the 4x was invisible and the day's biggest line
+   * item looked like ordinary classification cost.
+   */
+  anchor_lane?: boolean;
+  /**
+   * Set when a truncated anchor batch was re-asked without the anchor task.
+   * Explains a doubled token count and tells the reader the classifications
+   * survived but the `category_keywords` anchors were given up.
+   */
+  retried_without_anchor?: boolean;
 }
 
 /**
@@ -139,6 +168,19 @@ export interface DeepSeekTokenBucket extends DeepSeekTokenUsage {
 
 export interface DeepSeekStats {
   date_calls_by_source: Record<string, number>;
+  /**
+   * Occurrence-backstop calls per source. Split out of
+   * `date_calls_by_source` on 2026-09-05, where the digest's "calls by source"
+   * table claimed gbtb had spent a DATE call when the cost belonged to the
+   * occurrence backstop — `recordDateCall` is invoked unconditionally inside
+   * `callDeepSeekWithFailure`, so every kind landed in the date bucket.
+   * `token_usage_by_source` already split correctly, which is what exposed it.
+   */
+  occurrence_calls_by_source: Record<string, number>;
+  /** Phase-2 rule-learning calls per source. Same misfiling, recorded once
+   * before for this kind: on 2026-08-14 two learn calls filed as `date` blamed
+   * extraction for 88% of sistic's bill. */
+  learn_calls_by_source: Record<string, number>;
   /** Per-source count of deepseek_date_cache hits. NOT in total_api_calls (no
    * HTTP traffic). */
   date_cache_hits_by_source: Record<string, number>;
@@ -209,6 +251,8 @@ export interface DeepSeekStats {
 export const CATEGORY_BATCH_SOURCE = "category-batch";
 
 let dateCallsBySource: Record<string, number> = {};
+let occurrenceCallsBySource: Record<string, number> = {};
+let learnCallsBySource: Record<string, number> = {};
 let dateCacheHitsBySource: Record<string, number> = {};
 let categoryBatches = 0;
 let categoryEvents = 0;
@@ -276,8 +320,21 @@ export function recordLearnOutcome(outcome: LearnOutcome): void {
   learnOutcomes.push({ ...outcome });
 }
 
-export function recordDateCall(source: string): void {
-  dateCallsBySource[source] = (dateCallsBySource[source] ?? 0) + 1;
+/**
+ * Count one per-event call against its source.
+ *
+ * `kind` decides the bucket. It defaults to `"date"` so the many existing call
+ * sites and test mocks that pass one argument keep their meaning; the name is
+ * historical (this counted only date calls until 2026-09-05).
+ */
+export function recordDateCall(source: string, kind: DeepSeekCallKind = "date"): void {
+  const bucket =
+    kind === "occurrence"
+      ? occurrenceCallsBySource
+      : kind === "learn"
+        ? learnCallsBySource
+        : dateCallsBySource;
+  bucket[source] = (bucket[source] ?? 0) + 1;
 }
 
 export function recordDateCacheHit(source: string): void {
@@ -321,11 +378,22 @@ export function recordOnSaleCacheHit(source: string): void {
 }
 
 export function getStats(): DeepSeekStats {
-  const dateTotal = Object.values(dateCallsBySource).reduce((a, b) => a + b, 0);
-  const priceTotal = Object.values(priceCallsBySource).reduce((a, b) => a + b, 0);
-  const onsaleTotal = Object.values(onsaleCallsBySource).reduce((a, b) => a + b, 0);
+  const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
+  // Every per-event bucket, so splitting `date` into date/occurrence/learn does
+  // NOT change the headline the audit report reads. `onsale` (#61) joins the
+  // same sum for the same reason: this total is computed HERE from the per-kind
+  // counters, not from `recordCallDetail`, so a kind that only logged a call
+  // detail would show in the token table while the headline under-reported.
+  const perEventTotal =
+    sum(dateCallsBySource) +
+    sum(occurrenceCallsBySource) +
+    sum(learnCallsBySource) +
+    sum(priceCallsBySource) +
+    sum(onsaleCallsBySource);
   return {
     date_calls_by_source: { ...dateCallsBySource },
+    occurrence_calls_by_source: { ...occurrenceCallsBySource },
+    learn_calls_by_source: { ...learnCallsBySource },
     date_cache_hits_by_source: { ...dateCacheHitsBySource },
     category_batches: categoryBatches,
     category_events: categoryEvents,
@@ -334,7 +402,7 @@ export function getStats(): DeepSeekStats {
     price_calls_by_source: { ...priceCallsBySource },
     onsale_calls_by_source: { ...onsaleCallsBySource },
     onsale_cache_hits_by_source: { ...onsaleCacheHitsBySource },
-    total_api_calls: dateTotal + categoryBatches + priceTotal + onsaleTotal,
+    total_api_calls: perEventTotal + categoryBatches,
     // Deep copies — a caller mutating the snapshot (or JSON-serialising it for
     // the audit sidecar) must not be able to reach back into live state.
     calls: calls.map((c) => ({ ...c, ...(c.usage ? { usage: { ...c.usage } } : {}) })),
@@ -354,6 +422,8 @@ export function getStats(): DeepSeekStats {
 
 export function resetStats(): void {
   dateCallsBySource = {};
+  occurrenceCallsBySource = {};
+  learnCallsBySource = {};
   dateCacheHitsBySource = {};
   categoryBatches = 0;
   categoryEvents = 0;

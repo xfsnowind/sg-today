@@ -6,7 +6,7 @@
  * publish-date map and the per-platform `max` written out by hand. Those copies
  * drifted: the two left on disk still carry the retired `weekend-guide` job and
  * predate both `tech` and `live-music`, so running one would silently generate
- * last quarter's cadence. Deriving the job list from BATCH_THEMES + eventFloor
+ * last quarter's cadence. Deriving the job list from BATCH_THEMES + eventTarget
  * means adding a theme is a one-line change in types.ts and every run picks it
  * up, and it lets the selection logic carry tests.
  *
@@ -16,7 +16,7 @@
 
 import type { Event } from "@sg-today/types";
 import type { Audience } from "./query.js";
-import { BATCH_THEMES, eventFloor, type Platform, type ThemeKey } from "./types.js";
+import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 
 /** Weekday offset from the Monday release date to each theme's publish date. */
 const THEME_DAY_OFFSET: Record<ThemeKey, number> = {
@@ -35,7 +35,11 @@ export interface PhaseAJob {
   platform: Platform;
   theme: ThemeKey;
   audience: Audience;
-  /** The theme's slide floor — Phase A must deliver exactly this many. */
+  /**
+   * The theme's slide TARGET (`eventTarget`), not its floor. Phase A fills up
+   * to this and reports any shortfall; only a count under `eventFloor` is a
+   * failure. See types.ts for why the two numbers are separate.
+   */
   max: number;
 }
 
@@ -111,7 +115,7 @@ export function buildJobs(
         platform: p,
         theme,
         audience: p === "rednote" ? "cn" : "general",
-        max: eventFloor(theme, p),
+        max: eventTarget(theme, p),
       });
     }
   }
@@ -306,19 +310,25 @@ export function activityKey(e: Event): string {
 }
 
 /**
- * Narrow a scored candidate list down to exactly `floor` events.
+ * Narrow a scored candidate list down to at most `target` events.
  *
  * Three passes, in order of what we are least willing to give up:
  *   1. hard drops (cancelled / networking / online / learn-language) — never kept
  *   2. same-activity dedup — never kept
- *   3. cluster cap of 2 — relaxed if that is the only way to hit the floor
+ *   3. cluster cap of 2 — relaxed if that is the only way to hit the target
  *
- * The floor beats cluster variety because a short post reads as a broken post,
+ * The count beats cluster variety because a short post reads as a broken post,
  * while a third event from one cluster only reads as a slightly repetitive one.
- * Returns fewer than `floor` only when the pool genuinely cannot supply it —
+ * Returns fewer than `target` only when the pool genuinely cannot supply it —
  * callers MUST surface that rather than padding.
+ *
+ * NOTE at the raised targets (17 rednote / 14 instagram, 2026-09-05): with 16
+ * clusters and a cap of 2 the cap can supply at most 32, but real weeks cluster
+ * far tighter than that, so the backfill branch below now fires on most posts
+ * and repetition is the thing to watch — Phase D's rhythm axis, not this
+ * function, is what catches it.
  */
-export function narrowCandidates(candidates: Event[], floor: number): Event[] {
+export function narrowCandidates(candidates: Event[], target: number): Event[] {
   const eligible: Event[] = [];
   const seen = new Set<string>();
   for (const raw of candidates) {
@@ -353,7 +363,7 @@ export function narrowCandidates(candidates: Event[], floor: number): Event[] {
   const picked: Event[] = [];
   const clusters = new Map<string, number>();
   for (const e of eligible) {
-    if (picked.length >= floor) break;
+    if (picked.length >= target) break;
     const c = clusterOf(e);
     const n = clusters.get(c) ?? 0;
     if (n >= CLUSTER_CAP) continue;
@@ -361,11 +371,11 @@ export function narrowCandidates(candidates: Event[], floor: number): Event[] {
     picked.push(e);
   }
 
-  // Backfill: the cluster cap is a preference, the floor is a requirement.
-  if (picked.length < floor) {
+  // Backfill: the cluster cap is a preference, the count is what matters.
+  if (picked.length < target) {
     const taken = new Set(picked.map((e) => e.id));
     for (const e of eligible) {
-      if (picked.length >= floor) break;
+      if (picked.length >= target) break;
       if (!taken.has(e.id)) picked.push(e);
     }
   }

@@ -119,7 +119,7 @@ The bar is: ADD without ceremony; MODIFY/REMOVE only with the four-step audit do
 
 ## Environment
 
-`.env` at project root (not committed).
+`.env` at project root (not committed). `apps/web` has no `.env` of its own — `next.config.ts` loads the root one via `lib/root-env.ts`, filling only variables the process lacks (a real env var always wins, so Cloudflare/CI are untouched). Without it every Supabase-backed page rendered its empty state and the E2E suite silently skipped 9 tests; see `docs/deployment-and-ops.md` §4.
 
 - Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
 - **`ADMIN_EMAILS`** (comma-separated) — mandatory for admin access; `requireAdmin` is **fail-closed**, so an unset list rejects every `/admin/api/*` request. Distinct from `ADMIN_EMAIL` (singular), which is only the Resend recipient.
@@ -129,4 +129,4 @@ Full list incl. DeepSeek tuning and migration escape hatches: `docs/data-pipelin
 
 ## Test coverage
 
-3,200+ unit tests. Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 53 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
+3,200+ unit tests. Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 55 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.

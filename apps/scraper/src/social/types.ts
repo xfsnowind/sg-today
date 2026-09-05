@@ -102,16 +102,47 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
 };
 
 /**
- * Slide-count floor per (theme, platform).
+ * Slide-count FLOOR per (theme, platform) — the number `social:image-lint`
+ * fails below, i.e. "this post is too short to ship".
  *
  * The 12 / 9 default assumes an "all"-category pool that can always fill it.
  * `tech` cannot: its category is narrow enough that most weeks offer ~5 usable
  * events, so holding it to 12 would mean either repeating events or widening
  * into generic workshops. A shorter, honest tech post beats a padded one.
+ *
+ * This is NOT what Phase A aims for — see `eventTarget`.
  */
 export function eventFloor(theme: ThemeKey, platform: Platform): number {
   if (theme === "tech") return 6;
   return platform === "rednote" ? 12 : 9;
+}
+
+/**
+ * Slide-count TARGET per (theme, platform) — what Phase A tries to fill.
+ *
+ * Split from `eventFloor` on 2026-09-05 (owner's call) so a post can aim high
+ * and still be valid short: Phase A asks for the target, `narrowCandidates`
+ * takes as many as the pool supplies, and only a result under `eventFloor`
+ * counts as a failure. Before the split one number did both jobs, so raising
+ * the ask would have turned every thin week into a red lint.
+ *
+ * **These are EVENT counts; the shipped image count is one higher** because
+ * every post carries a cover:
+ *
+ *   rednote   17 events + cover.jpg      = 18 images
+ *   instagram 14 events + reel/00-cover  = 15 frames  (~29s reel)
+ *
+ * 18 is Xiaohongshu's hard per-note image cap, which is why rednote stops at
+ * 17 rather than 18 — an 18th event slide would be a 19th image and the
+ * composer rejects it. `types.test.ts` pins that arithmetic.
+ *
+ * `tech` deliberately does NOT expand. Its pool is the reason `eventFloor`
+ * carries an exception at all, and a 17-wide target would only reach the
+ * cluster-cap backfill and pad the post with generic workshop filler.
+ */
+export function eventTarget(theme: ThemeKey, platform: Platform): number {
+  if (theme === "tech") return 6;
+  return platform === "rednote" ? 17 : 14;
 }
 
 // Publish-date order across the week: Mon, Tue, Wed, Thu, Fri, Sun.

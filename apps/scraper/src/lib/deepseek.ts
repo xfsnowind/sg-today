@@ -89,6 +89,38 @@ const TIMEOUT_MAX_RETRIES = 0;
 const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 /**
+ * Why a call produced no usable JSON.
+ *
+ * The point of the distinction is that these need OPPOSITE reactions, and the
+ * single word `failed` used to hide that. On 2026-09-05 two rows read `failed`
+ * at exactly 800 completion tokens each — the `DATE_MAX_TOKENS` ceiling — and
+ * were indistinguishable in the digest from a CloudFront 403.
+ *
+ *   - `truncated`   the ceiling cut the generation off. DETERMINISTIC for this
+ *                   (prompt, ceiling) pair: a retry burns the same tokens and
+ *                   fails the same way. Safe to cache as "unanswerable within
+ *                   budget"; the ceiling is the thing to reconsider.
+ *   - `http`        non-OK status with retries exhausted (403 access block,
+ *                   permanent 4xx).
+ *   - `timeout`     every attempt aborted on the deadline. Billed, no body.
+ *   - `network`     fetch itself threw.
+ *   - `unparseable` HTTP 200, generation finished, body is not our JSON —
+ *                   prompt/schema drift, not a transport problem.
+ *   - `no-content`  HTTP 200 with no `choices[0].message.content` at all.
+ *
+ * Only `truncated` and `unparseable` say anything about the PROMPT; the rest
+ * are transport and must never be cached, or a transient blip would suppress
+ * the retry that would have succeeded.
+ */
+export type DeepSeekFailureKind =
+  | "truncated"
+  | "http"
+  | "timeout"
+  | "network"
+  | "unparseable"
+  | "no-content";
+
+/**
  * Global per-process throttle for DeepSeek API requests.
  *
  * Why: scrapers fan out concurrently (sistic.ts:enrichWithDetailTimes runs
@@ -165,6 +197,22 @@ export async function fetchDeepSeekJson(
 /** Normalise the provider's `usage` block. Returns undefined when the
  * response omitted it (or reported it in an unusable shape) so the digest can
  * render "? tok" instead of NaN. */
+/** Sum two optional usage blocks. The escalation path spans two calls to
+ * `fetchDeepSeekJsonWithUsage`, each with its own internal retry accounting, so
+ * the totals have to be folded together outside it. */
+function addUsageTotals(
+  a: DeepSeekTokenUsage | undefined,
+  b: DeepSeekTokenUsage | undefined,
+): DeepSeekTokenUsage | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return {
+    prompt: a.prompt + b.prompt,
+    completion: a.completion + b.completion,
+    total: a.total + b.total,
+  };
+}
+
 function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const u = raw as Record<string, unknown>;
@@ -206,6 +254,10 @@ export async function fetchDeepSeekJsonWithUsage(
   usage?: DeepSeekTokenUsage;
   attempts: number;
   timedOut: boolean;
+  /** Set iff `parsed` is null — see `DeepSeekFailureKind`. Absent on success,
+   * including a success whose `finish_reason` was `length` but whose JSON
+   * happened to be complete: an answer we can read is an answer. */
+  failure?: DeepSeekFailureKind;
 }> {
   const cfg = getRetryConfig();
   const { maxRetries, retryBaseMs, minIntervalMs } = cfg;
@@ -271,22 +323,30 @@ export async function fetchDeepSeekJsonWithUsage(
           continue;
         }
         console.error(`[${tag}] HTTP ${res.status}`);
-        return { parsed: null, usage: usageTotal, attempts, timedOut: false };
+        return { parsed: null, usage: usageTotal, attempts, timedOut: false, failure: "http" };
       }
       const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
         usage?: unknown;
       };
       // Read usage even when the content is missing/unparseable — the tokens
       // were spent regardless, and hiding them would understate the run's cost.
       addUsage(readUsage(data.usage));
       const content = data.choices?.[0]?.message?.content;
+      // `length` is the provider's word for "I hit your max_tokens". It is the
+      // ONLY signal that separates a ceiling cut-off from prompt/schema drift,
+      // and nothing read it before 2026-09-05, so both printed `failed`.
+      const cutOff = data.choices?.[0]?.finish_reason === "length";
       const done = { usage: usageTotal, attempts, timedOut: false };
-      if (!content) return { parsed: null, ...done };
+      if (!content) {
+        return { parsed: null, ...done, failure: cutOff ? "truncated" : "no-content" };
+      }
       try {
+        // Deliberately NOT gated on `cutOff`: a generation cut off after the
+        // closing brace still parsed, and an answer we can read is an answer.
         return { parsed: JSON.parse(content), ...done };
       } catch {
-        return { parsed: null, ...done };
+        return { parsed: null, ...done, failure: cutOff ? "truncated" : "unparseable" };
       }
     } catch (err) {
       const e = err as Error;
@@ -304,12 +364,26 @@ export async function fetchDeepSeekJsonWithUsage(
         continue;
       }
       console.error(`[${tag}] ${isAbort ? "timeout (final)" : `Error: ${e.message}`}`);
-      return { parsed: null, usage: usageTotal, attempts, timedOut: allTimedOut };
+      return {
+        parsed: null,
+        usage: usageTotal,
+        attempts,
+        timedOut: allTimedOut,
+        failure: isAbort ? "timeout" : "network",
+      };
     } finally {
       clearTimeout(t);
     }
   }
-  return { parsed: null, usage: usageTotal, attempts, timedOut: allTimedOut };
+  // Loop fell through without returning: every attempt was a retryable failure
+  // and the budget ran out. `allTimedOut` distinguishes the two shapes.
+  return {
+    parsed: null,
+    usage: usageTotal,
+    attempts,
+    timedOut: allTimedOut,
+    failure: allTimedOut ? "timeout" : "http",
+  };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -390,6 +464,28 @@ const PRICE_SYSTEM_PROMPT =
  */
 const DATE_MAX_TOKENS = 800;
 const LEARN_MAX_TOKENS = 3000;
+
+/**
+ * Ceiling for the ONE re-ask a truncated date answer earns.
+ *
+ * 800 is right for the shape of the answer (four date fields and a confidence)
+ * and wrong for a model that reasons its way there. When it binds we cannot
+ * tell an answer that wanted 850 tokens from one that wanted 8,500 — and the
+ * two want opposite treatment, so the digest's `truncated` row is a question,
+ * not a verdict. 3x settles it for the price of one extra generation, once:
+ *
+ *   - it fits            → a real answer, cached normally. The 2026-09-05
+ *                          sistic axs-mone-2026 row is this case as far as
+ *                          anyone can tell from 800/800.
+ *   - it truncates again → the prompt is unanswerable within any sane budget
+ *                          (gbtb's "Various Timings" produced 10,750 tokens of
+ *                          nothing on 2026-09-04 with NO ceiling at all), and
+ *                          THAT is the fact worth caching.
+ *
+ * Not a flat raise of DATE_MAX_TOKENS, which would hand the unanswerable
+ * prompts a bigger daily bill instead of a one-off diagnosis.
+ */
+const DATE_MAX_TOKENS_ESCALATED = DATE_MAX_TOKENS * 3;
 
 function buildUserPrompt(source: string, rawText: string, learnRule: boolean): string {
   const now = new Date().toLocaleString("en-SG", { timeZone: "Asia/Singapore" });
@@ -508,7 +604,15 @@ function callLabel(ctx: DeepSeekCallContext | undefined, rawText: string): strin
  */
 const OUTCOME_CONFIDENCE_FLOOR = 70;
 
-function outcomeFor(response: { confidence?: number } | null): DeepSeekCallOutcome {
+function outcomeFor(
+  response: { confidence?: number } | null,
+  failure?: DeepSeekFailureKind,
+): DeepSeekCallOutcome {
+  // A ceiling cut-off is not "no usable answer" in the same sense a 403 is: the
+  // model was answering and we stopped paying. Reported separately so the fix
+  // (reconsider the ceiling / the question) is not confused with the fix for a
+  // transport failure (retry, unblock the IP).
+  if (failure === "truncated") return "truncated";
   if (!response) return "failed";
   return (response.confidence ?? 0) >= OUTCOME_CONFIDENCE_FLOOR ? "resolved" : "low-confidence";
 }
@@ -527,7 +631,11 @@ function outcomeFor(response: { confidence?: number } | null): DeepSeekCallOutco
  * safety gates — that verdict is a separate fact, reported via
  * `recordLearnOutcome`, because it is about the rule and not about the call.
  */
-function learnOutcomeFor(response: { rule?: unknown } | null): DeepSeekCallOutcome {
+function learnOutcomeFor(
+  response: { rule?: unknown } | null,
+  failure?: DeepSeekFailureKind,
+): DeepSeekCallOutcome {
+  if (failure === "truncated") return "truncated";
   if (!response) return "failed";
   return response.rule ? "resolved" : "failed";
 }
@@ -539,7 +647,12 @@ function logCall(
   kind: DeepSeekCallKind,
   label: string,
   outcome: DeepSeekCallOutcome,
-  meta: { usage?: DeepSeekTokenUsage; attempts: number; timedOut: boolean },
+  meta: {
+    usage?: DeepSeekTokenUsage;
+    attempts: number;
+    timedOut: boolean;
+    escalated?: boolean;
+  },
 ): void {
   recordCallDetail({
     source,
@@ -549,51 +662,98 @@ function logCall(
     ...(meta.usage ? { usage: meta.usage } : {}),
     attempts: meta.attempts,
     ...(meta.timedOut ? { timed_out: true } : {}),
+    ...(meta.escalated ? { escalated: true } : {}),
   });
 }
 
-export async function callDeepSeek(
+/**
+ * `callDeepSeek` plus the reason there is no answer.
+ *
+ * Exists because the caching call sites need to tell a DETERMINISTIC failure
+ * (this prompt cannot be answered within the ceiling) from a TRANSIENT one (403,
+ * timeout). Caching the first stops a daily re-bill; caching the second would
+ * suppress a retry that would have worked. With only `DeepSeekResponse | null`
+ * to go on they cannot distinguish them, which is why gbtb's
+ * "Various Timings" event was re-purchased every run.
+ *
+ * `callDeepSeek` below stays the entry point for callers that have nothing to
+ * decide with the reason.
+ */
+export async function callDeepSeekWithFailure(
   source: string,
   rawText: string,
   ctx?: DeepSeekCallContext,
-): Promise<DeepSeekResponse | null> {
+): Promise<{ response: DeepSeekResponse | null; failure?: DeepSeekFailureKind }> {
   // Audit mode short-circuit. The audit pipeline runs against a frozen
   // snapshot of code + rules — letting DeepSeek learn new rules mid-run
   // would change the answer between scraper invocation and audit, making
   // the accuracy reading unreliable. Set SKIP_DEEPSEEK=1 in .env.audit.
   if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
-    return null;
+    return { response: null };
   }
 
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     console.warn("[deepseek] DEEPSEEK_API_KEY not set, skipping");
-    return null;
+    return { response: null };
   }
+
+  const learnRule = ctx?.learnRule === true;
 
   // Audit-mode counter (no-op when not running under audit). Counted before
   // fetch so HTTP errors / timeouts still appear in the API quota tally.
-  recordDateCall(source);
+  //
+  // The KIND matters: this function serves date extraction, the occurrence
+  // backstop and phase-2 rule learning, and counting all three as `date` is
+  // what made the digest attribute gbtb's occurrence call to date extraction
+  // on 2026-09-05 (and sistic's learn calls to it on 2026-08-14).
+  recordDateCall(source, learnRule ? "learn" : (ctx?.kind ?? "date"));
+  const ask = (maxTokens: number) =>
+    fetchDeepSeekJsonWithUsage(
+      {
+        model: LLM_MODEL,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: buildUserPrompt(source, rawText, learnRule) },
+        ],
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+        max_tokens: maxTokens,
+      },
+      apiKey,
+      learnRule ? "deepseek-learn" : "deepseek",
+      // Rule learning: long deadline, but a timeout ends it — the caller's date
+      // is already safe, and a second full window is not worth the spend.
+      learnRule ? { timeoutMs: getLearnTimeoutMs(), timeoutRetries: 0 } : undefined,
+    );
 
-  const learnRule = ctx?.learnRule === true;
-  const { parsed, usage, attempts, timedOut } = await fetchDeepSeekJsonWithUsage(
-    {
-      model: LLM_MODEL,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: buildUserPrompt(source, rawText, learnRule) },
-      ],
-      temperature: 0.1,
-      response_format: { type: "json_object" },
-      max_tokens: learnRule ? LEARN_MAX_TOKENS : DATE_MAX_TOKENS,
-    },
-    apiKey,
-    learnRule ? "deepseek-learn" : "deepseek",
-    // Rule learning: long deadline, but a timeout ends it — the caller's date is
-    // already safe, and a second full window is not worth the spend.
-    learnRule ? { timeoutMs: getLearnTimeoutMs(), timeoutRetries: 0 } : undefined,
-  );
+  let first = await ask(learnRule ? LEARN_MAX_TOKENS : DATE_MAX_TOKENS);
+  let escalated = false;
+
+  // ONE re-ask at a raised ceiling — see DATE_MAX_TOKENS_ESCALATED. Only for a
+  // TRUNCATION: a transport failure says nothing about the budget, and a learn
+  // call's ceiling is already a deliberate bet.
+  if (first.failure === "truncated" && !learnRule) {
+    console.warn(
+      `[deepseek] truncated at ${DATE_MAX_TOKENS} tokens, re-asking at ${DATE_MAX_TOKENS_ESCALATED}: ${source}`,
+    );
+    const second = await ask(DATE_MAX_TOKENS_ESCALATED);
+    escalated = true;
+    // Both generations were billed, so the logged call must carry both — the
+    // same reason `fetchDeepSeekJsonWithUsage` sums usage across retries.
+    first = {
+      ...second,
+      usage: addUsageTotals(first.usage, second.usage),
+      attempts: first.attempts + second.attempts,
+    };
+  }
+
+  const { parsed, usage, attempts, timedOut, failure } = first;
   const response = hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null;
+  // HTTP 200 + JSON that isn't our schema. `parsed` non-null with `response`
+  // null is exactly prompt/schema drift, and it had no reason of its own.
+  const reason: DeepSeekFailureKind | undefined =
+    failure ?? (response === null && parsed !== null ? "unparseable" : undefined);
   // Phase 2 is its own kind of work with its own success condition. Filing it as
   // `date` made "Date (N calls)" double-count and attributed the (much larger)
   // learning bill to extraction in `token_usage_by_source`.
@@ -601,10 +761,25 @@ export async function callDeepSeek(
     source,
     learnRule ? "learn" : (ctx?.kind ?? "date"),
     callLabel(ctx, rawText),
-    learnRule ? learnOutcomeFor(response) : outcomeFor(response),
-    { usage, attempts, timedOut },
+    learnRule ? learnOutcomeFor(response, reason) : outcomeFor(response, reason),
+    { usage, attempts, timedOut, escalated },
   );
-  return response;
+  return { response, ...(reason ? { failure: reason } : {}) };
+}
+
+/**
+ * Back-compatible entry point: the answer, or null.
+ *
+ * Kept as the default so the six existing call sites (and `scripts/`) are
+ * unchanged by the split — a caller that cannot act on the failure reason
+ * should not have to name it.
+ */
+export async function callDeepSeek(
+  source: string,
+  rawText: string,
+  ctx?: DeepSeekCallContext,
+): Promise<DeepSeekResponse | null> {
+  return (await callDeepSeekWithFailure(source, rawText, ctx)).response;
 }
 
 /**

@@ -63,10 +63,17 @@ Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
 
 **Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("100% 免费" / "$0 weekend") unless the carousel actually delivers it.
 
-**Event count is a HARD FLOOR, not a soft cap (mandatory).** A RedNote carousel MUST ship exactly **12 event slides** (plus the cover) — never fewer. **Exception: the `tech` theme's floor is 6**, because it is filtered to a single narrow category whose pool runs ~5–14 usable events per week; read the floor from `eventFloor(theme, "rednote")` in `src/social/types.ts` rather than assuming 12. If lead-time, cluster-cap, or image-quality filtering drains the picked set below 12, you MUST backfill from the wider candidate pool (`queryEvents` is called with `max * 3` candidates precisely so a floor of 12 survives the filters) until 12 valid events remain. If the pool genuinely cannot supply 12, widen the date window; only if that still fails do you relax the cluster cap (cluster-3 is a lesser evil than a short carousel). Shipping 8 or 10 slides "because the rest were filtered" is a DEFECT — a fresh audit will FAIL the post on count. Do NOT "lower the cap to match what's left."
+**Event count has a TARGET and a FLOOR, and they are different numbers.** Read both from `src/social/types.ts` — never hardcode:
+
+- `eventTarget(theme, "rednote")` = **17** (tech: 6) — what to aim for. **17 events + `cover.jpg` = 18 images, which is Xiaohongshu's hard per-note cap.** That is why the target is 17 and not 18: an 18th event slide makes a 19th image and the composer rejects it. Owner's call 2026-09-05 ("RedNote max should be 18").
+- `eventFloor(theme, "rednote")` = **12** (tech: 6) — the only number that makes the post invalid. `social:image-lint` and a fresh audit FAIL below it.
+
+So: aim for 17, backfill from the wider candidate pool if lead-time / cluster-cap / image-quality filtering drains the set (`queryEvents` is called with `max * 3` candidates for exactly this), widen the date window before relaxing the cluster cap. **But a 14-slide carousel is valid output, not a defect** — do not pad to reach 17 by duplicating an event or splitting one across two slides. Shipping under **12** is the defect. `tech` stays at 6 for both numbers because its category pool cannot honestly fill more.
+
+⚠️ **The `## 正文` budget does not grow with the slide count.** `caption-lint` still enforces 600–800 chars. At 12 events the per-event line ran ~43 chars; at 17 it must come down to **~30** or the body overruns (measured: `live-music` would land ~947, past even the 900-char paste-safety line where XHS starts dropping newlines). Buy the difference by dropping bilingual title duplication and using compact times (`周四 下午4:00` → `周四16:00`), not by dropping the venue — on RN the venue is often the hook."
 
 Optional flags the user may specify:
-- `--max-events N` — event count per post (default and floor: 12; raising it is allowed, lowering below 12 is not for normal generation).
+- `--max-events N` — event count per post (default = `eventTarget` = 17, tech 6; the FLOOR is 12, tech 6). 17 + cover = 18 images = XHS's cap, so do NOT raise it further; going below the floor is not for normal generation.
 - `--date YYYY-MM-DD` — override the reference date for the date filter.
 
 ## Event Selection — persona-driven (Chinese student / visitor / PRC immigrant)
@@ -174,7 +181,7 @@ cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
     const { THEMES } = await import("./src/social/types.js");
     const { queryEvents, toSelectedEvent } = await import("./src/social/query.js");
     const theme = process.argv[1];
-    const maxEvents = parseInt(process.argv[2] ?? "12", 10);
+    const maxEvents = parseInt(process.argv[2] ?? "17", 10);   // eventTarget("<theme>", "rednote")
     const { events, dateRange } = await queryEvents(THEMES[theme], maxEvents, "cn");
     console.log(JSON.stringify({ theme, dateRange, events: events.map(toSelectedEvent) }, null, 2));
   })();
@@ -248,7 +255,7 @@ Every slide carries event-specific copy *beyond* hero photo + title + schedule +
 
 Three combos, three completely different SVG body shapes. Same constraints (title / schedule / `sgtoday.sg` / palette discipline) — different visual forms.
 
-A self-contained SVG for one slide typically runs ~80–140 lines of SVG string when parameterised. You are rendering **N slides (default 12) for THIS run**, not all 16 × 14 theoretical combos — each slide picks one P×S and only that combo's SVG gets written.
+A self-contained SVG for one slide typically runs ~80–140 lines of SVG string when parameterised. You are rendering **N slides (default 17, tech 6) for THIS run**, not all 16 × 14 theoretical combos — each slide picks one P×S and only that combo's SVG gets written.
 
 **Helpers you actually call** (real, existing exports — not aspirational):
 
@@ -741,7 +748,7 @@ The first photo always seeds `palette.ink / paper / brand / accent` via `deriveP
 
 **Persist `cover: "cover.jpg"` on `post.json` AND `cover_template: "C0X-slug"`** to mark which template was used. The `cover_template` field lets retrospective audits compare engagement across C-templates.
 
-**Reference**: `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run) — implements the chosen C-template for both rednote and instagram in the same file. New runs should branch on a `template` argument so the script can render C02..C07 from one entry point.
+**Reference**: none on disk — the whole `scripts/_*` scratch family was swept on 2026-09-05 and `scripts/_*` is now gitignored wholesale, so expect no prior cover renderer to copy from. Build the chosen C-template from the catalog below. Write it as a one-shot `apps/scraper/scripts/_render-<date>-covers.mjs` that branches on a `template` argument, so C02..C07 render from one entry point for both rednote and instagram.
 
 ### Step 3 — Generate the Chinese caption
 

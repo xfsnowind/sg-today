@@ -116,10 +116,12 @@ describe("buildJobs — platform scoping", () => {
     expect(jobs.every((j) => j.platform === "instagram")).toBe(true);
   });
 
+  // `max: 14` is the deliberate 2026-09-05 change; this asserted 9 before, when
+  // the single eventFloor number served as both the ask and the lint threshold.
   it("combines a platform and a theme subset", () => {
     const jobs = buildJobs(["weekend-essentials"], "instagram");
     expect(jobs).toEqual([
-      { platform: "instagram", theme: "weekend-essentials", audience: "general", max: 9 },
+      { platform: "instagram", theme: "weekend-essentials", audience: "general", max: 14 },
     ]);
   });
 
@@ -137,7 +139,9 @@ describe("buildJobs", () => {
     expect(buildJobs()).toHaveLength(12);
   });
 
-  it("derives max from eventFloor, so tech asks for 6 not 12/9", () => {
+  // `max` is the TARGET, not the floor — Phase A aims high and reports what it
+  // could not fill, rather than failing. eventFloor stays the lint threshold.
+  it("derives max from eventTarget, so tech asks for 6 not 17/14", () => {
     const jobs = buildJobs();
     const techRn = jobs.find((j) => j.theme === "tech" && j.platform === "rednote");
     const techIg = jobs.find((j) => j.theme === "tech" && j.platform === "instagram");
@@ -146,8 +150,8 @@ describe("buildJobs", () => {
 
     const famRn = jobs.find((j) => j.theme === "family" && j.platform === "rednote");
     const famIg = jobs.find((j) => j.theme === "family" && j.platform === "instagram");
-    expect(famRn?.max).toBe(12);
-    expect(famIg?.max).toBe(9);
+    expect(famRn?.max).toBe(17);
+    expect(famIg?.max).toBe(14);
   });
 
   it("uses the cn audience for rednote and general for instagram", () => {

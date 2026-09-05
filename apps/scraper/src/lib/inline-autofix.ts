@@ -14,8 +14,10 @@
 import type { ScraperEvent } from "@sg-today/types";
 import { processAutoFix } from "./auto-fix.js";
 import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "./price-auto-fix.js";
-import { callDeepSeek } from "./deepseek.js";
+import { callDeepSeekWithFailure } from "./deepseek.js";
 import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "./deepseek-cache.js";
+import { answerToCache } from "./deepseek-answer-policy.js";
+import { fromISO, SGT } from "./sgt-time.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
 import { supabase } from "./supabase.js";
 import { recordDateAutoResolved, recordDateNeedsReview, recordPriceFix } from "./autofix-buffer.js";
@@ -84,18 +86,28 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
     return;
   }
 
-  // resolved=false → confidence below threshold or no start_date extracted.
-  if (result.deepseekResponse !== null) {
+  // resolved=false → confidence below threshold, or no start_date extracted.
+  //
+  // Gated on `answered`, NOT on `deepseekResponse !== null`. The two agreed
+  // only while a negative answer could never be served from cache: the cached
+  // branch of `processAutoFix` has no response object to replay and returns
+  // null for it, so once "this prose names no single day" became cacheable,
+  // the old test would have read a cache hit as "no call happened" and stopped
+  // queueing the event — silently shrinking /admin/review's digest count while
+  // the row stayed in the table. See inline-autofix-cached-negative.test.ts.
+  if (result.answered) {
     event.review_status = "needs_review";
     recordDateNeedsReview({
       title: event.title,
       source,
       rawText: event.raw_date_text,
-      confidence: result.deepseekResponse.confidence,
+      // Same number whether or not this run paid for it.
+      confidence: result.confidence ?? 0,
     });
   }
-  // deepseekResponse === null → SKIP_DEEPSEEK or no API key: no work happened,
-  // so leave the event untouched and record nothing.
+  // answered === false → SKIP_DEEPSEEK, no API key, or a prompt that truncated
+  // at both ceilings: no verdict exists, so leave the event untouched and record
+  // nothing rather than inventing one.
 }
 
 /**
@@ -233,8 +245,25 @@ export async function applyPriceAutoFix(
  * Dedup key namespaced as `occurrence:${source}` because both helpers can run
  * for the same `(source, raw_date_text)` pair yet need separate calls:
  * `applyDateAutoFix` goes through `processAutoFix` (saves date_format_rules)
- * while this calls `callDeepSeek` directly (no rule save).
+ * while this calls `callDeepSeekWithFailure` directly (no rule save).
  */
+/**
+ * `(SGT date, HH:MM)` → an ISO instant for the `timestamptz` cache column.
+ * Null unless both halves are present: a time with no date cannot be an
+ * instant, and inventing one is how "10:00" became "today at 10:00".
+ */
+function sgtInstant(date?: string | null, time?: string | null): string | null {
+  if (!date || !time) return null;
+  return `${date}T${time}:00+08:00`;
+}
+
+/** The inverse: an ISO instant → its SGT clock time, or null. */
+function sgtClockTime(iso: string | null): string | null {
+  if (!iso) return null;
+  const dt = fromISO(iso);
+  return dt.isValid ? dt.setZone(SGT).toFormat("HH:mm") : null;
+}
+
 export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string): Promise<void> {
   if (!event.raw_date_text) return;
   if (event._pendingOccurrences?.length) return;
@@ -284,34 +313,77 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
     return null;
   });
 
+  // `callDeepSeekWithFailure` rather than `callDeepSeek`: the REASON there is no
+  // answer decides whether it can be remembered. Without it, the 800-token
+  // ceiling added on 2026-09-04 turned this event's answer into a bare `null`,
+  // the write below (then `if (!cached && result)`) stored nothing, and the same
+  // 1,293 tokens were queued to be spent again every run — the ceiling fix and
+  // the caching fix, shipped the same day, cancelling each other out.
+  const fresh = cached
+    ? null
+    : await dedupedDeepSeekCall(cacheKey, event.raw_date_text, () =>
+        // kind: "occurrence" — this reuses the date endpoint, but the digest must
+        // attribute the cost to the occurrence backstop, not to date extraction.
+        callDeepSeekWithFailure(source, event.raw_date_text!, {
+          title: event.title,
+          kind: "occurrence",
+        }),
+      );
+
   const result = cached
     ? {
         extracted: {
           start_date: cached.occurrenceDates?.[0] ?? null,
-          start_time: cached.startTime,
-          end_time: cached.endTime,
+          // Back to a clock time. `deepseek_date_cache.start_time` is
+          // `timestamptz`, so what comes back is an instant with an offset
+          // ("2026-10-22T02:00:00+00:00"), while an occurrence row wants
+          // "10:00". Replaying the raw column value put a full timestamp into
+          // `_pendingOccurrences[].start_time` — see the round-trip cases in
+          // occurrence-backstop-truncation.test.ts.
+          start_time: sgtClockTime(cached.startTime),
+          end_time: sgtClockTime(cached.endTime),
         },
         confidence: cached.confidence,
       }
-    : await dedupedDeepSeekCall(cacheKey, event.raw_date_text, () =>
-        // kind: "occurrence" — this reuses the date endpoint, but the digest must
-        // attribute the cost to the occurrence backstop, not to date extraction.
-        callDeepSeek(source, event.raw_date_text!, { title: event.title, kind: "occurrence" }),
-      );
+    : (fresh?.response ?? null);
 
   // Store BEFORE the gate, so a rejected answer is paid for exactly once.
-  if (!cached && result) {
-    await putCachedDeepSeekDate(cacheKey, event.raw_date_text, {
-      startTime: result.extracted.start_time ?? null,
-      endTime: result.extracted.end_time ?? null,
-      confidence: result.confidence,
-      occurrenceDates: result.extracted.start_date ? [result.extracted.start_date] : null,
-    }).catch((err) => {
-      console.warn(
-        `[occurrence-autofix] cache write failed for ${source} (continuing):`,
-        err instanceof Error ? err.message : String(err),
-      );
+  // `floor: 0` keeps 386a8a8f's deliberate choice to cache the 70-79 band here:
+  // this path applies at 80, so that band is spend that buys nothing and would
+  // otherwise recur daily.
+  if (!cached) {
+    const row = answerToCache({
+      response: fresh?.response ?? null,
+      failure: fresh?.failure,
+      floor: 0,
+      // Stored as INSTANTS, because the column is `timestamptz`. Storing the
+      // bare "10:00" the model returns is accepted by Postgres (it means today
+      // at 10:00) and is silently the wrong row — the defect had simply never
+      // fired, since no `occurrence:*` row had ever been written.
+      startTime: sgtInstant(
+        fresh?.response?.extracted.start_date,
+        fresh?.response?.extracted.start_time,
+      ),
+      endTime: sgtInstant(
+        fresh?.response?.extracted.start_date,
+        fresh?.response?.extracted.end_time,
+      ),
+      ...(fresh?.response
+        ? {
+            occurrenceDates: fresh.response.extracted.start_date
+              ? [fresh.response.extracted.start_date]
+              : null,
+          }
+        : {}),
     });
+    if (row) {
+      await putCachedDeepSeekDate(cacheKey, event.raw_date_text, row).catch((err) => {
+        console.warn(
+          `[occurrence-autofix] cache write failed for ${source} (continuing):`,
+          err instanceof Error ? err.message : String(err),
+        );
+      });
+    }
   }
 
   // 🚨 Report a discarded answer. `outcomeFor` in deepseek.ts labels a call

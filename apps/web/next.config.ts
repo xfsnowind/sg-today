@@ -1,5 +1,29 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { loadRepoRootEnv } from "./lib/root-env";
+
+// The monorepo keeps ONE env file at the repo root (CLAUDE.md), but Next only
+// loads `.env` from the app directory — and `apps/web` has none. So a locally
+// started server had no NEXT_PUBLIC_SUPABASE_* and every Supabase-backed page
+// silently rendered its empty state: the page's own `catch` turns a
+// misconfigured server into what looks like a quiet day. That was the entire
+// cause of the five failing Playwright specs on 2026-09-05.
+//
+// Runs here because next.config is evaluated before the build reads env for
+// NEXT_PUBLIC_* inlining. `process.cwd()` covers both entry points (`next dev`
+// from apps/web, and `next dev apps/web` from the root) since the loader walks
+// up to `pnpm-workspace.yaml`.
+//
+// Fills gaps ONLY — a real environment variable always wins, so Cloudflare
+// Pages and CI (which inject secrets with no file present) are untouched.
+const appliedFromRootEnv = loadRepoRootEnv(process.cwd());
+if (appliedFromRootEnv.length > 0) {
+  // Names only. This file holds SUPABASE_SERVICE_ROLE_KEY, DEEPSEEK_API_KEY
+  // and RESEND_API_KEY.
+  console.log(
+    `[next.config] loaded ${appliedFromRootEnv.length} var(s) from the repo-root .env: ${appliedFromRootEnv.join(", ")}`,
+  );
+}
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 

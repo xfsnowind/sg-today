@@ -295,6 +295,42 @@ Rules:
 - Be concise, return only the JSON${anchorTask}`;
 }
 
+/**
+ * Output ceilings for the category batch. There were NONE.
+ *
+ * 506e323b capped the date path on 2026-09-04; this path was missed, and the
+ * 2026-09-05 digest shows the bill: one 15-event anchor batch generated ~18,300
+ * output tokens in a SINGLE generation (the two batches' inputs sum to 3,413,
+ * so a retry cannot explain it) — 86% of the day's output spend.
+ *
+ * PER EVENT, and different per lane, because the lanes cost different amounts
+ * and one number cannot serve both. Measured that day:
+ *
+ *   plain lane   ~292 output tokens/event   (batch 1, 9 events, 3,908 total)
+ *   anchor lane  ~1,220 output tokens/event (batch 2, 15 events, 20,434 total)
+ *
+ * The 4x is the reasoning the anchor task provokes — the cost
+ * `partitionAnchorBatches` already exists to keep out of the plain lane. A flat
+ * ceiling chosen to look generous beside the plain lane (say 2,000) would
+ * truncate every full 20-event plain batch, destroying twenty classifications
+ * at a time: the ceiling would BE the outage.
+ *
+ * So these are ~2x the measured cost of their own lane. They exist to bound a
+ * runaway (the 10,750-tokens-for-one-event shape), NOT to trim the steady
+ * state — at 20 events the plain ceiling is 12,500 against ~5,840 measured, and
+ * the anchor ceiling 40,500 against ~24,400.
+ */
+const CATEGORY_BASE_MAX_TOKENS = 500;
+const CATEGORY_MAX_TOKENS_PER_EVENT = 600;
+const CATEGORY_ANCHOR_MAX_TOKENS_PER_EVENT = 2_000;
+
+function categoryMaxTokens(eventCount: number, learnAnchor: boolean): number {
+  const perEvent = learnAnchor
+    ? CATEGORY_ANCHOR_MAX_TOKENS_PER_EVENT
+    : CATEGORY_MAX_TOKENS_PER_EVENT;
+  return CATEGORY_BASE_MAX_TOKENS + eventCount * perEvent;
+}
+
 interface CategoryFixResult {
   id: string;
   category: string[];
@@ -345,19 +381,62 @@ async function callDeepSeekCategory(
   recordCategoryCall(events.length);
 
   try {
-    const { parsed, usage, attempts, timedOut } = await fetchDeepSeekJsonWithUsage(
-      {
-        model: LLM_MODEL,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildCategoryPrompt(events, learnAnchor) },
-        ],
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-      },
-      apiKey,
-      "category-fix",
-    );
+    const ask = (withAnchor: boolean) =>
+      fetchDeepSeekJsonWithUsage(
+        {
+          model: LLM_MODEL,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: buildCategoryPrompt(events, withAnchor) },
+          ],
+          temperature: 0.1,
+          response_format: { type: "json_object" },
+          max_tokens: categoryMaxTokens(events.length, withAnchor),
+        },
+        apiKey,
+        "category-fix",
+      );
+
+    let attempt = await ask(learnAnchor);
+    let retriedWithoutAnchor = false;
+
+    // A truncated ANCHOR batch is re-asked without the anchor task.
+    //
+    // The classifications are what this call is for; the anchors are a bonus
+    // that buys future `category_keywords` rules. Returning [] here would leave
+    // up to 20 events uncategorised AND uncached, so the same batch would come
+    // back on the next scrape and truncate again — a ceiling turning into a
+    // permanent outage. Dropping the anchor half is what makes the retry fit:
+    // it is the half that provokes the reasoning (~1,220 vs ~292 output tokens
+    // per event).
+    //
+    // A truncated PLAIN batch gets no retry: there is nothing cheaper left to
+    // ask, and re-issuing the identical request can only truncate again. It
+    // surfaces as `truncated` in the digest, where the ceiling and BATCH_SIZE
+    // are the things to reconsider.
+    if (attempt.failure === "truncated" && learnAnchor) {
+      console.warn(
+        `[category-fix] anchor batch of ${events.length} truncated at ${categoryMaxTokens(events.length, true)} tokens; re-asking without anchors`,
+      );
+      const second = await ask(false);
+      retriedWithoutAnchor = true;
+      attempt = {
+        ...second,
+        // Both generations were billed. Reporting only the second would hide
+        // the 30k that bought nothing.
+        usage:
+          attempt.usage && second.usage
+            ? {
+                prompt: attempt.usage.prompt + second.usage.prompt,
+                completion: attempt.usage.completion + second.usage.completion,
+                total: attempt.usage.total + second.usage.total,
+              }
+            : (second.usage ?? attempt.usage),
+        attempts: attempt.attempts + second.attempts,
+      };
+    }
+
+    const { parsed, usage, attempts, timedOut, failure } = attempt;
 
     // Digest call log. The API charge is per BATCH (events span several
     // sources), so one row under the synthetic `category-batch` source rather
@@ -368,13 +447,21 @@ async function callDeepSeekCategory(
       source: CATEGORY_BATCH_SOURCE,
       kind: "category",
       title: `${events.length} event${events.length === 1 ? "" : "s"}`,
-      outcome: parsed ? "resolved" : "failed",
+      // `truncated` is not `failed`: one says the ceiling cut us off (look at
+      // the ceiling, or at BATCH_SIZE), the other says the provider or the
+      // schema let us down. They were the same word until 2026-09-05.
+      outcome: parsed ? "resolved" : failure === "truncated" ? "truncated" : "failed",
       ...(usage ? { usage } : {}),
       attempts,
       ...(timedOut ? { timed_out: true } : {}),
       batch_titles: events.map((e) => e.title),
       batch_sources: events.map((e) => e.source),
       batch_source_ids: events.map((e) => e.source_id),
+      // Which lane, and whether the anchors were given up. Without these the
+      // digest printed two category rows a reader could not tell apart, one of
+      // which cost 5x the other for 1.7x the events.
+      anchor_lane: learnAnchor,
+      ...(retriedWithoutAnchor ? { retried_without_anchor: true } : {}),
     });
 
     if (!parsed) return [];

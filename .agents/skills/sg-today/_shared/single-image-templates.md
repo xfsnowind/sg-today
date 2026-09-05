@@ -353,7 +353,7 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
 
-**Reference renderer:** `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implements C02 for both rednote and instagram in the same script.
+**Reference renderer:** none on disk (the `scripts/_*` scratch family was swept 2026-09-05; build from this catalog). Write yours as `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implements C02 for both rednote and instagram in the same script.
 
 ### C03 — Duotone Type Cover (typographic-only, no photo)
 
