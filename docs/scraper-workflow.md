@@ -563,6 +563,31 @@ per-process buffer during `upsertEvents`. At end of group,
    wording is not an alternative — merely mentioning anchors triggers the
    reasoning.
 
+   🚨 **Superseded 2026-09-06 — the batch now disables thinking entirely.**
+   Everything above describes the cost while thinking mode was ON, and that
+   cost turned out to be unchaseable: per-event output moved ~727 → ~1,274 →
+   ~1,382 across 08-31 / 09-05 / 09-06 with **no prompt change**, and the
+   plain lane — which never mentions anchors — moved with it (292 → 663) and
+   truncated an 8-event batch. The reasoning budget shifted server-side
+   behind the floating `deepseek-v4-flash` tag, so no ceiling calibrated
+   against it stayed correct.
+
+   The batch therefore sends `thinking: {type: "disabled"}`. Measured
+   against the real `SYSTEM_PROMPT` and the production `VALID_CATEGORIES`
+   filter: anchor lane **889 → 31** out/event (−96.5%, 10/10 valid), plain
+   lane **394 → 19** (−95.2%, 6/6 valid), zero illegal categories and zero
+   non-verbatim anchors in both. Quality held or improved. Ceilings dropped
+   to **190 plain / 310 anchor** per event (~10× measured).
+
+   What this changes above: the "+40% / ~95% reasoning" figures and the
+   ±40% run-to-run variance are now HISTORY, and the lane gap is ~1.6×
+   rather than ~4.5×. **The two lanes still stand** — the anchor task does
+   still cost more, and short-anchor events genuinely need nothing from the
+   model. `reasoning_effort: "low"` is not a substitute (DeepSeek maps
+   `low → low`; measured 699 out/event against a 700 baseline, and it
+   cannot combine with disabled thinking). `temperature: 0.1` was inert
+   while thinking was on and starts taking effect now.
+
    `chooseAnchor()` keeps the model's anchor **only if it is a real
    substring of the title** (whitespace-collapsed, case-insensitive) and
    otherwise falls back to `extractCategoryKeyword()`: a paraphrase such

@@ -494,8 +494,16 @@ function renderDeepSeekSection(stats: DeepSeekStats, unaccounted: DeepSeekCallRe
   // (or a legacy stats snapshot) must not render a misleading "0 tokens".
   if (stats.total_tokens && stats.total_tokens.total > 0) {
     const t = stats.total_tokens;
+    // `reasoning` is a SUBSET of the out figure, printed inside it for that
+    // reason. It is the first number to read when the bill moves: on 2026-09-06
+    // the category batches spent 96.6% of their completion tokens deliberating,
+    // and `out` alone cannot tell that from having written more — which sends a
+    // reader to raise a ceiling when the fix is to disable thinking. Omitted
+    // when the provider reported no details block, so a silent run never looks
+    // like a measured zero.
+    const reasoning = t.reasoning === undefined ? "" : `, ${fmtNum(t.reasoning)} reasoning`;
     lines.push(
-      `Total tokens: ${fmtNum(t.total)} (in ${fmtNum(t.prompt)} / out ${fmtNum(t.completion)})`,
+      `Total tokens: ${fmtNum(t.total)} (in ${fmtNum(t.prompt)} / out ${fmtNum(t.completion)}${reasoning})`,
     );
   }
 

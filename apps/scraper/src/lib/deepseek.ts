@@ -8,6 +8,7 @@ import {
   type DeepSeekCallOutcome,
   type DeepSeekTokenUsage,
 } from "./deepseek-stats.js";
+import { sumReasoning } from "./reasoning-usage.js";
 
 // URL + model are imported from @sg-today/types/llm-config so a future
 // provider swap (step 3) only changes that one file. Active default is
@@ -210,6 +211,7 @@ function addUsageTotals(
     prompt: a.prompt + b.prompt,
     completion: a.completion + b.completion,
     total: a.total + b.total,
+    ...sumReasoning(a.reasoning, b.reasoning),
   };
 }
 
@@ -222,7 +224,21 @@ function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
   // All three zero means the block told us nothing — treat as absent so the
   // aggregates aren't padded with meaningless rows.
   if (prompt === 0 && completion === 0 && total === 0) return undefined;
-  return { prompt, completion, total };
+  // Reasoning tokens are a SUBSET of `completion`, so they are never added to
+  // any total — they only explain what the completion was spent on. Left
+  // undefined when the details block is missing, which must stay distinct from
+  // a measured 0 (see DeepSeekTokenUsage.reasoning).
+  const details = u.completion_tokens_details;
+  const reasoning =
+    details && typeof details === "object"
+      ? (details as Record<string, unknown>).reasoning_tokens
+      : undefined;
+  return {
+    prompt,
+    completion,
+    total,
+    ...(typeof reasoning === "number" ? { reasoning } : {}),
+  };
 }
 
 /**
@@ -275,6 +291,7 @@ export async function fetchDeepSeekJsonWithUsage(
           prompt: usageTotal.prompt + u.prompt,
           completion: usageTotal.completion + u.completion,
           total: usageTotal.total + u.total,
+          ...sumReasoning(usageTotal.reasoning, u.reasoning),
         }
       : { ...u };
   };

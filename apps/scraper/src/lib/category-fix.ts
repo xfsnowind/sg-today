@@ -303,26 +303,43 @@ Rules:
  * output tokens in a SINGLE generation (the two batches' inputs sum to 3,413,
  * so a retry cannot explain it) — 86% of the day's output spend.
  *
- * PER EVENT, and different per lane, because the lanes cost different amounts
- * and one number cannot serve both. Measured that day:
+ * PER EVENT, and different per lane, because the anchor task provokes more
+ * generation than the plain one and a single number cannot serve both.
  *
- *   plain lane   ~292 output tokens/event   (batch 1, 9 events, 3,908 total)
- *   anchor lane  ~1,220 output tokens/event (batch 2, 15 events, 20,434 total)
+ * These values are ~10x the per-event cost measured on 2026-09-06 with
+ * `thinking: {type: "disabled"}` (see the call site): 19 output tokens/event in
+ * the plain lane, 31 in the anchor lane. 10x is deliberately loose — the
+ * ceiling is a runaway guard, not a budget, and it costs nothing when it does
+ * not bind.
  *
- * The 4x is the reasoning the anchor task provokes — the cost
- * `partitionAnchorBatches` already exists to keep out of the plain lane. A flat
- * ceiling chosen to look generous beside the plain lane (say 2,000) would
- * truncate every full 20-event plain batch, destroying twenty classifications
- * at a time: the ceiling would BE the outage.
+ * The history of this constant is the argument for sizing it against a
+ * *bounded* answer rather than against a reasoning trace:
  *
- * So these are ~2x the measured cost of their own lane. They exist to bound a
- * runaway (the 10,750-tokens-for-one-event shape), NOT to trim the steady
- * state — at 20 events the plain ceiling is 12,500 against ~5,840 measured, and
- * the anchor ceiling 40,500 against ~24,400.
+ *   plain   600  -> 1400 -> 190     anchor  2000 -> 2800 -> 310
+ *
+ * 600 was set as ~2x a single 292/event sample on 2026-09-05, and the very next
+ * day the plain lane ran at >=663/event and TRUNCATED an 8-event batch at
+ * 5,300 — destroying ten classifications for nothing, with no re-ask available
+ * to the plain lane and no cache row written, so it recurred every run. Raising
+ * it to 1400 fixed that symptom, but the underlying number was never ours to
+ * predict: measured anchor cost moved 727 -> 1,274 -> 1,382 across three days
+ * with NO prompt change, because the reasoning budget shifted server-side
+ * behind a floating `deepseek-v4-flash` tag. Chasing that with ceilings is
+ * unwinnable.
+ *
+ * Disabling thinking removes the variance instead of budgeting for it: the
+ * answer is a fixed-shape JSON row per event, so ~30 tokens/event is a real
+ * upper bound rather than a guess about deliberation. That is what makes a
+ * ceiling this tight safe, and 190/310 still leaves a full order of magnitude.
+ *
+ * If a truncation ever appears here again, the fix is NOT to raise these first
+ * — check `reasoning` in the digest's usage row. A non-zero value means
+ * thinking came back on (a provider default change, or a lost request field),
+ * and the ceiling is the symptom rather than the cause.
  */
 const CATEGORY_BASE_MAX_TOKENS = 500;
-const CATEGORY_MAX_TOKENS_PER_EVENT = 600;
-const CATEGORY_ANCHOR_MAX_TOKENS_PER_EVENT = 2_000;
+const CATEGORY_MAX_TOKENS_PER_EVENT = 190;
+const CATEGORY_ANCHOR_MAX_TOKENS_PER_EVENT = 310;
 
 function categoryMaxTokens(eventCount: number, learnAnchor: boolean): number {
   const perEvent = learnAnchor
@@ -392,6 +409,21 @@ async function callDeepSeekCategory(
           temperature: 0.1,
           response_format: { type: "json_object" },
           max_tokens: categoryMaxTokens(events.length, withAnchor),
+          // Classification is extraction, not deliberation. `deepseek-v4-flash`
+          // runs thinking mode by default and IGNORES `temperature` while it is
+          // on, so nothing here bounded the model's reasoning volume and the
+          // `temperature: 0.1` above was inert — it starts working now.
+          //
+          // Measured 2026-09-06 against the real SYSTEM_PROMPT and the
+          // VALID_CATEGORIES filter: anchor lane 889 -> 31 output tokens/event
+          // (-96.5%), plain lane 394 -> 19 (-95.2%), both 10/10 and 6/6 valid
+          // with zero illegal categories and zero non-verbatim anchors.
+          // Quality held or improved.
+          //
+          // NOT `reasoning_effort: "low"`: DeepSeek maps low -> low, which is
+          // still real reasoning (measured 699/event against a 700 baseline),
+          // and it cannot be combined with disabling thinking.
+          thinking: { type: "disabled" },
         },
         apiKey,
         "category-fix",
@@ -407,8 +439,9 @@ async function callDeepSeekCategory(
     // up to 20 events uncategorised AND uncached, so the same batch would come
     // back on the next scrape and truncate again — a ceiling turning into a
     // permanent outage. Dropping the anchor half is what makes the retry fit:
-    // it is the half that provokes the reasoning (~1,220 vs ~292 output tokens
-    // per event).
+    // it is the more expensive half (~1,220 vs ~292 output
+    // tokens per event while thinking was on; 31 vs 19 with it disabled since
+    // 2026-09-06, so the anchor task is still the part worth dropping).
     //
     // A truncated PLAIN batch gets no retry: there is nothing cheaper left to
     // ask, and re-issuing the identical request can only truncate again. It

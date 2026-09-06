@@ -8,6 +8,8 @@
  */
 import { writeFileSync } from "node:fs";
 
+import { sumReasoning } from "./reasoning-usage.js";
+
 /**
  * Which pipeline made the call. `category` is per-BATCH (≤20 events), the others
  * are per-event.
@@ -37,6 +39,22 @@ export interface DeepSeekTokenUsage {
   prompt: number;
   completion: number;
   total: number;
+  /**
+   * Reasoning (chain-of-thought) tokens, a SUBSET of `completion`, read from
+   * `usage.completion_tokens_details.reasoning_tokens`.
+   *
+   * Undefined when the provider sent no details block — deliberately distinct
+   * from 0, which is a measurement meaning "it really did not think" (what a
+   * `thinking: {type: "disabled"}` call reports).
+   *
+   * Recorded because it is the bill. A 10-event anchor batch on 2026-09-06
+   * spent 8,887 completion tokens, 8,587 of them reasoning (96.6%) — so
+   * `completion` alone cannot tell "wrote more" from "thought more", and only
+   * the latter responds to disabling thinking. Its absence is why the category
+   * bill doubling between 2026-08-31 and 2026-09-06 had to be reconstructed by
+   * arithmetic instead of read off the digest.
+   */
+  reasoning?: number;
 }
 
 /** One row in the digest's "Calls by event" list. */
@@ -107,10 +125,15 @@ export interface DeepSeekCallRecord {
    * Category batches only: which lane produced this row.
    *
    * `partitionAnchorBatches` splits anchor-needing events into their own call
-   * because the anchor task provokes reasoning — measured 2026-09-05 at ~1,220
-   * output tokens per event against ~292 in the plain lane. The digest printed
-   * both lanes identically, so the 4x was invisible and the day's biggest line
-   * item looked like ordinary classification cost.
+   * because the anchor task costs more. The digest printed both lanes
+   * identically, so the gap was invisible and the day's biggest line item
+   * looked like ordinary classification cost.
+   *
+   * The gap was ~4x while thinking mode was on (measured 2026-09-05: ~1,220
+   * output tokens/event against ~292 plain). Since 2026-09-06 the batch sends
+   * `thinking: {type: "disabled"}` and the gap is ~1.6x (31 vs 19), so this
+   * flag now separates two similarly-priced lanes rather than a 4x one — still
+   * worth printing, because a lane still explains a row's size.
    */
   anchor_lane?: boolean;
   /**
@@ -290,11 +313,17 @@ export function recordCallDetail(record: DeepSeekCallRecord): void {
   bucket.prompt += usage.prompt;
   bucket.completion += usage.completion;
   bucket.total += usage.total;
+  // `reasoning` must be folded in HERE, not just carried on the call row. The
+  // first cut of this field populated the row and left the aggregation alone,
+  // so `category-fix.ts` and CLAUDE.md both told a reader to "check reasoning
+  // in the digest" against a number the digest never had.
+  Object.assign(bucket, sumReasoning(bucket.reasoning, usage.reasoning));
 
   totalTokens = {
     prompt: totalTokens.prompt + usage.prompt,
     completion: totalTokens.completion + usage.completion,
     total: totalTokens.total + usage.total,
+    ...sumReasoning(totalTokens.reasoning, usage.reasoning),
   };
 }
 
