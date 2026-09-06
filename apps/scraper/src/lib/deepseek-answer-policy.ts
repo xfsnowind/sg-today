@@ -25,12 +25,20 @@ import type { CachedDeepSeekDate, PutCachedDeepSeekDateInput } from "./deepseek-
  * 0, deliberately, rather than a nullable "unanswerable" column: every consumer
  * already gates on confidence >= 70 (resolve) or >= 80 (activate), so 0 reads
  * correctly as unusable everywhere without a single new branch. What the row
- * means is "we asked twice, at 1x and 3x, and got nothing to read" — which is a
- * fact about this raw text, and the reason it is worth remembering.
+ * means is "we asked twice, at the base and escalated ceilings, and got nothing
+ * to read" — a fact about this raw text, and the reason it is worth
+ * remembering.
  *
  * A raised ceiling does NOT invalidate these rows automatically; they age out
- * with CACHE_TTL_DAYS. If DATE_MAX_TOKENS ever moves, clear them:
+ * with CACHE_TTL_DAYS (60), so a row written under a LOWER ceiling can keep
+ * blocking a prompt that the new ceiling would answer. If DATE_MAX_TOKENS ever
+ * moves, clear them:
  *   delete from deepseek_date_cache where confidence = 0 and start_time is null;
+ *
+ * Done for the 800 -> 2400 raise on 2026-09-06 by
+ * `supabase/migrations/20260906000000_clear_stale_truncation_cache.sql`. Any
+ * future move of either ceiling needs the same migration, or the raise buys
+ * nothing for up to 60 days on exactly the rows it was meant to rescue.
  */
 export const TRUNCATED_CONFIDENCE = 0;
 

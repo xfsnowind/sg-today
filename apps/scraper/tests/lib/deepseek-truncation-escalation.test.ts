@@ -1,11 +1,12 @@
 /**
  * A truncation must be ESCALATED once before it is believed.
  *
- * 2026-09-05 produced two `failed` date rows at exactly 800 completion tokens
- * (the `DATE_MAX_TOKENS` ceiling). The digest cannot say whether such an answer
- * wanted 850 tokens or 8,500 — we cut it off, so the question is unanswered,
- * not answered "no". That distinction decides the right fix, and getting it
- * wrong is expensive in both directions:
+ * 2026-09-05 produced two `failed` date rows at exactly the `DATE_MAX_TOKENS`
+ * ceiling (800 at the time; raised to 2400 on 2026-09-06 once the escalated
+ * re-asks showed those answers needed 2,172 and 1,799). The digest cannot say
+ * whether a cut-off answer wanted slightly more or 8,500 — we cut it off, so
+ * the question is unanswered, not answered "no". That distinction decides the
+ * right fix, and getting it wrong is expensive in both directions:
  *
  *   - raise the flat ceiling → the genuinely-unanswerable gbfb "Various
  *     Timings" prompt (measured 2026-09-04: 10,750 tokens, answer discarded)
@@ -14,10 +15,16 @@
  *     frozen as unanswerable for CACHE_TTL_DAYS (60), and the event keeps its
  *     missing date for two months.
  *
- * Escalating ONCE at 3x settles it empirically and bounds the spend: a prompt
- * that answers within the raised ceiling yields a real answer (a data-quality
- * win, not just a cost one), and one that truncates again has been shown
+ * Escalating ONCE settles it empirically and bounds the spend: a prompt that
+ * answers within the raised ceiling yields a real answer (a data-quality win,
+ * not just a cost one), and one that truncates again has been shown
  * unanswerable within reason — which is what makes caching it safe.
+ *
+ * The multiplier is 1.5x, down from 3x when the base was 800. It deliberately
+ * did not scale with the base: 3x of 2400 would hand an unanswerable prompt a
+ * 7,200-token second generation, re-importing the unbounded bill the ceiling
+ * exists to prevent. The escalation only has to separate "wanted a little more"
+ * from "unanswerable".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -85,7 +92,7 @@ describe("truncation escalation", () => {
     const bodies: unknown[] = [];
     const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
       bodies.push(JSON.parse(init.body));
-      return bodies.length === 1 ? response(200, truncated(800)) : response(200, answered(1400));
+      return bodies.length === 1 ? response(200, truncated(2400)) : response(200, answered(1400));
     });
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
@@ -94,8 +101,8 @@ describe("truncation escalation", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     // First ask at the normal ceiling, escalation strictly above it.
-    expect((bodies[0] as { max_tokens: number }).max_tokens).toBe(800);
-    expect((bodies[1] as { max_tokens: number }).max_tokens).toBeGreaterThan(800);
+    expect((bodies[0] as { max_tokens: number }).max_tokens).toBe(2400);
+    expect((bodies[1] as { max_tokens: number }).max_tokens).toBeGreaterThan(2400);
     expect(out.response?.extracted.start_date).toBe("2026-10-22");
     expect(out.failure).toBeUndefined();
 
@@ -105,13 +112,13 @@ describe("truncation escalation", () => {
     expect(recordCallDetail).toHaveBeenCalledTimes(1);
     const rec = recordCallDetail.mock.calls[0][0];
     expect(rec.outcome).toBe("resolved");
-    expect(rec.usage.completion).toBe(800 + 1400);
+    expect(rec.usage.completion).toBe(2400 + 1400);
     expect(rec.attempts).toBe(2);
     expect(rec.escalated).toBe(true);
   });
 
   it("gives up after ONE escalation and reports it as truncated", async () => {
-    const fetchMock = vi.fn(async () => response(200, truncated(800)));
+    const fetchMock = vi.fn(async () => response(200, truncated(2400)));
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
     const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
