@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef, Suspense } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from "react";
 import { useSearchParams, usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { getEvents } from "@sg-today/supabase-client";
@@ -15,6 +15,13 @@ import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { ExhibitionRail } from "@/components/exhibition-rail";
+import { ConcertRail, CONCERT_RAIL_MAX } from "@/components/concert-rail";
+import {
+  dedupConcerts,
+  excludeFromExhibitionRail,
+  fillRailQuota,
+  HEADLINER_SOURCE,
+} from "@/lib/concert-rail-rank";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 
@@ -32,6 +39,35 @@ async function loadSupabase() {
 // archive (where fetchAll is ignored) and the stride fallback for mocked
 // responses that omit nextOffset.
 const PAGE_SIZE = 200;
+
+// Enough to fill an 8-slot rail after the source quota, dedup and the
+// client-side freshness filter have all taken their cut, without pulling the
+// whole 200-row catalogue into the home page's payload.
+/**
+ * Rows the concert rail needs to fill its 8 slots.
+ *
+ * Sized from the requirement, not picked round: `CONCERT_RAIL_MAX` is 8 and
+ * `dedupConcerts` collapses a multi-night run into one card, so a little
+ * headroom covers the worst realistic case (a few residencies in the window).
+ *
+ * It was 40, which made the mobile home page fetch 40 image-bearing rows to
+ * display 8 and tripled the mobile e2e project's wall-clock (45s → 2.1m) until
+ * `waitForLoadState("networkidle")` timed out. The rail is a secondary shelf;
+ * it must not cost more than the page it garnishes.
+ */
+const CONCERT_QUERY_LIMIT = 16;
+
+/**
+ * Headliners are fetched SEPARATELY, never left to a bounded release-time page.
+ *
+ * `fillRailQuota` reserves 5 of the rail's 8 slots for `HEADLINER_SOURCE`, but
+ * a quota cannot reserve slots for rows that were never fetched: every
+ * thekallang show has `on_sale_at = null`, so an `orderBy: "on_sale_at"` read
+ * sorts all 22 to the tail of ~250 and a 16-row page contained NONE of them —
+ * the rail rendered 8 SISTIC recitals and zero headliners. Same defect as the
+ * /concerts SSR payload, same fix. Small because the set is small (22 live).
+ */
+const HEADLINER_QUERY_LIMIT = 12;
 const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
 
 const EMPTY_RANGE: DateRange = { from: null, to: null };
@@ -44,6 +80,15 @@ function deviceBreakpoint(): "mobile" | "desktop" {
 interface HomeClientProps {
   initialEvents: Event[];
   initialCount: number;
+  /**
+   * Server-prefetched concerts for the rail (#60). Without these the rail
+   * seeded from `[]`, returned null for the whole load, and then popped in
+   * when the client query resolved — the section appeared "suddenly" after the
+   * loading indicator cleared and shifted everything below it. The client
+   * still refetches on mount; this only removes the empty first paint.
+   */
+  initialConcerts?: Event[];
+  initialConcertCount?: number;
   // Server's real page-fullness signal from getEvents (round-5 FE-1). Used as
   // the initial "Load more" gate instead of the discredited
   // `events.length < initialCount` formula (which over-counts and could flash a
@@ -68,6 +113,8 @@ let stickyFilterEngagedFired = false;
 function HomeClientInner({
   initialEvents,
   initialCount,
+  initialConcerts = [],
+  initialConcertCount = 0,
   initialHasMore,
   initialDate,
   initialCategory,
@@ -88,6 +135,28 @@ function HomeClientInner({
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
   const [totalCount, setTotalCount] = useState(initialCount);
+  // #60 — the concert rail's own data. It CANNOT come from `events`: the main
+  // query is date-windowed (`date: "today"` by default) and concerts run
+  // months out, so not one of them is in that result set. The exhibition rail
+  // gets away with filtering `events` because exhibitions are, by definition,
+  // running now.
+  const [concerts, setConcerts] = useState<Event[]>(initialConcerts);
+  const [concertCount, setConcertCount] = useState(initialConcertCount);
+  // Measured 2026-09-03: 24 future music events satisfy BOTH the concert set
+  // and `isAllDayEvent` (8 sportshub, 16 sistic — BTS, Jay Chou and Maroon 5
+  // among them), because both sources are in NO_TIME_SOURCES and their listing
+  // pages carry no clock time. Without this they render in two rails on one
+  // screen. Recomputing the quota here rather than plumbing it out of the rail
+  // keeps the rail a leaf component; both call the same pure functions.
+  const exhibitionRailEvents = useMemo(() => {
+    const unique = dedupConcerts(concerts);
+    const shown = fillRailQuota(
+      unique.filter((e) => e.source === "sportshub"),
+      unique.filter((e) => e.source !== "sportshub"),
+      CONCERT_RAIL_MAX,
+    );
+    return excludeFromExhibitionRail(events, shown);
+  }, [events, concerts]);
   // M4: whether another page exists. Driven by getEvents' `hasMore` (Query 1
   // page-fullness), NOT `events.length < totalCount` — `totalCount` is a DB
   // count that ignores display-time filtering + dedup, so it can stay above
@@ -273,38 +342,69 @@ function HomeClientInner({
       setFetchError(false);
       const newOffset = reset ? 0 : offset;
       try {
-        const {
-          data,
-          count,
-          hasMore: more,
-          nextOffset,
-        } = await getEvents(await loadSupabase(), {
-          date,
-          from: range.from ?? undefined,
-          to: range.to ?? undefined,
-          // AND, not replace. Until 2026-08-26 an active search dropped the
-          // category ("make search global across all categories", 2026-04-14),
-          // but the chips stayed highlighted and `category=` stayed in the URL
-          // while the query ignored both — so the visible filters and the real
-          // result set disagreed, and a shared link did not return what it says.
-          // `all` still maps to undefined: it means "no category filter", and
-          // passing it literally would match nothing.
-          category: category === "all" ? undefined : category,
-          search: search || undefined,
-          offset: newOffset,
-          limit: PAGE_SIZE,
-          // Whole-window fetch: Query 1 sorts by raw start_time ascending, so
-          // ongoing long-runners fill the head of the window and a fixed page
-          // cut "today" off mid-morning once the day outgrew it — afternoon /
-          // evening events silently vanished behind "Load more" (the
-          // 2026-08-01 Rail Corridor report). Ignored by the "past" archive,
-          // which keeps offset/limit paging.
-          fetchAll: true,
-          mockDate: mockDateParam,
-        });
+        // ONE `loadSupabase()` for both queries, and both awaited together.
+        // Firing the concert query separately on mount would pull the deferred
+        // supabase-js chunk (~35 KB) back onto the LCP path — the exact cost
+        // `loadSupabase` exists to avoid — and would need its own copy of the
+        // `fetchSeq` staleness guard. Merged here, it inherits it.
+        const supabase = await loadSupabase();
+        const [mainResult, concertResult, headlinerResult] = await Promise.all([
+          getEvents(supabase, {
+            date,
+            from: range.from ?? undefined,
+            to: range.to ?? undefined,
+            // AND, not replace. Until 2026-08-26 an active search dropped the
+            // category ("make search global across all categories", 2026-04-14),
+            // but the chips stayed highlighted and `category=` stayed in the URL
+            // while the query ignored both — so the visible filters and the real
+            // result set disagreed, and a shared link did not return what it says.
+            // `all` still maps to undefined: it means "no category filter", and
+            // passing it literally would match nothing.
+            category: category === "all" ? undefined : category,
+            search: search || undefined,
+            offset: newOffset,
+            limit: PAGE_SIZE,
+            // Whole-window fetch: Query 1 sorts by raw start_time ascending, so
+            // ongoing long-runners fill the head of the window and a fixed page
+            // cut "today" off mid-morning once the day outgrew it — afternoon /
+            // evening events silently vanished behind "Load more" (the
+            // 2026-08-01 Rail Corridor report). Ignored by the "past" archive,
+            // which keeps offset/limit paging.
+            fetchAll: true,
+            mockDate: mockDateParam,
+          }),
+          // Deliberately NOT passing `date`, `from`/`to` or `search`: the
+          // concert rail is a fixed shelf of what is coming up, not a view of
+          // the current filter. It does inherit `category` so a user browsing
+          // one category does not see an unrelated rail.
+          getEvents(supabase, {
+            concertsOnly: true,
+            orderBy: "on_sale_at",
+            category: category === "all" ? undefined : category,
+            limit: CONCERT_QUERY_LIMIT,
+            mockDate: mockDateParam,
+          }),
+          // Second, tiny read so the quota always has headliners to place.
+          getEvents(supabase, {
+            concertsOnly: true,
+            source: HEADLINER_SOURCE,
+            category: category === "all" ? undefined : category,
+            limit: HEADLINER_QUERY_LIMIT,
+            mockDate: mockDateParam,
+          }),
+        ]);
+        const { data, count, hasMore: more, nextOffset } = mainResult;
         // A newer fetch superseded this one (filter changed mid-flight) — drop
         // this result so a slow earlier request can't clobber the current view.
         if (isStale()) return;
+        // Merge by id so a headliner already in the release-time page is not
+        // duplicated. The rail's own `fillRailQuota` decides placement.
+        const concertSeen = new Set(concertResult.data.map((e) => e.id));
+        setConcerts([
+          ...concertResult.data,
+          ...headlinerResult.data.filter((e) => !concertSeen.has(e.id)),
+        ]);
+        setConcertCount(concertResult.count);
         // Resume exactly where the server stopped (variable rows per call
         // under fetchAll). Fallback stride covers responses without the field.
         const resumeAt = nextOffset ?? newOffset + PAGE_SIZE;
@@ -477,10 +577,15 @@ function HomeClientInner({
               : "transition-opacity duration-200"
           }
         >
+          {/* Outside the `events.length > 0` branch on purpose: the concert
+              rail has its own query, so a day with no events in the current
+              filter should still show what is coming up rather than an empty
+              page. */}
+          <ConcertRail events={concerts} totalCount={concertCount} mockNow={validMockNow} />
           {events.length > 0 ? (
             <>
               <ExhibitionRail
-                events={events}
+                events={exhibitionRailEvents}
                 mockNow={validMockNow}
                 dateFilter={rangeActive ? "range" : date}
               />

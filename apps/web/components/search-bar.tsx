@@ -14,6 +14,13 @@ interface SearchBarProps {
   initialValue?: string;
 }
 
+/**
+ * Routes whose own client reads `?search=` and filters in place, so a search
+ * there must NOT navigate to the home page. Keep in sync with the pages that
+ * actually consume the param.
+ */
+const SELF_FILTERING_ROUTES = ["exhibitions", "concerts"] as const;
+
 export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   const t = useTranslations("search");
   const router = useRouter();
@@ -40,11 +47,16 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   }, [onSearch, urlSearch]);
 
   // Default router-based search applier — used when no `onSearch` callback
-  // is supplied. /exhibitions owns its own client-side search, so searching
-  // there filters IN PLACE (?search= on the same path) instead of bouncing
-  // to the home page. Every other page routes to the locale-aware home page
-  // (the only other results surface) — keeping the /zh prefix, which the
-  // old hardcoded `/` target silently dropped. Other params are preserved.
+  // is supplied. Pages that own client-side search filter IN PLACE (?search=
+  // on the same path) instead of bouncing to the home page. Every other page
+  // routes to the locale-aware home page (the only other results surface) —
+  // keeping the /zh prefix, which the old hardcoded `/` target silently
+  // dropped. Other params are preserved.
+  //
+  // ADD a route here when its client reads `?search=` and filters on it.
+  // /concerts was built that way (`concerts-client.tsx` reads the param) but
+  // was missing from this list, so searching there navigated away from the
+  // page AND discarded any active ?filter=.
   const applyRouteSearch = useCallback(
     (next: string) => {
       lastEmittedRef.current = next;
@@ -57,8 +69,10 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
       const qs = params.toString();
       // next/navigation's usePathname includes the locale prefix.
       const localeHome = pathname === "/zh" || pathname.startsWith("/zh/") ? "/zh" : "/";
-      const isExhibitions = /\/exhibitions\/?$/.test(pathname);
-      const base = isExhibitions ? pathname.replace(/\/+$/, "") : localeHome;
+      const filtersInPlace = SELF_FILTERING_ROUTES.some((r) =>
+        new RegExp(`\\/${r}\\/?$`).test(pathname),
+      );
+      const base = filtersInPlace ? pathname.replace(/\/+$/, "") : localeHome;
       const target = base === "/" ? `/${qs ? `?${qs}` : ""}` : `${base}${qs ? `?${qs}` : ""}`;
       if (pathname.replace(/\/+$/, "") === base || pathname === base) {
         // Same-path, querystring-only update → shallow native replaceState.

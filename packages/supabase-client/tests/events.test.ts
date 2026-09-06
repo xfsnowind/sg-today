@@ -111,7 +111,18 @@ afterEach(() => {
  */
 function createQueryMock(resolvedData: unknown[], count: number = resolvedData.length) {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-  const methods = ["select", "eq", "gte", "lt", "or", "contains", "textSearch", "order", "range"];
+  const methods = [
+    "select",
+    "eq",
+    "gt",
+    "gte",
+    "lt",
+    "or",
+    "contains",
+    "textSearch",
+    "order",
+    "range",
+  ];
   for (const m of methods) {
     chain[m] = vi.fn().mockReturnThis();
   }
@@ -1472,5 +1483,203 @@ describe("getEvents", () => {
 
       expect(result.data[0].schedule_pattern).toBeNull();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #60 — the concert section's own query branch
+// ---------------------------------------------------------------------------
+//
+// These assert the QUERY we emit, not the rows we get back. This package's
+// tests are hand-written mocks: `createQueryMock` is a `mockReturnThis()`
+// chain, so `.order()` does not actually sort and `.contains()` does not
+// actually filter. Asserting returned rows would only re-check the fixture.
+// The emitted query is the only thing this layer owns.
+describe("getEvents — concertsOnly (#60)", () => {
+  const wednesday = new Date("2026-04-15T12:00:00+08:00");
+
+  it("filters to future music and ignores the date window", async () => {
+    const { client, eventsQuery, occurrencesQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, date: "today" });
+
+    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
+    // No date window may be applied — bypassing it is the whole point.
+    expect(eventsQuery.or).not.toHaveBeenCalled();
+    // And the occurrence query must not run at all.
+    expect(occurrencesQuery.select).not.toHaveBeenCalled();
+  });
+
+  // The concert branch returns early, so it skips the shared category filter.
+  // A caller's `category` would otherwise be silently dropped — no error, just
+  // an unfiltered result that looks plausible.
+  it("ANDs a caller category on top of music", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, category: "family" });
+
+    expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
+    expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["family"]);
+  });
+
+  it("does not re-apply music when the caller already asked for music", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, category: "music" });
+
+    const musicCalls = eventsQuery.contains.mock.calls.filter(
+      (c: unknown[]) => JSON.stringify(c) === JSON.stringify(["category", ["music"]]),
+    );
+    expect(musicCalls).toHaveLength(1);
+  });
+
+  it("still applies a search term inside the concert branch", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, search: "taylor" });
+
+    expect(eventsQuery.or).toHaveBeenCalledWith("title.ilike.%taylor%,description.ilike.%taylor%");
+  });
+
+  it("orders by on_sale_at desc nulls last", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, orderBy: "on_sale_at" });
+
+    // nullsFirst:false keeps rows without a release time at the tail rather
+    // than leading the rail with unknowns.
+    expect(eventsQuery.order).toHaveBeenCalledWith("on_sale_at", {
+      ascending: false,
+      nullsFirst: false,
+    });
+  });
+
+  it("keeps the existing start_time ordering when orderBy is absent", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { date: "today" });
+
+    expect(eventsQuery.order).toHaveBeenCalledWith("start_time", { ascending: true });
+  });
+
+  // 🚨 The count must be ZEROED, not merely the rows. createQueryMock defaults
+  // `count` to the row count, so an empty occurrencesData makes
+  // `count === data.length` true whether or not the fix is present. A NON-ZERO
+  // Q2 count makes the zeroing the only reason this can pass.
+  it("does not fold occurrence counts into the total", async () => {
+    const futureConcert = {
+      id: "c1",
+      start_time: "2026-06-01T12:00:00Z",
+      end_time: null,
+      is_recurring: false,
+      category: ["music"],
+    };
+    const { client, occurrencesQuery } = createClient({
+      serverNow: wednesday,
+      eventsData: [futureConcert],
+      occurrencesData: [{ date: "2026-04-20", start_time: null, end_time: null, event: {} }],
+      occurrencesCount: 47,
+    });
+
+    const { data, count } = await getEvents(client as never, { concertsOnly: true });
+
+    expect(count).toBe(data.length);
+    expect(occurrencesQuery.select).not.toHaveBeenCalled();
+  });
+
+  // 🚨 `date: "past"` is contradictory with a future-only branch. Left alone it
+  // yields `start_time > now AND start_time < today-00:00` — an empty set — and
+  // the past branch also returns BEFORE the Q2 patch can run. `date` is a
+  // runtime UI value on an edge route where a throw is a full 500 page, so
+  // normalise rather than throw: a contradictory filter is bad input, not a bug.
+  it("neutralises a contradictory past filter instead of returning nothing", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, date: "past" });
+
+    expect(eventsQuery.lt).not.toHaveBeenCalled();
+    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+  });
+});
+
+// The branch above bypasses the date WINDOW in SQL, but the post-query
+// `isEventOver` filter still keys off `date` — so `date` could still change the
+// result of a filter that claims to ignore it. It must not.
+describe("getEvents — concertsOnly is insensitive to date (#60)", () => {
+  const wednesday = new Date("2026-04-15T12:00:00+08:00");
+  const futureConcert = {
+    id: "c1",
+    start_time: "2026-06-01T12:00:00Z",
+    end_time: "2026-06-01T15:00:00Z",
+    is_recurring: false,
+    category: ["music"],
+  };
+
+  it("returns the same rows whichever date preset is passed", async () => {
+    const results: number[] = [];
+    for (const date of ["today", "tomorrow", "weekend", "week", "next-week", "past"] as const) {
+      const { client } = createClient({ serverNow: wednesday, eventsData: [futureConcert] });
+      const { data } = await getEvents(client as never, { concertsOnly: true, date });
+      results.push(data.length);
+    }
+    expect(new Set(results)).toEqual(new Set([1]));
+  });
+
+  // A concert whose end_time has already passed must NOT survive, even though
+  // the SQL lower bound is on start_time — a multi-day festival that started
+  // before now and ended yesterday would otherwise linger.
+  it("still drops a concert that is genuinely over", async () => {
+    const over = {
+      id: "c2",
+      start_time: "2026-04-10T12:00:00Z",
+      end_time: "2026-04-11T12:00:00Z",
+      is_recurring: false,
+      category: ["music"],
+    };
+    const { client } = createClient({ serverNow: wednesday, eventsData: [over] });
+
+    const { data } = await getEvents(client as never, { concertsOnly: true });
+
+    expect(data).toHaveLength(0);
+  });
+});
+
+describe("getEvents — source filter (#60 SSR payload)", () => {
+  const wednesday = new Date("2026-04-15T12:00:00+08:00");
+
+  // Why this filter exists: the /concerts SSR read is bounded, and ordering it
+  // by `on_sale_at` put ZERO thekallang rows in the payload (every headliner
+  // has a null release time, so they sort to the tail of ~250). Ordering by
+  // `start_time` instead still cut 19 of 22, because 100 chronological rows
+  // only reach a month out. Fetching them explicitly is the only fix.
+  it("restricts to the requested source", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { source: "sportshub" });
+
+    expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
+  });
+
+  it("applies alongside concertsOnly, which returns early", async () => {
+    // The concert branch short-circuits past the shared filters below it, so a
+    // filter added there would be silently dropped on this exact path — the
+    // one it was added for.
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true, source: "sportshub" });
+
+    expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
+    expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
+    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+  });
+
+  it("is not applied when omitted", async () => {
+    const { client, eventsQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { concertsOnly: true });
+
+    const sourceCalls = eventsQuery.eq.mock.calls.filter((c: unknown[]) => c[0] === "source");
+    expect(sourceCalls).toHaveLength(0);
   });
 });

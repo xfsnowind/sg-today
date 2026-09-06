@@ -225,6 +225,9 @@ export async function getEvents(
     offset = 0,
     limit = 30,
     fetchAll = false,
+    concertsOnly = false,
+    orderBy,
+    source,
     mockDate,
   } = filters;
 
@@ -246,7 +249,13 @@ export async function getEvents(
   const { start, end } = hasRange
     ? getCustomRange(rangeFrom, rangeTo, serverNow)
     : getDateRange(date, serverNow);
-  const isPast = !hasRange && date === "past";
+  // concertsOnly is future-only, so `date: "past"` is contradictory. Left as is
+  // it yields `start_time > now AND start_time < today-00:00` — an empty set —
+  // and the past branch returns BEFORE the occurrence-count patch below can
+  // run. `date` is a runtime UI value and this runs on an edge route where a
+  // throw in a server component is a full 500 page, so NORMALISE rather than
+  // throw: a contradictory filter combination is bad input, not a program bug.
+  const isPast = !concertsOnly && !hasRange && date === "past";
 
   const safeSearch = search ? sanitizeSearch(search) : "";
 
@@ -256,12 +265,42 @@ export async function getEvents(
   // event_occurrences. A factory because PostgREST builders are single-use and the
   // `fetchAll` walk below needs one builder per page.
   const buildQ1 = () => {
+    const sortCol = orderBy ?? "start_time";
     let q1 = client
       .from("events")
       .select("*, venue:venues(*)", { count: "exact" })
       .eq("status", "active")
-      .eq("is_recurring", false)
-      .order("start_time", { ascending: !isPast });
+      .eq("is_recurring", false);
+
+    // Applied before every branch below, including concertsOnly's early
+    // return, so no code path can silently drop it.
+    if (source) q1 = q1.eq("source", source);
+
+    if (sortCol === "start_time") {
+      q1 = q1.order("start_time", { ascending: !isPast });
+    } else {
+      // nullsFirst:false keeps rows without a release time at the tail rather
+      // than leading with unknowns.
+      q1 = q1.order(sortCol, { ascending: false, nullsFirst: false });
+    }
+
+    if (concertsOnly) {
+      // Its own branch on purpose: every `date` branch below forces a
+      // start_time window, which would re-narrow "all future concerts" back to
+      // a date range and defeat the feature.
+      q1 = q1.gt("start_time", serverNow.toISOString()).contains("category", ["music"]);
+      // AND, not replace. This early return skips the shared category filter
+      // below, so a caller's `category` would otherwise be dropped silently.
+      // Two `.contains()` calls stack: postgrest-js appends to searchParams
+      // rather than setting, so both params survive and PostgREST ANDs them.
+      if (category && category !== "all" && category !== "music") {
+        q1 = q1.contains("category", [category]);
+      }
+      if (safeSearch) {
+        q1 = q1.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
+      }
+      return q1;
+    }
 
     if (isPast) {
       // Preset ranges always carry an upper bound.
@@ -348,6 +387,13 @@ export async function getEvents(
   // silently dropped the window's furthest days once the count exceeded the cap.
   // Later pages need only the (stable) total, so they run head-only.
   const fetchOccurrences = async (): Promise<{ rows: OccurrenceJoinRow[]; count: number }> => {
+    // concertsOnly has no date window, so the occurrence query's [startDate,
+    // endDate] — derived from `date`, which defaults to "today" — is
+    // meaningless here. Returning its count would inflate the total with rows
+    // from an unrelated window. Concerts are non-recurring in practice, so
+    // skipping Q2 loses nothing; but the COUNT must be zeroed too, not just
+    // the rows, or the inflation survives with no rows to explain it.
+    if (concertsOnly) return { rows: [], count: 0 };
     if (!isFirstPage) {
       const { count, error } = await occurrenceQuery(true);
       if (error) throw error;
@@ -490,8 +536,16 @@ export async function getEvents(
   // UI dims them to 60% with an "Ended" badge so the morning / afternoon sections
   // stay visible all day. Every other filter (weekend / week / next-week / custom
   // range) drops past occurrences, showing only what is still attendable.
-  const filtered =
-    !hasRange && date === "today" ? allData : allData.filter((e) => !isEventOver(e, nowMs));
+  // concertsOnly always drops finished events. The "today" carve-out below
+  // exists so the time-section UI can keep the morning/afternoon rows visible
+  // (dimmed, "Ended") all day — the concert rail has no such sections, and
+  // `date` defaults to "today", so without this the branch that claims to
+  // ignore `date` would silently inherit its most permissive behaviour.
+  const filtered = concertsOnly
+    ? allData.filter((e) => !isEventOver(e, nowMs))
+    : !hasRange && date === "today"
+      ? allData
+      : allData.filter((e) => !isEventOver(e, nowMs));
 
   // H3: the TRUE match total (non-recurring + occurrence DB counts), not this
   // page's filtered.length — both are offset-independent DB totals, so the value

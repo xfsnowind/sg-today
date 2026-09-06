@@ -461,6 +461,8 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     currency: "SGD",
     is_free: overrides.is_free ?? false,
     is_sold_out: overrides.is_sold_out ?? false,
+    on_sale_at: overrides.on_sale_at ?? null,
+    is_sold_out_known: overrides.is_sold_out_known ?? false,
     ticket_url: overrides.ticket_url ?? null,
     image_url: overrides.image_url ?? "https://example.com/img.jpg",
     source: overrides.source ?? "eventbrite",
@@ -1004,7 +1006,7 @@ describe("HomeClient", () => {
       const lastReplace = lastHistoryUrl();
       expect(lastReplace).toContain("from=2026-04-18");
       expect(lastReplace).toContain("to=2026-04-19");
-      expect(mockGetEvents).toHaveBeenLastCalledWith(
+      expect(mockGetEvents).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ from: "2026-04-18", to: "2026-04-19" }),
       );
@@ -1104,7 +1106,7 @@ describe("HomeClient", () => {
 
       const lastReplace = lastHistoryUrl();
       expect(lastReplace).not.toContain("date=weekend");
-      expect(mockGetEvents).toHaveBeenLastCalledWith(
+      expect(mockGetEvents).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ date: "today", from: undefined, to: undefined }),
       );
@@ -1125,7 +1127,7 @@ describe("HomeClient", () => {
       expect(lastReplace).toContain("date=tomorrow");
       expect(lastReplace).not.toContain("from=");
       expect(lastReplace).not.toContain("to=");
-      expect(mockGetEvents).toHaveBeenLastCalledWith(
+      expect(mockGetEvents).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ date: "tomorrow", from: undefined, to: undefined }),
       );

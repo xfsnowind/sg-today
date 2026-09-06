@@ -20,7 +20,7 @@ import { sumReasoning } from "./reasoning-usage.js";
  * `date` the digest reported "Date (7 calls)" for what was really 2 extractions
  * plus 2 rule generations, blaming extraction for 88% of the source's bill.
  */
-export type DeepSeekCallKind = "date" | "price" | "category" | "occurrence" | "learn";
+export type DeepSeekCallKind = "date" | "price" | "category" | "occurrence" | "learn" | "onsale";
 
 /** resolved → confident enough to apply; low-confidence → answered but below
  *  the apply threshold; truncated → the `max_tokens` ceiling cut the answer
@@ -220,6 +220,15 @@ export interface DeepSeekStats {
   category_cache_title_hits_by_source: Record<string, number>;
   /** Issue #6 — price calls per source (one call per event) */
   price_calls_by_source: Record<string, number>;
+  /** #61 — thekallang ticket-release extraction calls per source. Counted in
+   * `total_api_calls`: that total is computed here from the per-kind counters,
+   * NOT from `recordCallDetail`, so a kind that only logs a call detail would
+   * appear in the token table while the headline count under-reported spend. */
+  onsale_calls_by_source: Record<string, number>;
+  /** Per-source count of deepseek_onsale_cache hits. NOT in total_api_calls
+   * (no HTTP traffic) — the mirror of the note above: counting these would
+   * report spend that never happened. */
+  onsale_cache_hits_by_source: Record<string, number>;
   total_api_calls: number;
   /**
    * Per-call log in call order — the digest's "Calls by event" list, the only
@@ -281,6 +290,8 @@ let categoryCacheHitsBySource: Record<string, number> = {};
 /** Subset of the above served by the normalised-title fallback. */
 let categoryCacheTitleHitsBySource: Record<string, number> = {};
 let priceCallsBySource: Record<string, number> = {};
+let onsaleCallsBySource: Record<string, number> = {};
+let onsaleCacheHitsBySource: Record<string, number> = {};
 let calls: DeepSeekCallRecord[] = [];
 let tokenUsageBySource: Record<string, Partial<Record<DeepSeekCallKind, DeepSeekTokenBucket>>> = {};
 let totalTokens: DeepSeekTokenUsage = { prompt: 0, completion: 0, total: 0 };
@@ -392,15 +403,29 @@ export function recordPriceCall(source: string): void {
   priceCallsBySource[source] = (priceCallsBySource[source] ?? 0) + 1;
 }
 
+/** Record one on-sale extraction call that actually hit the DeepSeek API. */
+export function recordOnSaleCall(source: string): void {
+  onsaleCallsBySource[source] = (onsaleCallsBySource[source] ?? 0) + 1;
+}
+
+/** Record an on-sale answer served from `deepseek_onsale_cache` — zero cost. */
+export function recordOnSaleCacheHit(source: string): void {
+  onsaleCacheHitsBySource[source] = (onsaleCacheHitsBySource[source] ?? 0) + 1;
+}
+
 export function getStats(): DeepSeekStats {
   const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
   // Every per-event bucket, so splitting `date` into date/occurrence/learn does
-  // NOT change the headline the audit report reads.
+  // NOT change the headline the audit report reads. `onsale` (#61) joins the
+  // same sum for the same reason: this total is computed HERE from the per-kind
+  // counters, not from `recordCallDetail`, so a kind that only logged a call
+  // detail would show in the token table while the headline under-reported.
   const perEventTotal =
     sum(dateCallsBySource) +
     sum(occurrenceCallsBySource) +
     sum(learnCallsBySource) +
-    sum(priceCallsBySource);
+    sum(priceCallsBySource) +
+    sum(onsaleCallsBySource);
   return {
     date_calls_by_source: { ...dateCallsBySource },
     occurrence_calls_by_source: { ...occurrenceCallsBySource },
@@ -411,6 +436,8 @@ export function getStats(): DeepSeekStats {
     category_cache_hits_by_source: { ...categoryCacheHitsBySource },
     category_cache_title_hits_by_source: { ...categoryCacheTitleHitsBySource },
     price_calls_by_source: { ...priceCallsBySource },
+    onsale_calls_by_source: { ...onsaleCallsBySource },
+    onsale_cache_hits_by_source: { ...onsaleCacheHitsBySource },
     total_api_calls: perEventTotal + categoryBatches,
     // Deep copies — a caller mutating the snapshot (or JSON-serialising it for
     // the audit sidecar) must not be able to reach back into live state.
@@ -439,6 +466,8 @@ export function resetStats(): void {
   categoryCacheHitsBySource = {};
   categoryCacheTitleHitsBySource = {};
   priceCallsBySource = {};
+  onsaleCallsBySource = {};
+  onsaleCacheHitsBySource = {};
   calls = [];
   tokenUsageBySource = {};
   totalTokens = { prompt: 0, completion: 0, total: 0 };

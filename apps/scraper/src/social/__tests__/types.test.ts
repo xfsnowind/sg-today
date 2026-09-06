@@ -35,8 +35,20 @@ describe("social types", () => {
 
   it("live-music theme filters to the music category", () => {
     expect(THEMES["live-music"].categoryFilter).toBe("music");
-    // Thu publish, so the window must reach the weekend it is selling.
-    expect(THEMES["live-music"].dateFilter).toBe("weekend-lookahead");
+    // 🚨 CHANGED from `weekend-lookahead` — a deliberate spec change, not a
+    // test loosened to go green.
+    //
+    // The old premise ("Thu publish, so the window must reach the weekend it
+    // is selling") is still accurate about the DAY — phase-a.ts:26 puts
+    // live-music at Monday+3 = Thursday. What it got wrong is the POOL: a
+    // Thursday `[release, next Monday)` window is 4 days, and it can only ever
+    // hold shows PLAYING in those 4 days. All 22 of the Sports Hub's future
+    // music events play between October and next April, so the arena
+    // headliners this theme exists to feature were structurally unreachable.
+    //
+    // `next-week` gives a stable 7 days, and `liveMusicPool` adds the second
+    // door for events whose TICKETS are the news regardless of play date.
+    expect(THEMES["live-music"].dateFilter).toBe("next-week");
     // Concerts are the draw; paid marquee shows should outrank generic free gigs.
     expect(THEMES["live-music"].valueBias).toBe("value");
   });

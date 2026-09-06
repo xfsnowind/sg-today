@@ -13,6 +13,7 @@ import {
   needsTimeEnrichment,
 } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
+import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -21,6 +22,18 @@ import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concur
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import {
+  assertSignatureConsistent,
+  detailToText,
+  dropEscapedDataLayer,
+  dropPromoCarousels,
+  onsaleSignature,
+} from "../lib/kallang-detail.js";
+import { extractOnSale } from "../lib/onsale-extract.js";
+import { onSaleTiersColumnEnabled } from "../lib/on-sale-tiers-column.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -537,7 +550,18 @@ export async function scrapeSportsHub(): Promise<{
             const res = await politeFetch(event.source_url, {
               headers: { "User-Agent": SGTODAY_UA },
             });
-            if (!res.ok) return;
+            if (!res.ok) {
+              // A 403 and a page that genuinely carries no panel are otherwise
+              // byte-identical outcomes, and they need opposite fixes — a new
+              // egress IP vs new selectors. heritage.sg cost 41 days to that
+              // exact ambiguity (CLAUDE.md: never swallow a fetch failure).
+              recordFetchFailure({
+                source: "sportshub",
+                url: event.source_url,
+                status: res.status,
+              });
+              return;
+            }
             const html = await res.text();
 
             // 1. Date enrichment (always). The card date sometimes drifts
@@ -589,6 +613,22 @@ export async function scrapeSportsHub(): Promise<{
             // time enrichment (step 3) still have to run below. `panelResolved`
             // records that the schedule is already authoritative so step 3 does
             // not overwrite a panel time with a doors-open guess.
+            // #61 — read the ticket-release ladder out of the SAME html the
+            // date/price enrichment already fetched, so this adds ZERO
+            // upstream requests. Only the SIGNATURE is stashed here; the
+            // extraction itself runs after the loop, because the gate depends
+            // on `start_time`, which this loop is still rewriting.
+            //
+            // Order is load-bearing: carousel cut and escaped-duplicate strip
+            // are HTML-layer, then text. Reversed, both are inert.
+            const onSaleBody = detailToText(dropEscapedDataLayer(dropPromoCarousels(html)));
+            const onSaleSig = onsaleSignature(onSaleBody);
+            // Warns ONLY when the signature drops markers the body carries —
+            // never on an empty signature, which 21% of pages legitimately
+            // produce and which would pin a warning into every digest subject.
+            assertSignatureConsistent(onSaleBody, onSaleSig, event.source_url ?? undefined);
+            if (onSaleSig) event._pendingOnSaleText = onSaleSig;
+
             const panel = extractKallangDatesPanel(html);
             let panelResolved = false;
             if (panel && panel.dates.length > 0) {
@@ -645,7 +685,20 @@ export async function scrapeSportsHub(): Promise<{
             }
 
             // 2. Price extraction (always).
-            const price = extractKallangPrice(html);
+            // Prose first — "Price S$248 - S$388" — then the category TABLE.
+            //
+            // #61: the prose extractor returns null on BTS, BIGBANG, Jay Chou,
+            // The Weeknd and Anirudh, and 0 of the 10 nearest future music
+            // events carried a price, while the BTS page plainly lists seven
+            // categories from S$148 to S$388 in an HTML table no prose pattern
+            // can read. The table reader is a SIBLING rather than a widening
+            // of the prose one, whose 2026-04-29 fee-context audit is left
+            // untouched.
+            //
+            // Prose keeps priority: when a page states a headline range it is
+            // the editor's own summary, whereas the table is every seat
+            // category and can include restricted-view or package tiers.
+            const price = extractKallangPrice(html) ?? extractKallangPriceTable(html);
             if (price) {
               event.price_min = price.min;
               event.price_max = price.max;
@@ -812,8 +865,14 @@ export async function scrapeSportsHub(): Promise<{
                 `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
               );
             }
-          } catch {
-            // ignore individual fetch failures
+          } catch (err) {
+            // Network/timeout failures were dropped here too, so a dead detail
+            // endpoint looked exactly like a healthy quiet one.
+            recordFetchFailure({
+              source: "sportshub",
+              url: event.source_url ?? undefined,
+              error: err instanceof Error ? err.message : String(err),
+            });
           }
         }),
       );
@@ -834,6 +893,66 @@ export async function scrapeSportsHub(): Promise<{
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
     applyDateAutoFix(event, "sportshub"),
   );
+
+  // #61 — ticket-release extraction.
+  //
+  // 🚨 HERE, NOT IN THE DETAIL LOOP. `event.start_time` is assigned EIGHT
+  // times inside that loop — :585 (card drift), :638 (Dates panel), :709
+  // (JSON-LD), :730 (text card), :773/:800/:826/:849 (prose scans) — and once
+  // more by `applyDateAutoFix` just above. The listing card's date can be four
+  // months wrong (BIGBANG's `dates[]` said 2027-02-20 for a 17 Oct 2026 show),
+  // so gating mid-loop reads a value that has not settled.
+  //
+  // Note this is an argument, not something today's fixtures prove: on the
+  // current listing an earlier drift correction happens to fix the date before
+  // the signature is stashed, so both placements pass. The hazard is real
+  // regardless of whether a fixture exposes it.
+  //
+  // Category is safe to read either side — it is assigned at parse time.
+  //
+  // The main path is a regex over the stashed signature and costs nothing; the
+  // DeepSeek fallback only fires for label-free prose (1 of 8 sampled pages),
+  // so `mapWithConcurrency` here is about bounding that rare case rather than
+  // the common one.
+  const onSaleTargets = inserts.filter(
+    (event) =>
+      event._pendingOnSaleText &&
+      event.category?.includes("music") &&
+      fromISO(event.start_time) > DateTime.now().setZone(SGT),
+  );
+
+  if (toEnrich.length >= MAX_DETAIL_FETCHES) {
+    // Never let a cap silently truncate coverage (CLAUDE.md). Today the
+    // listing is well under 100, but a growing listing would quietly stop
+    // extracting release times for everything past the cutoff.
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "MAX_DETAIL_FETCHES",
+      detail: `detail-page cap reached (${toEnrich.length}); on-sale extraction is truncated`,
+    });
+  }
+
+  await mapWithConcurrency(onSaleTargets, DEEPSEEK_CONCURRENCY, async (event) => {
+    try {
+      const result = await extractOnSale("sportshub", event._pendingOnSaleText!, {
+        title: event.title,
+        sourceId: event.source_id,
+        url: event.source_url ?? undefined,
+      });
+      if (result.onSaleAt) event.on_sale_at = result.onSaleAt;
+      if (result.tiers.length > 0 && onSaleTiersColumnEnabled()) {
+        event.on_sale_tiers = result.tiers;
+      }
+    } catch (err) {
+      // A release time we could not read is a missing badge; letting this
+      // throw would abort the scrape and lose the whole batch.
+      console.error(
+        `[sportshub] on-sale extraction failed for "${event.title?.slice(0, 40)}": ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  });
 
   // Generate occurrences for recurring events
   for (const event of inserts) {
@@ -881,6 +1000,14 @@ export async function scrapeSportsHub(): Promise<{
 
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
   await persistPendingOccurrences("sportshub", inserts);
+
+  // Upstream can change how it generates slugs, and `UNIQUE(source, source_id)`
+  // treats a slug as a permanent identity — so such a change orphans the old
+  // rows while they keep `status: "active"` and a future start_time, i.e. they
+  // stay on the site and are never updated again. That happened here on
+  // 2026-08-24 and was found only by accident 71 days later. Runs after the
+  // upsert so this run's ids are already persisted and cannot be flagged.
+  await reportAbandonedRows("sportshub", new Set(inserts.map((e) => e.source_id)));
 
   return { found: inserts.length, created, updated };
 }

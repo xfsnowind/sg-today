@@ -1,6 +1,13 @@
 import { DATES, CATEGORIES } from "@/lib/ssg-constants";
 
-const STATIC_PAGES = new Set(["/about", "/faq", "/contact", "/privacy", "/exhibitions"]);
+const STATIC_PAGES = new Set([
+  "/about",
+  "/faq",
+  "/contact",
+  "/privacy",
+  "/exhibitions",
+  "/concerts",
+]);
 const DATE_SET = new Set<string>(DATES);
 const CATEGORY_SET = new Set<string>(CATEGORIES);
 

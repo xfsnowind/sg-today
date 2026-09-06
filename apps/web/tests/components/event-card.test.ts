@@ -19,7 +19,9 @@ afterEach(() => {
 describe("formatTime", () => {
   // ---- SGT midnight + NO_TIME_SOURCES => null (placeholder/all-day events) ----
   describe("returns null for SGT midnight from NO_TIME_SOURCES", () => {
-    const noTimeSources = ["esplanade", "natgallery", "sportshub", "visitsg"];
+    // sportshub was REMOVED from this group on 2026-09-04 — see the
+    // deliberate-change test below.
+    const noTimeSources = ["esplanade", "natgallery", "visitsg"];
     for (const source of noTimeSources) {
       it(`returns null for source "${source}"`, () => {
         expect(formatTime("2026-04-15T00:00:00+08:00", null, source)).toBeNull();
@@ -27,12 +29,35 @@ describe("formatTime", () => {
     }
   });
 
+  it("returns a time string for SGT midnight from sportshub (deliberate 2026-09-04)", () => {
+    // Pins the OLD behaviour as intentionally gone. Jay Chou and Maroon 5
+    // rendered NO date and NO time on the live site, because an all-day
+    // verdict makes getEventTimeDisplay return null and the date went with
+    // it. Upstream publishes no time for these shows (no `icon-clock` on the
+    // detail page), so midnight means "unknown", not "all day" — and the date
+    // is known and worth showing. Same treatment, and same reasoning, as the
+    // onepa case immediately below: surface the broken time in a time bucket
+    // rather than hiding the row in /exhibitions.
+    // Returns the DATE, not a clock time: midnight here is a placeholder for
+    // "time unknown", so printing "12:00 am" would assert a start nobody
+    // published. `toBeTruthy` alone would also pass on a wrong time string, so
+    // assert the shape.
+    const out = formatTime("2026-04-15T00:00:00+08:00", null, "sportshub");
+    expect(out).toBeTruthy();
+    expect(out).not.toMatch(/12:00\s*am/i);
+    expect(out).toMatch(/15 Apr/);
+  });
+
   it("returns a time string for SGT midnight from onepa (no longer a NO_TIME source)", () => {
     // Bandaid: if a real OnePA event ever hits SGT midnight (the carousel
     // doesn't generate this shape today), surface the broken time visibly in
     // a time bucket — same treatment as eventbrite/meetup — instead of
     // hiding it in /exhibitions.
-    expect(formatTime("2026-04-15T00:00:00+08:00", null, "onepa")).toBeTruthy();
+    // Same shape as sportshub above — the row stays in a time bucket rather
+    // than hiding in /exhibitions, and shows its date instead of a fake 12am.
+    const onepa = formatTime("2026-04-15T00:00:00+08:00", null, "onepa");
+    expect(onepa).toBeTruthy();
+    expect(onepa).not.toMatch(/12:00\s*am/i);
   });
 
   it("returns null for SGT midnight from sistic", () => {

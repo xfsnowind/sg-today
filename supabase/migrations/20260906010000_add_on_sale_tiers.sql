@@ -1,0 +1,35 @@
+-- Full ticket-release ladder for a concert (#61).
+--
+-- `on_sale_at` (added by #60) holds ONE instant: the next release a user can
+-- still act on. That is what a badge and an alert need, and it is deliberately
+-- the earliest FUTURE tier — the earliest overall is usually a long-closed
+-- presale, which is exactly the wrong thing to surface.
+--
+-- But one column cannot hold what these pages actually publish. Measured over
+-- the 8 captured detail pages: The Weeknd runs five tiers (Artist / VISA /
+-- Trip.com / Live Nation presales, then General Sale), and BIGBANG publishes a
+-- SEPARATE ladder per performance — its 17 October and 18 October shows have
+-- different presale and general-sale instants. Collapsing that to one
+-- timestamp discards the information a fan planning which night to attend
+-- actually wants.
+--
+-- jsonb rather than a child table: the ladder is read as a whole, always with
+-- its event, is never queried across events, and is rewritten wholesale on
+-- every scrape (the source is the authority, we keep no history). A join table
+-- would add a write path and a migration surface for data with no independent
+-- lifecycle. Shape, from lib/deepseek-onsale-cache.ts `OnSaleTier`:
+--
+--   [{ "label": "General Sale",
+--      "startsAt": "2026-06-05T04:00:00.000Z",   -- UTC instant, SGT wall clock at source
+--      "endsAt":   "2026-06-05T14:00:00.000Z",   -- null when no close is stated
+--      "showDate": "2026-10-17" }]               -- per-performance ladders only
+--
+-- Nullable with no default: null means "not captured", `[]` means "checked,
+-- this event publishes no ladder". 7 of 34 live pages are legitimately the
+-- latter — sports fixtures, fun runs, free events — and conflating the two
+-- would make a scrape failure indistinguishable from a normal quiet page,
+-- which is the failure shape CLAUDE.md's silent-scraper rules exist to stop.
+--
+-- No index. Never a filter or sort target; `on_sale_at` (already indexed by
+-- #60) is what the queries use.
+alter table events add column if not exists on_sale_tiers jsonb;

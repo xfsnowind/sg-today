@@ -41,6 +41,33 @@ export interface Event {
   currency: string;
   is_free: boolean;
   is_sold_out: boolean;
+  /**
+   * When tickets went on sale (SGT semantics, stored UTC). null = unknown.
+   * NOT a forecast — see #60. Future release times arrive with #61.
+   */
+  on_sale_at: string | null;
+  /** True once a source actually REPORTED sold-out state. See #60. */
+  is_sold_out_known: boolean;
+  /**
+   * Every ticket-release tier the source publishes (#61), in the order printed
+   * upstream. `on_sale_at` above is the ONE actionable instant — the earliest
+   * still in the future — while this keeps the whole ladder, which a single
+   * column cannot hold: The Weeknd runs five tiers, and BIGBANG publishes a
+   * separate ladder per performance.
+   *
+   * null = not captured. `[]` = checked, this event publishes no ladder
+   * (7 of 34 live pages, legitimately — sports fixtures, fun runs).
+   *
+   * OPTIONAL, unlike `on_sale_at` which #60 made required. Two reasons, and
+   * the second is the real one: nothing on the web side reads this yet (#61
+   * Task 7 adds that), and making it required forces `on_sale_tiers: null`
+   * into ~25 test fixtures across a dozen files that have nothing to do with
+   * concerts. That churn buys no type safety while this column has no
+   * consumer — and a fixture edited only to satisfy the compiler is a fixture
+   * nobody re-read. Tighten it in Task 7, alongside the code that depends on
+   * it.
+   */
+  on_sale_tiers?: OnSaleTier[] | null;
   ticket_url: string | null;
   image_url: string | null;
   source: string;
@@ -128,6 +155,28 @@ export interface EventFilters {
    * set this: the payload is embedded in the rendered output.
    */
   fetchAll?: boolean;
+  /**
+   * Future concerts regardless of the `date` window (#60): category contains
+   * music AND start_time > now. Deliberately bypasses every `date` branch —
+   * the point of the concert section is that it is NOT bound to "today".
+   *
+   * NOTE: the server's `now` is the last Cloudflare build time (there is no
+   * ISR — see docs/deployment-and-ops.md), so consumers MUST re-filter
+   * client-side against a live clock. This flag bounds the payload; it is not
+   * authoritative.
+   */
+  concertsOnly?: boolean;
+  /** Sort column. Default `start_time`. */
+  orderBy?: "start_time" | "on_sale_at";
+  /**
+   * Restrict to one scraper source. Added for the /concerts SSR payload:
+   * a bounded read ordered by `on_sale_at` contained ZERO thekallang rows
+   * (every headliner has a null release time, so they sort to the tail of
+   * ~250), and ordering by `start_time` instead still cut 19 of 22 because
+   * 100 chronological rows only reach a month out. Fetching the headliners
+   * explicitly is the only way a bounded payload can guarantee them.
+   */
+  source?: string;
   /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
   mockDate?: string;
 }
@@ -145,6 +194,9 @@ export interface EventInsert {
   currency?: string;
   is_free: boolean;
   is_sold_out?: boolean;
+  on_sale_at?: string | null;
+  is_sold_out_known?: boolean;
+  on_sale_tiers?: OnSaleTier[] | null;
   ticket_url?: string | null;
   image_url?: string | null;
   source: string;
@@ -181,6 +233,38 @@ export interface OccurrenceInsert {
 export interface ScraperEvent extends EventInsert {
   /** Occurrences parsed from source, pending write to event_occurrences table */
   _pendingOccurrences?: OccurrenceInsert[];
+  /**
+   * On-sale signature stashed during detail-page enrichment, pending
+   * extraction after the loop (#61).
+   *
+   * Same stash-then-defer shape as `_pendingOccurrences`, and for a sharper
+   * reason: the extraction gate reads `start_time`, which the detail loop is
+   * still rewriting, so deciding inside the loop would gate on a value that
+   * has not settled.
+   */
+  _pendingOnSaleText?: string;
+}
+
+/**
+ * One ticket-release window (#61).
+ *
+ * Times are UTC instants; the source states SGT wall clock and the scraper
+ * converts via `lib/sgt-time.ts`. Never store the wall-clock string — verified
+ * by execution that reading an offset-bearing ISO as SGT silently shifts it 8
+ * hours while reporting itself valid.
+ */
+export interface OnSaleTier {
+  /** Upstream's own label, copied as printed — the set keeps growing
+   * (`Artist Presale`, `KrisFlyer Priority Sale`, `Klook Sale`, …). Best
+   * effort: a generic `Ticket release` when no heading is identifiable. */
+  label: string;
+  /** When the tier opens. */
+  startsAt: string | null;
+  /** When it closes, when upstream states one. */
+  endsAt?: string | null;
+  /** The performance this tier belongs to, for per-show ladders (BIGBANG's
+   * two nights have different release times). Null for a single ladder. */
+  showDate?: string | null;
 }
 
 export interface DateFormatRule {

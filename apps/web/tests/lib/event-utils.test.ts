@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent } from "@/lib/event-utils";
+import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent, formatTime } from "@/lib/event-utils";
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
@@ -367,5 +367,84 @@ describe("isAllDayEvent", () => {
         source: "onepa",
       }),
     ).toBe(false);
+  });
+});
+
+describe("isAllDayEvent — a sportshub concert at SGT midnight is not all-day", () => {
+  // Reported from the live site: Jay Chou and Maroon 5 showed NO date and NO
+  // time at all, while every neighbouring card showed "Wed, 25 Nov · 8:00 pm".
+  //
+  // Both sit at SGT midnight because upstream publishes no time for them
+  // (verified 2026-09-04: the Maroon 5 detail page has a Date and a Location
+  // panel and no `icon-clock` at all). Midnight there means "time unknown",
+  // NOT "runs all day" — and `getEventTimeDisplay` returns null for an all-day
+  // event, so the DATE disappeared with the time. The date is known and useful.
+  //
+  // This shape only became common when the fabricated 23:59 end times were
+  // cleared: `end_time: null` at SGT midnight is exactly the branch the
+  // existing comment routes to "exhibition".
+  const base = {
+    source: "sportshub",
+    is_recurring: false,
+    schedule_pattern: null,
+  };
+
+  it("single-day concert at SGT midnight with no end_time", () => {
+    expect(
+      isAllDayEvent({
+        ...base,
+        start_time: "2027-02-11T16:00:00+00:00", // 2027-02-12 00:00 SGT
+        end_time: null,
+      }),
+    ).toBe(false);
+  });
+
+  it("still treats a genuine multi-day sportshub run as all-day", () => {
+    // PGL Major / Tennis Open: midnight start AND a multi-day span.
+    expect(
+      isAllDayEvent({
+        ...base,
+        start_time: "2026-12-09T16:00:00+00:00",
+        end_time: "2026-12-12T16:00:00+00:00",
+      }),
+    ).toBe(true);
+  });
+
+  it("leaves other no-time sources untouched", () => {
+    // sistic midnight rows keep their existing treatment — this narrows the
+    // change to sportshub only.
+    expect(
+      isAllDayEvent({
+        ...base,
+        source: "sistic",
+        start_time: "2027-02-11T16:00:00+00:00",
+        end_time: null,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("formatTime — a midnight placeholder shows the date, not 12:00 am", () => {
+  // Maroon 5 rendered "Fri, 12 Feb · 12:00 am". The date is right and worth
+  // showing; the time is not — upstream publishes no clock for these shows
+  // (verified: the detail page has Date and Location panels, no icon-clock),
+  // so SGT midnight is a placeholder meaning "unknown", and printing it as
+  // 12:00 am states a start time nobody claimed.
+  //
+  // Last of the four symptoms tracing back to the fabricated 23:59 ends:
+  // clearing them routed these rows out of the all-day branch, which
+  // correctly restored the DATE and incorrectly exposed the placeholder.
+  it("shows the date and omits the midnight time", () => {
+    // Far future so the date cue always renders regardless of "today".
+    const out = formatTime("2027-02-11T16:00:00+00:00", null, "sportshub", "all", false, "en");
+    expect(out).toBeTruthy();
+    expect(out).toMatch(/12 Feb/);
+    expect(out).not.toMatch(/12:00\s*am/i);
+    expect(out!.trim().endsWith("·")).toBe(false);
+  });
+
+  it("still shows a real clock time", () => {
+    const out = formatTime("2026-11-25T12:00:00+00:00", null, "sportshub", "all", false, "en");
+    expect(out).toMatch(/8:00\s*pm/i);
   });
 });

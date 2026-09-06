@@ -7,6 +7,7 @@
   "nav": {
     "mainNavAriaLabel": "Main navigation",
     "exhibitions": "Exhibitions",
+    "concerts": "Concerts",
     "feedback": "Feedback",
     "savedAria": "{count, plural, one {# saved event} other {# saved events}}",
     "switchToZh": "中",
@@ -128,6 +129,9 @@
   "eventCard": {
     "soldOut": "Sold out",
     "newBadge": "New",
+    "ticketsOpenSoon": "Tickets soon",
+    "ticketsJustOnSale": "Just on sale",
+    "ticketsOnSale": "On sale",
     "shareEvent": "Share event",
     "addToGoogleCalendar": "Add to Google Calendar",
     "downloadIcs": "Download .ics file",
@@ -165,12 +169,30 @@
     "more": "more",
     "endCardAriaLabel": "Browse all exhibitions, {remaining} more"
   },
+  "concertRail": {
+    "ariaLabel": "Upcoming concerts",
+    "title": "Concerts & Live Music",
+    "upcoming": "{count} upcoming",
+    "seeAll": "See all {count} →",
+    "featuredAriaLabel": "Featured concerts",
+    "browseAll": "Browse all concerts",
+    "openFullGuide": "Open the full guide",
+    "more": "more",
+    "endCardAriaLabel": "Browse all concerts, {remaining} more"
+  },
   "exhibitionCard": {
     "free": "Free",
     "openNow": "Open now",
     "closingSoon": "Closing soon",
     "openingSoon": "Opening soon",
     "closed": "Closed"
+  },
+  "concertCard": {
+    "openingSoon": "Tickets soon",
+    "thisWeek": "This week",
+    "justOnSale": "Just on sale",
+    "onSale": "On sale",
+    "soldOut": "Sold out"
   },
   "timeSection": {
     "ended": "Ended",
@@ -245,6 +267,53 @@
     "typeImmersive": "Light, Sound & Immersive",
     "typeFamily": "Family & Theme Parks",
     "typeOther": "Other Experiences"
+  },
+  "concerts": {
+    "pageTitle": "Concerts & Live Music in Singapore | SG Today",
+    "pageHeading": "Concerts in <city>Singapore</city>",
+    "metaDescription": "Every upcoming concert and live-music show in Singapore, with ticket release times, prices and venues.",
+    "backHome": "Back to today",
+    "intro": "Arena tours, club gigs and everything in between — with the moment tickets went on sale, so you know what just dropped.",
+    "noConcerts": "No upcoming concerts right now. Check back soon.",
+    "noResults": "No concerts match these filters. Try clearing one.",
+    "matchingCount": "{count, plural, =0 {No concerts} one {# concert} other {# concerts}} matching",
+    "filters": {
+      "all": "All · {count}",
+      "openingSoon": "Opening soon",
+      "onSaleRecent": "Just on sale",
+      "hasTickets": "Tickets available",
+      "ariaLabel": "Filter concerts"
+    },
+    "datePicker": {
+      "trigger": "Any date",
+      "triggerFrom": "From {date}",
+      "triggerUntil": "Until {date}",
+      "triggerRange": "{from} → {to}",
+      "triggerSingleDay": "{date}",
+      "ariaLabel": "Filter by show dates",
+      "ariaDialog": "Choose show dates",
+      "heading": "Which dates?",
+      "subtitle": "We'll show only concerts playing in your dates.",
+      "today": "Today",
+      "thisWeekend": "This weekend",
+      "next7days": "Next 7 days",
+      "next30days": "Next 30 days",
+      "apply": "Apply",
+      "cancel": "Cancel",
+      "clear": "Clear",
+      "preview": "{from} → {to} · {nights, plural, one {# night} other {# nights}}",
+      "previewSameDay": "same day",
+      "previewOpenFrom": "Open-ended from {date}",
+      "previewEndBy": "Anything ending by {date}",
+      "previewPickRange": "Pick a single date or a range.",
+      "errInvalidRange": "\"From\" must be on or before \"To\".",
+      "errOutOfBounds": "Pick dates between {min} and {max}.",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month"
+    },
+    "stadiumSection": "National Stadium",
+    "stadiumSub": "Arena shows across the Kallang precinct",
+    "restSection": "Everywhere else"
   },
   "report": {
     "modalTitle": "Report an issue",

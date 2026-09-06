@@ -1330,8 +1330,35 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。
-- **上限：** `MAX_DETAIL_FETCHES=350`、`MAX_PAGES=11`、batch=5
-  并发 detail 抓取。
+- **上限：** `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`、batch=5
+  并发 detail 抓取。`PAGE_SIZE=30` 是 API 自身上限 ——
+  `limit=50` 与 `limit=100` 都返回空 body。**两个上限都会自我
+  告警**（`recordStructureWarning`，selector 为
+  `listingPagination` / `detailFetchBudget`），因为退出一个有界
+  循环与"抓全了"在日志上无法区分：`MAX_PAGES` 原本是 11
+  （= 330 个事件），而上游报 `total_records: 346`，于是每轮静默
+  丢掉 16 个事件、持续时长未知；而 `first=330&limit=30` 证明它们
+  一直可达 —— 打头的是 "Moulin Rouge! The Musical"（实测
+  2026-09-03，#60）。
+- **`on_sale_at` / `is_sold_out_known`（#60）。** detail payload
+  带 `on_sale_date`（SGT 墙上时间，**无 offset**）与
+  `soldout_status` —— 它是唯一真正上报售罄状态、而非硬编码
+  `false` 的源。`parseOnSaleDate` 先校验**形状**再解析，因为
+  Luxon 的 `{ zone }` 只是**默认值**：带 offset 的字符串仍然
+  `isValid`，但会偏 8 小时。无法识别的形状会触发 structure
+  warning；字段缺失是非票务活动的正常情况，保持静默。
+  `mapDetailToTicketFields` 永远返回全部三列 —— 部分对象会污染
+  批内 `columns=` 并集，而 `is_sold_out not null` 会因此拒绝
+  **整批**。
+- ⚠️ **增量门控（`loadKnownOnSaleIds`）在本源上目前省不下任何
+  请求。** listing API 返回的是无时间的日期**范围**
+  （`"Mon, 01 Sep - Mon, 28 Sep 2026"`），所以内存里的
+  `start_time` 恒为占位值、`needsTimeEnrichment` 对几乎每个事件
+  都为真 —— 时间补全已经选中了全部目录，门控只是它的子集。
+  连续两轮都发出 330 次 detail 请求，而其中 319 个开票时间已入库
+  （2026-09-03）。保留该门控是因为机制本身正确；要让它真正生效
+  需收窄 `needsTimeEnrichment`，那是对一条已挡住两个真实日期
+  bug 的规则做 MODIFY —— 作为 #60 的后续项跟踪。
 
 #### onepa
 
@@ -1430,6 +1457,29 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
   门票价格）。
+- 🚨 **上游 2026-08-24 改了 slug 生成口径，遗弃了旧行。** 新口径把
+  标点**逐字符**替换、不再折叠连续标点，所以 `'Arirang'` 产生两个
+  连字符：`bts-world-tour-arirang-singapore` 变成
+  `bts-world-tour--arirang--in-singapore`。由于
+  `UNIQUE(source, source_id)` 把 slug 当作永久身份，upsert 建了
+  **新行**、旧行再也不会被碰 —— 而旧行仍是 `status: "active"`、
+  `start_time` 仍在未来，于是继续对外展示、永不更新。2026-09-03
+  实测有 9 行（BTS 已 71 天未更新，日期还与实时列表差一天），且是
+  **偶然发现**的，没有任何告警提到过。现在每轮 sportshub 抓取结束
+  都会由 `reportAbandonedRows` 报进 digest；修复用
+  `pnpm --filter @sg-today/scraper retire:abandoned -- --source
+  sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
+  maintenance SQL：`docs/data-pipeline.md` §5。
+- **两条解析路径是互斥的**，所以上面的问题从来不是"两个解析器都
+  跑了"：`parseEventCards`（旧 Drupal DOM）只在
+  `parseCardListingJson`（AEM，主路径）返回 0 时才跑。**请保持互斥**
+  —— 两个都跑会让每个事件以两种 slug 拼法各插一行，那正是上面那个
+  故障，只是会变成永久性的。
+- **多日期日历行是已知解析缺口。** dates panel 对
+  `28 & 29 Nov 2026`、`17, 19, 20 & 22 Dec 2026` 这类分组格式会报
+  `no date parsed from the calendar row`
+  （`lib/handlers/sportshub-dates-panel.ts`）。告警机制是正常工作的；
+  解析器尚未覆盖这些格式。
 
 #### mandai
 

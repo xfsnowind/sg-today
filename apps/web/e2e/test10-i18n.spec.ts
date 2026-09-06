@@ -199,3 +199,57 @@ test.describe("internal link locale prefix from /zh page", () => {
     expect(href).toMatch(/\/zh\/about/);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Group 8: /concerts localization (#60).
+// - /zh/concerts renders Chinese hero, intro, filter labels.
+// - The nav "演唱会" link on a /zh page keeps the /zh prefix.
+// - The self-hiding rule applies in Chinese too.
+// - Regex over literals per README: punctuation in the zh copy may shift.
+// ─────────────────────────────────────────────────────────────────────────────
+test.describe("/concerts localization", () => {
+  test("/zh/concerts Chinese copy, prefixed links, self-hiding nav link", async ({ page }) => {
+    await page.goto("/zh/concerts");
+    await page.waitForLoadState("networkidle");
+
+    await expect(page).toHaveURL(/\/zh\/concerts\/?$/);
+
+    // Hero comes from concerts.pageHeading = "<city>新加坡</city>演唱会".
+    await test.step("hero + back link in Chinese", async () => {
+      const h1 = page.getByRole("heading", { level: 1 });
+      await expect(h1).toBeVisible();
+      await expect(h1).toContainText(/新加坡/);
+      await expect(h1).toContainText(/演唱会/);
+      await expect(page.getByRole("link", { name: /返回今日/ }).first()).toBeVisible();
+    });
+
+    // The nav Concerts link hides on its own page — same rule as English,
+    // asserted against the Chinese label so a missing translation cannot make
+    // this pass vacuously.
+    await test.step("演唱会 nav link hidden on /zh/concerts", async () => {
+      const nav = page.getByRole("navigation", { name: /Main navigation|主导航/ });
+      await expect(nav.getByRole("link", { name: "演唱会" })).toHaveCount(0);
+    });
+
+    // Filter controls are localized on both surfaces. The empty state has no
+    // filter bar, so both branches are handled.
+    await test.step("filter labels in Chinese (or localized empty state)", async () => {
+      if ((await page.getByText(/暂时没有即将举行的演唱会/).count()) > 0) return;
+      await expect(page.getByRole("button", { name: /^全部 · \d+$/ })).toBeVisible();
+      await expect(page.getByText(/开票时刻/)).toBeVisible();
+    });
+  });
+
+  test("演唱会 nav link from /zh/exhibitions keeps the /zh prefix", async ({ page }) => {
+    await page.goto("/zh/exhibitions");
+    await page.waitForLoadState("networkidle");
+
+    // Link comes from @/i18n/navigation, which auto-prefixes. A next/link here
+    // would drop the locale and bounce the user to English.
+    const link = page
+      .getByRole("navigation", { name: /Main navigation|主导航/ })
+      .getByRole("link", { name: "演唱会" });
+    await expect(link).toBeVisible();
+    expect(await link.getAttribute("href")).toMatch(/\/zh\/concerts/);
+  });
+});

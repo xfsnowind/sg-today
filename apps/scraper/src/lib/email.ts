@@ -3,6 +3,7 @@
 
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { fromISO, SGT } from "./sgt-time.js";
+import { renderUpcomingReleases, type UpcomingRelease } from "./upcoming-releases.js";
 
 // Read at send time (not module load) with NO hardcoded fallback (round-8
 // R8-1): a personal-address default silently shipped digests — event data +
@@ -71,6 +72,17 @@ export interface ScrapeDigest {
     rulesSaved: number;
   };
   ruleSaveFailures: RuleSaveFailure[];
+  /**
+   * Ticket releases opening within the next 7 days (#61).
+   *
+   * Absent or empty renders NOTHING — most days nothing releases inside a
+   * week, and a section that always appeared would read as background noise
+   * and stop being read (CLAUDE.md rule 3). It also deliberately does NOT
+   * count toward `hasContent`: an upcoming release is context on a run the
+   * operator is already reading, not a reason to wake them on an otherwise
+   * silent run.
+   */
+  upcomingReleases?: UpcomingRelease[];
   /**
    * DeepSeek API call counts for this run, used to monitor RPM utilisation
    * and spot stuck-loop regressions (e.g. issue #4/#6 going off the rails
@@ -2019,6 +2031,13 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // for an operator to see, above the autofix accounting.
   if (healthSection) {
     sections.push("", healthSection);
+  }
+
+  // Releases next — a deadline the operator can still act on outranks the
+  // autofix bookkeeping below it, but not a dead source above it.
+  const releasesSection = renderUpcomingReleases(digest.upcomingReleases ?? [], new Date());
+  if (releasesSection) {
+    sections.push("", releasesSection);
   }
 
   sections.push(

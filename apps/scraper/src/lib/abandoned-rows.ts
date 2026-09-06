@@ -1,0 +1,275 @@
+/**
+ * Report rows the upstream listing has stopped mentioning (#60 follow-up).
+ *
+ * WHY THIS IS A FOURTH FAILURE CATEGORY. We already report three: a fetch that
+ * was refused (`fetch-failure-stats.ts`), a source that returned nothing for N
+ * days (`zero-streaks.ts`), and a parser whose expected markup vanished
+ * (`structure-warnings.ts`). This is none of them — the fetch succeeded, the
+ * parse succeeded, the source yields a healthy number of events, and yet
+ * specific rows have silently stopped tracking reality.
+ *
+ * The mechanism, found 2026-09-03 while building #60 and by no alert at all:
+ * `UNIQUE(source, source_id)` treats the upstream slug as a permanent identity,
+ * but a CMS can change how it generates slugs. thekallang.com.sg did on
+ * 2026-08-24 — `bts-world-tour-arirang-singapore` became
+ * `bts-world-tour--arirang--in-singapore`, because the new pipeline replaces
+ * each punctuation character individually instead of collapsing runs
+ * (`'Arirang'` contributes two hyphens; `Guns N'` contributes one). The upsert
+ * then creates a NEW row and the old one is never touched again — while
+ * keeping `status: "active"` and a future `start_time`, so it stays on the
+ * site. Nine such rows were live, BTS among them: 71 days untouched, with a
+ * start date one day off the live listing's.
+ *
+ * DETECTION ONLY, deliberately. Auto-retiring these rows needs a hysteresis
+ * rule (absent for N consecutive runs) plus a hard guard against acting on an
+ * empty or partial listing — one upstream 403 would otherwise retire the whole
+ * source, which is the same mistake as hiding a real outage in
+ * `KNOWN_EMPTY_SOURCES`. Designing that needs measured data on how much the
+ * listing actually fluctuates, and this reporting is what produces it.
+ */
+import { supabase } from "./supabase.js";
+import { recordStructureWarning } from "./structure-warnings.js";
+
+/** 1000 matches the default `db-max-rows`; the cap allows 50k rows per source. */
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 50;
+/** Rows named in the digest excerpt. The count is always the true total. */
+const SAMPLE_LIMIT = 4;
+
+const DAY_MS = 86_400_000;
+
+export type AbandonedRow = {
+  source_id: string;
+  title: string;
+  start_time: string;
+  updated_at: string;
+};
+
+/**
+ * Compare the ids this run actually saw against the source's future active
+ * rows, and report the difference.
+ *
+ * `seenIds` must be every id the listing produced THIS run, and the caller must
+ * pass it only after a successful parse. An empty set is treated as "we learned
+ * nothing" and reports nothing — see the guard below.
+ *
+ * Best-effort: this is telemetry, so a read failure must never fail a scrape
+ * that has already fetched and upserted its events.
+ */
+export async function reportAbandonedRows(source: string, seenIds: Set<string>): Promise<void> {
+  // The empty-listing guard lives in `findAbandonedRows` so both callers share
+  // it. An empty listing is a fetch or parse failure — already covered by
+  // fetch-failure-stats and the per-source zero-event alerts — not a mass
+  // cancellation.
+  try {
+    const stale = await findAbandonedRows(source, seenIds);
+    if (stale.length === 0) return;
+
+    const now = Date.now();
+    const excerpt = stale
+      .slice(0, SAMPLE_LIMIT)
+      .map((r) => {
+        const days = Math.floor((now - new Date(r.updated_at).getTime()) / DAY_MS);
+        return `${r.source_id} (${r.title.slice(0, 40)}, ${days}d stale)`;
+      })
+      .join("; ");
+
+    recordStructureWarning({
+      source,
+      selector: "abandonedRows",
+      detail:
+        `${stale.length} future active rows are no longer in the upstream listing — ` +
+        `they will never be updated again. Likely an upstream id/slug change.`,
+      sample: excerpt.slice(0, 380),
+    });
+  } catch (err) {
+    console.warn(
+      `[abandoned-rows] check failed for ${source}:`,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+}
+
+/**
+ * The single definition of "abandoned", shared by the digest report and the
+ * cleanup script.
+ *
+ * Two implementations of this predicate would drift, and the drift is silent:
+ * the digest says 9 rows while the cleanup touches 8, and there is no way to
+ * tell which number is right. So both callers go through here.
+ *
+ * `seenIds` must be every id the listing produced THIS run, passed only after a
+ * successful parse.
+ */
+export async function findAbandonedRows(
+  source: string,
+  seenIds: Set<string>,
+): Promise<AbandonedRow[]> {
+  // 🚨 An empty listing makes EVERY row look abandoned. For the digest that
+  // would be an alert crying wolf; for the cleanup it would cancel the entire
+  // source on a single upstream 403. Guarded here so neither caller can forget.
+  if (seenIds.size === 0) return [];
+
+  const stale: AbandonedRow[] = [];
+  // Only rows whose event has NOT happened yet. A past event legitimately
+  // drops out of an upcoming-events listing, and reporting those would bury
+  // the real signal under every show that ever ran.
+  const nowIso = new Date().toISOString();
+
+  let received = 0;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    // Step by rows RECEIVED: PostgREST clamps every response at db-max-rows,
+    // so a fixed stride skips the gap between the clamp and the stride. Same
+    // reasoning as category-keyword-cache.ts, which lost 445 of 1,445 rows to
+    // exactly this.
+    const { data, count, error } = await supabase
+      .from("events")
+      .select("source_id, title, start_time, updated_at", { count: "exact" })
+      .eq("source", source)
+      .eq("status", "active")
+      .gt("start_time", nowIso)
+      .range(received, received + PAGE_SIZE - 1);
+
+    if (error) throw error;
+
+    const batch = (data ?? []) as AbandonedRow[];
+    received += batch.length;
+    for (const row of batch) {
+      if (!seenIds.has(row.source_id)) stale.push(row);
+    }
+
+    if (batch.length === 0) break;
+    // Count-driven exhaustion: `batch.length < PAGE_SIZE` cannot tell a
+    // full-but-clamped page from a short final page.
+    if (count != null && received >= count) break;
+    if (count == null && batch.length < PAGE_SIZE) break;
+  }
+  return stale;
+}
+
+/**
+ * Retire the rows `findAbandonedRows` identifies (the reusable cleanup).
+ *
+ * 🚨 Retires ONLY rows that pair to a live counterpart. That is the safety
+ * property which makes this runnable without hand-checking every row: a paired
+ * row is provably the slug-change case, where the show is still upstream under
+ * a new id and the old row is pure duplication. An UNPAIRED row is a different
+ * situation — the show may genuinely have been taken down, and its row is then
+ * the only record we hold — so it is returned for a human to decide and never
+ * written. Without a `live` listing nothing can be proven, so nothing is
+ * written at all.
+ *
+ * SOFT-CANCEL, not DELETE. `status = "cancelled"` keeps the row reviewable in
+ * `/admin`, keeps it reversible with one UPDATE, and leaves `event_occurrences`
+ * intact — a DELETE would cascade those away. It also matches what
+ * `pruneCancelledEventbriteEvents` already does for a URL that 404s, so the
+ * admin surface treats both the same way.
+ *
+ * DRY-RUN BY DEFAULT, mirroring `scripts/backfill-category.ts`: a repair whose
+ * scope is computed from a live HTTP response cannot be reviewed as a diff
+ * beforehand, so the operator gets to see the list first.
+ *
+ * Why this is a script rather than maintenance SQL: the predicate needs to know
+ * what the UPSTREAM listing currently contains, which no SQL statement can
+ * determine. A `supabase/maintenance/*.sql` file could only hardcode today's
+ * ids, making it single-use — the opposite of what this problem needs, since an
+ * upstream slug change can happen again at any time.
+ */
+export async function retireAbandonedRows(
+  source: string,
+  seenIds: Set<string>,
+  opts: { apply: boolean; limit?: number; live?: LiveListing[] },
+): Promise<{
+  matched: number;
+  retired: number;
+  pairs: AbandonedPair[];
+  unpaired: AbandonedRow[];
+}> {
+  const rows = await findAbandonedRows(source, seenIds);
+  if (rows.length === 0) return { matched: 0, retired: 0, pairs: [], unpaired: [] };
+
+  const pairs = pairAbandonedRows(rows, opts.live ?? []);
+  const paired = pairs.filter((p) => p.liveId != null);
+  const unpaired = pairs.filter((p) => p.liveId == null);
+
+  // No live listing, or nothing provable: report only.
+  if (!opts.apply || opts.live == null || paired.length === 0) {
+    return { matched: rows.length, retired: 0, pairs, unpaired };
+  }
+
+  const target = opts.limit != null ? paired.slice(0, opts.limit) : paired;
+  const { error } = await supabase
+    .from("events")
+    .update({ status: "cancelled", updated_at: new Date().toISOString() })
+    .eq("source", source)
+    .in(
+      "source_id",
+      target.map((r) => r.source_id),
+    );
+  if (error) throw error;
+
+  return { matched: rows.length, retired: target.length, pairs, unpaired };
+}
+
+/** Minimal shape of a live listing entry — whatever the source's parser produced. */
+export type LiveListing = { source_id: string; title: string };
+
+export type AbandonedPair = AbandonedRow & {
+  /** The live id this show now uses, or null when nothing upstream matches it. */
+  liveId: string | null;
+};
+
+/** Entities first (stored titles carry `&#039;`, `&lt;`), then punctuation. */
+function normaliseTitle(t: string): string {
+  return t
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/[^a-z0-9]+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Words distinctive enough to identify a show. Short words are dropped because
+ * "the"/"in"/"2026" appear in most titles, and matching on those pairs the
+ * wrong show — which would retire a row that is still live.
+ */
+const MIN_TOKEN_LEN = 4;
+const MIN_TOKENS = 2;
+
+function tokens(title: string): string[] {
+  return normaliseTitle(title)
+    .split(" ")
+    .filter((w) => w.length >= MIN_TOKEN_LEN);
+}
+
+/**
+ * Match each abandoned row against the live listing (#60 follow-up).
+ *
+ * 🚨 An abandoned row is only safe to retire when the SAME show is still listed
+ * under a NEW id — that is the slug-change case this whole mechanism exists
+ * for. A row with no live counterpart is a different situation entirely: the
+ * show may genuinely have been taken down, and its row is then the only record
+ * we have. Retiring it would silently discard data we cannot re-fetch, so the
+ * caller must treat unpaired rows as needing a human decision.
+ *
+ * Matching is on the TITLE, not the slug, because the slug is precisely what
+ * changed. Titles differ too — the stored ones carry HTML entities where the
+ * live listing has real punctuation — so both sides are normalised first.
+ */
+export function pairAbandonedRows(abandoned: AbandonedRow[], live: LiveListing[]): AbandonedPair[] {
+  const liveTokens = live.map((l) => ({ id: l.source_id, tokens: new Set(tokens(l.title)) }));
+
+  return abandoned.map((row) => {
+    const want = tokens(row.title);
+    // Too few distinctive words to identify anything — refuse to guess.
+    if (want.length < MIN_TOKENS) return { ...row, liveId: null };
+
+    const hit = liveTokens.find((l) => want.every((w) => l.tokens.has(w)));
+    return { ...row, liveId: hit?.id ?? null };
+  });
+}

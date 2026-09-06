@@ -1,5 +1,6 @@
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
+import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
 import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import { getTranslations } from "next-intl/server";
@@ -41,12 +42,23 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
 
   let initialEvents: Event[] = [];
   let initialCount = 0;
+  let initialConcerts: Event[] = [];
+  let initialConcertCount = 0;
   let initialHasMore = false;
   let lastRefreshedISO: string | null = null;
 
   try {
     const supabase = getServerSupabase();
-    const { data, count, hasMore } = await getEvents(supabase, { date: "today", limit: 200 });
+    // Concerts run months out, so the rail needs its OWN read — the main
+    // query is date-windowed and contains none of them. Prefetched here so
+    // the rail is on the first paint instead of appearing after the client
+    // query resolves.
+    const [{ data, count, hasMore }, concertResult] = await Promise.all([
+      getEvents(supabase, { date: "today", limit: 200 }),
+      fetchHomeConcerts(supabase),
+    ]);
+    initialConcerts = concertResult.concerts;
+    initialConcertCount = concertResult.count;
     initialEvents = data;
     initialCount = count;
     initialHasMore = hasMore;
@@ -73,6 +85,8 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
+        initialConcerts={initialConcerts}
+        initialConcertCount={initialConcertCount}
         initialHasMore={initialHasMore}
         heroVariant="home"
         heroDateLabel={heroDateLabel}

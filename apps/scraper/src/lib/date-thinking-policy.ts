@@ -33,6 +33,8 @@
  * `needsThinkingForCall`.
  */
 
+import type { DeepSeekCallKind } from "./deepseek-stats.js";
+
 /** A comma or ampersand joining date components — "10, 24 May", "30 & 31 May". */
 const LIST_SEPARATOR = /[,&]/;
 
@@ -132,7 +134,15 @@ export function dateTextNeedsThinking(rawText: string): boolean {
  */
 export function needsThinkingForCall(opts: {
   rawText: string;
-  kind?: "date" | "price" | "category" | "occurrence" | "learn";
+  /**
+   * Typed off `DeepSeekCallKind` rather than re-listing its members. The
+   * literal union was hand-copied here, so #61 adding an `onsale` kind broke
+   * this signature at the call site in `deepseek.ts` while every test stayed
+   * green — a duplicated union only fails where it is passed, not where it is
+   * declared. Importing the type makes a new kind a no-op here, which is the
+   * correct behaviour: only `occurrence` and `learnRule` force thinking.
+   */
+  kind?: DeepSeekCallKind;
   learnRule?: boolean;
 }): boolean {
   if (opts.learnRule) return true;

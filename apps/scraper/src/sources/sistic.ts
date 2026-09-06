@@ -14,8 +14,13 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
+import { fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
+import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
+import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -78,10 +83,23 @@ function splitIso(iso: string): { date: string; time: string } | null {
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
 const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
+// 30 is the API's own ceiling, not a choice: `limit=50` and `limit=100` both
+// return an empty body (probed 2026-09-03).
 const PAGE_SIZE = 30;
-const MAX_PAGES = 11;
+// Headroom over what upstream publishes, NOT a tight fit. This was 11 (= 330
+// events), sized when the catalogue was ~300; by 2026-09-03 upstream reported
+// total_records 346, so every run silently dropped 16 events — and
+// `first=330&limit=30` proved they were reachable all along, led by "Moulin
+// Rouge! The Musical", exactly the kind of large-venue show #60 exists to
+// surface. The loop already stops on `page * PAGE_SIZE >= totalRecords`, so a
+// generous cap costs nothing on a normal run; it is only a runaway guard. The
+// alert after the walk fires if upstream ever outgrows this too.
+const MAX_PAGES = 40;
 const DETAIL_BATCH_SIZE = 5;
-const MAX_DETAIL_FETCHES = 350;
+// Must stay above MAX_PAGES * PAGE_SIZE (1200) or this becomes the binding
+// ceiling instead — and unlike the listing walk, exhausting it drops events
+// that were already fetched and parsed.
+export const MAX_DETAIL_FETCHES = 1250;
 
 interface SisticEvent {
   id: string;
@@ -108,6 +126,87 @@ interface SisticDetailResponse {
   event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
   event_date_notes?: string | null; // HTML with detailed schedule
   publish_end_date_time?: string | null; // always 23:59, NOT event time
+  /**
+   * Ticket release moment, SGT wall-clock with NO offset
+   * (`"2026-07-20T15:00:00"`). Present on 100% of upcoming concert details
+   * (108/108 sampled 2026-09-02). Historical, not a forecast — SISTIC lists
+   * an event only after its sale has started.
+   */
+  on_sale_date?: string | null;
+  /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
+  soldout_status?: number | null;
+}
+
+// `fromSGTWallClock` is contracted for strings KNOWN to carry no offset
+// (sgt-time.ts:22-29). Luxon's `{ zone }` is only a DEFAULT: an input that
+// carries its own offset wins and `isValid` stays true — verified 2026-09-03,
+// `"2026-07-20T15:00:00Z"` comes back valid and 8 HOURS OFF. A bare date is
+// equally wrong (`"2026-07-20"` -> SGT midnight -> the day before, 16:00 UTC).
+// So validate the shape before trusting the wrapper.
+const BARE_SGT_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+/**
+ * Read SISTIC's `on_sale_date` as an SGT wall-clock instant (#60).
+ *
+ * Returns null — never a guess — on any shape we do not recognise, because a
+ * silently wrong instant is worse than an absent one: users would arrive for
+ * the ticket drop at the wrong moment. An unrecognised NON-EMPTY value also
+ * raises a structure warning so upstream format drift reaches the digest
+ * rather than only stdout (CLAUDE.md: scraper failures must never be silent).
+ * An absent field is the normal case for a non-ticketed event and is NOT
+ * reported.
+ */
+export function parseOnSaleDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (!BARE_SGT_LOCAL.test(raw)) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "on_sale_date",
+      detail: "unexpected shape — expected bare SGT local datetime",
+      sample: raw.slice(0, 60),
+    });
+    return null;
+  }
+  const dt = fromSGTWallClock(raw);
+  // isValid MUST be checked before toUtcIso: its `!` assertion (sgt-time.ts:52)
+  // is only safe on a checked DateTime.
+  return dt.isValid ? toUtcIso(dt) : null;
+}
+
+/**
+ * Project a SISTIC detail payload onto our ticket-state columns (#60).
+ *
+ * 🚨 Returns ALL THREE fields, always — never a partial object. postgrest-js
+ * computes `columns=` as the union of every key in the batch
+ * (PostgrestQueryBuilder.ts:1080), and upsert.ts passes no `defaultToNull`, so
+ * `Prefer: missing=default` is NOT sent. A row missing a key the batch union
+ * contains gets NULL from json_to_recordset — and `is_sold_out` is `not null`
+ * (initial_schema.sql:28), so the request is rejected and the ENTIRE batch is
+ * lost. That is the 2026-08-11 failure mode, not a smaller version of it.
+ *
+ * `prior` carries the stored row, so an absent observation preserves what we
+ * already knew instead of asserting false. Same no-clobber shape as
+ * `image_url` in upsert.ts.
+ */
+export function mapDetailToTicketFields(
+  detail: SisticDetailResponse | undefined,
+  prior?: { on_sale_at?: string | null; is_sold_out?: boolean; is_sold_out_known?: boolean },
+): { on_sale_at: string | null; is_sold_out: boolean; is_sold_out_known: boolean } {
+  const kept = {
+    on_sale_at: prior?.on_sale_at ?? null,
+    is_sold_out: prior?.is_sold_out ?? false,
+    is_sold_out_known: prior?.is_sold_out_known ?? false,
+  };
+  if (!detail) return kept; // no observation this run
+
+  const onSaleAt = parseOnSaleDate(detail.on_sale_date);
+  const observed = detail.soldout_status != null;
+  return {
+    // A parse failure must not erase a release time captured earlier.
+    on_sale_at: onSaleAt ?? kept.on_sale_at,
+    is_sold_out: observed ? detail.soldout_status === 1 : kept.is_sold_out,
+    is_sold_out_known: observed || kept.is_sold_out_known,
+  };
 }
 
 /**
@@ -123,6 +222,39 @@ export function isScheduleText(text: string): boolean {
   );
   const hasTimePattern = /\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)/i.test(text);
   return (hasDayNames && hasTimePattern) || (hasDatePattern && hasTimePattern);
+}
+
+/**
+ * Fetch one SISTIC detail payload (#60).
+ *
+ * Extracted so both `fetchDetailTime` (schedule) and
+ * `generateSisticOccurrences` (event_date_notes) share ONE code path — they
+ * each hit DETAIL_API_URL separately today, so the same alias could cost two
+ * calls against MAX_DETAIL_FETCHES. Also the only path that keeps the RAW
+ * payload, which `on_sale_date` / `soldout_status` need: `fetchDetailTime`
+ * discards it and returns a `ScheduleResult`.
+ *
+ * Returns null on a non-OK status. Network errors propagate — every existing
+ * caller already wraps its call in try/catch and has done so since before
+ * this extraction.
+ */
+export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
+  const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
+  const res = await politeFetch(url, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": SGTODAY_UA,
+    },
+  });
+  if (!res.ok) {
+    // A null here is read as "no observation this run" by
+    // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
+    // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
+    // move any number the digest reports — it has to be recorded explicitly.
+    recordFetchFailure({ source: "sistic", url, status: res.status });
+    return null;
+  }
+  return (await res.json()) as SisticDetailResponse;
 }
 
 /**
@@ -144,17 +276,17 @@ export function isScheduleText(text: string): boolean {
 export async function fetchDetailTime(
   alias: string,
   bounds?: { startDate?: string | null; endDate?: string | null },
+  // #60 — out-param rather than a wider return type: ~20 existing assertions
+  // read `result!.start` / `result!.date` directly, so changing the return
+  // shape would be a MODIFY of an established export. Callers that want the
+  // raw payload (for `on_sale_date` / `soldout_status`) pass a sink; callers
+  // that do not are byte-identical to before.
+  rawSink?: { detail: SisticDetailResponse | null },
 ): Promise<ScheduleResult | null> {
   try {
-    const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-    const res = await politeFetch(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": SGTODAY_UA,
-      },
-    });
-    if (!res.ok) return null;
-    const detail = (await res.json()) as SisticDetailResponse;
+    const detail = await fetchDetail(alias);
+    if (rawSink) rawSink.detail = detail;
+    if (!detail) return null;
 
     // 1. Try multi-session parsing from event_date_notes (most precise)
     //    Handles recurring, specific sessions, grouped dates
@@ -430,25 +562,77 @@ export async function enrichWithDetailTimes(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
   boundsMap?: Map<string, { startDate?: string | null; endDate?: string | null }>,
+  // #60 — when provided, every detail payload fetched here is also recorded
+  // (keyed by source_id, same as aliasMap) so the caller can map ticket state
+  // without paying for a second round of requests.
+  detailSink?: Map<string, SisticDetailResponse>,
+  // #60 — source_ids whose release time is already stored, from
+  // `loadKnownOnSaleIds`. Omit it and this function behaves exactly as it did
+  // before #60 (time enrichment only), which is how the 78 assertions in
+  // tests/sources/sistic.test.ts call it.
+  knownOnSaleIds?: Set<string>,
 ): Promise<void> {
-  // Collect events that need time enrichment (midnight or suspicious early-morning SGT)
+  // Collect events that need time enrichment (midnight or suspicious
+  // early-morning SGT) or whose release time we have never captured (#60).
   const candidates: { idx: number; alias: string }[] = [];
+  let skippedForBudget = 0;
+  // Split so the log distinguishes the two triggers: this count IS the number
+  // of detail requests, and it is the only signal that proves the incremental
+  // gate works in production (run twice, the on-sale half should collapse).
+  let forTime = 0;
+  let forOnSale = 0;
   for (const [alias, idx] of aliasMap) {
-    if (candidates.length >= MAX_DETAIL_FETCHES) break;
+    if (candidates.length >= MAX_DETAIL_FETCHES) {
+      skippedForBudget += 1;
+      continue;
+    }
     const ev = inserts[idx];
-    if (needsTimeEnrichment(ev.start_time)) {
+    // `alias` IS the source_id — aliasMap is built with `aliasMap.set(sourceId, …)`
+    // and the parameter name is historical. Time enrichment stays the first
+    // condition so its behaviour is unchanged when no known-id set is passed.
+    const needsTime = needsTimeEnrichment(ev.start_time);
+    const needsOnSale = knownOnSaleIds != null && !knownOnSaleIds.has(alias);
+    if (needsTime || needsOnSale) {
       candidates.push({ idx, alias });
+      if (needsTime) forTime += 1;
+      else forOnSale += 1;
     }
   }
 
-  console.log(`[sistic] Fetching detail times for ${candidates.length} events (needs enrichment)`);
+  // 🚨 A silent truncation here is indistinguishable from "that's all there
+  // was": `candidates.length` would read as exactly MAX_DETAIL_FETCHES, which
+  // looks like an answer rather than a ceiling. CLAUDE.md: scraper failures
+  // must never be silent. The budget now sits above the listing walk's own
+  // ceiling, so this should not fire — which is exactly why it must say so
+  // loudly if it ever does.
+  if (skippedForBudget > 0) {
+    const detail =
+      `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
+      `${skippedForBudget} events skipped this run`;
+    console.error(`[sistic] ${detail}`);
+    // Same reason as the listing cap above: a ceiling that reports success has
+    // to reach the digest, not just stdout.
+    recordStructureWarning({
+      source: "sistic",
+      selector: "detailFetchBudget",
+      detail,
+      url: DETAIL_API_URL,
+    });
+  }
+
+  console.log(
+    `[sistic] Fetching ${candidates.length} event details ` +
+      `(${forTime} need a start time, ${forOnSale} need a release time)`,
+  );
 
   for (let i = 0; i < candidates.length; i += DETAIL_BATCH_SIZE) {
     const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
     await Promise.all(
       batch.map(async ({ idx, alias }) => {
         const bounds = boundsMap?.get(alias);
-        const result = await fetchDetailTime(alias, bounds);
+        const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
+        const result = await fetchDetailTime(alias, bounds, rawSink);
+        if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
         if (!result || !result.start) return;
 
         const existing = inserts[idx].start_time;
@@ -543,17 +727,8 @@ export async function generateSisticOccurrences(
     // Fetch the detail API to get event_date_notes
     let notes: string | null = null;
     try {
-      const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-      const res = await politeFetch(url, {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": SGTODAY_UA,
-        },
-      });
-      if (res.ok) {
-        const detail = (await res.json()) as SisticDetailResponse;
-        notes = detail.event_date_notes ?? null;
-      }
+      const detail = await fetchDetail(alias);
+      notes = detail?.event_date_notes ?? null;
     } catch {
       // Network failure — leave event as non-recurring; DeepSeek post-scrape
       // pass can revisit it later
@@ -637,12 +812,22 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         },
       });
       if (!res.ok) {
+        // `break` truncates the page walk, so a broken page 3 loses every
+        // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
+        // events per round, Moulin Rouge! never ingested). A console line
+        // reaches nobody; the digest has to carry it.
         console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
+        recordFetchFailure({ source: "sistic", url, status: res.status });
         break;
       }
       data = (await res.json()) as SisticResponse;
     } catch (err) {
       console.error(`[sistic] Fetch error on page ${page + 1}: ${err}`);
+      recordFetchFailure({
+        source: "sistic",
+        url,
+        error: err instanceof Error ? err.message : String(err),
+      });
       break;
     }
 
@@ -746,12 +931,59 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     page++;
   }
 
+  // 🚨 MAX_PAGES is a hard ceiling on the listing walk, and the loop exits it
+  // SILENTLY: the run then reports a plausible `found` and reads like a
+  // complete scrape. Measured on production 2026-09-03 — upstream reported
+  // total_records 346 while 11 × 30 stopped us at 330, so 16 events were
+  // dropped every single run with nothing saying so.
+  //
+  // Routed through recordStructureWarning (not console) because that is what
+  // reaches the digest email — CLAUDE.md: every failure signal goes in the
+  // digest, and a truncation that reports success is the same class of problem
+  // as the 60-day silent breakage this telemetry was built for.
+  const reachable = MAX_PAGES * PAGE_SIZE;
+  if (Number.isFinite(totalRecords) && totalRecords > reachable) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "listingPagination",
+      detail:
+        `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
+        `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
+      url: API_URL,
+    });
+  }
+
   if (inserts.length === 0) {
     return { found: 0, created: 0, updated: 0 };
   }
 
   // Enrich events that have midnight-UTC times by fetching the detail API
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap);
+  // #60 — one query per scrape, filtered in SQL.
+  //
+  // ⚠️ Measured 2026-09-03: on SISTIC this saves ZERO requests today, because
+  // the listing API carries no clock time so `needsTimeEnrichment` already
+  // selects every event and this gate is a subset of it. Kept because it is
+  // the correct mechanism, costs one query, and is what stops the behaviour
+  // being expensive for a source whose listing does carry a time. See
+  // lib/on-sale-state.ts for the full measurement and the follow-up.
+  const knownOnSaleIds = await loadKnownOnSaleIds("sistic");
+  console.log(
+    `[sistic] ${knownOnSaleIds.size} events already have a release time — skipping their detail fetch`,
+  );
+
+  const detailMap = new Map<string, SisticDetailResponse>();
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
+
+  // After enrichment: detail payloads now exist. Assign rather than spread at
+  // construction time — the insert objects were built before any detail was
+  // fetched. `prior` is intentionally omitted: upsert.ts owns the no-clobber
+  // fallback via its existingMap read, so this pass writes only what THIS run
+  // actually observed.
+  if (onSaleColumnEnabled()) {
+    for (const ev of inserts) {
+      Object.assign(ev, mapDetailToTicketFields(detailMap.get(ev.source_id)));
+    }
+  }
 
   // Fix A — drop events that enrichWithDetailTimes recovered a real
   // start_time for. `needsTimeEnrichment` returns true only for midnight

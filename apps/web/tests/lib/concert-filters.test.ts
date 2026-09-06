@@ -1,0 +1,231 @@
+/**
+ * The /concerts filter predicates (#60 Task 7).
+ *
+ * Both of these had an intuitive form that would have shipped a broken filter,
+ * so each test names the wrong version it rules out.
+ */
+import { describe, it, expect } from "vitest";
+import type { Event } from "@sg-today/types";
+import {
+  CONCERT_FILTER_KEYS,
+  matchesConcertFilter,
+  concertFilterCounts,
+} from "@/lib/concert-filters";
+import { concertBadge, JUST_ON_SALE_DAYS } from "@/lib/concert-badge";
+
+const NOW = new Date("2026-09-03T12:00:00Z");
+const DAY = 86_400_000;
+
+function ev(over: Partial<Event>): Event {
+  return {
+    id: "c1",
+    title: "Concert",
+    start_time: "2026-12-01T12:00:00Z",
+    end_time: null,
+    category: ["music"],
+    is_free: false,
+    is_sold_out: false,
+    is_sold_out_known: false,
+    on_sale_at: null,
+    source: "sistic",
+    ...over,
+  } as Event;
+}
+
+describe("CONCERT_FILTER_KEYS", () => {
+  // `free` is deliberately absent. `is_free` is effectively always false for a
+  // concert, so the chip would sit at count 0 forever. It would be hidden at
+  // runtime by the count>0 rule, but a reader of the code could not tell that
+  // was intentional — not adding it says so plainly.
+  it("offers only the filters that carry information", () => {
+    // `opening-soon` first: an upcoming release is the only chip with a
+    // deadline, so it is the one a user would act on today (#61).
+    expect([...CONCERT_FILTER_KEYS]).toEqual(["opening-soon", "on-sale-recent", "has-tickets"]);
+  });
+});
+
+describe("matchesConcertFilter — has-tickets", () => {
+  // 🚨 The intuitive predicate `is_sold_out_known && !is_sold_out` is true ONLY
+  // for sources that report availability — today just SISTIC. Clicking the
+  // chip would make all 26 sportshub headliners (BTS, Bruno Mars, Jay Chou)
+  // vanish, and the chip would not self-hide because its count is still ~189.
+  it("keeps an event no source has checked", () => {
+    expect(matchesConcertFilter(ev({ is_sold_out_known: false }), "has-tickets", NOW)).toBe(true);
+  });
+
+  it("keeps an event confirmed available", () => {
+    expect(
+      matchesConcertFilter(ev({ is_sold_out_known: true, is_sold_out: false }), "has-tickets", NOW),
+    ).toBe(true);
+  });
+
+  it("drops only an event confirmed sold out", () => {
+    expect(
+      matchesConcertFilter(ev({ is_sold_out_known: true, is_sold_out: true }), "has-tickets", NOW),
+    ).toBe(false);
+  });
+
+  // A hardcoded `is_sold_out: true` with nothing observed is the legacy shape
+  // 13 scrapers write; it must not be believed.
+  it("ignores an unobserved sold-out flag", () => {
+    expect(
+      matchesConcertFilter(ev({ is_sold_out_known: false, is_sold_out: true }), "has-tickets", NOW),
+    ).toBe(true);
+  });
+});
+
+describe("matchesConcertFilter — on-sale-recent", () => {
+  it("keeps a release inside the window", () => {
+    const recent = new Date(NOW.getTime() - 5 * DAY).toISOString();
+    expect(matchesConcertFilter(ev({ on_sale_at: recent }), "on-sale-recent", NOW)).toBe(true);
+  });
+
+  it("drops a release older than the window", () => {
+    const old = new Date(NOW.getTime() - (JUST_ON_SALE_DAYS + 1) * DAY).toISOString();
+    expect(matchesConcertFilter(ev({ on_sale_at: old }), "on-sale-recent", NOW)).toBe(false);
+  });
+
+  // The window has to match the badge exactly, or a card can read "just on
+  // sale" while the filter that means the same thing excludes it.
+  it("uses the same window as the badge", () => {
+    const edge = new Date(NOW.getTime() - JUST_ON_SALE_DAYS * DAY).toISOString();
+    expect(matchesConcertFilter(ev({ on_sale_at: edge }), "on-sale-recent", NOW)).toBe(true);
+  });
+
+  it("drops an event with no release time", () => {
+    expect(matchesConcertFilter(ev({ on_sale_at: null }), "on-sale-recent", NOW)).toBe(false);
+  });
+
+  // A future release is not "recently on sale" — tickets are not purchasable
+  // yet. Same guard as the badge.
+  it("drops a release that has not happened yet", () => {
+    const future = new Date(NOW.getTime() + 5 * DAY).toISOString();
+    expect(matchesConcertFilter(ev({ on_sale_at: future }), "on-sale-recent", NOW)).toBe(false);
+  });
+});
+
+/**
+ * `opening-soon` — the chip #61 exists to make possible.
+ *
+ * ⚠️ ITS COUNT IS THIN BY NATURE, and that is a property of the source. Only
+ * 2 of 34 live thekallang pages carry a FUTURE release (BIGBANG, Bruno Mars);
+ * the rest are already on sale, which is the normal steady state rather than
+ * missing data. The count>0 rule hides the chip on days when nothing is
+ * upcoming, so a thin signal self-hides instead of showing an empty grid.
+ */
+describe("matchesConcertFilter — opening-soon", () => {
+  const inDays = (n: number) => new Date(NOW.getTime() + n * DAY).toISOString();
+
+  it("keeps a concert whose tickets have not opened", () => {
+    expect(matchesConcertFilter(ev({ on_sale_at: inDays(5) }), "opening-soon", NOW)).toBe(true);
+  });
+
+  it("drops one already on sale", () => {
+    expect(matchesConcertFilter(ev({ on_sale_at: inDays(-5) }), "opening-soon", NOW)).toBe(false);
+  });
+
+  it("drops one with no release time captured", () => {
+    // 🚨 NOT the same as "opening soon". A null means we never read a release
+    // time — every sportshub headliner looked like this before #61 — so
+    // including nulls would fill the chip with concerts that are probably
+    // already on sale, i.e. the exact opposite of what it promises.
+    expect(matchesConcertFilter(ev({ on_sale_at: null }), "opening-soon", NOW)).toBe(false);
+  });
+
+  it("agrees with the badge, so a card and the chip cannot contradict", () => {
+    // A card reading "opens soon" while the filter meaning the same thing
+    // excludes it would be indefensible — same discipline as on-sale-recent
+    // sharing JUST_ON_SALE_DAYS with the badge.
+    const e = ev({ on_sale_at: inDays(5) });
+    expect(concertBadge(e, NOW)).toBe("opening-soon");
+    expect(matchesConcertFilter(e, "opening-soon", NOW)).toBe(true);
+  });
+});
+
+describe("matchesConcertFilter — no filter", () => {
+  it("keeps everything when nothing is selected", () => {
+    expect(matchesConcertFilter(ev({}), null, NOW)).toBe(true);
+  });
+});
+
+describe("concertFilterCounts — chips must reflect search and date range", () => {
+  // The bug: counts came from the unscoped list, so typing "BTS" left the
+  // strip reading "All · 250 / Just on sale · 32" above a grid of one row.
+  // A chip label is a promise about what clicking it yields.
+  const NOW = new Date("2026-09-03T12:00:00+08:00");
+  const DAY = 86_400_000;
+  const recent = new Date(NOW.getTime() - 3 * DAY).toISOString();
+  const old = new Date(NOW.getTime() - 200 * DAY).toISOString();
+
+  const ev = (over: Partial<Event>): Event =>
+    ({
+      title: "Concert",
+      description: null,
+      start_time: "2026-10-15T20:00:00+08:00",
+      on_sale_at: null,
+      is_sold_out: false,
+      is_sold_out_known: false,
+      ...over,
+    }) as unknown as Event;
+
+  const pool = [
+    ev({ title: "BTS World Tour", on_sale_at: recent }),
+    ev({ title: "Jay Chou Carnival", on_sale_at: old }),
+    ev({ title: "Opera 101", on_sale_at: recent, is_sold_out: true, is_sold_out_known: true }),
+    ev({ title: "Recital", start_time: "2027-01-20T20:00:00+08:00", on_sale_at: old }),
+  ];
+
+  it("counts the whole pool when no scope is active", () => {
+    const c = concertFilterCounts(pool, NOW);
+    expect(c.all).toBe(4);
+    expect(c["on-sale-recent"]).toBe(2); // BTS + Opera
+    expect(c["has-tickets"]).toBe(3); // all but the observed sold-out Opera
+  });
+
+  it("narrows every count to the search term", () => {
+    const c = concertFilterCounts(pool, NOW, { search: "bts" });
+    expect(c.all).toBe(1);
+    expect(c["on-sale-recent"]).toBe(1);
+    expect(c["has-tickets"]).toBe(1);
+  });
+
+  it("reports zero for a chip whose matches the search excluded", () => {
+    // "Jay" is on sale but not RECENTLY, so the on-sale chip must read 0 —
+    // and a 0-count chip self-hides, which is the correct affordance.
+    const c = concertFilterCounts(pool, NOW, { search: "jay" });
+    expect(c.all).toBe(1);
+    expect(c["on-sale-recent"]).toBe(0);
+    expect(c["has-tickets"]).toBe(1);
+  });
+
+  it("narrows every count to the date range", () => {
+    const c = concertFilterCounts(pool, NOW, { from: "2027-01-01", to: "2027-12-31" });
+    expect(c.all).toBe(1); // only the 2027 recital
+    expect(c["on-sale-recent"]).toBe(0);
+    expect(c["has-tickets"]).toBe(1);
+  });
+
+  it("stacks search and date range", () => {
+    const c = concertFilterCounts(pool, NOW, {
+      search: "recital",
+      from: "2027-01-01",
+      to: "2027-12-31",
+    });
+    expect(c.all).toBe(1);
+  });
+
+  it("matches the description, not just the title", () => {
+    const withDesc = [ev({ title: "Untitled", description: "A BTS tribute night" })];
+    expect(concertFilterCounts(withDesc, NOW, { search: "bts" }).all).toBe(1);
+  });
+
+  it("treats a whitespace-only search as no search", () => {
+    expect(concertFilterCounts(pool, NOW, { search: "   " }).all).toBe(4);
+  });
+
+  it("is case-insensitive", () => {
+    expect(concertFilterCounts(pool, NOW, { search: "BTS" }).all).toBe(
+      concertFilterCounts(pool, NOW, { search: "bts" }).all,
+    );
+  });
+});

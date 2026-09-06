@@ -29,6 +29,12 @@ const ALLOWED_HOSTS = new Set([
   "www.mandai.com",
   "www.gardensbythebay.com.sg",
   "www.thekallang.com.sg",
+  // The Kallang's AEM rebuild serves event artwork from a SEPARATE asset host
+  // (`/adobe/assets/urn:aaid:aem:<uuid>/as/asset.png`), so allowing the site
+  // host was not enough: every thekallang concert image 403'd with "host not
+  // allowed" while the origin returned 200. The site host still appears on
+  // older rows (`/content/dam/...`), so BOTH are needed.
+  "asset.thekallang.com.sg",
   "www.esplanade.com",
   "www.visitsingapore.com",
   "dtvrvhzaa8b2y.cloudfront.net",

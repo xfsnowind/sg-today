@@ -1,0 +1,170 @@
+/**
+ * The digest's "ticket releases in the next 7 days" section (#61 Task 7).
+ *
+ * 🚨 THIS IS THE PAYOFF OF THE WHOLE ISSUE, and it is the one part that only
+ * became possible now. #60 could not have it: SISTIC lists an event only AFTER
+ * its sale opens, so 0 of 108 measured rows carried a future release time and
+ * the section would have been permanently empty. thekallang publishes ladders
+ * BEFORE tickets open — Bruno Mars' presale is a live example — so there is
+ * finally something to report.
+ *
+ * A 7-DAY WINDOW, not "all future releases". The digest is a daily operational
+ * email, and its job here is "act this week". Releases sit a median 80 days
+ * out, so an unbounded list would be dominated by things nobody can act on,
+ * and the few that matter would be buried — the same dilution
+ * `expectedEmptySources` exists to prevent elsewhere.
+ *
+ * EMPTY IS SILENT. Most days nothing releases within a week (2 of 34 live
+ * pages have a future release at all), so a section that always rendered would
+ * read as background noise within days and stop being read — exactly the
+ * "day 1 and day 60 look identical" failure CLAUDE.md rule 3 describes.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mockFrom = vi.fn();
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: { from: (...args: unknown[]) => mockFrom(...args) },
+}));
+
+import { UPCOMING_RELEASE_DAYS, renderUpcomingReleases } from "../../src/lib/upcoming-releases.js";
+// Separate module because `email.ts` imports the renderer, and `supabase.ts`
+// throws at import time without service-role env vars.
+import { fetchUpcomingReleases } from "../../src/lib/upcoming-releases-query.js";
+
+const NOW = new Date("2026-09-06T12:00:00Z");
+
+/** Mock the query chain `.select().not().gt().lte().order()`. */
+function mockRows(rows: Record<string, unknown>[] | null, error?: { message: string }) {
+  const order = vi.fn().mockResolvedValue({ data: rows, error: error ?? null });
+  const lte = vi.fn().mockReturnValue({ order });
+  const gt = vi.fn().mockReturnValue({ lte });
+  const not = vi.fn().mockReturnValue({ gt });
+  const select = vi.fn().mockReturnValue({ not });
+  mockFrom.mockReturnValue({ select });
+  return { select, not, gt, lte, order };
+}
+
+// `mockReset` alone leaves a `mockImplementation` in place, so the throwing
+// stub below leaks into later tests. Reset the implementation explicitly.
+beforeEach(() => {
+  mockFrom.mockReset();
+  mockFrom.mockImplementation(() => {
+    throw new Error("mockFrom not configured for this test");
+  });
+});
+
+describe("UPCOMING_RELEASE_DAYS", () => {
+  it("is 7, matching the daily digest's action horizon", () => {
+    expect(UPCOMING_RELEASE_DAYS).toBe(7);
+  });
+});
+
+describe("fetchUpcomingReleases", () => {
+  it("asks only for releases inside the window", async () => {
+    const { gt, lte } = mockRows([]);
+    await fetchUpcomingReleases(NOW);
+
+    // Lower bound is NOW — a release that already happened is not upcoming.
+    expect(gt.mock.calls[0][1]).toBe(NOW.toISOString());
+    // Upper bound is NOW + 7 days.
+    const expected = new Date(NOW.getTime() + 7 * 86_400_000).toISOString();
+    expect(lte.mock.calls[0][1]).toBe(expected);
+  });
+
+  it("returns the rows ordered soonest-first", async () => {
+    const soon = new Date(NOW.getTime() + 2 * 86_400_000).toISOString();
+    const { order } = mockRows([
+      { title: "Bruno Mars", source: "sportshub", on_sale_at: soon, on_sale_tiers: null },
+    ]);
+
+    const rows = await fetchUpcomingReleases(NOW);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].title).toBe("Bruno Mars");
+    // Soonest first: the operator reads the top of the list and acts.
+    expect(order.mock.calls[0][0]).toBe("on_sale_at");
+    expect(order.mock.calls[0][1]).toEqual({ ascending: true });
+  });
+
+  it("returns an empty list rather than throwing when the query fails", async () => {
+    // A digest is a report ABOUT failures; it must not fail to send because
+    // one of its sections could not be built.
+    mockRows(null, { message: "column missing" });
+    expect(await fetchUpcomingReleases(NOW)).toEqual([]);
+  });
+
+  it("survives the column not being deployed yet", async () => {
+    // Same reasoning as `onSaleTiersColumnEnabled`: this reads a column added
+    // in a migration that may not have run.
+    mockFrom.mockImplementation(() => {
+      throw new Error("relation does not exist");
+    });
+    expect(await fetchUpcomingReleases(NOW)).toEqual([]);
+  });
+});
+
+describe("renderUpcomingReleases", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    title: "Bruno Mars - The Romantic Tour",
+    source: "sportshub",
+    on_sale_at: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+    on_sale_tiers: null,
+    ...over,
+  });
+
+  it("renders nothing at all when no release is upcoming", () => {
+    // 🚨 The anti-noise rule. Most days this is the case, and a section that
+    // always rendered would be ignored within a week.
+    expect(renderUpcomingReleases([], NOW)).toBeNull();
+  });
+
+  it("names the event, its source and the release time in SGT", () => {
+    const html = renderUpcomingReleases([row()], NOW);
+    expect(html).toContain("Bruno Mars");
+    expect(html).toContain("sportshub");
+    // SGT, because the operator and the audience are both in Singapore, and
+    // a UTC instant would be read as local and be 8 hours wrong.
+    expect(html).toMatch(/SGT/);
+  });
+
+  it("says how many days away, so urgency is readable without arithmetic", () => {
+    const html = renderUpcomingReleases([row()], NOW);
+    expect(html).toMatch(/5 days|in 5/);
+  });
+
+  it("marks a release happening today distinctly from one in a week", () => {
+    const today = renderUpcomingReleases(
+      [row({ on_sale_at: new Date(NOW.getTime() + 3 * 3_600_000).toISOString() })],
+      NOW,
+    );
+    expect(today).toMatch(/today/i);
+  });
+
+  it("names the tier when the ladder says which one opens", () => {
+    // With several tiers, "which sale opens" is the actionable detail — a
+    // members-only presale is not the same event as a general sale.
+    const html = renderUpcomingReleases(
+      [
+        row({
+          on_sale_tiers: [
+            {
+              label: "Artist Presale",
+              startsAt: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+            },
+            {
+              label: "General Sale",
+              startsAt: new Date(NOW.getTime() + 8 * 86_400_000).toISOString(),
+            },
+          ],
+        }),
+      ],
+      NOW,
+    );
+    expect(html).toContain("Artist Presale");
+  });
+
+  it("escapes event titles, which are untrusted upstream text", () => {
+    const html = renderUpcomingReleases([row({ title: "Show <script>alert(1)</script>" })], NOW);
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+});

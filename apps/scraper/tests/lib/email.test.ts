@@ -1043,6 +1043,89 @@ describe("sendScrapeDigest", () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  /**
+   * The "ticket releases in the next 7 days" section (#61).
+   *
+   * This is the payoff of the whole issue, and it is the part only #61 made
+   * possible: SISTIC lists an event only AFTER its sale opens, so under #60
+   * alone the section would have been permanently empty.
+   */
+  describe("upcoming ticket releases", () => {
+    const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+
+    async function send(digest: ScrapeDigest) {
+      process.env.RESEND_API_KEY = "re_test_key";
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "{}" });
+      vi.stubGlobal("fetch", mockFetch);
+      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      await sendScrapeDigest(digest);
+      return mockFetch;
+    }
+
+    it("lists a release opening inside the window", async () => {
+      const mockFetch = await send(
+        makeDigest({
+          upcomingReleases: [
+            {
+              title: "Bruno Mars - The Romantic Tour",
+              source: "sportshub",
+              on_sale_at: inDays(3),
+              on_sale_tiers: null,
+            },
+          ],
+        }),
+      );
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(body.html).toContain("Bruno Mars");
+      expect(body.html).toContain("Ticket releases in the next 7 days");
+    });
+
+    // 🚨 The anti-noise rule. Most days nothing releases within a week (2 of
+    // 34 live pages carry a future release at all), so a heading that always
+    // appeared would read as background and stop being read — the "day 1 and
+    // day 60 render the same line" failure CLAUDE.md rule 3 describes.
+    it("renders no heading at all when nothing is upcoming", async () => {
+      const mockFetch = await send(makeDigest({ upcomingReleases: [] }));
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(body.html).not.toContain("Ticket releases");
+    });
+
+    it("omits the section entirely when the field is absent", async () => {
+      // An older caller — or a failed query — simply has no field.
+      const mockFetch = await send(makeDigest());
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(body.html).not.toContain("Ticket releases");
+    });
+
+    // An upcoming release is context on a run the operator is already
+    // reading, not a reason to wake them on an otherwise silent run.
+    it("does not by itself make a silent run send", async () => {
+      process.env.RESEND_API_KEY = "re_test_key";
+      const mockFetch = vi.fn();
+      vi.stubGlobal("fetch", mockFetch);
+      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      await sendScrapeDigest(
+        makeDigest({
+          date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+          category: { fixed: [], rulesSaved: 0 },
+          price: { fixed: [], rulesSaved: 0 },
+          ruleSaveFailures: [],
+          upcomingReleases: [
+            {
+              title: "Bruno Mars",
+              source: "sportshub",
+              on_sale_at: inDays(3),
+              on_sale_tiers: null,
+            },
+          ],
+        }),
+      );
+
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+  });
 });
 
 /**

@@ -1490,8 +1490,39 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `is_recurring=true` events with no occurrences.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
   event's occurrence-write failure doesn't kill the batch.
-- **Caps:** `MAX_DETAIL_FETCHES=350`, `MAX_PAGES=11`, batch=5
-  parallel detail fetches.
+- **Caps:** `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`, batch=5
+  parallel detail fetches. `PAGE_SIZE=30` is the API's own ceiling —
+  `limit=50` and `limit=100` return an empty body. **Both caps
+  announce themselves** via `recordStructureWarning` (selectors
+  `listingPagination` / `detailFetchBudget`), because exiting a
+  bounded loop is otherwise indistinguishable from a complete
+  scrape: `MAX_PAGES` was 11 (= 330 events) while upstream reported
+  `total_records: 346`, so 16 events were dropped every run for an
+  unknown length of time, and `first=330&limit=30` proved they were
+  reachable all along — led by "Moulin Rouge! The Musical" (measured
+  2026-09-03, #60).
+- **`on_sale_at` / `is_sold_out_known` (#60).** The detail payload
+  carries `on_sale_date` (SGT wall-clock, **no offset**) and
+  `soldout_status` — the only source that reports real sold-out
+  state rather than hardcoding `false`. `parseOnSaleDate` validates
+  the SHAPE before parsing, because Luxon's `{ zone }` is only a
+  DEFAULT: an offset-bearing string stays `isValid` and lands 8
+  hours off. A shape it does not recognise raises a structure
+  warning; an absent field is the normal non-ticketed case and stays
+  quiet. `mapDetailToTicketFields` always returns all three columns —
+  a partial object poisons the batch `columns=` union and
+  `is_sold_out not null` then rejects the WHOLE batch.
+- ⚠️ **The incremental gate (`loadKnownOnSaleIds`) saves zero
+  requests on this source today.** The listing API returns date
+  RANGES with no clock time (`"Mon, 01 Sep - Mon, 28 Sep 2026"`), so
+  the in-memory `start_time` is always a placeholder and
+  `needsTimeEnrichment` is true for essentially every event — time
+  enrichment already selects the whole catalogue and the gate is a
+  subset of it. Two consecutive runs both issued 330 detail requests
+  with 319 release times already stored (2026-09-03). The gate is
+  kept as the correct mechanism; making it bite requires narrowing
+  `needsTimeEnrichment`, a MODIFY of a rule that has guarded two
+  real date bugs — tracked as follow-up on #60.
 
 #### onepa
 
@@ -1602,6 +1633,31 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`extractKallangPrice`** anchored on the literal "Price" label —
   ignores body $10 amounts (Stadium's standard non-refundable fee,
   not ticket prices).
+- 🚨 **Upstream changed its slug pipeline on 2026-08-24, orphaning
+  rows.** It now replaces each punctuation character individually
+  instead of collapsing runs, so `'Arirang'` yields two hyphens:
+  `bts-world-tour-arirang-singapore` became
+  `bts-world-tour--arirang--in-singapore`. Because
+  `UNIQUE(source, source_id)` treats a slug as a permanent identity,
+  the upsert created NEW rows and never touched the old ones — which
+  kept `status: "active"` and a future `start_time`, so they stayed
+  on the site, never updated. Nine were live on 2026-09-03 (BTS 71
+  days untouched, start date a day off the live listing) and were
+  found by accident, not by an alert. `reportAbandonedRows` now
+  reports these into the digest at the end of every sportshub scrape;
+  `pnpm --filter @sg-today/scraper retire:abandoned -- --source
+  sportshub` repairs them. Full mechanism, safety properties and why
+  the repair cannot be maintenance SQL: `docs/data-pipeline.md` §5.
+- **The two parse paths are mutually exclusive**, so this was never
+  "both parsers ran": `parseEventCards` (legacy Drupal DOM) runs only
+  when `parseCardListingJson` (AEM, primary) yields zero. Keep it
+  that way — running both would double-insert every event under two
+  slug spellings, which is exactly the fault above but permanent.
+- **Multi-date calendar rows are a known parse gap.** The dates panel
+  reports `no date parsed from the calendar row` for grouped shapes
+  like `28 & 29 Nov 2026` and `17, 19, 20 & 22 Dec 2026`
+  (`lib/handlers/sportshub-dates-panel.ts`). The warning mechanism is
+  working; the parser does not cover those formats yet.
 
 #### mandai
 

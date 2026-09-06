@@ -68,6 +68,8 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     currency: "SGD",
     is_free: false,
     is_sold_out: false,
+    on_sale_at: null,
+    is_sold_out_known: false,
     ticket_url: null,
     image_url: null,
     source: "test",
@@ -289,7 +291,10 @@ describe("EventListJsonLd schema", () => {
 
   describe("free event handling", () => {
     it("includes isAccessibleForFree and offers when event is free", () => {
-      const event = makeEvent({ is_free: true });
+      // `is_sold_out_known` matters here: InStock is a TRUE statement for a
+      // free event whose source reported availability, and the point of the
+      // three-state change is that it is not asserted otherwise.
+      const event = makeEvent({ is_free: true, is_sold_out_known: true });
       const schema = buildEventListSchema([event], "Test");
       const item = schema.itemListElement[0].item;
       expect(item.isAccessibleForFree).toBe(true);
@@ -299,6 +304,30 @@ describe("EventListJsonLd schema", () => {
         priceCurrency: "SGD",
         availability: "https://schema.org/InStock",
       });
+    });
+
+    // 🚨 `availability` is OPTIONAL in schema.org, so OMITTING it is how you
+    // say "unknown". An unconditional InStock is an active false claim to
+    // crawlers: 13 of 16 scrapers hardcode `is_sold_out = false` without ever
+    // checking. That is the same failure the UI badge avoids by gating on
+    // `is_sold_out_known`, and leaving JSON-LD unconditional would reproduce
+    // it one layer down — honest on screen, lying in the markup.
+    it("omits availability when no source ever checked", () => {
+      const event = makeEvent({ is_free: true, is_sold_out_known: false });
+      const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+      expect(item.offers).not.toHaveProperty("availability");
+    });
+
+    it("claims InStock only when a source actually reported availability", () => {
+      const event = makeEvent({ is_free: true, is_sold_out: false, is_sold_out_known: true });
+      const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+      expect(item.offers).toMatchObject({ availability: "https://schema.org/InStock" });
+    });
+
+    it("reports SoldOut when a source observed it", () => {
+      const event = makeEvent({ is_free: true, is_sold_out: true, is_sold_out_known: true });
+      const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+      expect(item.offers).toMatchObject({ availability: "https://schema.org/SoldOut" });
     });
 
     it("omits isAccessibleForFree and offers when event is not free", () => {
@@ -691,5 +720,77 @@ describe("buildEventSchema schedule_pattern handling (I4)", () => {
     const event = makeEvent({ schedule_pattern: null });
     const schema = buildEventSchema(event) as Record<string, unknown>;
     expect(schema).not.toHaveProperty("eventSchedule");
+  });
+});
+
+describe("buildEventSchema — MusicEvent for concerts", () => {
+  // schema.org/MusicEvent is a subtype of Event, so this is strictly more
+  // specific markup, not a different contract — and it is what lets a concert
+  // be eligible for music-specific rich results. Derived from `category`
+  // rather than a new parameter: `buildPerformer` already keys off exactly
+  // this condition, so a second switch could drift out of step with it and
+  // emit a PerformingGroup performer on a plain Event.
+  it("emits MusicEvent when the event is categorised as music", () => {
+    const event = makeEvent({ category: ["music"] });
+    const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+    expect(item["@type"]).toBe("MusicEvent");
+  });
+
+  it("keeps plain Event for everything else", () => {
+    const event = makeEvent({ category: ["arts"] });
+    const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+    expect(item["@type"]).toBe("Event");
+  });
+
+  // The two must stay in lockstep: a PerformingGroup performer on a plain
+  // Event is the inconsistency a separate switch would eventually produce.
+  it("emits MusicEvent exactly when it emits a performer", () => {
+    for (const category of [["music"], ["arts"], ["music", "family"], []]) {
+      const item = buildEventListSchema([makeEvent({ category })], "T").itemListElement[0].item;
+      expect(item["@type"] === "MusicEvent").toBe(Object.hasOwn(item, "performer"));
+    }
+  });
+});
+
+describe("buildEventSchema — structural guard", () => {
+  // 🚨 `buildEventSchema` has ONE production call site (json-ld.tsx) shared by
+  // four page families — the home page, /exhibitions, events/[date] and
+  // events/[date]/[category] — which together are 40 SSG surfaces. So any
+  // edit here silently rewrites the structured data of the entire site, and
+  // the site's structured data is not something a unit test naturally
+  // notices. This snapshot makes such a change impossible to land by
+  // accident: an intentional one updates it deliberately, an accidental one
+  // shows up as a diff in review.
+  it("emits a stable shape for a fully-populated event", () => {
+    const event = makeEvent({
+      title: "Some Concert",
+      description: "An evening of music.",
+      category: ["music"],
+      is_free: false,
+      is_sold_out: false,
+      is_sold_out_known: true,
+      price_min: 68,
+      price_max: 188,
+      ticket_url: "https://example.com/tickets",
+      image_url: "https://example.com/i.jpg",
+    });
+
+    expect(buildEventListSchema([event], "Test").itemListElement[0].item).toMatchSnapshot();
+  });
+
+  it("emits a stable shape for an unchecked, price-less event", () => {
+    const event = makeEvent({
+      title: "Some Talk",
+      category: ["arts"],
+      is_free: false,
+      is_sold_out: false,
+      is_sold_out_known: false,
+      price_min: null,
+      price_max: null,
+      ticket_url: null,
+      image_url: null,
+    });
+
+    expect(buildEventListSchema([event], "Test").itemListElement[0].item).toMatchSnapshot();
   });
 });

@@ -1,5 +1,6 @@
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
+import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
 import type { Metadata } from "next";
 import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/[locale]/home-client";
@@ -89,18 +90,28 @@ export default async function DateCategoryPage({
 
   let initialEvents: Event[] = [];
   let initialCount = 0;
+  let initialConcerts: Event[] = [];
+  let initialConcertCount = 0;
   let initialHasMore = false;
 
   try {
     const supabase = getServerSupabase();
-    const { data, count, hasMore } = await getEvents(supabase, {
-      date,
-      category,
-      limit: 200,
-    });
+    // The rail needs its own read: the main query is date-windowed and
+    // concerts run months out, so none of them appear in it. `category` is
+    // inherited so a category page does not show an unrelated rail.
+    const [{ data, count, hasMore }, concertResult] = await Promise.all([
+      getEvents(supabase, {
+        date,
+        category,
+        limit: 200,
+      }),
+      fetchHomeConcerts(supabase, { category }),
+    ]);
     initialEvents = data;
     initialCount = count;
     initialHasMore = hasMore;
+    initialConcerts = concertResult.concerts;
+    initialConcertCount = concertResult.count;
   } catch {
     // Client will fetch on mount if server-side prefetch fails
   }
@@ -117,6 +128,8 @@ export default async function DateCategoryPage({
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
+        initialConcerts={initialConcerts}
+        initialConcertCount={initialConcertCount}
         initialHasMore={initialHasMore}
         initialDate={date}
         initialCategory={category}

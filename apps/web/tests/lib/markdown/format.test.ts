@@ -34,6 +34,8 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     currency: "SGD",
     is_free: false,
     is_sold_out: false,
+    on_sale_at: null,
+    is_sold_out_known: false,
     ticket_url: "https://example.com/tickets",
     image_url: null,
     source: "sistic",
@@ -153,9 +155,20 @@ describe("formatEventCard", () => {
     expect(md).toContain("An evening of jazz at the bay.");
   });
 
-  it("flags sold-out events", () => {
-    const md = formatEventCard(makeEvent({ is_sold_out: true }));
+  // #60 changed this deliberately: the flag alone is no longer believed.
+  // Before, ANY `is_sold_out: true` printed "Sold out" — but 13 of 16 scrapers
+  // hardcode that column without ever checking, so the statement was made on
+  // an unset value. `is_sold_out_known` is what separates a real observation
+  // from "nobody looked", and the case below pins the old behaviour as gone
+  // on purpose rather than by accident.
+  it("flags sold-out events a source actually observed", () => {
+    const md = formatEventCard(makeEvent({ is_sold_out: true, is_sold_out_known: true }));
     expect(md).toMatch(/sold out/i);
+  });
+
+  it("no longer flags an unobserved sold-out flag (changed by #60)", () => {
+    const md = formatEventCard(makeEvent({ is_sold_out: true, is_sold_out_known: false }));
+    expect(md).not.toMatch(/sold out/i);
   });
 
   it("flags cancelled events", () => {

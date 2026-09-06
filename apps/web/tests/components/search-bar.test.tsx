@@ -76,6 +76,38 @@ describe("<SearchBar> self-routing", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("stays on /concerts and updates ?search= in place (shallow)", async () => {
+    // /concerts reads ?search= and filters client-side (concerts-client.tsx),
+    // so bouncing to the home page throws away the page the user is on AND
+    // the filter they had applied.
+    mockPathname = "/concerts";
+    render(<SearchBar />);
+    await typeAndSettle("jazz");
+    expect(historySpy).toHaveBeenCalledWith(null, "", "/concerts?search=jazz");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("stays on /zh/concerts for the Chinese locale (shallow)", async () => {
+    mockPathname = "/zh/concerts";
+    render(<SearchBar />);
+    await typeAndSettle("jazz");
+    expect(historySpy).toHaveBeenCalledWith(null, "", "/zh/concerts?search=jazz");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("preserves an active concert filter when searching in place", async () => {
+    // The regression that motivated the shared allow-list: searching used to
+    // route to "/", dropping ?filter= along with the path.
+    mockPathname = "/concerts";
+    window.history.replaceState(null, "", "/concerts?filter=on-sale-recent");
+    render(<SearchBar />);
+    await typeAndSettle("jazz");
+    const target = historySpy.mock.calls.at(-1)?.[2] as string;
+    expect(target).toContain("/concerts?");
+    expect(target).toContain("filter=on-sale-recent");
+    expect(target).toContain("search=jazz");
+  });
+
   it("routes other pages to the home page via the router", async () => {
     mockPathname = "/about";
     render(<SearchBar />);

@@ -93,6 +93,13 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   resetStats: resetStatsMock,
 }));
 
+// #61 — the digest's upcoming-releases read. Mocked like every other
+// dependency here rather than mocking `supabase` wholesale: `supabase.ts`
+// throws at IMPORT time without service-role env vars, so an unmocked import
+// fails the whole suite before any test runs.
+vi.mock("../../src/lib/upcoming-releases-query.js", () => ({
+  fetchUpcomingReleases: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("../../src/lib/active-rules.js", () => ({
   getActiveRuleCount: getActiveRuleCountMock,
 }));

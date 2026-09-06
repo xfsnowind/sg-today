@@ -169,15 +169,20 @@ export function isAllDayEvent(e: {
     // enrichment failure for a single-day concert, not a real all-day
     // attraction — show it in a time bucket where the broken time is
     // visible. Multi-day sportshub (span >= 2d) or recurring rows still
-    // pass through this branch. sportshub rows with end_time=null stay as
-    // exhibition too — that null-end shape is historical / pre-enrichment
-    // and the existing "no end" treatment is the right fallback.
-    if (
-      e.source === "sportshub" &&
-      !e.is_recurring &&
-      e.end_time &&
-      new Date(e.end_time).getTime() - new Date(e.start_time).getTime() < MULTI_DAY_THRESHOLD_MS
-    ) {
+    // pass through this branch.
+    //
+    // `end_time: null` counts as single-day too (changed 2026-09-04). It used
+    // to fall through to "exhibition", which made `getEventTimeDisplay` return
+    // null and hid the DATE along with the time — Jay Chou and Maroon 5 showed
+    // no date at all next to cards reading "Wed, 25 Nov · 8:00 pm". Midnight
+    // on a sportshub concert means "time unknown" (upstream publishes no
+    // `icon-clock` for them), never "runs all day", and the date is both known
+    // and useful. The shape became common only when the fabricated 23:59 end
+    // times were cleared, which is what surfaced this.
+    const spanMs = e.end_time
+      ? new Date(e.end_time).getTime() - new Date(e.start_time).getTime()
+      : 0;
+    if (e.source === "sportshub" && !e.is_recurring && spanMs < MULTI_DAY_THRESHOLD_MS) {
       return false;
     }
     return true;
@@ -263,6 +268,19 @@ export function formatTime(
   const showDate = isMultiDayFilter || (eventDay !== todayDay && !isLongRunning);
   const datePrefix = showDate ? `${dateFmt(startStr)} · ` : "";
 
+  // A midnight start that reached this far is a PLACEHOLDER, not a show at
+  // 12am: sportshub rows land here when upstream states a date and no clock
+  // (no `icon-clock` on the detail page). Print the date alone — "12:00 am"
+  // asserts a start time nobody published. Returning null instead would hide
+  // the date too, which is the bug this replaced.
+  if (isSGTMidnight(startStr)) {
+    // ALWAYS the date, even when `showDate` is false (same-day events drop the
+    // date cue because the time carries the information). Here there is no
+    // time, so dropping the date too would return null and blank the line —
+    // exactly the bug this replaced.
+    return dateFmt(startStr);
+  }
+
   const startTime = timeFmt(startStr);
   if (endStr && !isSGTMidnight(endStr)) {
     const endTime = timeFmt(endStr);
@@ -295,6 +313,8 @@ export function buildEventSchema(event: {
   category?: string[];
   is_free: boolean;
   is_sold_out?: boolean | null;
+  /** True once a source actually REPORTED sold-out state (#60). */
+  is_sold_out_known?: boolean | null;
   price_min?: number | null;
   price_max?: number | null;
   schedule_pattern?: SchedulePattern | null;
@@ -302,9 +322,22 @@ export function buildEventSchema(event: {
   const image = event.image_url && /^https?:\/\//i.test(event.image_url) ? event.image_url : null;
   const description = event.description?.slice(0, 300).trim() || null;
   const offerUrl = event.ticket_url ?? event.source_url ?? null;
-  const availability = event.is_sold_out
-    ? "https://schema.org/SoldOut"
-    : "https://schema.org/InStock";
+  // Three states, not two. `availability` is OPTIONAL in schema.org, so
+  // OMITTING it is the correct way to say "unknown" — whereas an unconditional
+  // InStock is an active false claim to crawlers: 13 of 16 scrapers hardcode
+  // `is_sold_out = false` without ever checking. Sources that DO read a real
+  // upstream flag (eventbrite, luma, and now sistic) carry
+  // `is_sold_out_known = true` and keep their answer.
+  //
+  // This mirrors the "empty → omit" treatment json-ld.tsx already gives
+  // `dateModified`, and it matters beyond tidiness: the UI badge is honest
+  // because it gates on `is_sold_out_known`, and leaving the markup
+  // unconditional would reproduce the same lie one layer down.
+  const availability = event.is_sold_out_known
+    ? event.is_sold_out
+      ? "https://schema.org/SoldOut"
+      : "https://schema.org/InStock"
+    : null;
   const priceRange =
     event.price_min != null && event.price_max != null && event.price_max > event.price_min
       ? `$${event.price_min}–$${event.price_max}`
@@ -316,7 +349,7 @@ export function buildEventSchema(event: {
       "@type": "Offer",
       price: 0,
       priceCurrency: "SGD",
-      availability,
+      ...(availability ? { availability } : {}),
       ...(offerUrl ? { url: offerUrl } : {}),
     };
   } else if (event.price_min != null) {
@@ -324,12 +357,12 @@ export function buildEventSchema(event: {
       "@type": "Offer",
       price: event.price_min,
       priceCurrency: "SGD",
-      availability,
+      ...(availability ? { availability } : {}),
       ...(offerUrl ? { url: offerUrl } : {}),
       ...(priceRange ? { priceSpecification: { "@type": "PriceSpecification", priceRange } } : {}),
     };
   } else if (offerUrl) {
-    offers = { "@type": "Offer", availability, url: offerUrl };
+    offers = { "@type": "Offer", ...(availability ? { availability } : {}), url: offerUrl };
   }
 
   const streetAddress = event.venue?.address?.trim() || null;
@@ -374,7 +407,14 @@ export function buildEventSchema(event: {
       };
 
   return {
-    "@type": "Event",
+    // MusicEvent is a schema.org SUBTYPE of Event, so this is strictly more
+    // specific markup rather than a different contract — and it is what makes
+    // a concert eligible for music-specific rich results.
+    //
+    // Keyed off `performer` rather than re-testing `category` so the two can
+    // never drift: a PerformingGroup performer on a plain Event is exactly the
+    // inconsistency a second switch would eventually produce.
+    "@type": performer ? "MusicEvent" : "Event",
     name: event.title,
     ...(description ? { description } : {}),
     ...(image ? { image } : {}),

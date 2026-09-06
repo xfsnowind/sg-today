@@ -41,6 +41,7 @@ Date accuracy is verified by an automated audit against source pages — last ve
 
 - Homepage (today): ${BASE_URL}/
 - Exhibitions & Attractions: ${BASE_URL}/exhibitions
+- Concerts & Live Music: ${BASE_URL}/concerts
 - This weekend: ${BASE_URL}/events/weekend
 - Free family events today: ${BASE_URL}/events/today/family
 - Concerts today: ${BASE_URL}/events/today/music

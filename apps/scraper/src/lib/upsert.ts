@@ -8,6 +8,7 @@ import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { recordCategoryCacheHit } from "./deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "./inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "./map-with-concurrency.js";
+import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
 import { parseOccurrenceText } from "./occurrence-text-parser.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
@@ -30,13 +31,33 @@ function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
   return parsed?.schedulePattern ?? null;
 }
 
-/** Strip transient scraper fields (prefixed with _) before DB upsert */
+/**
+ * Strip transient scraper fields (prefixed with `_`) before the DB upsert.
+ *
+ * 🚨 BY PREFIX, NOT BY NAME. This used to destructure `_pendingOccurrences`
+ * explicitly while its comment already claimed it stripped "fields prefixed
+ * with _". #61 added `_pendingOnSaleText`, which went straight through to
+ * PostgREST — and an unknown column does NOT degrade: the whole request is
+ * rejected (`Could not find the '_pendingOnSaleText' column of 'events'`) and
+ * `upsertEvents` throws, losing the ENTIRE batch of 36 sportshub events.
+ *
+ * Every unit test still passed, because they all mock the upsert; only running
+ * the scraper against the live API surfaced it. Enumerating names is a trap
+ * that re-arms itself every time a scraper needs to stash something, so the
+ * filter now matches the documented contract.
+ */
 function toEventInsert(ev: EventInsert | ScraperEvent): EventInsert {
-  if ("_pendingOccurrences" in ev) {
-    const { _pendingOccurrences, ...dbFields } = ev as ScraperEvent;
-    return dbFields;
+  const record = ev as unknown as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (!keys.some((k) => k.startsWith("_"))) return ev;
+  const dbFields: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (!k.startsWith("_")) dbFields[k] = record[k];
   }
-  return ev;
+  // Double assertion: `EventInsert` has required fields a Record cannot prove
+  // it carries, and the caller has already built a valid one — we are only
+  // removing keys, never adding or dropping a required column.
+  return dbFields as unknown as EventInsert;
 }
 
 export async function upsertEvents(
@@ -56,16 +77,33 @@ export async function upsertEvents(
   });
 
   const dedupedIds = dedupedEvents.map((e) => e.source_id);
-  const { data: existing } = await supabase
-    .from("events")
-    .select("id, source_id, image_url")
-    .eq("source", source)
-    .in("source_id", dedupedIds);
+  // #60 — the ticket-state columns ride along on this EXISTING batched read
+  // (no extra round trip) because they feed the same no-clobber fallback as
+  // `image_url` below: a scrape that observes no detail this run must keep the
+  // stored release time rather than blank it. Behind the column flag because
+  // naming a column the deployed schema lacks fails the WHOLE request and
+  // loses the batch (verified in production 2026-08-11 for price_asked_at).
+  //
+  // The two branches each pass a LITERAL to `.select()` on purpose: postgrest-js
+  // parses the column list in the type layer, so handing it a `string` variable
+  // collapses the row type to `ParserError` and every field access fails to
+  // compile. A ternary inside the call has the same problem.
+  const base = supabase.from("events");
+  const existingQuery = onSaleColumnEnabled()
+    ? base.select("id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known")
+    : base.select("id, source_id, image_url");
+  const { data: existing } = await existingQuery.eq("source", source).in("source_id", dedupedIds);
 
   const existingMap = new Map(
     (existing ?? []).map((e) => [
       e.source_id as string,
-      e as { id: string; image_url: string | null },
+      e as {
+        id: string;
+        image_url: string | null;
+        on_sale_at?: string | null;
+        is_sold_out?: boolean;
+        is_sold_out_known?: boolean;
+      },
     ]),
   );
 
@@ -123,10 +161,30 @@ export async function upsertEvents(
       ticket_url: tagAffiliateUrl(insert.ticket_url ?? null, source),
     };
     const stored = existingMap.get(ev.source_id);
+    const patch: Record<string, unknown> = {};
     if (stored && !row.image_url && stored.image_url) {
-      return { ...row, image_url: stored.image_url };
+      patch.image_url = stored.image_url;
     }
-    return row;
+    // #60 — same no-clobber shape as image_url above, for the same reason: a
+    // detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES cutoff), and
+    // the scraper then sends null. Writing that through would oscillate a real
+    // release time to null and back on alternating runs, so an ABSENT value
+    // falls back to what is stored. A fresh observation still wins outright —
+    // the fallback is for absence, not disagreement, or a sold-out concert
+    // could never come back on sale.
+    if (stored && onSaleColumnEnabled()) {
+      if (row.on_sale_at == null && stored.on_sale_at != null) {
+        patch.on_sale_at = stored.on_sale_at;
+      }
+      // is_sold_out is `not null`, so "no observation" cannot be expressed as
+      // null — `is_sold_out_known` is what distinguishes it, which is exactly
+      // why that column exists.
+      if (!row.is_sold_out_known && stored.is_sold_out_known) {
+        patch.is_sold_out = stored.is_sold_out;
+        patch.is_sold_out_known = true;
+      }
+    }
+    return Object.keys(patch).length > 0 ? { ...row, ...patch } : row;
   });
 
   // PR 6b of inline-autofix-removal: single-occurrence backstop for
