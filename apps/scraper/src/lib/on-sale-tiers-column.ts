@@ -3,7 +3,7 @@
  *
  * Separate from `onSaleColumnEnabled()` because the two columns ship in
  * DIFFERENT migrations — `on_sale_at` in `20260903000000_add_on_sale_at.sql`
- * (#60) and this one in `20260906000000_add_on_sale_tiers.sql` — so there is a
+ * (#60) and this one in `20260906010000_add_on_sale_tiers.sql` — so there is a
  * window where one is deployed and the other is not. One shared flag would
  * force an operator to disable both to work around either.
  *
