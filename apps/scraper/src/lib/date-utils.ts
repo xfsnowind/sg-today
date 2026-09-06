@@ -11,7 +11,19 @@ export function parseISODateTime(raw: string): {
 } | null {
   const s = raw.trim();
   // Full ISO with optional timezone: 2026-04-18T13:00:00+08:00 or 2026-04-18T13:00:00
-  const isoFull = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?([+-]\d{2}:\d{2}|Z)?$/);
+  //
+  // The fractional part is REQUIRED to be optional-but-accepted: luma,
+  // esplanade and natgallery all emit `.000`, and without it this Layer 0 match
+  // failed and the string fell through every layer to the paid DeepSeek
+  // backstop. Measured 2026-09-06 over all 11,998 rows with `raw_date_text`:
+  // 548 reached DeepSeek and 453 of them (82.7%) were a complete ISO timestamp
+  // this regex should already have owned. The dates DeepSeek returned were
+  // correct, which is why the leak was invisible — only the bill showed it.
+  // Precision is unbounded (`\d+`) because nothing guarantees exactly three
+  // digits.
+  const isoFull = s.match(
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?([+-]\d{2}:\d{2}|Z)?$/,
+  );
   if (isoFull) {
     const tzPart = isoFull[3];
     if (tzPart && tzPart !== "+08:00") {
