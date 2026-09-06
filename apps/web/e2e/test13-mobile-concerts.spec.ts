@@ -14,6 +14,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
+import { CONCERT_FILTER_KEYS } from "../lib/concert-filters";
 
 async function isEmptyState(page: Page): Promise<boolean> {
   return (await page.getByText(/No upcoming concerts right now/).count()) > 0;
@@ -81,7 +82,16 @@ test.describe("Test 13 mobile — /concerts filter pill", () => {
       expect(options[0].value).toBe("");
       expect(options[0].label).toMatch(/^All · \d+$/);
       for (const o of options.slice(1)) {
-        expect(["on-sale-recent", "has-tickets"]).toContain(o.value);
+        // Derived from CONCERT_FILTER_KEYS, never hardcoded. This assertion
+        // was written as a literal `["on-sale-recent", "has-tickets"]` when
+        // those were the only two keys, and #61 added `opening-soon` four
+        // commits later without updating it. The suite stayed green for both
+        // — locally and on the PR — because a filter only renders once its
+        // count exceeds 0, and `opening-soon` needs a concert whose release
+        // is still in the future. The day production data first had one
+        // (Bruno Mars, release 2026-09-11), `main` went red. Importing the
+        // real list means adding a fourth key cannot reproduce that.
+        expect(CONCERT_FILTER_KEYS as readonly string[]).toContain(o.value);
         expect(o.label).toMatch(/ · \d+$/);
         // A rendered option must never advertise zero matches.
         expect(Number(o.label.split("·").pop()!.trim())).toBeGreaterThan(0);

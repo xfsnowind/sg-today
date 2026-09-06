@@ -20,6 +20,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
+import { CONCERT_FILTER_KEYS } from "../lib/concert-filters";
 
 /** True when the fixture has no future concerts — Layer-1 empty state. */
 async function isEmptyState(page: Page): Promise<boolean> {
@@ -273,7 +274,12 @@ test.describe("/concerts — chip filters", () => {
       const stable = named(new RegExp(`^${prefix} · \\d+$`));
 
       await stable.click();
-      await expect(page).toHaveURL(/[?&]filter=(on-sale-recent|has-tickets)/);
+      // Alternation built from CONCERT_FILTER_KEYS for the same reason the
+      // mobile spec derives its allow-list: a hardcoded pair silently stops
+      // covering a third key. Here the stale literal would FAIL rather than
+      // under-cover, since `opening-soon` sorts first in the strip and is the
+      // chip this step clicks once its count is non-zero.
+      await expect(page).toHaveURL(new RegExp(`[?&]filter=(${CONCERT_FILTER_KEYS.join("|")})`));
 
       // Assert the STRIP's state, not one node's attribute. The refetch
       // (`fetchAll` on mount) can land between the click and the assertion and
