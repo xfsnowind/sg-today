@@ -240,7 +240,14 @@ export interface DeepSeekStats {
   /**
    * HTTP requests actually issued (sum of every call's `attempts`) — what the
    * provider bills. `total_api_calls` keeps its existing LOGICAL-call meaning
-   * (the audit report reads it); when the two diverge the difference is retries.
+   * (the audit report reads it).
+   *
+   * When the two diverge the difference is retries **or ceiling escalations**,
+   * and the digest attributes it by counting `escalated` rows — a call that
+   * escalated issued exactly one extra generation. Reading the gap as "retries"
+   * is what made the 2026-09-06 digest report `2 from retries` for two rows
+   * that had in fact hit `DATE_MAX_TOKENS` and been answered at the raised
+   * ceiling: the same number, the opposite remediation.
    */
   total_http_requests?: number;
   /**
