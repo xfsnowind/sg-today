@@ -54,6 +54,11 @@ describe("loadManifest", () => {
     const m = loadManifest();
     expect(Object.keys(m.themes).sort()).toEqual([
       "family",
+      // Ad-hoc, not a cadence theme: added for the /concerts feature-launch
+      // Reel. It reuses files from the other pools rather than downloading
+      // new ones, because Meta Sound Collection requires a real user gesture
+      // to download — the same reason `tech` and `live-music` borrow.
+      "feature-launch",
       "live-music",
       "next-week",
       "tech",

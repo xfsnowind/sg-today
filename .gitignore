@@ -86,6 +86,14 @@ apps/scraper/tmp/
 apps/scraper/output/social/**/*
 !apps/scraper/output/social/**/
 !apps/scraper/output/social/**/caption.md
+# One-off campaign folders (not the dated cadence output) keep their hand-written
+# text in git too: the platform captions, the README that records how the assets
+# were built and what must be re-verified before publishing, and the render
+# scripts. Same principle as caption.md — prose and code are the part a human
+# wrote and cannot regenerate; the PNG/JPG/MP4 they produce stay out and live in
+# R2, which is why this un-ignores by extension rather than whole directories.
+!apps/scraper/output/social/**/*.md
+!apps/scraper/output/social/**/*.mjs
 
 # Cloudflare Worker local secrets — never commit
 .dev.vars

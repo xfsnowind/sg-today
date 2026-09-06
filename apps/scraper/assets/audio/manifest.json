@@ -1,5 +1,5 @@
 {
-  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) \u2014 see docs. NOT for RedNote or any non-Meta platform. tech and live-music reuse files from the other pools (same licence, no new downloads \u2014 Meta requires a real user gesture to download).",
+  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see docs. NOT for RedNote or any non-Meta platform. tech, live-music and feature-launch reuse files from the other pools (same licence, no new downloads — Meta requires a real user gesture to download).",
   "_source": "https://www.facebook.com/sound/collection",
   "_downloaded": "2026-08-26",
   "themes": {
@@ -185,6 +185,48 @@
         "genre": "Pop",
         "tempo": "Medium",
         "duration_sec": 192.1
+      }
+    ],
+    "feature-launch": [
+      {
+        "file": "week-preview/ascent-mode.m4a",
+        "title": "Ascent Mode",
+        "artist": "Magnetic Sirens",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.9
+      },
+      {
+        "file": "week-preview/flashpoint.m4a",
+        "title": "Flashpoint",
+        "artist": "Bloom",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 63.4
+      },
+      {
+        "file": "weekend-essentials/catch.m4a",
+        "title": "Catch",
+        "artist": "Giulio Cercato",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 64.9
+      },
+      {
+        "file": "next-week/best-of-the-best.m4a",
+        "title": "Best Of The Best",
+        "artist": "Mark Rudin",
+        "genre": "Pop",
+        "tempo": "Medium",
+        "duration_sec": 61.8
+      },
+      {
+        "file": "weekend-essentials/crystal-skies.m4a",
+        "title": "Crystal Skies",
+        "artist": "Alex Blue",
+        "genre": "Pop",
+        "tempo": "Fast",
+        "duration_sec": 157.8
       }
     ],
     "weekend-essentials": [
