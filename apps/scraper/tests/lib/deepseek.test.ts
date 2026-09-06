@@ -384,7 +384,12 @@ describe("callDeepSeek", () => {
     // answer (a 39-day span with no fixed time), so a reasoning model burns
     // unbounded chain-of-thought on it. The non-learn schema asks for four
     // date fields and a confidence — tens of tokens.
-    expect(body.max_tokens).toBe(800);
+    // 800 until 2026-09-06, when both date-family calls in that day's digest
+    // truncated at exactly 800 and needed 2,172 / 1,799 tokens on the escalated
+    // re-ask. A ceiling must bound the runaway above without binding on answers
+    // already seen to succeed — see the DATE_MAX_TOKENS comment and
+    // `deepseek-date-ceiling-calibration.test.ts`.
+    expect(body.max_tokens).toBe(2400);
     expect(body.messages).toHaveLength(2);
     expect(body.messages[0].role).toBe("system");
     expect(body.messages[1].role).toBe("user");

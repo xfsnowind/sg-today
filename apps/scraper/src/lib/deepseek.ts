@@ -8,6 +8,8 @@ import {
   type DeepSeekCallOutcome,
   type DeepSeekTokenUsage,
 } from "./deepseek-stats.js";
+import { needsThinkingForCall } from "./date-thinking-policy.js";
+import { sumReasoning } from "./reasoning-usage.js";
 
 // URL + model are imported from @sg-today/types/llm-config so a future
 // provider swap (step 3) only changes that one file. Active default is
@@ -210,6 +212,7 @@ function addUsageTotals(
     prompt: a.prompt + b.prompt,
     completion: a.completion + b.completion,
     total: a.total + b.total,
+    ...sumReasoning(a.reasoning, b.reasoning),
   };
 }
 
@@ -222,7 +225,21 @@ function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
   // All three zero means the block told us nothing — treat as absent so the
   // aggregates aren't padded with meaningless rows.
   if (prompt === 0 && completion === 0 && total === 0) return undefined;
-  return { prompt, completion, total };
+  // Reasoning tokens are a SUBSET of `completion`, so they are never added to
+  // any total — they only explain what the completion was spent on. Left
+  // undefined when the details block is missing, which must stay distinct from
+  // a measured 0 (see DeepSeekTokenUsage.reasoning).
+  const details = u.completion_tokens_details;
+  const reasoning =
+    details && typeof details === "object"
+      ? (details as Record<string, unknown>).reasoning_tokens
+      : undefined;
+  return {
+    prompt,
+    completion,
+    total,
+    ...(typeof reasoning === "number" ? { reasoning } : {}),
+  };
 }
 
 /**
@@ -275,6 +292,7 @@ export async function fetchDeepSeekJsonWithUsage(
           prompt: usageTotal.prompt + u.prompt,
           completion: usageTotal.completion + u.completion,
           total: usageTotal.total + u.total,
+          ...sumReasoning(usageTotal.reasoning, u.reasoning),
         }
       : { ...u };
   };
@@ -461,31 +479,58 @@ const PRICE_SYSTEM_PROMPT =
  * would either strangle rule learning or leave the date path effectively
  * uncapped. A truncated response fails JSON parsing and is handled by the
  * existing retry/null path — a bounded failure, unlike an unbounded bill.
+ *
+ * 800 -> 2400 on 2026-09-06. The original value was sized for the answer's
+ * SHAPE and not for the reasoning that reaches it, so it stopped being an
+ * explosion guard and became a daily tripwire: BOTH date-family calls in that
+ * day's digest truncated at exactly 800 and were then answered by the escalated
+ * re-ask, having needed 2,172 (gbtb occurrence) and 1,799 (sistic date)
+ * completion tokens. Each therefore paid its prompt twice (986 = 493 x 2,
+ * 1,038 = 519 x 2) plus an 800-token generation that bought nothing.
+ *
+ * A ceiling must bound a runaway (gbtb's uncapped 10,750-token "Various
+ * Timings" generation) WITHOUT binding on answers already observed to succeed.
+ * 2400 clears the measured worst legitimate answer with ~10% headroom and still
+ * sits far below the runaway it exists to stop. This is the same defect
+ * `CATEGORY_MAX_TOKENS_PER_EVENT` had in the plain lane, one module over: a
+ * ceiling calibrated against a single early sample, invalidated by the next
+ * day's data. Pinned by `deepseek-date-ceiling-calibration.test.ts`.
  */
-const DATE_MAX_TOKENS = 800;
+const DATE_MAX_TOKENS = 2400;
 const LEARN_MAX_TOKENS = 3000;
 
 /**
  * Ceiling for the ONE re-ask a truncated date answer earns.
  *
- * 800 is right for the shape of the answer (four date fields and a confidence)
- * and wrong for a model that reasons its way there. When it binds we cannot
- * tell an answer that wanted 850 tokens from one that wanted 8,500 — and the
- * two want opposite treatment, so the digest's `truncated` row is a question,
- * not a verdict. 3x settles it for the price of one extra generation, once:
+ * When the base ceiling binds we cannot tell an answer that wanted slightly
+ * more from one that wanted 8,500 — and the two want opposite treatment, so the
+ * digest's `truncated` row is a question, not a verdict. One escalated re-ask
+ * settles it for the price of one extra generation, once:
  *
- *   - it fits            → a real answer, cached normally. The 2026-09-05
- *                          sistic axs-mone-2026 row is this case as far as
- *                          anyone can tell from 800/800.
+ *   - it fits            → a real answer, cached normally. Both 2026-09-06 rows
+ *                          (gbtb occurrence, sistic axs-mone-2026) were this
+ *                          case, needing 2,172 and 1,799 tokens against the old
+ *                          800 base — which is why the base moved to 2400 and
+ *                          these no longer escalate at all.
  *   - it truncates again → the prompt is unanswerable within any sane budget
  *                          (gbtb's "Various Timings" produced 10,750 tokens of
  *                          nothing on 2026-09-04 with NO ceiling at all), and
  *                          THAT is the fact worth caching.
  *
- * Not a flat raise of DATE_MAX_TOKENS, which would hand the unanswerable
- * prompts a bigger daily bill instead of a one-off diagnosis.
+ * The multiplier dropped 3x -> 1.5x when the base rose 800 -> 2400, so the
+ * escalated ceiling stays ~3,600 rather than jumping to 7,200. It is deliberate
+ * that this did NOT scale with the base: 3x of a base that already fits every
+ * measured answer would hand a genuinely unanswerable prompt most of the
+ * unbounded bill this ceiling was added to prevent. 1.5x is all the escalation
+ * needs — it only has to separate "wanted a little more" from "unanswerable",
+ * and a prompt that cannot finish in 3,600 will not finish in 7,200 either.
+ *
+ * Still not a flat raise with no escalation: that would hand the unanswerable
+ * prompts a bigger daily bill instead of a one-off diagnosis, and the
+ * truncated-at-both-ceilings signal is what makes caching the negative safe
+ * (see TRUNCATED_CONFIDENCE in deepseek-answer-policy.ts).
  */
-const DATE_MAX_TOKENS_ESCALATED = DATE_MAX_TOKENS * 3;
+const DATE_MAX_TOKENS_ESCALATED = DATE_MAX_TOKENS * 1.5;
 
 function buildUserPrompt(source: string, rawText: string, learnRule: boolean): string {
   const now = new Date().toLocaleString("en-SG", { timeZone: "Asia/Singapore" });
@@ -708,6 +753,12 @@ export async function callDeepSeekWithFailure(
   // what made the digest attribute gbtb's occurrence call to date extraction
   // on 2026-09-05 (and sistic's learn calls to it on 2026-08-14).
   recordDateCall(source, learnRule ? "learn" : (ctx?.kind ?? "date"));
+  // Thinking is granted per SHAPE, not per path — see `date-thinking-policy.ts`
+  // for the measurements. A single date or a plain range answered 12/12 with
+  // reasoning off; a multi-date list got 8/12 and a list-of-ranges 0/6, at
+  // confidence 90-95, which is above the apply threshold and would have written
+  // the wrong day. Occurrence and rule-learning calls always think.
+  const thinking = needsThinkingForCall({ rawText, kind: ctx?.kind, learnRule });
   const ask = (maxTokens: number) =>
     fetchDeepSeekJsonWithUsage(
       {
@@ -716,9 +767,14 @@ export async function callDeepSeekWithFailure(
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: buildUserPrompt(source, rawText, learnRule) },
         ],
+        // DeepSeek ignores `temperature` while thinking is on, so this is inert
+        // on the thinking branch and live on the other one. Kept unconditionally
+        // because 0.1 is the value we want in both cases, and dropping it would
+        // silently default to 1.0 for the shapes that now skip reasoning.
         temperature: 0.1,
         response_format: { type: "json_object" },
         max_tokens: maxTokens,
+        ...(thinking ? {} : { thinking: { type: "disabled" as const } }),
       },
       apiKey,
       learnRule ? "deepseek-learn" : "deepseek",

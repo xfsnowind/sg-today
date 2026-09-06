@@ -282,13 +282,31 @@ function renderCallLog(calls: NonNullable<DeepSeekStats["calls"]>): string[] {
     // `?` (not 0) when the provider omitted usage — an unknown cost must not
     // read as a free call.
     const tok = c.usage ? `${fmtNum(c.usage.total)} tok` : "? tok";
-    // Retries are billed per request, so a multi-attempt call cost more than
-    // its token column suggests. Only shown when >1 so clean rows stay quiet.
-    const attempts = (c.attempts ?? 1) > 1 ? `  ×${c.attempts}` : "";
+    // A multi-attempt call cost more than its token column suggests, but WHY it
+    // was multi-attempt decides the fix, and `attempts` alone cannot say.
+    //
+    // An escalation is the base ceiling binding and the answer arriving at the
+    // raised one (`DATE_MAX_TOKENS_ESCALATED`) — a reader should look at the
+    // ceiling. A retry is transport — a reader should look at the network. They
+    // rendered identically as `×2` until 2026-09-06, and the 2026-09-06 digest
+    // proved the cost of that: two escalated rows read as retries and the
+    // summary line said so, pointing at flakiness when the real signal was
+    // "800 is too low".
+    const attempts =
+      (c.attempts ?? 1) > 1 ? (c.escalated ? "  ↑escalated" : `  ×${c.attempts}`) : "";
     // A fully-timed-out call spent every attempt and got nothing back. Say so
     // explicitly — "? tok" alone reads like a cheap call that skipped usage.
     const timedOut = c.timed_out ? " (timeout, no response)" : "";
-    lines.push(`- ${source}  ${title}  ${kind}  → ${outcome}  ${tok}${attempts}${timedOut}`);
+    // Which lane a category batch used, and whether it gave up its anchors.
+    // Both fields existed for exactly this reason and neither was printed: the
+    // digest showed two category rows a reader could not tell apart, one
+    // costing 5x the other. `anchor_lane` is only meaningful on category rows,
+    // so `false` prints nothing rather than a redundant "plain".
+    const lane = c.anchor_lane ? "  [anchor]" : "";
+    const droppedAnchors = c.retried_without_anchor ? " (re-asked without anchors)" : "";
+    lines.push(
+      `- ${source}  ${title}  ${kind}  → ${outcome}  ${tok}${attempts}${lane}${droppedAnchors}${timedOut}`,
+    );
   }
   return lines;
 }
@@ -488,7 +506,21 @@ function renderDeepSeekSection(stats: DeepSeekStats, unaccounted: DeepSeekCallRe
   const httpRequests = stats.total_http_requests ?? 0;
   if (httpRequests > stats.total_api_calls) {
     const extra = httpRequests - stats.total_api_calls;
-    lines.push(`HTTP requests billed: ${httpRequests} (${extra} from retries)`);
+    // Attribute the extra requests, because "retries" was simply wrong for
+    // half of them and the two causes want opposite fixes. Every escalated
+    // call issued exactly one extra generation (`callDeepSeekWithFailure`
+    // re-asks ONCE), so escalations are countable and the remainder is retries.
+    // On 2026-09-06 this line read "2 from retries" when BOTH extra requests
+    // were escalations — the signal that `DATE_MAX_TOKENS` was set too low,
+    // reported as network flakiness.
+    const escalations = (stats.calls ?? []).filter((c) => c.escalated).length;
+    const retries = Math.max(0, extra - escalations);
+    const parts: string[] = [];
+    if (escalations > 0) {
+      parts.push(`${escalations} from ceiling escalation${escalations === 1 ? "" : "s"}`);
+    }
+    if (retries > 0) parts.push(`${retries} from retr${retries === 1 ? "y" : "ies"}`);
+    lines.push(`HTTP requests billed: ${httpRequests} (${parts.join(", ")})`);
   }
 
   // Calls that burned every attempt on a timeout produced nothing at all, so
@@ -506,8 +538,16 @@ function renderDeepSeekSection(stats: DeepSeekStats, unaccounted: DeepSeekCallRe
   // (or a legacy stats snapshot) must not render a misleading "0 tokens".
   if (stats.total_tokens && stats.total_tokens.total > 0) {
     const t = stats.total_tokens;
+    // `reasoning` is a SUBSET of the out figure, printed inside it for that
+    // reason. It is the first number to read when the bill moves: on 2026-09-06
+    // the category batches spent 96.6% of their completion tokens deliberating,
+    // and `out` alone cannot tell that from having written more — which sends a
+    // reader to raise a ceiling when the fix is to disable thinking. Omitted
+    // when the provider reported no details block, so a silent run never looks
+    // like a measured zero.
+    const reasoning = t.reasoning === undefined ? "" : `, ${fmtNum(t.reasoning)} reasoning`;
     lines.push(
-      `Total tokens: ${fmtNum(t.total)} (in ${fmtNum(t.prompt)} / out ${fmtNum(t.completion)})`,
+      `Total tokens: ${fmtNum(t.total)} (in ${fmtNum(t.prompt)} / out ${fmtNum(t.completion)}${reasoning})`,
     );
   }
 
@@ -1455,8 +1495,17 @@ function renderTables(digest: ScrapeDigest): SectionTables {
             // `?` (not 0) when the provider omitted usage — an unknown cost must
             // never read as a free call, the same rule the text log follows.
             if (!c.usage) return `<span style="color:${C.muted}">?</span>`;
-            const retries = (c.attempts ?? 1) > 1 ? ` ×${c.attempts}` : "";
-            return `<b style="color:${C.spend}">${fmtNum(c.usage.total)}</b>${retries}`;
+            // `↑` for a ceiling escalation, `×N` for a transport retry — the
+            // text renderer draws the same distinction, and the two need
+            // opposite fixes. This variable used to be named `retries` and
+            // print `×N` for both.
+            const extra =
+              (c.attempts ?? 1) > 1
+                ? c.escalated
+                  ? ` <span style="color:${C.warn}" title="escalated to the raised ceiling">↑</span>`
+                  : ` ×${c.attempts}`
+                : "";
+            return `<b style="color:${C.spend}">${fmtNum(c.usage.total)}</b>${extra}`;
           },
         },
       ],

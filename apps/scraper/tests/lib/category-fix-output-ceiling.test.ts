@@ -13,12 +13,26 @@
  *
  * Two things this pins, because the obvious fix is a trap:
  *
- * 1. The ceiling has to be PER EVENT and lane-aware. Measured per-event output:
- *    ~292 in the plain lane (batch 1: 9 events), ~1,220 in the anchor lane
- *    (batch 2: 15 events) — the 4x that `partitionAnchorBatches` exists to
- *    contain. A flat ceiling that looks generous next to the plain lane (say
- *    2,000) would truncate every full plain batch of 20, destroying twenty
- *    classifications at a time. That is the fix introducing the bug.
+ * 1. The ceiling has to be PER EVENT and lane-aware. Measured per-event output
+ *    on 2026-09-05: ~292 in the plain lane (batch 1: 9 events), ~1,220 in the
+ *    anchor lane (batch 2: 15 events) — the ~4x that `partitionAnchorBatches`
+ *    exists to contain. A flat ceiling that looks generous next to the plain
+ *    lane (say 2,000) would truncate every full plain batch of 20, destroying
+ *    twenty classifications at a time. That is the fix introducing the bug.
+ *
+ *    Those two numbers each came from a SINGLE batch, and 2026-09-06 revised
+ *    both upward — >=663 plain, ~1,319 anchor — after which the plain lane
+ *    truncated an 8-event batch in production. That is the real lesson: while
+ *    thinking mode is on, per-event cost is a moving target (727 -> 1,274 ->
+ *    1,382 across three days with NO prompt change), so no ceiling calibrated
+ *    against it stays correct.
+ *
+ *    The batch now sends `thinking: {type: "disabled"}` and costs 19 (plain) /
+ *    31 (anchor) output tokens per event, with the ceilings at 190/310 — ~10x
+ *    a bounded, fixed-shape answer rather than a bet on deliberation. The
+ *    bounds below track those figures. See
+ *    `category-fix-thinking-disabled.test.ts` for the measurements and for why
+ *    `reasoning_effort: "low"` is not a substitute.
  *
  * 2. A truncation must not lose the batch. The classifications are the point;
  *    the anchors are a bonus that buys future `category_keywords` rules. So a
@@ -107,11 +121,14 @@ describe("category batch output ceiling", () => {
 
     // A ceiling at all — there was none, which is the whole defect.
     expect(plain).toBeGreaterThan(0);
-    // Room for the measured plain-lane cost (~292/event) with real headroom...
-    expect(plain).toBeGreaterThan(15 * 292);
-    // ...and for the anchor lane's measured ~1,220/event, which is why one
-    // shared number cannot serve both.
-    expect(anchor).toBeGreaterThan(15 * 1220);
+    // Room for each lane's cost with real headroom, at the rates measured with
+    // thinking DISABLED (19 plain / 31 anchor per event on 2026-09-06). The
+    // earlier 292 and 1,220 figures were reasoning-era measurements and moved
+    // ~2x within a week; see `category-fix-thinking-disabled.test.ts`.
+    expect(plain).toBeGreaterThan(15 * 19);
+    // The anchor lane still generates more per event, which is why one shared
+    // number cannot serve both.
+    expect(anchor).toBeGreaterThan(15 * 31);
     expect(anchor).toBeGreaterThan(plain);
   });
 
@@ -125,9 +142,15 @@ describe("category batch output ceiling", () => {
 
     await processBatch(makeBatch(20), { learnAnchor: false });
 
-    // 20 x ~292 = ~5,840. A ceiling below that would silently destroy the
-    // biggest batches the orchestrator ever sends.
-    expect(mockFetchWithUsage.mock.calls[0][0].max_tokens).toBeGreaterThan(5840);
+    // 20 x 19 = 380, at the thinking-disabled rate. A ceiling below that would
+    // silently destroy the biggest batches the orchestrator sends.
+    //
+    // This bound has now been wrong twice for the same reason: it read `> 5840`
+    // (20 x 292) while production truncated at 663/event, then `> 13,260` while
+    // the real cost was 19/event. Both times it tracked a REASONING measurement,
+    // which moved ~2x in a week. Sized against a non-thinking answer it is a
+    // bound on a fixed-shape JSON row instead of a bet on deliberation.
+    expect(mockFetchWithUsage.mock.calls[0][0].max_tokens).toBeGreaterThan(20 * 19);
   });
 
   it("re-asks without the anchor task when the anchor batch truncates", async () => {

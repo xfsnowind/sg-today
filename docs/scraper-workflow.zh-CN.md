@@ -490,6 +490,40 @@ buffer。group 末尾，`flushAll()` 把它排到
    **省 26.6% / 46.7%**(reasoning 6,234 → 3,930、6,895 → 2,711)。把措辞
    写温和一点不是替代方案 —— 只要提到 anchor 就会触发推理。
 
+   🚨 **2026-09-06 起被取代 —— 该批次已完全关闭 thinking。**
+   以上全部描述的是 thinking 模式**开启**时的成本,而这个成本被证明
+   追不上:单事件输出在 08-31 / 09-05 / 09-06 三天里从 ~727 → ~1,274 →
+   ~1,382,**prompt 一个字没改**;而且从不提 anchor 的 plain lane 也
+   同步上涨(292 → 663)并截断了一个 8 事件批次。推理预算是在
+   `deepseek-v4-flash` 这个浮动标签背后由服务端调整的,所以任何按它
+   校准的天花板都无法保持正确。
+
+   因此该批次现在发送 `thinking: {type: "disabled"}`。用真实的
+   `SYSTEM_PROMPT` 和生产的 `VALID_CATEGORIES` 过滤实测:anchor lane
+   **889 → 31** 输出/事件(−96.5%,10/10 有效),plain lane
+   **394 → 19**(−95.2%,6/6 有效),两条 lane 均零非法类目、零非原文
+   anchor,质量持平或更好。天花板降到**每事件 190(plain)/ 310
+   (anchor)**(约实测的 10 倍)。
+
+   这对上文的影响:「+40% / ~95% 是推理」这组数字和 ±40% 的 run 间波动
+   都已成为**历史**,lane 间差距变为约 1.6 倍而非约 4.5 倍。
+   **两条 lane 依然保留** —— anchor 任务确实仍然更贵,而短 anchor 事件
+   本来就不需要模型做任何事。`reasoning_effort: "low"` 不是替代方案
+   (DeepSeek 把 `low → low`,实测 699 输出/事件 vs 基线 700,且不能与
+   关闭 thinking 同时使用)。`temperature: 0.1` 在 thinking 开启时是
+   **无效**的,现在才开始真正生效。
+
+   🚨 **date 路径按文本形态分流 thinking(2026-09-06)。** category 是整体关闭
+   推理;date 不能,因为它其实是好几种任务。用真正会落到 DeepSeek 的输入实测
+   ——把 `extractDateTime` 跑过全部 11,998 条带 `raw_date_text` 的行、只留下
+   所有层都解析失败的那些——关闭推理在单日期上 12/12、普通区间上 12/12,但在
+   逗号列表(`3, 9, 23 May`)上只有 8/12,列表+区间混合是 0/6。错误答案带着
+   90-95 置信度,**高于 80 的应用门槛**,会被直接写库并把活动排到错误的日期。
+   因此 `lib/date-thinking-policy.ts` 按形态**逐个授予**便宜模式,任何无法识别
+   的文本一律**保守回退**到开启;`occurrence` 和 `learn` 永远开启。当前语料
+   95 次调用中分流为 52 便宜 / 43 开启。`reasoning_effort: "low"` 不是中间档
+   —— DeepSeek 把 `low → low`,且不能与关闭 thinking 同时使用。
+
    `chooseAnchor()` **只在模型
    给的 anchor 确实是标题子串时才采用**(空白归一化 + 忽略大小写),
    否则回退到 `extractCategoryKeyword()`:把 `"Morning Exercise"` 改写成
