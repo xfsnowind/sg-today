@@ -513,6 +513,17 @@ buffer。group 末尾，`flushAll()` 把它排到
    关闭 thinking 同时使用)。`temperature: 0.1` 在 thinking 开启时是
    **无效**的,现在才开始真正生效。
 
+   🚨 **date 路径按文本形态分流 thinking(2026-09-06)。** category 是整体关闭
+   推理;date 不能,因为它其实是好几种任务。用真正会落到 DeepSeek 的输入实测
+   ——把 `extractDateTime` 跑过全部 11,998 条带 `raw_date_text` 的行、只留下
+   所有层都解析失败的那些——关闭推理在单日期上 12/12、普通区间上 12/12,但在
+   逗号列表(`3, 9, 23 May`)上只有 8/12,列表+区间混合是 0/6。错误答案带着
+   90-95 置信度,**高于 80 的应用门槛**,会被直接写库并把活动排到错误的日期。
+   因此 `lib/date-thinking-policy.ts` 按形态**逐个授予**便宜模式,任何无法识别
+   的文本一律**保守回退**到开启;`occurrence` 和 `learn` 永远开启。当前语料
+   95 次调用中分流为 52 便宜 / 43 开启。`reasoning_effort: "low"` 不是中间档
+   —— DeepSeek 把 `low → low`,且不能与关闭 thinking 同时使用。
+
    `chooseAnchor()` **只在模型
    给的 anchor 确实是标题子串时才采用**(空白归一化 + 忽略大小写),
    否则回退到 `extractCategoryKeyword()`:把 `"Morning Exercise"` 改写成

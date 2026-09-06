@@ -563,6 +563,20 @@ per-process buffer during `upsertEvents`. At end of group,
    wording is not an alternative — merely mentioning anchors triggers the
    reasoning.
 
+   🚨 **The date path routes thinking per TEXT SHAPE (2026-09-06).** Category
+   disables reasoning outright; date could not, because it is several jobs.
+   Measured against the inputs that actually reach DeepSeek — found by running
+   `extractDateTime` over all 11,998 rows with `raw_date_text` and keeping the
+   ones every layer failed — thinking-off gave 12/12 on a single date, 12/12 on
+   a plain range, but 8/12 on a comma list (`3, 9, 23 May`) and 0/6 on a
+   list-of-ranges. The wrong answers carried confidence 90-95, ABOVE the 80
+   apply threshold, so they would have been written and filed the event on the
+   wrong day. `lib/date-thinking-policy.ts` therefore grants the cheap mode
+   per shape and fails safe on anything unrecognised; `occurrence` and `learn`
+   always think. Current corpus splits 52 cheap / 43 thinking of 95 calls.
+   `reasoning_effort: "low"` is not a middle tier — DeepSeek maps `low -> low`
+   and it cannot combine with disabled thinking.
+
    🚨 **Superseded 2026-09-06 — the batch now disables thinking entirely.**
    Everything above describes the cost while thinking mode was ON, and that
    cost turned out to be unchaseable: per-event output moved ~727 → ~1,274 →

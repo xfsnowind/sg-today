@@ -8,6 +8,7 @@ import {
   type DeepSeekCallOutcome,
   type DeepSeekTokenUsage,
 } from "./deepseek-stats.js";
+import { needsThinkingForCall } from "./date-thinking-policy.js";
 import { sumReasoning } from "./reasoning-usage.js";
 
 // URL + model are imported from @sg-today/types/llm-config so a future
@@ -725,6 +726,12 @@ export async function callDeepSeekWithFailure(
   // what made the digest attribute gbtb's occurrence call to date extraction
   // on 2026-09-05 (and sistic's learn calls to it on 2026-08-14).
   recordDateCall(source, learnRule ? "learn" : (ctx?.kind ?? "date"));
+  // Thinking is granted per SHAPE, not per path — see `date-thinking-policy.ts`
+  // for the measurements. A single date or a plain range answered 12/12 with
+  // reasoning off; a multi-date list got 8/12 and a list-of-ranges 0/6, at
+  // confidence 90-95, which is above the apply threshold and would have written
+  // the wrong day. Occurrence and rule-learning calls always think.
+  const thinking = needsThinkingForCall({ rawText, kind: ctx?.kind, learnRule });
   const ask = (maxTokens: number) =>
     fetchDeepSeekJsonWithUsage(
       {
@@ -733,9 +740,14 @@ export async function callDeepSeekWithFailure(
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: buildUserPrompt(source, rawText, learnRule) },
         ],
+        // DeepSeek ignores `temperature` while thinking is on, so this is inert
+        // on the thinking branch and live on the other one. Kept unconditionally
+        // because 0.1 is the value we want in both cases, and dropping it would
+        // silently default to 1.0 for the shapes that now skip reasoning.
         temperature: 0.1,
         response_format: { type: "json_object" },
         max_tokens: maxTokens,
+        ...(thinking ? {} : { thinking: { type: "disabled" as const } }),
       },
       apiKey,
       learnRule ? "deepseek-learn" : "deepseek",
