@@ -1,5 +1,6 @@
 import type { Event } from "@sg-today/types";
 import type { SelectedEvent, ThemeConfig, ThemeKey } from "./types.js";
+import { THEMES } from "./types.js";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -125,6 +126,105 @@ function justOnSaleBonus(event: Event, nowIso: string | null): number {
   return sinceRelease <= JUST_ON_SALE_DAYS ? 2 : 0;
 }
 
+/**
+ * Whether an event's TICKETS are the news, independent of when it plays.
+ *
+ * 🚨 THE SECOND DOOR INTO THE `live-music` POOL, and the only reason the arena
+ * headliners are reachable at all. Measured: all 22 of the Sports Hub's future
+ * music events play between October and next April, so a seven-day
+ * "what's on next week" window can never contain one — and no scoring change
+ * lifts an event that is not in the pool. Stray Kids, YOASOBI and NCT 127 are
+ * eligible because their tickets moved, not because they play soon.
+ *
+ * Deliberately NOT a widened date window: stretching the window to next April
+ * would drag in every listing between here and there and drown the theme.
+ *
+ * `null` is NOT news. It means no release time was ever read — true of 26
+ * sportshub music events before #61 — and admitting nulls would pull the whole
+ * back catalogue into every post.
+ *
+ * Shares `JUST_ON_SALE_DAYS` with `justOnSaleBonus` and with the site's badge,
+ * so "just on sale" means one thing across the card, the filter and the post.
+ */
+export function isTicketNews(event: Event, releaseDate: string | null): boolean {
+  if (!releaseDate) return false;
+  const onSale = event.on_sale_at;
+  if (!onSale) return false;
+  const releasedMs = Date.parse(onSale);
+  const nowMs = Date.parse(`${releaseDate}T00:00:00+08:00`);
+  if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return false;
+  const sinceRelease = (nowMs - releasedMs) / 86_400_000;
+  // Negative = the sale has not opened yet, which is the most actionable state
+  // there is: a deadline the reader can still meet.
+  if (sinceRelease < 0) return true;
+  return sinceRelease <= JUST_ON_SALE_DAYS;
+}
+
+/**
+ * The `live-music` candidate pool: next week's shows PLUS this week's ticket
+ * news.
+ *
+ * 🚨 TWO DOORS, and the second one is why the theme changed at all. The date
+ * window alone cannot reach the arena headliners — all 22 of the Sports Hub's
+ * future music events play between October and next April, so a seven-day
+ * window structurally excludes every one of them and no scoring change can
+ * rescue an event that is not in the pool.
+ *
+ * Door 1: the show plays inside the window (`start_time` in `[start, end)`).
+ * Door 2: the TICKETS are the news (`isTicketNews`) AND the show has not
+ *         already played.
+ *
+ * That second condition on door 2 is load-bearing: tickets that moved last
+ * week for a concert that happened yesterday are not something a reader can
+ * act on, and admitting them would also violate `assertEventsAreFuture`.
+ *
+ * Applied in memory rather than as a second SQL predicate because the two
+ * doors are an OR over different columns, and PostgREST's `.or()` across
+ * `start_time` and `on_sale_at` ranges is far harder to read than this.
+ */
+export function liveMusicPool(
+  events: Event[],
+  releaseDate: string,
+  window?: { start: string; end: string },
+): Event[] {
+  const w = window ?? computeDateWindow(THEMES["live-music"], releaseDate);
+  const startMs = Date.parse(w.start);
+  const endMs = Date.parse(w.end);
+  const releaseMs = Date.parse(`${releaseDate}T00:00:00+08:00`);
+
+  return events.filter((e) => {
+    const showMs = Date.parse(e.start_time);
+    if (!Number.isFinite(showMs)) return false;
+    if (showMs >= startMs && showMs < endMs) return true;
+    // Ticket news only counts while the show is still ahead of the reader.
+    return showMs >= releaseMs && isTicketNews(e, releaseDate);
+  });
+}
+
+/**
+ * Slots reserved for Sports Hub events on the `live-music` theme.
+ *
+ * 🚨 A QUOTA, NOT A SCORE BONUS, because scoring provably cannot do this job.
+ * Measured over 222 future music events: sportshub already has the HIGHEST
+ * mean score (7.1 vs sistic's 6.2) and yet held only 3 of the top 15 slots —
+ * sistic brings 185 candidates to sportshub's 22 and wins on volume. And the
+ * category cap below admits only 2 sportshub events in the first pass, since
+ * 21 of its 22 carry `category[0] === "music"`.
+ *
+ * 🚨 A CEILING, NOT AN EXEMPTION. 22 candidates into a 17-slot rednote post
+ * would be nearly the whole thing — including `[POSTPONED] Post Malone` and
+ * `Fan Swap Zone at Kallang Wave Mall`, which is a merch meetup rather than a
+ * concert. Half the post keeps the priority meaningful without letting one
+ * source define it.
+ *
+ * Never a FLOOR: when the Sports Hub has fewer than this to offer, the unused
+ * slots go straight back to the general pool rather than shipping short.
+ */
+export const SPORTSHUB_QUOTA = 8;
+
+/** The source whose events get the reserved slots. */
+const PRIORITY_SOURCE = "sportshub";
+
 function chineseFriendlyBonus(event: Event): number {
   const title = event.title ?? "";
   if (CJK_RE.test(title)) return 2;
@@ -234,23 +334,78 @@ export function selectEvents(
   const selected: Event[] = [];
   const categoryCounts = new Map<string, number>();
 
+  // Sports Hub reservation — `live-music` only, for the reasons on
+  // SPORTSHUB_QUOTA. Runs BEFORE the category cap because that cap is what
+  // actually blocked these events: 21 of the 22 share one `category[0]`, so
+  // the general pass admits two of them and drops the rest.
+  //
+  // Scoped to this theme exactly as the keyword and just-on-sale lifts are —
+  // Sports Hub priority is a claim about concerts, and leaking it into
+  // `family` or `weekend-essentials` would reorder pools where it means
+  // nothing.
+  const reservedIds = new Set<string>();
+  if (theme === "live-music") {
+    for (const { event } of scored) {
+      if (reservedIds.size >= SPORTSHUB_QUOTA) break;
+      if (selected.length >= maxEvents) break;
+      if (event.source !== PRIORITY_SOURCE) continue;
+      reservedIds.add(event.id);
+      selected.push(event);
+      // Counted so the general pass below sees the real category totals and
+      // does not then add two MORE music events on top of the reservation.
+      const cat = event.category[0] ?? "others";
+      categoryCounts.set(cat, (categoryCounts.get(cat) ?? 0) + 1);
+    }
+  }
+
   for (const { event } of scored) {
     if (selected.length >= maxEvents) break;
+    if (reservedIds.has(event.id)) continue;
+    // The ceiling applies to EVERY pass, not just the reservation. The general
+    // pass admits by category, so 2 more sportshub events slipped in on top of
+    // the 8 reserved before this check existed.
+    if (
+      theme === "live-music" &&
+      event.source === PRIORITY_SOURCE &&
+      selected.filter((e) => e.source === PRIORITY_SOURCE).length >= SPORTSHUB_QUOTA
+    ) {
+      continue;
+    }
     const cat = event.category[0] ?? "others";
     const count = categoryCounts.get(cat) ?? 0;
-    if (count >= 2) continue;
+    // The reservation already pushed this category's count past the cap, so
+    // compare against the cap PLUS what was reserved — otherwise a themed post
+    // would reserve 8 music events and then admit zero others.
+    const reservedInCat = selected.filter(
+      (e) => reservedIds.has(e.id) && (e.category[0] ?? "others") === cat,
+    ).length;
+    if (count - reservedInCat >= 2) continue;
     categoryCounts.set(cat, count + 1);
     selected.push(event);
   }
 
-  // If category diversity limited us, fill remaining slots ignoring diversity
+  // If category diversity limited us, fill remaining slots ignoring diversity.
+  //
+  // 🚨 The quota is enforced HERE TOO. This backfill ignores the category cap
+  // by design, and without a source check it also ignored the reservation
+  // ceiling: a 17-slot post reserved 8 sportshub events and then backfilled
+  // the other 9 with sportshub as well, delivering 17 — an exemption by the
+  // back door, which is exactly what the ceiling exists to prevent.
   if (selected.length < maxEvents) {
     const selectedIds = new Set(selected.map((e) => e.id));
+    let prioritySelected = selected.filter((e) => e.source === PRIORITY_SOURCE).length;
     for (const { event } of scored) {
       if (selected.length >= maxEvents) break;
-      if (!selectedIds.has(event.id)) {
-        selected.push(event);
+      if (selectedIds.has(event.id)) continue;
+      if (
+        theme === "live-music" &&
+        event.source === PRIORITY_SOURCE &&
+        prioritySelected >= SPORTSHUB_QUOTA
+      ) {
+        continue;
       }
+      if (event.source === PRIORITY_SOURCE) prioritySelected += 1;
+      selected.push(event);
     }
   }
 
@@ -633,7 +788,20 @@ export async function queryEvents(
 
   const { start, end } = computeDateWindow(theme, releaseDate);
 
-  q = q.gte("start_time", start).lt("start_time", end);
+  // 🚨 `live-music` widens the SQL bound and narrows again in memory.
+  //
+  // The theme admits two kinds of event — playing next week, or its tickets
+  // are this week's news — and the second kind plays months out (Stray Kids
+  // 2027-03, YOASOBI 2027-02). Filtering on the seven-day window in SQL would
+  // discard them before `liveMusicPool` ever saw them, so the bound here is
+  // only "not in the past" and `liveMusicPool` applies the real rule below.
+  //
+  // Every other theme keeps the exact window predicate it had.
+  if (theme.key === "live-music") {
+    q = q.gte("start_time", start);
+  } else {
+    q = q.gte("start_time", start).lt("start_time", end);
+  }
 
   // Defence-in-depth: even after the SQL filter, assert NO returned event has
   // start_time before the release date. Catches future regressions where the
@@ -674,8 +842,15 @@ export async function queryEvents(
     dedupUrls = null;
   }
 
+  // Apply the two-door rule before scoring, so the quota and the category cap
+  // both operate on the real candidate set.
+  const pool =
+    theme.key === "live-music"
+      ? liveMusicPool((data ?? []) as Event[], releaseDate, { start, end })
+      : ((data ?? []) as Event[]);
+
   const selected = selectEvents(
-    (data ?? []) as Event[],
+    pool,
     maxEvents,
     theme.valueBias ?? "free",
     audience,

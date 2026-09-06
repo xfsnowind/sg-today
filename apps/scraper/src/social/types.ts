@@ -91,9 +91,21 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
   // this filters on `music` (the closest) and leans on LIVE_MUSIC_KEYWORDS in
   // scoreEvent to lift the actual gigs above routine community-band listings.
   // valueBias "value" because a ticketed marquee show is the draw here.
+  //
+  // 🚨 `next-week`, not `weekend-lookahead`. That window is
+  // `[release, next Monday)`, which COLLAPSES TO ONE DAY on a Sunday release —
+  // and Sunday is when this theme publishes in the batch cadence, so the
+  // narrowest possible pool was the normal case. Measured on 2026-09-06: the
+  // old window yielded 18 events against a 17-event rednote target.
+  //
+  // The theme is also no longer "what plays next week" alone: `isTicketNews`
+  // in query.ts admits events whose TICKETS are the story. Without that second
+  // door the Sports Hub's arena shows are structurally unreachable — all 22 of
+  // its future music events play between October and next April, so no scoring
+  // change could ever lift them into a seven-day window.
   "live-music": {
     key: "live-music",
-    dateFilter: "weekend-lookahead",
+    dateFilter: "next-week",
     categoryFilter: "music",
     rednoteTitleHint: "本周演出现场",
     instagramTitleHint: "Live This Week",
