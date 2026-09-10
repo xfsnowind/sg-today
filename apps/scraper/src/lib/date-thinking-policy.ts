@@ -56,6 +56,28 @@ const RECURRING =
 const INDETERMINATE = /\b(various|multiple|tbc|tba|onwards|closed|temporarily|see\s+website)\b/i;
 
 /**
+ * A full ISO-8601 timestamp — date + `T` + clock. "2026-10-05T01:00:00.000Z",
+ * "2026-10-05T09:00:00+08:00".
+ *
+ * Requires the TIME half. A bare `2026-10-05` is left to `DATE_TOKEN`, which
+ * already treats it as a single date, and a list of bare ISO dates must keep
+ * reasoning — choosing which entry is next is the shape thinking-off scored
+ * 8/12 on. Only a complete timestamp means "the answer is transcription, not
+ * inference".
+ *
+ * Exists because `eventbrite.ts:418` feeds DeepSeek a CONCATENATION — title +
+ * the API's own `Start:`/`End:` timestamps + 800 chars of description — and
+ * every shape heuristic below misreads it. In the row measured on 2026-09-10,
+ * `DATE_TOKEN` matched "6th GPF" (ordinal + any word) and "26 Singapore" (year
+ * tail + place name), so the 2-token minimum was met by noise alone; the commas
+ * in "Mgt, 5-9 Oct" and "Start: ..., End: ..." then satisfied LIST_SEPARATOR and
+ * routed it as a multi-date list. Cost: 7,106 tokens across a base + escalated
+ * call, both truncated, answer never emitted, result cached as a confidence-0
+ * negative. Thinking off answered it in 60 tokens, 6/6 correct.
+ */
+const ISO_TIMESTAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/**
  * A date-like token: "2 May", "May 2", "3 May 2026", "2026-05-03".
  * Used to decide whether the text names a date at all.
  */
@@ -89,6 +111,14 @@ export function dateTextNeedsThinking(rawText: string): boolean {
 
   if (RECURRING.test(s)) return true;
   if (INDETERMINATE.test(s)) return true;
+
+  // A LITERAL timestamp is not a date to be inferred — it is the answer,
+  // already written out. Checked AFTER the two guards above deliberately: a
+  // composite that also says "every Friday" or "various timings" has a
+  // determinate-looking timestamp AND a recurring schedule, and the schedule is
+  // the harder, more authoritative signal (eventbrite's own parsers run before
+  // DeepSeek precisely to catch that case, `sources/eventbrite.ts:387`).
+  if (ISO_TIMESTAMP.test(s)) return false;
 
   // A separator only matters when it joins DATES. Two shapes qualify:
   //   - bare day numbers sharing a month: "10, 24 May", "30 & 31 May 2026"

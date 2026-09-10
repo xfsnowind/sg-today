@@ -126,6 +126,58 @@ describe("dateTextNeedsThinking", () => {
       expect(dateTextNeedsThinking(t)).toBe(true);
     }
   });
+
+  /**
+   * A LITERAL ISO timestamp needs no deliberation — the answer is not inferred
+   * from the text, it IS the text.
+   *
+   * eventbrite builds its DeepSeek input by concatenating title + the API's own
+   * `Start:`/`End:` ISO timestamps + 800 chars of description
+   * (`sources/eventbrite.ts:418`). That composite reaches here as one string, and
+   * every shape heuristic above misreads it:
+   *
+   *   - `DATE_TOKEN` matches "6th GPF" (ordinal + any word) and "26 Singapore"
+   *     (year tail + place), so a 2-token minimum is met by pure noise
+   *   - the commas in "Mgt, 5-9 Oct" and "Start: ..., End: ..." then satisfy
+   *     LIST_SEPARATOR, so it routes as a multi-date LIST
+   *
+   * Measured 2026-09-10 on the real row that burned 7,106 tokens for nothing
+   * ("6th GPF Exe. Program on Global Ports Mgt, 5-9 Oct 2026 Singapore"),
+   * replaying the verbatim production payload:
+   *
+   *   thinking ON   8 runs: answer 61-87 tokens, reasoning 357-2,400 (6.7x spread)
+   *                         1/8 hit the 2,400 ceiling with reasoning=2,400 and
+   *                         answer=0 — `finish_reason: length`, content "",
+   *                         cached as a confidence-0 negative
+   *   thinking OFF  6 runs: 60 output tokens, zero variance, correct 6/6
+   *
+   * Both modes returned the same date (2026-10-05 09:00 -> 2026-10-09). The
+   * reasoning bought nothing except the tail risk that truncated the answer.
+   *
+   * This is an ADD, not a loosening: it fires only when a full ISO-8601
+   * timestamp is literally present, a shape none of the cases above can produce.
+   */
+  it("does not need thinking when the text carries a literal ISO timestamp", () => {
+    for (const t of [
+      // The verbatim eventbrite row, from deepseek_date_cache.
+      "6th GPF Exe. Program on  Global Ports Mgt, 5-9 Oct 2026 Singapore. Start: 2026-10-05T01:00:00.000Z, End: 2026-10-09T09:00:00.000Z. 6th GPF Global Ports Management Executive Program,   5-9 Oct 2026 Singapore",
+      // Same builder, a title with no month — still an ISO answer in the text.
+      "Tech 2.0 Conference Singapore. Start: 2026-12-02T00:00:00.000Z, End: 2026-12-04T10:00:00.000Z. Tech 2.0 Conference focuses on artificial intelligence.",
+      // Offset form, not just Z.
+      "Workshop. Start: 2026-10-05T09:00:00+08:00, End: unknown. Join us.",
+    ]) {
+      expect(dateTextNeedsThinking(t)).toBe(false);
+    }
+  });
+
+  it("still needs thinking for a bare ISO DATE with no time", () => {
+    // The guard is deliberately narrow: `2026-10-05` alone is already handled
+    // by DATE_TOKEN as a single date, and a LIST of them
+    // ("2026-10-05, 2026-10-12") must keep reasoning — picking which is next is
+    // the very thing thinking-off measured 8/12 on. Only a full timestamp
+    // (date + T + clock) short-circuits.
+    expect(dateTextNeedsThinking("2026-10-05, 2026-10-12, 2026-10-19")).toBe(true);
+  });
 });
 
 /**
