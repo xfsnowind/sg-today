@@ -548,9 +548,20 @@ export async function getEvents(
 
   // H3: the TRUE match total (non-recurring + occurrence DB counts), not this
   // page's filtered.length — both are offset-independent DB totals, so the value
-  // is stable across pages. It mildly OVER-counts what renders (display-time
-  // isEventOver filtering + r1/r2 dedup aren't reflected): fine for the hero stat,
-  // but pagination must NOT be driven by it (see hasMore below).
+  // is stable across pages.
+  //
+  // 🚨 IT IS NOT A DISPLAY COUNT, and the comment here used to say the
+  // over-count was "fine for the hero stat". It was not. This value omits the
+  // isEventOver filter above AND the r1/r2 dedup, and measured against prod on
+  // 2026-09-12 that came to `date:"week"` reporting 1,035 against 279 rendered
+  // cards — five of the week's seven days were already past — plus 646/279 for
+  // "weekend", 504/457 for the wholly-future "next-week", and the reported
+  // 5-over-2 on weekend+tech+"ai". The web app now derives its headline number
+  // from the rendered array (`countRenderedEvents` in apps/web/lib/event-utils),
+  // and nothing user-facing should read this field. What it is still good for:
+  // a stable "how many rows matched" for diagnostics, and the legacy
+  // `initialEvents.length < initialCount` seed for the load-more gate.
+  // Pagination must NOT be driven by it either (see hasMore below).
   const total = r1.dbCount + r2count;
 
   // M4: pagination is driven ONLY by Query 1 — recurring occurrences are fetched

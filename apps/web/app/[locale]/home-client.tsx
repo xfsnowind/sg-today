@@ -22,6 +22,7 @@ import {
   fillRailQuota,
   HEADLINER_SOURCE,
 } from "@/lib/concert-rail-rank";
+import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 
@@ -134,7 +135,15 @@ function HomeClientInner({
   const searchParams = useSearchParams();
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
-  const [totalCount, setTotalCount] = useState(initialCount);
+  // The number shown by the hero stat, the active date pill, the range trigger
+  // and MobileFilters. DERIVED from `events`, never reported alongside them:
+  // until 2026-09-12 all four read getEvents' `count`, the pre-filter PostgREST
+  // total, and on prod that evening `?date=week` announced 1,035 above 288
+  // rendered cards while the reported `?date=weekend&category=tech&search=ai`
+  // announced 5 above 2. A count computed from a different set than the one on
+  // screen keeps finding new ways to disagree with it — see countRenderedEvents
+  // for how the timed / all-day buckets are counted.
+  const totalCount = useMemo(() => countRenderedEvents(events), [events]);
   // #60 — the concert rail's own data. It CANNOT come from `events`: the main
   // query is date-windowed (`date: "today"` by default) and concerts run
   // months out, so not one of them is in that result set. The exhibition rail
@@ -158,9 +167,11 @@ function HomeClientInner({
     return excludeFromExhibitionRail(events, shown);
   }, [events, concerts]);
   // M4: whether another page exists. Driven by getEvents' `hasMore` (Query 1
-  // page-fullness), NOT `events.length < totalCount` — `totalCount` is a DB
-  // count that ignores display-time filtering + dedup, so it can stay above
-  // events.length and keep a "Load more" that only fetches empty pages.
+  // page-fullness), NEVER by comparing `events.length` to a count. The old
+  // formula used the DB total, which sits ABOVE what renders and kept a "Load
+  // more" that only fetched empty pages. `totalCount` above cannot be
+  // substituted either — it is now DERIVED from `events`, so the comparison is
+  // circular (and, with all-day rows deduped, reads below events.length).
   // FE-1: seed from the server's real hasMore when provided, falling back to the
   // legacy formula only when a page didn't pass it (kept for back-compat).
   const [hasMore, setHasMore] = useState(initialHasMore ?? initialEvents.length < initialCount);
@@ -393,7 +404,7 @@ function HomeClientInner({
             mockDate: mockDateParam,
           }),
         ]);
-        const { data, count, hasMore: more, nextOffset } = mainResult;
+        const { data, hasMore: more, nextOffset } = mainResult;
         // A newer fetch superseded this one (filter changed mid-flight) — drop
         // this result so a slow earlier request can't clobber the current view.
         if (isStale()) return;
@@ -415,9 +426,15 @@ function HomeClientInner({
           setEvents((prev) => [...prev, ...data]);
           setOffset(resumeAt);
         }
-        setTotalCount(count);
         setHasMore(more);
-        if (search) trackEvent("view_search_results", { search_term: search, result_count: count });
+        // Reports what the user can SEE, matching the headline number — the DB
+        // total would claim results the page never rendered.
+        if (search) {
+          trackEvent("view_search_results", {
+            search_term: search,
+            result_count: countRenderedEvents(data),
+          });
+        }
       } catch (err) {
         if (isStale()) return;
         console.error("Failed to fetch events:", err);

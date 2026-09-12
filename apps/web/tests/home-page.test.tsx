@@ -2834,3 +2834,97 @@ describe("TimeSections — markEnded (search keeps expired events visible)", () 
     expect(section.innerHTML).not.toContain("grayscale");
   });
 });
+
+// ---------------------------------------------------------------------------
+// The headline number counts what the page renders
+// ---------------------------------------------------------------------------
+
+// Reported 2026-09-12 on /?date=weekend&category=tech&search=ai: "5 events"
+// above a list of 2. `getEvents`' `count` is the pre-filter PostgREST total and
+// fed FOUR surfaces — the hero stat, the active date pill, the range trigger and
+// MobileFilters — while the list rendered the post-filter set. Measured against
+// prod the same evening the gap was not cosmetic: `?date=week` read 1,035 over
+// 288 rendered cards (five of the week's seven days were already past),
+// `?date=weekend` 646 over 288, and even `?date=today` 468 over 467.
+//
+// The number is now DERIVED from the rendered array via `countRenderedEvents`,
+// so no filter combination can put the two out of step again.
+describe("HomeClient — headline count matches the rendered events", () => {
+  it("reports the rendered count and ignores the DB total", async () => {
+    mockGetEvents.mockResolvedValue({
+      data: [
+        makeEvent({ id: "a", title: "Event A" }),
+        makeEvent({ id: "b", title: "Event B" }),
+        makeEvent({ id: "c", title: "Event C" }),
+      ],
+      count: 646,
+      hasMore: false,
+    });
+    render(
+      <HomeClient initialEvents={[]} initialCount={0} heroVariant="home" heroDateLabel="today" />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByRole("button", { name: "Today · 3" })).toBeInTheDocument();
+    expect(screen.getByText(/^3 things to do in Singapore today/)).toBeInTheDocument();
+  });
+
+  it("counts an all-day event once however many occurrence rows it arrives as", async () => {
+    // TimeSections renders timed events per occurrence, but the exhibition rail
+    // collapses all-day rows by id — so two natgallery occurrence rows are ONE
+    // card and must count once, or the number over-reports again by a different
+    // route than the one just closed.
+    mockGetEvents.mockResolvedValue({
+      data: [
+        makeEvent({ id: "timed", title: "Timed Event" }),
+        makeEvent({
+          id: "tour",
+          title: "Year-long Tour",
+          source: "natgallery",
+          start_time: "2026-04-15T16:00:00Z",
+          end_time: null,
+        }),
+        makeEvent({
+          id: "tour",
+          title: "Year-long Tour",
+          source: "natgallery",
+          start_time: "2026-04-16T16:00:00Z",
+          end_time: null,
+        }),
+      ],
+      count: 3,
+      hasMore: false,
+    });
+    render(
+      <HomeClient initialEvents={[]} initialCount={0} heroVariant="home" heroDateLabel="today" />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByRole("button", { name: "Today · 2" })).toBeInTheDocument();
+  });
+
+  it("still drives Load more from hasMore, not from the count", async () => {
+    // Guard on the reason `count` was never allowed to gate pagination (M4):
+    // the display count is SMALLER than the DB total, so deriving "there is
+    // another page" from it would be even more wrong than before. A short page
+    // with hasMore:true must still offer the button.
+    mockGetEvents.mockResolvedValue({
+      data: [makeEvent({ id: "only", title: "Only Event" })],
+      count: 1,
+      hasMore: true,
+    });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByRole("button", { name: "Show more events ↓" })).toBeInTheDocument();
+  });
+});

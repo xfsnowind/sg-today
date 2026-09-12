@@ -65,6 +65,51 @@ export function compareForDisplay(a: RankableEvent, b: RankableEvent, nowMs?: nu
  * fallback — Q1 (non-recurring) rows pass through unchanged, since they only
  * appear once in the input.
  */
+/**
+ * How many of `events` the page actually turns into cards — the number the hero
+ * stat, the active date pill, the range trigger and MobileFilters all show.
+ *
+ * DERIVED from the rendered array on purpose. The number used to be
+ * `getEvents`' `count`, which is the pre-filter PostgREST total: it counts rows
+ * the query matched, not rows the page keeps after `isEventOver` and the r1/r2
+ * merge. Measured against prod on 2026-09-12 the two had drifted far apart —
+ * `?date=week` reported 1,035 over 288 rendered cards (five of the week's seven
+ * days were already past), `?date=weekend` 646 over 288, `?date=today` 468 over
+ * 467 — and the reported case, `?date=weekend&category=tech&search=ai`, read 5
+ * over 2. A count that is computed from a different set than the one on screen
+ * will always find a new way to disagree with it; computing it from the same
+ * array is the only shape that can't.
+ *
+ * The two buckets mirror how the page splits the array, and they count
+ * differently:
+ * - TIMED events go to `TimeSections`, which renders one card per OCCURRENCE —
+ *   a Saturday and a Sunday session of the same workshop are two cards.
+ * - ALL-DAY events go to `ExhibitionRail`, which collapses them to one card per
+ *   `event.id` via `dedupExhibitionEvents` (a year-long tour must not burn the
+ *   rail's 8 slots with itself).
+ *
+ * Counted independently, so an inconsistent source/recurrence pair that made a
+ * row read as both can never subtract a card from the total.
+ *
+ * NOT counted: the concert rail. It runs its own query that deliberately
+ * ignores `date`/`search` (a fixed shelf of what is coming up, not a view of the
+ * current filter) and carries its own `totalCount` — folding it in would make
+ * the headline number stop describing the filter the user set.
+ *
+ * Must stay in sync with the `isAllDayEvent` split in `TimeSections` /
+ * `ExhibitionRail`. A change there without a change here re-opens exactly the
+ * gap this function exists to close.
+ */
+export function countRenderedEvents(events: Event[]): number {
+  let timed = 0;
+  const allDayIds = new Set<string>();
+  for (const e of events) {
+    if (isAllDayEvent(e)) allDayIds.add(e.id);
+    else timed++;
+  }
+  return timed + allDayIds.size;
+}
+
 export function dedupExhibitionEvents(events: Event[]): Event[] {
   const byId = new Map<string, Event>();
   for (const e of events) {
