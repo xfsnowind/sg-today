@@ -384,22 +384,33 @@ function HomeClientInner({
             fetchAll: true,
             mockDate: mockDateParam,
           }),
-          // Deliberately NOT passing `date`, `from`/`to` or `search`: the
-          // concert rail is a fixed shelf of what is coming up, not a view of
-          // the current filter. It does inherit `category` so a user browsing
-          // one category does not see an unrelated rail.
+          // Deliberately NOT passing `date` or `from`/`to`: the concert rail is
+          // a fixed shelf of what is coming up, not a view of the date filter —
+          // concerts sit months out, so none of them are in the windowed main
+          // result at all.
+          //
+          // It DOES inherit `category` and `search`. A date window is the page
+          // asking "what is on then"; a search is the user naming what they
+          // want, and the rail is the only place on this page a named concert
+          // can appear. Unfiltered, a search for "ai" rendered three matching
+          // cards beside eight unrelated arena shows.
           getEvents(supabase, {
             concertsOnly: true,
             orderBy: "on_sale_at",
             category: category === "all" ? undefined : category,
+            search: search || undefined,
             limit: CONCERT_QUERY_LIMIT,
             mockDate: mockDateParam,
           }),
-          // Second, tiny read so the quota always has headliners to place.
+          // Second, tiny read so the quota always has headliners to place. It
+          // takes the SAME search: this read exists to guarantee arena shows
+          // reach the quota, so leaving it unfiltered would inject BTS into a
+          // search for "jay chou".
           getEvents(supabase, {
             concertsOnly: true,
             source: HEADLINER_SOURCE,
             category: category === "all" ? undefined : category,
+            search: search || undefined,
             limit: HEADLINER_QUERY_LIMIT,
             mockDate: mockDateParam,
           }),
@@ -649,44 +660,63 @@ function HomeClientInner({
               </div>
             </div>
           ) : search ? (
-            <div className="text-center py-20">
-              <p className="text-[var(--color-text-muted)] text-lg">
-                {t("noMatches", { term: search })}
-              </p>
-              <p className="mt-2 text-sm text-[var(--color-text-muted)]">{t("noMatchesHint")}</p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {/* Audit #123: search-empty recovery chip — flips the date
+            // A search that found nothing in the date window can still have
+            // matched a CONCERT — the rail runs its own query with no date
+            // bound, and measured 2026-09-12 "jay chou" and "bts" each matched
+            // zero events and exactly one concert. Now that the rail follows
+            // the search, its card IS the answer, so "No matches for jay chou"
+            // rendered directly above a visible Jay Chou card would be the same
+            // self-contradiction the headline count just stopped making. The
+            // rail speaks for itself and this block stands down.
+            //
+            // Gated on `search` on purpose: with no search the rail is an
+            // unrelated shelf, "Nothing here yet" is still true for the date
+            // the user picked, and its recovery chips are the useful thing on
+            // screen. `concerts` rather than a recomputed rail slice — the rail
+            // additionally drops shows that started since the fetch, so in the
+            // minutes-wide window where its ONLY match just began this renders
+            // nothing instead of the copy. Cheaper than a second copy of the
+            // rail's freshness rule drifting from the first.
+            concerts.length === 0 ? (
+              <div className="text-center py-20">
+                <p className="text-[var(--color-text-muted)] text-lg">
+                  {t("noMatches", { term: search })}
+                </p>
+                <p className="mt-2 text-sm text-[var(--color-text-muted)]">{t("noMatchesHint")}</p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {/* Audit #123: search-empty recovery chip — flips the date
                     filter to "week" so we hunt the same query across a wider
                     window before forcing the user to clear and start over. */}
-                {date !== "week" && (
+                  {date !== "week" && (
+                    <button
+                      onClick={() => {
+                        trackEvent("empty_state_recovery", {
+                          action: "search_all_dates",
+                          from_search: search,
+                          from_date: date,
+                        });
+                        setDate("week");
+                      }}
+                      className="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
+                    >
+                      {t("searchAllDates")}
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       trackEvent("empty_state_recovery", {
-                        action: "search_all_dates",
+                        action: "clear_search",
                         from_search: search,
-                        from_date: date,
                       });
-                      setDate("week");
+                      setSearch("");
                     }}
-                    className="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
+                    className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                   >
-                    {t("searchAllDates")}
+                    {t("clearSearch")}
                   </button>
-                )}
-                <button
-                  onClick={() => {
-                    trackEvent("empty_state_recovery", {
-                      action: "clear_search",
-                      from_search: search,
-                    });
-                    setSearch("");
-                  }}
-                  className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
-                >
-                  {t("clearSearch")}
-                </button>
+                </div>
               </div>
-            </div>
+            ) : null
           ) : (
             <div className="text-center py-20">
               <p className="text-[var(--color-text-muted)] text-lg">{t("nothingHere")}</p>

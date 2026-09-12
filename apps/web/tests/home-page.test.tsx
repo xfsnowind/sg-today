@@ -2928,3 +2928,119 @@ describe("HomeClient — headline count matches the rendered events", () => {
     expect(screen.getByRole("button", { name: "Show more events ↓" })).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Concert rail — participates in the search
+// ---------------------------------------------------------------------------
+
+// The rail runs its own query that deliberately ignores `date`/`from`/`to`
+// because concerts sit months out and none of them are in the date-windowed
+// main result. It ignored `search` for the same reason, which meant searching
+// "ai" rendered three matching cards beside eight unrelated arena shows. Search
+// is different from a date window: it is the user naming what they want, and
+// the rail is the only place on the page a named concert can appear.
+//
+// The headline number deliberately does NOT grow to include them: the hero
+// sentence is date-scoped ("Things to do in Singapore today") and the rail
+// carries its own separately-labelled "N upcoming · See all N →". Two scopes,
+// two numbers, each honest about itself.
+describe("HomeClient — the concert rail follows the search", () => {
+  const FUTURE = "2026-06-01T12:00:00Z"; // well after FAKE_NOW (2026-04-15)
+
+  /** Distinct payloads per query, so the rail and the sections can disagree. */
+  function splitMock({ main, concert }: { main: Event[]; concert: Event[] }) {
+    mockGetEvents.mockImplementation((_client: unknown, f: Record<string, unknown>) => {
+      if (f.concertsOnly) {
+        // The headliner read is the one carrying `source`; keep it empty so the
+        // quota backfill can't duplicate the release-time rows.
+        const data = f.source ? [] : concert;
+        return Promise.resolve({ data, count: data.length, hasMore: false });
+      }
+      return Promise.resolve({ data: main, count: main.length, hasMore: false });
+    });
+  }
+
+  const concertCalls = () =>
+    mockGetEvents.mock.calls.filter((c) => (c[1] as Record<string, unknown>).concertsOnly);
+
+  it("passes the search term to BOTH concert reads", async () => {
+    // Both, not just the release-time one: the headliner read exists precisely
+    // so the quota always has arena shows to place, and an unfiltered one would
+    // inject BTS into a search for "jay chou".
+    mockSearchParams.set("search", "jay chou");
+    splitMock({ main: [], concert: [] });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(concertCalls()).toHaveLength(2);
+    for (const call of concertCalls()) {
+      expect(call[1]).toMatchObject({ search: "jay chou" });
+    }
+  });
+
+  it("leaves the concert reads unfiltered when no search is active", async () => {
+    splitMock({ main: [], concert: [] });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    for (const call of concertCalls()) {
+      expect((call[1] as Record<string, unknown>).search).toBeUndefined();
+    }
+  });
+
+  it("does not claim 'no matches' when the rail answered the search", async () => {
+    // Measured against prod 2026-09-12: "jay chou" and "bts" each match ZERO
+    // events in the date window and exactly ONE concert. Once the rail follows
+    // the search that card IS the answer, so "No matches for jay chou" rendered
+    // directly above a visible Jay Chou card is the same self-contradiction the
+    // headline count just stopped making.
+    mockSearchParams.set("search", "jay chou");
+    splitMock({
+      main: [],
+      concert: [makeEvent({ id: "jc", title: "Jay Chou Carnival", start_time: FUTURE })],
+    });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByText("Jay Chou Carnival")).toBeInTheDocument();
+    expect(screen.queryByText(/No matches for/)).not.toBeInTheDocument();
+  });
+
+  it("still shows 'no matches' when nothing matched anywhere", async () => {
+    mockSearchParams.set("search", "zzzzz");
+    splitMock({ main: [], concert: [] });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByText(/No matches for/)).toBeInTheDocument();
+  });
+
+  it("keeps the browse empty state when there is no search", async () => {
+    // Without a search the rail is an unrelated shelf, so "Nothing here yet" is
+    // still true for the date the user picked — and its recovery chips are the
+    // useful thing on screen. Suppressing it there would cost them for nothing.
+    splitMock({
+      main: [],
+      concert: [makeEvent({ id: "jc", title: "Jay Chou Carnival", start_time: FUTURE })],
+    });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
+  });
+});
