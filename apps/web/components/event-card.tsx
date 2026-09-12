@@ -7,7 +7,7 @@ import type { Locale } from "@/i18n/routing";
 import type { Event } from "@sg-today/types";
 import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
-import { formatTime, isNew } from "@/lib/event-utils";
+import { formatTime, isEventOver, isNew } from "@/lib/event-utils";
 import { BADGE_KEY, BADGE_TONE, concertBadge, type ConcertBadge } from "@/lib/concert-badge";
 import { formatSchedulePattern } from "@/lib/schedule-pattern";
 import { prettySourceName } from "@/lib/source-utils";
@@ -171,10 +171,20 @@ export const EventCard = memo(function EventCard({
   event,
   dateFilter,
   priority = false,
+  markEnded = false,
 }: {
   event: Event;
   dateFilter?: string;
   priority?: boolean;
+  /**
+   * Render an already-finished event as visibly over — greyed, with an "Ended"
+   * badge. OFF by default because browse views never receive one: only a search
+   * keeps ended rows in the result set (see getEvents' search carve-out). The
+   * caller also owns the decision so it can stay off inside a time section that
+   * the "today" view already dims wholesale — two grey layers compound to ~0.42
+   * opacity and read as a rendering fault.
+   */
+  markEnded?: boolean;
 }) {
   const t = useTranslations("eventCard");
   const tSchedule = useTranslations();
@@ -330,6 +340,14 @@ export const EventCard = memo(function EventCard({
   }, []);
 
   const sold = event.is_sold_out;
+  // `Date.now()` during render, for the same reason `isNew` and `concertBadge`
+  // below do it: the clock only picks a LABEL on a card that renders either
+  // way, so a server/client difference can't change which cards exist.
+  const ended = markEnded && isEventOver(event, Date.now());
+  // Ended wins the badge slot over sold out — a finished event can't be bought
+  // either way, and "it already happened" is the more useful fact. `dimmed`
+  // keeps the two states sharing one grey treatment.
+  const dimmed = sold || ended;
 
   /**
    * Ticket-release badge for concerts (#61).
@@ -397,7 +415,7 @@ export const EventCard = memo(function EventCard({
   }
 
   const containerClassName = `group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl transition-colors duration-200 ${
-    sold
+    dimmed
       ? "opacity-70 grayscale-[30%]"
       : href
         ? "hover:bg-[var(--color-surface)] cursor-pointer"
@@ -433,7 +451,7 @@ export const EventCard = memo(function EventCard({
             priority={priority}
             loading={priority ? "eager" : "lazy"}
             className={`object-cover transition-transform motion-reduce:transition-none duration-300 ${
-              sold ? "" : "group-hover:scale-105"
+              dimmed ? "" : "group-hover:scale-105"
             }`}
           />
         ) : (
@@ -445,22 +463,29 @@ export const EventCard = memo(function EventCard({
           </div>
         )}
 
-        {/* Badge on image — priority: Sold out > ticket release > New.
-            A release badge outranks "new" because "tickets open Thursday" is
-            actionable while "we added this listing 6 hours ago" is not. */}
-        {sold && (
+        {/* Badge on image — priority: Ended > Sold out > ticket release > New.
+            Ended leads because it settles the question the other three answer
+            in the future tense. A release badge outranks "new" because "tickets
+            open Thursday" is actionable while "we added this listing 6 hours
+            ago" is not. */}
+        {ended && (
+          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
+            {t("ended")}
+          </span>
+        )}
+        {!ended && sold && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
             {t("soldOut")}
           </span>
         )}
-        {!sold && saleBadge && (
+        {!dimmed && saleBadge && (
           <span
             className={`absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full ${BADGE_TONE[saleBadge]}`}
           >
             {t(BADGE_KEY.eventCard[saleBadge])}
           </span>
         )}
-        {!sold && !saleBadge && isNew(event.created_at) && (
+        {!dimmed && !saleBadge && isNew(event.created_at) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
             {t("newBadge")}
           </span>

@@ -1249,6 +1249,110 @@ describe("getEvents", () => {
     });
   });
 
+  // -------------------------------------------------------------------------
+  // A search is a LOOKUP, not a browse. Reported 2026-09-12 against
+  // /?date=weekend&category=tech&search=ai: the hero read "5 events" and the
+  // list rendered 2. All five matched the DB window; the three missing ones had
+  // ENDED earlier that same Saturday, so `isEventOver` stripped them from
+  // `data` while `count` — the pre-filter DB total (see the `total` note at the
+  // end of getEvents) — still counted them. Hiding a named thing the user
+  // explicitly asked for is the wrong answer to "where is my event": the search
+  // path now KEEPS ended rows and the card greys them with an "Ended" badge, so
+  // the stat and the list agree again.
+  describe("search keeps already-ended events", () => {
+    // Mirrors the reported rows (onepa "Tanglin CC AI Ready workshop" and
+    // "Kembangan YN AI Character Design") at the hour the screenshot was taken.
+    const SAT_2155 = new Date("2026-09-12T21:55:00+08:00");
+    const endedThisAfternoon = {
+      id: "evt-ended",
+      title: "Tanglin CC AI Ready workshop",
+      start_time: "2026-09-12T01:00:00Z", // Sat 09:00 SGT
+      end_time: "2026-09-12T05:30:00Z", // Sat 13:30 SGT — over by 21:55
+      status: "active",
+      is_recurring: false,
+      venue: null,
+    };
+    const stillToCome = {
+      id: "evt-live",
+      title: "Kembangan YN AI Character Design",
+      start_time: "2026-09-13T05:00:00Z", // Sun 13:00 SGT
+      end_time: "2026-09-13T07:00:00Z",
+      status: "active",
+      is_recurring: false,
+      venue: null,
+    };
+
+    it("keeps them in a multi-day window, so count and data agree", async () => {
+      const { client } = createClient({
+        eventsData: [endedThisAfternoon, stillToCome],
+        serverNow: SAT_2155,
+      });
+
+      const result = await getEvents(client as never, { date: "weekend", search: "ai" });
+
+      expect(result.data.map((e) => e.id)).toEqual(["evt-ended", "evt-live"]);
+      // The whole point: the hero stat no longer over-reports the list.
+      expect(result.count).toBe(result.data.length);
+    });
+
+    it("still drops the same ended row when no search is active", async () => {
+      const { client } = createClient({
+        eventsData: [endedThisAfternoon, stillToCome],
+        serverNow: SAT_2155,
+      });
+
+      const result = await getEvents(client as never, { date: "weekend" });
+
+      expect(result.data.map((e) => e.id)).toEqual(["evt-live"]);
+    });
+
+    it("keeps them for a custom from/to range too", async () => {
+      // `hasRange` takes precedence over the `date` preset, so the carve-out
+      // must key off the search — not off whichever window branch ran.
+      const { client } = createClient({
+        eventsData: [endedThisAfternoon, stillToCome],
+        serverNow: SAT_2155,
+      });
+
+      const result = await getEvents(client as never, {
+        from: "2026-09-12",
+        to: "2026-09-13",
+        search: "ai",
+      });
+
+      expect(result.data.map((e) => e.id)).toEqual(["evt-ended", "evt-live"]);
+    });
+
+    it("does NOT keep them when the search sanitizes away to nothing", async () => {
+      // sanitizeSearch strips the PostgREST metacharacters; `search: "***"`
+      // leaves an empty string, which means no search clause reached the query.
+      // Keying the carve-out off the RAW input would widen the result set for
+      // a query that was never applied.
+      const { client } = createClient({
+        eventsData: [endedThisAfternoon, stillToCome],
+        serverNow: SAT_2155,
+      });
+
+      const result = await getEvents(client as never, { date: "weekend", search: "***" });
+
+      expect(result.data.map((e) => e.id)).toEqual(["evt-live"]);
+    });
+
+    it("does NOT keep them for concertsOnly, which has no Ended treatment", async () => {
+      // The concert rail is a shelf of what is coming up. It renders through
+      // ConcertCard, which has no greyed/Ended state, so a past concert there
+      // is indistinguishable noise rather than an answered lookup.
+      const { client } = createClient({
+        eventsData: [endedThisAfternoon, stillToCome],
+        serverNow: SAT_2155,
+      });
+
+      const result = await getEvents(client as never, { concertsOnly: true, search: "ai" });
+
+      expect(result.data.map((e) => e.id)).toEqual(["evt-live"]);
+    });
+  });
+
   // fetchAll — the home page must show the WHOLE window, not the first
   // `limit` rows: Query 1 orders by raw start_time ascending, so ongoing
   // long-runners (months-old start_times) monopolise the head of page 1 and

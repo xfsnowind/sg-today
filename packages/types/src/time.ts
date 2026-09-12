@@ -41,3 +41,31 @@ export function isSGTMidnight(iso: string | null | undefined): boolean {
   const sgt = new Date(sgtMs);
   return sgt.getUTCHours() === 0 && sgt.getUTCMinutes() === 0 && sgt.getUTCSeconds() === 0;
 }
+
+/** Assumed duration for an event that has a start time but no end time. */
+export const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Whether an event is already over at `nowMs`.
+ *
+ * The ONE definition shared by the data layer (`getEvents` deciding whether a
+ * row belongs in the result set) and the display layer (`EventCard` deciding
+ * whether to grey it, `compareForDisplay` whether to sink it). Two copies would
+ * drift, and a card greyed by one rule while kept by another is the same class
+ * of split that let the hero count and the rendered list disagree.
+ *
+ * An SGT-midnight start with no end_time means "no time of day known" (see
+ * `isSGTMidnight`), NOT "over three hours into that day" — so those rows are
+ * never over. That is what keeps exhibitions and other all-day rows out of the
+ * Ended treatment.
+ */
+export function isEventOver(
+  e: { start_time: string; end_time?: string | null },
+  nowMs: number,
+): boolean {
+  if (e.end_time) return new Date(e.end_time).getTime() < nowMs;
+  const startMs = new Date(e.start_time).getTime();
+  const hasSpecificTime = !isSGTMidnight(e.start_time);
+  if (hasSpecificTime) return startMs + DEFAULT_EVENT_DURATION_MS < nowMs;
+  return false;
+}

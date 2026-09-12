@@ -593,6 +593,12 @@ function HomeClientInner({
                 events={events}
                 dateFilter={rangeActive ? "range" : date}
                 mockNow={validMockNow}
+                // A search keeps already-ended matches in the result set
+                // (getEvents' search carve-out) — hiding a named thing the user
+                // asked for is the wrong answer, and it made the hero stat
+                // disagree with the list. The cards must therefore say which
+                // ones are over.
+                markEnded={!!search}
                 rangeStartKey={
                   rangeActive
                     ? // to-only range starts "today" (matches getEvents default)

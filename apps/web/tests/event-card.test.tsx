@@ -184,3 +184,73 @@ describe("EventCard — concert release badge", () => {
     expect(screen.queryByText("ticketsOpenSoon")).toBeNull();
   });
 });
+
+// Search results deliberately include events that have already ended (see the
+// getEvents search carve-out: a lookup for a named thing must not silently hide
+// it). The card is what tells the user it is over — greyed, with an "Ended"
+// badge — so `markEnded` is the caller's opt-in. Browse views leave it off and
+// never receive an expired event in the first place.
+describe("EventCard — ended state", () => {
+  const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
+  const hoursAhead = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
+
+  it("greys the card and badges it Ended when the event is over", () => {
+    const { container } = render(
+      <EventCard event={makeEvent({ start_time: hoursAgo(5), end_time: hoursAgo(2) })} markEnded />,
+    );
+    expect(screen.getAllByText("ended").length).toBeGreaterThan(0);
+    expect(container.firstElementChild?.className).toContain("grayscale");
+  });
+
+  it("leaves an event that is still running untouched", () => {
+    const { container } = render(
+      <EventCard
+        event={makeEvent({ start_time: hoursAgo(1), end_time: hoursAhead(2) })}
+        markEnded
+      />,
+    );
+    expect(screen.queryByText("ended")).toBeNull();
+    expect(container.firstElementChild?.className).not.toContain("grayscale");
+  });
+
+  it("does nothing without markEnded, so today's dimmed sections don't compound", () => {
+    const { container } = render(
+      <EventCard event={makeEvent({ start_time: hoursAgo(5), end_time: hoursAgo(2) })} />,
+    );
+    expect(screen.queryByText("ended")).toBeNull();
+    expect(container.firstElementChild?.className).not.toContain("grayscale");
+  });
+
+  it("prefers Ended over Sold out — a past event cannot be bought either way", () => {
+    render(
+      <EventCard
+        event={makeEvent({
+          start_time: hoursAgo(5),
+          end_time: hoursAgo(2),
+          is_sold_out: true,
+          is_sold_out_known: true,
+        })}
+        markEnded
+      />,
+    );
+    // The image badge is the Ended one; "soldOut" survives only as price text.
+    expect(screen.getAllByText("ended").length).toBe(1);
+  });
+
+  it("treats a timeless all-day row as still on, not ended", () => {
+    // An SGT-midnight start with no end_time is "no time known", not "over at
+    // 03:00". isEventOver already encodes this; the badge must inherit it or
+    // every exhibition in a search result renders as expired.
+    render(
+      <EventCard
+        event={makeEvent({
+          start_time: "2020-01-01T00:00:00+08:00",
+          end_time: null,
+          source: "natgallery",
+        })}
+        markEnded
+      />,
+    );
+    expect(screen.queryByText("ended")).toBeNull();
+  });
+});

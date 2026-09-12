@@ -128,6 +128,7 @@
   },
   "eventCard": {
     "soldOut": "Sold out",
+    "ended": "Ended",
     "newBadge": "New",
     "ticketsOpenSoon": "Tickets soon",
     "ticketsJustOnSale": "Just on sale",

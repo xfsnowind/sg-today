@@ -5,10 +5,13 @@ export function EventGrid({
   events,
   dateFilter,
   priorityCount = 0,
+  markEnded = false,
 }: {
   events: Event[];
   dateFilter?: string;
   priorityCount?: number;
+  /** Grey + badge cards that are already over — see EventCard's `markEnded`. */
+  markEnded?: boolean;
 }) {
   return (
     <div className="grid grid-cols-1 min-[768px]:grid-cols-2 gap-1">
@@ -18,6 +21,7 @@ export function EventGrid({
           event={event}
           dateFilter={dateFilter}
           priority={i < priorityCount}
+          markEnded={markEnded}
         />
       ))}
     </div>

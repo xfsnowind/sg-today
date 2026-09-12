@@ -19,6 +19,7 @@ function CollapsibleSection({
   isPast,
   dateFilter,
   priorityCount = 0,
+  markEnded = false,
 }: {
   icon: string;
   label: string;
@@ -26,14 +27,25 @@ function CollapsibleSection({
   isPast: boolean;
   dateFilter?: string;
   priorityCount?: number;
+  markEnded?: boolean;
 }) {
   const t = useTranslations("timeSection");
   const [expanded, setExpanded] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef(false);
   const gridId = useId();
-  // Imaged cards first, sold out last; stable so each tier stays chronological.
-  const sorted = useMemo(() => [...events].sort(compareForDisplay), [events]);
+  // Only mark individual ended cards when the section as a whole is NOT already
+  // marked ended: `isPast` already dims it to 60% and badges the heading, and a
+  // second grey layer per card compounds to ~0.42 opacity.
+  const dimEnded = markEnded && !isPast;
+  // Imaged cards first, sold out last, ended (when marked) last of all; stable
+  // so each tier stays chronological. The clock is read inside the memo — a
+  // card can be badged Ended a moment before the order catches up, which is
+  // invisible next to getting the order wrong for the whole render.
+  const sorted = useMemo(
+    () => [...events].sort((a, b) => compareForDisplay(a, b, dimEnded ? Date.now() : undefined)),
+    [events, dimEnded],
+  );
   const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
   const hiddenCount = events.length - DEFAULT_VISIBLE;
@@ -101,7 +113,12 @@ function CollapsibleSection({
         )}
       </div>
       <div id={gridId}>
-        <EventGrid events={visible} dateFilter={dateFilter} priorityCount={priorityCount} />
+        <EventGrid
+          events={visible}
+          dateFilter={dateFilter}
+          priorityCount={priorityCount}
+          markEnded={dimEnded}
+        />
       </div>
       {hasMore && (
         <div ref={bottomRef} className="mt-6 flex justify-center scroll-mb-8">
@@ -249,10 +266,19 @@ export function TimeSections({
   dateFilter = "today",
   mockNow,
   rangeStartKey,
+  markEnded = false,
 }: {
   events: Event[];
   dateFilter?: string;
   mockNow?: Date;
+  /**
+   * Show events that have already finished as visibly over (greyed, "Ended")
+   * instead of assuming every row is attendable. Set when a search is active —
+   * the only case where getEvents keeps ended rows outside the "today" window.
+   * Reported 2026-09-12 on /?date=weekend&category=tech&search=ai, where three
+   * of five matches had ended and simply vanished from the list.
+   */
+  markEnded?: boolean;
   /**
    * Issue #45: first visible SGT day (YYYY-MM-DD) of a custom from/to range.
    * Events whose start_time falls before it are bucketed under this day —
@@ -351,6 +377,7 @@ export function TimeSections({
             isPast={false}
             dateFilter={dateFilter}
             priorityCount={idx === 0 ? 2 : 0}
+            markEnded={markEnded}
           />
         ))}
       </div>
@@ -370,6 +397,7 @@ export function TimeSections({
           isPast={isSectionEnded(dateFilter, section.endHour, currentHour)}
           dateFilter={dateFilter}
           priorityCount={idx === 0 ? 2 : 0}
+          markEnded={markEnded}
         />
       ))}
     </div>

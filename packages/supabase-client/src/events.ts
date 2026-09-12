@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
-import { isSGTMidnight, isValidIsoDay, sgtDayOf } from "@sg-today/types";
+import { isEventOver, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 // Issue #31: do NOT reintroduce `client.rpc("now")` to read the database clock.
 // PostgREST exposes only user-defined `public` functions, not Postgres built-ins,
@@ -193,16 +193,6 @@ function getCustomRange(
  */
 function overlapsFrom(start: string): string {
   return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
-}
-
-const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
-
-function isEventOver(e: Event, nowMs: number): boolean {
-  if (e.end_time) return new Date(e.end_time).getTime() < nowMs;
-  const startMs = new Date(e.start_time).getTime();
-  const hasSpecificTime = !isSGTMidnight(e.start_time);
-  if (hasSpecificTime) return startMs + DEFAULT_DURATION_MS < nowMs;
-  return false;
 }
 
 /** Parse a mockDate string (YYYY-MM-DDTHH:mm:ss, interpreted as SGT). */
@@ -532,20 +522,29 @@ export async function getEvents(
     if (!r1Ids.has(e.id)) allData.push(e);
   }
 
-  // "today" deliberately KEEPS events whose end_time has passed — the time-section
-  // UI dims them to 60% with an "Ended" badge so the morning / afternoon sections
-  // stay visible all day. Every other filter (weekend / week / next-week / custom
-  // range) drops past occurrences, showing only what is still attendable.
-  // concertsOnly always drops finished events. The "today" carve-out below
-  // exists so the time-section UI can keep the morning/afternoon rows visible
-  // (dimmed, "Ended") all day — the concert rail has no such sections, and
-  // `date` defaults to "today", so without this the branch that claims to
-  // ignore `date` would silently inherit its most permissive behaviour.
-  const filtered = concertsOnly
-    ? allData.filter((e) => !isEventOver(e, nowMs))
-    : !hasRange && date === "today"
-      ? allData
-      : allData.filter((e) => !isEventOver(e, nowMs));
+  // Two carve-outs keep events whose end_time has already passed; every other
+  // combination shows only what is still attendable.
+  //
+  // "today" — the time-section UI dims the morning / afternoon sections to 60%
+  // with an "Ended" badge so they stay visible all day.
+  //
+  // An active SEARCH — a search is a LOOKUP for a named thing, not a browse of
+  // what is on. Dropping the match is the wrong answer to "where is my event",
+  // and it also split the two numbers on screen: `total` below is the pre-filter
+  // DB count, so /?date=weekend&category=tech&search=ai reported "5 events" over
+  // a list of 2 on 2026-09-12 — the other three were Saturday sessions that had
+  // ended by the time the page was opened. The cards render greyed with an
+  // "Ended" badge (EventCard's `markEnded`, threaded from home-client's
+  // `search`), so the row is visibly unactionable rather than silently missing.
+  // Keyed off `safeSearch`, not the raw input: a query that sanitizes away to
+  // nothing never reached the filter, so it must not widen the result set.
+  //
+  // concertsOnly ALWAYS drops finished events, and is checked first: `date`
+  // defaults to "today", so without this the branch that claims to ignore
+  // `date` would silently inherit its most permissive behaviour. The rail also
+  // renders through ConcertCard, which has no Ended treatment.
+  const keepEnded = !concertsOnly && ((!hasRange && date === "today") || !!safeSearch);
+  const filtered = keepEnded ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
   // H3: the TRUE match total (non-recurring + occurrence DB counts), not this
   // page's filtered.length — both are offset-independent DB totals, so the value

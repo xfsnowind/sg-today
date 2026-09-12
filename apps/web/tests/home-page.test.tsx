@@ -118,6 +118,7 @@ function makeTFunction(ns: string) {
       common: { backToTop: "Scroll to top", loadMore: "Show more events ↓", loading: "Loading…" },
       eventCard: {
         soldOut: "Sold out",
+        ended: "Ended",
         newBadge: "New",
         shareEvent: "Share event",
         addToGoogleCalendar: "Add to Google Calendar",
@@ -887,6 +888,59 @@ describe("HomeClient", () => {
         expect.anything(),
         expect.objectContaining({ date: "week", category: "tech", search: "ai" }),
       );
+    });
+
+    // The other half of the 2026-09-12 weekend+tech+"ai" report: getEvents now
+    // KEEPS matches that have already ended, so HomeClient has to tell
+    // TimeSections to render them as over. Without this plumb the three expired
+    // cards would come back looking exactly as attendable as the live two.
+    it("marks already-ended matches as Ended while a search is active", async () => {
+      mockSearchParams.set("date", "week");
+      mockSearchParams.set("search", "ai");
+      mockGetEvents.mockResolvedValue({
+        data: [
+          makeEvent({
+            id: "over",
+            title: "AI Ready workshop",
+            category: ["tech"],
+            start_time: "2026-04-15T01:00:00Z", // Wed 09:00 SGT — before FAKE_NOW
+            end_time: "2026-04-15T03:00:00Z", // Wed 11:00 SGT
+          }),
+        ],
+        count: 1,
+        hasMore: false,
+      });
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(screen.getByText("Ended")).toBeInTheDocument();
+    });
+
+    it("leaves the same event unmarked when no search is active", async () => {
+      mockSearchParams.set("date", "week");
+      mockGetEvents.mockResolvedValue({
+        data: [
+          makeEvent({
+            id: "over",
+            title: "AI Ready workshop",
+            category: ["tech"],
+            start_time: "2026-04-15T01:00:00Z",
+            end_time: "2026-04-15T03:00:00Z",
+          }),
+        ],
+        count: 1,
+        hasMore: false,
+      });
+      render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+      expect(screen.queryByText("Ended")).not.toBeInTheDocument();
     });
 
     it("still omits category when it is 'all', search or not", async () => {
@@ -2720,5 +2774,63 @@ describe("edge cases", () => {
     expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByRole("tablist", { name: /categories/i })).toBeInTheDocument();
     expect(screen.getByText(/© 2026 SG Today/)).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TimeSections — markEnded
+// ---------------------------------------------------------------------------
+
+// Reported 2026-09-12 on /?date=weekend&category=tech&search=ai: the hero read
+// "5 events" and the list rendered 2. getEvents now keeps the three that had
+// already ended when a search is active; this is the other half — the cards
+// must SAY they are over. `markEnded` is threaded from home-client's `search`
+// so browse views are untouched.
+describe("TimeSections — markEnded (search keeps expired events visible)", () => {
+  const SAT_2155 = new Date("2026-09-12T13:55:00Z"); // Sat 21:55 SGT
+  const endedEvent = makeEvent({
+    id: "ended",
+    title: "Tanglin CC AI Ready workshop",
+    start_time: "2026-09-12T01:00:00Z", // Sat 09:00 SGT
+    end_time: "2026-09-12T05:30:00Z", // Sat 13:30 SGT
+  });
+  const liveEvent = makeEvent({
+    id: "live",
+    title: "Kembangan YN AI Character Design",
+    start_time: "2026-09-13T05:00:00Z", // Sun 13:00 SGT
+    end_time: "2026-09-13T07:00:00Z",
+  });
+
+  it("badges only the expired card when markEnded is set", () => {
+    vi.setSystemTime(SAT_2155);
+    render(<TimeSections events={[endedEvent, liveEvent]} dateFilter="weekend" markEnded />);
+
+    expect(within(screen.getByLabelText("Today")).getByText("Ended")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Tomorrow")).queryByText("Ended")).not.toBeInTheDocument();
+  });
+
+  it("badges nothing without markEnded", () => {
+    vi.setSystemTime(SAT_2155);
+    render(<TimeSections events={[endedEvent, liveEvent]} dateFilter="weekend" />);
+
+    expect(screen.queryByText("Ended")).not.toBeInTheDocument();
+  });
+
+  it("does not grey cards inside a section the time-bucket UI already dimmed", () => {
+    // today + search: getEvents has always kept ended events for "today", and
+    // isSectionEnded dims the whole Early Birds section to opacity-60 with its
+    // own "Ended" badge. A second grey layer on each card compounds to ~0.42
+    // and reads as a rendering fault, so the section's own treatment wins.
+    vi.setSystemTime(SAT_2155);
+    const morning = makeEvent({
+      id: "m",
+      start_time: "2026-09-12T01:00:00Z", // 09:00 SGT — Early Birds
+      end_time: "2026-09-12T02:00:00Z",
+    });
+    render(<TimeSections events={[morning]} dateFilter="today" markEnded />);
+
+    const section = screen.getByLabelText("Early Birds");
+    expect(section.className).toContain("opacity-60");
+    expect(section.innerHTML).not.toContain("grayscale");
   });
 });

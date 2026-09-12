@@ -1,8 +1,8 @@
-import { isSGTMidnight, type Event, type SchedulePattern } from "@sg-today/types";
+import { isEventOver, isSGTMidnight, type Event, type SchedulePattern } from "@sg-today/types";
 import { prettySourceName, sourceUrl } from "@/lib/source-utils";
 import { localeToBCP47 } from "@/lib/format-date";
 
-export { isSGTMidnight };
+export { isEventOver, isSGTMidnight };
 
 /**
  * Whether an event has an image the card can actually render. Must stay in sync
@@ -13,15 +13,30 @@ export function hasUsableImage(e: Pick<Event, "image_url">): boolean {
   return !!e.image_url && e.image_url.trim().startsWith("http");
 }
 
-/** Lower sorts earlier. Sold out outranks image: a sold-out event is unactionable. */
-function displayRank(e: Pick<Event, "image_url" | "is_sold_out">): number {
+type RankableEvent = Pick<Event, "image_url" | "is_sold_out" | "start_time" | "end_time">;
+
+/**
+ * Lower sorts earlier. Sold out outranks image: a sold-out event is
+ * unactionable. Ended outranks sold out: a sold-out event might restock, a
+ * finished one cannot.
+ *
+ * `nowMs` is OPTIONAL and the ended tier only exists when it is supplied. Only
+ * search results contain events that have already ended (see getEvents' search
+ * carve-out), and there chronological order would otherwise lead with the dead
+ * ones — they started earlier in the day. Browse views pass nothing and keep the
+ * original two-tier ranking, which is also what stops the "today" view from
+ * re-sorting its dimmed morning section out of time order.
+ */
+function displayRank(e: RankableEvent, nowMs?: number): number {
+  if (nowMs != null && isEventOver(e, nowMs)) return 3;
   if (e.is_sold_out) return 2;
   return hasUsableImage(e) ? 0 : 1;
 }
 
 /**
  * Comparator for events within one time section: imaged cards first, sold out
- * last. 25% of active events render as a blank card, and 350 of those 377 are
+ * last, and — only when `nowMs` is given — already-ended last of all (see
+ * displayRank). 25% of active events render as a blank card, and 350 of those 377 are
  * onepa — whose API carries no image at all, so this permanently sinks ~23% of
  * the catalogue (measured + accepted 2026-08-15).
  *
@@ -32,11 +47,8 @@ function displayRank(e: Pick<Event, "image_url" | "is_sold_out">): number {
  * Not ranked on `category` — it is multi-valued, and ranking genres is an
  * editorial claim with no data behind it.
  */
-export function compareForDisplay(
-  a: Pick<Event, "image_url" | "is_sold_out">,
-  b: Pick<Event, "image_url" | "is_sold_out">,
-): number {
-  return displayRank(a) - displayRank(b);
+export function compareForDisplay(a: RankableEvent, b: RankableEvent, nowMs?: number): number {
+  return displayRank(a, nowMs) - displayRank(b, nowMs);
 }
 
 /**

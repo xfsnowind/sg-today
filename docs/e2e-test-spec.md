@@ -133,7 +133,7 @@ Comprehensive evening audit — verifies all time-sensitive states that differ f
 
 ### Tomorrow has no "Ended"
 - Navigate to `/?date=tomorrow&mockDate=2026-04-22T20:00:00`
-- Verify: **no** "Ended" badge on any section (badge only applies to "today" filter)
+- Verify: **no** "Ended" badge on any section (the SECTION badge only applies to the "today" filter; the separate per-CARD "Ended" badge only appears while a search is active — see `web-architecture.md` §3)
 - Time sections are all active (full opacity)
 - All sections in chronological order (Early Birds → Afternoon → After Dark)
 
