@@ -18,10 +18,25 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    // Pays Turbopack's per-route first compile before any test's clock starts.
+    // Without it the first navigation of the run lands inside whichever spec
+    // happens to go first and blows its 30s budget — measured 2026-09-05 as
+    // one lost test per cold-cache run, a different test each time. See
+    // e2e/prewarm.setup.ts.
+    {
+      name: "prewarm",
+      testMatch: /prewarm\.setup\.ts/,
+      // This test IS the cold compile, so it gets its own budget.
+      timeout: 180_000,
+      use: { viewport: { width: 1280, height: 800 } },
+    },
     {
       name: "desktop",
-      testIgnore: /test\d+-mobile/,
+      // `prewarm.setup.ts` is excluded explicitly: `testIgnore` for mobile
+      // does not match it, so without this it would also run as a desktop test.
+      testIgnore: [/test\d+-mobile/, /prewarm\.setup/],
       use: { viewport: { width: 1280, height: 800 } },
+      dependencies: ["prewarm"],
     },
     {
       name: "mobile",
@@ -31,6 +46,7 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
       },
+      dependencies: ["prewarm"],
     },
   ],
   // Skip the auto-managed dev server when an external one is provided —
