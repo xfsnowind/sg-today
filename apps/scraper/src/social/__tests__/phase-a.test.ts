@@ -188,6 +188,43 @@ describe("buildJobs", () => {
   });
 });
 
+// A venue outside Singapore is not a Singapore event. Two SISTIC `axs-` resale
+// listings (Yokohama, Tokyo) reached the render stage of the 2026-09-14 batch
+// and had to be pulled by hand from two finished posts.
+describe("narrowCandidates — non-Singapore venues", () => {
+  const ev = (): Event =>
+    ({
+      id: Math.random().toString(36).slice(2),
+      title: "Some Show",
+      description: "",
+      start_time: "2026-09-20T12:00:00Z",
+      category: ["music"],
+      venue: null,
+      is_free: false,
+      source: "sistic",
+      source_url: "https://example.test/x",
+    }) as unknown as Event;
+
+  it("drops a pick whose venue is overseas", () => {
+    const out = narrowCandidates(
+      [
+        { ...ev(), title: "Mone Kamishiraishi Live", venue: "Yokohama Arena" } as never,
+        { ...ev(), title: "Local Gig", venue: "Esplanade Concert Hall" } as never,
+      ],
+      5,
+    );
+    expect(out.map((e) => e.title)).toEqual(["Local Gig"]);
+  });
+
+  it("keeps a foreign act playing a Singapore venue", () => {
+    const out = narrowCandidates(
+      [{ ...ev(), title: "YOASOBI Asia Tour", venue: "Singapore Indoor Stadium" } as never],
+      5,
+    );
+    expect(out).toHaveLength(1);
+  });
+});
+
 describe("narrowCandidates", () => {
   const filler = (n: number, prefix: string) =>
     Array.from({ length: n }, (_, i) =>

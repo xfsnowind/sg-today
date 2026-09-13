@@ -45,7 +45,7 @@ Verify   (main thread)            Check all 24 caption files + 12 image sets exi
 **Why this split — the design rationale (DO NOT change without re-reading this).**
 
 - *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 12 sub-agents started selection in parallel, all 12 would see an empty dedup set → all 12 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
-- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write 6-17 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes — the 2026-09-05 target raise from 12/9 to 17/14 grew this per-agent, not the fan-out). 12 in parallel finishes in ~the same wall-clock as 1, saving roughly an order of magnitude.
+- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write 6-17 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes). 12 in parallel finishes in ~the same wall-clock as 1.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. Total ~8 caption files of ~250 words each = light writing, faster done in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
 
@@ -161,7 +161,7 @@ For each theme in canonical broad→narrow order, AND for each platform in `[red
 | `tech` | **6 / 6** | **6 / 6** |
 | every other theme | **17 / 14** | 12 / 9 |
 
-- **`eventTarget(theme, platform)`** — what Phase A aims to fill. Raised from 12/9 to 17/14 on 2026-09-05 (owner's call: "IG 15 pics as many as possible, RedNote max 18").
+- **`eventTarget(theme, platform)`** — what Phase A aims to fill.
 - **`eventFloor(theme, platform)`** — the only number that makes a post *invalid*. `social:image-lint` FAILs below it and Phase D FAILs below it. Unchanged.
 
 **These are EVENT counts; the shipped image count is one higher, because every post carries a cover:**
@@ -173,9 +173,9 @@ For each theme in canonical broad→narrow order, AND for each platform in `[red
 
 **Missing the target is normal; dropping under the floor is not.** Phase A takes as many as the pool supplies. A 13-slide IG post is valid output — it PASSES the lint, and the script prints it under `· N post(s) short of target (floor met, shipping)`. Only `⚠ UNDER FLOOR` is a problem. Do NOT pad either case: never split one event across two slides, never widen into filler to reach 17.
 
-`tech` deliberately does NOT expand — target and floor are both 6. Its category is thin (measured 14 usable in the nearest release week but ~5 in each of the two after), and a 17-wide ask would only reach the cluster-cap backfill and pad the post with generic digital-skills workshops. **A 6-slide tech post is correct output, not a failure.**
+`tech` deliberately does NOT expand — target and floor are both 6. Its category pool is thin (roughly 5-14 usable per week), so a 17-wide ask only reaches the cluster-cap backfill and pads the post with generic digital-skills workshops. **A 6-slide tech post is correct output, not a failure.**
 
-`queryEvents` is asked for `max * 3` candidates (so 51 for a 17-target RN post) precisely so the count survives the local filters (cancelled / networking / online / lead-time) and the ≤2-per-cluster cap walk. `narrowCandidates` backfills past the cluster cap when that is the only way to reach the target. **At 17 the cap effectively stops constraining** — 16 clusters × 2 = 32 in theory, but real weeks cluster far tighter, so the backfill branch now fires on most posts. Repetition, not shortfall, is the new failure mode: Phase D's rhythm axis is what catches it, so weight that check harder than you did at 12.
+`queryEvents` is asked for `max * 3` candidates (so 51 for a 17-target RN post) precisely so the count survives the local filters (cancelled / networking / online / lead-time) and the ≤2-per-cluster cap walk. `narrowCandidates` backfills past the cluster cap when that is the only way to reach the target. **At a 17 target the cap barely constrains** — real weeks cluster tighter than 16 clusters × 2, so the backfill branch fires on most posts. **Repetition, not shortfall, is therefore the failure mode to expect**, and Phase D's rhythm axis is what catches it: weight that check heavily.
 
 Phase B renderers render every event in their `/tmp/{platform}-{theme}.json` and MUST NOT trim below the **floor**; if a renderer must drop a genuinely broken pick, it backfills to keep the count where it can.
 
@@ -212,23 +212,18 @@ above, and prints an `⚠ UNDER FLOOR` line plus an end-of-run summary for any
 post whose pool could not fill its floor — **surface those to the user; never
 pad them.**
 
-> This replaced the old `scripts/_phase-a-{release-date}.mjs` copy-per-run
-> pattern. Those copies were gitignored and drifted badly. Verified on
-> 2026-09-05, the last two on disk (`_phase-a-2026-08-17`, `_phase-a-2026-08-24`)
-> carried a hardcoded **four**-theme `JOBS` array — week-preview / family /
-> weekend-essentials / next-week — so they predated both `tech` and
-> `live-music`, and their `max: 12` / `max: 9` predated the target/floor split.
-> Running one silently generated the wrong cadence at the wrong counts. Both
-> have now been deleted, along with the whole `_`-prefixed scratch family
-> (91 files) and `apps/scraper/tmp/social-batch/`, which only those copies read.
->
-> An earlier version of this note also claimed they carried the retired
-> `weekend-guide` job. They did not — neither file mentions it. The real drift
-> was the missing themes, which is the harder one to notice: a four-theme run
-> looks like a successful run.
->
-> **Do not recreate the pattern.** `scripts/_*` is gitignored as a whole now, so
-> a new per-run copy would be invisible to `git status` and to the lint gate.
+> **Never hand-roll a per-run `scripts/_phase-a-*.mjs` copy.** `scripts/_*` is
+> gitignored wholesale, so a copy is invisible to `git status` and to the lint
+> gate, and its hardcoded theme list and counts silently go stale — a run with
+> the wrong cadence at the wrong counts looks like a successful run. Add or
+> remove a theme in `types.ts`; the committed script picks it up.
+
+**Phase A also resolves two fact classes into every `/tmp` event**, so the twelve parallel renderers read one answer instead of deriving twelve:
+
+| Field | Shape | Renderer contract |
+|---|---|---|
+| `price_fact` | `{kind: "free" \| "paid" \| "unknown", text}` | print `text`; on `unknown` print `详情见官网` / "See Official Page". A free claim needs `price` AND `is_free` to agree — either alone is untrustworthy. |
+| `venue_zh` | string | use verbatim on rednote. English left in place is correct output for an unlisted name; add missing names to `VENUE_ZH` with a test rather than translating by hand. |
 
 **Outputs after Phase A (for a run with release_date = 2026-06-08):**
 
@@ -255,6 +250,7 @@ output/social/2026-06-14/{rednote,instagram}/next-week/post.json           (plac
 - `isNetworking(e)` — `BNI|Networking Meeting|business meeting` (RN persona doesn't read these)
 - `isVietnameseOrOnline(e)` — `miễn phí|online.*conversation practice|🌎.*online` (these are not Singapore-physical)
 - `isLearnLang(e)` — `learn mandarin|learn chinese|mandarin practice|...` (RN audience already speaks Mandarin; this is offensive promotion)
+- `isNonSingapore(e)` — the VENUE names a place outside Singapore (`src/social/event-facts.ts`). Overseas resale listings arrive through SISTIC with their real venue. It matches on venue ONLY: a foreign act playing a Singapore room is exactly what `live-music` wants, so a title match would drop real events. An event with no venue yet is kept.
 
 Then collapse same-activity-different-occurrence:
 ```ts
@@ -279,7 +275,7 @@ Both narrow the pool with `categoryFilter` before any scoring happens, so the us
 - **`tech`** (`categoryFilter: "tech"`, `dateFilter: "week"`). The pool is dominated by AI/GenAI workshops, library MakeIT sessions and meetups. Two consequences: (1) the existing `isNetworking` filter drops a real slice of it (virtual career/networking hubs), so expect the post-filter count to fall well short of 12 — that is why both its target and its floor are 6; (2) the cluster cap does almost nothing, because nearly everything lands in one or two clusters. **Prefer variety of format** (hands-on workshop vs. talk vs. hackathon vs. meetup) over strict cluster arithmetic here, and prefer events at a named venue over a generic community-centre room.
 - **`live-music`** (`categoryFilter: "music"`, `dateFilter: "weekend-lookahead"`, `valueBias: "value"`). The pool is healthy (12–18 usable most weeks), but `music` mixes marquee concerts with community-band and music-appreciation listings. `scoreEvent` applies a **+2 `LIVE_MUSIC_KEYWORDS` bonus** (festival / fest / concert / party / live / gig / tour / night) ONLY for this theme, and `valueBias: "value"` already rewards ticket price and signature venues. Do NOT hard-filter on those keywords — a marquee show often has only the artist's name in the title. If the top of the ranking still reads as community-hall recitals, that is a signal to check the week rather than to loosen the filter.
 
-**Assign a cover C-template per theme — Phase A's job, NOT the renderer's.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so if each picks its own cover they all converge on the same one (this is the C02-monotony failure mode — every theme rendered an identical C02 grid). Phase A owns the assignment:
+**Assign a cover C-template per theme — Phase A's job, NOT the renderer's.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so if each picks its own cover they all converge on the same one. Phase A owns the assignment:
 
 1. For each theme (per platform), run the **signal-driven selector** from `single-image-templates.md` → `Layer 3 — Cover Templates` → `Cover selection — dynamic, signal-driven`: compute `nDistinct` / `nSimilar` / `hasMarqueeHero` / `lowPhotoAppeal` from that theme's picked events and walk the ordered decision list to get its *preferred* C-template.
 2. **De-collide in feed order** (publish-date order: week-preview → tech → family → live-music → weekend-essentials → next-week). Walk the themes in order; if a theme's preferred template equals the previous theme's assigned template, bump it to the next-best template its signals allow. Hard rule: no two consecutive themes share a C-template unless content genuinely forces it.
@@ -289,7 +285,7 @@ There is **NO default cover** — never hardcode C02. A run where every cover is
 
 ### Step 2 — Phase B: dispatch 12 parallel sub-agents
 
-Once Phase A is complete, fan out 8 `Agent` calls in a **single message** (so they run concurrently). **Every one of these `Agent` calls MUST set `model: "sonnet"`** (the Phase D auditors below too). Rendering is high-volume templated work; dispatching 8 renderers on the session's default Opus-class model can exhaust the account session limit mid-run, killing renderers before they write any output. Each sub-agent gets a self-contained brief:
+Once Phase A is complete, fan out **one `Agent` call per (theme × platform)** in a **single message** (so they run concurrently) — `BATCH_THEMES × {rednote, instagram}`, i.e. **12** at the current six themes. Count the jobs Phase A actually wrote to `/tmp/{platform}-{theme}.json` and dispatch exactly that many; a hardcoded number here silently skips posts and forces a second wave. **Every one of these `Agent` calls MUST set `model: "sonnet"`** (the Phase D auditors below too). Rendering is high-volume templated work; dispatching a full fan-out on the session's default Opus-class model can exhaust the account session limit mid-run, killing renderers before they write any output. Each sub-agent gets a self-contained brief:
 
 **Sub-agent prompt template** (adapt platform + theme + publish_date + max + cover_template):
 
@@ -322,9 +318,8 @@ OVERWRITE it with the final shape at Step 4.
 
 ## Reference template
 - Most recent matching `apps/scraper/scripts/_render-*-{platform}-*.mjs` + `_prep-*.mjs`
-  if present — but **expect them to be absent**: `scripts/_*` is gitignored wholesale and
-  the entire scratch family was swept on 2026-09-05, so a fresh clone AND this working
-  tree both have none. Build from the skill + `single-image-templates.md` rather than
+  if present — but **expect them to be absent**: `scripts/_*` is gitignored wholesale, so
+  a fresh clone has none. Build from the skill + `single-image-templates.md` rather than
   hunting for a file.
 
 **Platform output format (READ FIRST):**
@@ -343,7 +338,20 @@ OVERWRITE it with the final shape at Step 4.
      gitignored) use it as the geometry reference; otherwise derive from
      `single-image-templates.md`.)
    - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
-   - Each renderer bespoke 80-140 LOC, no shared chrome
+   - Each renderer bespoke 80-140 LOC, no shared **chrome** — but **import the
+     shared measurement modules; never re-derive them**:
+
+     | Need | Import from | Use |
+     |---|---|---|
+     | width fitting | `src/social/render-kit.js` | `fitFontSize(text, maxW, startPx, minPx)`, `textWidth`, `visualLen` |
+     | type floors | `src/social/render-kit.js` | `HERO_TITLE_MIN_PX` (72), `HERO_TITLE_MIN_WEIGHT` (800), `schedulePxFor(titlePx)`, `MIN_LINE_HEIGHT` |
+     | colour contrast | `src/social/contrast.js` | `pickReadableFill(...)`, `MIN_CONTRAST_BODY/LARGE/CTA_URL`, `contrastRatio` |
+     | price string | `/tmp/{platform}-{theme}.json` → `price_fact` | see below |
+     | Chinese venue name | `/tmp/{platform}-{theme}.json` → `venue_zh` | see below |
+
+     Layout stays bespoke so the six days don't converge. **Measurement does
+     not.** A hand-rolled width guess or contrast pick must then be fixed in all
+     twelve renderers — twelve dispatches for what is one edit.
    - Mandatory: editorial body slot, LH≥1.4×, B.1 (text≠photo bbox),
      preserveAspectRatio="meet", source-photo vetoes
    - **Type-size floors are structural, not per-slide tuning.** CJK hero title **≥72px at
@@ -351,10 +359,21 @@ OVERWRITE it with the final shape at Step 4.
      specified at 1200 wide); Latin-caps hero ≥36px/700. Derive the schedule from the title —
      `schedFs = Math.max(44, Math.round(titleFs * 0.62))` — so it clears 40px absolute AND
      ≥60% of the title and cannot drift. **Then confirm the derived value actually reaches a
-     `<text font-size>`**: a renderer once computed exactly that expression into a variable
-     and never used it, shipping a hardcoded 26px schedule while the code read as compliant.
+     `<text font-size>`** — computing it into a variable that nothing reads leaves a
+     hardcoded size on the slide while the code reads as compliant.
      If a shrink-to-fit would push a title under the floor, the rubric's remedy is "drop
      chrome, not type" — wrap to 2–3 lines, never shrink below 72px.
+   - **`price_fact` and `venue_zh` are AUTHORITATIVE — never re-derive them.**
+     Phase A resolved both and wrote them into `/tmp/{platform}-{theme}.json`.
+     - `price_fact` is `{kind: "free" | "paid" | "unknown", text}`. Print `text`
+       for `free` / `paid`. For **`unknown`** print `详情见官网` / "See Official
+       Page" — `unknown` means the source's own `price` and `is_free` disagree or
+       no amount is quoted. Do NOT read `price` or `is_free` directly and do NOT
+       infer free from either alone.
+     - `venue_zh` is the Chinese venue name for rednote. Use it verbatim. Where
+       it still holds English, that is correct output — an unlisted place name
+       stays in English. **Do not translate a venue by hand**; if a name is
+       missing, add it to `VENUE_ZH` in `src/social/event-facts.ts` with a test.
    - **The poster image is NOT a source.** A time, host, cast list, employer or job title that
      is legible on the key art but absent from the event's scraped fields counts as invented —
      print 详情见官网 / "See Official Page" instead. Never lift a value off the artwork, and
@@ -370,8 +389,7 @@ OVERWRITE it with the final shape at Step 4.
    - **Latin title lines must be sized by measured width, not by the CJK maximum.**
      Latin glyphs run ≈0.55 em-width vs CJK ≈1.0, so a size that fits 4 CJK chars
      clips a 5-letter Latin word. Compute the rendered width and shrink until the
-     string fits inside an 80px margin on BOTH sides. A clipped word is an axis-A
-     FAIL, and it has already shipped once ("PICKS" lost its S off the right edge).
+     string fits inside an 80px margin on BOTH sides. A clipped word is an axis-A FAIL.
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
    - Render the cover using the ASSIGNED cover template **{cover_template}** (read
@@ -418,19 +436,15 @@ OVERWRITE it with the final shape at Step 4.
     leading emoji costs 1-2 of the 20 and adds nothing searchable);
     `## 正文` **600–800 chars**.
 
-    ⚠️ **At 17 events the per-event line must come down to ~30 chars, or the
-    body blows the 800 ceiling.** Measured on the 12-event 2026-09-07 batch:
-    event lines ran 34–49 chars (avg 43) and bodies landed 627–732. Add five
-    more at 43 and every theme overruns — `live-music` would hit ~947, past
-    even the 900 paste-safety line where XHS starts dropping `\n`. So budget it:
+    ⚠️ **At 17 events the per-event line must be ~30 chars.** A comfortable
+    43-char line at 12 events becomes ~730 chars of list at 17 and blows the
+    800 ceiling — past 900 XHS starts dropping `\n` during paste. Budget:
 
-    | | at 12 events | at 17 events |
-    |---|---|---|
-    | per-event line | ~43 chars | **~30 chars** |
-    | list total | ~510 | ~510 |
-    | surrounding prose | 120–290 | **90–290** |
+    | | per-event line | list total | surrounding prose |
+    |---|---|---|---|
+    | at 17 events | **~30 chars** | ~510 | **90–290** |
 
-    Get the 13 chars by dropping the **bilingual title duplication** (pick one
+    Get the chars by dropping the **bilingual title duplication** (pick one
     name — "Police Pals 警察小伙伴" → "Police Pals") and using compact times
     (`周四 下午4:00` → `周四16:00`). Do NOT get them by dropping the venue: for
     RN the venue is often the hook (图书馆遛娃, 滨海湾…). Keep all 17 enumerated —
@@ -439,8 +453,8 @@ OVERWRITE it with the final shape at Step 4.
     500 is a deliberate editorial cap. **Do NOT enumerate all 14 events** — at
     ~132 chars per event line that alone is ~1850 chars. The reel's 15 frames
     carry the list; the caption earns the watch. Name 2-3 marquee picks as a
-    teaser. Hook + 2-3 teasers + CTA lands ~350-450 naturally. (The raised slide
-    target changes nothing here — this cap was never a function of slide count.)
+    teaser. Hook + 2-3 teasers + CTA lands ~350-450 naturally. The cap is not a
+    function of slide count — it does not move when the slide target does.
   - Full table + why each number: `_shared/caption-limits.md`.
   - The Phase-D linter is the BACKSTOP. Overrunning it costs a whole re-render
     cycle, so count as you draft.
@@ -448,10 +462,10 @@ OVERWRITE it with the final shape at Step 4.
 - Hero copy MUST NOT claim "免费"/"0元"/"$0" per overview.md §2 (medium-level signal only)
 - Use Asia/Singapore for date math.
 
-7 other sub-agents running in parallel.
+The other sub-agents of this fan-out are running in parallel.
 ```
 
-Dispatch all 8 in a single message, each with `model: "sonnet"`. Each runs in the background; the harness notifies as each completes.
+Dispatch the whole fan-out in a single message, each with `model: "sonnet"`. Each runs in the background; the harness notifies as each completes.
 
 ### Step 3 — Phase C: write FB + Threads captions (main thread, serial)
 
@@ -504,9 +518,25 @@ Tone rules (from `overview.md` §2):
 
 ### Step 4 — Phase D: independent visual audit (MANDATORY)
 
-The Phase B renderer audited its OWN output and will report "all axes pass." Trust nothing — **dispatch a fresh, independent auditor per RN/IG post** (12 total, one per image set) and let it look at the actual pixels. Self-audits over-claim; this pass is what makes the run trustworthy.
+**Run the two mechanical gates FIRST, fix everything they name, and only then dispatch auditors.**
 
-Fan out 8 `Agent` calls in a **single message** (concurrent), **each with `model: "sonnet"`** (same session-limit rationale as Phase B). Each auditor:
+```bash
+cd apps/scraper
+pnpm social:caption-lint -- {release_date}     # then each publish date
+pnpm social:image-lint   -- {release_date}
+```
+
+Both exit non-zero and name the file, the measured value and the bound. Canvas
+size, the axis-C dead band (covers included), reel size + aac stream, slide
+count vs `post.json`, `source_url` presence, the `eventFloor()` count, and every
+caption length are **computable facts**. Dispatching twelve auditors to look for
+them costs a full image read per post per round, and the scan is both cheaper
+and more accurate. Gates green → auditors spend their round on what only eyes
+can judge: rhythm, salience, collisions, invented copy.
+
+Then the auditors. The Phase B renderer audited its OWN output and will report "all axes pass." Trust nothing — **dispatch a fresh, independent auditor per RN/IG post** (one per image set) and let it look at the actual pixels. Self-audits over-claim; this pass is what makes the run trustworthy.
+
+Fan out one `Agent` call per RN/IG post in a **single message** (concurrent) — the same count as Phase B, **each with `model: "sonnet"`** (same session-limit rationale). Each auditor:
 
 ```
 You are an INDEPENDENT, adversarial visual auditor for ONE SG Today post. You did NOT
@@ -534,11 +564,11 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
 3. Caption rules: {RN: all Chinese, ## 标题+## 正文, ≤10 tags, NEVER #SGToday |
    IG: English, ## Caption+## Hashtags, ≤20 tags, #SGToday OK}; hero/hook MUST NOT
    headline 免费/0元/$0/"free". Verify weekday matches the date.
-   **Lengths are NOT eyeballed — run the linter on this post's caption:**
-   `lintCaption(platform, readFileSync(captionPath,'utf8'))` from
-   `src/social/caption-lint.ts`. Non-empty result = FAIL. Bounds and the reason
-   behind each: `_shared/caption-limits.md`. (RN title ≤20 chars counting emoji;
-   IG body 150–500; Threads ≤500 PER POST incl. each variant; FB hook 60–80.)
+   **Do NOT count characters, canvas sizes, dead bands, slide counts or
+   `source_url` presence** — `social:caption-lint` and `social:image-lint`
+   already ran green on this post before you were dispatched, and they measure
+   those exactly. Spend your round on what only eyes can judge: collisions,
+   salience, rhythm, cropped sources, and copy that is not in the data.
 4. Count integrity: image count = caption numbered items = cover/title count; no duplicate
    event across two slides padding the count. **FAIL only below `eventFloor(theme,
    platform)` in `src/social/types.ts` — `tech` 6 on both platforms, every other theme
@@ -548,11 +578,11 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    both correct output. What DOES fail here is padding — a duplicated event, one event
    split across two slides, or filler added to reach 17.
 
-   **Repetition is the new thing to check.** At a 17-wide target the ≤2-per-cluster cap
+   **Repetition is the thing to check hardest.** At a 17-wide target the ≤2-per-cluster cap
    almost always ends up relaxed by `narrowCandidates`' backfill, so three-plus events
    from one cluster is now common. That is accepted at selection time, but it lands on
    Axis D (rhythm): four consecutive library storytimes reads as a broken post even
-   though every count check passes. Score Axis D harder than you would at 12 and call
+   though every count check passes. Weight Axis D heavily and call
    out runs of same-cluster slides so the renderer can re-order them apart.
    **Lead-time — note it, do NOT raise it as a MUST-FIX.** There is deliberately **no per-event
    lead-time filter anywhere in `src/social/`**; the only lead-time concept in code is at the
@@ -560,33 +590,26 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    `week-preview`/`tech`/`family`/`live-music` publish at **08:00 on the day they open**, so a
    same-day pick is structural to those themes, and the count floor is hard — dropping a pick
    would ship short, which is the worse defect. Report a sub-12h pick in one line as a known
-   limitation and move on. (This template used to say "flag any pick < 12h after publish", which
-   auditors read as a failure and raised on nearly every post of the 2026-09-05 run.)
+   limitation and move on — it is NOT a MUST-FIX.
 5. post.json: every event has non-empty source_url; count matches images.
-6. **Axis A type-size table — score EVERY row, on EVERY slide, including the cover.** Audits
-   historically checked only "schedule ≥40px, no clipping" and skipped the rest of the table; a
-   2026-09-05 sweep then found ~68 slides breaching the ≥60%-of-title schedule ratio and ~21 CJK
-   titles under the floor, on posts already scored "Axis A ✅". The table in
+6. **Axis A type-size table — score EVERY row, on EVERY slide, including the cover.** Check the
+   whole table, not just "schedule ≥40px, no clipping". The table in
    `_shared/social-post-self-audit.md` is specified at a 1200-wide canvas; at the production
    1080 canvas the CJK hero-title floor is **72px at weight ≥800** and the schedule must clear
    **40px absolute AND ≥60% of the title's font-size**. Where the renderer derives the schedule
-   from the title, **confirm the derived value actually reaches a `<text font-size>`** — one
-   renderer computed it into a variable and never used it, printing a hardcoded 26px.
-7. **Measure the cover.** Scan `cover.jpg` / `reel/00-cover.jpg` for the axis-C band exactly as
-   rigorously as an event slide. Four covers in the 2026-09-05 run shipped 605 / 372 / 344 / 344px
-   bands while audits recorded "cover: clean".
+   from the title, **confirm the derived value actually reaches a `<text font-size>`** — a
+   derivation computed into an unused variable leaves a hardcoded size on the slide.
+7. **Measure the cover** for the axis-C band exactly as rigorously as an event slide. Scanning
+   only event slides and recording "cover: clean" is the standing failure of this axis.
 8. **Repeated-device count is a grep, not an impression.** Enumerate each candidate chrome atom
    (kicker, schedule pill, footer CTA, fact card, eyebrow heading) across the post's renderers,
-   count the hits, and cross-check the pixels. No device on **≥3 slides**. Every skeleton
-   violation found in the 2026-09-05 run was a small chrome atom, and in every case the pass that
-   had just "fixed" it under-reported its own count (claimed 3 where grep found 5; claimed 1 where
-   3 remained).
-9. **Traceability after restructure.** Confirm every printed line traces to that event's own
-   scraped fields. **The poster image is not a source** — a time, host, cast list, employer or job
-   title legible on the artwork but absent from the fields counts as invented, and must be replaced
-   with 详情见官网 / "See Official Page". Check `caption.md` and `post.json` too; the same string is
-   usually in all three. Unsourced copy survived an earlier audit on one post and only surfaced
-   after a later pass rewrote the layout around it.
+   count the hits, and cross-check the pixels. No device on **≥3 slides**. Report the counted
+   number, not an estimate — an impression under-counts.
+9. **Traceability.** Confirm every printed line traces to that event's own scraped fields.
+   **The poster image is not a source** — a time, host, cast list, employer or job title legible
+   on the artwork but absent from the fields counts as invented, and must be replaced with
+   详情见官网 / "See Official Page". Check `caption.md` and `post.json` too; the same string is
+   usually in all three, and a restructure can carry it forward.
 
 ## Return (≤350 words)
 - Overall PASS / FAIL.
@@ -596,7 +619,21 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
 Specific + honest; don't invent issues.
 ```
 
-**Resolution loop:** collect all 12 verdicts. For every post with a FAIL or a MUST-FIX, re-dispatch the original renderer sub-agent (via SendMessage to its agentId, so it keeps context) with the auditor's MUST-FIX list and instruction to fix + re-render. Then re-audit ONLY the fixed posts. Repeat until every post is independently PASS. Selection-level findings (cluster-cap breach, duplicate event, off-persona lead) that can't be fixed by re-rendering go back to Phase A logic or are surfaced to the user as a known limitation — never silently shipped. Do NOT proceed to Step 5 with an unresolved FAIL.
+**Resolution loop.** Collect every verdict, then **sort the findings by blast radius before dispatching anything**:
+
+| Finding shape | Who fixes it |
+|---|---|
+| One slide in one post | **SendMessage** the original renderer (keeps its context) |
+| The same defect in ≥3 posts, or any change to a shared module / constant / call signature | **The main thread, directly.** One edit, then re-render the affected posts. |
+| A measurement or contrast rule | The shared module (`render-kit.ts` / `contrast.ts`) + a test — never twelve copies |
+| A data fact (price, venue name, non-SG venue) | `src/social/event-facts.ts` + a test, then re-run Phase A for the affected posts |
+
+**Never dispatch a sub-agent to change a constant or add an argument.** An agent
+pays its whole context load for a one-line edit, and dispatching a cross-cutting
+sweep per renderer multiplies one finding into twelve dispatches plus twelve
+re-audits. Make the shared edit in the main thread, then re-render.
+
+Re-audit ONLY the posts whose pixels actually changed. Repeat until every post is independently PASS. Selection-level findings (cluster-cap breach, duplicate event, off-persona lead) that can't be fixed by re-rendering go back to Phase A logic or are surfaced to the user as a known limitation — never silently shipped. Do NOT proceed to Step 5 with an unresolved FAIL.
 
 ### Step 5 — Verification + report
 
@@ -645,10 +682,9 @@ Two soft cross-checks (warn, don't block):
      clean.** Do NOT report the batch as ready while it exits non-zero. Limits and
      the reasoning behind each number: `_shared/caption-limits.md`.
 
-     Why a script and not a checklist item: Phase D scores six *visual* axes and
-     never counts a character, and these limits went unenforced for weeks while
-     written in the skills — roughly a quarter of captions were over, Instagram
-     worst. Asking a human to hand-check 16 files per run does not work.
+     It is a gate rather than a checklist item because Phase D scores six
+     *visual* axes and never counts a character, and hand-checking 16 caption
+     files per run does not hold.
 
   2. **Run the image linter — also a GATE, not advice.**
 
@@ -664,14 +700,9 @@ Two soft cross-checks (warn, don't block):
      `eventTarget` — a post short of target still passes). Exits non-zero and
      names the file, the measured value and the bound.
 
-     Why a script and not an audit item: the 2026-09-05 run put 12 posts through
-     **three** rounds of independent visual audit and still shipped four covers
-     with 344–605px bands, each recorded as "cover: clean" — the auditors' scans
-     were skipping covers. Run against every post on disk when it was written the
-     gate reported **42 posts, 18 FAIL (43%)**, while all 12 reworked posts from
-     that batch passed. Two auditors also returned contradictory figures for the
-     same band. A pixel-row scan is a computable fact; delegating it to judgement
-     is what failed. Logic + rationale: `src/social/image-lint.ts`.
+     A pixel-row scan is a computable fact, so it is a gate rather than an audit
+     item: visual auditors skip covers, disagree with each other on the same band,
+     and pass posts that measure over the ceiling. Logic: `src/social/image-lint.ts`.
 
      It does NOT check font sizes — the Axis A type-size table is invisible from
      pixels alone. That axis stays an auditor check until renderers record
@@ -719,7 +750,7 @@ Two soft cross-checks (warn, don't block):
 | Flag | Effect |
 |---|---|
 | `--date YYYY-MM-DD` | Override `release_date`. Must be a Monday. publish_dates derive from this. |
-| `--max-events N` | Cap events per post. Passed to ALL 8 jobs in Phase A. Default: rednote 12 / instagram 9 — leave unset unless you have a reason. |
+| `--max-events N` | Cap events per post. Passed to every Phase A job. Default: `eventTarget()` per theme (17 rednote / 14 instagram; `tech` 6) — leave unset unless you have a reason. |
 | `--themes a,b,c` | Restrict to a subset of {week-preview, tech, family, live-music, weekend-essentials, next-week}. Phase A still iterates in canonical order; this flag drops names. Useful for partial retries. |
 
 **No single-theme positional arg.** This skill is `weekly-batch` — name commits to batch semantics. For single-theme, use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
@@ -730,7 +761,7 @@ Two soft cross-checks (warn, don't block):
 |---|---|---|
 | `loadRecentSelectedUrls` returns empty for a non-first theme | Phase A | Means the previous theme's placeholder post.json wasn't written. Check that the previous job actually completed and wrote `output/social/{prev_pub_date}/{platform}/{prev_theme}/post.json`. |
 | Sub-agent runs `queryEvents` itself instead of reading /tmp file | Phase B | Sub-agent prompt didn't make AUTHORITATIVE clear enough. Re-dispatch with stronger framing. |
-| Two sub-agents pick the same marquee | Phase B output | Phase A dedup failed (probably parallel Phase A iteration somehow). Re-run Phase A serially. |
+| Two sub-agents pick the same marquee | Phase B output | Phase A dedup failed — usually because its jobs did not run strictly serially. Re-run Phase A serially. |
 | FB Group post reads as copy-paste of Page post | Phase C | Rewrite that theme's FB caption. FB groups have explicit "no-spam" rules. |
 | Cross-theme URL appears in ≥ 3 themes | Verify | Thin pool. Acceptable for the weakest week of a month. Don't auto-fix. |
 | RN↔IG overlap > 70% for a theme | Verify | Persona separation failed. Usually pool-thinness; sometimes a bug in `audience: "cn"` vs `audience: "general"`. Inspect events; rarely require manual intervention. |
@@ -756,6 +787,8 @@ Two soft cross-checks (warn, don't block):
 - Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
 - Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` — `loadRecentSelectedUrls` + the `-5` branch in `scoreEvent`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
+- Shared measurement for renderers: `apps/scraper/src/social/render-kit.ts` (width fitting, type floors) + `contrast.ts` (colour). Tests: `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
+- Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `__tests__/event-facts.test.ts`.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is still the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
 - Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventTarget()`; `eventFloor()` is only the lint/audit threshold.

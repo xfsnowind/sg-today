@@ -30,6 +30,7 @@ import {
   isMonday,
 } from "../src/social/phase-a.js";
 import { queryEvents, toSelectedEvent } from "../src/social/query.js";
+import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
 import { eventFloor } from "../src/social/types.js";
 import { THEMES } from "../src/social/types.js";
 
@@ -134,12 +135,32 @@ async function main() {
 
     // queryEvents already resolved a best image per pick (enrichImages defaults
     // to true), so no second enrichment pass is needed here.
-    const events = picked.map((e) => ({
-      ...toSelectedEvent(e),
-      description: e.description ?? "",
-      source: e.source,
-      source_url: e.source_url,
-    }));
+    // Resolve the two fact classes that a renderer must NOT derive for itself.
+    // Twelve parallel renderers deriving them twelve times is how a stadium
+    // tour got a 免费 pill (price "Free" vs is_free false) and how Geylang East
+    // shipped as 加冷东. One answer, computed once, read by all of them.
+    const events = picked.map((e) => {
+      const sel = toSelectedEvent(e);
+      const pf = priceFact(sel);
+      return {
+        ...sel,
+        description: e.description ?? "",
+        source: e.source,
+        source_url: e.source_url,
+        /**
+         * AUTHORITATIVE price. kind "unknown" means the source's own fields
+         * disagree or quote no amount — print 详情见官网 / "See Official Page".
+         * Never re-derive a free claim from `price` or `is_free` alone.
+         */
+        price_fact: pf,
+        /**
+         * AUTHORITATIVE Chinese venue name (rednote). Unknown tokens are left
+         * in English on purpose — that is correct output; an invented
+         * translation is not. Do not translate the venue by hand.
+         */
+        venue_zh: localizeVenueZh(sel.venue),
+      };
+    });
 
     const tmpPath = `/tmp/${job.platform}-${job.theme}.json`;
     writeFileSync(tmpPath, JSON.stringify({ events, dateRange, releaseDate: pub }, null, 2));
@@ -183,7 +204,9 @@ async function main() {
             image_url: e.image_url,
             time: e.time,
             venue: e.venue,
+            venue_zh: e.venue_zh,
             price: e.price,
+            price_fact: e.price_fact,
           })),
         },
         null,

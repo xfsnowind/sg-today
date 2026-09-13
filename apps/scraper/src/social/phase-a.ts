@@ -17,6 +17,7 @@
 import type { Event } from "@sg-today/types";
 import type { Audience } from "./query.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
+import { isNonSingapore } from "./event-facts.js";
 
 /** Weekday offset from the Monday release date to each theme's publish date. */
 const THEME_DAY_OFFSET: Record<ThemeKey, number> = {
@@ -351,7 +352,11 @@ export function narrowCandidates(candidates: Event[], target: number): Event[] {
       isVietnameseOrOnline(e) ||
       isLearnLang(e) ||
       isSalesPitch(e) ||
-      isTitleTooShort(e)
+      isTitleTooShort(e) ||
+      // A venue outside Singapore is not a Singapore event. Overseas resale
+      // listings arrive through SISTIC carrying their real venue; matching on
+      // the venue (never the title) keeps foreign acts playing here.
+      isNonSingapore(e)
     )
       continue;
     const k = activityKey(e);

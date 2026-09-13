@@ -1,0 +1,234 @@
+// Derived, renderer-safe facts about a picked event.
+//
+// Phase A attaches these to /tmp/{platform}-{theme}.json so the twelve parallel
+// Phase B renderers read one resolved answer instead of each deriving its own.
+// Every function here exists because the same defect class reached the rendered
+// pixels and then cost one fix agent per renderer to undo.
+
+/** What a slide may print for price, and whether the free claim is licensed. */
+export type PriceFact = {
+  kind: "free" | "paid" | "unknown";
+  /** Print verbatim. Empty for "unknown" — the caller prints its own fallback. */
+  text: string;
+};
+
+const FREE_TEXT = /^(free|免费|免費|\$?0(\.00)?|no charge|gratis)$/i;
+/** A price string only counts as a price if it actually quotes a number. */
+const HAS_AMOUNT = /\d/;
+
+/**
+ * Resolve `price` against `is_free`. **A free claim requires both to agree.**
+ *
+ * Either field alone is untrustworthy: one event arrived with `price: "Free"`
+ * and `is_free: false` and a slide printed 免费 on a paid stadium tour. So
+ * disagreement — in either direction — degrades to "unknown", and the caller
+ * prints 详情见官网 / "See Official Page" rather than a number or a claim.
+ */
+export function priceFact(e: { price?: string | null; is_free?: boolean }): PriceFact {
+  const raw = (e.price ?? "").trim();
+  const isFree = e.is_free === true;
+  const looksFree = raw !== "" && FREE_TEXT.test(raw);
+
+  if (isFree && looksFree) return { kind: "free", text: raw };
+  if (isFree || looksFree) return { kind: "unknown", text: "" }; // the fields disagree
+  if (raw !== "" && HAS_AMOUNT.test(raw)) return { kind: "paid", text: raw };
+  return { kind: "unknown", text: "" };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Non-Singapore events
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Foreign place tokens that appear in a VENUE name. Overseas resale listings
+ * reach the SISTIC feed (`axs-` ids) carrying their real venue.
+ *
+ * ADD freely. Do NOT extend this to titles: for the live-music theme, Japanese
+ * and Korean acts playing Singapore are the norm, so a title match would drop
+ * real events — "YOASOBI Asia Tour" at Singapore Indoor Stadium is exactly the
+ * kind of pick the theme exists for.
+ */
+const FOREIGN_VENUE_TOKENS = [
+  "yokohama",
+  "tokyo",
+  "osaka",
+  "nagoya",
+  "saitama",
+  "fukuoka",
+  "sapporo",
+  "kyoto",
+  "seoul",
+  "busan",
+  "incheon",
+  "taipei",
+  "kaohsiung",
+  "hong kong",
+  "macau",
+  "shanghai",
+  "beijing",
+  "guangzhou",
+  "shenzhen",
+  "chengdu",
+  "bangkok",
+  "jakarta",
+  "surabaya",
+  "manila",
+  "kuala lumpur",
+  "johor",
+  "penang",
+  "genting",
+  "hanoi",
+  "ho chi minh",
+  "phnom penh",
+  "sydney",
+  "melbourne",
+  "brisbane",
+  "perth",
+  "auckland",
+  "mumbai",
+  "delhi",
+  "bengaluru",
+  "dubai",
+  "london",
+  "paris",
+  "berlin",
+  "new york",
+  "los angeles",
+];
+
+/** The venue as it reaches this module: a joined `venues` row, or a flat string. */
+type VenueLike = string | { name?: string | null } | null | undefined;
+
+function venueName(v: VenueLike): string {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object") return v.name ?? "";
+  return "";
+}
+
+/**
+ * True when the venue names a place outside Singapore. **Venue only** — see
+ * `FOREIGN_VENUE_TOKENS` for why the title must not be consulted.
+ *
+ * Accepts both shapes on purpose: `narrowCandidates` filters raw `Event`s,
+ * where `venue` is the joined `venues` row, while anything downstream of
+ * `toSelectedEvent` holds a flat string. Reading only one shape makes the
+ * filter compare against "[object Object]" and match nothing.
+ *
+ * An event with no venue is KEPT. Many scrapers leave `venue_id` null and the
+ * venue is only recovered from the description later, so absence here means
+ * "not known yet", not "not in Singapore".
+ */
+export function isNonSingapore(e: { venue?: VenueLike; title?: string | null }): boolean {
+  const v = venueName(e.venue).toLowerCase();
+  if (v.trim() === "") return false; // unknown venue: keep it, do not guess
+  if (v.includes("singapore")) return false;
+  return FOREIGN_VENUE_TOKENS.some((t) => v.includes(t));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Venue names in Chinese
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Singapore place names and venue-type words in Chinese.
+ *
+ * A lookup rather than free-hand translation because free-hand got it wrong
+ * three times in one run, and one of the "corrections" was itself wrong. ADD
+ * entries freely; do not rewrite an existing one without checking the official
+ * Chinese name (LTA / NLB / the venue's own site).
+ */
+export const VENUE_ZH: Record<string, string> = {
+  // Towns and planning areas. Longest match wins, so "Geylang East" must be
+  // present alongside "Geylang".
+  "Geylang East": "芽笼东",
+  "Geylang Serai": "芽笼士乃",
+  Geylang: "芽笼",
+  "Pasir Ris": "巴西立",
+  Woodlands: "兀兰",
+  "Ang Mo Kio": "宏茂桥",
+  "Toa Payoh": "大巴窑",
+  "Bukit Panjang": "武吉班让",
+  "Bukit Merah": "红山",
+  "Bukit Batok": "武吉巴督",
+  "Bukit Timah": "武吉知马",
+  "Choa Chu Kang": "蔡厝港",
+  "Jurong East": "裕廊东",
+  "Jurong West": "裕廊西",
+  Jurong: "裕廊",
+  Tampines: "淡滨尼",
+  Bedok: "勿洛",
+  Bishan: "碧山",
+  Yishun: "义顺",
+  Sengkang: "盛港",
+  Punggol: "榜鹅",
+  Hougang: "后港",
+  Clementi: "金文泰",
+  Queenstown: "女皇镇",
+  Serangoon: "实龙岗",
+  Sembawang: "三巴旺",
+  Kallang: "加冷",
+  "Marine Parade": "马林百列",
+  "Marina Bay": "滨海湾",
+  Changi: "樟宜",
+  Katong: "加东",
+  Chinatown: "牛车水",
+  "Little India": "小印度",
+  Bugis: "武吉士",
+  Orchard: "乌节",
+  Novena: "诺维娜",
+  "Tiong Bahru": "中峇鲁",
+  "Paya Lebar": "巴耶利峇",
+  Kovan: "高文",
+  Tanjong: "丹戎",
+  Harbourfront: "港湾",
+  // Venue-type words. Longer phrases first for the same reason.
+  "Regional Library": "区域图书馆",
+  "Public Library": "公共图书馆",
+  "Indoor Stadium": "室内体育馆",
+  "Community Club": "民众俱乐部",
+  "Community Centre": "社区中心",
+  "Concert Hall": "音乐厅",
+  "National Gallery": "国家美术馆",
+  "National Museum": "国家博物馆",
+  "Botanic Gardens": "植物园",
+  "Gardens by the Bay": "滨海湾花园",
+  "Science Centre": "科学馆",
+  "Art Museum": "美术馆",
+  Esplanade: "滨海艺术中心",
+  Library: "图书馆",
+  Stadium: "体育场",
+  Theatre: "剧院",
+  Museum: "博物馆",
+};
+
+// Longest key first so "Geylang East" wins over "Geylang" and "Regional
+// Library" over "Library". Computed once, not per call.
+const VENUE_ZH_KEYS = Object.keys(VENUE_ZH).sort((a, b) => b.length - a.length);
+
+/**
+ * Replace every known English place / venue-type token with its Chinese name,
+ * leaving anything unknown exactly as it was.
+ *
+ * Leaving a name in English is the correct outcome for an unlisted venue — an
+ * invented translation reads as authoritative and is how 加冷东 shipped for
+ * Geylang East.
+ */
+export function localizeVenueZh(venue: string): string {
+  if (!venue) return venue;
+  let out = "";
+  let i = 0;
+  outer: while (i < venue.length) {
+    for (const k of VENUE_ZH_KEYS) {
+      if (venue.startsWith(k, i)) {
+        out += VENUE_ZH[k];
+        i += k.length;
+        continue outer;
+      }
+    }
+    out += venue[i];
+    i += 1;
+  }
+  // Token substitution leaves the spaces that separated English words; a
+  // Chinese string does not want them.
+  return out.replace(/(?<=[一-鿿])\s+(?=[一-鿿])/g, "");
+}
