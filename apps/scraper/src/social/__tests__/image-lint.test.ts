@@ -75,6 +75,30 @@ describe("maxFlatBand", () => {
   it("reports the band's mean luminance", () => {
     expect(maxFlatBand([...textured(10), ...flat(50, 241)]).mean).toBeCloseTo(241, 0);
   });
+
+  // REGRESSION (2026-09-13). sdMax shipped at 2, which is below the noise floor
+  // JPEG encoding leaves on a genuinely uniform fill. Measured on the weekly
+  // batch: a flat chrome area reads sd ≈ 8.2–8.7 per row, not ≈ 0, so every one
+  // of those bands scored as textured and the gate returned PASS.
+  //
+  // Three independent audits measured bands the gate had cleared — rednote
+  // week-preview event-5 at ~280px (gate said 50), rednote family event-7 at
+  // ~590px (gate said 204) and event-14 at ~590px (gate said 171). A sweep over
+  // all 179 images of the batch flipped 11 of them (6%) from PASS to FAIL once
+  // sdMax cleared the noise floor, and the previously-clean 168 stayed clean —
+  // so the miss was the threshold, not the algorithm.
+  it("treats a JPEG-noisy uniform fill as flat, not textured", () => {
+    const jpegFlat = (n: number, mean = 240) =>
+      Array.from({ length: n }, () => ({ mean, sd: 8.6 }));
+    expect(maxFlatBand([...textured(100), ...jpegFlat(300)]).length).toBe(300);
+  });
+
+  // The guard on the other side: raising sdMax must not swallow real content.
+  // Body copy and photo detail measure far above the noise floor.
+  it("still reports zero for rows carrying actual content", () => {
+    const lowContrastText = Array.from({ length: 400 }, () => ({ mean: 200, sd: 22 }));
+    expect(maxFlatBand(lowContrastText).length).toBe(0);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

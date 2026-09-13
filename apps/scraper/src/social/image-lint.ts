@@ -105,7 +105,11 @@ export interface FlatBandOptions {
  * pixels — the distinction two audits got wrong in opposite directions.
  */
 export function maxFlatBand(rows: RowStat[], opts: FlatBandOptions = {}): FlatBand {
-  const sdMax = opts.sdMax ?? 2;
+  // 10, not 2. JPEG encoding leaves a per-row noise floor of sd ≈ 8.2–8.7 on a
+  // genuinely uniform fill, so the original 2 classified every real dead band
+  // as textured and the gate passed it. See the regression test for the three
+  // audit-confirmed misses and the 179-image sweep that fixed the value.
+  const sdMax = opts.sdMax ?? 10;
   const meanDrift = opts.meanDrift ?? 6;
 
   let best: FlatBand = { length: 0, startRow: 0, endRow: -1, mean: 0 };
