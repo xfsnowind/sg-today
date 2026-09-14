@@ -35,11 +35,11 @@ The constraints:
 
 **Anti-pattern this section is guarding against.** A render run where:
 
-- Every slide opens with `<text x=80 y=160>SG TODAY · NN/08</text>` and `<text x=… y=160>CATEGORY</text>` in the same positions, same font-size, same letter-spacing.
-- Every slide closes with `<rect x=0 y=1420 width=1200 height=80 fill=ink/>` carrying the same `SG TODAY · 周末… · NN/08` left + `详情请访问 sgtoday.sg` right strip.
+- Every slide opens with `<text x=80 y=160>SG TODAY · NN</text>` and `<text x=… y=160>CATEGORY</text>` in the same positions, same font-size, same letter-spacing.
+- Every slide closes with a full-width footer `<rect>` carrying the same `SG TODAY · 周末… · NN` left + `详情请访问 sgtoday.sg` right strip.
 - Every slide has a CJK title at the same baseline above the photo, an EN sub-title at the same baseline below the CJK, a `周X · HH:MM` schedule pill in the same position, a `📍venue · 免费` line in the same position.
 
-If you find yourself copy-pasting any of the above into a second renderer, **STOP and reread the catalog entry for the second combo**. S04-color-block does NOT want a top "SG TODAY · NN/08" kicker — it wants a saturated colour block carrying reversed type. S05-mega-letter-frame does NOT want a bottom typographic strip — it wants four oversize CJK glyphs anchoring the corners.
+If you find yourself copy-pasting any of the above into a second renderer, **STOP and reread the catalog entry for the second combo**. S04-color-block does NOT want a top "SG TODAY · NN" kicker — it wants a saturated colour block carrying reversed type. S05-mega-letter-frame does NOT want a bottom typographic strip — it wants four oversize CJK glyphs anchoring the corners.
 
 Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example. **Both layers must show up in the rendered slide.** If a slide could be re-skinned from S04 to S13 by only changing colour values, the Style Example wasn't honoured — it was reduced to a palette pick.
 
@@ -110,7 +110,7 @@ Prefer the **most specific** treatment that fits — only fall back to a general
 **Frame ratio rule:** Each frame matches its own source aspect (contain on both). Inter-frame gutter ≥ 40px on a 1200px canvas.
 **Best when:** You have two genuinely complementary photos for the same event — e.g. a workshop poster + the workshop's output, a venue exterior + an interior detail, a chef + the dish.
 **Avoid when:** You only have one source photo (don't synthesize a fake second image). Also avoid when the two photos clash in palette or subject scale — they need to read as siblings, not strangers.
-**Pipeline caveat:** P03 requires the bespoke P×S path with two `image_url` inputs. Persist both on `events[i]` (e.g. `image_url_a`, `image_url_b`) so reruns reproduce. (The legacy `LAYOUTS` module was single-image only; it is now deprecated, so this caveat is mostly historical — but the two-image data shape is still the right thing to persist.)
+**Pipeline caveat:** P03 requires the bespoke P×S path with two `image_url` inputs. Persist both on `events[i]` (e.g. `image_url_a`, `image_url_b`) so reruns reproduce.
 
 ### P04 — Strip-Cut
 **Thumb:** `template-thumbs/P04-strip-cut.jpg`
@@ -353,7 +353,7 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
 
-**Reference renderer:** none on disk (the `scripts/_*` scratch family was swept 2026-09-05; build from this catalog). Write yours as `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implements C02 for both rednote and instagram in the same script.
+**Reference renderer:** expect none on disk — `scripts/_*` is gitignored wholesale, so build from this catalog. Write yours as `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implement C02 for both rednote and instagram in the same script.
 
 ### C03 — Duotone Type Cover (typographic-only, no photo)
 
@@ -504,9 +504,9 @@ Reference thumb: `template-thumbs/sgtoday-swiss-color-block.jpg`.
 
 ### C01 — Photo Mosaic (legacy — kept for reference, prefer C02)
 
-Earlier cover layout: 9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip. Documented at `apps/scraper/output/social/{date}/{platform}/family/cover.jpg` (was `.png` before 2026-06-03).
+9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip.
 
-C01 is preserved as the fallback when C02's clean grid fails (e.g. 8 visually-identical posters), but C02 is the launch default for new posts. Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retrospective analysis.
+Use C01 only as the fallback when C02's clean grid fails (e.g. 8 visually-identical posters); C02 is the default. Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retrospective analysis.
 
 ---
 

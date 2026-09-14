@@ -32,7 +32,7 @@ The original event photo **MUST** be rendered with `preserveAspectRatio="xMidYMi
 
 **Hard ban — no `slice` anywhere on the event poster image.** This rule has zero exceptions for event posters / NLB-NParks-Eventbrite-Meetup hero photos. The only legitimate uses of `slice` in the codebase are:
 
-- Cover slide (`cover.png` from `C01-photo-mosaic`) — the cover's purpose is a unified mosaic look, where cropping is an accepted aesthetic.
+- Cover slide (`cover.jpg` from `C01-photo-mosaic`) — the cover's purpose is a unified mosaic look, where cropping is an accepted aesthetic.
 - Pure decorative background fills derived from the photo (a blurred backdrop letterbox layer) — and only when the main `meet` photo is also present on the same slide.
 
 If a per-slide event renderer uses `preserveAspectRatio="xMidYMid slice"` to fit the photo into a tall band, **this is a blocking violation**. The reader loses the top or bottom of the source poster — typically the artist names, the supporting cast, the date stamp, or the event subtitle. Fitting a 1:1 source poster into an 800px-tall band with `slice` crops both the headline and the cast strip.
@@ -43,85 +43,81 @@ If a per-slide event renderer uses `preserveAspectRatio="xMidYMid slice"` to fit
 
 - **Match the frame aspect to the source.** Read the source image dimensions first (`file <path>` or `sharp(buf).metadata()`). If the source is 3:4, the frame must be 3:4 — then `contain` produces zero letterbox AND zero crop. Don't pick a frame aspect first and then complain about letterbox.
 - **Letterbox when aspect mismatch is unavoidable.** Some P-treatments demand a fixed frame ratio (e.g. P15-diagonal's wedge, P02-edge-bleed's right column). If the source photo's aspect doesn't fit, fill the unused band with `palette.paper` or `palette.ink` (a flat colour, not blur) and keep the photo intact. Letterbox is acceptable; cropping is not.
-- **If the source is itself a composed poster** (e.g. an `event-N.png` under `apps/scraper/output/social/`, which is **NOT** a raw event photo), it usually already contains title / venue / time / price burned into the image. In that case the outer chrome **MUST NOT repeat** that meta — write the slide so the source poster IS the meta and external chrome only adds category framing + CTA. Failing this rule produces a "two titles, two price chips" double-stamp.
+- **If the source is itself a composed poster** (e.g. an `event-N.jpg` under `apps/scraper/output/social/`, which is **NOT** a raw event photo), it usually already contains title / venue / time / price burned into the image. In that case the outer chrome **MUST NOT repeat** that meta — write the slide so the source poster IS the meta and external chrome only adds category framing + CTA. Failing this rule produces a "two titles, two price chips" double-stamp.
   - **Better fix**: don't use a composed poster as a "raw" image. Always fetch the true `events.image_url` (Supabase) which is the source venue's poster/photo, not your own previous output. The `sg-today-rednote` / `sg-today-instagram` Step 1 (queryEvents + image-enricher) guarantees this when followed correctly.
 
-**Post-render verification:** open each rendered PNG and check the photo region — can you see the full source poster, including its top edge, bottom edge, and any text burned into it (title / cast / dates)? If any edge is missing, the renderer used `slice` and must be rewritten with `meet` + letterbox.
+**Post-render verification:** open each rendered JPG and check the photo region — can you see the full source poster, including its top edge, bottom edge, and any text burned into it (title / cast / dates)? If any edge is missing, the renderer used `slice` and must be rewritten with `meet` + letterbox.
 
-### 3. Source PNG identity — verify before you compose
+### 3. Source-image identity — verify before you compose
 
-Before piping a PNG into a layout, **prove it is the raw event image, not an SG Today render**. Concrete checks:
+Before piping an image into a layout, **prove it is the raw event image, not an SG Today render**. Concrete checks:
 
-- **Path test:** if the path is under `apps/scraper/output/social/<date>/<platform>/<theme>/event-*.png`, it is a composed SG Today slide, not a raw photo. Don't use it as a base. Re-run Step 1 of the platform skill to fetch the real `events.image_url`, or download it directly via the `source_url` in `post.json` if Supabase is unavailable.
-- **Dimension test:** sources from SISTIC / NLB / Eventbrite / OnePA / STB are usually ≥1000px on the long edge with a single subject. A 1080×1440 PNG that "looks like an SG Today card" is an SG Today render — drop it.
-- **Pixel test:** open the PNG. If you can read "sgtoday.sg" or our gradient pill or our SG Today logo *inside the photo*, it's an SG Today render. Stop. Refetch.
+- **Path test:** if the path is under `apps/scraper/output/social/<date>/<platform>/<theme>/event-*.jpg`, it is a composed SG Today slide, not a raw photo. Don't use it as a base. Re-run Step 1 of the platform skill to fetch the real `events.image_url`, or download it directly via the `source_url` in `post.json` if Supabase is unavailable.
+- **Dimension test:** sources from SISTIC / NLB / Eventbrite / OnePA / STB are usually ≥1000px on the long edge with a single subject. A 1080×1440 image that "looks like an SG Today card" is an SG Today render — drop it.
+- **Pixel test:** open the JPG. If you can read "sgtoday.sg" or our gradient pill or our SG Today logo *inside the photo*, it's an SG Today render. Stop. Refetch.
 
-### 4. Lead-time buffer — event must not be past or "very close"
+### 4. Lead-time — report it, do NOT reject on it
 
-Every event in the post must be both **future-dated** AND **far-enough-in-the-future for the reader to act on it**. A 1.5-hour-from-now event is technically future, but by the time a rednote/IG user sees the post, scrolls, saves, decides — it's already happening. That's useless content.
+**There is no per-event lead-time filter in `src/social/`, and you must not add
+one at audit time.** The only lead-time concept in code is at the release-date
+level: `resolveReleaseDate` refuses a Monday that has already arrived.
 
-**Rule.** Given `R` = release datetime (post publish time, default `YYYY-MM-DD 09:00 SGT` derived from the output directory date), every selected event's `start_time` must satisfy:
+A short-notice pick is structural, not a defect. `week-preview`, `tech`, `family`
+and `live-music` all publish at **08:00 on the day they open**, so a same-day
+event is exactly what those themes are for; and the count floor is hard, so
+dropping a pick to buy lead time ships the post short — the worse defect.
 
-```
-event.start_time >= R + 12 hours
-```
+So: **note a sub-12h pick in one line as a known limitation and move on. It is
+never a MUST-FIX.**
 
-12 hours is the default buffer for rednote / instagram / fb / threads (typical "see → save → act" window on these feeds).
+Two things that ARE defects, because they misstate the event rather than
+shorten its notice:
 
-**Concrete enforcement before composing slides:**
+- **A past occurrence of a recurring series.** `start_time` is yesterday and the
+  slide names a weekday that has gone. The slide must carry the occurrence that
+  the reader can still attend.
+- **A multi-day event phrased as a start moment that has passed.** Exhibitions,
+  festivals and long-running tours are valid while `end_time` is still ahead —
+  phrase the schedule as the date range, not the original start.
 
-1. For each event candidate, compute `hours_after_R = (event.start_time - R) / 3600`.
-2. If `hours_after_R < 0` → **PAST** (reject).
-3. If `0 <= hours_after_R < 12` → **TOO CLOSE** (reject).
-4. If `hours_after_R >= 12` → accept.
-
-**Exceptions** (still accept under these conditions):
-
-- **Multi-day events / exhibitions / festivals / long-running tours.** Use `end_time` for the check instead of `start_time`: as long as `end_time >= R + 12h` (i.e. the event is still happening for at least one more day after the buffer), it remains a valid pick. Phrase the schedule as the date range, not the original start moment that's already passed.
-- **Recurring series.** Pick the NEXT future occurrence (not the series-first occurrence). Query Supabase for the next session whose `start_time >= R + 12h`. The slide displays that occurrence's date, not the original series start.
-
-**Anti-patterns to watch for:**
-
-- A recurring-series event (most NLB community events, weekly tai-chi groups, ongoing storytimes) selected on its **previous** occurrence — `start_time` is yesterday, the slide says "Mon" but the post releases on Wednesday. Fix: when the series is recurring, query for the next future session whose `start_time >= R + 12h`, not the series-first row.
-- A same-day-evening live gig (typical `Wed 8 PM` for a `Wed 9 AM` release = +11h ahead). Looks future but the reader sees the post in the morning and the gig is the same evening — no time to plan. Fix: pick a Thu/Fri/Sat instance of the same series instead, or drop the event.
-- A workshop / sketching meetup +1.5h ahead. Same problem at a smaller scale. Fix: same-series next session or persona-suitable alternative.
+Both are fixed in the copy, from the fields already in
+`/tmp/{platform}-{theme}.json`. **Do not re-query Supabase** to hunt for a later
+occurrence; the Phase A selection is authoritative.
 
 ### 5. Each `(P, S)` combo renderer is structurally independent
 
 The `P × S` catalog promises that different combos produce **visibly different posters**, not the same poster with the photo region swapped. To honour that promise:
 
-- **No shared SVG header / footer / schedule-pill / callout / kicker helper across combos.** It is tempting to write `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()`, `TOP_KICKER()` as reusable functions and have each combo only swap the photo region. **Do not.** When every combo starts with the same `<text x=80 y=160>SG TODAY · NN/08</text>` kicker and ends with the same dark `<rect x=0 y=1420>` footer bar, the 8-slide carousel looks like one design with palette variants — even though the combos are technically different.
+- **No shared SVG header / footer / schedule-pill / callout / kicker helper across combos.** It is tempting to write `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()`, `TOP_KICKER()` as reusable functions and have each combo only swap the photo region. **Do not.** When every combo starts with the same `<text x=80 y=160>SG TODAY · NN</text>` kicker and ends with the same dark `<rect x=0 y=1420>` footer bar, the carousel looks like one design with palette variants — even though the combos are technically different.
 - **Each combo renderer writes its own complete SVG.** Independent decisions per combo for:
   - Title position (top-left / centred / corner-stacked / vertical / cross-seam / spread-letterspaced).
   - Schedule expression (pill / typographic line / inset dark strip / embedded inside the color block / no pill at all).
   - Footer form (pill CTA / typographic bottom strip / corner badge / 4-column tag bar / handwritten signature line — never one fixed shape).
-  - Whether a top "SG TODAY · NN/08" kicker even exists. Most combos do NOT want one — the kicker is one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
+  - Whether a top "SG TODAY · NN" kicker even exists. Most combos do NOT want one — the kicker is one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
   - Decoration kit (flowers + brush headline for `S09`; saturated color block + reversed type for `S04`; oversize CJK + spaced bilingual for `S13`).
 - **"Tool function" vs "shared visual skeleton" — the dividing line.** Utility helpers that compute or format are fine to share: `derivePaletteFromImage`, `weekdayZh`, `embedAsBase64`, `escapeXml`, `wrapCJK`, font-family constants. Helpers that **emit SVG node strings reused across combos** are the forbidden kind, regardless of how they're named — `renderTopKicker()`, `renderSchedulePill()`, `renderFooterStrip()`, even `renderSchedulePillAt(x,y,…)` with parameters. Parameters don't save it. If the *shape and idiom* of the node group is identical across renderers, it's a shared skeleton.
-- **It is the small chrome atoms that actually break this rule — and you must `grep`, not eyeball.** Reviewers look at photo treatment and body layout, decide "these read as distinct designs", and miss that one tiny node group is copy-pasted underneath. Every violation found on 2026-09-05 was of exactly this shape, and **in each case the pass that had just "fixed" it under-reported its own count**:
-  - a schedule pill on 3 slides where only the `width` differed (RN weekend-essentials);
-  - a top-left `LABEL · SUBLABEL` kicker on 3 (IG week-preview) — the rework's report claimed "only 1 left";
-  - a closing highlight card (`rx=14` rect + label + body at fixed +44/+84 offsets) on 6 of 9 (IG weekend-essentials) — an earlier audit had signed these off as "genuinely varied" after reading only their *labels*;
-  - a footer CTA strip on 6 of 12 (RN next-week);
-  - a `ctaLine()` helper on 9 of 9 plus a "GOOD TO KNOW" label on 5 (IG family) — self-reported as "3".
+- **It is the small chrome atoms that break this rule — and you must `grep`, not eyeball.** Photo treatment and body layout can read as distinct designs while one tiny node group is copy-pasted underneath. The atoms to enumerate:
+  - a schedule pill that differs only in `width`;
+  - a top-left `LABEL · SUBLABEL` kicker;
+  - a closing highlight card (`rx` rect + label + body at fixed offsets);
+  - a footer CTA strip, or a `ctaLine()`-style helper;
+  - a recurring eyebrow label such as "GOOD TO KNOW".
 
-  So: **enumerate each candidate device with a grep across the renderers, count the hits, and cross-check against the pixels.** Threshold: no device on **≥3 slides**. A count you arrived at by looking is not a count.
+  **Enumerate each candidate device with a grep across the renderers, count the hits, and cross-check against the pixels.** Threshold: no device on **≥3 slides**. Report the counted number — a count you arrived at by looking is not a count, and reading only the atoms' *labels* misses identical shapes carrying different text.
 - **What the "required editorial slot" carve-out does and does not license.** Pre-flight #7 mandates a heading + bullets + pull-quote + CTA on every slide, so that *content* recurring is correct and is not a violation. It does **not** license one identical node shape at one identical position carrying it. Judge the shape, not the presence.
 - **The catalog reference image is the spec.** If `S09-collage-strips.jpg` shows pink daisies + handwritten title + tilted strips and your renderer skips the daisies and renders horizontal strips, the renderer doesn't match S09 — it's a different style. Re-read the thumbnail before writing the function.
 
 **Corner-window diversity test (executable).** Run this against the rendered carousel *before* declaring the run complete:
 
-1. Pick 4 fixed coordinate windows on the 1200 × 1500 canvas:
-   - Top-left: `(0..240, 0..240)`.
-   - Top-right: `(960..1200, 0..240)`.
-   - Bottom-left: `(0..240, 1260..1500)`.
-   - Bottom-right: `(960..1200, 1260..1500)`.
-2. For each window, list which `<text>` / `<rect>` nodes from each of the 8 SVG strings fall inside (after rounding positions to 20px).
-3. Count how many slides put a node in that window with the **same string content** (modulo the `NN/08` index), **same font-size**, **same fill colour**, **same position (20px rounding)**.
-4. **Fail** the audit if any single chrome element appears in the same corner-window on **more than 2 of 8 slides**. Symptom: every slide has `SG TODAY · NN/08` in top-left at `(80, 80)` at 20px, fill `palette.ink`. That's 8/8 occupancy — far over the ≥3 fail threshold.
-5. Fix by rewriting the offending renderers to move the element somewhere completely different on at least 5 of the 8 slides — e.g. drop the top-left kicker on 5 slides and let those slides anchor the kicker as a corner badge, an inset card, a vertical mark on the right, or omit it entirely if the Style Example doesn't call for one.
+1. Pick a corner window of `W/5 × H/6` at each of the four corners, derived from
+   the canvas you actually rendered (rednote 1080×1440 → 216×240; instagram
+   1080×1920 → 216×320). Do not hardcode coordinates — the two platforms differ.
+2. For each window, list which `<text>` / `<rect>` nodes from each slide's SVG fall inside (after rounding positions to 20px).
+3. Count how many slides put a node in that window with the **same string content** (modulo a per-slide index), **same font-size**, **same fill colour**, **same position (20px rounding)**.
+4. **Fail** the audit if any single chrome element appears in the same corner-window on **≥3 slides**. Symptom: every slide carries the same `SG TODAY · NN` kicker in top-left at the same coordinates, size and fill — full occupancy, far over the threshold.
+5. Fix by rewriting the offending renderers to move the element somewhere completely different on enough slides to clear the threshold — anchor it as a corner badge, an inset card, a vertical mark on the right, or omit it entirely where the Style Example doesn't call for one.
 
-**Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: 8 slides look identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". This can ALSO happen without explicit helper functions — if you write the SVG body inline but copy-paste the same `<text x=80 y=80>SG TODAY · NN/08</text>` / `<rect x=0 y=1420 …/>` blocks into every renderer, the result is the same. Fix: delete the shared nodes (the named helpers if any, OR the copy-pasted inline blocks) and let each combo's renderer write its own complete SVG from scratch (~150–200 LOC per combo). You're rendering ~4–8 distinct combos for THIS run, not all 224 theoretical ones — the LOC budget is tractable.
+**Anti-pattern to watch for:** A render script that defines `SVG_HEAD()`, `SCHEDULE_PILL()`, `CALLOUT()`, `FOOTER()` as shared helpers and lets each combo only swap the photo region. The result: every slide looks identical except for the photo. Symptom: user says "the layouts are all the same, just different palette". This can ALSO happen without explicit helper functions — if you write the SVG body inline but copy-paste the same `<text x=80 y=80>SG TODAY · NN</text>` / `<rect x=0 y=1420 …/>` blocks into every renderer, the result is the same. Fix: delete the shared nodes (the named helpers if any, OR the copy-pasted inline blocks) and let each combo's renderer write its own complete SVG from scratch (~80–140 LOC per combo). You only render the handful of distinct combos THIS run needs, not all 224 theoretical ones — the LOC budget is tractable.
 
 **Repeating a P×S combo is allowed — and often correct.** This pre-flight enforces *no shared visual skeleton*, NOT *every slide must use a different P×S*. A carousel shipping 3 slides on the same P×S still reads as varied as long as each slide's editorial body slot (see Pre-flight #7) carries different cast strips / bullets / sub-line copy. The chassis can repeat; the cargo must not. Don't waste render budget force-diversifying P×S choices when the events naturally cluster into the same recommendation slot — repeat the combo and invest the budget in differentiating each slide's body content.
 
@@ -145,7 +141,7 @@ For instagram (`audience: "general"`): de-prioritise pure CJK-only events, touri
 - **How to audit.** After the event list is fixed (post `queryEvents()`, pre-render), label each event with one cluster and count. If any cluster has count ≥ 3, reject the list and re-pick — walk the ranked candidates and skip any whose cluster is already at 2.
 - **Why this matters.** A carousel is a *guide*, not a campaign. 3+ reading events in a "weekend free" guide reads as "we couldn't find anything else." Visual variety from P×S diversity cannot rescue topical monotony.
 
-**Anti-pattern this rule prevents:** a "weekend free" guide where 4 of 8 slides are all `导读 …` / `新书发布会` / `小小书迷俱乐部` style reading events under a WBD-style campaign tag. Cap of 2 would force 2 of those to drop and 2 different clusters to fill the slots.
+**Anti-pattern this rule prevents:** a "weekend free" guide where half the slides are all `导读 …` / `新书发布会` / `小小书迷俱乐部` style reading events under one campaign tag. The cap of 2 forces the surplus out and different clusters in.
 
 The selection audit lives in the render script: emit a comment block above the `events` array listing each event's cluster label so the audit pass can verify the cap in one read.
 
@@ -159,15 +155,15 @@ A slide that shows only hero photo + title + time + venue + `sgtoday.sg` looks v
 - **Cast / line-up / programme strip.** Concerts → up to 8 small portraits or 5-7 name pills. Workshops → trainer name + credential line. Exhibitions → 2-3 work titles.
 - **Pull-quote / curator's note / one-line tip.** 1-3 italic lines, ≤ 120 chars total. `"One hour. One trail. One green pause."` works because it sets a mood the bullet list can't.
 
-**How to audit.** Open each rendered PNG and answer: *if I delete the title, the schedule, the hero photo, and the `sgtoday.sg` line, is there anything left that's specific to this event?* If the answer is no, the slide has no editorial body slot — fail this pre-flight. Re-render with one of the three forms above filled in from the event's `description` / `category` / venue / source.
+**How to audit.** Open each rendered JPG and answer: *if I delete the title, the schedule, the hero photo, and the `sgtoday.sg` line, is there anything left that's specific to this event?* If the answer is no, the slide has no editorial body slot — fail this pre-flight. Re-render with one of the three forms above filled in from the event's `description` / `category` / venue / source.
 
 **Where the slot's content comes from.** The `SelectedEvent` has `description` (the original scraped body), `category`, `venue`, `price`, `is_free`. The render script extracts 3-5 specific facts from `description` (truncate sentences to fit) or composes them from category + venue. If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `WHAT YOU'LL DO` list of 3 verbs; nature → `WHAT TO BRING`; concerts → `LINE-UP` from the title's parenthetical. **Do not** invent specifics that aren't in the source.
 
 **The poster image is NOT a source. Reading a fact off the artwork counts as inventing it.** The event's scraped fields — `description`, `category`, `venue`, `price`, `is_free`, `time`, `title` — are the only source. A time, a support act, a host's name, a cast list, an employer or a job title that is legible on the key art but appears in **no** field must not be printed in the chrome. Where a needed field is empty or self-contradictory, the answer is a "see the official page" line (`详情见官网` / `See Official Page`) — never a guess, and never a value lifted from the image.
 
-Two things make this rule easy to break, and both happened on 2026-09-05:
-- **The claim looks verified because you can see it.** One post shipped four slides carrying poster-only facts, including a real person's job title («Liz Upton · Raspberry Pi 创始人») on an event whose `venue` **and** `description` were both empty. It also leaked into `caption.md` and `post.json`. Another printed a showtime lifted from key art; the renderer's own comment admitted the source.
-- **It survives a restructure.** These slides had already passed an audit; the unsourced copy only surfaced when a later pass rewrote the layout around it. So re-check traceability **after** any restructure, not just at first write, and check the caption and `post.json` too — the same string is usually in all three.
+Two things make this rule easy to break:
+- **The claim looks verified because you can see it.** A name, job title or showtime legible on the key art reads as confirmed. Check it against the fields; an event with an empty `venue` and `description` can support none of it.
+- **It survives a restructure.** Unsourced copy passes one audit and only surfaces when a later pass rewrites the layout around it. Re-check traceability **after** any restructure, not just at first write, and check `caption.md` and `post.json` too — the same string is usually in all three.
 
 Do not resolve a gap by looking the fact up on the web either. The event record is the boundary.
 
@@ -177,9 +173,9 @@ Do not resolve a gap by looking the fact up on the web either. The event record 
 
 ---
 
-## The six-axis audit (apply to every rendered PNG)
+## The six-axis audit (apply to every rendered JPG)
 
-Render → read the PNG back → score each axis (A–F) → fix → re-render. Loop until every axis is ✅. The Pre-flight section above enumerates the blocking failure modes — palette, `contain` photo, source identity, lead-time, per-combo independent SVG, persona/cluster, editorial body slot. Any of those is BLOCKING and must be fixed before the axis pass even starts.
+Render → read the JPG back → score each axis (A–F) → fix → re-render. Loop until every axis is ✅. The Pre-flight section above enumerates the blocking failure modes — palette, `contain` photo, source identity, lead-time, per-combo independent SVG, persona/cluster, editorial body slot. Any of those is BLOCKING and must be fixed before the axis pass even starts.
 
 ### Axis A — Font size & legibility
 
@@ -202,29 +198,29 @@ Render → read the PNG back → score each axis (A–F) → fix → re-render. 
 | Hero title (Latin caps) | 36px / w≥700 | **~33px / w≥700** — in practice just use 36px, it is never the binding constraint |
 | Schedule + venue line | 40px / w≥600 | **40px absolute AND ≥60% of the title's font-size** (do not scale this one down; it is the most actionable metadata on the slide) |
 
-**This whole table went unscored for weeks.** Audits checked only "schedule ≥40px, no clipping" and never the title floor or the 60% ratio. A 2026-09-05 sweep across 118 slides then found **~68 breaching the 60% ratio** (schedule hardcoded at 40–52px while titles ran 52–130px) and **~21 CJK titles under the floor** — one at 46px, one whole post with 9 of 12 under. Two of those posts had already been scored "Axis A ✅". **Score every row of this table, on every slide, including the cover.**
+**Score every row of this table, on every slide, including the cover.** Checking only "schedule ≥40px, no clipping" leaves the title floor and the 60% ratio unscored, which is how a hardcoded 40–52px schedule passes under a 52–130px title.
 
-The durable fix is structural, not per-slide tuning: derive the schedule size from the title in the renderer, e.g. `schedFs = Math.max(44, Math.round(titleFs * 0.62))`, so the ratio cannot drift. And **verify the derived value actually reaches a `<text font-size>`** — one renderer computed exactly that expression into a variable and then never used it, shipping a hardcoded 26px schedule while the code read as compliant.
+The durable fix is structural, not per-slide tuning: call `schedulePxFor(titlePx)` from `src/social/render-kit.ts` so the ratio cannot drift. And **verify the returned value actually reaches a `<text font-size>`** — a derivation computed into a variable that nothing reads leaves a hardcoded size on the slide while the code reads as compliant.
 
-Open the rendered PNG. If a single piece of primary info isn't readable when the image is scaled to a 200px-wide thumbnail (the size it appears in the Xiaohongshu / Instagram feed grid), the type is too small or too light. Fix.
+Open the rendered JPG. If a single piece of primary info isn't readable when the image is scaled to a 200px-wide thumbnail (the size it appears in the Xiaohongshu / Instagram feed grid), the type is too small or too light. Fix.
 
-**Schedule visual-weight check.** Eyeball the rendered PNG: schedule + venue + price should occupy meaningful screen real estate, not look like a footnote. If the title is 96px and the schedule is 28px, the schedule is ~29% of the title's weight — fails the 60% floor. Either raise the schedule or shrink the title. The reader who can't read time/venue at thumbnail size cannot act on the slide.
+**Schedule visual-weight check.** Eyeball the rendered JPG: schedule + venue + price should occupy meaningful screen real estate, not look like a footnote. If the title is 96px and the schedule is 28px, the schedule is ~29% of the title's weight — fails the 60% floor. Either raise the schedule or shrink the title. The reader who can't read time/venue at thumbnail size cannot act on the slide.
 
-**Anti-pattern this rule prevents:** a `WHEN / WHERE / COST` 3-column metadata strip at the bottom with `16px` all-caps labels and `22px` values, paired with a `96px` title. The schedule ends up at <25% of the title's visual weight — readable only on the rendered PNG, illegible at IG feed thumbnail size. Fix: drop the labels OR raise the value text to 40-48px with the label demoted to a 14px kicker — never keep both small.
+**Anti-pattern this rule prevents:** a `WHEN / WHERE / COST` 3-column metadata strip at the bottom with `16px` all-caps labels and `22px` values, paired with a `96px` title. The schedule ends up at <25% of the title's visual weight — readable only on the rendered JPG, illegible at IG feed thumbnail size. Fix: drop the labels OR raise the value text to 40-48px with the label demoted to a 14px kicker — never keep both small.
 
 Also check: emoji (`🕐 📍 💰 🗓`) render as **tofu squares** under rsvg-convert and most server renderers. Replace with SVG `<symbol>` icons, or remove the emoji entirely and rely on a small UPPERCASE label ("DATE", "VENUE", "TICKET"). Same for the keycap digits 1️⃣–9️⃣ if they get used in a layout.
 
 **Text overflow / clipping** — applies to EVERY text row (title, sub-line, schedule, venue, bullets, CTA), not just the title (BLOCKING):
 
-Open the rendered PNG and check EVERY text row's bounding box against the canvas. Each row MUST be fully visible — no character clipped at the left or right edge, no descender or accent cut off at the bottom. SVG `<text>` does not clip to viewBox by default; long single-line text silently extends past the canvas and the rasteriser cuts it off. **Test: read each row aloud from the rendered PNG. If a word is half-visible or missing letters on EITHER edge, the slide fails this axis.**
+Open the rendered JPG and check EVERY text row's bounding box against the canvas. Each row MUST be fully visible — no character clipped at the left or right edge, no descender or accent cut off at the bottom. SVG `<text>` does not clip to viewBox by default; long single-line text silently extends past the canvas and the rasteriser cuts it off. **Test: read each row aloud from the rendered JPG. If a word is half-visible or missing letters on EITHER edge, the slide fails this axis.**
 
-**Sub-lines are the most common failure** — designers focus on title font-size and forget the sub-line inherits a different (often smaller-but-still-too-big) font. Field example 2026-05-18: IG slide 5 (`Data Analytics with Python`) shipped with sub-line `Python · for absolute beginners` (28 chars × 76px serif italic × 0.55 ≈ 1170px width) — both leading `P` and trailing `s` cut off the canvas. The title `Data Analytics` was fine but the sub-line wasn't measured. Re-check sub-lines explicitly.
+**Sub-lines are the most common failure** — the title gets sized and the sub-line inherits a different, often smaller-but-still-too-big font that nobody measured. A 31-char Latin sub-line at 76px runs ≈1170px wide and loses a character off each edge of a 1080 canvas while the title above it fits. **Measure sub-lines explicitly.**
 
-- **Size Latin by measured width, not by the CJK maximum.** Latin glyphs average ≈0.55 em-width against CJK's ≈1.0, so the *same* font-size that comfortably fits 4 CJK characters clips a 5-letter Latin word. A template whose CJK ceiling is 156px is typically a 140px ceiling for Latin, and less again for a wide word at display weight. Estimate as `chars × size × 0.55` for Latin (`× 1.0` for CJK) and shrink until the string clears an 80px margin on **both** sides. Field example 2026-09-01: an IG cover set the numeral-row word at 200px, putting `PICKS` 5px from the right edge — the final `S` was cut off, and the renderer's self-audit still reported axis A as passing.
+- **Size Latin by measured width, not by the CJK maximum.** Latin glyphs average ≈0.55 em-width against CJK's ≈1.0, so the *same* font-size that comfortably fits 4 CJK characters clips a 5-letter Latin word. **Do not hand-roll the arithmetic** — call `fitFontSize(text, maxWidthPx, startPx, minPx)` from `src/social/render-kit.ts`, which measures via `visualLen` (CJK 1.0, Latin 0.55, punctuation 0.3) and shrinks to fit rather than truncating. Leave an 80px margin on **both** sides. A self-audit that eyeballs the rendered JPG will pass a word sitting 5px from the edge, so the fit must be computed, not judged.
 - **Common failure mode:** mixed-language titles with explanatory subtitles (`日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` or `Claude Code Workshop: From Installation to Building Apps with AI Level 01`) attempted as a single line at display sizes.
 - **Fix recipes:** (a) drop font-size by 20-30% and re-render; (b) call `wrapCJK` / `wrapLatin` and stack 2-3 lines; (c) split at the colon / middle-dot — main title above (large), subtitle below (smaller); (d) Last resort: derive a shorter `titleEn` / `sublineEn` from the original (`Python beginners` instead of `Python · for absolute beginners`).
 - **Common failure (CJK):** a single-line title at ~96px rendered with a 47-char mixed-CJK-Latin string (e.g. `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!`) has a bounding box wider than the 1080px viewBox; the rasteriser silently crops both edges.
-- **Mandatory post-render verification:** after every `sharp().png().toBuffer()`, read the PNG back via the `Read` tool and scan ALL rows (title, sub-line, schedule, venue, bullets, footer CTA) for edge-clipping. This is not optional — SVG width estimates are ±10% and CJK glyph widths vary per font, so the post-render visual check is the only reliable gate. Slides that ship with clipped text fail Axis A regardless of any other property.
+- **Mandatory post-render verification:** after every `sharp().jpeg().toBuffer()`, read the JPG back via the `Read` tool and scan ALL rows (title, sub-line, schedule, venue, bullets, footer CTA) for edge-clipping. This is not optional — SVG width estimates are ±10% and CJK glyph widths vary per font, so the post-render visual check is the only reliable gate. Slides that ship with clipped text fail Axis A regardless of any other property.
 
 ### Axis B — Collisions & overlap
 
@@ -242,7 +238,7 @@ Resolution: if two elements collide, **move one**. Do not shrink one to fit besi
 
 #### B.1 — Text bounding-box MUST NOT intersect photo bounding-box (BLOCKING)
 
-The schedule line, title, sub-slogan, editorial heading, bullets, pull-quote, and CTA URL — **none of these** may have their bounding box intersect the source photo's bounding box. This is a hard fail even if the text is "readable" on the rendered PNG, because (a) the photo carries its own burned-in type that will fight with the SVG type at any zoom level, and (b) the reader's eye can't tell whether a number like `11:30` belongs to the slide chrome or to the poster's program block.
+The schedule line, title, sub-slogan, editorial heading, bullets, pull-quote, and CTA URL — **none of these** may have their bounding box intersect the source photo's bounding box. This is a hard fail even if the text is "readable" on the rendered JPG, because (a) the photo carries its own burned-in type that will fight with the SVG type at any zoom level, and (b) the reader's eye can't tell whether a number like `11:30` belongs to the slide chrome or to the poster's program block.
 
 **Concrete check procedure:**
 
@@ -268,9 +264,9 @@ A schedule row at `y=180` written **directly on top of** a photo at `y=170..310`
 
 Two habits produce almost every failure here:
 - **Pinning a content cluster to a fixed offset from the canvas bottom** (`H-130`, `H-150`, …). Any event whose body copy runs short then tears open a 250–450px band. Float schedule / venue / price / CTA off a running `y` cursor instead; only a footer bar that is pure chrome may stay pinned.
-- **Skipping the cover.** On 2026-09-05 four covers shipped bands of **605 / 372 / 344 / 344px** while audits recorded "cover: clean" — one even described the 605px cover's ghost glyphs as "genuine decoration, confirmed not empty". Scan `cover.jpg` / `reel/00-cover.jpg` with exactly the same rigour as an event slide.
+- **Skipping the cover.** Scan `cover.jpg` / `reel/00-cover.jpg` with exactly the same rigour as an event slide. Recording "cover: clean" without measuring it is the standing failure of this axis, and faint decoration inside a band does not make the band content.
 
-Beware the inverse too: a naive variance scan flags a photo's own smooth dark region as blank. Sample the pixels before calling a band — a disputed 270px "band" turned out to be a stage backdrop, and a fully-textured slide legitimately scans as zero flat rows. Conversely, closing a band by enlarging a photo can *introduce* one via letterboxing; re-measure after any such change.
+Beware the inverse too: a naive variance scan flags a photo's own smooth dark region as blank. Sample the pixels before calling a band — a smooth stage backdrop is content, and a fully-textured slide legitimately scans as zero flat rows. Conversely, closing a band by enlarging a photo can *introduce* one via letterboxing; re-measure after any such change.
 
 Negative space is good; **empty quadrants are not.** For every quarter of the canvas (TL / TR / BL / BR) ask: "does this quadrant have at least one anchor element?" An anchor is anything ≥80px tall that the eye can land on (a title, a tag pill, a meta card, a sticker, a vertical CJK mark, a callout block).
 
@@ -303,7 +299,7 @@ The 250 px threshold matters because that is the size of the user's thumb at swi
 
 Choose the fix that fits the combo's structure. Don't paper-over with random stickers — that turns Memphis chaos. The goal is *content* density, not decoration density.
 
-**Root cause — the bottom-pinned block.** In practice nearly every dead-zone slide has the same bug: the schedule / venue / price / CTA cluster is drawn at a **fixed offset from the bottom of the canvas** (`H-130`, `H-150`, `H-210`, …) instead of below wherever the body copy actually ended. That is fine on the one slide the author eyeballed and broken on every slide whose copy runs shorter. Verified across a full 12-slide RedNote post: ten of twelve renderers pinned the cluster, and every short-copy slide tore open a 250–520 px band.
+**Root cause — the bottom-pinned block.** Nearly every dead-zone slide has the same bug: the schedule / venue / price / CTA cluster is drawn at a **fixed offset from the bottom of the canvas** (`H-130`, `H-150`, `H-210`, …) instead of below wherever the body copy actually ended. That is fine on the one slide the author eyeballed and tears open a 250–520px band on every slide whose copy runs shorter.
 
 The fix is structural, not per-slide: **float the cluster off a running `y` cursor**, clamped so a long body cannot push it into the footer. Only true chrome (the footer CTA bar) may stay pinned to the bottom edge. If you are writing a renderer, do not hardcode bottom-anchored y-values for content blocks; if you are auditing one, grep it for `H-` constants on content and treat them as a defect waiting for the next short event.
 
@@ -326,7 +322,7 @@ Anti-pattern: bracket-slogan inside zone-3 sitting 110px from divider top but on
 
 Every slide has three pieces of information a reader **must** locate in under two seconds of glance: **title**, **schedule (date / time)**, and **`sgtoday.sg`**. If any of them is hard to find, the slide has failed regardless of how good the other four axes look.
 
-Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for this axis.
+Concrete tests — apply each to the rendered JPG. Failing any one is ❌ for this axis.
 
 1. **Title test.** The event title (CJK or English, whichever is the primary headline of the slide) must be the **single largest piece of type** on the canvas. No other text element — slogan, decorative quote, vertical mark, footer CTA — may exceed it in pixel height. The title also needs ≥4.5:1 contrast against whatever sits behind it (paper, photo, or color block).
    - If the source photo already burns the title in (e.g. a SISTIC/NLB poster), you may either (a) repeat it in larger external chrome, or (b) point a visible callout at it (arrow, ribbon, "↓ today's pick" label). Doing neither = ❌ — the title is "there" but reads like background pattern, not like a headline.
@@ -336,7 +332,7 @@ Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for th
      - **Max 3 lines.** A 4-line title means either the type is too small (raise it and let it wrap less) or the title string is too long (shorten via the SKILL's `resolveTitleZh` / English-shortening rule — drop trailing date suffixes, organiser names, location annotations).
      - **No duplicate title on the photo.** If the source poster contains the same title text and your external chrome repeats it verbatim within 200px of the poster's burned-in title, the reader sees the same string twice. Either (a) move the external title to a far zone with clear visual hierarchy (e.g. footer card vs photo-top), or (b) replace the external title with a category label / kicker (`TONIGHT'S PICK` / `本周精选`) and let the burned-in title carry the headline.
      - **Bilingual pair stays adjacent.** When pairing CJK + EN annotation (per "Bilingual co-presence"), the EN annotation MUST sit within 40px of the CJK title and at ≤ ½ the CJK font-size. EN floating in a separate zone reads as a different element, not as an annotation.
-2. **Schedule test.** Date + start time must appear as **one contiguous, single-color block** somewhere on the slide, with a font weight ≥ 700 and a minimum size of 28px @ 1200×1500 canvas.
+2. **Schedule test.** Date + start time must appear as **one contiguous, single-color block** somewhere on the slide, with a font weight ≥ 700 and a minimum size of 28px at a 1200-wide canvas — **25px at the production 1080 width**. Axis A's 40px absolute floor still applies and is the binding one.
    - **Language: Chinese for rednote, English for instagram.** rednote schedule must read as `周X · 上午/下午 H:MM` (e.g. `周六 · 下午 2:00`, `周一 · 上午 11:30`). Never `SAT · 2:00 PM`, never `MON · 11:30 AM` on a rednote slide. Instagram is the inverse — English labels only. Mixed-language schedule (`周六 · 2:00 PM`) fails.
    - **Day-of-week MUST match the actual calendar date.** Compute `weekday(event_date)` and write the matching `周X`. Don't infer from `post.json.time` alone if it only carries `"Sat, 2:00 pm"` — cross-check against the source `event_date` or `source_url` detail page.
    - **Acceptable forms**: `周六 · 下午 2:00`, `周一 · 上午 11:30`, `5 月 16 日 周六 · 14:00`.
@@ -361,7 +357,7 @@ Concrete tests — apply each to the rendered PNG. Failing any one is ❌ for th
    - a corner badge with a contrasting fill.
 
    **These forms are the reliable route, not an exhaustive whitelist.** A plain text line is acceptable *provided* the accent-coloured URL token genuinely clears the ≥7:1 contrast and reads as separate from the verb-phrase — which is exactly what the worked example further down this section shows. What is NOT acceptable is a footer sharing the same ground colour as surrounding body copy with no accent lift, because then nothing makes the URL pop (see the anti-pattern list).
-   > Read this clause literally before failing a slide on it. It previously said the CTA "must be one of" the three container forms while this section's own canonical example is a container-less `<text>` + `<tspan>` line — an auditor and a renderer spent a cycle disagreeing over that contradiction (2026-09-05). Score the measurable properties; treat the container as one way to hit them.
+   > Score the measurable properties; treat the container as one way to hit them. A container-less `<text>` + `<tspan>` CTA line is legitimate — do not fail a slide for lacking one of the three container forms if the measurable properties are met.
 
    **CTA copy is mandatory — not just the URL.** Every post's goal is to drive traffic to the website, so the URL must sit inside an explicit verb-phrase that tells the reader to visit. Two canonical forms:
 
@@ -436,7 +432,7 @@ const gap = (fs) => Math.round(fs * LH);
 
 **Anti-pattern this rule prevents:** schedule (46px) → venue (28px) → editorial heading (22px) → first bullet (26px) packed into a 200px vertical band with 30-50px gaps. Each row's gap is under 1.4× the larger adjacent size; schedule, venue, heading, and the first bullet visually merge into one block and the reader can't separate "when" from "what's planned".
 
-**Fix recipe:** rewrite the renderer to use `let y = startY; emit(text, y); y += gap(fontSize);` for every row instead of hard-coded `y` values. If the total vertical budget overflows the canvas, **delete content** (drop a bullet, drop the price line if redundant with the heading, shorten the venue) — never compress line-height. Re-render and re-verify on the rasterised PNG that no two rows touch.
+**Fix recipe:** rewrite the renderer to use `let y = startY; emit(text, y); y += gap(fontSize);` for every row instead of hard-coded `y` values. If the total vertical budget overflows the canvas, **delete content** (drop a bullet, drop the price line if redundant with the heading, shorten the venue) — never compress line-height. Re-render and re-verify on the rasterised JPG that no two rows touch.
 
 **Photo-edge breathing.** A text row sitting ≤ 20px from a photo's bottom edge collides visually with the photo even if there's no pixel overlap. Schedule / heading / bullet rows must sit ≥ 40px below the photo's actual bottom edge (not the backplate's edge). Same on top — if a heading sits 12px above the photo, the photo eats into the heading's visual zone.
 
