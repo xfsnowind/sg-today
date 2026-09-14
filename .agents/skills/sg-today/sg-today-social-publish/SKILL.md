@@ -7,6 +7,28 @@ description: Publish pre-generated SG Today social posts to Xiaohongshu (RedNote
 
 Automates the "last mile" of social posting: takes the already-generated carousel images and caption for one date + theme, walks them into Xiaohongshu's composer, sets the location to 新加坡, and arms XHS's own **定时发布** timer at the theme's cadence slot.
 
+> **Walked live twice on 2026-09-14**, neither run committing anything.
+>
+> **Run A** — `2026-09-15 rednote/tech` (7 images, 10 tags): form filled
+> completely, timer armed at `2026-09-15 08:00`, publish bar not clicked. It
+> overturned the 话题-chip recipe, the location-search diagnosis, the
+> datetime-panel choreography and most of the "you have to screenshot this"
+> advice.
+>
+> **Run B** — `2026-09-16 rednote/family` (**18 images**, 10 tags), a
+> verification pass that followed this file as written. Everything through the
+> chips passed first try; the tail found the real mechanism behind the
+> "non-deterministic clicks" folklore (**rAF is frozen in a background tab** —
+> see the next section), the leftover 原创声明 modal swallowing real mouse
+> events, and two ambiguous selectors in the location step.
+>
+> Still carried over from Run A only, **not re-verified in Run B** (Run B never
+> got the timer armed): the datetime-panel choreography, the 14-day window, the
+> `submit-text` flip and the publish-bar coordinates.
+>
+> Everything below carries the measurement it came from; where an older
+> instruction was actively harmful it is named so nobody reintroduces it.
+
 ## ⚠️ This publishes without a human present
 
 Changed 2026-08-29 by the owner's decision. The earlier version stopped at a
@@ -90,9 +112,15 @@ exactly on it (`cover.jpg` + `event-1..17.jpg`). Two consequences:
   `types.test.ts` pins that arithmetic; if you find 18 event files, something
   upstream is wrong, so stop rather than trimming one at random.
 - **Verify the accepted count after the upload step**, not just that the upload
-  returned. The composer reports its own image count in the DOM (the runs on
-  2026-09-05 read 35→47 `<img>` nodes for a 13-image post, so use the
-  thumbnail list, not a raw `img` count).
+  returned. XHS keeps its own counter in the DOM and it names the cap:
+  `document.querySelector('.status').innerText` → `"7/18"` on a 7-image post,
+  `"18/18"` on a full one (both measured 2026-09-14; the full-cap upload of
+  cover + `event-1..17` was accepted whole). Cross-check with
+  `document.querySelectorAll('.img-list .img-container').length` (18) and
+  `.img-idx` (badges `1`…`18`). Do **not** count raw `<img>` nodes — the page
+  carries a phone preview, a thumbnail strip and sidebar icons, so a 7-image
+  post reads 35 `<img>` and an 18-image post reads 57 (13-image posts read
+  35→47 on 2026-09-05).
 
 **Warn-and-continue** if a cover or event image is missing. The upload uses whatever images do exist.
 
@@ -109,6 +137,21 @@ python3 .claude/skills/sg-today-social-publish/scripts/parse_caption.py \
 | Platform | What the parser returns |
 |---|---|
 | xiaohongshu | JSON `{"title": "…", "body": "…"}`. **Body must be ≤ 900 chars** (XHS hard limit is 1000, but we cap at 900 to leave headroom for paragraph breaks + 话题 chips that get appended after paste. Field-tested: at ~950+ chars XHS's editor starts dropping `\n` line breaks during paste, producing a wall of text). |
+
+**Read the ceiling off XHS's own counter, and use the right selector.** The
+counter lives in `.editor-length-wrapper` and the number is separated from
+`/1000` by whitespace, because they sit in different elements — `"771 \n/1000"`
+on one run, `"569\n/1000"` on another. So the long-standing probe
+`document.body.innerText.match(/(\d+)\/1000/)` matches **nothing** and reads as
+"there is no counter on this page". Use
+`document.querySelector('.editor-length-wrapper').innerText` with a tolerant
+`/(\d+)\s*\/\s*1000/`.
+
+XHS's number is the one that matters and it is neither `innerText.length` nor
+`textContent.length`. Measured 2026-09-14: a 702-char body plus 10 chips read
+**771** to XHS, 830 by `textContent`, 894 by `innerText` — each chip carries a
+hidden `<span class="content-hide">[话题]#</span>` that inflates both. Budget
+**~7 chars per chip** on top of the body when checking headroom.
 
 ⚠️ **The parser does NOT strip hashtags and does NOT return a `tags` array** —
 verified 2026-09-05, it returns exactly `{title, body}` with the trailing
@@ -174,6 +217,49 @@ Always use `smart_paste.py` for caption-sized content; never paste captions ad-h
 
 `ClipboardEvent('paste', ...)` with a synthetic `DataTransfer` is rejected by these editors because `isTrusted` is `false` on synthetic events — that's why we go through `beforeinput` instead, which they accept even without `isTrusted`.
 
+## ⛔ FIRST EVAL OF EVERY RUN: unfreeze requestAnimationFrame
+
+**A tab created by `/new` is a background tab, and Chrome freezes
+`requestAnimationFrame` in background tabs.** Measured 2026-09-14 on a fresh
+composer tab: `document.visibilityState === "hidden"` and a self-rescheduling
+rAF loop ticked **0 times in 3 seconds**. XHS's `d-*` widgets position and reveal
+their popovers inside rAF callbacks, so in a hidden tab they **silently do
+nothing** — the click lands on the right element, the proxy reports
+`clicked: true`, `elementFromPoint` confirms the element is the hit target, and
+no popover ever appears.
+
+This is the mechanism behind every "the click method is non-deterministic / try
+both" note in this file. Proven causally: with rAF patched to `setTimeout`, a
+single `/clickAt` on `.address-card-select` opened the location picker first try
+(1 visible `.d-dropdown`, `.d-select-input-filter.show`, `activeElement` =
+`INPUT`) after six consecutive `/click` **and** `/clickAt` attempts had done
+nothing.
+
+So the first `/eval` after the tab loads, before touching any control:
+
+```js
+(() => {
+  if (!window.__origRAF) {
+    window.__origRAF = window.requestAnimationFrame;
+    window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
+    window.cancelAnimationFrame = id => clearTimeout(id);
+  }
+  return JSON.stringify({visibility: document.visibilityState, patched: true});
+})()
+```
+
+Two caveats, both measured:
+
+- **Patch early.** The page's own bundle captures `requestAnimationFrame` at load
+  time, so a late patch only reaches call sites that look it up per-call. Patched
+  after a long session, the picker opened but its option list would not render.
+  Patch immediately after `/new` returns, before the 图文 tab switch.
+- **Report `visibilityState` in the run log.** `hidden` is normal and expected;
+  it is the single most useful line when a later step no-ops. If a widget still
+  refuses after the patch, say "popover would not open in a hidden tab" rather
+  than blaming the selector — and fall back to `/click` vs `/clickAt` only after
+  that.
+
 ## Prerequisites — show this to the user before any browser action
 
 Two things are mandatory before touching the browser, per the `web-access` skill it depends on:
@@ -193,6 +279,19 @@ Two things are mandatory before touching the browser, per the `web-access` skill
 
 The RedNote account must already be logged in inside the user's daily Chrome — this skill does NOT log in.
 
+### The proxy takes URLs by POST body, not query string
+
+`web-access` v2.5.3 retired `GET /new?url=…` and `GET /navigate?target=…&url=…`;
+both now return **HTTP 400 with a migration notice** instead of navigating
+(re-verified 2026-09-14). `target` still travels in the query string.
+
+```bash
+curl -s -X POST --data-raw 'https://creator.xiaohongshu.com/publish/publish?source=official' \
+     http://localhost:3456/new
+curl -s -X POST --data-raw 'https://creator.xiaohongshu.com/new/note-manager' \
+     "http://localhost:3456/navigate?target=$T"
+```
+
 ## Orchestration flow
 
 For one invocation:
@@ -209,22 +308,58 @@ For one invocation:
    - Parse the XHS caption to `/tmp/sgp-{date}/xhs.json` with `{title, body, tags}` where body has hashtags stripped to a separate tags array.
    - **If the body is > 900 chars after stripping hashtags, trim from the end** (drop the last `📌 收藏…` / `更多活动 👉` lines first; never truncate mid-sentence). The 900-char ceiling is below XHS's 1000-char hard limit and leaves room for paragraph break overhead — at ≥ 950 chars the editor empirically drops `\n` during paste and renders the body as a wall of text. The upstream `/sg-today-rednote` generator should also clamp 正文 to 900 to avoid the post-strip trim.
 
-6. **Run the RedNote flow**:
+6. **Check 笔记管理 for an already-armed slot before filling anything.** XHS does
+   not deduplicate, so a second commit for the same theme+date ships two posts.
+   Open `https://creator.xiaohongshu.com/new/note-manager` and look for a card
+   whose time block already reads `定时发布 {date} {HH:MM}`. On 2026-09-14 the
+   entire upcoming week (09-15 … 09-20) was already scheduled — a run that had
+   committed would have duplicated it. If the slot is taken, report it and stop;
+   editing the existing card (pencil → `/publish/update`) is the repair path, not
+   a fresh compose.
+
+7. **Run the RedNote flow**:
    - Read `references/xiaohongshu.md`.
-   - Open a new CDP tab via `/new?url=…`.
-   - Walk the platform-specific flow: 图文 tab → upload images (cover first) →
-     title → body → 话题 chips → **location 新加坡** → 原创声明 →
-     **定时发布 at the theme's slot** → 暂存离开.
+   - Open a new CDP tab: `curl -X POST --data-raw '<url>' .../new`.
+   - Patch `requestAnimationFrame` (see above) BEFORE any control.
+     Then: 图文 tab → upload images (cover first) → title → body → 话题 chips →
+     **location 新加坡** → 关联活动 check → **定时发布 at the theme's slot** →
+     原创声明 **last** (its modal blocks real mouse clicks for up to a minute) →
+     publish bar's right half (定时发布).
    - Leave the tab open.
    - Print one line summary.
 
-7. **Verify the armed state — do not trust the toast.** `保存成功` fires for a
+8. **Verify the armed state — do not trust the toast.** `保存成功` fires for a
    plain draft too. Open 笔记管理 and confirm the card carries
-   `span.note-card__schedule` with the expected `{date} {HH:MM}`. If it is
-   missing, the post is a draft and did NOT schedule — say so plainly rather
-   than reporting success.
+   `.note-card__schedule` **and** the expected `{date} {HH:MM}` (the marker holds
+   only the label `定时发布`; the timestamp is a sibling — see "Reading 笔记管理
+   correctly"). If it is missing, the post is a draft and did NOT schedule — say
+   so plainly rather than reporting success.
 
-8. **Final summary** — armed slot (SGT), status, tab ID, and source path.
+9. **Final summary** — armed slot (SGT), status, tab ID, and source path.
+
+### Read the form's state from the DOM — a screenshot is almost never the gate
+
+Every checkpoint in this flow has a machine-readable signal. Collect them in one
+`/eval` before committing; on the 2026-09-14 run this single probe returned
+`{loc:"新加坡", submitText:"定时发布", dt:"2026-09-15 08:00", chips:10, imgs:7,
+status:"7/18", len:"771\n/1000", orig:true, campaign:false}`.
+
+| What you want to know | Read this |
+| --- | --- |
+| Which composer tab is active | `input[type=file]`'s `accept` — `.jpg,.jpeg,.png,.webp` = 图文 |
+| Images XHS accepted | `.status` → `"7/18"`; cross-check `.img-list .img-container` |
+| Body length as XHS counts it | `.editor-length-wrapper` → `"771 \n/1000"` |
+| Real 话题 chips | `editor.querySelectorAll('a[data-topic]')` + `JSON.parse(a.dataset.topic).name` |
+| Any switch's on/off state | its card's `.d-switch-simulator` class: `checked --color-bg-primary` / `unchecked --color-bg-fill` |
+| Location stuck | `.address-card-select .d-select-content` innerText |
+| **Timer armed** | `xhs-publish-btn[submit-text]` → `发布` = off, `定时发布` = armed |
+| Armed datetime | the only visible `input` whose value matches `/\d{4}-\d{2}-\d{2}/` |
+| Campaign auto-attached | `/取消关联/.test(document.body.innerText)` |
+
+Also note **the page itself does not scroll** — `document.body.scrollHeight ===
+window.innerHeight`, and the scroll container is `.publish-page-content`. So
+`/scroll?target=…` is a no-op here; bring a control into view with
+`el.scrollIntoView({block:'center'})` inside the same `/eval` that tags it.
 
 ## Target state
 
@@ -249,6 +384,13 @@ name, so `2026-09-01/rednote/tech` schedules for Tue 2026-09-01 08:00. **Sanity
 check the weekday against the theme before arming**: the directory name is the
 source of truth and a mismatch means the wrong folder was picked.
 
+**XHS will not schedule more than 14 days out.** The datetime calendar marks
+every day outside `today … today+14` as `disabled` (measured 2026-09-14: a
+42-cell September grid had exactly 15 enabled cells, the 14th to the 28th). The
+weekly cadence never needs more, but if a folder's date falls outside the window
+the slot cannot be armed at all — report and stop rather than picking a nearby
+day.
+
 ## Platform details
 
 The exact button discovery, click sequence, and known gotchas live in `references/`:
@@ -272,50 +414,145 @@ Learned the hard way 2026-08-29. `暂存离开` and `发布` render inside a
 So text-matching selectors all return `[]`. What works:
 
 1. Read the host's box: `document.querySelector("xhs-publish-btn").getBoundingClientRect()`.
-2. Screenshot, crop that box, and **look** at where each button sits. At 1656px
-   viewport the strip was 680×90 at (446, 812), with 暂存离开 centred near CSS
-   (714, 857). At 1364px viewport (2026-09-05, six posts) the host box was
-   680×90 at (330, 729), 暂存离开 centred at CSS (598, 774) and 定时发布 at
-   **(742, 774)** — i.e. `x + w/2 + 72`, so the two centres sit ~144px apart,
-   not the ~109px an earlier measurement recorded. Derive it from the host box
-   and confirm on the screenshot; do not carry either number over blind.
-   On the `/publish/update` edit page there is only ONE button, centred at
-   `x + w/2` — CSS (670, 774) at the same viewport.
+2. **The host box is a fixed 680 × 90 and the two button centres sit 144px
+   apart, symmetric about its centre** — so derive them arithmetically:
+
+   | Button | Centre |
+   | --- | --- |
+   | `暂存离开` (left) | `cx - 72`, `cy` |
+   | `发布` / `定时发布` (right) | `cx + 72`, `cy` |
+
+   where `cx = rect.left + rect.width/2`, `cy = rect.top + rect.height/2`.
+   Measured 2026-09-14 at a 1427px viewport: rect `[361.5, 717, 680, 90]` →
+   (630, 762) and (774, 762), both matching the rendered button centres on the
+   screenshot to within 1px. (Earlier measurements at 1656px and 1364px
+   viewports give the same ±72 offsets; the ~109px figure once recorded here was
+   wrong.) On the `/publish/update` edit page there is only ONE button, at `cx`.
 3. Append a `position:fixed; pointer-events:none` proxy div at that point, then
    `/clickAt` its selector — `/clickAt` takes a **CSS selector**, not coordinates,
-   so the proxy is how you aim a real mouse event at a spot.
+   so the proxy is how you aim a real mouse event at a spot. (`/clickAt`
+   dispatches at the element's centre; confirmed independently — a click on a
+   `[710, 637, 308, 44]` field reported `x: 863.5 = 710 + 154`.)
 
-**The right-hand button's LABEL CHANGES with the timer.** With 定时发布 off it
-reads `发布` and publishes immediately. With the timer armed it reads
-`定时发布` — and *that* is the button that commits the schedule. So:
+**The right-hand button's LABEL CHANGES with the timer, and the host element
+tells you which state you are in** — read the attribute, don't screenshot:
 
-- Timer armed → click the **right** button (`定时发布`). It redirects to
-  `/publish/success` and the note appears in 笔记管理 as
+```js
+document.querySelector('xhs-publish-btn').getAttribute('submit-text')
+// "发布"     => timer OFF; the right button publishes IMMEDIATELY
+// "定时发布" => timer ON;   the right button commits the schedule
+```
+
+This flips the moment 定时发布 is armed (verified 2026-09-14) and is the cheapest
+reliable proof that the form is in scheduling mode. So:
+
+- Timer armed (`submit-text === "定时发布"`) → click the **right** button. It
+  redirects to `/publish/success` and the note appears in 笔记管理 as
   `定时发布 {date} {HH:MM}`.
 - `暂存离开` (left) also preserves an armed timer, but it is the draft path;
   prefer the explicit `定时发布`.
+- `submit-text === "发布"` → **stop**. The timer is not armed and that button
+  publishes on the spot.
 
-Screenshot the strip and read the label before clicking — do not assume which
-half you are on.
+Never aim at the bar before reading `submit-text`. Its `submit-disabled` /
+`save-disabled` attributes read `false` even when content is invalid, so they
+prove nothing.
+
+## The leftover 原创声明 modal eats real mouse clicks for up to a minute
+
+Measured 2026-09-14. After 声明原创 is confirmed the modal leaves the screen
+immediately, but the node stays in the DOM — `display:flex`, `opacity:1`, fully
+hit-testable — and it took **longer than 20s** to disappear on one run (gone by
+~60s). While it lingers it occupies a large central box: rect
+`[356, 274, 716, 316]`, i.e. x 356–1072, y 274–590 at a 1427px viewport.
+
+The 添加地点 row's centre is (540, 436) — **inside that box**. So a `/clickAt`
+aimed at it lands on the dead modal:
+
+```
+elementFromPoint(540, 436) -> IMG. / DIV.block1 / DIV.originalContainer
+rowIsHit: false
+```
+
+`/click` (JS `el.click()`) ignores hit-testing and still works, which is why the
+folklore recorded "this control wants `/click`".
+
+So, for every `/clickAt` after 原创声明:
+
+```js
+(() => {
+  const w = document.querySelector(SELECTOR);
+  const r = w.getBoundingClientRect();
+  const t = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
+  return JSON.stringify({reachable: w.contains(t), blockedBy: t && t.tagName});
+})()
+```
+
+If `reachable` is false, either poll `document.querySelector('.d-modal-content')`
+until it is `null` (allow **60s**, not "a few seconds") or use `/click`. Once the
+modal is genuinely gone, `elementFromPoint` returns
+`DIV.d-select-placeholder` and `/clickAt` opens the picker first try — verified.
+
+Cheapest mitigation: **do 原创声明 last**, after the location and the timer, so
+nothing needs a real mouse afterwards.
 
 ## Setting the location to 新加坡
 
 Under 添加组件 → 添加地点. Every post gets 新加坡 — it is the whole account's
 subject, and XHS surfaces location in local discovery.
 
-**Open with `/clickAt`** — the 添加地点 row is inert to JS `.click()`. Then
-verify it opened (`.option-item` count > 0) and retry if not: a silent no-op
-here leaves every later step searching an empty list, and the run reports
-"location not set" without saying why. When it opens, `document.activeElement`
-becomes the search input.
+**Open with `/clickAt`** on `.address-card-select` — the 添加地点 row is inert to
+JS `.click()`. Two preconditions before you blame the selector: rAF must be
+patched, and the row must be reachable (no leftover modal) — both above.
 
-**Type with the native setter, NOT `execCommand`.** `insertText` leaves the
-right string in the box and never fires the query, so the list stays on its
-nearby-POI defaults (Jln Lempeng, etc.) and the exact-match search finds
-nothing. Use `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,
-"value").set` then `dispatchEvent(new Event("input", {bubbles:true}))`, all in
-ONE eval — focus is lost between calls. (Note this is the exact opposite of the
-body editor, which needs `execCommand` and rejects the setter.)
+**Confirm the ADDRESS picker is the one that opened**, not some other select:
+
+```js
+!!document.querySelector('.address-card-select .d-select-input-filter.show')
+```
+
+**Type into the address select's own input, addressed by selector — never via
+`document.activeElement`.** There are **two** `.d-select-input-filter input`
+nodes on this page (measured 2026-09-14): one inside `.address-card-select`, one
+inside `.group-card-select` (选择群聊). **Both report `offsetParent` truthy even
+while their pickers are closed**, so "the visible filter input" is ambiguous and
+`activeElement` drifts between evals:
+
+```js
+document.querySelector('.address-card-select .d-select-input-filter input')
+```
+
+**Type with the native setter** —
+`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set` then
+`dispatchEvent(new Event("input",{bubbles:true}))`, all in ONE eval. Verified
+2026-09-14: this *does* fire the query and results land in ~1.4s.
+
+**Prove the query actually re-fired before you trust the list.** Issue a
+deliberately different query (`Esplanade`) and confirm row 0 changes. On the
+verification run a stale list survived four consecutive re-queries and even an
+`Esplanade` search — row 0 stayed `新加坡鸡饭 / 北京市海淀区…`, which read
+convincingly like "the Singapore country row does not exist in the results". It
+was a dead list, not a real result set. **Never conclude anything about the
+option rows from a list you have not proven live**, and never fall back to
+row 0 — on that dead list, row 0 was a chicken-rice shop in Beijing.
+
+**The real failure here is reading the wrong dropdown — not the typing method.**
+This file used to claim the native setter never fires the query, "so the list
+stays on its nearby-POI defaults (Jln Lempeng, etc.)". That diagnosis was wrong.
+The page carries **five** `.d-dropdown` nodes, only one visible, and the hidden
+ones keep all 50 of their `.option-item` children with a live `offsetParent`. A
+document-wide `querySelectorAll('.option-item')` reads a *stale* list forever —
+which is exactly what the Jln Lempeng observation was. Scope every option read
+to the visible dropdown:
+
+```js
+const dd = [...document.querySelectorAll('.d-dropdown')]
+             .find(d => getComputedStyle(d).display !== 'none');
+```
+
+Do this and the search works with either typing method; skip it and no typing
+method will ever look like it worked. The same trap kills "is the dropdown still
+open?" — counting `.option-item` proves nothing either way.
 
 **Pick the exact match, not the first row.** Searching `新加坡` returns mostly
 China POIs whose *names* contain the string — 新加坡杭州科技园, 新加坡鱼尾狮
@@ -323,17 +560,18 @@ China POIs whose *names* contain the string — 新加坡杭州科技园, 新加
 exactly `新加坡`, so name alone is not enough — the other three carry Chinese
 county subnames (临沧市凤庆县, 玉溪市新平彝族傣族自治县, 红河哈尼族彝族自治州金平…)
 and picking one geotags the post to Yunnan. Singapore the country is the row
-where **`.option-name` AND `.option-subname` are both `新加坡`**. Then commit it
-with `/click`.
+where **`.option-name` AND `.option-subname` are both `新加坡`** (re-confirmed
+2026-09-14, still row 0). Poll for it — rows briefly render with *empty*
+name/subname while loading — then commit with `/click`.
 
-**Verify the ROW, not the option list.** The row's own text must change from
-`添加地点` to `新加坡` — and exclude `.option-item` descendants when you look for
-it, because the collapsed dropdown keeps all 50 option nodes in the DOM with a
-live `offsetParent`. Counting them reports "still open" forever and proves
-nothing either way.
+**Verify the ROW:**
 
-Picking a location auto-links a 关联活动 campaign on most runs (see below) —
-unlink it after, not before.
+```js
+document.querySelector('.address-card-select .d-select-content').innerText.trim()  // "新加坡"
+```
+
+Picking a location *sometimes* auto-links a 关联活动 campaign (see below) —
+check for it after, and unlink if present.
 
 ## Arming 定时发布
 
@@ -343,23 +581,51 @@ Under 更多设置 → 定时发布, a `d-switch` toggle that reveals a datetime
 several `d-switch` controls (原创声明, 允许合拍, 允许正文复制, 定时发布). On
 2026-08-31 a click meant for one landed on another, and the run reported a draft
 while actually arming a timer. Anchor by the switch's own label text, tag the
-element with a unique `id`, then `/clickAt` that id, and re-read the label to
-confirm which one flipped.
+element with a unique `id`, then click that id, and re-read the state to confirm
+which one flipped.
 
 There are **four** `.custom-switch-card` elements — 原创声明, 允许合拍,
-允许正文复制, 定时发布, one each (measured 2026-09-05; an earlier note here
-claimed eight in duplicate pairs, which was wrong). Index-based picking is still
-a coin flip, so filter cards by their own label text, tag that card's `.d-switch`
-with a unique `id`, and `/clickAt` the id **in the same step** — Vue re-renders
-drop a `data-*` attribute set in an earlier eval.
+允许正文复制, 定时发布, one each (measured 2026-09-05, re-confirmed 2026-09-14; an
+earlier note here claimed eight in duplicate pairs, which was wrong). 允许合拍 and
+允许正文复制 arrive **on** by default; leave them. Index-based picking is a coin
+flip, so filter cards by their own label text, tag that card's `.d-switch` with a
+unique `id`, and click the id **in the same step** — Vue re-renders drop a
+`data-*` attribute set in an earlier eval. `scrollIntoView({block:'center'})`
+belongs in that same eval too: `/scroll` is a no-op on this page (the body does
+not scroll — the container is `.publish-page-content`).
 
-**The switch is silent on failure — verify that the datetime field appeared.**
-`sched_value(t)` returning null means the switch did not flip; retry the click.
-Skipping this check produces a confusing downstream failure: the proxy 400s on a
-missing selector and the traceback blames `/clickAt`, not the switch. And note
-that 定时发布 is the only *unchecked* card, so once it is on, a later
-`.d-switch-simulator.unchecked` lookup (used for 原创声明) has nothing safe to
-grab — order matters.
+**The state IS readable from the DOM — you do not need a screenshot.** Each
+card's `.d-switch-simulator` className carries `unchecked --color-bg-fill` or
+`checked --color-bg-primary` (measured 2026-09-14). An older note here said DOM
+inspection could not tell you — that was true of the *parent* `.d-switch`, whose
+class list never changes, not of the simulator child. Read:
+
+```js
+[...document.querySelectorAll('.custom-switch-card')]
+  .find(c => (c.innerText || '').indexOf('定时发布') === 0)
+  .querySelector('.d-switch-simulator').className
+```
+
+**Which click flips it is not stable — try one, verify, then try the other.** On
+2026-09-14 `/clickAt` landed dead centre of the 定时发布 switch (`elementFromPoint`
+confirmed the switch itself was the top element at that pixel) and the state did
+not change; a following `/click` flipped it immediately. The 原创声明 switch, an
+identical `.d-switch`, had flipped on `/clickAt` minutes earlier. So loop over
+both methods and gate on the simulator class rather than trusting either:
+
+```python
+for method in (click, clickAt):
+    method('#sgt-sched'); time.sleep(2)
+    if 'checked --color-bg-primary' in sched_switch_class():
+        break
+else:
+    fail('定时发布 switch would not flip')
+```
+
+Skipping the check produces a confusing downstream failure: the datetime field
+never renders, the proxy 400s on a missing selector, and the traceback blames
+the click helper instead of the switch. Once on, the field appears pre-filled
+with roughly **now + 20 minutes** (`2026-09-14 18:52` on the test run).
 
 ### Setting the datetime: drive the PANEL, never the input's value
 
@@ -371,37 +637,75 @@ the component's *internal* state — still the default now+20min. The post
 scheduled for **the same afternoon, three days early**, and 笔记管理 was the only
 place that showed it. The input's displayed value is a display, not the state.
 
-So click the picker, which is what actually moves the state. Every step is a real
-mouse click on the field to open, then a JS `.click()` on the cell:
+So click the picker, which is what actually moves the state. Choreography
+re-measured 2026-09-14 — it is simpler than this file used to say:
 
-1. **Open**: the popover opens ONLY on `/clickAt` at the field's centre (via a
-   `position:fixed; pointer-events:none` proxy div). A second click **toggles it
-   shut**, so check `.d-datepicker-calendar` before clicking, never click blind.
-2. **Day**: locate the cell by offset from this month's `"1"`, not by text —
-   the grid shows trailing days of both neighbouring months, so 9/8 and 10/8 both
-   read `"8"`. Check the header contains `{year}年` and `{month}月` first and
-   abort if not, rather than clicking a cell in the wrong month.
+1. **Open**: `/clickAt` directly on `.d-datepicker-wrapper` (a.k.a.
+   `.custom-date-picker`). **No proxy div is needed** — the old instruction to
+   build one here was unnecessary. A second click **toggles it shut**, so check
+   `.d-datepicker-calendar` before clicking, never click blind.
+2. **Day**: check the header contains `{year}年` and `{month}月` first and abort
+   if not — the grid shows trailing days of both neighbouring months, so 9/8 and
+   10/8 both read `"8"`. Then take the cell **by class, not by offset
+   arithmetic**: every unselectable cell carries `disabled`, so
+   `.d-datepicker-cell:not(.disabled)` whose text equals the day is unambiguous.
+   The enabled set is exactly `today … today+14` (15 of 42 cells on the test
+   run), so a target outside that window yields no cell — treat that as "cannot
+   be armed", not as a selector bug.
 3. **Hour / minute**: two `.d-timepicker-timebar` columns; identify them by item
    count (**24** = hours, **60** = minutes), not by x coordinate. Rows are
-   `.d-timepicker-time`.
-4. The panel closes after the day click and after the hour click — reopen before
-   each step.
-5. **The value updates asynchronously.** Reading the input immediately after a
-   cell click still shows the old value; wait ~2s. A too-early read here is what
-   made the first repair attempt look like it had failed when it had worked.
+   `.d-timepicker-time` and their text is `08\n时` / `00\n分`, so match
+   `innerText.trim().split('\n')[0]`; the active row carries `active`.
+4. **The panel stays open through the day click AND the hour click**, and closes
+   after the **minute** click. Drive all three cells in one open session — the
+   old "reopen before each step" is wrong, and the extra `/clickAt` would toggle
+   the panel shut.
+5. **The value updates within ~0.5s**, not 2s. On the test run the input tracked
+   `2026-09-15 18:52` → `08:52` → `08:00` immediately after each cell click. But
+   remember it is only corroboration; the real proof is `submit-text`.
 
-Then **screenshot the 定时发布 row** and read the toggle colour and the value.
-That visual check is the gate: the switch's class list does NOT expose checked
-state (it stays `d-switch d-clickable d-switch-default` either way), so DOM
-inspection alone cannot tell you whether it is on.
+Then gate on two DOM reads — no screenshot:
+
+```js
+[...document.querySelectorAll('.custom-switch-card')]
+  .find(c => (c.innerText||'').indexOf('定时发布') === 0)
+  .querySelector('.d-switch-simulator').className          // "…checked --color-bg-primary"
+document.querySelector('xhs-publish-btn').getAttribute('submit-text')  // "定时发布"
+```
+
+`submit-text` is the important one: it only reads `定时发布` when the component
+itself believes a schedule is set, so it catches exactly the failure mode (input
+says one thing, internal state says another) that the native-setter bug produced.
 
 ### Fixing a wrongly-armed timer
 
 A committed schedule is editable — the pencil icon on the 笔记管理 card is the
 middle of three `.note-card__action-btn` spans (the third has `--del`; do not
-confuse them). It opens `/publish/update?id=…` carrying every image, chip and
-setting intact, where the picker flow above applies unchanged and the single
-button reads 定时发布. Success redirects to `/publish/editSuccess`.
+confuse them). **That "middle of three" only holds for a scheduled card**: an
+already-published card carries **five** action buttons (measured 2026-09-14), so
+count them before indexing. It opens `/publish/update?id=…` carrying every image,
+chip and setting intact, where the picker flow above applies unchanged and the
+single button reads 定时发布. Success redirects to `/publish/editSuccess`.
+
+### Reading 笔记管理 correctly
+
+`.note-card__schedule` holds **only the label** `定时发布`; the timestamp is a
+sibling inside the card's time block, so the combined text reads
+`"定时发布\n2026-09-15 08:00"`. Assert on both — the marker's presence *and* the
+expected `{date} {HH:MM}`:
+
+```js
+[...document.querySelectorAll('.note-card')].map(c => ({
+  title: (c.querySelector('[class*=title]') || {innerText:''}).innerText.trim(),
+  scheduled: !!c.querySelector('.note-card__schedule'),
+  when: (c.querySelector('[class*=time],[class*=date]') || {innerText:''}).innerText.trim(),
+}))
+```
+
+This is also the cheapest way to check **whether the slot is already armed**
+before you fill a form at all. On 2026-09-14 the whole upcoming week
+(09-15 … 09-20) was already scheduled on the account; a run that had committed
+would have produced a duplicate post. Read 笔记管理 first.
 
 ## Which click for which control (read this before debugging a dead click)
 
@@ -411,30 +715,49 @@ reports `clicked: true` with the correct element text, and nothing happens. This
 cost most of a session on 2026-09-05 before the pattern was mapped. Measured
 per control:
 
-| Control | Method | Note |
-| --- | --- | --- |
-| 上传图文 tab | **`/click`** | on the span's parent DIV |
-| 话题 dropdown row (`.tippy-box .item`) | **`/click`** | real mouse is swallowed by the ProseMirror suggestion plugin |
-| 原创声明 modal checkbox + 声明原创 button | **`/click`** | a stuck modal then covers the whole form |
-| 地点候选行 (`.option-item`) | **`/click`** | |
-| 取消关联 (campaign unlink) | **`/click`** | five `/clickAt` passes in a row did nothing |
-| 添加地点 row (to open the picker) | **`/clickAt`** | JS click is inert |
-| 定时发布 datetime field (to open the panel) | **`/clickAt`** | |
-| 定时发布 switch | **`/clickAt`** | |
-| Publish bar (定时发布 / 暂存离开) | **`/clickAt`** | via a proxy div; see below |
-| Calendar day / hour / minute cell | JS `.click()` in eval | |
+| Control | Method | Verify with | Note |
+| --- | --- | --- | --- |
+| 上传图文 tab | **`/click`** | file input's `accept` | on the span's parent DIV |
+| 话题 dropdown row (`.tippy-box .item`) | **`/click`** | `a[data-topic]` count | real mouse is swallowed by TipTap's suggestion plugin |
+| 原创声明 switch | **`/clickAt`** | modal appears | |
+| 原创声明 modal checkbox | **`/click`** | `input[type=checkbox].checked` | a stuck modal then covers the whole form |
+| 声明原创 confirm button | **`/click`** | the card's `.d-switch-simulator` class | |
+| 添加地点 row (to open the picker) | **`/clickAt`** | `document.activeElement` is the INPUT | JS click is inert |
+| 地点候选行 (`.option-item`) | **`/click`** | `.address-card-select .d-select-content` | scope to the visible `.d-dropdown` first |
+| 取消关联 (campaign unlink) | **`/click`** | `/取消关联/` gone from body text | five `/clickAt` passes in a row did nothing |
+| 定时发布 switch | **either — try both** | the card's `.d-switch-simulator` class | `/clickAt` no-opped and `/click` worked on 2026-09-14; the reverse on 原创声明 |
+| 定时发布 datetime field (to open the panel) | **`/clickAt`** | `.d-datepicker-calendar` exists | directly on `.d-datepicker-wrapper`; no proxy div |
+| Calendar day / hour / minute cell | JS `.click()` in eval | the input's displayed value | |
+| Publish bar (定时发布 / 暂存离开) | **`/clickAt`** | `submit-text` before, redirect after | via a proxy div at `cx ± 72`; see below |
 
-The rule of thumb that fits the data: **framework-owned widgets want `/click`,
-native-ish hit targets want `/clickAt`** — but the table is measured, so trust it
-over the rule. When a click does nothing, try the other method before assuming
-the element or the state is wrong.
+The rule of thumb that fits most of the data — **framework-owned widgets want
+`/click`, native-ish hit targets want `/clickAt`** — held for everything except
+the popover-opening controls, and for those **the method was never the real
+variable**: see "unfreeze requestAnimationFrame" above. A frozen rAF makes both
+methods no-op; an unfrozen one makes the documented method work first try. So:
+
+1. Patch rAF as the first eval of the run.
+2. If a control still does nothing, hit-test it with `elementFromPoint` — a
+   leftover 原创声明 modal swallows real mouse events for up to a minute (below).
+3. Only then try the other click method.
+
+The table is measured, not derived; trust it over the rule of thumb.
 
 **Every click needs its own verification, and the verification must not be a
-proxy for the thing you care about.** Three checks looked right and were not:
-counting `.option-item` (nodes persist after the dropdown collapses), measuring
-`.d-modal-content`'s rect (it lingers on-screen through the fade-out — hit-test
-with `elementFromPoint` at its centre instead), and reading the datetime input's
-`value` (a display, not the component state).
+proxy for the thing you care about.** Four checks looked right and were not:
+
+- counting `.option-item` — hidden collapsed dropdowns keep all their nodes with
+  a live `offsetParent`, so the count is a stale list, not an open/closed signal;
+- measuring `.d-modal-content`'s rect — it lingers after the modal leaves the
+  screen;
+- **hit-testing that modal with `elementFromPoint` to decide if it is "done"** —
+  it returns the modal's own `<img>` long after the screenshot shows the modal
+  gone. (An earlier version of this file recommended exactly this.) Gate on the
+  原创声明 switch's simulator class instead. But see the next section: that same
+  hit-test IS the right tool for the opposite question — *is my click target
+  reachable?*;
+- reading the datetime input's `value` — a display, not the component state. Gate
+  on `xhs-publish-btn[submit-text]`.
 
 ## Switching to the 图文 tab: use `/click`, not `/clickAt`
 
@@ -452,12 +775,23 @@ curl -s -X POST ".../eval?target=$T" --data-binary \
 curl -s -X POST ".../click?target=$T" -d '#sgt-t'
 ```
 
-## Picking a location silently links the post to a 关联活动 campaign
+## A 关联活动 campaign sometimes attaches itself
 
-Every run that set 新加坡 came back with a campaign attached (小红书外人节 in one
+Earlier runs that set 新加坡 came back with a campaign attached (小红书外人节 in one
 case) — visible as a `取消关联` button in the 关联活动 block where an unlinked
-campaign shows `关联`. The location picker appears to auto-associate whatever
-campaign is currently promoted.
+campaign shows `关联`.
+
+**Two runs on 2026-09-14, opposite outcomes.** First run: both offered campaigns
+(`Pick你的每周时刻`, `猛兽派对登岛秘籍`) still read `关联` after the location was
+set — no auto-link. Second run: `小红书外人节` came back showing `取消关联`.
+
+So the old claim that it happens on *every* run is wrong, and **do not treat the
+absence of `取消关联` as a failed step**. Also worth knowing: in the second run it
+attached while the location picker had **never successfully opened** and the row
+still read `添加地点`. So the auto-link is **not** caused by picking a location —
+this section's title and the old "picking a location auto-links…" wording both
+overstate the connection. It just happens sometimes. Check every run, unlink if
+present, move on either way.
 
 **Check for it before committing, on every run**, and click 取消关联 unless the
 campaign is wanted:
@@ -468,13 +802,76 @@ campaign is wanted:
 
 Unlinking does not disturb the armed timer.
 
-## Never bulk-strip `#` from the editor
+## 话题 chips: type each tag ONE CHARACTER AT A TIME
 
-A regex that removes `#tag` from all text nodes will also strip the `#` inside
-the chip anchors, which unwraps every chip — 10 chips became 10 bare words in one
-run, and the body had to be repaired by hand. If a cleanup pass is needed, skip
-nodes whose `parentElement.closest("a[data-topic]")` is non-null, and re-read the
-chip count afterwards to prove nothing was lost.
+This is the step that silently ships a post full of dead gray hashtags, and the
+recipe this file used to give **was the cause**. The body editor is **TipTap**
+(chips render as `<a class="tiptap-topic" data-topic='{"id":…,"name":…}'>`) and
+its suggestion plugin builds the topic query from the *incremental* editor
+transaction. Insert `' #新加坡活动'` as one `execCommand('insertText')` call and the
+dropdown opens on a query the plugin never updated: it shows `无结果` and stays
+that way. Measured 2026-09-14 — six consecutive tags each polled a full 15s and
+returned nothing, leaving six plain `#tag` strings in the body. **That is the
+"all 8 tags came back NO_ITEM, it must be rate limiting" symptom.** It was never
+the platform.
+
+Insert the tag one character per `/eval` (~0.3s apart) and the query fires at
+once. Same run, same tags, same session: **6/6 chips on the first pass**,
+dropdown populated in 0.5–5.5s, ~3–8s per tag end to end.
+
+The old three-stage flow collapses to two:
+
+1. `execCommand('insertText', false, ' #')` in one call, then **each character of
+   the tag name in its own call**.
+2. Poll the visible `.tippy-box` until `.item` count > 0 (`加载中` = still
+   loading), exact-match `item.innerText.split('\n')[0] === '#' + tag`, and
+   `/click` it.
+
+**The old Stage 2 — placing the Selection cursor inside `span.suggestion` — is
+unnecessary.** The dropdown appears on its own once the characters arrive
+incrementally. Do not reintroduce it.
+
+Also: **poll, don't sleep.** The dropdown's own states are `加载中` → rows, or
+`无结果`. A fixed 6s sleep either wastes time or fires early; a poll with a ~15s
+ceiling handles both. And **scope to the visible `.tippy-box`** — a stale hidden
+box keeps its nodes.
+
+XHS appends its own trailing space after each committed chip, so the next tag's
+leading `' #'` is all the separation needed. Verify with
+`[...editor.querySelectorAll('a[data-topic]')].map(a => JSON.parse(a.dataset.topic).name)`.
+
+## Cleaning up leftover hashtags — DELETE the text, don't unwrap the span
+
+Any tag that failed leaves its typed `#tag` in the body as a bare text node,
+rendering as a gray dead hashtag beside the real chips.
+
+**Unwrapping `span.suggestion` does not remove it** — it promotes the text node
+to the parent `<p>` and the hashtag survives. Verified 2026-09-14: a cleanup
+that unwrapped left `  #新加坡活动 #AI黑客松 …` sitting in the body. Select the node
+with a Range and `execCommand('delete')`:
+
+```js
+(() => {
+  const e = EDITOR; e.focus();
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  const bad = []; let n;
+  while (n = w.nextNode())
+    if (/#/.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest('a[data-topic]')))
+      bad.push(n);
+  for (const t of bad) {
+    const s = getSelection(), r = document.createRange();
+    r.setStart(t, 0); r.setEnd(t, t.nodeValue.length);
+    s.removeAllRanges(); s.addRange(r);
+    document.execCommand('delete');
+  }
+  return JSON.stringify({killed: bad.length, chips: e.querySelectorAll('a[data-topic]').length});
+})()
+```
+
+**Never bulk-strip `#` without that `closest("a[data-topic]")` guard.** The chip
+anchors contain `#` too; a blanket regex unwraps every chip — 10 chips became 10
+bare words in one run, and the body had to be repaired by hand. Re-read the chip
+count afterwards to prove nothing was lost.
 
 ## The proxy 400s intermittently under load
 
@@ -486,40 +883,35 @@ already present and skip those rather than restarting from zero.
 
 ## Retrying a failed 话题 chip leaves plain text behind
 
-If stage 3 returns `NO_ITEM` (the tippy dropdown had not loaded), the ` #tag`
-text typed in stage 1 is still sitting in the body as plain text. Retrying the
+If the pick returns `NO_ITEM` (the tippy dropdown had not loaded), the ` #tag`
+text already typed is still sitting in the body as plain text. Retrying the
 same tag then produces **both** a plain `#tag` and a real chip — visible in the
-rendered post as a duplicated hashtag.
+rendered post as a duplicated hashtag. So on `NO_ITEM`, **delete the typed
+text** before moving on — not just the `span.suggestion` wrapper — and sweep
+again after the whole loop (both recipes in "Cleaning up leftover hashtags").
 
-Two rules:
-
-- On `NO_ITEM`, delete the leftover `span.suggestion` before moving on.
-- After the whole loop, walk the editor's text nodes and strip any `#tag`
-  occurrence whose parent is not inside `a[data-topic]`. Checking
-  `span.suggestion` count alone is not enough — once the span is gone the text
-  survives as a bare node under the `<p>`.
-
-**Wait 6s after placing the cursor, not 3s.** 3s was itself an increase from
-1.5s after the 09-01 run lost 2 of 10 tags — and on 2026-09-05 it lost **all 8
-tags of one post**, every one reported `NO_ITEM`, which read exactly like the
-topic API rate-limiting the account. It was not: a single manual probe with a 6s
-wait returned 50 rows immediately. At 6s all six posts of that batch took every
-tag on the first pass. When a whole loop comes back empty, suspect your own
-timeout before you suspect the platform.
+**A whole loop coming back empty means your typing method is wrong, not that the
+platform is rate-limiting you.** The 2026-09-05 run that lost all 8 tags of one
+post, and the 2026-09-14 run that lost 6 in a row, were both the whole-string
+`insertText` problem above. Raising the wait from 1.5s → 3s → 6s papered over it
+at the cost of ~60s per post; typing character by character fixes it outright and
+the right wait is then "poll until `.item > 0`, ceiling ~15s".
 
 **Pick the exact topic, and verify per tag.** The dropdown is prefix-ranked, so
 `#新加坡亲子` sits above `#新加坡亲子游` — but taking `.item` blindly can attach
 the wrong one. Match `(item.innerText.split("\n")[0]) === "#" + tag` and fall
-back to the first row only if there is no exact hit. Then poll up to ~4s for a
-chip carrying that tag before declaring failure: **clearing `span.suggestion`
-too early aborts a chip that was still rendering**, which is how one run turned
-8 working tags into 0 while reporting each as a failed pick.
+back to the first row only if there is no exact hit (all 10 tags of the
+2026-09-14 post matched `EXACT`). Then poll up to ~4s for a chip carrying that
+tag before declaring failure: **clearing `span.suggestion` too early aborts a
+chip that was still rendering**, which is how one run turned 8 working tags into
+0 while reporting each as a failed pick.
 
 ## Safety rules — these always hold
 
-- **Never click 发布 (immediate publish).** The post must go out through the
-  定时发布 timer at its slot, never the moment the run finishes. 发布 sits ~109px
-  right of 暂存离开 in the same button strip, so aim deliberately — see
+- **Never click the right button while `submit-text` reads `发布`.** That is
+  immediate publish. The post must go out through the 定时发布 timer at its slot,
+  never the moment the run finishes. The two halves sit 144px apart in one strip
+  (`cx ∓ 72`), so read `xhs-publish-btn[submit-text]` and aim deliberately — see
   "Clicking the publish-bar buttons".
 - **Never arm a slot in the past or less than ~3h out.** A timer minutes away
   leaves no room to cancel. Report and stop instead.
@@ -596,7 +988,7 @@ These are written-down so the next run skips the trial-and-error:
 1. **These editors are hostile to programmatic editing.** `execCommand('insertText', multilineText)` always strips `\n`. `execCommand('insertLineBreak')` and `execCommand('insertParagraph')` are often silent no-ops. `execCommand('selectAll')`+`delete` also occasionally fails to clear content (re-paste then doubles the editor content!). The only reliable approach is `smart_paste.py` which tries up to 5 methods and verifies newline count. **Always use it; never paste captions ad-hoc.**
 2. **XHS body — hard limit 1000 chars, working ceiling 900 chars.** Above 1000 the form rejects 暂存离开 (silent no-op). Between 900–1000 the editor empirically drops paragraph breaks during paste, producing a wall of text with zero `\n` (observed even when smart_paste reports success). **Always clamp to ≤ 900** before paste — both in the upstream `/sg-today-rednote` generator and in the publish skill's pre-flight trim. `保存成功` alone does NOT prove a schedule was armed — it fires for a plain draft too. Confirm via `span.note-card__schedule` in 笔记管理.
 3. **"暂存离开" commits the form** — with 定时发布 armed it saves the timer; with the toggle off it only saves a draft. Same button, two outcomes, so the post-run check in 笔记管理 is what tells them apart.
-4. **XHS hashtags need the 话题 picker** to become real topic chips. Pasted `#tag` plain text is NOT auto-linked. The inline `#tag` flow has THREE stages: (1) type ` #tag` via execCommand (editor wraps it in a `<span class="suggestion">` placeholder); (2) **place the Selection cursor INSIDE the suggestion span at its text-node end** — this is what triggers the tippy-box dropdown to appear (cursor-position-inside-span is the trigger, not the typing itself); (3) click the exact-matching `.item` inside `.tippy-box` via **`/click`** (JS `el.click()`) — this is the reverse of what an earlier version of this file claimed. Measured 2026-09-05: `/clickAt` lands on the right row (the proxy echoes back `#新加坡亲子1239.5万浏览`), the row highlights, the dropdown stays open, and NO chip is created; `/click` converts it first time, every time. Skipping Stage 2 leaves the text as a gray `<span class="suggestion">` placeholder (NOT a real chip), and the XHS recommendation engine ignores it. See `references/xiaohongshu.md` "Path A — inline `#` trigger" for the full 3-stage click loop with Python code.
-5. **XHS 原创声明 (original content declaration)** is a custom Vue switch in the publish form. Clicking the switch opens a confirmation **modal** with a checkbox ("我已阅读并同意《原创声明须知》") and a "声明原创" confirm button. Tick the modal's checkbox via `/clickAt` (the visible target is `.d-checkbox.d-checkbox-main-label`; the native `<input type=checkbox>` is hidden), then click the now-enabled "声明原创" button. If you skip the modal, the switch silently reverts when 暂存离开 saves the draft and the original-content flag is lost. See `references/xiaohongshu.md` "Tick 原创声明" for the full step-by-step click sequence.
+4. **XHS hashtags need the 话题 picker** to become real topic chips. Pasted `#tag` plain text is NOT auto-linked. The inline `#tag` flow has TWO stages (revised 2026-09-14, down from three): (1) type `' #'`, then **each character of the tag name in its own `execCommand('insertText')` call** ~0.3s apart — TipTap's suggestion plugin queries from the incremental transaction, so a whole-string insert opens a dropdown stuck on `无结果`; (2) poll the visible `.tippy-box` until `.item` count > 0, then click the exact-matching row via **`/click`** (JS `el.click()`). Measured 2026-09-05: `/clickAt` lands on the right row (the proxy echoes back `#新加坡亲子1239.5万浏览`), the row highlights, the dropdown stays open, and NO chip is created; `/click` converts it first time, every time. **The old Stage 2 — placing the Selection cursor inside `span.suggestion` — is not needed** once the characters arrive incrementally; the dropdown appears on its own. See `references/xiaohongshu.md` "Tags → 话题 chips" for the loop with Python code.
+5. **XHS 原创声明 (original content declaration)** is a custom Vue switch in the publish form. Clicking the switch (`/clickAt`) opens a confirmation **modal** with a checkbox ("我已阅读并同意《原创声明须知》") and a "声明原创" confirm button. Tick the checkbox with **`/click`** on `.d-checkbox.d-checkbox-main-label` (the native `<input type=checkbox>` is 0×0 hidden — but it *is* readable: `.d-modal-content input[type=checkbox].checked` is the honest verification, not a class guess), then `/click` the now-enabled "声明原创" button. Measured 2026-09-14: `/click` worked on both; the `/clickAt` this file used to prescribe for the checkbox is unnecessary. Gate on the card's `.d-switch-simulator` class turning `checked --color-bg-primary` — **not** on the modal disappearing, which lingers in the DOM for seconds after leaving the screen. If you skip the modal, the switch silently reverts when the form commits and the original-content flag is lost. **Do this step LAST** — the dismissed modal stays hit-testable for up to a minute and swallows every `/clickAt` aimed inside its box. See `references/xiaohongshu.md` "Tick 原创声明".
 6. **XHS tab-switch must target the span's immediate parentElement div**, not the span itself and not `closest('div')` (which jumps to an off-screen ancestor at `top: -9934px`). Test with `getBoundingClientRect().top > 0 && < 200` to pick the on-screen tab.
 7. **Tabs may close unexpectedly** if the user clicks on them in their daily Chrome (the proxy treats them as user-owned afterward). Always re-verify `/info?target=$T` returns non-empty before each step. If the tab is gone, mark the flow as `[x] tab closed mid-flow` and stop.
