@@ -42,7 +42,10 @@ overrides:
   # - brace-expansion GHSA-3jxr-9vmj-r5cp / GHSA-mh99-v99m-4gvg: two majors in
   #   the tree (minimatch@3 → 1.x, glob → 5.x), overridden per-major so the
   #   1.x consumers are NOT force-jumped to 5.x.
-  sharp: "^0.35.0"
+  # FLOOR RAISED 0.35.0 -> 0.35.4 (GHSA-rgj7-g3m4-5g8c): the lockfile resolved
+  # 0.35.3 under the old caret, so the override still looked like a fix while
+  # fixing nothing. apps/scraper's direct dep is raised to match.
+  sharp: "^0.35.4"
   postcss: "^8.5.18"
   # 2026-08 advisory wave — again all same-major patch bumps, so override
   # rather than allow-list. Two of these RAISE an existing override whose
@@ -66,7 +69,9 @@ overrides:
   #   "^7.29.0" would force-jump those consumers across two majors. The
   #   advisory range is >=7.0.0 <7.29.0, so only the 7.x line needs moving.
   # - ip-address GHSA-mwp4-54f8-5fhr: single 10.x line in the tree.
-  js-yaml: "^4.3.1"
+  # FLOOR RAISED 4.3.1 -> 4.3.2 (GHSA-2883-xcg3-v3hh), the second raise on this
+  # entry; the patched range keeps moving inside the 4.3.x line.
+  js-yaml: "^4.3.2"
   nanoid: "^3.3.18"
   "undici@7": "^7.29.0"
   ip-address: "^10.3.1"
@@ -85,6 +90,13 @@ overrides:
   #   growing the ignore list. The tree carries a single 4.x line and consumers
   #   ask for ">= 4.21.0", so an unscoped override is safe here.
   browserslist: "^4.28.7"
+  # GHSA-7w5x-hrqm-74c2 (HIGH): smol-toml <=1.7.0 parser DoS. Reaches prod as a
+  # BUILD-time transitive only (@cloudflare/next-on-pages > vercel >
+  # @vercel/build-utils > @vercel/python-analysis > smol-toml, 15 paths), never
+  # on the request path — but 1.7.1 is a same-major patch bump, so fix it
+  # instead of growing the ignore list. The tree carries a single 1.x line, so
+  # an unscoped override is safe.
+  smol-toml: "^1.7.1"
 # round-4 M5: the remaining prod-high advisories are ALL build-toolchain-only
 # transitives under @cloudflare/next-on-pages > vercel > @vercel/* (path-to-regexp,
 # minimatch, undici) — build-time, never on the request path. They cannot be
