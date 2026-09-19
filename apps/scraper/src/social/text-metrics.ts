@@ -280,6 +280,44 @@ const CJK_PROBES = ["周末活动演唱会", "新加坡精选"] as const;
 /** A family no font environment can resolve, used to detect canvas fallback. */
 const SENTINEL_FAMILY = "'__sgtoday_no_such_family__'";
 
+/**
+ * CSS generic font keywords.
+ *
+ * A stack ending in one of these is ASKING to fall back, and librsvg falls back
+ * the same way, so canvas landing on its default is correct behaviour rather
+ * than a lookup failure. Without this distinction the fallback probe rejected
+ * `sans-serif` itself — identical to the sentinel, because the sentinel's own
+ * fallback IS sans-serif. `parsePlacement` hit it immediately: a `<text>` with
+ * no `font-family` defaults to exactly that.
+ */
+const GENERIC_FAMILIES = new Set([
+  "serif",
+  "sans-serif",
+  "monospace",
+  "cursive",
+  "fantasy",
+  "system-ui",
+  "ui-serif",
+  "ui-sans-serif",
+  "ui-monospace",
+  "ui-rounded",
+  "math",
+  "emoji",
+  "fangsong",
+]);
+
+/** Whether the stack declares a generic fallback, making canvas's default valid. */
+function declaresGenericFallback(family: string): boolean {
+  return family.split(",").some((part) =>
+    GENERIC_FAMILIES.has(
+      part
+        .trim()
+        .replace(/^['"]|['"]$/g, "")
+        .toLowerCase(),
+    ),
+  );
+}
+
 export type CalibrationScript = "latin" | "cjk";
 
 export interface CalibrationOptions {
@@ -361,7 +399,10 @@ async function probeFamily(
   // 'NoSuchFamily-QQQ7' measured 1.132, FONT_ZH measures 1.128. The only way to
   // tell them apart is to ask whether canvas resolved the family at all.
   const probe = LATIN_PROBES[0];
-  if (canvasWidth(probe, FS, family, weight) === canvasWidth(probe, FS, SENTINEL_FAMILY, weight)) {
+  if (
+    !declaresGenericFallback(family) &&
+    canvasWidth(probe, FS, family, weight) === canvasWidth(probe, FS, SENTINEL_FAMILY, weight)
+  ) {
     throw new Error(
       `text-metrics: canvas cannot resolve any face in family ${JSON.stringify(family)} — ` +
         `it is measuring its own fallback, so no correction factor is meaningful. ` +

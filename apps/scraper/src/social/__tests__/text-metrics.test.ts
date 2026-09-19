@@ -339,3 +339,41 @@ describe.skipIf(!FONTS_AVAILABLE)(
     }, 60_000);
   },
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Generic font keywords.
+//
+// The canvas-fallback probe compares the requested family against a sentinel no
+// environment can resolve; identical widths mean canvas never found the family
+// and is measuring its own default. That inference breaks for a GENERIC keyword,
+// because the default IS what `sans-serif` asks for — so the probe rejected
+// `sans-serif` as unresolvable. Found when `parsePlacement` hit a `<text>` with
+// no `font-family`, whose documented default is exactly that.
+//
+// A stack ending in a generic keyword is asking to fall back, and librsvg falls
+// back the same way, so the ratio check alone is the right test there.
+// ─────────────────────────────────────────────────────────────────────────────
+describe.skipIf(!FONTS_AVAILABLE)("calibrateFamily — generic keywords", () => {
+  for (const generic of ["sans-serif", "serif", "monospace"]) {
+    it(`accepts the bare generic keyword "${generic}"`, async () => {
+      await expect(calibrateFamily(generic, { weight: 400 })).resolves.toMatchObject({
+        latinScale: expect.any(Number),
+      });
+    }, 30_000);
+  }
+
+  it("accepts a named stack that ends in a generic keyword", async () => {
+    await expect(
+      calibrateFamily("'NoSuchFamily-QQQ7', sans-serif", { weight: 400 }),
+    ).resolves.toMatchObject({ latinScale: expect.any(Number) });
+  }, 30_000);
+
+  it("still rejects a named family with no generic fallback", async () => {
+    // Nothing to fall back to by declaration, yet canvas fell back anyway —
+    // that is a family name this machine does not have, and a scale factor
+    // would be measuring an unrelated face.
+    await expect(calibrateFamily("'NoSuchFamily-ZZZ8'", { weight: 400 })).rejects.toThrow(
+      /cannot resolve any face/,
+    );
+  }, 30_000);
+});

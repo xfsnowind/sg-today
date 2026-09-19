@@ -1,0 +1,16 @@
+<!-- rednote/live-music event-3, 2026-09-24 — the P02 two-column slide whose right column below the colour block was left empty (437x661). Three fix rounds failed to close it; image-lint passed it because a full-width row scan cannot see half a column. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">
+    <defs></defs>
+    <rect x="0" y="0" width="1080" height="1440" fill="#eaf0fb"/>
+    <rect x="620" y="0" width="460" height="691" fill="#0b2057"/>
+    <image x="620" y="176" width="460" height="307" href="data:image/jpeg;base64,PLACEHOLDER" preserveAspectRatio="xMidYMid meet"/>
+    <text x="60" y="110" font-size="26" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="900" letter-spacing="4" fill="#5266e0">K-POP女团</text>
+    <rect x="0" y="523" width="1080" height="168" fill="#0b1530"/>
+    <text x="60" y="640.28" font-size="104" font-family="Georgia, 'Playfair Display', serif" font-weight="900" fill="#eaf0fb">ITZY</text>
+    <text x="60" y="791" font-size="36" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="700" fill="#5266e0">TUNNEL VISION 三巡</text>
+    <text x="60" y="905" font-size="64" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="800" fill="#0b1530">周六 · 18:00</text>
+    <text x="60" y="1025" font-size="30" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="600" fill="#3b5b9a">Singapore 室内体育馆 · $158–$358</text>
+    <text x="60" y="1099.1999999999998" font-size="28" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="600" fill="#0b1530">· 亚洲巡演收官站</text><text x="60" y="1144.0499999999997" font-size="28" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="600" fill="#0b1530">· 室内体育馆压轴开唱</text>
+    <rect x="0" y="1352" width="1080" height="88" fill="#0b1530"/>
+    <text x="540" y="1405" font-size="26" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="700" fill="#eaf0fb" text-anchor="middle">点击查看完整详情 <tspan font-size="30" font-weight="900" fill="#eaf0fb">sgtoday.sg</tspan> · 3/16</text>
+  </svg>

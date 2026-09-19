@@ -1,0 +1,122 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parsePlacement } from "../placement.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const fixture = (name: string): string => readFileSync(join(HERE, "fixtures", name), "utf8");
+
+const P02 = fixture("slide-p02-two-column.svg");
+const SHORT_BODY = fixture("slide-short-body.svg");
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Placement is recovered FROM the SVG, not registered by the renderer.
+//
+// The alternative was a `place()` call the renderer makes for each element. That
+// only ever checks what the renderer remembered to register, and an element it
+// forgot becomes invisible to every downstream check — which is the opposite of
+// what a gate is for. The SVG is the artefact that ships, so it is the truth.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("parsePlacement", () => {
+  it("reads the canvas from the root element", async () => {
+    const p = await parsePlacement(P02);
+    expect(p.width).toBe(1080);
+    expect(p.height).toBe(1440);
+  });
+
+  it("recovers every drawn element", async () => {
+    const p = await parsePlacement(P02);
+    const kinds = p.elements.reduce<Record<string, number>>((acc, e) => {
+      acc[e.kind] = (acc[e.kind] ?? 0) + 1;
+      return acc;
+    }, {});
+    // The shipped slide: 4 rects, 1 photo, 8 text rows.
+    expect(kinds).toEqual({ rect: 4, image: 1, text: 8 });
+  });
+
+  it("marks the full-canvas rect as background, and nothing else", async () => {
+    const p = await parsePlacement(P02);
+    const bg = p.elements.filter((e) => e.isBackground);
+    expect(bg).toHaveLength(1);
+    expect(bg[0]).toMatchObject({ kind: "rect", x: 0, y: 0, w: 1080, h: 1440 });
+  });
+
+  it("keeps the baseline separately from the box top", async () => {
+    const p = await parsePlacement(SHORT_BODY);
+    const bullets = p.elements
+      .filter((e) => e.kind === "text" && e.text?.startsWith("·"))
+      .sort((a, b) => (a.baseline ?? 0) - (b.baseline ?? 0));
+    expect(bullets).toHaveLength(3);
+    // Baselines 1059 / 1101 / 1143 — a 42px stride on 30px type, exactly the
+    // 1.40x floor. Deriving that from box tops instead reports 1.29x, because
+    // the box top folds in the preceding row's font-size difference.
+    expect(bullets.map((b) => b.baseline)).toEqual([1059, 1101, 1143]);
+    expect(bullets[0].y).toBeCloseTo(1059 - 30 * 0.85, 5);
+  });
+
+  it("gives text a measured width, not an em estimate", async () => {
+    const p = await parsePlacement(P02);
+    const itzy = p.elements.find((e) => e.text === "ITZY");
+    expect(itzy).toBeDefined();
+    // Latin caps at 104px: an em estimate would put this near 0.55*4*104 = 229.
+    expect(itzy!.w).toBeGreaterThan(250);
+    expect(itzy!.fontSize).toBe(104);
+  });
+
+  it("resolves text-anchor into the box's left edge", async () => {
+    const p = await parsePlacement(P02);
+    // The footer CTA is the one centred row: x=540 with text-anchor="middle".
+    const footer = p.elements.find((e) => e.text?.includes("sgtoday.sg"));
+    expect(footer).toBeDefined();
+    expect(footer!.x).toBeLessThan(540);
+    expect(footer!.x + footer!.w).toBeGreaterThan(540);
+    // Centred on the canvas, within a pixel.
+    expect(footer!.x + footer!.w / 2).toBeCloseTo(540, 0);
+  });
+
+  it("flattens tspans into the parent row rather than dropping them", async () => {
+    const p = await parsePlacement(P02);
+    const footer = p.elements.find((e) => e.text?.includes("sgtoday.sg"));
+    // `sgtoday.sg` lives in a tspan; the row also carries the verb and the index.
+    expect(footer!.text).toContain("点击查看完整详情");
+    expect(footer!.text).toContain("3/16");
+  });
+
+  it("skips text elements with no visible content", async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <text x="10" y="20" font-size="12"></text>
+      <text x="10" y="40" font-size="12">   </text>
+      <text x="10" y="60" font-size="12">real</text></svg>`;
+    const p = await parsePlacement(svg);
+    expect(p.elements.filter((e) => e.kind === "text")).toHaveLength(1);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Transforms.
+//
+// This pipeline's SVG is flat — no <g> nesting, no translate, no scale — with
+// one exception: a handful of photo treatments rotate a strip or tilt a card.
+// Those are geometry this parser does not compute, and pretending otherwise
+// would put a wrong box into a collision test. Flag them instead so the caller
+// can decide, which is the same reason `text-metrics` throws rather than
+// guessing.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("parsePlacement — transforms", () => {
+  it("flags a rotated element as approximate", async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440">
+      <rect x="0" y="0" width="1080" height="1440" fill="#fff"/>
+      <image x="100" y="100" width="400" height="300" transform="rotate(-3 300 250)" href="data:,"/>
+      <image x="100" y="600" width="400" height="300" href="data:,"/></svg>`;
+    const p = await parsePlacement(svg);
+    const images = p.elements.filter((e) => e.kind === "image");
+    expect(images.find((e) => e.y === 100)!.approximate).toBe(true);
+    expect(images.find((e) => e.y === 600)!.approximate).toBe(false);
+  });
+
+  it("leaves untransformed elements exact", async () => {
+    const p = await parsePlacement(P02);
+    expect(p.elements.every((e) => e.approximate === false)).toBe(true);
+  });
+});
