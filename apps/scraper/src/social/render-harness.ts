@@ -25,7 +25,7 @@
 import sharp from "sharp";
 import { writeFile } from "node:fs/promises";
 import { measureTextExact, type MeasureOptions } from "./text-metrics.js";
-import { lintSlide, type SlideFinding } from "./slide-lint.js";
+import { lintSlide, BODY_MAX_PX, type SlideFinding } from "./slide-lint.js";
 import { MIN_LINE_HEIGHT } from "./render-kit.js";
 
 /**
@@ -57,22 +57,35 @@ export function embedJpeg(buffer: Buffer): string {
 }
 
 /**
- * Baseline-to-baseline stride for body type.
+ * Baseline-to-baseline stride.
  *
  * Six renderers wrote this as `round(fs * 1.4)` reached through four different
  * constants (`MIN_LINE_HEIGHT`, a literal `1.4`, a local `LH`, a local
  * `SAFE_LH`). Rounded on purpose: a fractional stride accumulates drift down a
  * stacked block.
  *
- * Throws below the floor rather than obliging. Axis F is a floor, so a renderer
- * asking for 1.2x is asking for a violation `lintSlide` will then reject — and
- * failing at the call site is a better place to learn that than after a render.
+ * Refuses a leading under the floor **for body type only**, matching what axis F
+ * actually enforces. `MIN_LINE_HEIGHT` is documented in `render-kit.ts` as the
+ * BODY floor and `lintSlide` exempts anything over `BODY_MAX_PX`, so a 96px
+ * title at 1.2x is a normal display decision the gate passes.
+ *
+ * The first cut threw on that too, and the disagreement was the problem:
+ *
+ *   fs30  @1.20   throws   axis F FAIL   (agreed)
+ *   fs96  @1.20   throws   axis F pass   (disagreed)
+ *   fs132 @1.05   throws   axis F pass   (disagreed)
+ *
+ * A helper that refuses what the gate allows leaves the renderer one way
+ * forward — stop calling it and hand-roll the stride — which is the duplication
+ * this module exists to end. Constrain what the gate constrains, and leave the
+ * rest to whoever is designing the slide.
  */
 export function lineGap(fontSize: number, lineHeight: number = MIN_LINE_HEIGHT): number {
-  if (lineHeight < MIN_LINE_HEIGHT) {
+  if (fontSize <= BODY_MAX_PX && lineHeight < MIN_LINE_HEIGHT) {
     throw new Error(
-      `render-harness: line-height ${lineHeight} is below the ${MIN_LINE_HEIGHT} body floor — ` +
-        `axis F would reject the slide. Use a larger leading, or fewer lines.`,
+      `render-harness: line-height ${lineHeight} on ${fontSize}px body type is below the ` +
+        `${MIN_LINE_HEIGHT} floor — axis F would reject the slide. Use a larger leading, ` +
+        `or fewer lines. (Display type over ${BODY_MAX_PX}px is exempt, as in lintSlide.)`,
     );
   }
   return Math.round(fontSize * lineHeight);

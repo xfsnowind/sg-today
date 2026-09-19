@@ -43,121 +43,46 @@ If you find yourself copy-pasting any of the above into a second renderer, **STO
 
 Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example. **Both layers must show up in the rendered slide.** If a slide could be re-skinned from S04 to S13 by only changing colour values, the Style Example wasn't honoured — it was reduced to a palette pick.
 
-### Measuring text — call the measurement, never estimate it
+### Text width, slide writing, and the shared helpers
 
-**Every width in a renderer comes from `src/social/text-metrics.ts`. Do not multiply characters by an em ratio.**
+**Never estimate a width. Never rasterise a slide yourself. Never rewrite these four helpers.** All three rules exist because the alternatives shipped defects; the measurements and the incident history are in the module headers (`src/social/text-metrics.ts`, `slide-lint.ts`, `render-harness.ts`) — read those when you change one, not when you use one.
 
 ```js
 import { measureTextExact, fitFontSizeExact, calibrateFamily } from "../src/social/text-metrics.js";
+import { writeSlide, escapeXml, wrapByWidth, containRect, lineGap } from "../src/social/render-harness.js";
 
-// Once per (font stack, weight) the slide draws Latin, digits or ASCII
-// punctuation in — at the top of the script, before any rendering. Cached per
-// process, so this costs one set of probes no matter how many slides use it.
-for (const weight of [700, 800, 900]) {
-  await calibrateFamily(TITLE_STACK, { weight });
-  await calibrateFamily(META_STACK, { weight });   // schedule / venue / footer rows
-}
+// Once per (font stack, weight) you draw Latin/digits/ASCII in, at the top.
+for (const weight of [700, 800, 900]) await calibrateFamily(TITLE_STACK, { weight });
 
-const fs = fitFontSizeExact(title, USABLE, START_PX, HERO_TITLE_MIN_PX, {
-  family: TITLE_STACK, weight: 800, letterSpacing: 1,
-});
-const w = measureTextExact(title, fs, { family: TITLE_STACK, weight: 800, letterSpacing: 1 });
-```
+const fs = fitFontSizeExact(title, USABLE, START_PX, HERO_TITLE_MIN_PX, { family: TITLE_STACK, weight: 800 });
+const lines = wrapByWidth(title, fs, USABLE, { family: TITLE_STACK, weight: 800 });
+const photo = containRect({ x, y, w, h }, { w: meta.width, h: meta.height });   // source PIXELS, not an aspect
+const stride = lineGap(bodyFs);                                                  // baseline-to-baseline
 
-**`family` is required and is not defaulted.** The renderers are `.mjs`, so nothing type-checks the options object — and a missing `family` used to return a width **23% short**, silently (`WEEKEND ESSENTIALS` @64: 630.8px against a correct 821.5px). It now throws. Pass the font-family string EXACTLY as the `<text>` element writes it; a stack that differs by one fallback name is a different measurement.
-
-**Measuring Latin without calibrating first throws.** That is deliberate: the alternative is the silent per-stack error below. Pure-CJK strings need no calibration — 1.0 em per glyph is already exact.
-
-**Why this replaced the `chars × fontSize × 0.55` rule that used to be written here.** The renderers rasterise through librsvg (`sharp(Buffer.from(svg))`), so the only honest width is the one that stack draws. Measured against it:
-
-| string | shipped raster | `chars × 0.55` estimate |
-|---|---|---|
-| `BOYNEXTDOOR` @108 w800 | 932px | 653px (**−29.9%**) |
-| `WEEKEND ESSENTIALS` @64 w800 | 820px | 618px (−24.7%) |
-| `WEEKEND ESSENTIALS 周末必去` @64 | 1092px | 893px (−18.2%) |
-| `Muzikal Tari: M3kar M3wangi` @60 | 931px | 831px (−10.7%) |
-| `演唱会控狂喜` @96 | 567px | 576px (+1.6%) |
-
-0.55 is a **lowercase** average. Bold caps run ~0.72 em, and the old rule was never wrong on CJK — only on the Latin that carries most titles, which is why "the estimate said it fit at 920px but the real glyphs clipped" kept recurring.
-
-`measureTextExact` splits the string into same-script runs, measures Latin through `@napi-rs/canvas`, prices CJK at 1.0 em, and applies the per-stack Latin correction `calibrateFamily` measures. Across the strings this pipeline actually ships — Georgia titles and `FONT_ZH` schedule / venue / footer rows alike:
-
-| | range vs the shipped raster |
-|---|---|
-| `measureTextExact` | **+0.0% … +2.7% — never short** |
-| `chars × 0.55` estimate | −29.9% … +1.0% |
-
-**Direction is the whole point.** An over-estimate wraps a line; an under-estimate clips a glyph. Only one of those ships a broken slide, which is why the correction takes the worst probe rather than the average and is floored at 1.
-
-**`letter-spacing` is part of the width.** It costs `spacing × (codepoints − 1)` px and no em ratio can see it. A rotated rail shipped reading `…HOPSSTAY SAFE ONLINE` because 8 gaps × 6px were invisible to the caller. Pass `letterSpacing` whenever the `<text>` sets it — and note it is a fixed px cost that does **not** shrink with the font size, which is why `fitFontSizeExact` subtracts it from the budget before dividing.
-
-#### Font stacks: why calibration exists
-
-`@napi-rs/canvas` and librsvg resolve fonts independently — canvas through `GlobalFonts`, librsvg through fontconfig — so they routinely land on different faces for the same family string. Measured librsvg/canvas ratios for ASCII at 100px, weight 700:
-
-| stack | librsvg ÷ canvas on ASCII | measured `latinScale` |
-|---|---|---|
-| Georgia stacks | 0.940 … 0.999 (canvas over-reports) | 1.000 |
-| `FONT_ZH_SERIF` | 0.895 … 0.992 (canvas over-reports) | 1.000 |
-| `FONT_ZH`, `FONT_ZH_TRENDY` | 1.046 … 1.128 (**canvas under-reports**) | 1.088 |
-| `FONT_ZH_DISPLAY`, `FONT_ZH_BRUSH`, `FONT_ZH_ROUND` | up to 1.2 | probe at run time |
-
-`FONT_ZH` prefers `"Hiragino Sans GB"`: canvas resolves it and measures its Latin glyphs, librsvg does not and falls back to a face whose ASCII is wider. **`calibrateFamily` measures that ratio on the machine doing the render and carries it**, so a macOS upgrade or a different CI image produces a new number instead of a stale one. Do not hard-code these values — the table is here to explain the mechanism, not to be copied into a renderer.
-
-**Every stack is measurable; none is off-limits.** The correction is what makes `FONT_ZH` usable for the mixed rows RedNote depends on — `周六10:30 · $25-40` measured **18.5% short** under the old estimate and **4.7% short** under uncorrected exact measurement, both in the clipping direction; with the correction it lands **+2.0%**.
-
-**Do not compensate by hand.** This week's scripts carry four mutually inconsistent fudge factors — `× 1.15` (*"a 6% safety factor left 日 spilling"*), `× 1.08`, `maxWidth × 0.95`, `maxWidth × 0.92` (*"the BOYNEXTDOOR slide"*) — each one a different author's guess at the same missing correction. One measured factor replaces all of them. If you find yourself reaching for a safety multiplier, the measurement is not calibrated; fix that instead.
-
-**Every number in this section is reproducible.** `cd apps/scraper && pnpm social:verify-docs` re-measures all of them against the live raster and exits non-zero if one has drifted. Run it after any change to the type stack, and **add a check there before printing a new measurement here** — a fabricated figure in this file is not a documentation nit, it is twelve renderer agents sizing type against a number that was never true.
-
-**Reading the JPG back after rendering is still mandatory** (see `./social-post-self-audit.md` Axis A). Exact measurement removes the arithmetic failure; it does not see a glyph the font substituted, a `tspan` that inherited the wrong size, or text drawn outside the viewBox.
-
----
-
-### Write every slide through the harness
-
-**Do not rasterise a slide yourself.** `writeSlide` from `src/social/render-harness.js` checks the slide and only then writes the JPEG — so the check cannot be skipped by forgetting to call it:
-
-```js
-import { writeSlide } from "../src/social/render-harness.js";
-
-const svg = RENDERERS[combo](ctx);
 const { advisories } = await writeSlide({ svg, file: `${OUT}/event-${i + 1}.jpg`, label: `event-${i + 1}` });
 for (const f of advisories) console.log(`  advisory [${f.axis}] ${f.message}`);
 ```
 
-On failure it **throws and writes nothing**, so a broken slide is never left on disk for a later step to treat as finished. Fix the renderer and re-render; `allowFailures: true` exists for a deliberate human override and must be explicit at the call site.
+Rules that bite if ignored:
 
-#### What the check decides, and what it refuses to decide
+- **`family` is required on every measure call** and is never defaulted — these scripts are `.mjs`, nothing type-checks the options object, and a wrong stack measures a different face than the slide draws. Pass it exactly as the `<text>` writes it.
+- **Measuring Latin before `calibrateFamily` throws.** Pure CJK needs none. Mixed rows (`周六10:30 · $25-40`) do.
+- **Never add a safety multiplier** on top of a measured width. If you want one, the stack is not calibrated — fix that.
+- **`writeSlide` throws and writes nothing on a lint failure.** Fix the renderer and re-render; `allowFailures: true` is a deliberate human override only.
+- **`wrapByWidth` guarantees no line exceeds the budget**, including inside an unbreakable token. Do not post-process its output.
+- **`lineGap` refuses a sub-1.4x leading on body type (≤40px) only.** Display type is exempt, matching the gate.
 
-| axis | verdict | how |
+#### What `writeSlide` decides, and what it leaves to you
+
+| axis | verdict | still your call |
 |---|---|---|
-| **A** font size | `fail` under 20px, or when the largest row never reaches a hero size | read off the attribute |
-| **B** collisions | `fail` on text-over-text overlap; text over a photo or scrim is ignored | box intersection, widths from `measureTextExact` |
-| **F** line-height | `fail` under 1.4x, **body type only** (≤40px) | baseline-to-baseline |
-| **C** empty space | `fail` on a full-width empty band over `H/6`; everything else **`advisory`** | largest rectangle with nothing placed in it |
-| **D** rhythm, **E** salience | not reported at all | not computable from placement |
+| **A** font size | `fail` under 20px, or largest row under a hero size | the ROLE floors (hero 72 / schedule 40) — the SVG carries no roles |
+| **B** collisions | `fail` on text-over-text | whether text over a photo lands on a busy region |
+| **F** line-height | `fail` under 1.4x, body type only | display leading |
+| **C** empty space | `fail` on a full-width band over `H/6`; else **`advisory`** | whether a large advisory is a defect or intended negative space |
+| **D** rhythm, **E** salience | not reported | all of it |
 
-Placement is recovered by parsing the SVG, not registered by the renderer — a manifest the renderer builds only contains what it remembered to register, and an element it forgot would be invisible to every check. Safe on every stack in `layouts/types.ts` plus the Georgia and Arial literals and a `<text>` with no `font-family`.
-
-**Axis C is advisory on purpose, and that is a measured limit rather than caution.** Across 23 shipped slides the known-bad P02 dead column (437px short side) and an approved tech slide (440px) are indistinguishable by size, so any threshold rejecting the first also rejects the second. What the number is good for is **ranking**: the two slides three fix rounds could not close came out #1 and #3, and #2 turned out to be a real defect the human audit had missed. Treat a large advisory as "look here first", not as a verdict.
-
-**Why a check at all.** All three defect classes it removes were previously found by an agent looking at a finished JPG, one render pass too late — and two of them could not be found that way at all. A sub-pixel leading violation is invisible to any eye (three slides shipped at 1.37–1.38x against the 1.40x floor). A dead half-column was invisible to `image-lint`, whose row scan is full-canvas-width, so a 437×661 empty right column passed every gate. A collision cost a whole render → audit → fix → re-audit cycle.
-
-**It does not replace the independent audit.** Axes D and E, the traceability rule, the persona and tag rules, and anything about whether the slide is any *good* still need eyes. This only removes the part of that work which was arithmetic.
-
-### Use the harness helpers; do not rewrite them
-
-`src/social/render-harness.js` also carries the plumbing that was being re-derived per renderer. Layout stays bespoke — that is what keeps six days of posts from converging — but these four have a single right answer, and the 2026-09 batch shipped **six variants of three of them**:
-
-| helper | use for | what the six variants got wrong |
-|---|---|---|
-| `escapeXml(value)` | any text or attribute value | Six variants differing only in completeness: some escaped `"`, exactly one escaped `'`, some printed the word `null`. A bare `&` makes librsvg reject the whole document; a bare `"` terminates an attribute the same way. Real titles that need it: `"Good things are better shared…"`, `Stray Kids World Tour <RUN IT SINGAPORE>`, `Let's Dance`, `Learn & Share`. |
-| `wrapByWidth(text, fs, maxWidth, opts)` | every wrapped row | Six variants across three strategies, **none correct on this pipeline's content**. By-word treats a CJK sentence as one word and overflows it by 456px; by-character splits Latin into `WEEKEND ESSENTIAL / S FOR THE WHOLE FA / MILY`; by-token handles both but overflows an unbreakable token by 868px. Overflow is **silent** — librsvg draws past the canvas edge and the rasteriser crops it, which is the recurring "title clipped" defect. |
-| `containRect(frame, source)` | every photo box | Three mathematically identical variants with three different signatures. This one takes the source's pixel **dimensions**, not a precomputed aspect: `sharp().metadata()` hands them over directly, and a caller made to divide first is a caller who can divide wrong. It is the zero-crop rule's arithmetic. |
-| `lineGap(fs, lh?)` | baseline strides | Six variants all computing `round(fs * 1.4)` through four different constants. Throws below the 1.4 floor rather than obliging, since axis F would reject the slide anyway — better to learn that at the call site than after a render. |
-
-`wrapByWidth`'s contract is absolute: **no returned line exceeds `maxWidth`**, including when that means breaking inside an unbreakable token. Verified over every distinct title, venue and body row in the 2026-09 batch — 216 strings × 4 font stacks × 7 sizes × 5 column widths, 30,240 calls — with zero overflowing lines and zero lost characters. The single documented exception is one glyph wider than the whole column, where no split can help.
+Axis C is advisory by design: a dead column and an approved slide are indistinguishable by size, so treat a large advisory as **"look here first"**, not a verdict. Reading the JPG back afterwards stays mandatory — the check removes the arithmetic, not the judgement.
 
 ---
 

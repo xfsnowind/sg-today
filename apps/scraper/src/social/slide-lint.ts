@@ -53,8 +53,15 @@ const ABSOLUTE_MIN_PX = 20;
 const BAND_CEILING_DIVISOR = 6;
 /** How much of the canvas width an empty rect must span to count as a band. */
 const FULL_WIDTH_FRACTION = 0.95;
-/** Only body type is held to `MIN_LINE_HEIGHT`; display tightens by design. */
-const BODY_MAX_PX = 40;
+/**
+ * Only body type is held to `MIN_LINE_HEIGHT`; display tightens by design.
+ *
+ * Exported because `render-harness.lineGap` must refuse exactly what this
+ * enforces and nothing more — when the two disagreed, the helper threw on
+ * display leading the gate was happy to pass, leaving the renderer no option
+ * but to hand-roll the stride.
+ */
+export const BODY_MAX_PX = 40;
 /** Baselines further apart than this multiple are separate blocks, not lines. */
 const SAME_BLOCK_MAX = 2.2;
 /** Adjacent rows differing more than this in size are not one block. */

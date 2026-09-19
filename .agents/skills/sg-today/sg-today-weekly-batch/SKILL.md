@@ -337,34 +337,12 @@ OVERWRITE it with the final shape at Step 4.
      `single-image-templates.md`.)
    - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
    - **Write every slide through `writeSlide`, never your own `sharp(Buffer.from(svg))`.**
-     It checks the slide and only then rasterises, so the check cannot be skipped by
-     forgetting it:
-
-     ```js
-     import { writeSlide } from "../src/social/render-harness.js";
-     const svg = RENDERERS[combo](ctx);
-     const { advisories } = await writeSlide({ svg, file: `${OUT}/event-${i + 1}.jpg`, label: `event-${i + 1}` });
-     for (const f of advisories) console.log(`  advisory [${f.axis}] ${f.message}`);
-     ```
-
-     On failure it throws and **writes nothing** — a broken slide is never left on disk
-     for a later step to treat as finished. It settles axes A, B, F and the full-width
-     part of C from the element placement, so those become arithmetic rather than
-     judgement. Verified safe on every stack in `layouts/types.ts` plus the
-     Georgia/Arial literals and a `<text>` with no `font-family`. Two reasons it exists:
-     a sub-pixel leading breach is invisible to any eye (three slides shipped at
-     1.37–1.38x against the 1.40x floor), and a dead half-column is invisible to
-     `image-lint`, whose row scan is full-canvas-width — a 437×661 empty right column
-     passed every gate and survived three fix rounds.
-   - **Import the harness helpers; do NOT write your own.** `escapeXml`, `wrapByWidth`,
-     `containRect`, `lineGap` all live in `src/social/render-harness.js`. Layout stays
-     bespoke; these four do not. The 2026-09 batch shipped six variants of `escapeXml`
-     and six of `wrapByWidth` — and **not one wrapper was correct on this pipeline's
-     content**: by-word treats a CJK sentence as one word and overflows it by 456px,
-     by-character splits Latin into `WEEKEND ESSENTIAL / S FOR THE WHOLE FA / MILY`.
-     Overflow is silent (librsvg draws past the canvas edge and the rasteriser crops
-     it), which is the recurring "title clipped" defect. Contract:
-     `_shared/single-image-templates.md` § "Use the harness helpers".
+     It runs the placement checks and refuses to write on failure, so the check cannot be
+     skipped — and a broken slide is never left on disk for a later step to treat as
+     finished. Import `escapeXml` / `wrapByWidth` / `containRect` / `lineGap` from the
+     same module rather than writing your own. Call pattern and the rules that bite:
+     `_shared/single-image-templates.md` § "Text width, slide writing, and the shared
+     helpers".
    - Each renderer bespoke 80-140 LOC, no shared **chrome** — but **import the
      shared measurement modules; never re-derive them**:
 
@@ -414,23 +392,11 @@ OVERWRITE it with the final shape at Step 4.
      hardcode bottom-anchored y-values for content blocks. (The footer CTA bar itself
      may stay pinned to the bottom edge — it is chrome, not content.)
    - **Every width comes from `text-metrics.js`; never multiply characters by an em
-     ratio.** A size that fits 4 CJK chars clips a 5-letter Latin word, and the old
-     `chars × 0.55` shorthand is a LOWERCASE average that runs up to 30% short on bold
-     caps (`BOYNEXTDOOR` @108 rasterises 932px, the estimate says 653px). `measureTextExact`
-     measures Latin through canvas, prices CJK at 1.0 em, and applies the per-stack Latin
-     correction `calibrateFamily` probes at run time: **+0.0% to +2.7% against the shipped
-     raster, never short.** Three consequences that bite if ignored:
-     - **`family` is required on every call.** These scripts are `.mjs` — nothing
-       type-checks the options object — and a missing `family` used to return a width
-       23% short in silence. It now throws.
-     - **Measuring Latin before `calibrateFamily` throws.** Pure CJK needs no
-       calibration. Mixed rows (`周六10:30 · $25-40`) DO — that string measured 18.5%
-       short under the old estimate and 4.7% short uncorrected, both toward clipping.
-     - **Do not add a safety multiplier.** If you want one, the stack is not calibrated.
-       Fix that; four inconsistent hand-rolled factors is what the last run shipped.
-     Shrink until the string fits inside an 80px margin on BOTH sides. A clipped word is
-     an axis-A FAIL. Mechanism + per-stack ratios: `../_shared/single-image-templates.md`
-     § "Measuring text".
+     ratio.** `measureTextExact` / `fitFontSizeExact`, with `family` on every call and
+     `await calibrateFamily(stack, {weight})` once per stack first. Shrink until the
+     string fits inside an 80px margin on BOTH sides; a clipped word is an axis-A FAIL.
+     Details: `_shared/single-image-templates.md` § "Text width, slide writing, and the
+     shared helpers".
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
    - Render the cover using the ASSIGNED cover template **{cover_template}** (read

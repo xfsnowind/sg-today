@@ -226,10 +226,28 @@ describe("lineGap", () => {
     expect(Number.isInteger(lineGap(27))).toBe(true);
   });
 
-  it("refuses a leading below the floor rather than silently tightening", () => {
-    // Axis F is a floor. A renderer asking for 1.2x is asking for a violation
-    // the slide gate would then reject, so fail at the call instead.
+  it("refuses a tight leading on BODY type, which axis F would reject", () => {
     expect(() => lineGap(30, 1.2)).toThrow(/below the 1\.4/);
+    expect(() => lineGap(40, 1.2)).toThrow(/below the 1\.4/);
+  });
+
+  it("allows a tight leading on DISPLAY type, which axis F exempts", () => {
+    // `MIN_LINE_HEIGHT` is the BODY floor and `lintSlide` skips anything over
+    // 40px, so a 96px title at 1.2x is a normal display decision that the gate
+    // passes. Throwing on it made the helper an obstacle: the renderer's only
+    // way forward was to stop using it and hand-roll the stride, which is what
+    // the shared helper exists to prevent. Measured before this fix —
+    //   fs30 @1.2  lineGap THROWS   axis-F FAIL   (agreed)
+    //   fs96 @1.2  lineGap THROWS   axis-F pass   (disagreed)
+    //   fs132 @1.05 lineGap THROWS  axis-F pass   (disagreed)
+    expect(lineGap(96, 1.2)).toBe(115);
+    expect(lineGap(132, 1.05)).toBe(139);
+  });
+
+  it("agrees with the gate on where the body/display boundary sits", () => {
+    // 40px is body (floor applies); 41px is display (it does not).
+    expect(() => lineGap(40, 1.2)).toThrow();
+    expect(() => lineGap(41, 1.2)).not.toThrow();
   });
 });
 
