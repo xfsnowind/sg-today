@@ -31,7 +31,8 @@
     "social:image-lint": "tsx scripts/social-image-lint.ts",
     "social:phase-a": "tsx --env-file=../../.env scripts/social-phase-a.ts",
     "retire:abandoned": "tsx --env-file=../../.env scripts/retire-abandoned-rows.ts",
-    "social:verify-docs": "tsx scripts/social-verify-doc-claims.ts"
+    "social:verify-docs": "tsx scripts/social-verify-doc-claims.ts",
+    "social:run-stats": "tsx scripts/social-run-stats.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",
