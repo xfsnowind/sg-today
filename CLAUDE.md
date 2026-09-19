@@ -131,4 +131,4 @@ Full list incl. DeepSeek tuning and migration escape hatches: `docs/data-pipelin
 
 ## Test coverage
 
-3,200+ unit tests. Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 55 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
+3,800+ unit tests. Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 55 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
