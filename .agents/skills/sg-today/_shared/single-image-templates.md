@@ -114,6 +114,48 @@ const w = measureTextExact(title, fs, { family: TITLE_STACK, weight: 800, letter
 
 ---
 
+### Self-check every slide before you keep the JPG
+
+**Call `lintSlide(svg)` on the SVG string, before rasterising it.** The renderers already funnel through one point — the combo function returns an SVG, the next line hands it to `sharp(Buffer.from(svg))` — and that is where this goes:
+
+```js
+import { lintSlide } from "../src/social/slide-lint.js";
+
+const svg = RENDERERS[combo](ctx);
+const findings = await lintSlide(svg, { label: `event-${i + 1}` });
+const fails = findings.filter((f) => f.severity === "fail");
+if (fails.length > 0) {
+  // Fix the renderer and re-render. Do NOT log and continue.
+  throw new Error(`event-${i + 1}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`);
+}
+for (const f of findings) console.log(`  advisory [${f.axis}] ${f.message}`);
+const png = await sharp(Buffer.from(svg)).png().toBuffer();
+```
+
+It is safe on every font stack in `layouts/types.ts` plus the Georgia and Arial literals, and on a `<text>` with no `font-family` at all — verified, because a check that throws on a legitimate stack would block the render instead of improving it.
+
+#### What it decides, and what it refuses to decide
+
+| axis | verdict | how |
+|---|---|---|
+| **A** font size | `fail` under 20px, or when the largest row never reaches a hero size | read off the attribute |
+| **B** collisions | `fail` on text-over-text overlap; text over a photo or scrim is ignored | box intersection, widths from `measureTextExact` |
+| **F** line-height | `fail` under 1.4x, **body type only** (≤40px) | baseline-to-baseline |
+| **C** empty space | `fail` on a full-width empty band over `H/6`; everything else **`advisory`** | largest rectangle with nothing placed in it |
+| **D** rhythm, **E** salience | not reported at all | not computable from placement |
+
+**Axis C is advisory on purpose, and that is a measured limit rather than caution.** Across 23 shipped slides the known-bad P02 dead column (437px short side) and an approved tech slide (440px) are indistinguishable by size, so any threshold that rejects the first also rejects the second. What the number is genuinely good for is **ranking**: the two slides three fix rounds could not close came out #1 and #3, and #2 turned out to be a real defect the human audit had missed. Treat a large advisory as "look here first", not as a verdict.
+
+**Why this is worth a call at all.** The three defect classes it removes were all previously found by an agent looking at a finished JPG, one render pass too late:
+
+- A sub-pixel leading violation is invisible to any eye. Three shipped slides sit at 1.37–1.38x against the 1.40x floor — under a pixel per line, and a one-line fix at render time.
+- A dead half-column was invisible to the gate: `image-lint`'s `maxFlatBand` scans full-canvas-width rows, so a 437×661 empty right column passed every check and survived three fix rounds.
+- A collision cost a whole render → audit → fix → re-audit cycle to discover.
+
+**It does not replace the independent audit.** Axes D and E, the traceability rule, the persona and tag rules, and anything about whether the slide is any *good* still need eyes. This only removes the part of that work which was arithmetic.
+
+---
+
 ### Footer URL emphasis — `sgtoday.sg` accent-colour rule
 
 Whatever P × S you pick, the footer CTA verb-phrase MUST highlight the URL token in a **different colour** from the surrounding verb. Three concurrent treatments on the `sgtoday.sg` token (none of them optional):

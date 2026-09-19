@@ -336,6 +336,27 @@ OVERWRITE it with the final shape at Step 4.
      gitignored) use it as the geometry reference; otherwise derive from
      `single-image-templates.md`.)
    - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
+   - **Gate every slide with `lintSlide(svg)` before writing its JPG.** The combo
+     function returns an SVG and the next line rasterises it — that is the hook:
+
+     ```js
+     import { lintSlide } from "../src/social/slide-lint.js";
+     const svg = RENDERERS[combo](ctx);
+     const findings = await lintSlide(svg, { label: `event-${i + 1}` });
+     const fails = findings.filter((f) => f.severity === "fail");
+     if (fails.length > 0) throw new Error(`event-${i + 1}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`);
+     for (const f of findings) console.log(`  advisory [${f.axis}] ${f.message}`);
+     ```
+
+     It computes axes A, B, F and the full-width part of C from the element placement,
+     so those become arithmetic rather than judgement. A `fail` means fix the renderer
+     and re-render — never log-and-continue. Verified safe on every stack in
+     `layouts/types.ts` plus the Georgia/Arial literals and a `<text>` with no
+     `font-family`. Contract: `_shared/single-image-templates.md` § "Self-check every
+     slide". Two reasons it exists: a sub-pixel leading breach is invisible to any eye
+     (three slides shipped at 1.37–1.38x against the 1.40x floor), and a dead
+     half-column is invisible to `image-lint`, whose row scan is full-canvas-width — a
+     437×661 empty right column passed every gate and survived three fix rounds.
    - Each renderer bespoke 80-140 LOC, no shared **chrome** — but **import the
      shared measurement modules; never re-derive them**:
 
@@ -419,8 +440,10 @@ OVERWRITE it with the final shape at Step 4.
 5. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
    (instagram: `cover: "reel/00-cover.jpg"`, `images: ["reel/01.jpg", …]`.)
 6. Use Read tool to view EACH rendered JPG (rednote: cover + event-*.jpg; instagram: reel/*.jpg).
-   Verify pre-flight + six axes A-F + every slide is exactly its platform size. Fix + re-render
-   until all pass. (This self-audit is necessary but NOT the final gate — Phase D runs a
+   Verify pre-flight + the axes `lintSlide` does NOT decide — D (rhythm), E (salience), the
+   role-specific font floors, whether text over a photo lands on a busy region, and whether a
+   large axis-C **advisory** is a defect or intended negative space. Every slide must also be
+   exactly its platform size. Fix + re-render until all pass. (This self-audit is necessary but NOT the final gate — Phase D runs a
    fresh independent auditor over your output; be honest here so Phase D finds nothing.)
    **You do NOT have discretion to pass a measured breach.** The axis-C threshold is
    1/6 of the canvas height (240px on rednote, 320px on instagram). If you measure a
@@ -531,6 +554,14 @@ Tone rules (from `overview.md` §2):
 ### Step 4 — Phase D: independent visual audit (MANDATORY)
 
 **Run the two mechanical gates FIRST, fix everything they name, and only then dispatch auditors.**
+
+Phase B's `lintSlide` has already settled axes A, B, F and the full-width band case from
+placement, so tell each auditor to spend its pass on what only eyes can judge — D, E,
+traceability, persona and tag rules — rather than re-measuring arithmetic. **Give it the
+axis-C advisory figures as a reading order**: across 23 shipped slides the two that three
+fix rounds could not close ranked #1 and #3 by largest-unplaced-area, and #2 was a real
+defect the audit had missed. Opening the biggest ones first beats treating seventeen
+slides as equally suspect.
 
 ```bash
 cd apps/scraper

@@ -177,6 +177,21 @@ Do not resolve a gap by looking the fact up on the web either. The event record 
 
 Render → read the JPG back → score each axis (A–F) → fix → re-render. Loop until every axis is ✅. The Pre-flight section above enumerates the blocking failure modes — palette, `contain` photo, source identity, lead-time, per-combo independent SVG, persona/cluster, editorial body slot. Any of those is BLOCKING and must be fixed before the axis pass even starts.
 
+**Four of these axes arrive already measured, and you should not re-derive them.** The renderer calls `lintSlide(svg)` before keeping the JPG (`src/social/slide-lint.ts`; contract in `./single-image-templates.md` § "Self-check every slide"), which computes A, B, F and part of C from the actual element placement rather than from a picture of it. Where it returns a verdict, that verdict is arithmetic and is not a matter of opinion:
+
+| axis | already decided | still yours |
+|---|---|---|
+| **A** font size | under 20px; largest row under the hero floor | whether the *role* floors are met (hero 72 / schedule 40) — the SVG carries no roles, so this needs your eye |
+| **B** collisions | text-over-text overlap | whether text over a photo lands on a busy region |
+| **C** empty space | full-width band over `H/6` | whether a large **advisory** area is a defect or intended negative space |
+| **F** line-height | body type under 1.4x | display leading, which tightens by design |
+| **D** rhythm | — | all of it |
+| **E** salience | — | all of it |
+
+So spend the pass on D, E, traceability, persona and tag rules, and on the judgement calls in the right-hand column — not on re-measuring what the placement already answered. Two things this changed in practice: a sub-pixel leading violation (three slides at 1.37–1.38x) is invisible to any eye and was passing silently, and a dead half-column was invisible to `image-lint` and survived three fix rounds.
+
+**Use the axis-C advisory as a reading order.** It reports the largest area with nothing placed in it. Across 23 shipped slides the two that three fix rounds could not close ranked #1 and #3 by that number, and #2 was a real defect this audit had missed — so open the biggest ones first instead of treating seventeen slides as equally suspect.
+
 ### Axis A — Font size & legibility
 
 | Element | Min size @ 1200×1500 canvas | Notes |
@@ -260,7 +275,9 @@ A schedule row at `y=180` written **directly on top of** a photo at `y=170..310`
 
 ### Axis C — Empty space (positive **and** negative)
 
-**Measure this axis, and measure the cover too.** The ceiling is a contiguous flat band of **1/6 of the canvas height** — 240px on rednote (1440), 320px on instagram (1920). Run a pixel-row scan (per-row stddev across x, plus the row's mean so you can tell chrome-blank from a photo's own smooth region); never eyeball it, and never accept a renderer's reported figure.
+**Measure this axis, and measure the cover too.** The ceiling is a contiguous flat band of **1/6 of the canvas height** — 240px on rednote (1440), 320px on instagram (1920). `lintSlide` decides the full-width band case from placement and FAILS it outright, so what remains for you is the part geometry cannot settle.
+
+Two instruments, and they answer different questions. **Placement** (`lintSlide`) answers "was anything placed here", which is the defect; it sees a dead half-column that a full-width row scan structurally cannot. **Pixels** answer "is this area flat", which is not the same thing — a 2D flat-region scan over 207 shipped slides flagged 63% of them at any threshold that caught the two known-bad ones, because large flat areas are what this design language is made of. Run the pixel-row scan for the band ceiling as before (per-row stddev across x, plus the row's mean so you can tell chrome-blank from a photo's own smooth region), and read the placement advisory for everything else. Never eyeball it, and never accept a renderer's reported figure.
 
 Two habits produce almost every failure here:
 - **Pinning a content cluster to a fixed offset from the canvas bottom** (`H-130`, `H-150`, …). Any event whose body copy runs short then tears open a 250–450px band. Float schedule / venue / price / CTA off a running `y` cursor instead; only a footer bar that is pure chrome may stay pinned.
