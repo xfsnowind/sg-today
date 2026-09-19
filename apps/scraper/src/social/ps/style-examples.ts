@@ -53,10 +53,13 @@ const T = (
 /** The footer CTA's text run, with the URL in its mandatory own accent. */
 function cta(d: SlideData, x: number, y: number, fs: number, bg: string, anchor?: string): string {
   const verb = fill(d, d.palette.ink, bg, 4.5);
+  // RedNote is Chinese, Instagram / Facebook / Threads are English. Hardcoding
+  // 详情请访问 would have put a Chinese call to action on every Instagram slide.
+  const [before, after] = d.locale === "en" ? ["Visit ", " for more"] : ["详情请访问 ", ""];
   return (
     `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fs}" font-family='${FONT_ZH}' font-weight="700" fill="${verb}"` +
     (anchor === undefined ? "" : ` text-anchor="${anchor}"`) +
-    `>${escapeXml("详情请访问 ")}<tspan font-size="${fs + 6}" font-weight="900" fill="${urlFill(d, bg)}">sgtoday.sg</tspan></text>`
+    `>${escapeXml(before)}<tspan font-size="${fs + 6}" font-weight="900" fill="${urlFill(d, bg)}">sgtoday.sg</tspan>${escapeXml(after)}</text>`
   );
 }
 

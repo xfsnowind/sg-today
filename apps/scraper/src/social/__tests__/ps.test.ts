@@ -22,6 +22,7 @@ const photo = (w: number, h: number): SlideData["photo"] => ({
 function slide(over: Partial<SlideData> = {}): SlideData {
   return {
     index: 1,
+    locale: "zh",
     total: 16,
     titleZh: "打造吸睛短视频",
     titleLatin: "Shape Videos That Stick",

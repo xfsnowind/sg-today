@@ -33,6 +33,14 @@ export interface ComboPhoto {
 export interface SlideData {
   index: number;
   total: number;
+  /**
+   * Which language the chrome speaks. RedNote is `zh`, Instagram / Facebook /
+   * Threads are `en` — the slide's own copy arrives already in that language,
+   * but the CTA verb and any style's fixed wording come from here. Hardcoding
+   * 详情请访问 meant every Instagram slide would have shipped with a Chinese
+   * call to action.
+   */
+  locale: "zh" | "en";
   /** Chinese display title. */
   titleZh: string;
   /** Latin title, for the bilingual pairing every slide must carry. */
