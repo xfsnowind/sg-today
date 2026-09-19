@@ -336,27 +336,35 @@ OVERWRITE it with the final shape at Step 4.
      gitignored) use it as the geometry reference; otherwise derive from
      `single-image-templates.md`.)
    - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
-   - **Gate every slide with `lintSlide(svg)` before writing its JPG.** The combo
-     function returns an SVG and the next line rasterises it — that is the hook:
+   - **Write every slide through `writeSlide`, never your own `sharp(Buffer.from(svg))`.**
+     It checks the slide and only then rasterises, so the check cannot be skipped by
+     forgetting it:
 
      ```js
-     import { lintSlide } from "../src/social/slide-lint.js";
+     import { writeSlide } from "../src/social/render-harness.js";
      const svg = RENDERERS[combo](ctx);
-     const findings = await lintSlide(svg, { label: `event-${i + 1}` });
-     const fails = findings.filter((f) => f.severity === "fail");
-     if (fails.length > 0) throw new Error(`event-${i + 1}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`);
-     for (const f of findings) console.log(`  advisory [${f.axis}] ${f.message}`);
+     const { advisories } = await writeSlide({ svg, file: `${OUT}/event-${i + 1}.jpg`, label: `event-${i + 1}` });
+     for (const f of advisories) console.log(`  advisory [${f.axis}] ${f.message}`);
      ```
 
-     It computes axes A, B, F and the full-width part of C from the element placement,
-     so those become arithmetic rather than judgement. A `fail` means fix the renderer
-     and re-render — never log-and-continue. Verified safe on every stack in
-     `layouts/types.ts` plus the Georgia/Arial literals and a `<text>` with no
-     `font-family`. Contract: `_shared/single-image-templates.md` § "Self-check every
-     slide". Two reasons it exists: a sub-pixel leading breach is invisible to any eye
-     (three slides shipped at 1.37–1.38x against the 1.40x floor), and a dead
-     half-column is invisible to `image-lint`, whose row scan is full-canvas-width — a
-     437×661 empty right column passed every gate and survived three fix rounds.
+     On failure it throws and **writes nothing** — a broken slide is never left on disk
+     for a later step to treat as finished. It settles axes A, B, F and the full-width
+     part of C from the element placement, so those become arithmetic rather than
+     judgement. Verified safe on every stack in `layouts/types.ts` plus the
+     Georgia/Arial literals and a `<text>` with no `font-family`. Two reasons it exists:
+     a sub-pixel leading breach is invisible to any eye (three slides shipped at
+     1.37–1.38x against the 1.40x floor), and a dead half-column is invisible to
+     `image-lint`, whose row scan is full-canvas-width — a 437×661 empty right column
+     passed every gate and survived three fix rounds.
+   - **Import the harness helpers; do NOT write your own.** `escapeXml`, `wrapByWidth`,
+     `containRect`, `lineGap` all live in `src/social/render-harness.js`. Layout stays
+     bespoke; these four do not. The 2026-09 batch shipped six variants of `escapeXml`
+     and six of `wrapByWidth` — and **not one wrapper was correct on this pipeline's
+     content**: by-word treats a CJK sentence as one word and overflows it by 456px,
+     by-character splits Latin into `WEEKEND ESSENTIAL / S FOR THE WHOLE FA / MILY`.
+     Overflow is silent (librsvg draws past the canvas edge and the rasteriser crops
+     it), which is the recurring "title clipped" defect. Contract:
+     `_shared/single-image-templates.md` § "Use the harness helpers".
    - Each renderer bespoke 80-140 LOC, no shared **chrome** — but **import the
      shared measurement modules; never re-derive them**:
 
@@ -555,8 +563,8 @@ Tone rules (from `overview.md` §2):
 
 **Run the two mechanical gates FIRST, fix everything they name, and only then dispatch auditors.**
 
-Phase B's `lintSlide` has already settled axes A, B, F and the full-width band case from
-placement, so tell each auditor to spend its pass on what only eyes can judge — D, E,
+Phase B wrote every slide through `writeSlide`, whose `lintSlide` pass already settled
+axes A, B, F and the full-width band case from placement, so tell each auditor to spend its pass on what only eyes can judge — D, E,
 traceability, persona and tag rules — rather than re-measuring arithmetic. **Give it the
 axis-C advisory figures as a reading order**: across 23 shipped slides the two that three
 fix rounds could not close ranked #1 and #3 by largest-unplaced-area, and #2 was a real

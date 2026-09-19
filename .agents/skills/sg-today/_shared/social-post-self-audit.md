@@ -177,7 +177,7 @@ Do not resolve a gap by looking the fact up on the web either. The event record 
 
 Render → read the JPG back → score each axis (A–F) → fix → re-render. Loop until every axis is ✅. The Pre-flight section above enumerates the blocking failure modes — palette, `contain` photo, source identity, lead-time, per-combo independent SVG, persona/cluster, editorial body slot. Any of those is BLOCKING and must be fixed before the axis pass even starts.
 
-**Four of these axes arrive already measured, and you should not re-derive them.** The renderer calls `lintSlide(svg)` before keeping the JPG (`src/social/slide-lint.ts`; contract in `./single-image-templates.md` § "Self-check every slide"), which computes A, B, F and part of C from the actual element placement rather than from a picture of it. Where it returns a verdict, that verdict is arithmetic and is not a matter of opinion:
+**Four of these axes arrive already measured, and you should not re-derive them.** The renderer writes every slide through `writeSlide` (`src/social/render-harness.ts`), which runs `lintSlide` and only then rasterises — throwing and writing nothing on failure, so a slide that reaches you has passed (contract in `./single-image-templates.md` § "Write every slide through the harness"), which computes A, B, F and part of C from the actual element placement rather than from a picture of it. Where it returns a verdict, that verdict is arithmetic and is not a matter of opinion:
 
 | axis | already decided | still yours |
 |---|---|---|

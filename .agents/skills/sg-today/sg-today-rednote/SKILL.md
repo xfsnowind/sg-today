@@ -413,17 +413,17 @@ If the picked `P × S` is rejected, fall through to the 2nd-priority entry on wh
 
 Render the chosen P×S as a bespoke SVG → PNG. The zero-crop photo rule (`meet`, never `slice`) from Step 2's mandatory checks and the catalog's salience anchors both apply; the six-axis self-audit in Step 5 still applies.
 
-**Gate each slide with `lintSlide(svg)` before you keep its JPG** — the combo function returns an SVG and the next line rasterises it, so that is the hook:
+**Write each slide through `writeSlide`, never `sharp(Buffer.from(svg))` yourself** — it checks the slide and only then rasterises, so the check cannot be skipped by forgetting it:
 
 ```js
-import { lintSlide } from "../src/social/slide-lint.js";
-const findings = await lintSlide(svg, { label: `event-${i + 1}` });
-const fails = findings.filter((f) => f.severity === "fail");
-if (fails.length > 0) throw new Error(`event-${i + 1}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`);
-for (const f of findings) console.log(`  advisory [${f.axis}] ${f.message}`);
+import { writeSlide } from "../src/social/render-harness.js";
+const { advisories } = await writeSlide({ svg, file: `${OUT}/event-${i + 1}.jpg`, label: `event-${i + 1}` });
+for (const f of advisories) console.log(`  advisory [${f.axis}] ${f.message}`);
 ```
 
-It settles axes A, B, F and the full-width part of C from the element placement, which turns them from judgement into arithmetic — a `fail` means fix the renderer and re-render, never log-and-continue. Step 5's pass then covers what only eyes can judge: D, E, the role-specific font floors, whether text over a photo lands on a busy region, and whether a large axis-C **advisory** is a defect or intended negative space. Contract and rationale: `../_shared/single-image-templates.md` § "Self-check every slide".
+On failure it throws and **writes nothing**, so a broken slide is never left on disk for a later step to treat as finished. It settles axes A, B, F and the full-width part of C from the element placement, which turns them from judgement into arithmetic. Step 5's pass then covers what only eyes can judge: D, E, the role-specific font floors, whether text over a photo lands on a busy region, and whether a large axis-C **advisory** is a defect or intended negative space.
+
+**Also import the harness helpers instead of writing your own** — `escapeXml`, `wrapByWidth`, `containRect`, `lineGap`. The 2026-09 batch shipped six variants of `escapeXml` and six of `wrapByWidth`, and **not one wrapper was correct on this pipeline's content**: by-word overflows a CJK sentence by 456px, by-character splits Latin mid-word. Overflow is silent — librsvg draws past the canvas edge and the rasteriser crops it, which is the recurring "title clipped" defect. Contract and rationale: `../_shared/single-image-templates.md` § "Write every slide through the harness" and § "Use the harness helpers".
 
 #### Step 2.D — One-shot render script skeleton
 

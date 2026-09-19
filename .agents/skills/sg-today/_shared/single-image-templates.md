@@ -114,27 +114,21 @@ const w = measureTextExact(title, fs, { family: TITLE_STACK, weight: 800, letter
 
 ---
 
-### Self-check every slide before you keep the JPG
+### Write every slide through the harness
 
-**Call `lintSlide(svg)` on the SVG string, before rasterising it.** The renderers already funnel through one point — the combo function returns an SVG, the next line hands it to `sharp(Buffer.from(svg))` — and that is where this goes:
+**Do not rasterise a slide yourself.** `writeSlide` from `src/social/render-harness.js` checks the slide and only then writes the JPEG — so the check cannot be skipped by forgetting to call it:
 
 ```js
-import { lintSlide } from "../src/social/slide-lint.js";
+import { writeSlide } from "../src/social/render-harness.js";
 
 const svg = RENDERERS[combo](ctx);
-const findings = await lintSlide(svg, { label: `event-${i + 1}` });
-const fails = findings.filter((f) => f.severity === "fail");
-if (fails.length > 0) {
-  // Fix the renderer and re-render. Do NOT log and continue.
-  throw new Error(`event-${i + 1}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`);
-}
-for (const f of findings) console.log(`  advisory [${f.axis}] ${f.message}`);
-const png = await sharp(Buffer.from(svg)).png().toBuffer();
+const { advisories } = await writeSlide({ svg, file: `${OUT}/event-${i + 1}.jpg`, label: `event-${i + 1}` });
+for (const f of advisories) console.log(`  advisory [${f.axis}] ${f.message}`);
 ```
 
-It is safe on every font stack in `layouts/types.ts` plus the Georgia and Arial literals, and on a `<text>` with no `font-family` at all — verified, because a check that throws on a legitimate stack would block the render instead of improving it.
+On failure it **throws and writes nothing**, so a broken slide is never left on disk for a later step to treat as finished. Fix the renderer and re-render; `allowFailures: true` exists for a deliberate human override and must be explicit at the call site.
 
-#### What it decides, and what it refuses to decide
+#### What the check decides, and what it refuses to decide
 
 | axis | verdict | how |
 |---|---|---|
@@ -144,15 +138,26 @@ It is safe on every font stack in `layouts/types.ts` plus the Georgia and Arial 
 | **C** empty space | `fail` on a full-width empty band over `H/6`; everything else **`advisory`** | largest rectangle with nothing placed in it |
 | **D** rhythm, **E** salience | not reported at all | not computable from placement |
 
-**Axis C is advisory on purpose, and that is a measured limit rather than caution.** Across 23 shipped slides the known-bad P02 dead column (437px short side) and an approved tech slide (440px) are indistinguishable by size, so any threshold that rejects the first also rejects the second. What the number is genuinely good for is **ranking**: the two slides three fix rounds could not close came out #1 and #3, and #2 turned out to be a real defect the human audit had missed. Treat a large advisory as "look here first", not as a verdict.
+Placement is recovered by parsing the SVG, not registered by the renderer — a manifest the renderer builds only contains what it remembered to register, and an element it forgot would be invisible to every check. Safe on every stack in `layouts/types.ts` plus the Georgia and Arial literals and a `<text>` with no `font-family`.
 
-**Why this is worth a call at all.** The three defect classes it removes were all previously found by an agent looking at a finished JPG, one render pass too late:
+**Axis C is advisory on purpose, and that is a measured limit rather than caution.** Across 23 shipped slides the known-bad P02 dead column (437px short side) and an approved tech slide (440px) are indistinguishable by size, so any threshold rejecting the first also rejects the second. What the number is good for is **ranking**: the two slides three fix rounds could not close came out #1 and #3, and #2 turned out to be a real defect the human audit had missed. Treat a large advisory as "look here first", not as a verdict.
 
-- A sub-pixel leading violation is invisible to any eye. Three shipped slides sit at 1.37–1.38x against the 1.40x floor — under a pixel per line, and a one-line fix at render time.
-- A dead half-column was invisible to the gate: `image-lint`'s `maxFlatBand` scans full-canvas-width rows, so a 437×661 empty right column passed every check and survived three fix rounds.
-- A collision cost a whole render → audit → fix → re-audit cycle to discover.
+**Why a check at all.** All three defect classes it removes were previously found by an agent looking at a finished JPG, one render pass too late — and two of them could not be found that way at all. A sub-pixel leading violation is invisible to any eye (three slides shipped at 1.37–1.38x against the 1.40x floor). A dead half-column was invisible to `image-lint`, whose row scan is full-canvas-width, so a 437×661 empty right column passed every gate. A collision cost a whole render → audit → fix → re-audit cycle.
 
 **It does not replace the independent audit.** Axes D and E, the traceability rule, the persona and tag rules, and anything about whether the slide is any *good* still need eyes. This only removes the part of that work which was arithmetic.
+
+### Use the harness helpers; do not rewrite them
+
+`src/social/render-harness.js` also carries the plumbing that was being re-derived per renderer. Layout stays bespoke — that is what keeps six days of posts from converging — but these four have a single right answer, and the 2026-09 batch shipped **six variants of three of them**:
+
+| helper | use for | what the six variants got wrong |
+|---|---|---|
+| `escapeXml(value)` | any text or attribute value | Six variants differing only in completeness: some escaped `"`, exactly one escaped `'`, some printed the word `null`. A bare `&` makes librsvg reject the whole document; a bare `"` terminates an attribute the same way. Real titles that need it: `"Good things are better shared…"`, `Stray Kids World Tour <RUN IT SINGAPORE>`, `Let's Dance`, `Learn & Share`. |
+| `wrapByWidth(text, fs, maxWidth, opts)` | every wrapped row | Six variants across three strategies, **none correct on this pipeline's content**. By-word treats a CJK sentence as one word and overflows it by 456px; by-character splits Latin into `WEEKEND ESSENTIAL / S FOR THE WHOLE FA / MILY`; by-token handles both but overflows an unbreakable token by 868px. Overflow is **silent** — librsvg draws past the canvas edge and the rasteriser crops it, which is the recurring "title clipped" defect. |
+| `containRect(frame, source)` | every photo box | Three mathematically identical variants with three different signatures. This one takes the source's pixel **dimensions**, not a precomputed aspect: `sharp().metadata()` hands them over directly, and a caller made to divide first is a caller who can divide wrong. It is the zero-crop rule's arithmetic. |
+| `lineGap(fs, lh?)` | baseline strides | Six variants all computing `round(fs * 1.4)` through four different constants. Throws below the 1.4 floor rather than obliging, since axis F would reject the slide anyway — better to learn that at the call site than after a render. |
+
+`wrapByWidth`'s contract is absolute: **no returned line exceeds `maxWidth`**, including when that means breaking inside an unbreakable token. Verified over every distinct title, venue and body row in the 2026-09 batch — 216 strings × 4 font stacks × 7 sizes × 5 column widths, 30,240 calls — with zero overflowing lines and zero lost characters. The single documented exception is one glyph wider than the whole column, where no split can help.
 
 ---
 
