@@ -43,6 +43,77 @@ If you find yourself copy-pasting any of the above into a second renderer, **STO
 
 Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example. **Both layers must show up in the rendered slide.** If a slide could be re-skinned from S04 to S13 by only changing colour values, the Style Example wasn't honoured — it was reduced to a palette pick.
 
+### Measuring text — call the measurement, never estimate it
+
+**Every width in a renderer comes from `src/social/text-metrics.ts`. Do not multiply characters by an em ratio.**
+
+```js
+import { measureTextExact, fitFontSizeExact, calibrateFamily } from "../src/social/text-metrics.js";
+
+// Once per (font stack, weight) the slide draws Latin, digits or ASCII
+// punctuation in — at the top of the script, before any rendering. Cached per
+// process, so this costs one set of probes no matter how many slides use it.
+for (const weight of [700, 800, 900]) {
+  await calibrateFamily(TITLE_STACK, { weight });
+  await calibrateFamily(META_STACK, { weight });   // schedule / venue / footer rows
+}
+
+const fs = fitFontSizeExact(title, USABLE, START_PX, HERO_TITLE_MIN_PX, {
+  family: TITLE_STACK, weight: 800, letterSpacing: 1,
+});
+const w = measureTextExact(title, fs, { family: TITLE_STACK, weight: 800, letterSpacing: 1 });
+```
+
+**`family` is required and is not defaulted.** The renderers are `.mjs`, so nothing type-checks the options object — and a missing `family` used to return a width **23% short**, silently (`WEEKEND ESSENTIALS` @64: 630.8px against a correct 821.5px). It now throws. Pass the font-family string EXACTLY as the `<text>` element writes it; a stack that differs by one fallback name is a different measurement.
+
+**Measuring Latin without calibrating first throws.** That is deliberate: the alternative is the silent per-stack error below. Pure-CJK strings need no calibration — 1.0 em per glyph is already exact.
+
+**Why this replaced the `chars × fontSize × 0.55` rule that used to be written here.** The renderers rasterise through librsvg (`sharp(Buffer.from(svg))`), so the only honest width is the one that stack draws. Measured against it:
+
+| string | shipped raster | `chars × 0.55` estimate |
+|---|---|---|
+| `BOYNEXTDOOR` @108 w800 | 932px | 653px (**−29.9%**) |
+| `WEEKEND ESSENTIALS` @64 w800 | 820px | 618px (−24.7%) |
+| `WEEKEND ESSENTIALS 周末必去` @64 | 1092px | 893px (−18.2%) |
+| `Muzikal Tari: M3kar M3wangi` @60 | 931px | 831px (−10.7%) |
+| `演唱会控狂喜` @96 | 567px | 576px (+1.6%) |
+
+0.55 is a **lowercase** average. Bold caps run ~0.72 em, and the old rule was never wrong on CJK — only on the Latin that carries most titles, which is why "the estimate said it fit at 920px but the real glyphs clipped" kept recurring.
+
+`measureTextExact` splits the string into same-script runs, measures Latin through `@napi-rs/canvas`, prices CJK at 1.0 em, and applies the per-stack Latin correction `calibrateFamily` measures. Across the strings this pipeline actually ships — Georgia titles and `FONT_ZH` schedule / venue / footer rows alike:
+
+| | range vs the shipped raster |
+|---|---|
+| `measureTextExact` | **+0.0% … +2.7% — never short** |
+| `chars × 0.55` estimate | −29.9% … +1.0% |
+
+**Direction is the whole point.** An over-estimate wraps a line; an under-estimate clips a glyph. Only one of those ships a broken slide, which is why the correction takes the worst probe rather than the average and is floored at 1.
+
+**`letter-spacing` is part of the width.** It costs `spacing × (codepoints − 1)` px and no em ratio can see it. A rotated rail shipped reading `…HOPSSTAY SAFE ONLINE` because 8 gaps × 6px were invisible to the caller. Pass `letterSpacing` whenever the `<text>` sets it — and note it is a fixed px cost that does **not** shrink with the font size, which is why `fitFontSizeExact` subtracts it from the budget before dividing.
+
+#### Font stacks: why calibration exists
+
+`@napi-rs/canvas` and librsvg resolve fonts independently — canvas through `GlobalFonts`, librsvg through fontconfig — so they routinely land on different faces for the same family string. Measured librsvg/canvas ratios for ASCII at 100px, weight 700:
+
+| stack | librsvg ÷ canvas on ASCII | measured `latinScale` |
+|---|---|---|
+| Georgia stacks | 0.940 … 0.999 (canvas over-reports) | 1.000 |
+| `FONT_ZH_SERIF` | 0.895 … 0.992 (canvas over-reports) | 1.000 |
+| `FONT_ZH`, `FONT_ZH_TRENDY` | 1.046 … 1.128 (**canvas under-reports**) | 1.088 |
+| `FONT_ZH_DISPLAY`, `FONT_ZH_BRUSH`, `FONT_ZH_ROUND` | up to 1.2 | probe at run time |
+
+`FONT_ZH` prefers `"Hiragino Sans GB"`: canvas resolves it and measures its Latin glyphs, librsvg does not and falls back to a face whose ASCII is wider. **`calibrateFamily` measures that ratio on the machine doing the render and carries it**, so a macOS upgrade or a different CI image produces a new number instead of a stale one. Do not hard-code these values — the table is here to explain the mechanism, not to be copied into a renderer.
+
+**Every stack is measurable; none is off-limits.** The correction is what makes `FONT_ZH` usable for the mixed rows RedNote depends on — `周六10:30 · $25-40` measured **18.5% short** under the old estimate and **4.7% short** under uncorrected exact measurement, both in the clipping direction; with the correction it lands **+2.0%**.
+
+**Do not compensate by hand.** This week's scripts carry four mutually inconsistent fudge factors — `× 1.15` (*"a 6% safety factor left 日 spilling"*), `× 1.08`, `maxWidth × 0.95`, `maxWidth × 0.92` (*"the BOYNEXTDOOR slide"*) — each one a different author's guess at the same missing correction. One measured factor replaces all of them. If you find yourself reaching for a safety multiplier, the measurement is not calibrated; fix that instead.
+
+**Every number in this section is reproducible.** `cd apps/scraper && pnpm social:verify-docs` re-measures all of them against the live raster and exits non-zero if one has drifted. Run it after any change to the type stack, and **add a check there before printing a new measurement here** — a fabricated figure in this file is not a documentation nit, it is twelve renderer agents sizing type against a number that was never true.
+
+**Reading the JPG back after rendering is still mandatory** (see `./social-post-self-audit.md` Axis A). Exact measurement removes the arithmetic failure; it does not see a glyph the font substituted, a `tspan` that inherited the wrong size, or text drawn outside the viewBox.
+
+---
+
 ### Footer URL emphasis — `sgtoday.sg` accent-colour rule
 
 Whatever P × S you pick, the footer CTA verb-phrase MUST highlight the URL token in a **different colour** from the surrounding verb. Three concurrent treatments on the `sgtoday.sg` token (none of them optional):
@@ -345,7 +416,7 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Bottom CTA strip:** solid `palette.ink` band at `y = H − 88`, height 88px, full width. Centred `palette.paper` text with the URL `<tspan>` at brand fill, +4px size, weight 900.
 
-**Latin sizing exception:** Latin glyphs run wider per character (≈ 0.55 em-width vs CJK ≈ 1.0 em-width). 156px Latin titles overflow 1080-canvas margins; cap Latin Title L1/L2 at **140px** so 12-char strings like `8 Free Picks` / `This Weekend` fit. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas).
+**Latin sizing exception:** Latin titles overflow 1080-canvas margins at the CJK size. Cap Latin Title L1/L2 at **140px** as a starting point and let `fitFontSizeExact` settle the final size against the actual string — the 140px cap is calibrated for ~12-char strings like `8 Free Picks` / `This Weekend`, and a longer one must shrink rather than clip. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas). Do **not** re-derive this from an em ratio; see "Measuring text" above for why the 0.55 figure that used to be quoted here was 30% short on bold caps.
 
 **Best for:** Photo-rich weeks with ≥ 6 genuinely distinct, varied hero photos. The grid teases all 8 photos at once and the big centred title sells the "guide" framing. **This is one option among C03–C07, not a default — pick it only when the signal test above lands on C02.**
 

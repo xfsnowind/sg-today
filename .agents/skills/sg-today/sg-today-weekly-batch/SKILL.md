@@ -341,7 +341,7 @@ OVERWRITE it with the final shape at Step 4.
 
      | Need | Import from | Use |
      |---|---|---|
-     | width fitting | `src/social/render-kit.js` | `fitFontSize(text, maxW, startPx, minPx)`, `textWidth`, `visualLen` |
+     | **text width** | `src/social/text-metrics.js` | `measureTextExact(text, fs, {family, weight, letterSpacing})`, `fitFontSizeExact(...)`, and **`await calibrateFamily(stack, {weight})` once per stack at the top of the script** |
      | type floors | `src/social/render-kit.js` | `HERO_TITLE_MIN_PX` (72), `HERO_TITLE_MIN_WEIGHT` (800), `schedulePxFor(titlePx)`, `MIN_LINE_HEIGHT` |
      | colour contrast | `src/social/contrast.js` | `pickReadableFill(...)`, `MIN_CONTRAST_BODY/LARGE/CTA_URL`, `contrastRatio` |
      | price string | `/tmp/{platform}-{theme}.json` → `price_fact` | see below |
@@ -355,8 +355,8 @@ OVERWRITE it with the final shape at Step 4.
    - **Type-size floors are structural, not per-slide tuning.** CJK hero title **≥72px at
      weight ≥800** at this 1080 canvas (the table in `_shared/social-post-self-audit.md` is
      specified at 1200 wide); Latin-caps hero ≥36px/700. Derive the schedule from the title —
-     `schedFs = Math.max(44, Math.round(titleFs * 0.62))` — so it clears 40px absolute AND
-     ≥60% of the title and cannot drift. **Then confirm the derived value actually reaches a
+     **`schedFs = schedulePxFor(titleFs)`**, not a retyped formula — so it clears the 40px
+     absolute floor specified for this 1080 canvas AND ≥60% of the title, and cannot drift. **Then confirm the derived value actually reaches a
      `<text font-size>`** — computing it into a variable that nothing reads leaves a
      hardcoded size on the slide while the code reads as compliant.
      If a shrink-to-fit would push a title under the floor, the rubric's remedy is "drop
@@ -384,10 +384,24 @@ OVERWRITE it with the final shape at Step 4.
      overshoot the footer when the body runs long. Track a running `y` cursor; do not
      hardcode bottom-anchored y-values for content blocks. (The footer CTA bar itself
      may stay pinned to the bottom edge — it is chrome, not content.)
-   - **Latin title lines must be sized by measured width, not by the CJK maximum.**
-     Latin glyphs run ≈0.55 em-width vs CJK ≈1.0, so a size that fits 4 CJK chars
-     clips a 5-letter Latin word. Compute the rendered width and shrink until the
-     string fits inside an 80px margin on BOTH sides. A clipped word is an axis-A FAIL.
+   - **Every width comes from `text-metrics.js`; never multiply characters by an em
+     ratio.** A size that fits 4 CJK chars clips a 5-letter Latin word, and the old
+     `chars × 0.55` shorthand is a LOWERCASE average that runs up to 30% short on bold
+     caps (`BOYNEXTDOOR` @108 rasterises 932px, the estimate says 653px). `measureTextExact`
+     measures Latin through canvas, prices CJK at 1.0 em, and applies the per-stack Latin
+     correction `calibrateFamily` probes at run time: **+0.0% to +2.7% against the shipped
+     raster, never short.** Three consequences that bite if ignored:
+     - **`family` is required on every call.** These scripts are `.mjs` — nothing
+       type-checks the options object — and a missing `family` used to return a width
+       23% short in silence. It now throws.
+     - **Measuring Latin before `calibrateFamily` throws.** Pure CJK needs no
+       calibration. Mixed rows (`周六10:30 · $25-40`) DO — that string measured 18.5%
+       short under the old estimate and 4.7% short uncorrected, both toward clipping.
+     - **Do not add a safety multiplier.** If you want one, the stack is not calibrated.
+       Fix that; four inconsistent hand-rolled factors is what the last run shipped.
+     Shrink until the string fits inside an 80px margin on BOTH sides. A clipped word is
+     an axis-A FAIL. Mechanism + per-stack ratios: `../_shared/single-image-templates.md`
+     § "Measuring text".
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
    - Render the cover using the ASSIGNED cover template **{cover_template}** (read
@@ -623,7 +637,7 @@ Specific + honest; don't invent issues.
 |---|---|
 | One slide in one post | **SendMessage** the original renderer (keeps its context) |
 | The same defect in ≥3 posts, or any change to a shared module / constant / call signature | **The main thread, directly.** One edit, then re-render the affected posts. |
-| A measurement or contrast rule | The shared module (`render-kit.ts` / `contrast.ts`) + a test — never twelve copies |
+| A measurement or contrast rule | The shared module (`text-metrics.ts` / `render-kit.ts` / `contrast.ts`) + a test — never twelve copies |
 | A data fact (price, venue name, non-SG venue) | `src/social/event-facts.ts` + a test, then re-run Phase A for the affected posts |
 
 **Never dispatch a sub-agent to change a constant or add an argument.** An agent
@@ -788,7 +802,7 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 - Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
 - Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` — `loadRecentSelectedUrls` + the `-5` branch in `scoreEvent`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
-- Shared measurement for renderers: `apps/scraper/src/social/render-kit.ts` (width fitting, type floors) + `contrast.ts` (colour). Tests: `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
+- Shared measurement for renderers: `apps/scraper/src/social/text-metrics.ts` (exact width, per-stack calibration) + `render-kit.ts` (type floors; its `visualLen`/`textWidth` are the superseded estimators) + `contrast.ts` (colour) + `glyph-raster.ts` (the librsvg ground-truth instrument). Tests: `__tests__/text-metrics.test.ts`, `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
 - Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `__tests__/event-facts.test.ts`.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
