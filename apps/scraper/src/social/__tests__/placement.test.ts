@@ -120,3 +120,80 @@ describe("parsePlacement — transforms", () => {
     expect(p.elements.every((e) => e.approximate === false)).toBe(true);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Vertical text.
+//
+// `writing-mode="tb"` turns a row into a column, and measuring it as a row gets
+// the box wrong in both axes. Found on rednote/tech event-4, where a vertical
+// `短视频` at 40px was reported 120px wide and pushed the text envelope 44px
+// PAST the canvas edge — which reads as a clipping defect that is not there.
+// Two renderers in the batch set it.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("parsePlacement — vertical text", () => {
+  const vertical = (extra = ""): string =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440">
+      <rect x="0" y="0" width="1080" height="1440" fill="#fff"/>
+      <text x="984" y="620" font-size="40" font-family="Georgia, serif" writing-mode="tb"${extra}>短视频</text>
+    </svg>`;
+
+  it("gives a vertical run a column box, not a row box", async () => {
+    const p = await parsePlacement(vertical());
+    const t = p.elements.find((e) => e.kind === "text");
+    expect(t).toBeDefined();
+    // One glyph wide, three glyphs tall — the transpose of the row reading.
+    expect(t!.w).toBeLessThan(60);
+    expect(t!.h).toBeGreaterThan(100);
+  });
+
+  it("keeps the column inside the canvas it was actually drawn in", async () => {
+    const p = await parsePlacement(vertical());
+    const t = p.elements.find((e) => e.kind === "text");
+    expect(t!.x + t!.w).toBeLessThanOrEqual(1080);
+  });
+
+  it("counts letter-spacing along the column, not across it", async () => {
+    const plain = await parsePlacement(vertical());
+    const spaced = await parsePlacement(vertical(' letter-spacing="10"'));
+    const a = plain.elements.find((e) => e.kind === "text");
+    const b = spaced.elements.find((e) => e.kind === "text");
+    expect(b!.h - a!.h).toBeCloseTo(20, 0);
+    expect(b!.w).toBeCloseTo(a!.w, 5);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// clip-path.
+//
+// A clip changes what is VISIBLE without changing the element's own box, so two
+// nodes clipped to complementary regions overlap geometrically and not at all
+// on screen. That is exactly how S06-crossing-type draws its signature — the
+// same title twice at one baseline, clipped above and below the seam, in two
+// colours, because one `<text>` cannot change colour mid-glyph. Without this
+// the collision axis reports a 936x86px overlap of a title with itself.
+//
+// Same treatment as `transform`: flag it rather than compute it, and let the
+// caller decide. Pretending to know the box is what puts a wrong number into a
+// gate.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("parsePlacement — clip-path", () => {
+  const clipped = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440">
+      <rect x="0" y="0" width="1080" height="1440" fill="#fff"/>
+      <defs><clipPath id="top"><rect x="0" y="0" width="1080" height="600"/></clipPath></defs>
+      <text x="64" y="590" font-size="100" font-family="Georgia, serif" clip-path="url(#top)">CROSSING</text>
+      <text x="64" y="590" font-size="100" font-family="Georgia, serif">CROSSING</text>
+    </svg>`;
+
+  it("flags a clipped element as approximate", async () => {
+    const p = await parsePlacement(clipped);
+    const texts = p.elements.filter((e) => e.kind === "text");
+    expect(texts).toHaveLength(2);
+    expect(texts.filter((e) => e.approximate)).toHaveLength(1);
+  });
+
+  it("leaves the unclipped twin exact", async () => {
+    const p = await parsePlacement(clipped);
+    const exact = p.elements.filter((e) => e.kind === "text" && !e.approximate);
+    expect(exact).toHaveLength(1);
+  });
+});

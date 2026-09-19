@@ -66,6 +66,19 @@ const ASCENDER = 0.85;
 /** Box height as a multiple of font size — one line, ascender to descender. */
 const LINE_BOX = 1.2;
 
+/**
+ * Whether this element's box is not what it draws.
+ *
+ * `transform` moves or rotates it; `clip-path` hides part of it. Either way the
+ * attributes no longer describe the visible geometry, and a wrong box in a gate
+ * is worse than a missing one — S06-crossing-type draws its title twice at one
+ * baseline, clipped to opposite sides of a seam, and without this the collision
+ * axis reports a 936x86px overlap of that title with itself.
+ */
+function isApproximate(tag: string): boolean {
+  return attr(tag, "transform") !== undefined || attr(tag, "clip-path") !== undefined;
+}
+
 function attr(tag: string, name: string): string | undefined {
   const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`));
   if (m === null) return undefined;
@@ -107,7 +120,7 @@ export async function parsePlacement(svg: string): Promise<Placement> {
   for (const m of svg.matchAll(/<(rect|image|line)\b([^>]*?)\/?>/g)) {
     const kind = m[1] as "rect" | "image" | "line";
     const tag = m[0];
-    const approximate = attr(tag, "transform") !== undefined;
+    const approximate = isApproximate(tag);
     if (kind === "line") {
       const x1 = num(tag, "x1", 0);
       const y1 = num(tag, "y1", 0);
@@ -153,6 +166,7 @@ export async function parsePlacement(svg: string): Promise<Placement> {
     anchor: string;
     letterSpacing: number;
     approximate: boolean;
+    vertical: boolean;
   }
   const raw: RawText[] = [];
   for (const m of svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
@@ -167,7 +181,11 @@ export async function parsePlacement(svg: string): Promise<Placement> {
       fontSize: num(tag, "font-size", 16),
       anchor: attr(tag, "text-anchor") ?? "start",
       letterSpacing: num(tag, "letter-spacing", 0),
-      approximate: attr(tag, "transform") !== undefined,
+      approximate: isApproximate(tag),
+      // `writing-mode="tb"` / `vertical-rl` turns the row into a column, which
+      // transposes the box. Measuring it as a row put a 3-glyph vertical label
+      // 120px wide and 44px past the canvas edge on rednote/tech event-4.
+      vertical: /^(tb|tb-rl|vertical-(rl|lr))$/.test(attr(tag, "writing-mode") ?? ""),
     });
   }
 
@@ -179,13 +197,42 @@ export async function parsePlacement(svg: string): Promise<Placement> {
   }
 
   for (const t of raw) {
+    const baseline = num(t.tag, "y", 0);
+    const anchorX = num(t.tag, "x", 0);
+
+    if (t.vertical) {
+      // A column: one glyph wide, one advance per glyph tall, and the letter-
+      // spacing accumulates DOWN rather than across.
+      const glyphs = [...t.text].length;
+      const h = glyphs * t.fontSize + Math.max(0, glyphs - 1) * t.letterSpacing;
+      const w = t.fontSize;
+      const top =
+        t.anchor === "middle"
+          ? baseline - h / 2
+          : t.anchor === "end"
+            ? baseline - h
+            : baseline - t.fontSize * ASCENDER;
+      elements.push({
+        kind: "text",
+        // `x` is the column's centre line for vertical text.
+        x: anchorX - w / 2,
+        y: top,
+        w,
+        h,
+        baseline,
+        fontSize: t.fontSize,
+        text: t.text,
+        isBackground: false,
+        approximate: t.approximate,
+      });
+      continue;
+    }
+
     const w = measureTextExact(t.text, t.fontSize, {
       family: t.family,
       weight: t.weight,
       letterSpacing: t.letterSpacing,
     });
-    const baseline = num(t.tag, "y", 0);
-    const anchorX = num(t.tag, "x", 0);
     const x = t.anchor === "middle" ? anchorX - w / 2 : t.anchor === "end" ? anchorX - w : anchorX;
     elements.push({
       kind: "text",

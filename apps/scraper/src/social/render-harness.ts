@@ -61,8 +61,14 @@ export function embedJpeg(buffer: Buffer): string {
  *
  * Six renderers wrote this as `round(fs * 1.4)` reached through four different
  * constants (`MIN_LINE_HEIGHT`, a literal `1.4`, a local `LH`, a local
- * `SAFE_LH`). Rounded on purpose: a fractional stride accumulates drift down a
+ * `SAFE_LH`). Integral on purpose: a fractional stride accumulates drift down a
  * stacked block.
+ *
+ * **Rounds UP, not to nearest.** All six shipped variants used `round`, which
+ * goes down half the time and then breaks the floor this function exists to
+ * honour: `round(28 * 1.4)` is 39, and 39/28 = 1.393, which `lintSlide` fails.
+ * A committed combo renderer hit exactly that, using the helper as documented
+ * and being refused by the gate.
  *
  * Refuses a leading under the floor **for body type only**, matching what axis F
  * actually enforces. `MIN_LINE_HEIGHT` is documented in `render-kit.ts` as the
@@ -88,7 +94,7 @@ export function lineGap(fontSize: number, lineHeight: number = MIN_LINE_HEIGHT):
         `or fewer lines. (Display type over ${BODY_MAX_PX}px is exempt, as in lintSlide.)`,
     );
   }
-  return Math.round(fontSize * lineHeight);
+  return Math.ceil(fontSize * lineHeight);
 }
 
 export interface Rect {

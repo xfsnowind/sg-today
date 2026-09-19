@@ -221,8 +221,8 @@ describe("lineGap", () => {
     expect(lineGap(30, 1.6)).toBe(48);
   });
 
-  it("rounds, because a fractional baseline stride accumulates drift", () => {
-    expect(lineGap(27)).toBe(Math.round(27 * MIN_LINE_HEIGHT));
+  it("returns an integer, because a fractional stride accumulates drift", () => {
+    expect(lineGap(27)).toBe(Math.ceil(27 * MIN_LINE_HEIGHT));
     expect(Number.isInteger(lineGap(27))).toBe(true);
   });
 
@@ -240,7 +240,9 @@ describe("lineGap", () => {
     //   fs30 @1.2  lineGap THROWS   axis-F FAIL   (agreed)
     //   fs96 @1.2  lineGap THROWS   axis-F pass   (disagreed)
     //   fs132 @1.05 lineGap THROWS  axis-F pass   (disagreed)
-    expect(lineGap(96, 1.2)).toBe(115);
+    // ceil, not round — see "the returned stride always clears the floor"
+    // below for why. 96 * 1.2 = 115.2 -> 116.
+    expect(lineGap(96, 1.2)).toBe(116);
     expect(lineGap(132, 1.05)).toBe(139);
   });
 
@@ -407,5 +409,38 @@ describe("wrapByWidth — invariants across real content shapes", () => {
     for (const text of [...REAL, "", "   ", "x"]) {
       expect(wrapByWidth(text, 40, 300, opts).length).toBeGreaterThanOrEqual(1);
     }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// lineGap must not hand back a stride the gate then rejects.
+//
+// It rounded, and rounding goes DOWN half the time: `lineGap(28)` returned
+// `round(28 * 1.4)` = `round(39.2)` = 39, and 39/28 = 1.393, which `lintSlide`
+// fails as under the 1.4x floor. Found by a committed combo renderer using the
+// helper exactly as documented and being refused by the gate — the helper was
+// wrong, not the caller.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("lineGap — the returned stride always clears the floor", () => {
+  it("never yields a ratio below MIN_LINE_HEIGHT, at any body size", () => {
+    for (let fs = 20; fs <= 40; fs += 1) {
+      const stride = lineGap(fs);
+      expect(stride / fs, `lineGap(${fs}) = ${stride}`).toBeGreaterThanOrEqual(MIN_LINE_HEIGHT);
+    }
+  });
+
+  it("pins the case that was wrong", () => {
+    // round() gave 39 (1.393x); the floor needs 40.
+    expect(lineGap(28)).toBe(40);
+  });
+
+  it("honours a requested leading above the floor the same way", () => {
+    for (let fs = 20; fs <= 40; fs += 1) {
+      expect(lineGap(fs, 1.6) / fs).toBeGreaterThanOrEqual(1.6);
+    }
+  });
+
+  it("still returns an integer, since a fractional stride accumulates drift", () => {
+    for (let fs = 20; fs <= 40; fs += 1) expect(Number.isInteger(lineGap(fs))).toBe(true);
   });
 });
