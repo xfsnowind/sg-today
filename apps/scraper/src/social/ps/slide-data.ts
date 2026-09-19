@@ -1,23 +1,13 @@
-// The contract between a committed P×S renderer and the weekly data.
+// What a slide varies BY — the data half of the two-layer model.
 //
-// **What this is and is not.** The deprecated `LAYOUTS` module failed because
-// it was 17 fixed chassis: each slide dropped its content into the same
-// element positions, and the carousels came out visibly templated. The bet here
-// is different in two ways, and both have to hold or this is LAYOUTS again:
+// A photo treatment turns this plus a canvas into geometry; a style example
+// turns that geometry plus this into drawing. Anything a renderer needs that is
+// not here is a field this interface is missing, not a constant to hardcode.
 //
-//  1. **The space is larger.** 16 photo treatments × 14 style examples = 224
-//     combinations, of which one real week used 69. A carousel drawing from 69
-//     structures does not read as one template the way 17 did.
-//  2. **Structure is derived, not fixed.** A combo that only substitutes
-//     strings into constant coordinates IS a chassis. Every renderer here must
-//     let the DATA move the geometry — the source photo's aspect decides its
-//     frame, the title's line count decides where the next block starts, the
-//     bullet count decides the lower band. `__tests__/combos.test.ts` asserts
-//     this per combo, because it is the property that separates this from the
-//     thing that already failed once.
-//
-// What stays variable per run is the choice of combo and the data. What stops
-// being rewritten weekly is the drawing.
+// The per-combo library this replaced needed one file per `P×S` pairing — 69
+// for the combinations one real week used, 210 for the cross product of the
+// layers it drew from. Splitting the two layers apart needs 29 functions and
+// covers all of them.
 import type { MeasureOptions } from "../text-metrics.js";
 
 export interface ComboPalette {
