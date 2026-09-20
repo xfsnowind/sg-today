@@ -446,8 +446,8 @@ describe("lintSlide — text over a photo without a scrim is an advisory", () =>
       `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
       `<rect x="0" y="0" width="1080" height="1440" fill="#f3ece1"/>` +
       `<image x="0" y="0" width="1080" height="900" href="data:image/jpeg;base64,X" preserveAspectRatio="xMidYMid slice"/>` +
-      `<text x="72" y="500" font-size="100" font-family='"Hiragino Sans GB"' font-weight="900" fill="#241c10">打造吸睛短视频</text>` +
-      `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB"' font-weight="700" fill="#241c10">详情请访问 sgtoday.sg</text></svg>`;
+      `<text x="72" y="500" font-size="100" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="900" fill="#241c10">打造吸睛短视频</text>` +
+      `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="700" fill="#241c10">详情请访问 sgtoday.sg</text></svg>`;
     const f = await lintSlide(svg);
     expect(
       f.some((x) => x.axis === "B" && x.severity === "advisory" && /over a photo/.test(x.message)),

@@ -31,10 +31,14 @@ describe("lintSlide — axis C", () => {
     const findings = await lintSlide(P02);
     const c = findings.find((f) => f.axis === "C");
     expect(c).toBeDefined();
-    // Right column below the colour block: x 643..1080, y 691..1352.
-    expect(c!.box!.w).toBeCloseTo(437, 0);
+    // Right column below the colour block: it runs from the right of the
+    // widest body row to the canvas edge, and from the block's foot to the
+    // footer. Its LEFT edge is where the longest measured row ends, so the
+    // width moves with the resolved face (437px in Hiragino, 482px in the
+    // face CI resolves) — assert the region, not one platform's pixel count.
+    expect(c!.box!.x + c!.box!.w).toBeCloseTo(1080, 0);
+    expect(c!.box!.w).toBeGreaterThan(400);
     expect(c!.box!.h).toBeCloseTo(661, 0);
-    expect(c!.box!.x).toBeCloseTo(643, 0);
     expect(c!.box!.y).toBeCloseTo(691, 0);
   });
 
@@ -225,10 +229,10 @@ const svg1440 = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
   `<rect x="0" y="0" width="1080" height="1440" fill="#f3ece1"/>` +
   body +
-  `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB"' font-weight="700" fill="#241c10">详情请访问 sgtoday.sg</text>` +
+  `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="700" fill="#241c10">详情请访问 sgtoday.sg</text>` +
   `</svg>`;
 const HERO = (fill: string, extra = ""): string =>
-  `<text x="72" y="300" font-size="112" font-family='"Hiragino Sans GB"' font-weight="900" fill="${fill}"${extra}>打造吸睛短视频</text>`;
+  `<text x="72" y="300" font-size="112" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="900" fill="${fill}"${extra}>打造吸睛短视频</text>`;
 
 describe("lintSlide — axis A, invisible type", () => {
   it("fails paper-coloured type on the paper", async () => {
@@ -270,7 +274,7 @@ describe("lintSlide — the ground is the topmost full-canvas colour", () => {
       `<rect x="0" y="0" width="1080" height="1440" fill="#f3ece1"/>` +
       `<rect x="0" y="0" width="1080" height="1440" fill="#241c10"/>` +
       HERO("#f3ece1") +
-      `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB"' font-weight="700" fill="#f3ece1">详情请访问 sgtoday.sg</text></svg>`;
+      `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="700" fill="#f3ece1">详情请访问 sgtoday.sg</text></svg>`;
     const f = await lintSlide(svg);
     expect(f.filter((x) => /invisible/.test(x.message)).map((x) => x.message)).toEqual([]);
   });

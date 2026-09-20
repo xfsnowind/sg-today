@@ -120,13 +120,19 @@ describe("wrapByWidth", () => {
   }
 
   it("breaks Latin at spaces, not inside a word", () => {
-    const lines = wrapByWidth("WEEKEND ESSENTIALS FOR THE WHOLE FAMILY", FS, MAX, opts);
+    const text = "WEEKEND ESSENTIALS FOR THE WHOLE FAMILY";
+    const lines = wrapByWidth(text, FS, MAX, opts);
     // Every line starts and ends on a whole word.
     for (const line of lines) {
       expect(line).not.toMatch(/^[a-z]/);
       expect(line.trim()).toBe(line);
     }
-    expect(lines).toContain("WEEKEND");
+    // WHERE it breaks depends on the resolved face — the same string wraps
+    // after "WEEKEND" in Georgia and after "WEEKEND ESSENTIALS" in the face
+    // CI resolves. What must hold on any face is that the words come back
+    // whole, in order, with nothing added or lost.
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(" ")).toBe(text);
   });
 
   it("breaks CJK between glyphs, since a CJK sentence carries no spaces", () => {

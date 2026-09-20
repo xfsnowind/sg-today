@@ -138,6 +138,21 @@ describe.each(CANVASES)(
 // 265x21px under the last bullet, a square source among wide ones letterboxed,
 // and a long title bottomed out the fit and wrapped further than the band.
 // ─────────────────────────────────────────────────────────────────────────────
+describe("every stack the library measures in ends in a generic family", () => {
+  // A stack naming only faces a machine may not have cannot be calibrated —
+  // `calibrateFamily` refuses it rather than measure its own fallback, so the
+  // slide would throw instead of rendering. macOS has Hiragino and Songti and
+  // CI does not, which is how ten tests passed here and failed on Linux with
+  // "canvas cannot resolve any face in family". The generic keyword at the end
+  // of each stack is what makes the library portable.
+  const GENERIC = /(^|,)\s*(sans-serif|serif|monospace|cursive|fantasy|system-ui)\s*$/;
+  for (const { family } of PS_STACKS) {
+    it(`${family.split(",")[0]}: declares a generic fallback`, () => {
+      expect(family, family).toMatch(GENERIC);
+    });
+  }
+});
+
 describe("ps — data shapes, across a sample of every treatment", () => {
   const SHAPES: Array<[string, Partial<SlideData>]> = [
     ["no bullets", { bullets: [] }],

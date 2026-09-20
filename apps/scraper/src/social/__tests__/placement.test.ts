@@ -59,8 +59,11 @@ describe("parsePlacement", () => {
     const p = await parsePlacement(P02);
     const itzy = p.elements.find((e) => e.text === "ITZY");
     expect(itzy).toBeDefined();
-    // Latin caps at 104px: an em estimate would put this near 0.55*4*104 = 229.
-    expect(itzy!.w).toBeGreaterThan(250);
+    // The claim is that the width is MEASURED. The em estimate this replaced
+    // would put four caps at 104px near 0.55*4*104 = 229; a real face is
+    // wider (Hiragino ~280, DejaVu on CI ~246), so assert against the
+    // estimate rather than a pixel count one platform's face happens to give.
+    expect(itzy!.w).toBeGreaterThan(0.55 * 4 * 104);
     expect(itzy!.fontSize).toBe(104);
   });
 
@@ -204,7 +207,7 @@ describe("parsePlacement — nothing inside <defs> is placed", () => {
       `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
       `<rect x="0" y="0" width="1080" height="1440" fill="#fff"/>` +
       `<defs><clipPath id="c"><rect x="0" y="0" width="1080" height="864"/></clipPath></defs>` +
-      `<text x="72" y="900" font-size="100" font-family='"Hiragino Sans GB"' font-weight="900" fill="#000" clip-path="url(#c)">标题</text>` +
+      `<text x="72" y="900" font-size="100" font-family='"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif' font-weight="900" fill="#000" clip-path="url(#c)">标题</text>` +
       `</svg>`;
     const p = await parsePlacement(svg);
     expect(p.elements.filter((e) => e.kind === "rect" && !e.isBackground)).toHaveLength(0);
