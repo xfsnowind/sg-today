@@ -93,3 +93,19 @@ describe("rankCoverTemplates / assignCoverTemplates", () => {
     ]);
   });
 });
+
+describe("coverSignalsFor — posters dominating a varied week", () => {
+  it("is not low appeal while the week still has more than three looks", () => {
+    const many = [
+      ev("nlb", "a"),
+      ev("nlb", "b"),
+      ev("nlb", "c"),
+      ev("nlb", "d"),
+      ev("sistic", "e"),
+      ev("sportshub", "f"),
+      ev("esplanade", "g"),
+    ];
+    expect(coverSignalsFor(many, "family").nDistinct).toBe(4);
+    expect(coverSignalsFor(many, "family").lowPhotoAppeal).toBe(false);
+  });
+});
