@@ -6,6 +6,8 @@ import {
   renderPS,
   allCombos,
   incompatibleCombos,
+  treatmentSuits,
+  comboSuits,
   type SlideData,
 } from "../ps/index.js";
 import { bodyBlock } from "../ps/style-examples.js";
@@ -89,18 +91,46 @@ describe("ps — coverage", () => {
   });
 });
 
-describe("ps — every one of the 210 combinations passes the gate", () => {
-  it("renders all 210 with no hard failure", async () => {
-    const failures: string[] = [];
-    for (const slug of allCombos()) {
-      const findings = await lintSlide(renderPS(slug, slide()), { label: slug });
-      const fails = findings.filter((f) => f.severity === "fail");
-      if (fails.length > 0)
-        failures.push(`${slug}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`);
-    }
-    expect(failures.join("\n")).toBe("");
-  }, 600_000);
-});
+// Both canvases. The library passed 210/210 on RedNote's 1440 while 42 of
+// 46 real failures were on Instagram's 1920 — a gate that measures one canvas
+// says nothing about the other.
+const CANVASES: Array<[string, Partial<SlideData>]> = [
+  ["rednote 1440", {}],
+  [
+    "instagram 1920",
+    {
+      locale: "en",
+      canvas: { w: 1080, h: 1920 },
+      titleZh: "Shape Videos That Stick",
+      kicker: "next week",
+      schedule: "Fri · 5:30pm",
+      venue: "Punggol Regional Library",
+      price: "Free",
+      bullets: ["Hands-on with iPad + CapCut", "Generate digital backdrops"],
+    },
+  ],
+];
+
+describe.each(CANVASES)(
+  "ps — every one of the 210 combinations passes the gate on %s",
+  (_label, canvasOver) => {
+    it("renders all 210 with no hard failure", async () => {
+      const failures: string[] = [];
+      for (const slug of allCombos()) {
+        // A treatment written for portrait sources is gated on one — the picker
+        // is told the same thing by `treatmentSuits` before it renders.
+        const d = treatmentSuits(slug.split("|")[0], { w: 1089, h: 720 })
+          ? slide(canvasOver)
+          : slide({ ...canvasOver, photo: photo(600, 1000) });
+        const findings = await lintSlide(renderPS(slug, d), { label: slug });
+        const fails = findings.filter((f) => f.severity === "fail");
+        if (fails.length > 0)
+          failures.push(`${slug}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`);
+      }
+      expect(failures.join("\n")).toBe("");
+    }, 600_000);
+  },
+);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The data shapes that broke the per-combo renderers while they were written:
@@ -128,7 +158,9 @@ describe("ps — data shapes, across a sample of every treatment", () => {
         // skipping the pairings the catalog rules out for this treatment.
         const styles = Object.keys(STYLES).filter((st) => refused[`${p}|${st}`] === undefined);
         const s = styles[SHAPES.findIndex(([l]) => l === label) % styles.length];
-        const findings = await lintSlide(renderPS(`${p}|${s}`, slide(over)), {
+        const data = slide(over);
+        if (!comboSuits(`${p}|${s}`, data.photo)) continue;
+        const findings = await lintSlide(renderPS(`${p}|${s}`, data), {
           label: `${p}|${s}/${label}`,
         });
         const fails = findings.filter((f) => f.severity === "fail");
@@ -239,7 +271,8 @@ describe("ps — bands follow the source, not the canvas", () => {
       const b = TREATMENTS[name](canvas, tall, d);
       expect(a.photos.length).toBeGreaterThan(0);
       expect(a.photos[0].rect.h).not.toBe(b.photos[0].rect.h);
-      expect(a.bands.body.y).not.toBe(b.bands.body.y);
+      // The type moves with the photo: a different band edge or a different height.
+      expect(`${a.bands.body.y}|${a.bands.body.h}`).not.toBe(`${b.bands.body.y}|${b.bands.body.h}`);
     });
   }
 });
@@ -262,7 +295,9 @@ describe("ps — bodyBlock degrades by dropping bullets, never by overflowing", 
     expect(svg).toContain(d.schedule);
   });
   it("drops trailing bullets when even 20px cannot fit, but never the facts", async () => {
-    const tight = { ...base, bands: { ...base.bands, body: { ...base.bands.body, h: 80 } } };
+    // 110px holds a 40px schedule row plus one 20px row (58 + 29 + the step
+    // between sizes), not two.
+    const tight = { ...base, bands: { ...base.bands, body: { ...base.bands.body, h: 110 } } };
     const svg = bodyBlock(d, tight, 28, PS_STACKS[0].family);
     expect(svg).toContain(d.schedule);
     expect(svg).toContain(d.venue);
@@ -270,7 +305,67 @@ describe("ps — bodyBlock degrades by dropping bullets, never by overflowing", 
     // Nothing may sit below the band's floor.
     const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440">${svg}</svg>`;
     for (const el of (await parsePlacement(wrapped)).elements) {
-      if (el.text) expect(el.baseline).toBeLessThanOrEqual(480);
+      if (el.text) expect(el.baseline).toBeLessThanOrEqual(510);
     }
+  });
+});
+
+describe("ps — treatment hints", () => {
+  it("P11 asks for a portrait source and says so before the render", () => {
+    expect(treatmentSuits("P11-left-right", { w: 1200, h: 800 })).toBe(false);
+    // Square is out too: a 720x720 source left 413px open under the photo.
+    expect(treatmentSuits("P11-left-right", { w: 720, h: 720 })).toBe(false);
+    expect(treatmentSuits("P11-left-right", { w: 600, h: 1000 })).toBe(true);
+    expect(treatmentSuits("P11-left-right", null)).toBe(true);
+    expect(treatmentSuits("P01-flat", { w: 1200, h: 800 })).toBe(true);
+  });
+});
+
+describe("ps — no-photo pairings", () => {
+  it("paints the treatment's geometry as chrome when there is no photo", () => {
+    const d = slide({ photo: null });
+    // The disc is a rect with rx = r: a shape the placement parser measures.
+    expect(renderPS("P14-encircled|S05-mega-letter-frame", d)).toMatch(
+      /<rect [^>]*width="(\d+)" height="\1" rx="\d+(\.\d+)?" fill="#a8642a" opacity="0\.16"/,
+    );
+    expect(renderPS("P10-centered|S13-industrial-top-text", d)).toMatch(
+      /<rect [^>]*rx="8" fill="#a8642a" opacity="0\.16"/,
+    );
+    expect(renderPS("P01-flat|S04-color-block", d)).toMatch(
+      /<rect [^>]*rx="24" fill="#a8642a" opacity="0\.16"/,
+    );
+  });
+
+  it("offers only the type-led styles when the event has no photo", () => {
+    expect(comboSuits("P10-centered|S13-industrial-top-text", null)).toBe(true);
+    expect(comboSuits("P14-encircled|S05-mega-letter-frame", null)).toBe(true);
+    expect(comboSuits("P01-flat|S09-collage-strips", null)).toBe(false);
+    expect(comboSuits("P01-flat|S09-collage-strips", { w: 1200, h: 800 })).toBe(true);
+  });
+  it("every type-led style passes the gate with no photo, on both canvases", async () => {
+    const failures: string[] = [];
+    for (const [, over] of CANVASES) {
+      for (const st of [
+        "S04-color-block",
+        "S05-mega-letter-frame",
+        "S06-crossing-type",
+        "S13-industrial-top-text",
+        "S14-dual-tone-stack",
+      ]) {
+        for (const p of ["P10-centered", "P14-encircled", "P01-flat"]) {
+          const slug = `${p}|${st}`;
+          if (incompatibleCombos()[slug] !== undefined) continue;
+          const findings = await lintSlide(renderPS(slug, slide({ ...over, photo: null })), {
+            label: slug,
+          });
+          const fails = findings.filter((f) => f.severity === "fail");
+          if (fails.length > 0)
+            failures.push(
+              `${slug} @${over.canvas?.h ?? 1440}: ${fails.map((f) => `[${f.axis}] ${f.message}`).join("; ")}`,
+            );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });

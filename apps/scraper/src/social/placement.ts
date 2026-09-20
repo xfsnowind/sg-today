@@ -106,7 +106,11 @@ function visibleText(body: string): string {
     .trim();
 }
 
-export async function parsePlacement(svg: string): Promise<Placement> {
+export async function parsePlacement(svgIn: string): Promise<Placement> {
+  // Nothing inside `<defs>` is painted. A clipPath's `<rect>` was being
+  // measured as a full-width content rect, and one covering the canvas top
+  // hid a 580px void from the C axis on a shipped-quality slide.
+  const svg = svgIn.replace(/<defs\b[\s\S]*?<\/defs>/g, "");
   const root = svg.match(/<svg\b[^>]*>/);
   if (root === null) throw new Error("placement: no <svg> root element");
   const width = num(root[0], "width", 0);
@@ -222,6 +226,7 @@ export async function parsePlacement(svg: string): Promise<Placement> {
         baseline,
         fontSize: t.fontSize,
         text: t.text,
+        fill: attr(t.tag, "fill"),
         isBackground: false,
         approximate: t.approximate,
       });
@@ -243,6 +248,7 @@ export async function parsePlacement(svg: string): Promise<Placement> {
       baseline,
       fontSize: t.fontSize,
       text: t.text,
+      fill: attr(t.tag, "fill"),
       isBackground: false,
       approximate: t.approximate,
     });

@@ -99,6 +99,52 @@ export function allCombos(): string[] {
   return out;
 }
 
+/**
+ * What a treatment needs from its SOURCE, for whoever picks the treatment.
+ *
+ * P11 splits the canvas into two columns and contain-fits the photo to one of
+ * them, so a landscape source lands as a short strip in a tall column and the
+ * type opposite it cannot fill the rest — every style opens a 300-400px void
+ * there. The catalog's own examples for it are portrait ("editorial-style
+ * instagram squares", "the artist + the work"). The gate will refuse the
+ * landscape case; this says so before the render.
+ */
+export const TREATMENT_HINTS: Record<string, { portraitOnly?: boolean }> = {
+  "P11-left-right": { portraitOnly: true },
+};
+
+/**
+ * Styles that carry a slide TYPOGRAPHICALLY when the event has no usable
+ * photo — the catalog's own answer for image-unusable events is a photo-light
+ * pairing (`P14 × S05`, `P10 × S13`), not any style over an empty band. The
+ * others centre a title and four rows in 1440px of paper and open a void the
+ * gate rejects; the picker should not offer them here.
+ */
+export const NO_PHOTO_STYLES: ReadonlySet<string> = new Set([
+  "S04-color-block",
+  "S05-mega-letter-frame",
+  "S06-crossing-type",
+  "S13-industrial-top-text",
+  "S14-dual-tone-stack",
+]);
+
+/** True when `source` is a shape this treatment is written for. */
+export function treatmentSuits(slug: string, source: { w: number; h: number } | null): boolean {
+  const hint = TREATMENT_HINTS[slug];
+  // 0.8, not 1.0: at 0.85 the column's photo still ended 263px above the
+  // footer, and a square one 413px.
+  if (hint?.portraitOnly && source !== null && source.w / source.h > 0.8) return false;
+  return true;
+}
+
+/** True when this pairing is one the catalog would offer for `source`. */
+export function comboSuits(slug: string, source: { w: number; h: number } | null): boolean {
+  const [p, st] = slug.split("|");
+  if (!treatmentSuits(p, source)) return false;
+  if (source === null && !NO_PHOTO_STYLES.has(st)) return false;
+  return true;
+}
+
 /** The pairings the catalog's own guidance rules out, with the reason. */
 export function incompatibleCombos(): Record<string, string> {
   return { ...INCOMPATIBLE };

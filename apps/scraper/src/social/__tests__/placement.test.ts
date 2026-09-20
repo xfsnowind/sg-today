@@ -197,3 +197,17 @@ describe("parsePlacement — clip-path", () => {
     expect(exact).toHaveLength(1);
   });
 });
+
+describe("parsePlacement — nothing inside <defs> is placed", () => {
+  it("does not measure a clipPath's rect as content", async () => {
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+      `<rect x="0" y="0" width="1080" height="1440" fill="#fff"/>` +
+      `<defs><clipPath id="c"><rect x="0" y="0" width="1080" height="864"/></clipPath></defs>` +
+      `<text x="72" y="900" font-size="100" font-family='"Hiragino Sans GB"' font-weight="900" fill="#000" clip-path="url(#c)">标题</text>` +
+      `</svg>`;
+    const p = await parsePlacement(svg);
+    expect(p.elements.filter((e) => e.kind === "rect" && !e.isBackground)).toHaveLength(0);
+    expect(p.elements.filter((e) => e.kind === "text")).toHaveLength(1);
+  });
+});

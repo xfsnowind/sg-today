@@ -53,12 +53,28 @@ export interface Slots {
   photos: PlacedPhoto[];
   bands: TypeBands;
   /**
-   * True when the type bands overlap a photo, so the style must reverse its
-   * colours or lay a scrim. Bleed and full-canvas treatments set it.
+   * True when the TITLE or BODY band overlaps a photo, so the style must
+   * reverse its colours or lay a scrim. `composeSlide` computes it from the
+   * geometry and overwrites whatever the treatment set: P02 said true because
+   * its footer sits on the bleed, and every style then reversed its title on
+   * paper — an audit found three text nodes in `fill="#f5ebe0"` on a
+   * `#f5ebe0` ground, and a regenerated week had whole upper zones invisible.
    */
   overPhoto: boolean;
+  /** True when the FOOTER band overlaps a photo; the style lays a scrim. */
+  footerOverPhoto?: boolean;
   /** `<defs>` the treatment needs (clip paths). Emitted before the photos. */
   defs: string;
+  /**
+   * Graphic chrome the treatment paints where a photo would be, when there is
+   * none — P14's medallion as a tinted disc, P10's frame as a tinted block.
+   * The catalog's answer to an image-unusable event is a PHOTO-LIGHT pairing,
+   * not a style over 1440px of paper: the geometry stays as a design device,
+   * so the type keeps its zones and the gate keeps its measure. Painted
+   * BEFORE `under`, so a style's block or ribbon covers it the way it would
+   * cover a photo's upper half.
+   */
+  chrome?: string;
 }
 
 /**
@@ -104,7 +120,20 @@ function photoSvg(p: PlacedPhoto, href: string): string {
 export function composeSlide(treatment: PhotoTreatment, style: StyleExample, d: SlideData): string {
   const { w: W, h: H } = d.canvas;
   const source = d.photo === null ? null : { w: d.photo.w, h: d.photo.h };
-  const slots = treatment({ w: W, h: H }, source, d);
+  const raw = treatment({ w: W, h: H }, source, d);
+  const hits = (r: Rect): boolean =>
+    raw.photos.some(
+      (p) =>
+        p.rect.x < r.x + r.w &&
+        p.rect.x + p.rect.w > r.x &&
+        p.rect.y < r.y + r.h &&
+        p.rect.y + p.rect.h > r.y,
+    );
+  const slots: Slots = {
+    ...raw,
+    overPhoto: hits(raw.bands.title) || hits(raw.bands.body),
+    footerOverPhoto: hits(raw.bands.footer),
+  };
   const { under, over } = style(slots, d);
   const photos =
     d.photo === null
@@ -114,6 +143,7 @@ export function composeSlide(treatment: PhotoTreatment, style: StyleExample, d: 
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
     `<rect x="0" y="0" width="${W}" height="${H}" fill="${d.palette.paper}"/>` +
     slots.defs +
+    (slots.chrome ?? "") +
     under +
     photos +
     over +

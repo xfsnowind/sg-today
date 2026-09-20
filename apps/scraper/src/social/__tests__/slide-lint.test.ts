@@ -209,3 +209,56 @@ describe("lintSlide — reporting", () => {
     expect(axes(findings).some((a) => a.startsWith("D") || a.startsWith("E"))).toBe(false);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Axis A — invisible type.
+//
+// A regenerated week shipped whole upper zones in `fill="#f5edf8"` on a
+// `#f5edf8` ground, and the gate passed them: every other axis measures
+// BOXES, and an invisible row still occupies one. So the void it hid was not
+// a void, the collision it avoided was not a collision, and the slide read as
+// empty paper. Type must contrast with what it sits on — a rect beneath it or
+// the paper — unless it sits on a photo, where the ground is the auditor's
+// call.
+// ─────────────────────────────────────────────────────────────────────────────
+const svg1440 = (body: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+  `<rect x="0" y="0" width="1080" height="1440" fill="#f3ece1"/>` +
+  body +
+  `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB"' font-weight="700" fill="#241c10">详情请访问 sgtoday.sg</text>` +
+  `</svg>`;
+const HERO = (fill: string, extra = ""): string =>
+  `<text x="72" y="300" font-size="112" font-family='"Hiragino Sans GB"' font-weight="900" fill="${fill}"${extra}>打造吸睛短视频</text>`;
+
+describe("lintSlide — axis A, invisible type", () => {
+  it("fails paper-coloured type on the paper", async () => {
+    const f = await lintSlide(svg1440(HERO("#f3ece1")));
+    expect(
+      f.some((x) => x.axis === "A" && x.severity === "fail" && /invisible/.test(x.message)),
+    ).toBe(true);
+  });
+  it("fails type that matches the tint block it sits on", async () => {
+    const f = await lintSlide(
+      svg1440(
+        `<rect x="0" y="0" width="1080" height="600" fill="#7c1da5" opacity="0.12"/>` +
+          HERO("#f5edf8"),
+      ),
+    );
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(true);
+  });
+  it("passes reversed type on a solid block", async () => {
+    const f = await lintSlide(
+      svg1440(`<rect x="0" y="0" width="1080" height="600" fill="#241c10"/>` + HERO("#f3ece1")),
+    );
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(false);
+  });
+  it("leaves type over a photo to the auditor", async () => {
+    const f = await lintSlide(
+      svg1440(
+        `<image x="0" y="0" width="1080" height="600" href="data:image/jpeg;base64,X" preserveAspectRatio="xMidYMid slice"/>` +
+          HERO("#f3ece1"),
+      ),
+    );
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(false);
+  });
+});

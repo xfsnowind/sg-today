@@ -76,13 +76,55 @@ Rules that bite if ignored:
 
 | axis | verdict | still your call |
 |---|---|---|
-| **A** font size | `fail` under 20px, or largest row under a hero size | the ROLE floors (hero 72 / schedule 40) — the SVG carries no roles |
+| **A** font size, visibility | `fail` under 20px, or largest row under a hero size; `fail` when a row's fill is under 1.5:1 against the rect or paper it sits on (a row over a photo is left to you) | the ROLE floors (hero 72 / schedule 40) — the SVG carries no roles; contrast over photos |
 | **B** collisions | `fail` on text-over-text | whether text over a photo lands on a busy region |
 | **F** line-height | `fail` under 1.4x, body type only | display leading |
 | **C** empty space | `fail` on a full-width band over `H/6`; else **`advisory`** | whether a large advisory is a defect or intended negative space |
 | **D** rhythm, **E** salience | not reported | all of it |
 
+Nothing inside `<defs>` is placed: a clipPath's `<rect>` once hid a 580px void from axis C, and two audits found whole zones of paper-on-paper type that every box-measuring axis counted as content — both are gate failures now.
+
 Axis C is advisory by design: a dead column and an approved slide are indistinguishable by size, so treat a large advisory as **"look here first"**, not a verdict. Reading the JPG back afterwards stays mandatory — the check removes the arithmetic, not the judgement.
+
+---
+
+### The P×S library — `src/social/ps/`
+
+The two layers exist as two layers of code, and a slide is one call:
+
+```js
+import { renderPS, allCombos, incompatibleCombos, comboSuits, treatmentSuits, NO_PHOTO_STYLES } from "../src/social/ps/index.js";
+
+const svg = renderPS("P08-triptych|S03-quiet-grid", {
+  index, total, locale,            // "zh" on rednote, "en" elsewhere — the CTA follows it
+  titleZh, titleLatin, kicker,     // kicker = theme name; on rednote a CJK one feeds S01's mark and S07's rail
+  schedule, venue, price, bullets, // bullets: up to 3 short editorial lines; they become S01's pills, S03's tags, S07's strip
+  photo: { href, w, h } | null,    // source PIXELS; null for an image-unusable event
+  palette: { paper, ink, brand, accent },
+  canvas: { w: 1080, h: 1440 | 1920 },
+});
+const { advisories } = await writeSlide({ svg, file, label });
+```
+
+`photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
+
+**What is decided from the data at render time, not written down:**
+
+- **Bands follow the source.** Every treatment sizes its photo band from `width / aspect`, clamped, and the mid-canvas ones set the band's top from the body's ROW COUNT — a bullet-less event pushes the photo down and the title zone absorbs the room. This is why two events on the same `P|S` no longer render as one template: over a regenerated week, 34 repeated pairings gave 31 distinct layouts and 3 identical (same-aspect pairs).
+- **Titles wrap large before they shrink small.** A Latin title is set at the style's display size in up to three lines; the single-line shrink is the last resort. Body rows wrap to their band, grow toward 40px (50 on the 1920 canvas) and open their leading to 2.1 when the band is tall, and drop trailing bullets — never the schedule or venue·price — when it is short.
+- **Type scales with the canvas.** `scale(d) = min(1.25, H / 1440)`; the treatments scale their vertical constants the same way. A gate that passed 210/210 on 1440 had 42 real failures on 1920 before this, all of them a 400–650px void under a width-bound photo.
+
+**What the picker should ask before choosing a pairing:**
+
+| call | says |
+|---|---|
+| `incompatibleCombos()` | the 4 pairings the geometry rules out, each with a reason (`renderPS` throws on them) |
+| `treatmentSuits(P, source)` | `P11-left-right` is written for portrait sources (aspect ≤ 0.8); a landscape one leaves a 300–400px void beside the type whatever the style does |
+| `comboSuits("P|S", source)` | the above, plus: with `photo: null` only the type-led styles in `NO_PHOTO_STYLES` (S04, S05, S06, S13, S14) carry the slide — P01, P10 and P14 then paint their frame as a tinted block or disc, the catalog's own photo-light answer |
+
+**What an independent audit found the first cut missing, and the tests that now pin it** (`__tests__/ps-styles.test.ts`): S01's pill rail + vertical CJK mark + bracket slogan, S02's oval + paired labels + ribbon, S03's four tag columns, S04's saturated block with reversed type, S09's tilted strips, S10's notebook rules, S12's chop, S13's bilingual sub-line that never clips, S14's bottom-anchored reversed headline; and across the set, no title-class node shared by three styles on one treatment. The rail takes CJK or nothing — a Latin kicker is rotated as a word, never stacked one letter per row.
+
+**Axis C stays yours** on the advisory half — see `social-post-self-audit.md`. The library makes the full-width-band half pass; it does not judge negative space.
 
 ---
 

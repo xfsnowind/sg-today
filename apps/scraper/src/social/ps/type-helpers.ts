@@ -9,6 +9,7 @@ import { escapeXml, wrapByWidth, lineGap } from "../render-harness.js";
 import { fitFontSizeExact, measureTextExact } from "../text-metrics.js";
 import {
   accentedReadableFill,
+  contrastRatio,
   pickReadableFill,
   MIN_CONTRAST_LARGE,
   MIN_CONTRAST_CTA_URL,
@@ -85,7 +86,11 @@ export function urlFill(d: SlideData, bg: string): string {
   // `accentedReadableFill` blends toward the extreme until it clears the floor,
   // so the accent hue survives. It was written for this in September and this
   // module simply was not calling it.
-  return accentedReadableFill(p.accent, p.ink, bg, MIN_CONTRAST_CTA_URL);
+  // The extreme to blend toward is whichever of ink and paper reads better on
+  // THIS background: S02's ribbon and S14's graded block set the CTA on brand
+  // or ink, where blending toward ink converges on an unreadable colour.
+  const extreme = contrastRatio(p.ink, bg) >= contrastRatio(p.paper, bg) ? p.ink : p.paper;
+  return accentedReadableFill(p.accent, extreme, bg, MIN_CONTRAST_CTA_URL);
 }
 
 /** The three body rows every slide carries, as strings. */

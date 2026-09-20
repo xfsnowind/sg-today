@@ -22,6 +22,7 @@
 // its work that is arithmetic.
 import { parsePlacement, type PlacedElement } from "./placement.js";
 import { MIN_LINE_HEIGHT, HERO_TITLE_MIN_PX, HERO_TITLE_LATIN_MIN_PX } from "./render-kit.js";
+import { blend, contrastRatio } from "./contrast.js";
 
 export type Axis = "A" | "B" | "C" | "F";
 export type Severity = "fail" | "advisory";
@@ -48,6 +49,8 @@ export interface LintSlideOptions {
  * texture. Shipped slides run 24px at the smallest.
  */
 const ABSOLUTE_MIN_PX = 20;
+/** Below this contrast against its ground a row is invisible, not type. */
+const INVISIBLE_BELOW = 1.5;
 
 /** Axis C's written ceiling: a full-width empty band may not exceed H/6. */
 const BAND_CEILING_DIVISOR = 6;
@@ -168,6 +171,47 @@ export async function lintSlide(svg: string, opts: LintSlideOptions = {}): Promi
         `${t.fontSize}px is below the ${ABSOLUTE_MIN_PX}px readability floor: "${(t.text ?? "").slice(0, 32)}"`,
         t,
       );
+    }
+  }
+  // Invisible type: fill against the ground it sits on. The ground is the
+  // topmost non-background rect under the row's centre (blended over the
+  // paper by its opacity), else the paper; a row over an image is left to the
+  // auditor. Below 1.5:1 the row is not type, it is the ground — and every
+  // other axis, measuring boxes, would still count it as content.
+  const paper = elements.find((e) => e.isBackground)?.fill ?? "#ffffff";
+  const isColor = (c: string | undefined): c is string =>
+    c !== undefined && /^#[0-9a-f]{6}$/i.test(c);
+  if (isColor(paper)) {
+    for (const t of texts) {
+      // A clipped or transformed row's box is not where it paints (S06's
+      // photo-side copy of the title is clipped to the photo); leave those to
+      // the auditor with the rest of the approximate set.
+      if (!isColor(t.fill) || t.approximate) continue;
+      const cx = t.x + t.w / 2;
+      const cy = t.y + t.h / 2;
+      const under = elements.filter(
+        (e) =>
+          // A stroked outline (`fill="none"`) is not a ground; look through it.
+          (e.kind === "image" || (e.kind === "rect" && isColor(e.fill))) &&
+          !e.isBackground &&
+          e.x <= cx &&
+          cx <= e.x + e.w &&
+          e.y <= cy &&
+          cy <= e.y + e.h,
+      );
+      const top = under[under.length - 1];
+      if (top?.kind === "image") continue;
+      const ground =
+        top === undefined || !isColor(top.fill) ? paper : blend(top.fill, paper, top.opacity ?? 1);
+      const ratio = contrastRatio(t.fill, ground);
+      if (ratio < INVISIBLE_BELOW) {
+        add(
+          "A",
+          "fail",
+          `invisible: "${(t.text ?? "").slice(0, 32)}" is ${t.fill} on a ${ground} ground (${ratio.toFixed(2)}:1)`,
+          t,
+        );
+      }
     }
   }
   if (texts.length > 0) {
