@@ -1,6 +1,11 @@
 # Reel audio beds — Meta Sound Collection
 
-24 royalty-free tracks for the Instagram reel generator, grouped by cadence theme.
+Royalty-free tracks for the Instagram reel generator, one folder per post theme
+(the seven `ThemeKey`s in `src/social/types.ts`), allocated by each track's name
+and feel. `manifest.json` is the authority on which pool a file belongs to; the
+folder is where it lives. 24 tracks were added on 2026-08-26 and 88 on
+2026-09-20 (the 5 "Reels Sound" clips under 45 s from that download were left
+out — too short to sit under a 29 s reel).
 
 ## Licence — read before using these anywhere new
 
@@ -31,17 +36,32 @@ Manager and is outside the account's licence.
                           spec requires, so no transcode is needed.
     manifest.json         title / artist / genre / tempo / duration per track.
 
-Themes match the weekly cadence: `week-preview` (Mon) and `weekend-essentials`
-(Fri) carry Fast-tempo tracks; `family` (Wed) and `next-week` (Sun) carry Medium.
+Folders match the post themes: `week-preview` (Mon, forward-looking, driving),
+`tech` (Tue, electronic, glitchy), `family` (Wed, warm, sunny), `live-music`
+(Thu, rhythmic, club and band feel), `weekend-essentials` (Fri, upbeat leisure),
+`weekend-guide` (Sat, ad-hoc), `next-week` (Sun, calm, lo-fi anticipation).
+`feature-launch` is an ad-hoc pool in the manifest that borrows files.
 
 ## Selection rules
 
-Pick per theme from that theme's folder. **A track may be used at most 3 times**,
-and the least-used track wins — always prefer one not yet used. With 24 tracks
-that covers roughly 15 weeks before any repeat is forced.
+Pick per theme from that theme's pool in `manifest.json`. Two rules, and only two
+(owner, 2026-09-20):
 
-Every track is ≥ 57 s while a reel runs ~20 s, so different segments of the same
-track can be used on different weeks.
+1. **Every play is recorded** — `usage.json` counts plays per file, written only
+   after the mux succeeds.
+2. **The least-played track wins**; ties break on filename so a rerun is stable.
+
+There is **no cap** on plays. The first version stopped a track at 3 plays, and
+once a pool had run down that left reels silent (4 of 6 in the week of
+2026-09-21) — a repeated bed is a far smaller fault than a silent reel. A repeat
+play starts 9 s further into the track per earlier play, wrapping round, so it
+does not sound identical.
+
+`assignments.json` remembers the bed each reel shipped with by
+`date/platform/theme`; a reel regenerated for the same date reuses it and counts
+no play.
+
+Every track is ≥ 45 s while a reel runs ~29 s.
 
 ## Adding more tracks
 

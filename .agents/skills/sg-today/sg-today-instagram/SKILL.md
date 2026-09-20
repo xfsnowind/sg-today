@@ -528,9 +528,11 @@ pnpm --filter @sg-today/scraper social:reel -- --date <d> --platform instagram -
 
 **Audio** (`src/social/reel-audio.ts`, tracks in `assets/audio/`): a Meta Sound
 Collection track, `-c:v copy` so the video bitstream is never re-encoded (~19KB
-added). A track is used **at most 3 times**, least-used first, and a repeat use
-starts from a later offset so it does not sound identical. Anything that fails —
-exhausted pool, ffmpeg error, unreadable manifest — leaves the reel silent, but
+added). Every play is recorded and the **least-played track wins** (no cap — a
+repeated bed is a smaller fault than a silent reel); a repeat play starts from a
+later offset so it does not sound identical, and a reel regenerated for the same
+date keeps the bed it shipped with. Anything that fails — no track long enough,
+ffmpeg error, unreadable manifest — leaves the reel silent, but
 **reports it explicitly**: `generateReel` returns an `audio` outcome whose
 `expected: false` marks a silence that should NOT have happened, the log line is
 prefixed `⚠️  AUDIO MISSING`, and `social:reel` **exits non-zero**. Deliberate

@@ -1,7 +1,7 @@
 {
-  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see docs. NOT for RedNote or any non-Meta platform. tech, live-music and feature-launch reuse files from the other pools (same licence, no new downloads — Meta requires a real user gesture to download).",
+  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see README. NOT for RedNote or any non-Meta platform. One folder per post theme; feature-launch is an ad-hoc pool that borrows files. Rule: record every play, pick the least-played; no cap.",
   "_source": "https://www.facebook.com/sound/collection",
-  "_downloaded": "2026-08-26",
+  "_downloaded": "2026-08-26 (24 tracks), 2026-09-20 (88 tracks)",
   "themes": {
     "week-preview": [
       {
@@ -59,48 +59,138 @@
         "genre": "Pop",
         "tempo": "Fast",
         "duration_sec": 63.1
+      },
+      {
+        "file": "week-preview/born-for-this.m4a",
+        "title": "Born For This",
+        "duration_sec": 62.2
+      },
+      {
+        "file": "week-preview/stronger.m4a",
+        "title": "Stronger",
+        "duration_sec": 63.2
+      },
+      {
+        "file": "week-preview/hail-mary.m4a",
+        "title": "Hail Mary",
+        "duration_sec": 68.7
+      },
+      {
+        "file": "week-preview/chasing-goals.m4a",
+        "title": "Chasing Goals",
+        "duration_sec": 64.4
+      },
+      {
+        "file": "week-preview/big-steps.m4a",
+        "title": "Big Steps",
+        "duration_sec": 67.1
+      },
+      {
+        "file": "week-preview/next-level.m4a",
+        "title": "Next Level",
+        "duration_sec": 52.4
+      },
+      {
+        "file": "week-preview/the-process.m4a",
+        "title": "The Process",
+        "duration_sec": 65.7
+      },
+      {
+        "file": "week-preview/move-on.m4a",
+        "title": "Move On",
+        "duration_sec": 64.3
+      },
+      {
+        "file": "week-preview/get-it.m4a",
+        "title": "Get It",
+        "duration_sec": 65.8
+      },
+      {
+        "file": "week-preview/go-go-go.m4a",
+        "title": "Go Go Go",
+        "duration_sec": 121.1
+      },
+      {
+        "file": "week-preview/mega-bet.m4a",
+        "title": "Mega Bet",
+        "duration_sec": 62
+      },
+      {
+        "file": "week-preview/the-voyage.m4a",
+        "title": "The Voyage",
+        "duration_sec": 89.6
+      },
+      {
+        "file": "week-preview/ancient-history.m4a",
+        "title": "Ancient History",
+        "duration_sec": 221.1
+      },
+      {
+        "file": "week-preview/flow-state.m4a",
+        "title": "Flow State",
+        "duration_sec": 67.3
       }
     ],
     "tech": [
       {
-        "file": "week-preview/analog-circuits.m4a",
-        "title": "Analog Circuits",
-        "artist": "Afterlight",
-        "genre": "Pop",
-        "tempo": "Fast",
-        "duration_sec": 62.9
+        "file": "tech/data-corruption.m4a",
+        "title": "Data Corruption",
+        "duration_sec": 66
       },
       {
-        "file": "week-preview/ascent-mode.m4a",
-        "title": "Ascent Mode",
-        "artist": "Magnetic Sirens",
-        "genre": "Pop",
-        "tempo": "Fast",
-        "duration_sec": 63.9
+        "file": "tech/world-glitch.m4a",
+        "title": "World Glitch",
+        "duration_sec": 64.8
       },
       {
-        "file": "week-preview/flashpoint.m4a",
-        "title": "Flashpoint",
-        "artist": "Bloom",
-        "genre": "Pop",
-        "tempo": "Fast",
+        "file": "tech/systane.m4a",
+        "title": "Systane",
+        "duration_sec": 62.5
+      },
+      {
+        "file": "tech/opus-808.m4a",
+        "title": "Opus 808",
         "duration_sec": 63.4
       },
       {
-        "file": "next-week/best-of-the-best.m4a",
-        "title": "Best Of The Best",
-        "artist": "Mark Rudin",
-        "genre": "Pop",
-        "tempo": "Medium",
+        "file": "tech/key-stomp.m4a",
+        "title": "Key Stomp",
+        "duration_sec": 67.3
+      },
+      {
+        "file": "tech/signed-in-shooting-stars.m4a",
+        "title": "Signed In Shooting Stars",
         "duration_sec": 61.8
       },
       {
-        "file": "weekend-essentials/copy-room-coffee.m4a",
-        "title": "Copy Room Coffee",
-        "artist": "Neon Avenue",
-        "genre": "Pop",
-        "tempo": "Fast",
-        "duration_sec": 61.6
+        "file": "tech/clocking-time.m4a",
+        "title": "Clocking Time",
+        "duration_sec": 62.1
+      },
+      {
+        "file": "tech/game-shark.m4a",
+        "title": "Game Shark",
+        "duration_sec": 111.4
+      },
+      {
+        "file": "tech/tape-dexter.m4a",
+        "title": "Tape Dexter",
+        "duration_sec": 60.5
+      },
+      {
+        "file": "tech/masterpiece.m4a",
+        "title": "Masterpiece",
+        "duration_sec": 53.1
+      },
+      {
+        "file": "tech/attention.m4a",
+        "title": "Attention",
+        "duration_sec": 61.3
+      },
+      {
+        "file": "tech/piano-trap.m4a",
+        "title": "Piano Trap",
+        "duration_sec": 68.6
       }
     ],
     "family": [
@@ -118,7 +208,7 @@
         "artist": "ill Think in ink",
         "genre": "Hip Hop",
         "tempo": "Medium",
-        "duration_sec": 160.0
+        "duration_sec": 160
       },
       {
         "file": "family/animal.m4a",
@@ -143,48 +233,158 @@
         "genre": "Pop",
         "tempo": "Medium",
         "duration_sec": 69.4
+      },
+      {
+        "file": "family/be-happy.m4a",
+        "title": "Be Happy (feat. Jay Jacks, R Mixy)",
+        "duration_sec": 130.3
+      },
+      {
+        "file": "family/be-happy-instrumental.m4a",
+        "title": "Be Happy (Instrumental)",
+        "duration_sec": 130.3
+      },
+      {
+        "file": "family/hello-sunshine.m4a",
+        "title": "Hello Sunshine",
+        "duration_sec": 225.4
+      },
+      {
+        "file": "family/good-day.m4a",
+        "title": "Good Day",
+        "duration_sec": 70.5
+      },
+      {
+        "file": "family/marshmellow.m4a",
+        "title": "Marshmellow",
+        "duration_sec": 68.3
+      },
+      {
+        "file": "family/butterscotch.m4a",
+        "title": "Butterscotch",
+        "duration_sec": 72.1
+      },
+      {
+        "file": "family/hope.m4a",
+        "title": "Hope",
+        "duration_sec": 73.8
+      },
+      {
+        "file": "family/special-angel-instrumental.m4a",
+        "title": "Special Angel (Instrumental)",
+        "duration_sec": 156.8
+      },
+      {
+        "file": "family/chiffon-dragon.m4a",
+        "title": "Chiffon Dragon",
+        "duration_sec": 60.6
+      },
+      {
+        "file": "family/graduation.m4a",
+        "title": "Graduation",
+        "duration_sec": 64.9
+      },
+      {
+        "file": "family/walkabout.m4a",
+        "title": "Walkabout",
+        "duration_sec": 60.1
+      },
+      {
+        "file": "family/colorful-clouds-chasing-the-moon.m4a",
+        "title": "Colorful Clouds Chasing The Moon",
+        "duration_sec": 315.8
+      },
+      {
+        "file": "family/jade-sunrise.m4a",
+        "title": "Jade Sunrise",
+        "duration_sec": 154.2
+      },
+      {
+        "file": "family/sit.m4a",
+        "title": "Sit",
+        "duration_sec": 69.7
       }
     ],
     "live-music": [
       {
-        "file": "weekend-essentials/crystal-skies.m4a",
-        "title": "Crystal Skies",
-        "artist": "Alex Blue",
-        "genre": "Pop",
-        "tempo": "Fast",
-        "duration_sec": 157.8
+        "file": "live-music/let-the-rhythm.m4a",
+        "title": "Let The Rhythm",
+        "duration_sec": 123.6
       },
       {
-        "file": "weekend-essentials/rendezvous.m4a",
-        "title": "Rendezvous",
-        "artist": "Flow Loris",
-        "genre": "Pop",
-        "tempo": "Fast",
-        "duration_sec": 137.3
+        "file": "live-music/show-me-how-to-pop.m4a",
+        "title": "Show Me How To Pop",
+        "duration_sec": 70.8
       },
       {
-        "file": "weekend-essentials/everything-matching.m4a",
-        "title": "Everything Matching (feat. Baegod)",
-        "artist": "Zeefellaz",
-        "genre": "Pop",
-        "tempo": "Fast",
-        "duration_sec": 158.9
+        "file": "live-music/sitar-jersey-club.m4a",
+        "title": "Sitar Jersey Club",
+        "duration_sec": 68.6
       },
       {
-        "file": "week-preview/runway-pop.m4a",
-        "title": "Runway Pop",
-        "artist": "Blake Phillips",
-        "genre": "Pop",
-        "tempo": "Fast",
-        "duration_sec": 63.1
+        "file": "live-music/drop-em-low.m4a",
+        "title": "Drop Em Low",
+        "duration_sec": 66.3
       },
       {
-        "file": "next-week/better-for-me-remix.m4a",
-        "title": "Better For Me Remix (ill Think in ink)",
-        "artist": "Sleeping Lion",
-        "genre": "Pop",
-        "tempo": "Medium",
-        "duration_sec": 192.1
+        "file": "live-music/jumpman.m4a",
+        "title": "Jumpman",
+        "duration_sec": 66.2
+      },
+      {
+        "file": "live-music/freeze.m4a",
+        "title": "Freeze (feat. Dellfire)",
+        "duration_sec": 152.6
+      },
+      {
+        "file": "live-music/pour-fire-instrumental.m4a",
+        "title": "Pour Fire (Pop Champagne) (Instrumental)",
+        "duration_sec": 189.4
+      },
+      {
+        "file": "live-music/am-strong-instrumental.m4a",
+        "title": "Am Strong (feat. Mista Yza) (Instrumental)",
+        "duration_sec": 203.4
+      },
+      {
+        "file": "live-music/you-know-you-wanna.m4a",
+        "title": "You Know You Wanna",
+        "duration_sec": 63.6
+      },
+      {
+        "file": "live-music/don-t-stop.m4a",
+        "title": "Don't Stop",
+        "duration_sec": 67.3
+      },
+      {
+        "file": "live-music/smash-n-grab.m4a",
+        "title": "Smash N Grab",
+        "duration_sec": 56.5
+      },
+      {
+        "file": "live-music/snap.m4a",
+        "title": "Snap",
+        "duration_sec": 60.1
+      },
+      {
+        "file": "live-music/yo.m4a",
+        "title": "Yo",
+        "duration_sec": 54.1
+      },
+      {
+        "file": "live-music/mojo.m4a",
+        "title": "Mojo",
+        "duration_sec": 54.4
+      },
+      {
+        "file": "live-music/uh-ohhh.m4a",
+        "title": "Uh Ohhh",
+        "duration_sec": 62.2
+      },
+      {
+        "file": "live-music/work-it-out.m4a",
+        "title": "Work It Out",
+        "duration_sec": 64.2
       }
     ],
     "feature-launch": [
@@ -285,6 +485,86 @@
         "genre": "Pop",
         "tempo": "Fast",
         "duration_sec": 137.3
+      },
+      {
+        "file": "weekend-essentials/cruising.m4a",
+        "title": "Cruising",
+        "duration_sec": 64.5
+      },
+      {
+        "file": "weekend-essentials/until-sunrise.m4a",
+        "title": "Until Sunrise",
+        "duration_sec": 61.7
+      },
+      {
+        "file": "weekend-essentials/sunburnt.m4a",
+        "title": "Sunburnt",
+        "duration_sec": 55.7
+      },
+      {
+        "file": "weekend-essentials/desert-drive.m4a",
+        "title": "Desert Drive",
+        "duration_sec": 170.8
+      },
+      {
+        "file": "weekend-essentials/desert-drive-instrumental.m4a",
+        "title": "Desert Drive (Instrumental)",
+        "duration_sec": 170.8
+      },
+      {
+        "file": "weekend-essentials/pickup.m4a",
+        "title": "Pickup",
+        "duration_sec": 73.5
+      },
+      {
+        "file": "weekend-essentials/cool.m4a",
+        "title": "Cool",
+        "duration_sec": 57.9
+      },
+      {
+        "file": "weekend-essentials/cool-water.m4a",
+        "title": "Cool Water",
+        "duration_sec": 209.5
+      },
+      {
+        "file": "weekend-essentials/aku-dan-dia.m4a",
+        "title": "Aku Dan Dia",
+        "duration_sec": 182.7
+      },
+      {
+        "file": "weekend-essentials/lepas-darimu.m4a",
+        "title": "Lepas Darimu (feat. Jessica Nathania)",
+        "duration_sec": 194.9
+      },
+      {
+        "file": "weekend-essentials/amaka.m4a",
+        "title": "Amaka (This Girl Fit To Kill Me) (feat. Vtek)",
+        "duration_sec": 192
+      },
+      {
+        "file": "weekend-essentials/blessing-on-me.m4a",
+        "title": "Blessing On Me (feat. Sweech)",
+        "duration_sec": 171.1
+      },
+      {
+        "file": "weekend-essentials/cover-me.m4a",
+        "title": "Cover Me (Oluwa) (feat. D-Yz Hitsound)",
+        "duration_sec": 160.7
+      },
+      {
+        "file": "weekend-essentials/grace.m4a",
+        "title": "Grace (feat. Presh P)",
+        "duration_sec": 233.2
+      },
+      {
+        "file": "weekend-essentials/lefelefe.m4a",
+        "title": "Lefelefe (Excellence)",
+        "duration_sec": 300.6
+      },
+      {
+        "file": "weekend-essentials/lefelefe-instrumental.m4a",
+        "title": "Lefelefe (Excellence) (Instrumental)",
+        "duration_sec": 300.6
       }
     ],
     "next-week": [
@@ -302,7 +582,7 @@
         "artist": "cloud cover",
         "genre": "Pop",
         "tempo": "Medium",
-        "duration_sec": 62.0
+        "duration_sec": 62
       },
       {
         "file": "next-week/best-of-the-best.m4a",
@@ -327,6 +607,88 @@
         "genre": "Pop",
         "tempo": "Medium",
         "duration_sec": 57.8
+      },
+      {
+        "file": "next-week/asmr-smokey-lofi-brain-wave-concentrate.m4a",
+        "title": "ASMR Smokey Lofi Brain Wave Concentrate",
+        "duration_sec": 164.6
+      },
+      {
+        "file": "next-week/silence.m4a",
+        "title": "Silence",
+        "duration_sec": 62.9
+      },
+      {
+        "file": "next-week/lifeless.m4a",
+        "title": "Lifeless",
+        "duration_sec": 69.4
+      },
+      {
+        "file": "next-week/past-due-payback.m4a",
+        "title": "Past Due Payback",
+        "duration_sec": 62.1
+      },
+      {
+        "file": "next-week/help-i-m-trapped.m4a",
+        "title": "Help I'm Trapped",
+        "duration_sec": 62.5
+      },
+      {
+        "file": "next-week/don-t-ghost-me.m4a",
+        "title": "Don't Ghost Me",
+        "duration_sec": 64.2
+      },
+      {
+        "file": "next-week/don-t-bleach.m4a",
+        "title": "Don't Bleach",
+        "duration_sec": 163.2
+      },
+      {
+        "file": "next-week/mama-usilie.m4a",
+        "title": "Mama Usilie (Mama Don't Cry) (feat. Veon Wrld)",
+        "duration_sec": 213.9
+      },
+      {
+        "file": "next-week/mbele-loop.m4a",
+        "title": "Mbele (Loop)",
+        "duration_sec": 48
+      },
+      {
+        "file": "next-week/uk.m4a",
+        "title": "UK",
+        "duration_sec": 64.7
+      }
+    ],
+    "weekend-guide": [
+      {
+        "file": "weekend-guide/manyan-gobe.m4a",
+        "title": "Manyan Gobe (Leaders Of Tomorrow) (feat. HK Beats & Naphtali Yakubu)",
+        "duration_sec": 151.2
+      },
+      {
+        "file": "weekend-guide/ndire-ndire-instrumental.m4a",
+        "title": "Ndire, Ndire (Pouring My Heart) (Instrumental)",
+        "duration_sec": 291
+      },
+      {
+        "file": "weekend-guide/my-life-instrumental.m4a",
+        "title": "My Life (Instrumental)",
+        "duration_sec": 127.8
+      },
+      {
+        "file": "weekend-guide/need-somebody-instrumental.m4a",
+        "title": "Need Somebody (Instrumental)",
+        "duration_sec": 161.8
+      },
+      {
+        "file": "weekend-guide/shaolin-dynasty.m4a",
+        "title": "Shaolin Dynasty",
+        "duration_sec": 195.3
+      },
+      {
+        "file": "weekend-guide/monks-ascending-the-mountain.m4a",
+        "title": "Monks Ascending The Mountain",
+        "duration_sec": 359.2
       }
     ]
   }

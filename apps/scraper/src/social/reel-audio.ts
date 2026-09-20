@@ -28,11 +28,15 @@ import { fileURLToPath } from "node:url";
 const META_PLATFORMS = new Set(["instagram", "facebook"]);
 
 /**
- * Cap on how often one track may be reused. Owner's rule: always prefer the
- * least-used track, and never exceed 3 — so the feed does not develop an
- * audible signature tune while other tracks go unplayed.
+ * Owner's rule (2026-09-20): every play is RECORDED, and the least-played track
+ * wins — so the feed does not develop a signature tune while other tracks go
+ * unplayed. There is NO cap. The first version stopped a track at 3 plays;
+ * once a pool had run down that left reels silent (4 of 6 in one week), and a
+ * repeated bed is a far smaller fault than a silent reel.
+ *
+ * How far into the track a repeat play starts, per play before it.
  */
-export const MAX_USES_PER_TRACK = 3;
+export const OFFSET_STEP_SEC = 9;
 
 export interface AudioTrack {
   /** Path relative to `assets/audio/`, e.g. `family/animal.m4a`. */
@@ -56,7 +60,7 @@ export type UsageLedger = Record<string, number>;
  *
  * Returns null (rather than throwing or falling back) in every "no legal or
  * suitable track" case, so the caller ships a SILENT reel and can warn. A silent
- * reel is a much smaller fault than a licence breach or a track used a 4th time.
+ * reel is a much smaller fault than a licence breach.
  *
  * `minDurationSec` guards against a bed shorter than the video, which would
  * either loop audibly or cut out mid-reel.
@@ -73,9 +77,7 @@ export function pickTrack(
   const candidates = manifest.themes[theme];
   if (!candidates || candidates.length === 0) return null;
 
-  const eligible = candidates.filter(
-    (t) => (usage[t.file] ?? 0) < MAX_USES_PER_TRACK && t.durationSec >= minDurationSec,
-  );
+  const eligible = candidates.filter((t) => t.durationSec >= minDurationSec);
   if (eligible.length === 0) return null;
 
   // Least-used wins; ties break on filename so a rerun picks the same track
@@ -92,15 +94,16 @@ export function pickTrack(
  * Where in the track to start, so repeat uses of the same bed differ.
  *
  * Skips the first 4s (intros are usually a slow build, which reads as dead air
- * over a 20s reel) and advances by the use count. Clamped so the requested
- * window always fits inside the track.
+ * over a 20s reel) and advances `OFFSET_STEP_SEC` per earlier play, wrapping
+ * round once the window would leave the track — plays are uncapped, so the
+ * offset must cycle, not run off the end.
  */
 export function pickOffsetSec(track: AudioTrack, timesUsed: number, reelSec: number): number {
   const INTRO_SKIP = 4;
   const latest = Math.max(0, track.durationSec - reelSec - 0.2);
   if (latest <= INTRO_SKIP) return Math.max(0, latest);
-  const step = (latest - INTRO_SKIP) / MAX_USES_PER_TRACK;
-  return Math.min(latest, INTRO_SKIP + step * timesUsed);
+  const range = latest - INTRO_SKIP;
+  return INTRO_SKIP + ((timesUsed * OFFSET_STEP_SEC) % (range + 0.001));
 }
 
 /**
@@ -384,7 +387,7 @@ export function classifyAudioOutcome(input: {
       return {
         attached: false,
         expected: false,
-        reason: `every track for theme "${input.theme}" is exhausted (all at the ${MAX_USES_PER_TRACK}-use cap) or too short${input.detail ? ` — ${input.detail}` : ""}`,
+        reason: `no track for theme "${input.theme}" is long enough for the reel${input.detail ? ` — ${input.detail}` : ""}`,
       };
     case "mux-failed":
       return {
@@ -406,7 +409,7 @@ export function classifyAudioOutcome(input: {
  */
 export function formatAudioOutcome(o: AudioOutcome): string {
   if (o.attached && o.track) {
-    const use = o.useCount ? ` use #${o.useCount}/${MAX_USES_PER_TRACK}` : "";
+    const use = o.useCount ? ` play #${o.useCount}` : "";
     const at = o.offsetSec != null ? ` from ${o.offsetSec.toFixed(1)}s` : "";
     return `[reel] audio: ${o.track.title} (${o.track.file})${at},${use}`;
   }

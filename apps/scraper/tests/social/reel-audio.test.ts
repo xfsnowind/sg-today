@@ -1,10 +1,11 @@
 /**
  * Track selection for reel audio beds.
  *
- * Rules (owner, 2026-08-26): pick per theme, **a track may be used at most 3
- * times**, and always prefer one used fewest — so the same bed does not recur
- * week after week while other tracks sit unused. With 24 tracks that is ~15
- * weeks of cover before any repeat is forced.
+ * Rules (owner, 2026-09-20): pick per theme, RECORD every play, and always
+ * prefer the track played fewest — so the same bed does not recur week after
+ * week while other tracks sit unused. There is no cap: the 3-play ceiling the
+ * first version carried left 4 of 6 reels silent once the pools ran down, and
+ * a repeat is a far smaller fault than a silent reel.
  *
  * Kept separate from the ffmpeg mixing so the rules are testable without
  * invoking a binary: selection is pure bookkeeping over a manifest + a usage
@@ -20,7 +21,6 @@ import { describe, expect, it } from "vitest";
 import {
   pickTrack,
   pickOffsetSec,
-  MAX_USES_PER_TRACK,
   type AudioManifest,
   type UsageLedger,
 } from "../../src/social/reel-audio.js";
@@ -54,23 +54,14 @@ describe("pickTrack", () => {
     expect(first).toBe(second);
   });
 
-  it("never returns a track already used MAX_USES_PER_TRACK times", () => {
-    const usage: UsageLedger = {
-      "family/a.m4a": MAX_USES_PER_TRACK,
-      "family/b.m4a": 1,
-      "family/c.m4a": 1,
-    };
-    const picked = pickTrack(manifest, usage, "family", "instagram");
-    expect(picked?.file).not.toBe("family/a.m4a");
+  it("has no play cap — a heavily used pool still yields its least-used track", () => {
+    const usage: UsageLedger = { "family/a.m4a": 9, "family/b.m4a": 7, "family/c.m4a": 8 };
+    expect(pickTrack(manifest, usage, "family", "instagram")?.file).toBe("family/b.m4a");
   });
 
-  it("returns null when every track in the theme is exhausted", () => {
-    // Better to ship a silent reel than to over-use one track past the cap:
-    // the caller can then warn instead of silently breaking the rule.
-    const usage: UsageLedger = Object.fromEntries(
-      manifest.themes.family.map((t) => [t.file, MAX_USES_PER_TRACK]),
-    );
-    expect(pickTrack(manifest, usage, "family", "instagram")).toBeNull();
+  it("still picks when every track has the same high count", () => {
+    const usage: UsageLedger = Object.fromEntries(manifest.themes.family.map((t) => [t.file, 12]));
+    expect(pickTrack(manifest, usage, "family", "instagram")).not.toBeNull();
   });
 
   it("returns null for an unknown theme rather than falling back silently", () => {
@@ -112,9 +103,11 @@ describe("pickOffsetSec", () => {
     expect(c).toBeGreaterThan(b);
   });
 
-  it("keeps the whole window inside the track", () => {
-    for (const used of [0, 1, 2, 3]) {
-      expect(pickOffsetSec(t, used, 20) + 20).toBeLessThanOrEqual(t.durationSec);
+  it("keeps the whole window inside the track however many plays came before", () => {
+    for (const used of [0, 1, 2, 3, 7, 25, 100]) {
+      const off = pickOffsetSec(t, used, 20);
+      expect(off).toBeGreaterThanOrEqual(0);
+      expect(off + 20).toBeLessThanOrEqual(t.durationSec);
     }
   });
 

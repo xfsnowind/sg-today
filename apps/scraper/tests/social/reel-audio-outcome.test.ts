@@ -33,7 +33,10 @@ describe("classifyAudioOutcome", () => {
     expect(o.expected).toBe(true);
   });
 
-  it("marks an exhausted pool as a FAILURE — audio was expected here", () => {
+  it("marks a pool with no usable track as a FAILURE — audio was expected here", () => {
+    // Plays are uncapped since 2026-09-20, so the only way a pool yields
+    // nothing is that no track is long enough for the reel (or the theme has
+    // no pool at all).
     const o = classifyAudioOutcome({
       platform: "instagram",
       theme: "family",
@@ -41,7 +44,7 @@ describe("classifyAudioOutcome", () => {
     });
     expect(o.attached).toBe(false);
     expect(o.expected).toBe(false);
-    expect(o.reason).toMatch(/exhaust/i);
+    expect(o.reason).toMatch(/no track .* long enough/i);
   });
 
   it("marks an ffmpeg error as a FAILURE and keeps the message", () => {

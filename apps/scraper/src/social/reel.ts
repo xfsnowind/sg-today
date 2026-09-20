@@ -315,8 +315,8 @@ export async function generateReel(dir: string, opts: ReelOptions = {}): Promise
  * `assembleReel` just wrote. A silent reel is publishable; a licence breach, an
  * over-used track, or a failed batch are not.
  *
- * The usage count is recorded only AFTER the mux succeeds, so a failure does not
- * burn one of the track's three allowed plays.
+ * The play is recorded only AFTER the mux succeeds, so a failure does not count
+ * as a play and skew the least-used order.
  */
 async function addAudioBed(
   out: string,

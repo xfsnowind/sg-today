@@ -3,7 +3,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  MAX_USES_PER_TRACK,
   assignmentKey,
   loadAssignments,
   recordAssignment,
@@ -11,11 +10,10 @@ import {
   type AudioManifest,
 } from "../../src/social/reel-audio.js";
 
-// A week regenerated for the same publish dates shipped 4 of 6 Instagram
-// reels SILENT: every render burned one of each track's three plays, and the
-// second run of the same week found the pool exhausted. The bed a reel
-// shipped with is now remembered by date/platform/theme; a rerun reuses it
-// and touches no count.
+// A week regenerated for the same publish dates counted every render as a
+// play, so the least-used order drifted with each rerun (and, under the old
+// 3-play cap, 4 of 6 reels went silent). The bed a reel shipped with is now
+// remembered by date/platform/theme; a rerun reuses it and touches no count.
 const manifest: AudioManifest = {
   themes: {
     family: [
@@ -32,14 +30,16 @@ describe("a reel regenerated for the same date keeps its bed", () => {
     expect(assignmentKey(undefined, "instagram", "family")).toBeNull();
   });
 
-  it("reuses the assigned track and offset without a pick, even when the pool is exhausted", () => {
-    const usage = { "family/a.m4a": MAX_USES_PER_TRACK, "family/b.m4a": MAX_USES_PER_TRACK };
+  it("reuses the assigned track and offset without a pick, even when another track is less used", () => {
+    const usage = { "family/a.m4a": 5, "family/b.m4a": 0 };
     const assignments = { "2026-09-23/instagram/family": { file: "family/a.m4a", offsetSec: 12 } };
     expect(
       resolveTrack(manifest, usage, assignments, { ...q, key: "2026-09-23/instagram/family" }),
     ).toEqual({ track: manifest.themes.family[0], offsetSec: 12, reused: true });
-    // Without a key there is nothing to reuse, and the exhausted pool says no.
-    expect(resolveTrack(manifest, usage, assignments, { ...q, key: null })).toBeNull();
+    // Without a key there is nothing to reuse: a fresh least-used pick.
+    const fresh = resolveTrack(manifest, usage, assignments, { ...q, key: null });
+    expect(fresh?.reused).toBe(false);
+    expect(fresh?.track.file).toBe("family/b.m4a");
   });
 
   it("falls back to the least-used pick when the assigned track left the manifest", () => {
