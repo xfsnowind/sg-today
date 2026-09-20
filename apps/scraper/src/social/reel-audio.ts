@@ -235,6 +235,83 @@ export function recordUsage(root: string, file: string): UsageLedger {
   return usage;
 }
 
+/**
+ * `{ "2026-09-23/instagram/family": { file, offsetSec } }` — the bed each reel
+ * shipped with, by publish date, platform and theme.
+ *
+ * WHY. The usage ledger counts plays, and a reel REGENERATED for the same date
+ * — a fix round, a second pass over the same week — counted as a new play. One
+ * week rendered twice left 4 of 6 Instagram reels silent: every track had
+ * reached its three plays on the first pass. The bed is part of the reel's
+ * identity, so a rerun reuses the bed it shipped with and touches no count.
+ */
+export type AssignmentLedger = Record<string, { file: string; offsetSec: number }>;
+
+/** The assignment key, or null when the reel has no publish date to be keyed by. */
+export function assignmentKey(
+  date: string | undefined,
+  platform: string,
+  theme: string,
+): string | null {
+  return date ? `${date}/${platform}/${theme}` : null;
+}
+
+/** Read the assignment ledger; missing or malformed reads as empty, like `loadUsage`. */
+export function loadAssignments(root = audioRoot()): AssignmentLedger {
+  const p = join(root, "assignments.json");
+  if (!existsSync(p)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(p, "utf8")) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as AssignmentLedger;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remember which bed a reel shipped with. Call only after the mux succeeded. */
+export function recordAssignment(
+  root: string,
+  key: string,
+  assignment: { file: string; offsetSec: number },
+): AssignmentLedger {
+  const all = loadAssignments(root);
+  all[key] = assignment;
+  writeFileSync(join(root, "assignments.json"), `${JSON.stringify(all, null, 2)}\n`);
+  return all;
+}
+
+/**
+ * The bed for one reel: the one it shipped with before, when it is still in the
+ * manifest, long enough and legal for the platform; otherwise a fresh
+ * least-used pick. `reused` tells the caller whether to count a play.
+ */
+export function resolveTrack(
+  manifest: AudioManifest,
+  usage: UsageLedger,
+  assignments: AssignmentLedger,
+  q: { key: string | null; theme: string; platform: string; reelSec: number },
+): { track: AudioTrack; offsetSec: number; reused: boolean } | null {
+  if (q.key !== null && META_PLATFORMS.has(q.platform)) {
+    const prior = assignments[q.key];
+    const track = prior
+      ? (manifest.themes[q.theme] ?? []).find((t) => t.file === prior.file)
+      : undefined;
+    if (prior && track && track.durationSec >= q.reelSec) {
+      return { track, offsetSec: prior.offsetSec, reused: true };
+    }
+  }
+  const track = pickTrack(manifest, usage, q.theme, q.platform, q.reelSec);
+  if (!track) return null;
+  return {
+    track,
+    offsetSec: pickOffsetSec(track, usage[track.file] ?? 0, q.reelSec),
+    reused: false,
+  };
+}
+
 /** Why a reel ended up without a bed, when it did. */
 export type AudioFailure = "pool-exhausted" | "mux-failed" | "manifest-missing";
 
@@ -255,6 +332,8 @@ export interface AudioOutcome {
   track?: AudioTrack;
   offsetSec?: number;
   useCount?: number;
+  /** True when the bed is the one this reel shipped with before (a rerun). */
+  reused?: boolean;
 }
 
 export function classifyAudioOutcome(input: {

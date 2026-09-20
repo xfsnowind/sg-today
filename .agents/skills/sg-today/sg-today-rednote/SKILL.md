@@ -10,7 +10,7 @@ Produces ready-to-publish Xiaohongshu carousel slides — one slide per selected
 **Pipeline at a glance:**
 
 1. Fetch events from Supabase (Chinese-flavoured selection, venue extraction, hi-res image enrichment).
-2. **For every event, render a bespoke P×S catalog SVG → PNG.** Pick a Photo Treatment `P01-P16` from the source photo's aspect/subject and a Style Example `S01-S14` from the event's tone — both defined in `../_shared/single-image-templates.md`. Each slide is its own complete SVG string (no shared header / footer / pill helpers across slides) with palette from `derivePaletteFromImage(base)`. Vary combos across the carousel so adjacent slides don't share both P and S.
+2. **For every event, pick a P×S pairing and write its row in `_slides.json`; the library renders it.** The Photo Treatment `P01-P16` follows the source photo's aspect/subject, the Style Example `S01-S14` the event's tone — both defined in `../_shared/single-image-templates.md`. `social:render-ps` draws every row through `renderPS` and `writeSlide`; you write no SVG. Vary combos across the carousel so adjacent slides don't share both P and S.
 3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
 4. Write the Chinese caption + tags (and companion captions for instagram / facebook / threads).
 
@@ -29,7 +29,7 @@ expensive: `📚 带娃打卡图书馆！8月第3周12场亲子活动全整理` 
 Drop the leading emoji before dropping words — it costs 1-2 chars and adds nothing
 a reader can search.
 
-Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}` and `pnpm --filter @sg-today/scraper social:check-combos -- {date}`.
+Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}`, `pnpm --filter @sg-today/scraper social:image-lint -- {date}` and `pnpm --filter @sg-today/scraper social:check-combos -- {date}`.
 A violation is a FAIL, but the linter is the BACKSTOP — writing inside the budget
 first time is the requirement, because a rewrite loop wastes a render cycle.
 5. Write `post.json`.
@@ -123,7 +123,7 @@ A reader scrolling 12 slides expects a *guide*, not a campaign. Across the 12 se
 - **How to enforce during selection.** After `queryEvents()` returns the ranked list, walk it in order and assign each candidate a cluster label. If the running count for that cluster is already 2, skip the candidate and pull the next one. Keep going until you have the 12-event floor. If the pool drains, widen the date window first — and only as a last resort relax the cluster cap so the 12-event floor is met (a cluster-3 slide is preferable to shipping fewer than 12). **Never lower the count below 12 to keep the cluster cap.**
 - **Why this matters.** rednote readers swipe through a carousel to *discover variety*. 3+ reading events in a weekend guide reads as "we couldn't find anything else," not "here are the best weekend picks." Visual variety from P×S diversity can't rescue topical monotony.
 
-Document the cluster assignment in the one-shot render script as a comment block above the `events` array, so a self-audit can verify the cap held.
+Record the cluster assignment (cluster → events) in your Step 6 report, so a self-audit can verify the cap held — there is no per-post render script to annotate any more.
 
 ## Workflow
 
@@ -196,7 +196,7 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 
 **This is the default and only rendering path for event slides.** The drawing is the library's — `src/social/ps/` holds the 15 photo treatments and 14 style examples as code, gated on both canvases; the decisions are yours. For every event:
 
-1. Read the source photo's aspect ratio via `sharp(base).metadata()`.
+1. Read the source photo's pixel size (`sharp(raw).metadata()` on `raw/event-N.jpg`); the render script measures the same file for its own verdict.
 2. Pick a **Photo Treatment** `P01-P16` from Step 2.A (driven by photo signals).
 3. Pick a **Style Example** `S01-S14` from Step 2.B (driven by event tone).
 4. Cross-check per Step 2.C — the library's mechanical vetoes first, then the content vetoes; reroll if the pairing is refused.
@@ -230,11 +230,8 @@ Every slide carries event-specific copy *beyond* hero photo + title + schedule +
 
 CJK and Latin text — title, **sub-line**, schedule, venue, bullets, CTA — can be far longer than the visual width you allocated. The renderer has no automatic ellipsis or shrink-to-fit. You MUST verify EVERY `<text>` node fits the canvas before AND after rasterising.
 
-- **Apply to title AND sub-line AND every other row.** The most common ship-blocker is NOT the title — it's the sub-line / subtitle. Titles get the most attention during design; sub-lines often inherit a font-size from another renderer and silently overflow when an event has a long subtitle. Example failure: the Latin sub-line `Python · for absolute beginners` at 76px serif rasterises **1039px** — it exceeds the 920px usable width on a 1080-margin-80 canvas, and both the leading `P` and trailing `s` are cut off. CJK equivalent: a 12-char sub-line `沉浸式疗愈阅读体验·导读` at 88px rasterises **1049px** — same failure mode. Worth noting which way the old shorthand erred here: `28 × 76 × 0.55 ≈ 1170px` came out **too wide**, because 0.55 is a lowercase average and this string is mostly lowercase. The estimate runs short on **bold caps**, not on Latin generally — `BOYNEXTDOOR` @108 rasterises 932px against an estimated 653px. Either way the estimate is not a measurement; the verdict here (too wide for the column) is unchanged.
-- **Pick a font-size that fits the longest line, not an aspirational max.** For a 1080-wide canvas with 80px side margins (920px usable), a 92px Latin display font holds ~18 letters per line; CJK at 92px holds ~10 chars. Mixed `日语 & 英语 Language Exchange` is ~22 chars — that wraps to 3 lines at 92px or you drop to 60px single-line.
-- **Measure, do not estimate.** Width comes from `measureTextExact` and the largest fitting size from `fitFontSizeExact` (`src/social/text-metrics.ts`), with `family` on every call and `await calibrateFamily(stack, {weight})` once per stack first. The `chars × fontSize × 0.55` rule this section used to teach runs up to 30% short on bold Latin caps, which is how "it fit on paper but clipped on the slide" kept happening. Do **not** add a safety multiplier — if you want one, the stack is not calibrated. See `../_shared/single-image-templates.md` § "Text width, slide writing, and the shared helpers". If the measured width exceeds `canvasWidth - 2 * margin`, either: (a) drop the font-size by 20% and re-check; (b) call `wrapByWidth` to split into lines and stack them with `lineGap(fs)`; (c) re-anchor with `text-anchor="middle"` at the canvas centre if your treatment allows. NEVER let a single-line `<text>` extend past the right margin — SVG does not clip by default and the rasteriser cuts it off at the canvas edge.
-- **Test the worst event in the batch first.** Identify the event with the longest title AND longest sub-line before you pick a font-size for that renderer. Mixed-language strings like `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` (47 chars) cannot live as a single 92px line — if you size your renderer for that, every shorter title will look fine in the same renderer.
-- **Post-render verification is MANDATORY** (not optional, not skippable for time): after `sharp().png().toBuffer()` for every slide, read the PNG back via the `Read` tool and visually confirm:
+- **Sizing is the library's, not yours.** `fitTitle` wraps a title large before it shrinks it, body rows wrap to their band and grow toward the row target, sub-lines and slogans wrap or are left out whole, and every width is `measureTextExact` on a calibrated stack. You size no type and estimate no width. A row that still reads wrong on the read-back — cut, cramped, too small — is a LIBRARY defect: report it with the pairing and the string (Step 6), do not work around it slide by slide.
+- **Read-back is targeted, not total.** `writeSlide` measures edges, overlaps, contrast and full-width voids on every slide as it writes. Read back with the `Read` tool the slides the script marked with advisories, the cover, and the slide with the longest title; the full pass over every JPG happens ONCE, in Step 5 (in the weekly batch that pass is Phase D's independent auditor, and the Phase B renderer stops here — one measured week spent 328 renderer image reads on top of the auditors'). On each slide you read, confirm:
   - No character is half-visible at the left edge (look at the leading glyph of each line)
   - No character is half-visible at the right edge (look at the trailing glyph)
   - No descender / accent / quotation mark is cut at the bottom of the line
@@ -382,9 +379,7 @@ If the picked `P × S` is rejected, fall through to the 2nd-priority entry on wh
 
 **Vary compositions across the 8-slide carousel.** Even when 3 events hit the same row, pick the 2nd / 3rd choice on the duplicates so no two adjacent slides share BOTH the same P and the same S. Visual rhythm matters more than perfect 1st-choice fidelity.
 
-Render the chosen P×S as a bespoke SVG → PNG. The zero-crop photo rule (`meet`, never `slice`) from Step 2's mandatory checks and the catalog's salience anchors both apply; the six-axis self-audit in Step 5 still applies.
-
-**Write each slide through `writeSlide`, never your own `sharp(Buffer.from(svg))`** — it runs the placement checks and refuses to write on failure, so the check cannot be skipped. Import `escapeXml` / `wrapByWidth` / `containRect` / `lineGap` from the same module rather than writing your own; layout stays bespoke, these four do not. Call pattern, the rules that bite, and what the check decides versus leaves to you: `../_shared/single-image-templates.md` § "Text width, slide writing, and the shared helpers".
+Rendering is Step 2.D's command. The zero-crop photo rule (`meet`, never `slice`) and the catalog's salience anchors are the library's to keep; the six-axis self-audit in Step 5 still applies to what it produces.
 
 #### Step 2.D — The slide plan (`_slides.json`) and the render command
 

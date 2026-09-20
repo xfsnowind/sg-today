@@ -47,7 +47,7 @@ Verify   (main thread)            Check all 24 caption files + 12 image sets exi
 **Why this split — the design rationale (DO NOT change without re-reading this).**
 
 - *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 12 sub-agents started selection in parallel, all 12 would see an empty dedup set → all 12 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
-- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write 6-17 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes). 12 in parallel finishes in ~the same wall-clock as 1.
+- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write the `_slides.json` plan, render it through `social:render-ps`, write caption.md, read back the flagged slides). 12 in parallel finishes in ~the same wall-clock as 1.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. 12 caption files of ~250 words each is light writing, faster in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
 
@@ -314,11 +314,10 @@ OVERWRITE it with the final shape at Step 4.
 - .agents/skills/sg-today/_shared/single-image-templates.md
 - .agents/skills/sg-today/_shared/social-post-self-audit.md
 
-## Reference template
-- Most recent matching `apps/scraper/scripts/_render-*-{platform}-*.mjs` + `_prep-*.mjs`
-  if present — but **expect them to be absent**: `scripts/_*` is gitignored wholesale, so
-  a fresh clone has none. Build from the skill + `single-image-templates.md` rather than
-  hunting for a file.
+## Reference plan
+- The `_slides.json` of any finished post under `apps/scraper/output/social/` shows the
+  plan shape (rows + `cover` block). There is no per-post render script to copy: the
+  drawing is the library's (`src/social/ps/`), and `scripts/_*` is gitignored wholesale.
 
 **Platform output format (READ FIRST):**
 - **rednote** → 1080×1440 **carousel**: render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.
@@ -379,12 +378,17 @@ OVERWRITE it with the final shape at Step 4.
 4. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
 5. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
    (instagram: `cover: "reel/00-cover.jpg"`, `images: ["reel/01.jpg", …]`.)
-6. Use Read tool to view EACH rendered JPG (rednote: cover + event-*.jpg; instagram: reel/*.jpg).
-   Verify pre-flight + the axes `lintSlide` does NOT decide — D (rhythm), E (salience), the
-   role-specific font floors, whether text over a photo lands on a busy region, and whether a
-   large axis-C **advisory** is a defect or intended negative space. Every slide must also be
-   exactly its platform size. Fix + re-render until all pass. (This self-audit is necessary but NOT the final gate — Phase D runs a
-   fresh independent auditor over your output; be honest here so Phase D finds nothing.)
+6. Read back with the Read tool ONLY the slides that need eyes: every slide the render
+   script marked with an advisory, the cover, and the slide with the longest title. Do NOT
+   view every JPG here — Phase D's independent auditor views every one, and a renderer that
+   also reads all of them doubles the run's image tokens (one measured week: 328 renderer
+   reads on top of the auditors'). On what you read, verify the axes `lintSlide` does NOT
+   decide — D (rhythm), E (salience), the role-specific font floors, whether text over a
+   photo lands on a busy region, and whether a large axis-C **advisory** is a defect or
+   intended negative space. Every slide must also be exactly its platform size
+   (`social:image-lint` checks this mechanically). Fix + re-render until all pass. (This
+   self-audit is necessary but NOT the final gate — Phase D runs a fresh independent
+   auditor over your output; be honest here so Phase D finds nothing.)
    **You do NOT have discretion to pass a measured breach.** The axis-C threshold is
    1/6 of the canvas height (240px on rednote, 320px on instagram). If you measure a
    band over it, fix it — do not report it as "borderline", "acceptable", or "reads as

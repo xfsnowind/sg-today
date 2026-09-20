@@ -24,9 +24,11 @@ import sharp from "sharp";
 import {
   loadManifest,
   loadUsage,
+  resolveTrack,
+  recordAssignment,
+  loadAssignments,
+  assignmentKey,
   recordUsage,
-  pickTrack,
-  pickOffsetSec,
   muxAudio,
   audioRoot,
   classifyAudioOutcome,
@@ -347,16 +349,24 @@ async function addAudioBed(
 
   const root = audioRoot();
   const usage = loadUsage(root);
-  const track = pickTrack(manifest, usage, opts.theme, platform, reelSec);
-  if (!track) {
+  // A reel regenerated for the same date keeps the bed it shipped with; only a
+  // first render picks, and only a first render counts as a play.
+  const key = assignmentKey(opts.date, platform, opts.theme);
+  const resolved = resolveTrack(manifest, usage, loadAssignments(root), {
+    key,
+    theme: opts.theme,
+    platform,
+    reelSec,
+  });
+  if (!resolved) {
     return classifyAudioOutcome({
       ...base,
       failure: "pool-exhausted",
       detail: `need >= ${reelSec.toFixed(1)}s`,
     });
   }
+  const { track, offsetSec: offset, reused } = resolved;
 
-  const offset = pickOffsetSec(track, usage[track.file] ?? 0, reelSec);
   const tmp = `${out}.audio.mp4`;
   try {
     await muxAudio(out, join(root, track.file), tmp, {
@@ -365,13 +375,19 @@ async function addAudioBed(
       ffmpegPath: opts.ffmpegPath,
     });
     renameSync(tmp, out);
-    recordUsage(root, track.file);
-    return classifyAudioOutcome({
-      ...base,
-      track,
-      offsetSec: offset,
-      useCount: (usage[track.file] ?? 0) + 1,
-    });
+    if (!reused) {
+      recordUsage(root, track.file);
+      if (key !== null) recordAssignment(root, key, { file: track.file, offsetSec: offset });
+    }
+    return {
+      ...classifyAudioOutcome({
+        ...base,
+        track,
+        offsetSec: offset,
+        useCount: (usage[track.file] ?? 0) + (reused ? 0 : 1),
+      }),
+      reused,
+    };
   } catch (err) {
     if (existsSync(tmp)) rmSync(tmp, { force: true });
     return classifyAudioOutcome({
