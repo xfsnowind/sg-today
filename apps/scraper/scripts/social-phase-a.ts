@@ -20,6 +20,8 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { coverSignalsFor } from "../src/social/cover-signals.js";
+import { assignCoverTemplates, rankCoverTemplates } from "../src/social/ps/covers.js";
 import { join } from "node:path";
 import {
   buildJobs,
@@ -92,6 +94,10 @@ async function main() {
 
   const short: string[] = [];
   const underTarget: string[] = [];
+  // Cover template per theme, de-collided in feed order per platform: jobs run
+  // platform-outer, theme-inner in cadence order, so the previous job on the
+  // same platform is the previous day in that feed.
+  let lastCover: { platform: string; template: string } | null = null;
 
   for (const job of jobs) {
     const pub = publishDates[job.theme];
@@ -162,8 +168,30 @@ async function main() {
       };
     });
 
+    // The cover template: the catalog's signal-driven selector on proxies of the
+    // signals (src/social/cover-signals.ts), then the feed-order de-collision.
+    // A run-level decision, made here where the whole week is visible — the
+    // parallel Phase B renderers cannot see each other and converged on one.
+    const signals = coverSignalsFor(picked, job.theme);
+    const ranked = rankCoverTemplates(signals);
+    const prev = lastCover?.platform === job.platform ? lastCover.template : undefined;
+    const coverTemplate = assignCoverTemplates([[prev ?? ""], ranked])[1];
+    lastCover = { platform: job.platform, template: coverTemplate };
+    console.log(
+      `  cover: ${coverTemplate}  (distinct ${signals.nDistinct}, similar ${signals.nSimilar}, hero ${signals.hasMarqueeHero ? "marquee" : "no"}, ` +
+        `${signals.lowPhotoAppeal ? "low" : "ok"} photo appeal, ${signals.countHeadline ? "count" : "no count"} headline` +
+        `${prev !== undefined && ranked[0] !== coverTemplate ? `; ${ranked[0]} bumped — ${prev} is the previous day` : ""})`,
+    );
+
     const tmpPath = `/tmp/${job.platform}-${job.theme}.json`;
-    writeFileSync(tmpPath, JSON.stringify({ events, dateRange, releaseDate: pub }, null, 2));
+    writeFileSync(
+      tmpPath,
+      JSON.stringify(
+        { events, dateRange, releaseDate: pub, cover_template: coverTemplate },
+        null,
+        2,
+      ),
+    );
     console.log(`  ✓ ${tmpPath}`);
 
     // The placeholder must land before the next theme's queryEvents runs — that
@@ -196,6 +224,7 @@ async function main() {
           theme: job.theme,
           generated_at: new Date().toISOString(),
           date_range: dateRange,
+          cover_template: coverTemplate,
           _placeholder: true,
           _note: "Phase A — the Phase B sub-agent overwrites this with slide metadata",
           events: events.map((e) => ({
