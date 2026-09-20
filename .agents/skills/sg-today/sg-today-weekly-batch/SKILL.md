@@ -328,50 +328,25 @@ OVERWRITE it with the final shape at Step 4.
 1. Write scripts/_prep-{publish_date}-{platform}-{theme}.mjs: read /tmp/{platform}-{theme}.json,
    download images to output/.../raw/event-{i}.{ext}, normalize webp→jpg, write _persist.json,
    assertEventsAreFuture(events, "{publish_date}", "_prep-...").
-2. Write scripts/_render-{publish_date}-{platform}-{theme}.mjs:
-   - Canvas + output by platform: **rednote → `W=1080 H=1440`, save `cover.jpg` + `event-{i}.jpg`;
-     instagram → `W=1080 H=1920`, save `reel/00-cover.jpg` + `reel/{NN}.jpg`** (fill the taller
-     9:16 frame — larger title block, taller photo, editorial body uses the extra room).
-     If a previous reel-format renderer is still on disk (`_render-*-instagram-*.mjs`,
-     gitignored) use it as the geometry reference; otherwise derive from
-     `single-image-templates.md`.)
-   - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos — and run the
-     library's mechanical vetoes on every pick before rendering (`incompatibleCombos()`,
-     `comboSuits(slug, rawPhotoSize)` from `src/social/ps/index.js`; SKILL.md Step 2.C).
-     A refused or unsuited pairing is rerolled, not rendered: three Instagram slides
-     in one week carried `P11-left-right` on a landscape photo and all three failed.
-   - **Write every slide through `writeSlide`, never your own `sharp(Buffer.from(svg))`.**
-     It runs the placement checks and refuses to write on failure, so the check cannot be
-     skipped — and a broken slide is never left on disk for a later step to treat as
-     finished. Import `escapeXml` / `wrapByWidth` / `containRect` / `lineGap` from the
-     same module rather than writing your own. Call pattern and the rules that bite:
-     `_shared/single-image-templates.md` § "Text width, slide writing, and the shared
-     helpers".
-   - Each renderer bespoke 80-140 LOC, no shared **chrome** — but **import the
-     shared measurement modules; never re-derive them**:
-
-     | Need | Import from | Use |
-     |---|---|---|
-     | **text width** | `src/social/text-metrics.js` | `measureTextExact(text, fs, {family, weight, letterSpacing})`, `fitFontSizeExact(...)`, and **`await calibrateFamily(stack, {weight})` once per stack at the top of the script** |
-     | type floors | `src/social/render-kit.js` | `HERO_TITLE_MIN_PX` (72), `HERO_TITLE_MIN_WEIGHT` (800), `schedulePxFor(titlePx)`, `MIN_LINE_HEIGHT` |
-     | colour contrast | `src/social/contrast.js` | `pickReadableFill(...)`, `MIN_CONTRAST_BODY/LARGE/CTA_URL`, `contrastRatio` |
-     | price string | `/tmp/{platform}-{theme}.json` → `price_fact` | see below |
-     | Chinese venue name | `/tmp/{platform}-{theme}.json` → `venue_zh` | see below |
-
-     Layout stays bespoke so the six days don't converge. **Measurement does
-     not.** A hand-rolled width guess or contrast pick must then be fixed in all
-     twelve renderers — twelve dispatches for what is one edit.
-   - Mandatory: editorial body slot, LH≥1.4×, B.1 (text≠photo bbox),
-     preserveAspectRatio="meet", source-photo vetoes
-   - **Type-size floors are structural, not per-slide tuning.** CJK hero title **≥72px at
-     weight ≥800** at this 1080 canvas (the table in `_shared/social-post-self-audit.md` is
-     specified at 1200 wide); Latin-caps hero ≥36px/700. Derive the schedule from the title —
-     **`schedFs = schedulePxFor(titleFs)`**, not a retyped formula — so it clears the 40px
-     absolute floor specified for this 1080 canvas AND ≥60% of the title, and cannot drift. **Then confirm the derived value actually reaches a
-     `<text font-size>`** — computing it into a variable that nothing reads leaves a
-     hardcoded size on the slide while the code reads as compliant.
-     If a shrink-to-fit would push a title under the floor, the rubric's remedy is "drop
-     chrome, not type" — wrap to 2–3 lines, never shrink below 72px.
+2. Write output/social/{publish_date}/{platform}/{theme}/_slides.json — the slide plan
+   (SKILL.md Step 2.D) — and render it:
+   `pnpm --filter @sg-today/scraper social:render-ps -- output/social/{publish_date}/{platform}/{theme}`
+   - `platform` sets the canvas and the files: rednote → 1080×1440 `event-{i}.jpg`;
+     instagram → 1080×1920 `reel/{NN}.jpg`. The library scales its type and bands to the
+     taller frame; you do not.
+   - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C — the library's mechanical vetoes
+     first (`incompatibleCombos()`, `comboSuits(slug, rawPhotoSize)`; the script refuses a
+     pairing they refuse — three Instagram slides in one week carried `P11-left-right` on a
+     landscape photo and all three failed), vary pairings across the carousel, write the row.
+   - `title` in each row is the event's title EXACTLY as `_persist.json` has it — the
+     script joins raw photo to row on it. `raw/` is in download order, `post.json` in
+     publish order; on one family post they differed on 7 of 16 slides.
+   - Mandatory content: up to three editorial bullets per slide from the event's own
+     fields (≤ 30 characters each) — the library places them; a slide with none reads as
+     a hero photo + title + schedule and stops.
+   - The script writes every slide through `writeSlide`; a `✗` line is a re-pick or a copy
+     fix in `_slides.json`, then `--only N`. Never edit a JPG by hand, never rasterise
+     yourself, never write SVG for an event slide.
    - **`price_fact` and `venue_zh` are AUTHORITATIVE — never re-derive them.**
      Phase A resolved both and wrote them into `/tmp/{platform}-{theme}.json`.
      - `price_fact` is `{kind: "free" | "paid" | "unknown", text}`. Print `text`
@@ -387,23 +362,11 @@ OVERWRITE it with the final shape at Step 4.
      is legible on the key art but absent from the event's scraped fields counts as invented —
      print 详情见官网 / "See Official Page" instead. Never lift a value off the artwork, and
      never look one up on the web.
-   - **NEVER pin the schedule / venue / price / CTA cluster to a fixed offset from the
-     bottom of the canvas** (`H-130`, `H-150`, …). That is the single biggest source of
-     rejected slides: any event whose body copy runs short tears open a 250–450px dead
-     band in the middle of the slide, and axis C fails. Instead FLOAT that cluster
-     directly below wherever the body content actually ends, clamped so it can never
-     overshoot the footer when the body runs long. Track a running `y` cursor; do not
-     hardcode bottom-anchored y-values for content blocks. (The footer CTA bar itself
-     may stay pinned to the bottom edge — it is chrome, not content.)
-   - **Every width comes from `text-metrics.js`; never multiply characters by an em
-     ratio.** `measureTextExact` / `fitFontSizeExact`, with `family` on every call and
-     `await calibrateFamily(stack, {weight})` once per stack first. Shrink until the
-     string fits inside an 80px margin on BOTH sides; a clipped word is an axis-A FAIL.
-     Details: `_shared/single-image-templates.md` § "Text width, slide writing, and the
-     shared helpers".
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
-   - Render the cover using the ASSIGNED cover template **{cover_template}** (read
+      - Write scripts/_render-{publish_date}-{platform}-{theme}-cover.mjs (gitignored; the COVER
+     only — covers are not in the library) and render the cover using the ASSIGNED cover
+     template **{cover_template}** (read
      `cover_template` from /tmp/{platform}-{theme}.json — Phase A chose it via the
      signal-driven selector). Do NOT default to C02. Implement that C-template's
      geometry per single-image-templates.md Layer 3 (scaled to fill 1920 tall on instagram),

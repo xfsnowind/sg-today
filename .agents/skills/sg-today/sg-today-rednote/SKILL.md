@@ -1,6 +1,6 @@
 ---
 name: sg-today-rednote
-description: Generate Xiaohongshu (RedNote) posts by querying Supabase, composing each event slide as a bespoke P×S catalog SVG (Photo Treatment × Style Example) from `_shared/single-image-templates.md`. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes a Chinese caption — no AI image generation.
+description: Generate Xiaohongshu (RedNote) posts by querying Supabase, rendering each event slide through the P×S library (Photo Treatment × Style Example, `_shared/single-image-templates.md`) from a per-post `_slides.json` plan via `social:render-ps`. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes a Chinese caption — no AI image generation.
 ---
 
 # SG Today — Xiaohongshu Post Generator
@@ -192,17 +192,19 @@ Capture stdout — that is the canonical event list for this run. Each `Selected
 
 Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as the base in Step 2.
 
-### Step 2 — Render each event slide as a bespoke P×S catalog SVG
+### Step 2 — Render each event slide through the P×S library
 
-**This is the default and only rendering path for event slides whose source photo is usable.** For every event:
+**This is the default and only rendering path for event slides.** The drawing is the library's — `src/social/ps/` holds the 15 photo treatments and 14 style examples as code, gated on both canvases; the decisions are yours. For every event:
 
 1. Read the source photo's aspect ratio via `sharp(base).metadata()`.
 2. Pick a **Photo Treatment** `P01-P16` from Step 2.A (driven by photo signals).
 3. Pick a **Style Example** `S01-S14` from Step 2.B (driven by event tone).
-4. Cross-check incompatibility per Step 2.C; reroll if the combo clashes.
-5. **Compose the editorial body slot** (see "Editorial body slot" below) — extract 3-5 hooks / cast list / pull-quote from the event's `description` / `category` / `venue`. This is mandatory content, not optional flourish.
-6. Write a complete, self-contained SVG string for this slide. Inline the base64-encoded photo. Rasterise via sharp.
-7. Save as `event-{i+1}.jpg`.
+4. Cross-check per Step 2.C — the library's mechanical vetoes first, then the content vetoes; reroll if the pairing is refused.
+5. **Compose the editorial body slot** (see "Editorial body slot" below) — up to three bullets from the event's `description` / `category` / `venue`. Mandatory content, not optional flourish.
+6. Write the slide's row in `_slides.json` (Step 2.D): the pairing, the Chinese title, schedule, `venue_zh`, `price_fact.text`, bullets.
+7. Run `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`. It renders every row through `renderPS` and `writeSlide`, prints the gate's verdict per slide, and exits 1 on any slide that did not land. Re-pick or fix the row, re-run with `--only N`.
+
+You write no SVG and rasterise nothing. What the library decides from the data — title wrapping, body growth and leading, band placement by row count, footer scrims over a bleed, type scale per canvas — is listed in `../_shared/single-image-templates.md` § "The P×S library"; what stays yours is the table in Step 2.D.
 
 **P×S combos can repeat across the carousel — and often should.** If 3 events naturally want `P10-centered × S01-cover-classic` (saturated marquee concert treatment), use it 3 times. As long as each slide's editorial body slot carries different cast strips / `推荐看点` bullets / sub-line copy, the chassis can repeat. **The constraint is "no shared visual skeleton" (Pre-flight #5), not "no repeated P×S".** Force-diversifying chassis when the cargo can carry the variety wastes render budget and degrades each slide.
 
@@ -220,51 +222,9 @@ Every slide carries event-specific copy *beyond* hero photo + title + schedule +
 
 **Catalog reference:** `../_shared/single-image-templates.md` — 16 photo treatments + 14 style examples, each with `Best when / Avoid when / Frame ratio / What to borrow` rules. Thumbnails live under `../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference. **Always re-read the thumbnail before writing the SVG for a combo** so the renderer actually matches the catalog entry (S09 has pink daisies + handwritten title + tilted strips; if your S09 has none of those, the renderer doesn't match S09).
 
-**Each slide writes its own complete SVG.** Each combo's renderer produces its own structural composition, not the same composition with a different photo and palette. Each combo decides independently:
+**The library draws; you decide.** The rules that used to govern hand-written renderers — one complete SVG per slide, no shared chrome, the litmus test of deleting the photo and the palette — are now properties the library is tested for: `ps-styles.test.ts` pins each style's catalog features and refuses any title-class node shared by three styles on one treatment. Your variety duty moved up a level — vary the pairings across the carousel, and give every slide bullets that are its own.
 
-- Title position (top-left / centred / corner-stacked / vertical / cross-seam / spread-letterspaced).
-- Schedule expression (pill / typographic line / inset dark strip / embedded in color block / no pill at all).
-- Footer form (pill CTA / typographic strip / corner badge / 4-column tag bar / handwritten signature line / none of the above).
-- Decoration kit (per the chosen S-example's "what to borrow" line).
-- Whether a top "SG TODAY · NN/08" kicker even exists. Most combos do NOT want one — the kicker is just one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
-
-**The line between "shared helper" (allowed) and "shared visual skeleton" (forbidden).** This is THE rule that decides whether the carousel reads as visually varied or as "one design with palette variants".
-
-- **Allowed — pure utility helpers, NOT emitting structural SVG nodes:**
-  - `derivePaletteFromImage(base)` — palette derivation.
-  - `resolveTitleZh(event)` / `localizeTimeZh(event)` — text transformation.
-  - `weekdayZh(dateISO)` / `formatPriceZh(event)` — string formatting.
-  - `embedAsBase64(buffer)` — `data:image/jpeg;base64,…` URI construction.
-  - `escapeXml(text)` — `&` → `&amp;` etc.
-  - `wrapByWidth(text, fs, maxWidth, {family, weight})` from `src/social/render-harness.js` — wraps by MEASURED width, not a character count. (The `wrapCJK` this line used to name never existed in a shared module, so every renderer wrote its own; six variants shipped and none was correct on mixed CJK/Latin.)
-  - Font-family constants, colour-math utilities, aspect-ratio math.
-  - `sharp(svgBuffer).png().toBuffer()` — rasterisation.
-- **Forbidden — anything that emits SVG node strings reused across combos:**
-  - `renderTopKicker(palette, index, total)` returning `<g><text …>SG TODAY · NN/08</text><text …>CATEGORY</text></g>`. **No.** If 8 renderers each call this and put it at `x=80,y=80`, you've built a shared visual skeleton.
-  - `renderSchedulePill(timeZh, palette)` returning a `<g><rect…/><text…/></g>`. **No.** The schedule's *form* is a per-combo decision.
-  - `renderFooterStrip(palette, brandUrl)` returning the bottom `SG TODAY · NN/08 · 详情请访问 sgtoday.sg` bar. **No.** The footer's form is a per-combo decision.
-  - `renderSchedulePillAt(x, y, …)` — same thing with parameters. The parameters don't save it; if the pill's *shape and idiom* is identical across renderers, it's a shared skeleton.
-
-**The litmus test before you write code:** if I delete the photo and the palette from any two of your renderers, are the remaining SVG bodies copy-pastes of each other? If yes, the renderers share a skeleton and the carousel will read as same-shape-different-palette regardless of what the P×S slugs say in `post.json`. The combo slug is **not** the variation — the SVG body IS the variation.
-
-**Concrete example of variation that satisfies the rule** (paraphrased from the catalog spec):
-
-- `P15-diagonal × S04-color-block`: photo bleeds top-left, saturated brand-colour quadrilateral bleeds bottom-right, reversed CJK title sits diagonally inside the color block, schedule embedded as a reversed line inside the block (NO separate pill), no top kicker, footer is a single typographic line at the bottom edge without a backplate.
-- `P10-centered × S13-industrial-top-text`: oversized CJK headline (200px+) owns the top 40% of canvas on a pale tinted background, letter-spaced bilingual sub-line beneath, photo contains the middle 50% as a horizontal band that bleeds left and right edges, schedule appears as a small dark inset strip overlapping the photo's bottom edge, no footer pill — the `sgtoday.sg` line is a 24px typographic line in the bottom margin.
-- `P01-flat × S10-handwriting-note`: photo sits centred at 60% of canvas with generous margin, brush-style CJK title sits *above* the photo in handwritten font on a faux-paper background, schedule and venue are handwritten lines beneath the photo with squiggly underline accents, `sgtoday.sg` ends the bottom handwritten line as part of the same brush gesture — no rect, no pill, no horizontal divider.
-
-Three combos, three completely different SVG body shapes. Same constraints (title / schedule / `sgtoday.sg` / palette discipline) — different visual forms.
-
-A self-contained SVG for one slide typically runs ~80–140 lines of SVG string when parameterised. You are rendering **N slides (default 17, tech 6) for THIS run**, not all 16 × 14 theoretical combos — each slide picks one P×S and only that combo's SVG gets written.
-
-**Helpers you actually call** (real, existing exports — not aspirational):
-
-- `derivePaletteFromImage(base)` from `apps/scraper/src/social/layouts/auto-color.ts` — returns `{ palette, preset, brand }`. `palette` is a full `LayoutPalette` you can read individual keys off (`palette.brand`, `palette.ink`, `palette.paper`, `palette.surface`, `palette.accent`).
-- `resolveTitleZh(event)` from `apps/scraper/src/social/translate.ts` — Chinese-localised title for `titleZh`.
-- `localizeTimeZh(event)` from `apps/scraper/src/social/translate.ts` — Chinese-localised schedule for `timeZh`.
-- `sharp(svgBuffer).png().toBuffer()` from sharp — rasterise the assembled SVG.
-
-There is **no `renderCatalogComposition()` function**. You write the SVG inline in your one-shot render script. Treat the catalog entry's "Frame ratio" and "Salience anchors" as authoritative; everything else flows from the chosen palette.
+**For event slides the library satisfies the rules below and `writeSlide` measures them.** They remain yours for the cover (Step 2.F), which is not a P×S slide and is still written by hand with `measureTextExact` / `fitFontSizeExact` / `calibrateFamily` (`src/social/text-metrics.js`), `writeSlide` / `escapeXml` / `wrapByWidth` / `containRect` / `lineGap` (`src/social/render-harness.js`), `schedulePxFor` (`src/social/render-kit.js`) and `pickReadableFill` (`src/social/contrast.js`).
 
 **Text overflow / clipping check** (mandatory — applies to EVERY text row, not just the title):
 
@@ -312,7 +272,7 @@ Every event poster image MUST be rendered with `preserveAspectRatio="xMidYMid me
 
 Per-slide event renderers using `slice` to fit a square poster into a tall band cut off the artist names / dates / cast strip at the top or bottom — the reader loses the source poster's burned-in metadata.
 
-Grep before rendering: `grep -n 'slice' apps/scraper/scripts/_render-<date>-<theme>.mjs` — every match must be in the cover renderer or a commented decorative-backdrop layer.
+Event slides come from the library, where `slice` is used only where a treatment's definition IS a bleed (P02, P07). For the cover script, grep before rendering: `grep -n 'slice' apps/scraper/scripts/_render-<date>-<theme>-cover.mjs` — a cover may crop; nothing else may.
 
 **Schedule font-size minimums** (mandatory):
 
@@ -426,203 +386,50 @@ Render the chosen P×S as a bespoke SVG → PNG. The zero-crop photo rule (`meet
 
 **Write each slide through `writeSlide`, never your own `sharp(Buffer.from(svg))`** — it runs the placement checks and refuses to write on failure, so the check cannot be skipped. Import `escapeXml` / `wrapByWidth` / `containRect` / `lineGap` from the same module rather than writing your own; layout stays bespoke, these four do not. Call pattern, the rules that bite, and what the check decides versus leaves to you: `../_shared/single-image-templates.md` § "Text width, slide writing, and the shared helpers".
 
-#### Step 2.D — One-shot render script skeleton
+#### Step 2.D — The slide plan (`_slides.json`) and the render command
 
-Write a one-shot `apps/scraper/scripts/_render-<date>-<theme>.mjs` (gitignored). The script imports real helpers, picks P×S per event, writes a self-contained SVG per slide, and rasterises:
+Write `apps/scraper/output/social/{date}/rednote/{theme}/_slides.json` — one row per event, in carousel order:
 
-```ts
-import { readFileSync, writeFileSync } from "node:fs";
-import sharp from "sharp";
-import { derivePaletteFromImage } from "../src/social/layouts/auto-color.js";
-import { resolveTitleZh, localizeTimeZh } from "../src/social/translate.js";
-import { LAYOUTS } from "../src/social/layouts/index.js";
-import { comboSuits, incompatibleCombos } from "../src/social/ps/index.js"; // mechanical vetoes — see Step 2.C
-import type { SelectedEvent } from "../src/social/types.js";
-
-const events: SelectedEvent[] = /* paste from Step 1 stdout */;
-const OUT = `./output/social/{date}/rednote/{theme}`;
-
-const KPOP_RE = /\b(ive|bts|blackpink|twice|seventeen|nct|exo|newjeans|itzy|aespa|stray kids|riize|le sserafim|gi-?dle|k-?pop|world tour)\b/i;
-
-type P = "P01-flat"|"P02-edge-bleed"|"P03-dual"|"P04-strip-cut"|"P05-staggered"
-       |"P06-stacked-dual-tone"|"P07-full-bleed-text"|"P08-triptych"
-       |"P09-mirror-symmetry"|"P10-centered"|"P11-left-right"
-       |"P12-grid-split"|"P13-scattered"|"P14-encircled"
-       |"P15-diagonal"|"P16-curve";
-type S = "S01-cover-classic"|"S02-oval-frame"|"S03-quiet-grid"|"S04-color-block"
-       |"S05-mega-letter-frame"|"S06-crossing-type"|"S07-edge-anchored"
-       |"S08-edge-anchored-alt"|"S09-collage-strips"|"S10-handwriting-note"
-       |"S11-handwriting-note-alt"|"S12-side-edge-photo"
-       |"S13-industrial-top-text"|"S14-dual-tone-stack";
-
-function imageIsUnusable(e: SelectedEvent, bytes: number): boolean {
-  return !e.image_url
-    || /placeholder|default|missing/i.test(e.image_url)
-    || bytes < 1024;
-}
-
-function isIncompatible(p: P, s: S): boolean {
-  if (p === "P02-edge-bleed" && s === "S05-mega-letter-frame") return true;
-  if (p === "P04-strip-cut" && s === "S05-mega-letter-frame") return true;
-  if (p === "P03-dual" && (s === "S05-mega-letter-frame" || s === "S06-crossing-type" || s === "S07-edge-anchored")) return true;
-  if (p === "P07-full-bleed-text" && s === "S03-quiet-grid") return true;
-  if (p === "P13-scattered" && s === "S01-cover-classic") return true;
-  if (p === "P15-diagonal" && s === "S05-mega-letter-frame") return true;
-  if (p === "P16-curve" && s === "S04-color-block") return true;
-  return false;
-}
-
-function pickTreatment(e: SelectedEvent, aspect: number, hasDual: boolean, prev: P | null): P | null {
-  // Pathological aspect → fall through
-  if (aspect > 3.0 || aspect < 0.4) return null;
-  const t = (e.title ?? "").toLowerCase();
-  const v = (e.venue ?? "").toLowerCase();
-  const cats = e.category;
-  const multiSubject = /family|group|ensemble|class|panorama|festival/.test(t);
-  const moodyPhoto = cats.includes("arts") && /photography|cinema|film|exhibition/.test(t + " " + v);
-  const symmetric = /porcelain|calligraphy|temple|ceremony|classical|symphony/.test(t);
-  const energetic = KPOP_RE.test(t) || /concert|festival|launch|celebration|anniversary|sport/.test(t);
-  const lyrical = /tea|zen|garden|literature|poetry|reading/.test(t);
-  const tribute = /tribute|memorial|in memoriam|anniversary|retrospective/.test(t);
-  const dense = /weekly|guide|round.?up|this week|10 events|top \d+/.test(t);
-  const wellness = /yoga|wellness|mindfulness|spring|garden tour/.test(t);
-  const biographical = /portrait|profile|interview|conversation with|featuring/.test(t);
-  const experimental = /experimental|fringe|underground|film|cinema/.test(t);
-
-  let candidates: P[];
-  if (hasDual)                                  candidates = ["P03-dual", "P11-left-right"];
-  else if (moodyPhoto)                          candidates = ["P06-stacked-dual-tone", "P10-centered", "P01-flat"];
-  else if (symmetric)                           candidates = ["P09-mirror-symmetry", "P10-centered", "P01-flat"];
-  else if (tribute)                             candidates = ["P12-grid-split", "P15-diagonal", "P01-flat"];
-  else if (dense)                               candidates = ["P07-full-bleed-text", "P12-grid-split", "P01-flat"];
-  else if (energetic)                           candidates = ["P15-diagonal", "P07-full-bleed-text", "P10-centered"];
-  else if (lyrical)                             candidates = ["P13-scattered", "P16-curve", "P01-flat"];
-  else if (wellness)                            candidates = ["P16-curve", "P10-centered", "P01-flat"];
-  else if (biographical)                        candidates = ["P14-encircled", "P08-triptych", "P10-centered"];
-  else if (aspect >= 1.33 && multiSubject)      candidates = ["P04-strip-cut", "P12-grid-split", "P01-flat"];
-  else if (aspect >= 1.33 && experimental)      candidates = ["P05-staggered", "P04-strip-cut", "P01-flat"];
-  else if (aspect >= 1.33)                      candidates = ["P01-flat", "P02-edge-bleed", "P10-centered"];
-  else                                          candidates = ["P10-centered", "P01-flat", "P02-edge-bleed"];
-
-  return candidates.find((c) => c !== prev) ?? candidates[0];
-}
-
-function pickStyle(e: SelectedEvent, prev: S | null): S {
-  const t = (e.title ?? "").toLowerCase();
-  const v = (e.venue ?? "").toLowerCase();
-  const cats = e.category;
-  let candidates: S[];
-
-  if (cats.includes("workshops"))                                                candidates = ["S10-handwriting-note", "S11-handwriting-note-alt", "S09-collage-strips"];
-  else if (cats.includes("food"))                                                candidates = ["S10-handwriting-note", "S02-oval-frame", "S09-collage-strips"];
-  else if (cats.includes("family") || (e.is_free && /kids|family/.test(t)))      candidates = ["S02-oval-frame", "S10-handwriting-note", "S01-cover-classic"];
-  else if (cats.includes("arts") && /heritage|lecture|talk|literature|history|civic/.test(t))
-                                                                                 candidates = ["S13-industrial-top-text", "S05-mega-letter-frame", "S07-edge-anchored", "S12-side-edge-photo"];
-  else if (cats.includes("arts") && /photography|cinema|film/.test(t + " " + v)) candidates = ["S14-dual-tone-stack", "S03-quiet-grid", "S04-color-block"];
-  else if (cats.includes("arts") && /exhibition|gallery|museum/.test(t + " " + v))
-                                                                                 candidates = ["S03-quiet-grid", "S13-industrial-top-text", "S12-side-edge-photo", "S07-edge-anchored"];
-  else if (cats.includes("music") && KPOP_RE.test(t))                            candidates = ["S04-color-block", "S06-crossing-type", "S01-cover-classic"];
-  else if (cats.includes("music"))                                               candidates = ["S06-crossing-type", "S04-color-block", "S01-cover-classic"];
-  else if (cats.includes("sports") || /sentosa|gardens|park|bay/.test(v))        candidates = ["S12-side-edge-photo", "S03-quiet-grid", "S02-oval-frame"];
-  else if (/festival|sale|launch|celebration/.test(t))                           candidates = ["S04-color-block", "S06-crossing-type", "S09-collage-strips"];
-  else                                                                           candidates = ["S01-cover-classic", "S03-quiet-grid", "S07-edge-anchored"];
-
-  return candidates.find((c) => c !== prev) ?? candidates[0];
-}
-
-function pickComposition(e: SelectedEvent, aspect: number, hasDual: boolean, prev: {treatment: P, style: S} | null) {
-  const treatment = pickTreatment(e, aspect, hasDual, prev?.treatment ?? null);
-  if (!treatment) return null;
-  let style = pickStyle(e, prev?.style ?? null);
-  if (isIncompatible(treatment, style)) {
-    const fallbacks: S[] = ["S01-cover-classic", "S03-quiet-grid", "S09-collage-strips"];
-    style = fallbacks.find((s) => !isIncompatible(treatment, s)) ?? "S01-cover-classic";
-  }
-  return { treatment, style };
-}
-
-// Each of these writes a complete self-contained SVG string for that P×S combo.
-// NOT a shared template — the function's body is bespoke per combo, reflecting
-// the catalog entry's frame rule + salience anchors + decoration kit.
-// Add a renderer the first time a slide picks that combo; subsequent slides
-// picking the same combo reuse the same function but pass different ctx.
-async function renderP01FlatXS01CoverClassic(base: Buffer, ctx: SlideCtx): Promise<Buffer> { /* ~100 LOC */ }
-async function renderP10CenteredXS03QuietGrid(base: Buffer, ctx: SlideCtx): Promise<Buffer> { /* ~100 LOC */ }
-async function renderP15DiagonalXS04ColorBlock(base: Buffer, ctx: SlideCtx): Promise<Buffer> { /* ~100 LOC */ }
-// ... add as needed for the combos this run picked
-
-const renderers: Record<string, (base: Buffer, ctx: SlideCtx) => Promise<Buffer>> = {
-  "P01-flat|S01-cover-classic": renderP01FlatXS01CoverClassic,
-  "P10-centered|S03-quiet-grid": renderP10CenteredXS03QuietGrid,
-  "P15-diagonal|S04-color-block": renderP15DiagonalXS04ColorBlock,
-  // ...
-};
-
-interface SlideCtx {
-  index: number;
-  total: number;
-  titleZh: string;
-  titleEn: string;
-  venue: string;
-  timeZh: string;
-  price: string;
-  brandUrl: "sgtoday.sg";
-  palette: ReturnType<typeof derivePaletteFromImage> extends Promise<infer R> ? R extends { palette: infer P } ? P : never : never;
-}
-
-let prevComp: {treatment: P, style: S} | null = null;
-for (let i = 0; i < events.length; i++) {
-  const e = events[i];
-  const base = readFileSync(`${OUT}/raw/event-${i + 1}.jpg`);
-  const meta = await sharp(base).metadata();
-  const aspect = (meta.width ?? 1) / (meta.height ?? 1);
-  const hasDual = Boolean((e as any).image_url_a && (e as any).image_url_b);
-  const { palette, preset, brand } = await derivePaletteFromImage(base);
-
-  const ctx: SlideCtx = {
-    index: i + 1,
-    total: events.length,
-    titleZh: await resolveTitleZh(e),
-    titleEn: e.title,
-    venue: e.venue,
-    timeZh: localizeTimeZh(e),
-    price: e.price,
-    brandUrl: "sgtoday.sg",
-    palette,
-  };
-
-  const comp = pickComposition(e, aspect, hasDual, prevComp);
-  let buf: Buffer;
-  let renderer: string;
-
-  if (comp) {
-    const key = `${comp.treatment}|${comp.style}`;
-    const fn = renderers[key];
-    if (!fn) throw new Error(`No renderer for ${key} — add one in this script.`);
-    buf = await fn(base, ctx);
-    renderer = `P×S: ${comp.treatment} × ${comp.style}`;
-    prevComp = comp;
-  } else {
-    // Step 2.E fallback — only fires for unusable / pathological aspect.
-    buf = await LAYOUTS.bubble(base, { /* LayoutContext fields */ } as any);
-    renderer = `LAYOUTS fallback: bubble`;
-  }
-
-  writeFileSync(`${OUT}/event-${i + 1}.jpg`, buf);
-  // Persist comp + renderer + preset + brand on events[i] for post.json.
+```json
+{
+  "platform": "rednote",
+  "kicker": "亲子周末",
+  "slides": [
+    {
+      "title": "<exactly the title in _persist.json — the join key to raw/event-N.jpg>",
+      "combo": "P01-flat|S03-quiet-grid",
+      "titleZh": "亲子故事会",
+      "titleLatin": "Storytime at Punggol",
+      "schedule": "周六 · 10:30",
+      "venue": "榜鹅图书馆",
+      "price": "免费",
+      "bullets": ["适合 4-8 岁", "免费入场，先到先得"]
+    }
+  ]
 }
 ```
 
-The `renderers` map is the **only** place that grows: you add a new entry the first time a slide picks a combo you haven't rendered before in this run, and that entry writes the bespoke SVG for that combo (per the catalog spec). For an 8-slide carousel you typically add 4–8 entries — not 224. The render function for a single combo is ~80–140 LOC of SVG string when parameterised by `ctx`.
+| field | comes from | rule |
+|---|---|---|
+| `title` | `_persist.json` | verbatim — `raw/event-N.jpg` is numbered by DOWNLOAD order and `post.json` by publish order (they differed on 7 of 16 slides of one post); the script joins on the title |
+| `combo` | Steps 2.A–2.C | must pass `incompatibleCombos` / `comboSuits`; the script refuses the row otherwise |
+| `titleZh` | you, via `resolveTitleZh` | the headline; the library wraps it to three lines at display size and never shrinks it under the hero floor |
+| `titleLatin` | `event.title` | the styles that carry a bracket slogan or sub-line draw it |
+| `schedule` | `localizeTimeZh(event.time)` | e.g. `周六 · 10:30` |
+| `venue` | `venue_zh` | verbatim; English stays English when unlisted; the placeholder when unknown |
+| `price` | `price_fact.text` | `unknown` → `详情见官网` |
+| `bullets` | `description` / `category` / `venue` | ≤ 3, each ≤ 30 characters, every one traceable to the fields — the poster image is not a source |
 
-**Palette discipline.** The slide's brand colour MUST come from `palette.brand` (derived from the photo via `derivePaletteFromImage`), not a hand-picked hex. Build the slide's 3-colour system around it:
+Then:
 
-- **brand** — `palette.brand` itself.
-- **ink** — `palette.ink` (a dark tinted-neutral of the brand, **not** pure black).
-- **paper** — `palette.paper` (a very-light tint of the brand, **not** pure white).
-- **accent** (optional, ≤1 element) — `palette.accent` for a single sticker / URL highlight.
+```bash
+pnpm --filter @sg-today/scraper social:render-ps -- output/social/{date}/rednote/{theme}
+pnpm --filter @sg-today/scraper social:render-ps -- output/social/{date}/rednote/{theme} --only 3,7   # after a re-pick
+```
 
-Persist `palette_preset` and `palette_brand` on `events[i]` in `post.json` for retrospective analysis.
+Per slide the script prints `✓` with the gate's advisories, or `✗` with the axis and the message, and writes `event-{i}.jpg`. A `✗` is a re-pick or a copy fix in `_slides.json` — never a hand edit of a JPG, never your own `sharp(Buffer.from(svg))`. `_slides.json` stays next to `post.json`: it is the render manifest a fix round re-runs from, and the reason a fix costs one command rather than a re-read of every slide.
+
+**Palette discipline** is the script's: `derivePaletteFromImage(raw)` seeds `paper / ink / brand`, and every fill — the URL accent included — is contrast-checked inside the library. Persist `photo_treatment` / `style_example` on `events[i]` in `post.json` (Step 4) so `social:check-combos` and retrospective analysis can read them.
 
 #### Step 2.E — `LAYOUTS` module fallback (DEPRECATED — do not use for new posts)
 
@@ -925,4 +732,4 @@ Display:
 
 - **Sub-agent model: always `sonnet`.** Whenever this skill's generation work is delegated to sub-agents — parallel slide-render chunks, or the whole post as a Phase B renderer inside `/sg-today-weekly-batch` — every `Agent` call MUST set `model: "sonnet"`. Post generation is high-volume templated work; running it on the session's default Opus-class model exhausts the account session limit mid-run (2026-07-12: 4 of 10 weekly-batch renderers died on the session limit before writing any output).
 - **Bases are official source posters/photos** from `events.image_url`. The image-enricher upgrades each to its hi-res variant before composition.
-- **The render script is a one-shot per post** (`apps/scraper/scripts/_render-<date>-<theme>.mjs`, gitignored). Each run picks whatever combos this event list needs and writes only those renderers. The script is regenerated per post, not committed.
+- **Event slides are rendered by the committed `social:render-ps` from `_slides.json`; only the cover script is a one-shot per post** (`apps/scraper/scripts/_render-<date>-<theme>-cover.mjs`, gitignored, regenerated per post, not committed).

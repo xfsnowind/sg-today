@@ -106,6 +106,8 @@ const svg = renderPS("P08-triptych|S03-quiet-grid", {
 const { advisories } = await writeSlide({ svg, file, label });
 ```
 
+**In the skills you do not call `renderPS` yourself.** Phase B writes `_slides.json` next to the post — one row per event: the pairing and the copy (title, schedule, venue, price, up to three bullets) — and runs `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`, which joins each row to its raw photo by title, refuses what `incompatibleCombos` / `comboSuits` refuse, renders through `renderPS`, and writes through `writeSlide`. The row format is the platform skill's Step 2.D; the parser is `src/social/render-plan.ts`.
+
 `photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
 
 **What is decided from the data at render time, not written down:**
