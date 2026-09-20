@@ -392,6 +392,17 @@ Some `P × S` combos clash. Reject and reroll if any of these apply:
 - `P15-diagonal × S05-mega-letter-frame` — diagonal motion breaks the corner-glyph frame.
 - `P16-curve × S04-color-block` — saturated block fights organic flow.
 
+**Mechanical vetoes come first, and the library makes them.** Before any of the judgement calls below, two calls from `src/social/ps/index.ts` decide what the geometry itself refuses — run them per event, with the RAW photo's pixel size, before you write a line of the renderer:
+
+```js
+import { comboSuits, incompatibleCombos } from "../src/social/ps/index.js";
+const slug = `${treatment}|${style}`;
+const why = incompatibleCombos()[slug];                          // 4 pairings whose zones cannot meet
+if (why !== undefined || !comboSuits(slug, { w: meta.width, h: meta.height })) reroll();
+```
+
+`comboSuits` also says no to `P11-left-right` on any source wider than 0.8:1 (a landscape photo in a half-column leaves a 300-400px void beside the type, whatever the style does — three Instagram slides in one week) and, for an event with no usable photo, to every style but the type-led five (`S04`, `S05`, `S06`, `S13`, `S14`). After the picks are in `post.json`, `pnpm --filter @sg-today/scraper social:check-combos -- <post dir>` re-runs the same verdicts against the raw photos and exits 1 on any that is not `ok`; Phase D runs it again as a gate. Neither call knows what a photo CONTAINS — the content vetoes below stay yours.
+
 **Canonical pairings** (use these unless an explicit reason to vary): `P06-stacked-dual-tone × S14-dual-tone-stack`; `P08-triptych × S05-mega-letter-frame`; `P09-mirror-symmetry × S13-industrial-top-text` for civic / museum tone.
 
 If the picked `P × S` is rejected, fall through to the 2nd-priority entry on whichever side caused the conflict.
@@ -411,6 +422,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { derivePaletteFromImage } from "../src/social/layouts/auto-color.js";
 import { LAYOUTS } from "../src/social/layouts/index.js";
+import { comboSuits, incompatibleCombos } from "../src/social/ps/index.js"; // mechanical vetoes — see Step 2.C
 import type { SelectedEvent } from "../src/social/types.js";
 
 const events: SelectedEvent[] = /* paste from Step 1 stdout */;
@@ -807,7 +819,7 @@ budget. The cause was enumerating every event as its own line at ~132 chars each
 - Name **at most 2–3 marquee picks**, and only as a teaser.
 - One hook + 2–3 teasers + one CTA lands at ~350–450 chars naturally.
 
-Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}`
+Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}` and `pnpm --filter @sg-today/scraper social:check-combos -- {date}`
 before calling the caption done. A violation is a FAIL, but the linter is the
 BACKSTOP — writing to budget the first time is the requirement, since a
 rewrite loop wastes a whole render cycle.

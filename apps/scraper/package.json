@@ -29,6 +29,7 @@
     "social:reel": "tsx scripts/social-reel.ts",
     "social:caption-lint": "tsx scripts/social-caption-lint.ts",
     "social:image-lint": "tsx scripts/social-image-lint.ts",
+    "social:check-combos": "tsx scripts/social-check-combos.ts",
     "social:phase-a": "tsx --env-file=../../.env scripts/social-phase-a.ts",
     "retire:abandoned": "tsx --env-file=../../.env scripts/retire-abandoned-rows.ts",
     "social:verify-docs": "tsx scripts/social-verify-doc-claims.ts",

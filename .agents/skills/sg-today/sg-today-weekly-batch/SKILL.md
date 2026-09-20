@@ -335,7 +335,11 @@ OVERWRITE it with the final shape at Step 4.
      If a previous reel-format renderer is still on disk (`_render-*-instagram-*.mjs`,
      gitignored) use it as the geometry reference; otherwise derive from
      `single-image-templates.md`.)
-   - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
+   - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos — and run the
+     library's mechanical vetoes on every pick before rendering (`incompatibleCombos()`,
+     `comboSuits(slug, rawPhotoSize)` from `src/social/ps/index.js`; SKILL.md Step 2.C).
+     A refused or unsuited pairing is rerolled, not rendered: three Instagram slides
+     in one week carried `P11-left-right` on a landscape photo and all three failed.
    - **Write every slide through `writeSlide`, never your own `sharp(Buffer.from(svg))`.**
      It runs the placement checks and refuses to write on failure, so the check cannot be
      skipped — and a broken slide is never left on disk for a later step to treat as
@@ -541,6 +545,7 @@ slides as equally suspect.
 cd apps/scraper
 pnpm social:caption-lint -- {release_date}     # then each publish date
 pnpm social:image-lint   -- {release_date}
+pnpm social:check-combos -- {release_date}     # then each publish date
 ```
 
 Both exit non-zero and name the file, the measured value and the bound. Canvas
@@ -703,11 +708,18 @@ Two soft cross-checks (warn, don't block):
      *visual* axes and never counts a character, and hand-checking 16 caption
      files per run does not hold.
 
-  2. **Run the image linter — also a GATE, not advice.**
+    2. **Run the image linter — also a GATE, not advice.**
 
      ```bash
      pnpm --filter @sg-today/scraper social:image-lint
+     pnpm --filter @sg-today/scraper social:check-combos -- {publish_date}   # per publish date
      ```
+
+     `social:check-combos` re-checks every slide's `P|S` pick against its raw
+     photo with the library's own verdicts (`incompatibleCombos`, `comboSuits`):
+     a pairing the geometry refuses, `P11-left-right` on a landscape source, or a
+     photo-less event on a style that cannot carry it typographically. Each is a
+     re-pick for that renderer, not an audit note.
 
      Mechanically checks every rendered slide: exact canvas size, the axis-C dead
      band against the 1/6-height ceiling (**covers included**), reel size and the

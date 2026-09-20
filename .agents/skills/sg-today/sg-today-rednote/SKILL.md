@@ -29,7 +29,7 @@ expensive: `📚 带娃打卡图书馆！8月第3周12场亲子活动全整理` 
 Drop the leading emoji before dropping words — it costs 1-2 chars and adds nothing
 a reader can search.
 
-Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}`.
+Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}` and `pnpm --filter @sg-today/scraper social:check-combos -- {date}`.
 A violation is a FAIL, but the linter is the BACKSTOP — writing inside the budget
 first time is the requirement, because a rewrite loop wastes a render cycle.
 5. Write `post.json`.
@@ -403,6 +403,17 @@ Some `P × S` combos clash. Reject and reroll if any of these apply:
 - **Information-dense hero poster** (text + illustration + date all baked into the source image — common for workshop / mindfulness / library-programme posters) → REJECT `S12-side-edge-photo`, `S07-edge-anchored`. Treating an info-dense poster as a side accent loses every piece of content the source already provided for free. Use `S01-cover-classic` to keep the poster intact and full-size.
 - **Square illustration / icon-style art** (aspect ≈ 1.0, no text, hero illustration) → S02-oval-frame, S03-quiet-grid, S05-mega-letter-frame all work well; this is the only case where `S02-oval-frame` is actually safe.
 
+**Mechanical vetoes come first, and the library makes them.** Before any of the judgement calls below, two calls from `src/social/ps/index.ts` decide what the geometry itself refuses — run them per event, with the RAW photo's pixel size, before you write a line of the renderer:
+
+```js
+import { comboSuits, incompatibleCombos } from "../src/social/ps/index.js";
+const slug = `${treatment}|${style}`;
+const why = incompatibleCombos()[slug];                          // 4 pairings whose zones cannot meet
+if (why !== undefined || !comboSuits(slug, { w: meta.width, h: meta.height })) reroll();
+```
+
+`comboSuits` also says no to `P11-left-right` on any source wider than 0.8:1 (a landscape photo in a half-column leaves a 300-400px void beside the type, whatever the style does — three Instagram slides in one week) and, for an event with no usable photo, to every style but the type-led five (`S04`, `S05`, `S06`, `S13`, `S14`). After the picks are in `post.json`, `pnpm --filter @sg-today/scraper social:check-combos -- <post dir>` re-runs the same verdicts against the raw photos and exits 1 on any that is not `ok`; Phase D runs it again as a gate. Neither call knows what a photo CONTAINS — the content vetoes below stay yours.
+
 **When in doubt, use `P07-full-bleed-text × S01-cover-classic`** — the most-forgiving template: full-width photo band with letterbox tolerance, title strip above, meta + body slot below. It's the canonical "fallback when nothing else fits" pairing.
 
 **Canonical pairings** (use these unless an explicit reason to vary): `P06-stacked-dual-tone × S14-dual-tone-stack`; `P08-triptych × S05-mega-letter-frame`; `P09-mirror-symmetry × S13-industrial-top-text` for civic / museum tone.
@@ -425,6 +436,7 @@ import sharp from "sharp";
 import { derivePaletteFromImage } from "../src/social/layouts/auto-color.js";
 import { resolveTitleZh, localizeTimeZh } from "../src/social/translate.js";
 import { LAYOUTS } from "../src/social/layouts/index.js";
+import { comboSuits, incompatibleCombos } from "../src/social/ps/index.js"; // mechanical vetoes — see Step 2.C
 import type { SelectedEvent } from "../src/social/types.js";
 
 const events: SelectedEvent[] = /* paste from Step 1 stdout */;
