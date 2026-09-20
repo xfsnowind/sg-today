@@ -204,3 +204,44 @@ export function pickReadableFill(
   }
   return best;
 }
+
+/**
+ * A CTA-URL fill that keeps the brand HUE instead of collapsing to flat ink.
+ *
+ * `pickReadableFill` can only return one of the candidates it is handed. When
+ * the brand colour cannot clear a high floor like `MIN_CONTRAST_CTA_URL` on the
+ * current background, the best distinct candidate is usually plain ink or
+ * paper — so the URL ends up readable and distinct but with no accent at all,
+ * which is the one thing the Axis E.3 treatment is for.
+ *
+ * Three posts of the 2026-09-21 weekly batch hit this independently: an auditor
+ * measured 14 of 17 rednote URLs rendering pure `#000000` ("a soft miss on the
+ * accent fill requirement"), a second post disclosed four URLs at 5.70-6.56:1,
+ * and on a third the domain landed in the verb phrase's own colour. One
+ * renderer fixed it locally by blending the brand toward the readable extreme;
+ * keeping that here stops the next twelve renderers each re-deriving it.
+ *
+ * Walks from the brand toward `extreme` (the readable end of the palette —
+ * near-black on a light background, near-white on a dark one) in 10% steps and
+ * returns the first blend that clears `minRatio`, so the result is the *least*
+ * diluted version of the brand that is still legible. Falls back to `extreme`
+ * when no blend can clear the floor: legibility wins over hue, same as
+ * `pickReadableFill`.
+ *
+ * Note this does NOT check distinctness from the verb phrase beside it — pass
+ * the result through `pickReadableFill`'s `avoid` list, or choose a verb colour
+ * that already differs, if the two could collide.
+ */
+export function accentedReadableFill(
+  brand: string,
+  extreme: string,
+  background: string,
+  minRatio: number = MIN_CONTRAST_CTA_URL,
+): string {
+  if (contrastRatio(brand, background) >= minRatio) return brand;
+  for (let step = 1; step <= 10; step += 1) {
+    const candidate = blend(extreme, brand, step / 10);
+    if (contrastRatio(candidate, background) >= minRatio) return candidate;
+  }
+  return extreme;
+}

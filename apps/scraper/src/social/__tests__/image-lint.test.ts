@@ -70,6 +70,26 @@ describe("maxFlatBand", () => {
     expect(maxFlatBand(rows).length).toBe(150);
   });
 
+  // REGRESSION (2026-09-19). meanDrift shipped at 6, which is narrower than the
+  // tone gap between two ADJACENT DEAD PANELS, so one hole got reported as two
+  // sub-ceiling ones and the gate passed it.
+  //
+  // Measured on instagram/tech reel/01.jpg: rows 522-588 are a flat backplate at
+  // mean 238 (sd ≈ 0) and rows 589-846 a marginally darker flat backplate at
+  // mean 227 (sd ≈ 5) — every row featureless, total drift 13.1, max
+  // ADJACENT-row delta 4.99. One 325px dead band to any human eye. At
+  // meanDrift 6 the run split at 589 and the gate reported 258px, under the
+  // 320px ceiling; an independent auditor measured the real 325px and was right.
+  //
+  // The guard it protects is a genuine REGION change, which is a step of ~210
+  // (see the drift test below), so 6 gave it no headroom at all.
+  it("merges two adjacent dead panels whose tones differ only slightly", () => {
+    const panelA = Array.from({ length: 67 }, () => ({ mean: 238, sd: 0.2 }));
+    const panelB = Array.from({ length: 258 }, () => ({ mean: 227, sd: 5 }));
+    const rows = [...textured(100), ...panelA, ...panelB, ...textured(100)];
+    expect(maxFlatBand(rows).length).toBe(325);
+  });
+
   // The mean travels with the result so a caller can tell chrome-blank
   // (near-paper) from photo-smooth (anything else) without re-reading pixels.
   it("reports the band's mean luminance", () => {

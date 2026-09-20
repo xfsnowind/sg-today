@@ -5,6 +5,8 @@
 // Every function here exists because the same defect class reached the rendered
 // pixels and then cost one fix agent per renderer to undo.
 
+import { extractVenueFromDescription } from "./query.js";
+
 /** What a slide may print for price, and whether the free claim is licensed. */
 export type PriceFact = {
   kind: "free" | "paid" | "unknown";
@@ -118,8 +120,21 @@ function venueName(v: VenueLike): string {
  * venue is only recovered from the description later, so absence here means
  * "not known yet", not "not in Singapore".
  */
-export function isNonSingapore(e: { venue?: VenueLike; title?: string | null }): boolean {
-  const v = venueName(e.venue).toLowerCase();
+export function isNonSingapore(e: {
+  venue?: VenueLike;
+  title?: string | null;
+  source?: string | null;
+  description?: string | null;
+}): boolean {
+  // The `venues` join is null on plenty of SISTIC rows, and `toSelectedEvent`
+  // only recovers the real venue further downstream, from the description. So
+  // reading the join alone answered "no venue → keep" and shipped a
+  // Japan-domestic show (Yokohama Red Brick Park, 2026-09-24 live-music).
+  // Fall back to the same venue EXTRACTOR the downstream path uses — never a
+  // free-text scan of the description, which would drop a real Singapore gig
+  // whose blurb happens to mention Tokyo.
+  const resolved = venueName(e.venue) || extractVenueFromDescription(e.source, e.description) || "";
+  const v = resolved.toLowerCase();
   if (v.trim() === "") return false; // unknown venue: keep it, do not guess
   if (v.includes("singapore")) return false;
   return FOREIGN_VENUE_TOKENS.some((t) => v.includes(t));

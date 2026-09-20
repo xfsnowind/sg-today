@@ -110,7 +110,16 @@ export function maxFlatBand(rows: RowStat[], opts: FlatBandOptions = {}): FlatBa
   // as textured and the gate passed it. See the regression test for the three
   // audit-confirmed misses and the 179-image sweep that fixed the value.
   const sdMax = opts.sdMax ?? 10;
-  const meanDrift = opts.meanDrift ?? 6;
+  // 24, not 6. The guard's target is a genuine REGION change — a photo/chrome
+  // boundary, which steps the mean by ~200 — but 6 is narrower than the tone
+  // gap between two ADJACENT DEAD PANELS, so one hole split into two
+  // sub-ceiling ones and the gate passed it. Measured on instagram/tech
+  // reel/01.jpg: a flat backplate at mean 238 abutting a marginally darker flat
+  // backplate at mean 227 (total drift 13.1, max adjacent-row delta 4.99, every
+  // row featureless) reported 258px instead of the real 325px, clearing the
+  // 320px ceiling; an independent auditor measured 325 and was right. 24 keeps
+  // the ~200-step guard intact with real headroom. See the regression test.
+  const meanDrift = opts.meanDrift ?? 24;
 
   let best: FlatBand = { length: 0, startRow: 0, endRow: -1, mean: 0 };
   let i = 0;
