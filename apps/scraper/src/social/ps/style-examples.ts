@@ -615,7 +615,6 @@ function bracketFooter(
 export const s01CoverClassic: StyleExample = (slots, d) => {
   const bg = slots.overPhoto ? d.palette.ink : d.palette.paper;
   const t = slots.bands.title;
-  const b = slots.bands.body;
   const k = scale(d);
   // The mark is four CJK characters or nothing — the theme name when it is
   // CJK, else the title's first four. A Latin post gets no mark: vertical
