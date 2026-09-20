@@ -47,20 +47,28 @@ describe.skipIf(!LATIN_CALIBRATED)("measureTextExact — run splitting", () => {
     expect(measureTextExact("演唱会控狂喜", 96, { family: CJK_FAMILY })).toBeCloseTo(576, 5);
   });
 
-  it("delegates Latin runs to the canvas text metrics, not an em estimate", () => {
+  it("delegates Latin runs to the canvas text metrics, not an em estimate", async () => {
     const cx = createCanvas(8, 8).getContext("2d");
     cx.font = `800 108px ${LATIN}`;
     const direct = cx.measureText("BOYNEXTDOOR").width;
+    // Canvas's own width, carrying the calibration factor — which is 1.0 where
+    // both engines resolve the same face and 1.18 where they do not, so the
+    // factor has to be in the expectation rather than assumed away. The two
+    // sides come from independent sources: `direct` from canvas, the scale
+    // from the raster. An em estimate would land near 0.55 * 11 * 108 = 653.
+    const { latinScale } = await calibrateFamily(LATIN, { weight: 800 });
     expect(measureTextExact("BOYNEXTDOOR", 108, { family: LATIN, weight: 800 })).toBeCloseTo(
-      direct,
+      direct * latinScale,
       5,
     );
   });
 
-  it("splits a mixed string into runs and sums them", () => {
+  it("splits a mixed string into runs and sums them", async () => {
     const cx = createCanvas(8, 8).getContext("2d");
     cx.font = `700 96px ${LATIN}`;
-    const latinPart = cx.measureText("BOYNEXTDOOR ").width;
+    const { latinScale } = await calibrateFamily(LATIN, { weight: 700 });
+    const latinPart = cx.measureText("BOYNEXTDOOR ").width * latinScale;
+    // The CJK run is exactly one em per glyph and takes no correction.
     const cjkPart = 3 * 96;
     expect(measureTextExact("BOYNEXTDOOR 演唱会", 96, { family: LATIN, weight: 700 })).toBeCloseTo(
       latinPart + cjkPart,
