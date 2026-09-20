@@ -8,6 +8,7 @@ import {
   incompatibleCombos,
   type SlideData,
 } from "../ps/index.js";
+import { bodyBlock } from "../ps/style-examples.js";
 import { calibrateFamily } from "../text-metrics.js";
 import { lintSlide } from "../slide-lint.js";
 import { parsePlacement } from "../placement.js";
@@ -146,7 +147,7 @@ describe("ps — the layers stay in their lanes", () => {
     const bleeders = new Set([
       "P02-edge-bleed",
       "P07-full-bleed-text",
-      "P06-stacked-dual-tone",
+      // P06 was here and should not have been: it stacks, so zero-crop applies.
       "P15-diagonal",
       "P16-curve",
     ]);
@@ -201,9 +202,75 @@ describe("ps — refused pairings", () => {
     }
   });
 
-  it("refuses only S05 pairings, which is the style whose middle is meant to be sparse", () => {
-    for (const slug of Object.keys(incompatibleCombos())) {
-      expect(slug, slug).toContain("S05-mega-letter-frame");
+  it("refuses only the four pairings whose geometry cannot meet, each with a reason", () => {
+    // Three are S05, whose corner frame leaves the middle sparse; the fourth
+    // is S06 on P06, whose straddle needs a photo edge under the title and
+    // P06's only lower photo is the footer strip.
+    expect(Object.keys(incompatibleCombos()).sort()).toEqual([
+      "P06-stacked-dual-tone|S05-mega-letter-frame",
+      "P06-stacked-dual-tone|S06-crossing-type",
+      "P07-full-bleed-text|S05-mega-letter-frame",
+      "P11-left-right|S05-mega-letter-frame",
+    ]);
+    for (const why of Object.values(incompatibleCombos())) expect(why.length).toBeGreaterThan(40);
+  });
+});
+
+describe("ps — bands follow the source, not the canvas", () => {
+  // Nine of fifteen treatments used to size their band as `canvas.h * k`, so
+  // four source aspects from 2.40 to 0.60 produced IDENTICAL type positions
+  // across a carousel. A band that does not move with the data is the
+  // skeleton the rubric rejects.
+  const wide = { w: 2400, h: 1000 };
+  const tall = { w: 600, h: 1000 };
+  const canvas = { w: 1080, h: 1440 };
+  for (const name of [
+    "P06-stacked-dual-tone",
+    "P08-triptych",
+    "P09-mirror-symmetry",
+    "P11-left-right",
+    "P12-grid-split",
+    "P13-scattered",
+    "P16-curve",
+  ]) {
+    it(`${name} sizes its band from the source aspect`, () => {
+      const d = slide();
+      const a = TREATMENTS[name](canvas, wide, d);
+      const b = TREATMENTS[name](canvas, tall, d);
+      expect(a.photos.length).toBeGreaterThan(0);
+      expect(a.photos[0].rect.h).not.toBe(b.photos[0].rect.h);
+      expect(a.bands.body.y).not.toBe(b.bands.body.y);
+    });
+  }
+});
+
+describe("ps — bodyBlock degrades by dropping bullets, never by overflowing", () => {
+  const d = slide({ bullets: ["一一一一", "二二二二", "三三三三"] });
+  const base = {
+    photos: [],
+    overPhoto: false,
+    defs: "",
+    bands: {
+      title: { x: 72, y: 72, w: 936, h: 300 },
+      footer: { x: 72, y: 1320, w: 936, h: 120 },
+      body: { x: 72, y: 400, w: 936, h: 600 },
+    },
+  };
+  it("keeps every row when the band holds them", () => {
+    const svg = bodyBlock(d, base, 28, PS_STACKS[0].family);
+    expect(svg).toContain("三三三三");
+    expect(svg).toContain(d.schedule);
+  });
+  it("drops trailing bullets when even 20px cannot fit, but never the facts", async () => {
+    const tight = { ...base, bands: { ...base.bands, body: { ...base.bands.body, h: 80 } } };
+    const svg = bodyBlock(d, tight, 28, PS_STACKS[0].family);
+    expect(svg).toContain(d.schedule);
+    expect(svg).toContain(d.venue);
+    expect(svg).not.toContain("三三三三");
+    // Nothing may sit below the band's floor.
+    const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440">${svg}</svg>`;
+    for (const el of (await parsePlacement(wrapped)).elements) {
+      if (el.text) expect(el.baseline).toBeLessThanOrEqual(480);
     }
   });
 });

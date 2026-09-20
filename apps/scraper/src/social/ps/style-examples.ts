@@ -73,7 +73,7 @@ function cta(d: SlideData, x: number, y: number, fs: number, bg: string, anchor?
  * margins above and below"). Shared arithmetic, not shared form: each style
  * still chooses the type, the alignment and what sits around it.
  */
-function bodyBlock(
+export function bodyBlock(
   d: SlideData,
   slots: Slots,
   fsInput: number,
@@ -101,6 +101,14 @@ function bodyBlock(
   const heightAt = (n: number): number =>
     lineGap(schedulePxFor(n), 1.45) + lineGap(n, 1.45) * Math.max(0, rows.length - 1);
   while (size > 20 && heightAt(size) > available) size -= 1;
+  // At the floor and still too tall: the treatment's band, the title's
+  // overrun and the style's own reserve have left less room than the rows
+  // need. Overflowing put body rows into tag columns and footers on six
+  // combinations once bands began to follow the source. The bullets are
+  // colour; the schedule and venue·price rows are the facts, so drop from the
+  // end and never below those two. Whatever still does not fit is the style's
+  // to answer for, and the gate will say so.
+  while (rows.length > 2 && heightAt(size) > available) rows.pop();
 
   // Centre whatever is left over, so the slack lands above AND below rather
   // than as one band at the bottom.
@@ -156,13 +164,20 @@ function titleStack(
   // gate: S03 keeps its title small on purpose ("chrome should disappear"), so
   // anchored to the band's top it left 245-315px of nothing between the title
   // and the photo. A small block belongs next to what follows it.
-  const probe = measureBlock(d.titleZh, band.w, { family, weight }, startPx);
-  const blockH =
+  // Fit to the band's HEIGHT as well as its width. A long title wrapped to
+  // four rows at 112px ran 500px past a 300px band, and the body that flowed
+  // from its bottom landed on the tag row. Shrink by steps to the hero floor;
+  // past that the treatment gave the style too short a band, and the gate
+  // reports the overrun.
+  const heightOf = (pr: { fontSize: number; lines: string[] }): number =>
     (opts.kicker === undefined ? 0 : lineGap(26, 1.7)) +
-    lineGap(probe.fontSize, 1.38) * probe.lines.length +
-    (opts.sub === undefined
-      ? 0
-      : lineGap(Math.max(22, Math.round(probe.fontSize * 0.23)), 1.5) + 12);
+    lineGap(pr.fontSize, 1.38) * pr.lines.length +
+    (opts.sub === undefined ? 0 : lineGap(Math.max(22, Math.round(pr.fontSize * 0.23)), 1.5) + 12);
+  let probe = measureBlock(d.titleZh, band.w, { family, weight }, startPx);
+  for (let px = probe.fontSize - 4; heightOf(probe) > band.h && px >= 72; px -= 4) {
+    probe = measureBlock(d.titleZh, band.w, { family, weight }, px);
+  }
+  const blockH = heightOf(probe);
   const slack = Math.max(0, band.h - blockH);
   const offset = opts.align === "bottom" ? slack : opts.align === "center" ? slack / 2 : 0;
   const flow = new Flow({ ...band, y: band.y + offset });
@@ -353,7 +368,7 @@ export const s03QuietGrid: StyleExample = (slots, d) => {
       st.svg +
       bodyBlock(
         d,
-        reserveBelow(slots, tagFs * 2.4),
+        reserveBelow(slots, tagFs * 3.6),
         28,
         FONT_ZH,
         "middle",
@@ -445,7 +460,12 @@ export const s05MegaLetterFrame: StyleExample = (slots, d) => {
 export const s06CrossingType: StyleExample = (slots, d) => {
   const t = slots.bands.title;
   const f = slots.bands.footer;
-  const seam = slots.photos.length > 0 ? slots.photos[0].rect.y + 86 : t.y + t.h;
+  // The straddle needs a photo edge BELOW the title band. P06 hands over its
+  // top strip first, at y=0 — anchoring to that put the title at the canvas
+  // top and left the whole band as a void — so take the first photo that
+  // starts under the band, and without one there is no seam to cross.
+  const below = slots.photos.find((ph) => ph.rect.y >= t.y);
+  const seam = below ? below.rect.y + 86 : t.y + t.h;
   const fitted = measureBlock(d.titleZh, t.w, { family: FONT_ZH_SERIF, weight: 900 }, 100);
   // Flow from the band, then shift so the LAST line crosses the seam — that
   // straddle is S06's whole signature.
@@ -518,7 +538,13 @@ function edgeAnchored(stripAtBottom: boolean): StyleExample {
     // Vertical type only when vertical type works: multi-column CJK collides at
     // the hero floor, and Latin set vertically is unreadable. Otherwise the
     // rail takes the short kicker and the title runs horizontally in the body.
-    const pureCjk = /^[\u2E80-\u9FFF\u3000-\u303F\uFF00-\uFFEF\s]+$/.test(d.titleZh);
+    // Vertical Latin spells one letter per row and is illegible — an audit
+    // found e8/e9 of one post reading "n/e/x/t/w/e/e/k" down the rail. The
+    // rail takes CJK or nothing, and that applies to the FALLBACK too: the
+    // kicker is a theme slug, which on an English post is Latin.
+    const cjkOnly = (t: string): boolean =>
+      /^[\u2E80-\u9FFF\u3000-\u303F\uFF00-\uFFEF\s]+$/.test(t);
+    const pureCjk = cjkOnly(d.titleZh);
     const railBudget = d.canvas.h - 200 - stripH;
     const railFs = Math.max(HERO_TITLE_MIN_PX, Math.min(88, Math.floor(railBudget / 8)));
     const vertical = pureCjk && [...d.titleZh].length * (railFs + 8) <= railBudget;
@@ -572,18 +598,47 @@ function edgeAnchored(stripAtBottom: boolean): StyleExample {
     return {
       under: `<rect x="0" y="0" width="${RAIL}" height="${d.canvas.h}" fill="${d.palette.brand}" opacity="0.16"/>`,
       over:
-        T(
-          {
-            x: RAIL / 2,
-            y: stripAtBottom ? 140 : stripH + 140,
-            fs: railFs,
-            family: FONT_ZH_SERIF,
-            weight: 900,
-            fill: fill(d, d.palette.ink, d.palette.paper),
-            extra: ' writing-mode="tb" letter-spacing="8"',
-          },
-          vertical ? d.titleZh : d.kicker,
-        ) +
+        (vertical
+          ? T(
+              {
+                x: RAIL / 2,
+                y: stripAtBottom ? 140 : stripH + 140,
+                fs: railFs,
+                family: FONT_ZH_SERIF,
+                weight: 900,
+                fill: fill(d, d.palette.ink, d.palette.paper),
+                extra: ' writing-mode="tb" letter-spacing="8"',
+              },
+              d.titleZh,
+            )
+          : cjkOnly(d.kicker)
+            ? T(
+                {
+                  x: RAIL / 2,
+                  y: stripAtBottom ? 140 : stripH + 140,
+                  fs: Math.min(railFs, 56),
+                  family: FONT_ZH_SERIF,
+                  weight: 900,
+                  fill: fill(d, d.palette.ink, d.palette.paper),
+                  extra: ' writing-mode="tb" letter-spacing="8"',
+                },
+                d.kicker,
+              )
+            : // Latin kicker: rotated as a WORD, never stacked letter by letter.
+              T(
+                {
+                  x: RAIL / 2,
+                  y: stripAtBottom ? 220 : stripH + 220,
+                  fs: 26,
+                  family: FONT_ZH,
+                  weight: 900,
+                  fill: fill(d, d.palette.ink, d.palette.paper),
+                  anchor: "middle",
+                  ls: 5,
+                  extra: ` transform="rotate(-90 ${RAIL / 2} ${stripAtBottom ? 220 : stripH + 220})"`,
+                },
+                d.kicker.toUpperCase(),
+              )) +
         st.svg +
         bodyBlock(d, bodySlots, 28, FONT_ZH, undefined, inner.x, st.bottom + 26) +
         `<rect x="0" y="${stripY}" width="${d.canvas.w}" height="${stripH}" fill="${fill(d, d.palette.ink, d.palette.paper)}"/>` +

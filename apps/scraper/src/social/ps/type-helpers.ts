@@ -7,7 +7,12 @@
 // the one hard colour rule; every visual decision stays in the style.
 import { escapeXml, wrapByWidth, lineGap } from "../render-harness.js";
 import { fitFontSizeExact, measureTextExact } from "../text-metrics.js";
-import { pickReadableFill, MIN_CONTRAST_LARGE, MIN_CONTRAST_CTA_URL } from "../contrast.js";
+import {
+  accentedReadableFill,
+  pickReadableFill,
+  MIN_CONTRAST_LARGE,
+  MIN_CONTRAST_CTA_URL,
+} from "../contrast.js";
 import { HERO_TITLE_MIN_PX } from "../render-kit.js";
 import type { Rect, SlideData } from "./contract.js";
 
@@ -72,12 +77,23 @@ export function fill(d: SlideData, fg: string, bg: string, min = MIN_CONTRAST_LA
  */
 export function urlFill(d: SlideData, bg: string): string {
   const p = d.palette;
-  return pickReadableFill(p.accent, bg, [p.accent, p.brand, p.ink, p.paper], MIN_CONTRAST_CTA_URL);
+  // `accentedReadableFill`, NOT `pickReadableFill`. The latter can only return a
+  // candidate from the list it was given, so when the accent cannot clear 7:1
+  // the best distinct option is flat ink — the same colour as the verb beside
+  // it, which silently voids the rule. An independent audit found 14 of 17
+  // slides in one post with `fill="#2a1a3a"` on both the verb and the URL.
+  // `accentedReadableFill` blends toward the extreme until it clears the floor,
+  // so the accent hue survives. It was written for this in September and this
+  // module simply was not calling it.
+  return accentedReadableFill(p.accent, p.ink, bg, MIN_CONTRAST_CTA_URL);
 }
 
 /** The three body rows every slide carries, as strings. */
 export function metaRows(d: SlideData): string[] {
-  return [d.schedule, `${d.venue} · ${d.price}`, ...d.bullets];
+  // Both fall back to the same placeholder when the source has neither, and
+  // joining them blindly printed "详情见官网 · 详情见官网" on a shipped slide.
+  const meta = d.venue === d.price ? d.venue : `${d.venue} · ${d.price}`;
+  return [d.schedule, meta, ...d.bullets];
 }
 
 export { escapeXml, wrapByWidth, lineGap, measureTextExact, fitFontSizeExact };

@@ -14,6 +14,27 @@ import type { PhotoTreatment, PlacedPhoto, Rect, Size, Slots } from "./contract.
 const MARGIN = 72;
 
 /**
+ * Band height a source of this aspect actually needs at `width`, clamped.
+ *
+ * Every treatment's band used to be a canvas constant (`canvas.h * 0.3`), so
+ * nine of fifteen produced IDENTICAL bands across four source aspects from
+ * 2.40 to 0.60 — the type landed in the same place on every slide sharing the
+ * combination, and a short event left a void the gate rejects. Deriving the
+ * height from `width / aspect` moves the band with the data; the clamp keeps a
+ * 0.6 portrait from swallowing the canvas.
+ */
+function fitBandHeight(
+  canvas: Size,
+  source: Size,
+  width: number,
+  minFrac: number,
+  maxFrac: number,
+): number {
+  const natural = width / (source.w / source.h);
+  return Math.round(Math.min(Math.max(natural, canvas.h * minFrac), canvas.h * maxFrac));
+}
+
+/**
  * Bands for a treatment whose photo occupies a horizontal band.
  *
  * With no photo the WHOLE canvas is available, so the bands split it in thirds
@@ -154,22 +175,31 @@ export const p04StripCut: PhotoTreatment = (canvas, source, d) => {
 /** P06 — Stacked dual-tone. The same photo twice, top and bottom, one graded. */
 export const p06StackedDualTone: PhotoTreatment = (canvas, source) => {
   if (source === null) return empty(canvas);
-  const h = Math.round(canvas.h * 0.3);
+  // Two strips claim 2h of the canvas, so the ceiling is tight: at 0.34 a 1.5
+  // source left 460px for kicker, title, body AND the tag row. A strip shows
+  // the photo letterboxed at ~60% of the full-width natural height — at 100%
+  // every aspect under 2.7 hit the ceiling and the strips stopped moving.
+  const h = fitBandHeight(canvas, source, canvas.w * 0.6, 0.18, 0.28);
   const top = { x: 0, y: 0, w: canvas.w, h };
   const bottom = { x: 0, y: canvas.h - h, w: canvas.w, h };
+  // The middle is whatever the strips leave, split between title and body —
+  // a constant `y: h + 372` with `Math.max(140, …)` let the body run into the
+  // lower strip when the strips grew.
+  const middle = canvas.h - 2 * h;
+  const titleH = Math.round(middle * 0.46) - 48;
+  const bodyY = h + 48 + titleH + 24;
   return {
+    // `meet`, not `slice`. P06 is "the same photo stacked top and bottom" — a
+    // STACK, not a bleed — so the zero-crop rule applies and an audit was right
+    // to call the cropped edges a pre-flight violation. Only P02 and P07 name a
+    // bleed in their definition.
     photos: [
-      { rect: top, fit: "slice" },
-      { rect: bottom, fit: "slice", opacity: 0.55 },
+      { rect: containRect(top, source), fit: "meet" },
+      { rect: containRect(bottom, source), fit: "meet", opacity: 0.55 },
     ],
     bands: {
-      title: { x: MARGIN, y: h + 48, w: canvas.w - MARGIN * 2, h: 300 },
-      body: {
-        x: MARGIN,
-        y: h + 372,
-        w: canvas.w - MARGIN * 2,
-        h: Math.max(140, canvas.h - h - h - 420),
-      },
+      title: { x: MARGIN, y: h + 48, w: canvas.w - MARGIN * 2, h: titleH },
+      body: { x: MARGIN, y: bodyY, w: canvas.w - MARGIN * 2, h: canvas.h - h - bodyY - 24 },
       footer: { x: MARGIN, y: canvas.h - h, w: canvas.w - MARGIN * 2, h },
     },
     overPhoto: true,
@@ -180,9 +210,14 @@ export const p06StackedDualTone: PhotoTreatment = (canvas, source) => {
 /** P07 — Full-bleed text. Saturation is the point; the photo owns a band edge to edge. */
 export const p07FullBleedText: PhotoTreatment = (canvas, source) => {
   if (source === null) return empty(canvas);
-  const wide = source.w / source.h >= 1.35;
+  const aspect = source.w / source.h;
+  const wide = aspect >= 1.35;
   if (wide) {
-    const h = Math.round(canvas.h * 0.56);
+    // Depth from the source, not a flat 0.56H. Three P07 slides in one post
+    // landed identically because every band was the same; a 2.4 banner wants a
+    // shallower strip than a 1.4 one, and the type below follows it.
+    const natural = canvas.w / aspect;
+    const h = Math.round(Math.min(Math.max(natural, canvas.h * 0.4), canvas.h * 0.6));
     return {
       photos: [{ rect: { x: 0, y: 0, w: canvas.w, h }, fit: "slice" }],
       bands: {
@@ -210,9 +245,17 @@ export const p07FullBleedText: PhotoTreatment = (canvas, source) => {
 /** P08 — Triptych. Three frames, left-middle-right, each zero-crop. */
 export const p08Triptych: PhotoTreatment = (canvas, source, d) => {
   if (source === null) return empty(canvas);
-  const band = { x: MARGIN, y: 440, w: canvas.w - MARGIN * 2, h: Math.round(canvas.h * 0.3) };
   const gutter = 16;
-  const cellW = (band.w - gutter * 2) / 3;
+  const cellW = (canvas.w - MARGIN * 2 - gutter * 2) / 3;
+  const h = fitBandHeight(canvas, source, cellW, 0.18, 0.36);
+  // Centred where the constant band used to sit, so a short band frees space
+  // above AND below instead of opening one void under the body.
+  const band = {
+    x: MARGIN,
+    y: Math.round(440 + (canvas.h * 0.3 - h) / 2),
+    w: canvas.w - MARGIN * 2,
+    h,
+  };
   const photos: PlacedPhoto[] = [];
   const defs: string[] = [];
   for (let i = 0; i < 3; i += 1) {
@@ -234,8 +277,15 @@ export const p08Triptych: PhotoTreatment = (canvas, source, d) => {
 /** P09 — Mirror symmetry. Two copies, the second flipped about the centre line. */
 export const p09MirrorSymmetry: PhotoTreatment = (canvas, source) => {
   if (source === null) return empty(canvas);
-  const band = { x: MARGIN, y: 430, w: canvas.w - MARGIN * 2, h: Math.round(canvas.h * 0.34) };
-  const half = { x: band.x, y: band.y, w: band.w / 2 - 8, h: band.h };
+  const halfW = (canvas.w - MARGIN * 2) / 2 - 8;
+  const h = fitBandHeight(canvas, source, halfW, 0.2, 0.4);
+  const band = {
+    x: MARGIN,
+    y: Math.round(430 + (canvas.h * 0.34 - h) / 2),
+    w: canvas.w - MARGIN * 2,
+    h,
+  };
+  const half = { x: band.x, y: band.y, w: halfW, h: band.h };
   const left = containRect(half, source);
   const right = { ...left, x: band.x + band.w / 2 + 8 };
   return {
@@ -276,14 +326,27 @@ export const p10Centered: PhotoTreatment = (canvas, source) => {
 export const p11LeftRight: PhotoTreatment = (canvas, source) => {
   if (source === null) return empty(canvas);
   const colW = Math.round(canvas.w * 0.46);
-  const box = { x: canvas.w - colW - MARGIN, y: 260, w: colW, h: Math.round(canvas.h * 0.46) };
+  const boxH = fitBandHeight(canvas, source, colW, 0.3, 0.56);
+  // The photo hangs a little way into the space above the footer, and the
+  // type column starts level with it — so a tall portrait and a wide banner
+  // put the title on different rows. The factor is small because the type
+  // column's top is what the C axis measures: at 0.38 the default shape left a
+  // 404px void above the title.
+  const boxY = Math.round(160 + (canvas.h - 272 - boxH) * 0.12);
+  const box = { x: canvas.w - colW - MARGIN, y: boxY, w: colW, h: boxH };
   const rect = containRect(box, source);
   const typeW = canvas.w - colW - MARGIN * 3;
+  const titleY = Math.max(MARGIN, boxY - 60);
   return {
     photos: [{ rect, fit: "meet" }],
     bands: {
-      title: { x: MARGIN, y: 200, w: typeW, h: 340 },
-      body: { x: MARGIN, y: 560, w: typeW, h: Math.max(140, canvas.h - 700) },
+      title: { x: MARGIN, y: titleY, w: typeW, h: 340 },
+      body: {
+        x: MARGIN,
+        y: titleY + 360,
+        w: typeW,
+        h: Math.max(140, canvas.h - 140 - titleY - 360),
+      },
       footer: { x: MARGIN, y: canvas.h - 112, w: canvas.w - MARGIN * 2, h: 112 },
     },
     overPhoto: false,
@@ -294,10 +357,16 @@ export const p11LeftRight: PhotoTreatment = (canvas, source) => {
 /** P12 — Grid split. A 2x2 of the same source, each cell zero-crop. */
 export const p12GridSplit: PhotoTreatment = (canvas, source, d) => {
   if (source === null) return empty(canvas);
-  const band = { x: MARGIN, y: 420, w: canvas.w - MARGIN * 2, h: Math.round(canvas.h * 0.34) };
   const gutter = 14;
-  const cw = (band.w - gutter) / 2;
-  const ch = (band.h - gutter) / 2;
+  const cw = (canvas.w - MARGIN * 2 - gutter) / 2;
+  const ch = fitBandHeight(canvas, source, cw, 0.1, 0.22);
+  const h = ch * 2 + gutter;
+  const band = {
+    x: MARGIN,
+    y: Math.round(420 + (canvas.h * 0.34 - h) / 2),
+    w: canvas.w - MARGIN * 2,
+    h,
+  };
   const photos: PlacedPhoto[] = [];
   const defs: string[] = [];
   for (let i = 0; i < 4; i += 1) {
@@ -324,8 +393,15 @@ export const p12GridSplit: PhotoTreatment = (canvas, source, d) => {
 /** P13 — Scattered. Three tilted cards at staggered offsets. */
 export const p13Scattered: PhotoTreatment = (canvas, source, d) => {
   if (source === null) return empty(canvas);
-  const band = { x: MARGIN, y: 420, w: canvas.w - MARGIN * 2, h: Math.round(canvas.h * 0.36) };
-  const cardW = Math.round(band.w * 0.52);
+  const cardW = Math.round((canvas.w - MARGIN * 2) * 0.52);
+  // Three staggered cards need ~1.9 card heights of band.
+  const h = Math.round(fitBandHeight(canvas, source, cardW, 0.14, 0.26) * 1.9);
+  const band = {
+    x: MARGIN,
+    y: Math.round(420 + (canvas.h * 0.36 - h) / 2),
+    w: canvas.w - MARGIN * 2,
+    h,
+  };
   const photos: PlacedPhoto[] = [];
   const defs: string[] = [];
   const offsets = [
@@ -356,9 +432,17 @@ export const p13Scattered: PhotoTreatment = (canvas, source, d) => {
 
 /** P14 — Encircled. A medallion the type wraps; where image-unusable events go. */
 export const p14Encircled: PhotoTreatment = (canvas, source, d) => {
-  const diameter = Math.round(Math.min(canvas.w, canvas.h) * 0.4);
+  // Diameter and height follow the source. A constant medallion meant all four
+  // P14 slides in one post landed IDENTICALLY — same type positions, same
+  // circle — which is the templated carousel this library exists to avoid. A
+  // square source fills a circle and earns a larger one; a 2.4 banner wastes
+  // most of it and gets a smaller one placed higher.
+  const aspect = source === null ? 1 : source.w / source.h;
+  const squareness = 1 / (1 + Math.abs(Math.log(aspect)));
+  const frac = 0.3 + 0.18 * squareness;
+  const diameter = Math.round(Math.min(canvas.w, canvas.h) * frac);
   const cx = canvas.w / 2;
-  const cy = Math.round(canvas.h * 0.47);
+  const cy = Math.round(canvas.h * (0.5 - 0.06 * squareness));
   const box = { x: cx - diameter / 2, y: cy - diameter / 2, w: diameter, h: diameter };
   if (source === null) {
     // The medallion still anchors the composition; the style fills it.
@@ -373,10 +457,20 @@ export const p14Encircled: PhotoTreatment = (canvas, source, d) => {
   };
 };
 
-/** P15 — Diagonal. The photo sits in a diagonally-cut band for movement. */
+/**
+ * P15 — Diagonal. The photo sits in a diagonally-cut band for movement.
+ *
+ * The band's HEIGHT comes from the source, not the canvas. A constant 0.44H
+ * meant every slide using P15 put its type at the same y — measured, P15's
+ * bands were identical across four source aspects from 2.40 to 0.60, which is
+ * both why repeats of a P15 combination read as one template and why a short
+ * event left a band the gate rejects. A wide banner gets a shallow strip, a
+ * square source a deep one, and the type follows.
+ */
 export const p15Diagonal: PhotoTreatment = (canvas, source, d) => {
   if (source === null) return empty(canvas);
-  const h = Math.round(canvas.h * 0.44);
+  const natural = canvas.w / (source.w / source.h);
+  const h = Math.round(Math.min(Math.max(natural, canvas.h * 0.3), canvas.h * 0.52));
   const y = Math.round(canvas.h * 0.3);
   const skew = 64;
   const id = `p15_${d.index}`;
@@ -402,7 +496,7 @@ export const p15Diagonal: PhotoTreatment = (canvas, source, d) => {
 /** P16 — Curve. The photo band is bounded by an arc rather than a straight cut. */
 export const p16Curve: PhotoTreatment = (canvas, source, d) => {
   if (source === null) return empty(canvas);
-  const h = Math.round(canvas.h * 0.46);
+  const h = fitBandHeight(canvas, source, canvas.w, 0.3, 0.52);
   const y = Math.round(canvas.h * 0.26);
   const id = `p16_${d.index}`;
   const rect = { x: 0, y, w: canvas.w, h };

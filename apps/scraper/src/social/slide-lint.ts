@@ -247,11 +247,34 @@ export async function lintSlide(svg: string, opts: LintSlideOptions = {}): Promi
         empty,
       );
     } else {
-      // Advisory on purpose. Across 23 shipped slides the known-bad P02 column
-      // (437px short side) and an approved slide (440px) are indistinguishable
-      // by size, so a threshold catching the first rejects the second. Ranking
-      // is what the number is good for: the two slides three fix rounds could
-      // not close ranked #1 and #2.
+      // ── Advisory, and it MUST stay a judgement call for a person or an AI. ──
+      //
+      // This is the one axis a script cannot finish, and there are two
+      // measurements behind that:
+      //
+      //  1. **Pixels cannot tell.** A 2D flat-region scan over 207 shipped
+      //     slides flagged 63% of them at any threshold that caught the two
+      //     known-bad ones. Large flat areas are what this design language is
+      //     made of — paper margins, S04's colour block, a photo's own sky.
+      //  2. **Geometry cannot tell either.** Placement answers "was anything
+      //     placed here", which is the right question, and still does not
+      //     separate the two cases: the known-bad P02 dead column measures a
+      //     437px short side and an APPROVED tech slide measures 440px. Any
+      //     threshold that rejects the first rejects the second.
+      //
+      // So the number is a READING ORDER, not a verdict. Across 23 slides the
+      // two that three fix rounds could not close ranked #1 and #3 by this
+      // figure, and #2 turned out to be a real defect the human audit had
+      // missed — that is what it is good for. Whether a given area is a dead
+      // zone or intentional negative space needs eyes on the slide, and the
+      // audit prompt has to ask for that explicitly.
+      //
+      // Corollary for anyone tempted to tune the bands instead: scaling the
+      // footer band with the canvas looked obviously right (120px is a
+      // 1440-canvas number, Instagram is 1920) and measured WORSE — a full
+      // re-render of the 2026-09 batch went from 165 of 193 slides passing to
+      // 141, because widening one band moves every other. Change a band only
+      // with a re-render to compare against.
       add(
         "C",
         "advisory",

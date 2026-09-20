@@ -60,6 +60,8 @@ const INCOMPATIBLE: Record<string, string> = {
     "P07 bleeds a band and S05 frames the corners; neither fills what the other leaves.",
   "P11-left-right|S05-mega-letter-frame":
     "P11 takes a column and S05 the corners, leaving a void down the middle.",
+  "P06-stacked-dual-tone|S06-crossing-type":
+    "S06's title straddles the edge of a photo BELOW it; P06's only lower photo is the footer strip, so the title would sit on the body.",
 };
 
 export function renderPS(slug: string, d: SlideData): string {
