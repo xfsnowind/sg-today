@@ -90,7 +90,8 @@ describe("ps styles — each one carries the features its catalog row names", ()
 
   it("S05 mega-letter-frame: four oversize glyphs in the corners", async () => {
     const els = await texts(render("S05-mega-letter-frame"));
-    const mega = els.filter((e) => (e.fontSize ?? 0) >= 120);
+    // Sized from the title now (≤1.4× it), so ~110px on this fixture rather than 140.
+    const mega = els.filter((e) => (e.text ?? "").length === 1 && (e.fontSize ?? 0) >= 100);
     expect(mega.length).toBe(4);
     expect(mega.filter((e) => e.x < 100).length).toBe(2);
     expect(mega.filter((e) => e.x + e.w > 980).length).toBe(2);

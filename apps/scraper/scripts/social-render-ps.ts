@@ -18,6 +18,7 @@ import { calibrateFamily } from "../src/social/text-metrics.js";
 import { writeSlide } from "../src/social/render-harness.js";
 import { derivePaletteFromImage } from "../src/social/layouts/auto-color.js";
 import { rawIndexFor } from "../src/social/combo-check.js";
+import { POSTER_SOURCES } from "../src/social/cover-signals.js";
 import {
   parsePlan,
   slideDataFor,
@@ -47,11 +48,16 @@ if (!existsSync(planPath)) {
 }
 const plan = parsePlan(readFileSync(planPath, "utf8"));
 const persistPath = join(dir, "_persist.json");
-const persistTitles: string[] = existsSync(persistPath)
-  ? ((JSON.parse(readFileSync(persistPath, "utf8")).events ?? []) as Array<{ title: string }>).map(
-      (e) => e.title,
-    )
+const persistEvents: Array<{ title: string; source?: string }> = existsSync(persistPath)
+  ? ((JSON.parse(readFileSync(persistPath, "utf8")).events ?? []) as Array<{
+      title: string;
+      source?: string;
+    }>)
   : [];
+const persistTitles = persistEvents.map((e) => e.title);
+/** A row's poster flag: explicit in the plan, else from the event's source. */
+const posterOf = (title: string, explicit: boolean | undefined): boolean =>
+  explicit ?? POSTER_SOURCES.has(persistEvents.find((e) => e.title === title)?.source ?? "");
 
 for (const s of PS_STACKS) await calibrateFamily(s.family, { weight: s.weight });
 const refused = incompatibleCombos();
@@ -81,9 +87,10 @@ for (const [i, slide] of plan.slides.entries()) {
     failed += 1;
     continue;
   }
-  if (!comboSuits(slide.combo, size)) {
+  const poster = posterOf(slide.title, slide.poster);
+  if (!comboSuits(slide.combo, size, { poster })) {
     console.log(
-      `✗ ${label}  ${slide.combo}  UNSUITED for ${size === null ? "no photo" : `${size.w}x${size.h}`} — pick another pairing (see comboSuits)`,
+      `✗ ${label}  ${slide.combo}  UNSUITED for ${size === null ? "no photo" : `${size.w}x${size.h}`}${poster ? " (poster)" : ""} — pick another pairing (see comboSuits)`,
     );
     failed += 1;
     continue;
@@ -97,7 +104,7 @@ for (const [i, slide] of plan.slides.entries()) {
     buf === null || size === null
       ? null
       : { href: `data:image/jpeg;base64,${buf.toString("base64")}`, w: size.w, h: size.h };
-  const data = slideDataFor(plan, slide, index, photo, {
+  const data = slideDataFor(plan, { ...slide, poster }, index, photo, {
     paper: palette.paper,
     ink: palette.text,
     brand: palette.brand,

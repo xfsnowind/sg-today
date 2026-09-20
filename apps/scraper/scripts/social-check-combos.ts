@@ -11,6 +11,7 @@ import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { checkCombos, rawIndexFor, type ComboPick } from "../src/social/combo-check.js";
+import { POSTER_SOURCES } from "../src/social/cover-signals.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 if (args.length === 0) {
@@ -36,11 +37,16 @@ for (const dir of dirs) {
   }
   const post = JSON.parse(readFileSync(postPath, "utf8")) as { events: ComboPick[] };
   const persistPath = join(dir, "_persist.json");
-  const persistTitles: string[] = existsSync(persistPath)
-    ? (
-        (JSON.parse(readFileSync(persistPath, "utf8")).events ?? []) as Array<{ title: string }>
-      ).map((e) => e.title)
+  const persistEvents: Array<{ title: string; source?: string }> = existsSync(persistPath)
+    ? ((JSON.parse(readFileSync(persistPath, "utf8")).events ?? []) as Array<{
+        title: string;
+        source?: string;
+      }>)
     : [];
+  const persistTitles = persistEvents.map((e) => e.title);
+  const posters = post.events.map((e) =>
+    POSTER_SOURCES.has(persistEvents.find((p) => p.title === e.title)?.source ?? ""),
+  );
   const sources = await Promise.all(
     post.events.map(async (e, i) => {
       const raw = join(dir, "raw", `event-${rawIndexFor(e.title, persistTitles, i)}.jpg`);
@@ -49,7 +55,7 @@ for (const dir of dirs) {
       return m.width && m.height ? { w: m.width, h: m.height } : null;
     }),
   );
-  const verdicts = checkCombos(post.events, sources);
+  const verdicts = checkCombos(post.events, sources, posters);
   const notOk = verdicts.filter((v) => v.status !== "ok");
   console.log(`${dir}  ${verdicts.length - notOk.length}/${verdicts.length} ok`);
   for (const v of notOk) {

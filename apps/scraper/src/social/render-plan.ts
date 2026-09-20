@@ -30,6 +30,13 @@ export interface PlanSlide {
   price: string;
   /** Up to three editorial hooks from the event's own fields. */
   bullets?: string[];
+  /**
+   * The photo is a poster / event card with its own burned-in title. Defaults
+   * from the event's source (NLB, Eventbrite, Meetup, Luma…) when omitted;
+   * set it explicitly when a key-art source ships a text-heavy card, or a
+   * poster source a clean photo.
+   */
+  poster?: boolean;
 }
 
 /** The cover's variable half — the template and the copy; photos come from the slides. */
@@ -93,6 +100,8 @@ export function parsePlan(json: string): SlidePlan {
       if (STYLES[st] === undefined)
         problems.push(`${at}.combo: unknown style example ${JSON.stringify(st)}`);
     }
+    if (s.poster !== undefined && typeof s.poster !== "boolean")
+      problems.push(`${at}.poster must be true or false`);
     if (s.bullets !== undefined) {
       if (!Array.isArray(s.bullets) || s.bullets.some((b) => typeof b !== "string"))
         problems.push(`${at}.bullets must be an array of strings`);
@@ -192,6 +201,7 @@ export function slideDataFor(
     venue: slide.venue,
     price: slide.price,
     bullets: (slide.bullets ?? []).slice(0, MAX_BULLETS),
+    poster: slide.poster === true,
     photo,
     palette,
     canvas: canvasFor(plan.platform),

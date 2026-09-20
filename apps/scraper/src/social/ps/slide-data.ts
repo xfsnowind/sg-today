@@ -56,6 +56,14 @@ export interface SlideData {
   /** Editorial body lines — the slide must carry event-specific copy. */
   bullets: string[];
   photo: ComboPhoto | null;
+  /**
+   * The photo is a programme poster or event card with its own title burned
+   * in (NLB, Eventbrite, Meetup…). Treatments keep the type clear of its top
+   * edge and refuse to crop it; styles set the headline smaller so the poster's
+   * own title is not stamped twice. Audits found the double stamp on 9 of 14
+   * slides of one post, under both the old and the new pipeline.
+   */
+  poster?: boolean;
   palette: ComboPalette;
   canvas: { w: number; h: number };
 }

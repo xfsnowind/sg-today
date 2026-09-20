@@ -204,7 +204,18 @@ export async function lintSlide(svg: string, opts: LintSlideOptions = {}): Promi
           cy <= e.y + e.h,
       );
       const top = under[under.length - 1];
-      if (top?.kind === "image") continue;
+      if (top?.kind === "image") {
+        // Rubric B.1: type over a photo is the auditor's call — reversed type
+        // on a scrim is a documented exception, a caption on a busy sky is
+        // not. Report it so the read-back starts there.
+        add(
+          "B",
+          "advisory",
+          `"${(t.text ?? "").slice(0, 32)}" sits over a photo with no scrim or block between them`,
+          t,
+        );
+        continue;
+      }
       const ground =
         top === undefined || !isColor(top.fill) ? paper : blend(top.fill, paper, top.opacity ?? 1);
       const ratio = contrastRatio(t.fill, ground);

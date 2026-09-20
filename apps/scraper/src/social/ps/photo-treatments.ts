@@ -49,6 +49,9 @@ function bandTop(
   return Math.round(Math.min(canvas.h * 0.42, Math.max(designY, low)));
 }
 
+/** The clearance a poster's own headline gets from ours. */
+const posterGap = (canvas: Size, d: SlideData): number => (d.poster === true ? Y(canvas, 90) : 0);
+
 /** The 3:2 the placeholder chrome assumes when there is no source to follow. */
 const PLACEHOLDER: Size = { w: 3, h: 2 };
 
@@ -94,7 +97,12 @@ function fitBandHeight(
  * flowed to y=1484 — off the slide entirely, which the gate caught as the body
  * overlapping itself and the footer.
  */
-function bandsAround(canvas: Size, photo: Rect | null, footerHIn?: number): Slots["bands"] {
+function bandsAround(
+  canvas: Size,
+  photo: Rect | null,
+  footerHIn?: number,
+  gapAbove = 0,
+): Slots["bands"] {
   const usable = canvas.w - MARGIN * 2;
   const footerH = footerHIn ?? Y(canvas, 120);
   if (photo === null) {
@@ -114,7 +122,8 @@ function bandsAround(canvas: Size, photo: Rect | null, footerHIn?: number): Slot
   const top = Math.min(photo.y, canvas.h * 0.42);
   const bottom = photo.y + photo.h;
   return {
-    title: { x: MARGIN, y: MARGIN, w: usable, h: Math.max(120, top - MARGIN) },
+    // `gapAbove` keeps a poster's own headline clear of ours.
+    title: { x: MARGIN, y: MARGIN, w: usable, h: Math.max(120, top - MARGIN - gapAbove) },
     body: {
       x: MARGIN,
       y: bottom + 24,
@@ -151,7 +160,7 @@ export const p01Flat: PhotoTreatment = (canvas, source, d) => {
     const rect = containRect(band, PLACEHOLDER);
     return {
       photos: [],
-      bands: bandsAround(canvas, rect),
+      bands: bandsAround(canvas, rect, undefined, posterGap(canvas, d)),
       overPhoto: false,
       defs: "",
       chrome: tintBlock(rect, d.palette.brand),
@@ -160,7 +169,7 @@ export const p01Flat: PhotoTreatment = (canvas, source, d) => {
   const rect = containRect(band, source);
   return {
     photos: [{ rect, fit: "meet" }],
-    bands: bandsAround(canvas, rect),
+    bands: bandsAround(canvas, rect, undefined, posterGap(canvas, d)),
     overPhoto: false,
     defs: "",
   };
@@ -255,7 +264,7 @@ export const p04StripCut: PhotoTreatment = (canvas, source, d) => {
   }
   return {
     photos,
-    bands: bandsAround(canvas, fitted),
+    bands: bandsAround(canvas, fitted, undefined, posterGap(canvas, d)),
     overPhoto: false,
     defs: `<defs>${defs.join("")}</defs>`,
   };
@@ -368,7 +377,7 @@ export const p08Triptych: PhotoTreatment = (canvas, source, d) => {
   }
   return {
     photos,
-    bands: bandsAround(canvas, band),
+    bands: bandsAround(canvas, band, undefined, posterGap(canvas, d)),
     overPhoto: false,
     defs: `<defs>${defs.join("")}</defs>`,
   };
@@ -403,7 +412,7 @@ export const p09MirrorSymmetry: PhotoTreatment = (canvas, source, d) => {
         transform: `translate(${(right.x * 2 + right.w).toFixed(1)},0) scale(-1,1)`,
       },
     ],
-    bands: bandsAround(canvas, band),
+    bands: bandsAround(canvas, band, undefined, posterGap(canvas, d)),
     overPhoto: false,
     defs: "",
   };
@@ -428,7 +437,7 @@ export const p10Centered: PhotoTreatment = (canvas, source, d) => {
     const rect = containRect(box, PLACEHOLDER);
     return {
       photos: [],
-      bands: bandsAround(canvas, rect),
+      bands: bandsAround(canvas, rect, undefined, posterGap(canvas, d)),
       overPhoto: false,
       defs: "",
       chrome: tintBlock(rect, d.palette.brand, 8),
@@ -437,7 +446,7 @@ export const p10Centered: PhotoTreatment = (canvas, source, d) => {
   const rect = containRect(box, source);
   return {
     photos: [{ rect, fit: "meet" }],
-    bands: bandsAround(canvas, rect),
+    bands: bandsAround(canvas, rect, undefined, posterGap(canvas, d)),
     overPhoto: false,
     defs: "",
   };
@@ -501,6 +510,11 @@ export const p12GridSplit: PhotoTreatment = (canvas, source, d) => {
     w: canvas.w - MARGIN * 2,
     h,
   };
+  // A grid SPLIT: one photo, contained in the band, seen through four cells
+  // with gutters between them — the gutters hide a sliver of the image, the
+  // cells show the rest. Placing a contain-fit copy in every cell showed the
+  // whole photo four times, which three audits read as a rendering glitch.
+  const whole = containRect(band, source);
   const photos: PlacedPhoto[] = [];
   const defs: string[] = [];
   for (let i = 0; i < 4; i += 1) {
@@ -514,11 +528,11 @@ export const p12GridSplit: PhotoTreatment = (canvas, source, d) => {
     defs.push(
       `<clipPath id="${id}"><rect x="${cell.x.toFixed(1)}" y="${cell.y.toFixed(1)}" width="${cell.w.toFixed(1)}" height="${cell.h.toFixed(1)}"/></clipPath>`,
     );
-    photos.push({ rect: containRect(cell, source), fit: "meet" as const, clip: `url(#${id})` });
+    photos.push({ rect: whole, fit: "meet" as const, clip: `url(#${id})` });
   }
   return {
     photos,
-    bands: bandsAround(canvas, band),
+    bands: bandsAround(canvas, band, undefined, posterGap(canvas, d)),
     overPhoto: false,
     defs: `<defs>${defs.join("")}</defs>`,
   };
@@ -564,7 +578,7 @@ export const p13Scattered: PhotoTreatment = (canvas, source, d) => {
   });
   return {
     photos,
-    bands: bandsAround(canvas, band),
+    bands: bandsAround(canvas, band, undefined, posterGap(canvas, d)),
     overPhoto: false,
     defs: `<defs>${defs.join("")}</defs>`,
   };

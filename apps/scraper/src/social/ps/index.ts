@@ -109,9 +109,22 @@ export function allCombos(): string[] {
  * instagram squares", "the artist + the work"). The gate will refuse the
  * landscape case; this says so before the render.
  */
-export const TREATMENT_HINTS: Record<string, { portraitOnly?: boolean }> = {
+export const TREATMENT_HINTS: Record<string, { portraitOnly?: boolean; photoOnly?: boolean }> = {
   "P11-left-right": { portraitOnly: true },
+  // These crop or bleed: fine for key art, a violation on a poster whose own
+  // title, date or venue then loses its edge (P07 lost a price line, P15 a
+  // caption, P14 a headline's first letters in the audited week).
+  "P02-edge-bleed": { photoOnly: true },
+  "P07-full-bleed-text": { photoOnly: true },
+  "P14-encircled": { photoOnly: true },
+  "P15-diagonal": { photoOnly: true },
+  "P16-curve": { photoOnly: true },
 };
+
+export interface SuitsOptions {
+  /** The source is a poster / event card with its own burned-in text. */
+  poster?: boolean;
+}
 
 /**
  * Styles that carry a slide TYPOGRAPHICALLY when the event has no usable
@@ -129,8 +142,13 @@ export const NO_PHOTO_STYLES: ReadonlySet<string> = new Set([
 ]);
 
 /** True when `source` is a shape this treatment is written for. */
-export function treatmentSuits(slug: string, source: { w: number; h: number } | null): boolean {
+export function treatmentSuits(
+  slug: string,
+  source: { w: number; h: number } | null,
+  opts: SuitsOptions = {},
+): boolean {
   const hint = TREATMENT_HINTS[slug];
+  if (hint?.photoOnly && opts.poster === true && source !== null) return false;
   // 0.8, not 1.0: at 0.85 the column's photo still ended 263px above the
   // footer, and a square one 413px.
   if (hint?.portraitOnly && source !== null && source.w / source.h > 0.8) return false;
@@ -138,9 +156,13 @@ export function treatmentSuits(slug: string, source: { w: number; h: number } | 
 }
 
 /** True when this pairing is one the catalog would offer for `source`. */
-export function comboSuits(slug: string, source: { w: number; h: number } | null): boolean {
+export function comboSuits(
+  slug: string,
+  source: { w: number; h: number } | null,
+  opts: SuitsOptions = {},
+): boolean {
   const [p, st] = slug.split("|");
-  if (!treatmentSuits(p, source)) return false;
+  if (!treatmentSuits(p, source, opts)) return false;
   if (source === null && !NO_PHOTO_STYLES.has(st)) return false;
   return true;
 }

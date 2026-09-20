@@ -139,13 +139,21 @@ const isCjk = (t: string): boolean => /[一-鿿]/.test(t);
 /** CJK display sizes from the catalog, and the Latin cap beside them. */
 const display = (t: string, cjk: number, latin: number): number => (isCjk(t) ? cjk : latin);
 
-const tagsLine = (d: CoverData): string =>
-  d.tags
-    .slice(0, 4)
-    .map((t) => (d.locale === "en" ? t.toUpperCase() : t))
-    .join(" · ");
+/** The tag row: as many whole tags as fit `maxW`, never a cut word. */
+function tagsLine(d: CoverData, maxW: number, fs: number, ls: number, weight = 700): string {
+  const items = d.tags.slice(0, 5).map((t) => (d.locale === "en" ? t.toUpperCase() : t));
+  const width = (line: string): number =>
+    measureTextExact(line, fs, { family: FONT_ZH, weight, letterSpacing: ls });
+  for (let n = items.length; n >= 1; n -= 1) {
+    const line = items.slice(0, n).join(" · ");
+    if (width(line) <= maxW) return line;
+  }
+  return items[0] ?? "";
+}
+// A verb, on both platforms: "MORE ON sgtoday.sg" failed the CTA rule on
+// every audited cover that carried it.
 const ctaVerb = (d: CoverData): [string, string] =>
-  d.locale === "en" ? ["MORE ON ", ""] : ["更多请访问 ", ""];
+  d.locale === "en" ? ["Visit ", ""] : ["更多请访问 ", ""];
 const eyebrow = (d: CoverData): string =>
   `SG TODAY · ${d.locale === "en" ? d.kicker.toUpperCase() : d.kicker}`;
 
@@ -276,7 +284,7 @@ export const c02GridOverlay: CoverTemplate = (d) => {
       {
         x: cx,
         y: band0 + Y(470),
-        fs: F(52),
+        fs: fitLine(d.dateRange, W - MARGIN * 2, F(52), 24, FONT_ZH_SERIF, 700),
         family: FONT_ZH_SERIF,
         weight: 700,
         fill: p.paper,
@@ -298,7 +306,7 @@ export const c02GridOverlay: CoverTemplate = (d) => {
         ls: 8,
         extra: ` paint-order="stroke fill" stroke="${p.ink}" stroke-width="2"`,
       },
-      tagsLine(d),
+      tagsLine(d, W - MARGIN * 2, F(24), 8, 800),
     ) +
     R(0, cta0, W, H - cta0, p.ink) +
     urlRun(d, cx, cta0 + Y(56), F(26), p.ink, fill(asSlide(d), p.paper, p.ink, 4.5), "middle", 4)
@@ -377,7 +385,7 @@ export const c03DuotoneType: CoverTemplate = (d) => {
       {
         x: MARGIN,
         y: Y(1235),
-        fs: F(28),
+        fs: fitLine(d.dateRange, W - MARGIN * 2, F(28), 20, FONT_ZH, 700),
         family: FONT_ZH,
         weight: 700,
         fill: onInk(p.paper, 4.5),
@@ -396,7 +404,7 @@ export const c03DuotoneType: CoverTemplate = (d) => {
         fill: onInk(p.accent, 4.5),
         ls: 6,
       },
-      clip(tagsLine(d), W * 0.5, F(22), FONT_ZH, 700, 6),
+      tagsLine(d, W * 0.5, F(22), 6),
     ) +
     urlRun(d, W - MARGIN, Y(1340), F(22), p.ink, onInk(p.accent, 4.5), "end", 4)
   );
@@ -513,7 +521,7 @@ export const c04EditorialMasthead: CoverTemplate = (d) => {
         ls: 8,
         opacity: 0.75,
       },
-      clip(tagsLine(d), W * 0.3, F(26), FONT_ZH, 700, 8),
+      tagsLine(d, W * 0.3, F(26), 8),
     ) +
     T(
       {
@@ -812,7 +820,7 @@ export const c06PhotoGridStacked: CoverTemplate = (d) => {
       {
         x: cx,
         y: Y(1190),
-        fs: F(32),
+        fs: fitLine(d.dateRange, W - MARGIN * 2, F(32), 20, FONT_ZH, 700),
         family: FONT_ZH,
         weight: 700,
         fill: onInk(p.paper, 4.5),
@@ -833,7 +841,7 @@ export const c06PhotoGridStacked: CoverTemplate = (d) => {
         anchor: "middle",
         ls: 10,
       },
-      tagsLine(d),
+      tagsLine(d, W - MARGIN * 2, F(28), 10),
     ) +
     urlRun(d, cx, Y(1336), F(28), p.ink, onInk(p.paper, 4.5), "middle")
   );
@@ -893,7 +901,8 @@ export const c07SwissColorBlock: CoverTemplate = (d) => {
     })
     .join("");
   const cta0 = H - Y(80);
-  const [before] = ctaVerb(d);
+  const [before0] = ctaVerb(d);
+  const before = zh ? before0 : before0.toUpperCase();
   return (
     R(0, 0, W, split, p.ink) +
     R(0, split, W, H - split, p.paper) +
@@ -942,7 +951,14 @@ export const c07SwissColorBlock: CoverTemplate = (d) => {
     ) +
     LINE(0, ruleY, W, ruleY, p.paper, ' stroke-width="1" opacity="0.45"') +
     T(
-      { x: MARGIN, y: schedY, fs: F(28), family: FONT_ZH, weight: 700, fill: onInk(p.paper, 4.5) },
+      {
+        x: MARGIN,
+        y: schedY,
+        fs: fitLine(d.dateRange, W - MARGIN * 2, F(28), 20, FONT_ZH, 700),
+        family: FONT_ZH,
+        weight: 700,
+        fill: onInk(p.paper, 4.5),
+      },
       d.dateRange,
     ) +
     T(

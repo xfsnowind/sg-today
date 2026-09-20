@@ -419,6 +419,7 @@ Write `apps/scraper/output/social/{date}/rednote/{theme}/_slides.json` — one r
 | `venue` | `venue_zh` | verbatim; English stays English when unlisted; the placeholder when unknown |
 | `price` | `price_fact.text` | `unknown` → `详情见官网` |
 | `bullets` | `description` / `category` / `venue` | ≤ 3, each ≤ 30 characters, every one traceable to the fields — the poster image is not a source |
+| `poster` | the script, from `_persist.json` (`source` in `POSTER_SOURCES`); set `true` yourself when a photo is plainly a poster | a poster is never cropped or bled: P02, P07, P14, P15 and P16 are refused for the row (`comboSuits` and `social:check-combos` say so), and the title keeps clear of its top edge |
 
 Then:
 

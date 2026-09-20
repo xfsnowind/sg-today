@@ -48,6 +48,7 @@ const T = (
     fill: string;
     anchor?: string;
     ls?: number;
+    opacity?: number;
     extra?: string;
   },
   text: string,
@@ -56,6 +57,7 @@ const T = (
   ` font-weight="${opts.weight ?? 700}" fill="${opts.fill}"` +
   (opts.anchor === undefined ? "" : ` text-anchor="${opts.anchor}"`) +
   (opts.ls === undefined ? "" : ` letter-spacing="${opts.ls}"`) +
+  (opts.opacity === undefined ? "" : ` opacity="${opts.opacity}"`) +
   (opts.extra ?? "") +
   `>${escapeXml(text)}</text>`;
 
@@ -102,7 +104,49 @@ const footerBg = (slots: Slots, d: SlideData): string =>
 function scrim(slots: Slots, d: SlideData): string {
   if (!slots.footerOverPhoto) return "";
   const f = slots.bands.footer;
-  return R(0, f.y - 12, d.canvas.w, d.canvas.h - f.y + 12, d.palette.ink, ' opacity="0.72"');
+  // 0.86, not 0.72: at 0.72 a poster's own bottom banner still read through
+  // under the CTA on one audited slide.
+  return R(0, f.y - 24, d.canvas.w, d.canvas.h - f.y + 24, d.palette.ink, ' opacity="0.86"');
+}
+
+/**
+ * The Latin title, when it is a second language — and nothing when it is
+ * the title again. On Instagram `titleZh` and `titleLatin` are one string,
+ * and six styles printed the headline twice (S01's bracket, S07/S08's slogan,
+ * S09's tag, S10/S11's italic line, S12's bracket, S13's sub-line).
+ */
+const latinEcho = (d: SlideData): string | null =>
+  d.titleLatin.trim().toLowerCase() === d.titleZh.trim().toLowerCase() ? null : d.titleLatin;
+
+/**
+ * As many of `items` as fit `maxW` in a row at `fs`, whole — a string is
+ * never cut. Shrinks to the 20px floor before giving an item up.
+ */
+function fitRow(
+  items: readonly string[],
+  maxW: number,
+  fs: number,
+  opts: { family: string; weight: number; ls?: number; gap: number },
+): { items: string[]; fs: number } {
+  const width = (t: string, f: number): number =>
+    measureTextExact(t, f, {
+      family: opts.family,
+      weight: opts.weight,
+      letterSpacing: opts.ls ?? 0,
+    });
+  for (let f = fs; f >= 20; f -= 2) {
+    const out: string[] = [];
+    let used = 0;
+    for (const it of items) {
+      const w = width(it, f) + (out.length > 0 ? opts.gap : 0);
+      if (used + w > maxW) break;
+      out.push(it);
+      used += w;
+    }
+    if (out.length === items.length) return { items: out, fs: f };
+    if (f - 2 < 20) return { items: out, fs: f };
+  }
+  return { items: [], fs };
 }
 
 /** `〔 text 〕` — the bracket slogan S01, S07/S08 and S12 all carry. */
@@ -136,11 +180,19 @@ interface BodyOpts {
   anchor?: string;
   x?: number;
   notBefore?: number;
+  /**
+   * Where the content above the band actually ends (the title's last row).
+   * The gap between it and the band top is part of the void the gate
+   * measures above the block, and the split accounts for it.
+   */
+  after?: number;
   align?: "top" | "center";
   /** Override the rows; styles that place the schedule or bullets elsewhere. */
   rows?: string[];
   /** Background the rows sit on, when it is not the band's default. */
   bg?: string;
+  /** Receives every row's baseline, for a style that draws rules under them. */
+  out?: { baselines: number[] };
 }
 
 /**
@@ -219,7 +271,13 @@ export function bodyBlock(
   leading = Math.round(leading * 100) / 100;
 
   const slack = Math.max(0, available - heightAt(size));
-  const above = o.align === "top" ? 0 : splitSlack(d, slack);
+  // The gap under the title counts only when the title band ABUTS the body
+  // band; when the photo lies between them (P08's strip, P10's centre) it
+  // is the photo, not a void, that fills the distance.
+  const tb = slots.bands.title;
+  const abuts = tb.y + tb.h >= b.y - 60;
+  const gapAbove = o.after === undefined || !abuts ? 0 : Math.max(0, top - o.after);
+  const above = o.align === "top" ? 0 : splitSlack(d, slack, gapAbove);
   const flow = new Flow({ ...b, y: top + above });
   const x = o.x ?? (o.anchor === "middle" ? b.x + b.w / 2 : o.anchor === "end" ? b.x + b.w : b.x);
   const wrapped = linesOf(size);
@@ -228,18 +286,22 @@ export function bodyBlock(
       const rowFs = rowPx(i, size);
       const out = wrapped[i]
         .map((line) =>
-          T(
-            {
-              x,
-              y: flow.row(rowFs, leading),
-              fs: rowFs,
-              family,
-              weight: weightOf(i),
-              fill: fill(d, d.palette.ink, bg, 4.5),
-              anchor: o.anchor,
-            },
-            line,
-          ),
+          (() => {
+            const y = flow.row(rowFs, leading);
+            o.out?.baselines.push(y);
+            return T(
+              {
+                x,
+                y,
+                fs: rowFs,
+                family,
+                weight: weightOf(i),
+                fill: fill(d, d.palette.ink, bg, 4.5),
+                anchor: o.anchor,
+              },
+              line,
+            );
+          })(),
         )
         .join("");
       if (i === 0) flow.gap(schedGap(size));
@@ -259,7 +321,7 @@ function titleStack(
   d: SlideData,
   band: Slots["bands"]["title"],
   family: string,
-  startPx: number,
+  startPxIn: number,
   bg: string,
   opts: {
     kicker?: string;
@@ -273,10 +335,22 @@ function titleStack(
     fill?: string;
     text?: string;
   } = {},
-): { svg: string; bottom: number; top: number; fontSize: number; lines: string[] } {
+): {
+  svg: string;
+  bottom: number;
+  top: number;
+  fontSize: number;
+  lines: string[];
+  /** Each title row's baseline. */
+  rows: number[];
+} {
+  let startPx = startPxIn;
   const weight = opts.weight ?? 900;
   const leading = opts.leading ?? 1.38;
   const text = opts.text ?? d.titleZh;
+  // A poster carries its own headline; ours steps down so the two do not
+  // read as one title stamped twice.
+  if (d.poster === true) startPx = Math.round(startPx * 0.85);
   const kickerFs = opts.kickerFs ?? 26;
   const x =
     opts.anchor === "middle"
@@ -295,10 +369,34 @@ function titleStack(
   // from its bottom landed on the tag row. Shrink by steps to the hero floor;
   // past that the treatment gave the style too short a band, and the gate
   // reports the overrun.
-  const heightOf = (pr: { fontSize: number; lines: string[] }): number =>
-    (opts.kicker === undefined ? 0 : lineGap(kickerFs, 1.7)) +
-    lineGap(pr.fontSize, leading) * pr.lines.length +
-    (opts.sub === undefined ? 0 : lineGap(Math.max(22, Math.round(pr.fontSize * 0.23)), 1.5) + 12);
+  // The sub-line WRAPS to two rows at most; it used to end in an ellipsis,
+  // which four audits counted as a cut word.
+  const subLines = (pr: { fontSize: number }): { fs: number; lines: string[] } => {
+    if (opts.sub === undefined) return { fs: 0, lines: [] };
+    let fs = Math.max(22, Math.round(pr.fontSize * 0.23));
+    let lines = wrapByWidth(opts.sub, fs, band.w, {
+      family: FONT_ZH,
+      weight: 700,
+      letterSpacing: opts.subLs ?? 0,
+    });
+    if (lines.length > 2) {
+      fs = 20;
+      lines = wrapByWidth(opts.sub, fs, band.w, {
+        family: FONT_ZH,
+        weight: 700,
+        letterSpacing: opts.subLs ?? 0,
+      });
+    }
+    return { fs, lines: lines.slice(0, 2) };
+  };
+  const heightOf = (pr: { fontSize: number; lines: string[] }): number => {
+    const sl = subLines(pr);
+    return (
+      (opts.kicker === undefined ? 0 : lineGap(kickerFs, 1.7)) +
+      lineGap(pr.fontSize, leading) * pr.lines.length +
+      (sl.lines.length === 0 ? 0 : lineGap(sl.fs, 1.5) * sl.lines.length + 12)
+    );
+  };
   const probe = fitTitle(text, band.w, { family, weight }, startPx, (pr) => heightOf(pr) <= band.h);
   const blockH = heightOf(probe);
   const slack = Math.max(0, band.h - blockH);
@@ -312,7 +410,7 @@ function titleStack(
   const offset =
     opts.align === "bottom"
       ? Math.min(slack, 150)
-      : opts.align === "center" || slack > ceiling * 0.75
+      : opts.align === "center" || (opts.align === undefined && slack > ceiling * 0.75)
         ? slack / 2
         : 0;
   const flow = new Flow({ ...band, y: band.y + offset });
@@ -351,28 +449,25 @@ function titleStack(
     )
     .join("");
   if (opts.sub !== undefined) {
-    const subFs = Math.max(22, Math.round(probe.fontSize * 0.23));
+    const sl = subLines(probe);
     flow.gap(12);
-    const f = fitLine(opts.sub, band.w, subFs, {
-      family: FONT_ZH,
-      weight: 700,
-      ls: opts.subLs ?? 0,
-    });
-    svg += T(
-      {
-        x,
-        y: flow.row(f.fs, 1.5),
-        fs: f.fs,
-        family: FONT_ZH,
-        weight: 700,
-        fill: fill(d, d.palette.brand, bg, 4.5),
-        ls: f.ls,
-        anchor: opts.anchor,
-      },
-      f.text,
-    );
+    for (const line of sl.lines) {
+      svg += T(
+        {
+          x,
+          y: flow.row(sl.fs, 1.5),
+          fs: sl.fs,
+          family: FONT_ZH,
+          weight: 700,
+          fill: fill(d, d.palette.brand, bg, 4.5),
+          ls: opts.subLs,
+          anchor: opts.anchor,
+        },
+        line,
+      );
+    }
   }
-  return { svg, bottom: flow.cursor, top, fontSize: probe.fontSize, lines: probe.lines };
+  return { svg, bottom: flow.cursor, top, fontSize: probe.fontSize, lines: probe.lines, rows };
 }
 
 /**
@@ -417,9 +512,26 @@ function fitTitle(
  * both bounds cannot hold, the band is taller than its content can fill and
  * the gate says so; the answer is more content or larger type.
  */
-const belowMax = (d: SlideData): number => d.canvas.h / 6 - Math.round((160 * d.canvas.h) / 1440);
-function splitSlack(d: SlideData, slack: number): number {
-  return Math.max(0, Math.max(Math.min(slack / 2, 120), slack - belowMax(d)));
+// 64 (80 on 1920), not "the ceiling minus the footer": the gate measures the
+// void to the CTA's cap height and read 231-244px under S13 on Instagram at
+// the old allowance — legal, and still the emptiest region on the slide.
+const belowMax = (d: SlideData): number => Math.round(64 * scale(d));
+function splitSlack(d: SlideData, slack: number, gapAbove = 0): number {
+  // Up to 120 above and `belowMax` below; whatever neither bound can take
+  // is shared evenly, so one side never carries the whole excess.
+  const base = Math.min(slack / 2, 120);
+  const rest = Math.max(0, slack - base - belowMax(d));
+  const pref = Math.max(0, base + rest / 2);
+  // Neither side may open a void the gate rejects. The gate's ceiling is
+  // H/6; the void it measures runs a little past the block on both sides
+  // (the title's descent above, the footer's inner gap below), so each side
+  // is held 60px under it. When the two bounds cross, the band is taller
+  // than its rows can fill, and an even split is the least bad answer —
+  // S01 on P07 opened 242px under the title with the whole excess above.
+  const lim = d.canvas.h / 6 - 60;
+  const hi = Math.max(0, lim - gapAbove);
+  const lo = Math.max(0, slack - lim);
+  return lo <= hi ? Math.min(Math.max(pref, lo), hi) : Math.max(0, (slack - gapAbove) / 2);
 }
 
 /**
@@ -446,44 +558,60 @@ function bodyUntil(slots: Slots, bottom: number): Slots {
   };
 }
 
-/** A footer CTA pair: bracket slogan on the first row, CTA on the second. */
+/**
+ * A footer CTA pair: bracket slogan above, CTA below, and the block's TOP so
+ * the caller can stop its body above it. The slogan wraps to two rows at a
+ * smaller size rather than ending in an ellipsis; if even that is too much,
+ * the theme name stands in for it.
+ */
 function bracketFooter(
   d: SlideData,
   slots: Slots,
-  slogan: string,
+  slogan: string | null,
   bg: string,
   rightReserve = 0,
-): string {
+): { svg: string; top: number } {
   const f = slots.bands.footer;
-  const fs = Math.round(26 * scale(d));
-  const line = fitLine(bracket(slogan), f.w - rightReserve, fs, {
-    family: FONT_ZH,
-    weight: 900,
-    minFs: 20,
-  });
-  const y1 = f.y + fs * 1.3;
-  return (
-    T(
-      {
-        x: f.x,
-        y: y1,
-        fs: line.fs,
-        family: FONT_ZH,
-        weight: 900,
-        fill: fill(d, d.palette.brand, bg, 4.5),
-      },
-      line.text,
-    ) +
-    // A proper leading below the bracket, not a constant offset from the
-    // band's bottom: P02 hands over a 96px footer and the two landed 1.29x
-    // apart, which axis F rejects.
-    cta(d, f.x, y1 + lineGap(ctaPx(d), 1.45), ctaPx(d), bg)
-  );
+  const ctaFs = ctaPx(d);
+  const ctaY = f.y + f.h - Math.round(26 * scale(d));
+  if (slogan === null) return { svg: cta(d, f.x, ctaY, ctaFs, bg), top: ctaY - ctaFs * 0.85 };
+  const maxW = f.w - rightReserve;
+  let fs = Math.round(26 * scale(d));
+  const wrap = (text: string, px: number): string[] =>
+    wrapByWidth(bracket(text), px, maxW, { family: FONT_ZH, weight: 900 });
+  let lines = wrap(slogan, fs);
+  if (lines.length > 1) {
+    fs = Math.max(20, Math.round(22 * scale(d)));
+    lines = wrap(slogan, fs);
+  }
+  if (lines.length > 2) lines = wrap(d.kicker, fs);
+  const stride = lineGap(fs, 1.45);
+  const block = stride * lines.length + lineGap(ctaFs, 1.45);
+  // Anchor the block to the footer's bottom edge; a two-row slogan climbs
+  // above the band, and the caller's body stops above `top`.
+  const first = ctaY - lineGap(ctaFs, 1.45) - stride * (lines.length - 1);
+  const svg =
+    lines
+      .map((l, i) =>
+        T(
+          {
+            x: f.x,
+            y: first + i * stride,
+            fs,
+            family: FONT_ZH,
+            weight: 900,
+            fill: fill(d, d.palette.brand, bg, 4.5),
+          },
+          l,
+        ),
+      )
+      .join("") + cta(d, f.x, ctaY, ctaFs, bg);
+  return { svg, top: ctaY - block };
 }
 
 // ── S01 — cover-classic: densest typographic system ─────────────────────────
-// Left pill-tag rail, right vertical CJK mark, bottom bracket slogan, white
-// pills with a thin ink stroke. Every quadrant loaded.
+// Left pill-tag rail, right vertical CJK mark under an index badge, bottom
+// bracket slogan, white pills with a thin ink stroke. Every quadrant loaded.
 export const s01CoverClassic: StyleExample = (slots, d) => {
   const bg = slots.overPhoto ? d.palette.ink : d.palette.paper;
   const t = slots.bands.title;
@@ -492,24 +620,55 @@ export const s01CoverClassic: StyleExample = (slots, d) => {
   // The mark is four CJK characters or nothing — the theme name when it is
   // CJK, else the title's first four. A Latin post gets no mark: vertical
   // Latin spells one letter per row and is illegible.
-  const cjk = [...(cjkOnly(d.kicker) ? d.kicker : d.titleZh)].filter((c) => /[一-鿿]/.test(c));
+  const cjk = [...(cjkOnly(d.kicker) ? d.kicker : d.titleZh)].filter((c) =>
+    /[\u4E00-\u9FFF]/.test(c),
+  );
   const mark = cjk.slice(0, 4).join("");
   const hasMark = mark.length >= 2;
-  const markCol = hasMark ? 104 : 0;
-  const titleBand = { ...t, w: t.w - markCol - (hasMark ? 20 : 0) };
-  const st = titleStack(d, titleBand, FONT_ZH_SERIF, Math.round(104 * k), bg, {
-    kicker: `${d.kicker} · ${d.index}/${d.total}`,
-  });
+  // The index lives in a badge at the band's top right — S01's own device,
+  // not the small top-left kicker four other styles used to share.
+  const badgeFs = Math.round(24 * k);
+  const badgeText = hasMark ? String(d.index) : `${d.index}/${d.total}`;
+  const badgeW = Math.max(
+    Math.round(52 * k),
+    measureTextExact(badgeText, badgeFs, { family: FONT_ZH, weight: 900 }) + 28,
+  );
+  const badgeH = Math.round(52 * k);
+  const col = Math.max(badgeW, hasMark ? 104 : 0);
+  const titleBand = { ...t, w: t.w - col - 20 };
+  const st = titleStack(d, titleBand, FONT_ZH_SERIF, Math.round(104 * k), bg);
+  const badgeX = t.x + t.w - col / 2;
+  const badge =
+    R(
+      badgeX - badgeW / 2,
+      t.y,
+      badgeW,
+      badgeH,
+      d.palette.paper,
+      ` stroke="${fill(d, d.palette.ink, d.palette.paper)}" stroke-width="2"`,
+    ) +
+    T(
+      {
+        x: badgeX,
+        y: t.y + badgeH / 2 + badgeFs * 0.36,
+        fs: badgeFs,
+        family: FONT_ZH,
+        weight: 900,
+        fill: fill(d, d.palette.ink, d.palette.paper, 4.5),
+        anchor: "middle",
+      },
+      badgeText,
+    );
+  const markTop = t.y + badgeH + 44;
   const markFs = hasMark
-    ? Math.max(40, Math.min(72, Math.floor((t.h - 24) / mark.length / 1.12)))
+    ? Math.max(40, Math.min(72, Math.floor((t.h - badgeH - 64) / mark.length / 1.12)))
     : 0;
-  const markX = t.x + t.w - markCol / 2;
   const markSvg = hasMark
-    ? `<line x1="${(t.x + t.w - markCol - 10).toFixed(1)}" y1="${t.y.toFixed(1)}" x2="${(t.x + t.w - markCol - 10).toFixed(1)}" y2="${(t.y + markFs * mark.length * 1.12 + 16).toFixed(1)}" stroke="${fill(d, d.palette.brand, bg, 3)}" stroke-width="2" stroke-opacity="0.6"/>` +
+    ? `<line x1="${(t.x + t.w - col - 10).toFixed(1)}" y1="${markTop.toFixed(1)}" x2="${(t.x + t.w - col - 10).toFixed(1)}" y2="${(markTop + markFs * mark.length * 1.12 + 8).toFixed(1)}" stroke="${fill(d, d.palette.brand, bg, 3)}" stroke-width="2" stroke-opacity="0.6"/>` +
       T(
         {
-          x: markX,
-          y: t.y + 8,
+          x: badgeX,
+          y: markTop,
           fs: markFs,
           family: FONT_ZH_SERIF,
           weight: 900,
@@ -520,53 +679,70 @@ export const s01CoverClassic: StyleExample = (slots, d) => {
       )
     : "";
 
+  // The footer first: its bracket may climb, and the body stops above it.
+  const footer = bracketFooter(d, slots, latinEcho(d) ?? d.kicker, footerBg(slots, d));
+  const bodySlots = bodyUntil(slots, footer.top - 24);
+  const bb = bodySlots.bands.body;
+
   // Pills stack down the LEFT of the body band as a rail; the facts sit to
-  // their right. White fill, thin ink stroke, per the catalog row.
-  const pillFs = Math.round(24 * k);
-  const pillH = Math.round(pillFs * 1.9);
-  // A tall body band (P08, P09 with a wide source) keeps one bullet as a
-  // fact row instead of a pill, so two rows do not sit alone in 450px.
-  const pillCount =
-    b.h > 400 ? Math.max(1, Math.min(3, d.bullets.length) - 1) : Math.min(3, d.bullets.length);
-  const tags = d.bullets.slice(0, pillCount).map((x) => x.slice(0, 10));
-  const pillWidths = tags.map(
-    (x) => measureTextExact(x, pillFs, { family: FONT_ZH, weight: 700 }) + 36,
-  );
-  const railW = tags.length > 0 ? Math.max(...pillWidths) : 0;
-  const bodyTop = Math.max(b.y, st.bottom + 24);
-  const pillsH = tags.length * (pillH + 10);
-  const pillTop = bodyTop + splitSlack(d, Math.max(0, b.y + b.h - bodyTop - pillsH));
-  const pills = tags
-    .map((x, i) => {
+  // their right. White fill, thin ink stroke. A pill holds its WHOLE bullet:
+  // it shrinks to the 20px floor, and a bullet that still will not fit half
+  // the band becomes a fact row instead of a cut word.
+  const pillMaxW = bb.w * 0.5;
+  const pillH = Math.round(24 * k * 1.9);
+  const wanted =
+    bb.h > 400 ? Math.max(1, Math.min(3, d.bullets.length) - 1) : Math.min(3, d.bullets.length);
+  const pills: Array<{ text: string; fs: number; w: number }> = [];
+  const rows: string[] = [];
+  d.bullets.slice(0, 3).forEach((x, i) => {
+    let fs = Math.round(24 * k);
+    let w = measureTextExact(x, fs, { family: FONT_ZH, weight: 700 }) + 36;
+    while (w > pillMaxW && fs > 20) {
+      fs -= 1;
+      w = measureTextExact(x, fs, { family: FONT_ZH, weight: 700 }) + 36;
+    }
+    if (i < wanted && w <= pillMaxW) pills.push({ text: x, fs, w });
+    else rows.push(x);
+  });
+  const railW = pills.length > 0 ? Math.max(...pills.map((p) => p.w)) : 0;
+  const bodyTop = Math.max(bb.y, st.bottom + 24);
+  const pillsH = pills.length * (pillH + 10);
+  const pillTop = bodyTop + splitSlack(d, Math.max(0, bb.y + bb.h - bodyTop - pillsH));
+  const pillSvg = pills
+    .map((p, i) => {
       const y = pillTop + i * (pillH + 10);
       return (
         R(
-          b.x,
+          bb.x,
           y,
-          pillWidths[i],
+          p.w,
           pillH,
           d.palette.paper,
           ` rx="${pillH / 2}" stroke="${d.palette.ink}" stroke-width="2"`,
         ) +
         T(
           {
-            x: b.x + pillWidths[i] / 2,
-            y: y + pillH / 2 + pillFs * 0.36,
-            fs: pillFs,
+            x: bb.x + p.w / 2,
+            y: y + pillH / 2 + p.fs * 0.36,
+            fs: p.fs,
             family: FONT_ZH,
             fill: fill(d, d.palette.ink, d.palette.paper, 4.5),
             anchor: "middle",
           },
-          x,
+          p.text,
         )
       );
     })
     .join("");
   const factsSlots: Slots = {
-    ...slots,
+    ...bodySlots,
     bands: {
-      ...slots.bands,
-      body: { ...b, x: b.x + (railW > 0 ? railW + 28 : 0), w: b.w - (railW > 0 ? railW + 28 : 0) },
+      ...bodySlots.bands,
+      body: {
+        ...bb,
+        x: bb.x + (railW > 0 ? railW + 28 : 0),
+        w: bb.w - (railW > 0 ? railW + 28 : 0),
+      },
     },
   };
   return {
@@ -574,13 +750,15 @@ export const s01CoverClassic: StyleExample = (slots, d) => {
     over:
       scrim(slots, d) +
       st.svg +
+      badge +
       markSvg +
-      pills +
+      pillSvg +
       bodyBlock(d, factsSlots, bodyPx(d), FONT_ZH, {
-        rows: [d.schedule, metaRows(d)[1], ...d.bullets.slice(pillCount, 3)],
+        rows: [d.schedule, metaRows(d)[1], ...rows],
         notBefore: bodyTop,
+        after: st.bottom,
       }) +
-      bracketFooter(d, slots, d.titleLatin, footerBg(slots, d)),
+      footer.svg,
   };
 };
 
@@ -591,11 +769,15 @@ export const s02OvalFrame: StyleExample = (slots, d) => {
   const f = slots.bands.footer;
   const k = scale(d);
   // Right rail: paired CJK / EN label groups, `都市 / URBANUTOPIA`.
-  const railW = 236;
+  // The rail needs a wide band: P02's tall variant hands over ~400px, and a
+  // 64px oval column set the title one letter per row.
+  const hasRail = t.w >= 700;
+  const railW = hasRail ? 236 : 0;
   const railX = t.x + t.w;
   const labelFs = Math.round(26 * k);
   const latinFs = Math.max(20, Math.round(20 * k));
-  const latinLines = wrapByWidth(d.titleLatin.toUpperCase(), latinFs, railW, {
+  const echo = latinEcho(d);
+  const latinLines = wrapByWidth((echo ?? "").toUpperCase(), latinFs, Math.max(railW, 1), {
     family: FONT_ZH,
     weight: 700,
     letterSpacing: 2,
@@ -651,33 +833,92 @@ export const s02OvalFrame: StyleExample = (slots, d) => {
     })();
   // The oval: the title sits inside an ellipse, so it is set narrower than the
   // band and centred, and the ellipse is drawn round the measured block.
-  const inner = { x: t.x + 40, y: t.y, w: t.w - railW - 100, h: t.h };
-  const st = titleStack(d, inner, FONT_ZH_ROUND, Math.round(92 * k), bg, {
-    anchor: "middle",
-    align: "top",
-    weight: 800,
-    leading: 1.3,
-  });
+  // 40px of headroom and 36 below: the frame's arc rises above the first
+  // row and falls under the last, and a title set to the band's edges left
+  // it nowhere to go but off the canvas above and into the photo below.
+  const inner = hasRail
+    ? { x: t.x + 40, y: t.y + 40, w: t.w - railW - 100, h: t.h - 76 }
+    : { x: t.x + 20, y: t.y + 40, w: t.w - 40, h: t.h - 76 };
+  // Top-aligned — S02's own height among the styles — unless that leaves a
+  // void under the title the gate rejects (Instagram's 734px band on P10
+  // left 388px; P08's strip on RedNote 362px). Then the stack drops to the
+  // lower third of its slack: the rail breaks the space above it, and what
+  // remains below clears the ceiling.
+  const stackOpts = { anchor: "middle", align: "top" as const, weight: 800, leading: 1.3 };
+  let st = titleStack(d, inner, FONT_ZH_ROUND, Math.round(92 * k), bg, stackOpts);
+  const slack = inner.y + inner.h - st.bottom;
+  if (slack > d.canvas.h / 6 - 60) {
+    const shift = Math.round(slack * 0.6);
+    st = titleStack(
+      d,
+      { ...inner, y: inner.y + shift, h: inner.h - shift },
+      FONT_ZH_ROUND,
+      Math.round(92 * k),
+      bg,
+      stackOpts,
+    );
+  }
   const cx = inner.x + inner.w / 2;
   const cy = (st.top + st.bottom) / 2;
-  const widest = Math.max(
-    ...st.lines.map((l) =>
-      measureTextExact(l, st.fontSize, { family: FONT_ZH_ROUND, weight: 800 }),
-    ),
-  );
-  const oval = `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${(widest / 2 + 44).toFixed(1)}" ry="${((st.bottom - st.top) / 2 + 30).toFixed(1)}" fill="none" stroke="${fill(d, d.palette.brand, bg, 3)}" stroke-width="3"/>`;
+  // An ellipse narrows toward its top and bottom, so it is sized to hold
+  // every row's CORNERS, not the widest row at the centre: for a row whose
+  // corner sits dy from the centre, the half-width the ellipse has there is
+  // rx·√(1 − (dy/ry)²). Sized to the widest row alone, a five-row Instagram
+  // title ran its first and last rows through the stroke.
+  const rxFor = (ry: number): number =>
+    Math.max(
+      ...st.lines.map((l, i) => {
+        // The row's INK, not its layout box: cap height 0.8em above the
+        // baseline, 0.12em of descent below, a 0.1em side bearing each end.
+        const hw =
+          measureTextExact(l, st.fontSize, { family: FONT_ZH_ROUND, weight: 800 }) / 2 -
+          st.fontSize * 0.1;
+        const corners = [st.rows[i] - st.fontSize * 0.8, st.rows[i] + st.fontSize * 0.12];
+        return Math.max(
+          ...corners.map((y) => hw / Math.sqrt(Math.max(0.05, 1 - ((y - cy) / ry) ** 2))),
+        );
+      }),
+    ) + 24;
+  // …and never wider than the title's own region, or it would run off the
+  // canvas and through the rail. When the flat ellipse is too wide it grows
+  // TALLER first (a rounder oval round one row); a stack too tall for any
+  // ellipse of that width is framed by a stadium of the same height — the
+  // same stroke, rounded ends, every row inside it.
+  const rightLimit = hasRail ? railX - railW - 16 : t.x + t.w + 24;
+  const rxMax = Math.min(cx - 24, rightLimit - cx);
+  // The frame's foot stays above the photo: its arc was 4–26px into the
+  // picture on two audited slides.
+  const footLimit = t.y + t.h - 8;
+  const half = (st.bottom - st.top) / 2;
+  const ryBase = Math.max(half + 8, Math.min(half + 30, footLimit - cy));
+  let ry = ryBase;
+  let rx = rxFor(ry);
+  while (rx > rxMax && ry < ryBase * 1.8 && cy - ry > t.y - 40 && cy + ry < footLimit - 6) {
+    ry += 6;
+    rx = rxFor(ry);
+  }
+  const stroke = `fill="none" stroke="${fill(d, d.palette.brand, bg, 3)}" stroke-width="3"`;
+  const oval =
+    rx <= rxMax
+      ? `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" ${stroke}/>`
+      : `<rect x="${(cx - rxMax).toFixed(1)}" y="${(cy - ryBase).toFixed(1)}" width="${(rxMax * 2).toFixed(1)}" height="${(ryBase * 2).toFixed(1)}" rx="${(Math.min(rxMax, ryBase) / 2).toFixed(1)}" ${stroke}/>`;
+  const frameBottom = rx <= rxMax ? cy + ry : cy + ryBase;
   // The ribbon: a solid brand band with the CTA reversed inside it.
   const ribbonH = Math.max(f.h, Math.round(84 * k));
   const ribbonY = d.canvas.h - ribbonH;
+  // The ribbon is painted AFTER the footer scrim: under it, the scrim
+  // covered the brand ground and the CTA chosen for that ground was ink on
+  // ink over P02's photo.
   return {
-    under: R(0, ribbonY, d.canvas.w, ribbonH, d.palette.brand),
+    under: "",
     over:
       scrim(slots, d) +
+      R(0, ribbonY, d.canvas.w, ribbonH, d.palette.brand) +
       oval +
       st.svg +
-      rail +
+      (hasRail ? rail : "") +
       bodyBlock(d, bodyUntil(slots, ribbonY - 24), bodyPx(d), FONT_ZH_ROUND, {
-        notBefore: st.bottom + 40,
+        notBefore: Math.max(st.bottom + 40, frameBottom + 24),
       }) +
       cta(
         d,
@@ -734,22 +975,43 @@ export const s03QuietGrid: StyleExample = (slots, d) => {
   const pool = [...d.bullets.slice(bodyBullets.length), d.venue, d.price].filter(
     (x, i, a) => x && a.indexOf(x) === i,
   );
-  const tags = pool.slice(0, 4);
-  const cols = tags.length;
-  const tagFs = Math.round(22 * k);
+  // As many whole tags as fit in equal columns at ≥20px — a column never
+  // ends in an ellipsis. Try four columns, then three, then two.
+  let tags: string[] = [];
+  let tagFs = Math.round(22 * k);
+  const fitsCol = (x: string, fs: number, colW: number): boolean =>
+    measureTextExact(x, fs, { family: FONT_ZH, weight: 700 }) <= colW - 28;
+  for (const n of [4, 3, 2]) {
+    const candidates = pool.slice(0, n);
+    if (candidates.length < n) continue;
+    let fs = Math.round(22 * k);
+    while (fs > 20 && !candidates.every((x) => fitsCol(x, fs, f.w / n))) fs -= 1;
+    if (candidates.every((x) => fitsCol(x, fs, f.w / n))) {
+      tags = candidates;
+      tagFs = fs;
+      break;
+    }
+  }
+  if (tags.length === 0)
+    tags = pool
+      .slice(0, 1)
+      .filter((x) => measureTextExact(x, 20, { family: FONT_ZH, weight: 700 }) <= f.w - 28);
+  const cols = Math.max(1, tags.length);
   const colW = f.w / cols;
   // Two rows need ~110px of footer. P02 hands over less, so the tag row then
   // sits just above the footer band and the body stops above IT.
   const twoRows = f.h >= Math.round(110 * k);
-  const rowY = twoRows ? f.y + Math.round(tagFs * 1.6) : f.y - Math.round(16 * k);
+  // Above the footer band the row must also clear the SCRIM a bleed lays
+  // from 24px above the band — ink on that scrim is invisible.
+  const rowY = twoRows ? f.y + Math.round(tagFs * 1.6) : f.y - 24 - Math.round(tagFs * 0.5);
   const bodySlots = twoRows ? slots : bodyUntil(slots, rowY - tagFs * 1.6);
   const tagSvg = tags
     .map((x, i) => {
-      const line = fitLine(x, colW - 28, tagFs, { family: FONT_ZH, weight: 700, minFs: 16 });
+      const line = { text: x, fs: tagFs };
       const divider =
         i === 0
           ? ""
-          : `<line x1="${(f.x + i * colW).toFixed(1)}" y1="${(rowY - tagFs * 1.1).toFixed(1)}" x2="${(f.x + i * colW).toFixed(1)}" y2="${(rowY + tagFs * 0.4).toFixed(1)}" stroke="${fill(d, d.palette.ink, d.palette.paper, 3)}" stroke-opacity="0.35" stroke-width="1.5"/>`;
+          : `<line x1="${(f.x + i * colW).toFixed(1)}" y1="${(rowY - tagFs * 1.1).toFixed(1)}" x2="${(f.x + i * colW).toFixed(1)}" y2="${(rowY + tagFs * 0.4).toFixed(1)}" stroke="${fill(d, d.palette.ink, twoRows ? footerBg(slots, d) : bg, 3)}" stroke-opacity="0.35" stroke-width="1.5"/>`;
       return (
         divider +
         T(
@@ -758,7 +1020,7 @@ export const s03QuietGrid: StyleExample = (slots, d) => {
             y: rowY,
             fs: line.fs,
             family: FONT_ZH,
-            fill: fill(d, d.palette.ink, d.palette.paper, 4.5),
+            fill: fill(d, d.palette.ink, twoRows ? footerBg(slots, d) : bg, 4.5),
             anchor: "middle",
           },
           line.text,
@@ -767,7 +1029,7 @@ export const s03QuietGrid: StyleExample = (slots, d) => {
     })
     .join("");
   const ruleY = rowY - tagFs * 1.5;
-  const rule = `<line x1="${f.x.toFixed(1)}" y1="${ruleY.toFixed(1)}" x2="${(f.x + f.w).toFixed(1)}" y2="${ruleY.toFixed(1)}" stroke="${fill(d, d.palette.ink, d.palette.paper, 3)}" stroke-opacity="0.35" stroke-width="1.5"/>`;
+  const rule = `<line x1="${f.x.toFixed(1)}" y1="${ruleY.toFixed(1)}" x2="${(f.x + f.w).toFixed(1)}" y2="${ruleY.toFixed(1)}" stroke="${fill(d, d.palette.ink, twoRows ? footerBg(slots, d) : bg, 3)}" stroke-opacity="0.35" stroke-width="1.5"/>`;
   return {
     under: "",
     over:
@@ -819,7 +1081,10 @@ export const s04ColorBlock: StyleExample = (slots, d) => {
       },
       pillText,
     );
-  const titleBand = { ...t, y: t.y + pillH + 20, h: t.h - pillH - 20 };
+  // The schedule row follows the title INSIDE the block, so the title fits
+  // the band less that row: a three-line title had pushed it onto the photo.
+  const schedFs0 = Math.max(SCHEDULE_MIN_PX, Math.round(44 * k));
+  const titleBand = { ...t, y: t.y + pillH + 20, h: t.h - pillH - 20 - schedFs0 * 1.5 };
   const st = titleStack(d, titleBand, FONT_ZH_DISPLAY, Math.round(108 * k), brand, {
     fill: onBrand,
   });
@@ -849,8 +1114,21 @@ export const s05MegaLetterFrame: StyleExample = (slots, d) => {
   const t = slots.bands.title;
   const W = d.canvas.w;
   const H = d.canvas.h;
-  const mega = Math.round(140 * scale(d));
   const glyphs = [...d.titleZh].slice(0, 4);
+  // The frame is sized from the TITLE (≤1.4× it) and set at 0.6 opacity, so
+  // the title stays the largest opaque element — three audited slides had
+  // 140px corner glyphs dwarfing a 70px title.
+  const gapTop0 = Math.round(140 * scale(d)) + 34;
+  const gapBottom0 = slots.photos.length > 0 ? slots.photos[0].rect.y : t.y + t.h;
+  const probe = titleStack(
+    d,
+    { x: t.x + 96, y: gapTop0, w: t.w - 192, h: Math.max(120, gapBottom0 - gapTop0) },
+    FONT_ZH_SERIF,
+    Math.round(84 * scale(d)),
+    bg,
+    { anchor: "middle", align: "center" },
+  );
+  const mega = Math.min(Math.round(140 * scale(d)), Math.floor(probe.fontSize * 1.4));
   const corners: Array<{ x: number; y: number; anchor?: string }> = [
     { x: 52, y: mega + 8 },
     { x: W - 52, y: mega + 8, anchor: "end" },
@@ -868,6 +1146,7 @@ export const s05MegaLetterFrame: StyleExample = (slots, d) => {
           weight: 900,
           fill: fill(d, d.palette.brand, bg, 3),
           anchor: corners[i].anchor,
+          opacity: 0.6,
         },
         g,
       ),
@@ -880,7 +1159,10 @@ export const s05MegaLetterFrame: StyleExample = (slots, d) => {
   const gapTop = mega + 34;
   const gapBottom = slots.photos.length > 0 ? slots.photos[0].rect.y : t.y + t.h;
   const inner = { x: t.x + 96, y: gapTop, w: t.w - 192, h: Math.max(120, gapBottom - gapTop) };
-  const st = titleStack(d, inner, FONT_ZH_SERIF, 70, bg, { anchor: "middle", align: "center" });
+  const st = titleStack(d, inner, FONT_ZH_SERIF, Math.round(84 * scale(d)), bg, {
+    anchor: "middle",
+    align: "center",
+  });
   const f = slots.bands.footer;
   // The lower corner glyphs are chrome at the canvas floor, so the body's band
   // stops above them — and it has to be expressed as a DEDUCTION, not as an
@@ -907,6 +1189,10 @@ export const s06CrossingType: StyleExample = (slots, d) => {
   // top and left the whole band as a void — so take the first photo that
   // starts under the band, and without one there is no seam to cross.
   const below = slots.photos.find((ph) => ph.rect.y >= t.y);
+  // No photo below the band (P07 bleeds the TOP): there is no seam to cross,
+  // and the reversed half would fall on paper — which is how a title came out
+  // cut in two. Then the title is set plain, in one colour.
+  const straddle = below !== undefined;
   const seam = below ? below.rect.y + 86 : t.y + t.h;
   const fitted = fitTitle(
     d.titleZh,
@@ -930,55 +1216,77 @@ export const s06CrossingType: StyleExample = (slots, d) => {
   // 0.7 of the ceiling from the band's top: the void the gate measures runs
   // from the canvas edge to the kicker's cap height, above the baseline.
   const maxShift = Math.max(0, (d.canvas.h / 6) * 0.7 - (kickerY - t.y));
-  const shift = Math.min(wanted, maxShift);
+  const shift = straddle ? Math.min(wanted, maxShift) : 0;
   const idT = `s06t${d.index}`;
   const idB = `s06b${d.index}`;
+  const kickerText = `${d.kicker} · ${d.index}/${d.total}`;
+  const kickerW = measureTextExact(kickerText, 26, {
+    family: FONT_ZH,
+    weight: 900,
+    letterSpacing: 6,
+  });
   const above = fill(d, d.palette.ink, d.palette.paper);
   return {
-    under:
-      `<defs><clipPath id="${idT}"><rect x="0" y="0" width="${d.canvas.w}" height="${seam.toFixed(1)}"/></clipPath>` +
-      `<clipPath id="${idB}"><rect x="0" y="${seam.toFixed(1)}" width="${d.canvas.w}" height="${(d.canvas.h - seam).toFixed(1)}"/></clipPath></defs>`,
+    under: straddle
+      ? `<defs><clipPath id="${idT}"><rect x="0" y="0" width="${d.canvas.w}" height="${seam.toFixed(1)}"/></clipPath>` +
+        `<clipPath id="${idB}"><rect x="0" y="${seam.toFixed(1)}" width="${d.canvas.w}" height="${(d.canvas.h - seam).toFixed(1)}"/></clipPath></defs>`
+      : "",
     over:
       scrim(slots, d) +
+      // S06's kicker sits flush RIGHT with a short rule to its left — its
+      // own device, not the top-left line other styles used to share.
+      `<line x1="${(t.x + t.w - kickerW - 84).toFixed(1)}" y1="${(Math.max(kickerY, kickerY + shift) - 9).toFixed(1)}" x2="${(t.x + t.w - kickerW - 20).toFixed(1)}" y2="${(Math.max(kickerY, kickerY + shift) - 9).toFixed(1)}" stroke="${fill(d, d.palette.brand, d.palette.paper, 3)}" stroke-width="3"/>` +
       T(
         {
-          x: t.x,
+          x: t.x + t.w,
           y: Math.max(kickerY, kickerY + shift),
           fs: 26,
           family: FONT_ZH,
           weight: 900,
           fill: fill(d, d.palette.brand, d.palette.paper, 4.5),
           ls: 6,
+          anchor: "end",
         },
-        `${d.kicker} · ${d.index}/${d.total}`,
+        kickerText,
       ) +
       fitted.lines
-        .map(
-          (l, i) =>
-            T(
-              {
-                x: t.x,
-                y: rows[i] + shift,
-                fs: fitted.fontSize,
-                family: FONT_ZH_SERIF,
-                weight: 900,
-                fill: above,
-                extra: ` clip-path="url(#${idT})"`,
-              },
-              l,
-            ) +
-            T(
-              {
-                x: t.x,
-                y: rows[i] + shift,
-                fs: fitted.fontSize,
-                family: FONT_ZH_SERIF,
-                weight: 900,
-                fill: d.palette.paper,
-                extra: ` clip-path="url(#${idB})"`,
-              },
-              l,
-            ),
+        .map((l, i) =>
+          straddle
+            ? T(
+                {
+                  x: t.x,
+                  y: rows[i] + shift,
+                  fs: fitted.fontSize,
+                  family: FONT_ZH_SERIF,
+                  weight: 900,
+                  fill: above,
+                  extra: ` clip-path="url(#${idT})"`,
+                },
+                l,
+              ) +
+              T(
+                {
+                  x: t.x,
+                  y: rows[i] + shift,
+                  fs: fitted.fontSize,
+                  family: FONT_ZH_SERIF,
+                  weight: 900,
+                  fill: d.palette.paper,
+                  extra: ` clip-path="url(#${idB})"`,
+                },
+                l,
+              )
+            : T(
+                {
+                  x: t.x,
+                  y: rows[i],
+                  fs: fitted.fontSize,
+                  family: FONT_ZH_SERIF,
+                  weight: 900,
+                  fill: above,
+                },
+                l,
+              ),
         )
         .join("") +
       // High-energy: the facts set flush right, opposite the title — and above
@@ -1034,29 +1342,41 @@ function edgeAnchored(stripAtBottom: boolean): StyleExample {
       : titleStack(d, inner, FONT_ZH_SERIF, Math.round(76 * k), bg);
     // The large bracket sub-slogan: under the title on S07, above the CTA on S08.
     const bracketFs = Math.round(30 * k);
-    const slogan = fitLine(bracket(d.titleLatin), inner.w, bracketFs, {
-      family: FONT_ZH_SERIF,
-      weight: 900,
-      minFs: 22,
-    });
-    const tags = (d.bullets.length > 0 ? d.bullets : [d.kicker])
-      .slice(0, 4)
-      .map((x) => x.slice(0, 9));
+    const echo = latinEcho(d);
+    const slogan =
+      echo === null
+        ? null
+        : fitLine(bracket(echo), inner.w, bracketFs, {
+            family: FONT_ZH_SERIF,
+            weight: 900,
+            minFs: 22,
+          });
+    // Whole tags only: as many as the strip holds at ≥20px, never a cut word
+    // ("Foundatio", "Hybrid: o" on two audited slides).
+    const fittedTags = fitRow(
+      d.bullets.length > 0 ? d.bullets.slice(0, 4) : [d.kicker],
+      d.canvas.w - 104,
+      tagFs,
+      { family: FONT_ZH, weight: 700, ls: 3, gap: 46 },
+    );
+    const tags = fittedTags.items;
+    const tagFsFit = fittedTags.fs;
     let tx = 52;
     const tagSvg = tags
       .map((x) => {
         const el = T(
           {
             x: tx,
-            y: stripY + stripH / 2 + tagFs * 0.36,
-            fs: tagFs,
+            y: stripY + stripH / 2 + tagFsFit * 0.36,
+            fs: tagFsFit,
             family: FONT_ZH,
             fill: d.palette.paper,
             ls: 3,
           },
           x,
         );
-        tx += measureTextExact(x, tagFs, { family: FONT_ZH, weight: 700, letterSpacing: 3 }) + 46;
+        tx +=
+          measureTextExact(x, tagFsFit, { family: FONT_ZH, weight: 700, letterSpacing: 3 }) + 46;
         return el;
       })
       .join("");
@@ -1067,8 +1387,15 @@ function edgeAnchored(stripAtBottom: boolean): StyleExample {
     const ctaFs = ctaPx(d);
     const ctaY = (stripAtBottom ? stripY : d.canvas.h) - 34;
     const sloganTopY = stripAtBottom ? st.bottom + bracketFs * 1.2 : ctaY - lineGap(ctaFs + 6, 1.5);
-    const bodyTop = stripAtBottom ? sloganTopY + bracketFs * 0.5 + 20 : st.bottom + 26;
-    const bodyBottom = stripAtBottom ? ctaY - ctaFs * 1.6 : sloganTopY - bracketFs * 1.4;
+    const bodyTop =
+      slogan !== null && stripAtBottom ? sloganTopY + bracketFs * 0.5 + 20 : st.bottom + 26;
+    // The body stays inside the band the treatment handed over: sizing it to
+    // the CTA alone ran rows over P02's photo.
+    const bandBottom = slots.bands.body.y + slots.bands.body.h;
+    const bodyBottom = Math.min(
+      bandBottom,
+      slogan !== null && !stripAtBottom ? sloganTopY - bracketFs * 1.4 : ctaY - ctaFs * 1.6,
+    );
     const bodySlots: Slots = {
       ...slots,
       bands: {
@@ -1128,17 +1455,19 @@ function edgeAnchored(stripAtBottom: boolean): StyleExample {
         scrim(slots, d) +
         railText +
         st.svg +
-        T(
-          {
-            x: inner.x,
-            y: sloganTopY,
-            fs: slogan.fs,
-            family: FONT_ZH_SERIF,
-            weight: 900,
-            fill: fill(d, d.palette.brand, bg, 4.5),
-          },
-          slogan.text,
-        ) +
+        (slogan === null
+          ? ""
+          : T(
+              {
+                x: inner.x,
+                y: sloganTopY,
+                fs: slogan.fs,
+                family: FONT_ZH_SERIF,
+                weight: 900,
+                fill: fill(d, d.palette.brand, stripAtBottom ? bg : footerBg(slots, d), 4.5),
+              },
+              slogan.text,
+            )) +
         bodyBlock(d, bodySlots, bodyPx(d), FONT_ZH, { x: inner.x, notBefore: bodyTop }) +
         `<rect x="0" y="${stripY}" width="${d.canvas.w}" height="${stripH}" fill="${fill(d, d.palette.ink, d.palette.paper)}"/>` +
         tagSvg +
@@ -1192,10 +1521,25 @@ export const s09CollageStrips: StyleExample = (slots, d) => {
     rays;
   const inner = { ...t, w: t.w - (sunR + 18) * 2 - 12 };
   // At the band's foot, under the strips: S02, S03 and S11 already centre.
-  const st = titleStack(d, inner, FONT_ZH_SERIF, Math.round(94 * k), bg, { align: "bottom" });
+  const st = titleStack(
+    d,
+    { ...inner, y: inner.y + Math.round(40 * k), h: inner.h - Math.round(40 * k) },
+    FONT_ZH_SERIF,
+    Math.round(94 * k),
+    bg,
+    { align: "bottom" },
+  );
   // The handwritten Latin tag, tilted like a sticker.
   const tagFs = Math.round(32 * k);
-  const tagY = st.bottom + tagFs * 1.1;
+  // The tag stays clear of the photo: when the title band leaves it no room
+  // below the title it goes above the title instead (it landed on the sky of
+  // two audited slides).
+  const photoTop =
+    slots.photos.length > 0 ? Math.min(...slots.photos.map((ph) => ph.rect.y)) : t.y + t.h;
+  const tagY =
+    st.bottom + tagFs * 1.1 + tagFs * 0.3 > photoTop - 12
+      ? t.y + tagFs * 0.9
+      : st.bottom + tagFs * 1.1;
   const tag = T(
     {
       x: t.x + 6,
@@ -1206,7 +1550,7 @@ export const s09CollageStrips: StyleExample = (slots, d) => {
       fill: fill(d, d.palette.brand, bg, 4.5),
       extra: ` transform="rotate(-4 ${(t.x + 6).toFixed(1)} ${tagY.toFixed(1)})"`,
     },
-    `${d.titleLatin} · ${d.index}/${d.total}`,
+    `${latinEcho(d) ?? d.kicker} · ${d.index}/${d.total}`,
   );
   return {
     under: strips,
@@ -1239,15 +1583,46 @@ function handwriting(withHighlighter: boolean): StyleExample {
     // styles. In a TALL band either one opens a void the gate rejects, so
     // there both move toward the centre, still offset from each other.
     const subFs = Math.round(24 * k);
-    const blockH = lineGap(fitted.fontSize, 1.42) * fitted.lines.length + 10 + lineGap(subFs, 1.5);
+    const blockH =
+      lineGap(fitted.fontSize, 1.42) * fitted.lines.length +
+      10 +
+      (latinEcho(d) === null ? 0 : lineGap(subFs, 1.5));
     const slack = Math.max(0, t.h - blockH);
     // …and never so high that the gap under the block passes the ceiling.
     const offset = Math.max(
       Math.min(150, slack / 2 + (withHighlighter ? -60 : 30)),
-      slack - (d.canvas.h / 6) * 0.9,
+      slack - (d.canvas.h / 6) * 0.8,
       0,
     );
-    const flow = new Flow({ ...t, y: t.y + offset });
+    // The notebook's header: the kicker, hand-written and right-aligned at
+    // the band's top like a subject line, under a short dashed rule. It is
+    // S10/S11's own kicker device, and on a tall band it is also what keeps
+    // the space above the title from reading as an empty page.
+    const headFs = Math.round(28 * k);
+    const headFit = fitLine(d.kicker, Math.round(t.w * 0.6), headFs, {
+      family: FONT_ZH_BRUSH,
+      weight: 800,
+    });
+    const headY = t.y + headFit.fs;
+    const headW = measureTextExact(headFit.text, headFit.fs, {
+      family: FONT_ZH_BRUSH,
+      weight: 800,
+    });
+    const head =
+      T(
+        {
+          x: t.x + t.w,
+          y: headY,
+          fs: headFit.fs,
+          family: FONT_ZH_BRUSH,
+          weight: 800,
+          fill: fill(d, d.palette.accent, bg, 4.5),
+          anchor: "end",
+        },
+        headFit.text,
+      ) +
+      `<line x1="${(t.x + t.w - headW).toFixed(1)}" y1="${(headY + 10).toFixed(1)}" x2="${(t.x + t.w).toFixed(1)}" y2="${(headY + 10).toFixed(1)}" stroke="${fill(d, d.palette.accent, bg, 3)}" stroke-opacity="0.6" stroke-width="2" stroke-dasharray="3 5"/>`;
+    const flow = new Flow({ ...t, y: t.y + Math.max(offset, headFit.fs + 24) });
     const rows = flow.block(fitted, 1.42);
     const lastW = measureTextExact(fitted.lines[fitted.lines.length - 1], fitted.fontSize, {
       family: FONT_ZH_BRUSH,
@@ -1263,21 +1638,39 @@ function handwriting(withHighlighter: boolean): StyleExample {
           ' rx="6" opacity="0.28"',
         )
       : "";
+    const echo = latinEcho(d);
     flow.gap(10);
-    const subY = flow.row(subFs, 1.5);
-    // Notebook rules across the body band — the "notebook-page margin" of the
-    // catalog row — with the red margin line down the left. S11 rules dotted.
-    const ruleGap = Math.round(46 * k);
+    const subY = echo === null ? flow.cursor : flow.row(subFs, 1.5);
+    // Notebook rules sit UNDER the rows, like ruled paper — drawn from the
+    // rows' own baselines rather than every 46px, which struck through the
+    // text on an audited slide. Rules continue below the last row to the
+    // band's foot at the same stride.
     const ruleColor = fill(d, d.palette.brand, d.palette.paper, 3);
+    const baselines: number[] = [];
+    const bodySvg = bodyBlock(d, slots, bodyPx(d), FONT_ZH_BRUSH, {
+      notBefore: flow.cursor + 24,
+      align: "top",
+      out: { baselines },
+    });
     let rules = "";
-    for (let y = b.y + ruleGap; y < b.y + b.h - 8; y += ruleGap) {
-      rules += `<line x1="${(t.x - 38).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(d.canvas.w - 72).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${ruleColor}" stroke-opacity="0.22" stroke-width="1.5"${withHighlighter ? "" : ' stroke-dasharray="4 6"'}/>`;
+    const ruleAt = (y: number): string =>
+      `<line x1="${(t.x - 38).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(d.canvas.w - 72).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${ruleColor}" stroke-opacity="0.22" stroke-width="1.5"${withHighlighter ? "" : ' stroke-dasharray="4 6"'}/>`;
+    for (const y of baselines) rules += ruleAt(y + 12);
+    if (baselines.length >= 2) {
+      const stride = baselines[baselines.length - 1] - baselines[baselines.length - 2];
+      for (
+        let y = baselines[baselines.length - 1] + 12 + stride;
+        y < b.y + b.h - 8 && stride > 20;
+        y += stride
+      )
+        rules += ruleAt(y);
     }
     const margin = `<line x1="${(t.x - 38).toFixed(1)}" y1="0" x2="${(t.x - 38).toFixed(1)}" y2="${d.canvas.h}" stroke="${fill(d, d.palette.accent, d.palette.paper, 3)}" stroke-opacity="0.45" stroke-width="3"/>`;
     return {
       under: margin + rules,
       over:
         scrim(slots, d) +
+        head +
         swipe +
         fitted.lines
           .map((l, i) =>
@@ -1294,39 +1687,35 @@ function handwriting(withHighlighter: boolean): StyleExample {
             ),
           )
           .join("") +
-        (withHighlighter
-          ? T(
-              {
-                x: t.x,
-                y: subY,
-                fs: subFs,
-                family: FONT_ZH,
-                weight: 600,
-                fill: fill(d, d.palette.ink, bg, 4.5),
-                extra: ' font-style="italic"',
-              },
-              d.titleLatin,
-            )
-          : T(
-              {
-                x: t.x,
-                y: subY,
-                fs: subFs - 4,
-                family: FONT_ZH,
-                weight: 700,
-                fill: fill(d, d.palette.brand, bg, 4.5),
-                ls: 4,
-              },
-              fitLine(d.titleLatin.toUpperCase(), t.w, subFs - 4, {
-                family: FONT_ZH,
-                weight: 700,
-                ls: 4,
-              }).text,
-            )) +
-        bodyBlock(d, slots, bodyPx(d), FONT_ZH_BRUSH, {
-          notBefore: flow.cursor + 24,
-          align: "top",
-        }) +
+        (echo === null
+          ? ""
+          : withHighlighter
+            ? T(
+                {
+                  x: t.x,
+                  y: subY,
+                  fs: subFs,
+                  family: FONT_ZH,
+                  weight: 600,
+                  fill: fill(d, d.palette.ink, bg, 4.5),
+                  extra: ' font-style="italic"',
+                },
+                echo,
+              )
+            : T(
+                {
+                  x: t.x,
+                  y: subY,
+                  fs: subFs - 4,
+                  family: FONT_ZH,
+                  weight: 700,
+                  fill: fill(d, d.palette.brand, bg, 4.5),
+                  ls: 4,
+                },
+                fitLine(echo.toUpperCase(), t.w, subFs - 4, { family: FONT_ZH, weight: 700, ls: 4 })
+                  .text,
+              )) +
+        bodySvg +
         cta(d, f.x + f.w, f.y + f.h - 26, ctaPx(d), footerBg(slots, d), "end"),
     };
   };
@@ -1351,31 +1740,48 @@ export const s12SideEdgePhoto: StyleExample = (slots, d) => {
   // The chop: a solid accent square with SG reversed, top right of the footer.
   const chop = Math.round(60 * k);
   const chopX = f.x + f.w - chop;
-  const chopSvg =
-    R(chopX, f.y + 6, chop, chop, d.palette.accent, ' rx="4"') +
-    T(
-      {
-        x: chopX + chop / 2,
-        y: f.y + 6 + chop / 2 + 9 * k,
-        fs: Math.round(24 * k),
-        family: FONT_ZH,
-        weight: 900,
-        fill: fill(d, d.palette.paper, d.palette.accent),
-        anchor: "middle",
-      },
-      "SG",
-    );
+  // The CTA is start-anchored and the chop right-anchored; in P02's narrow
+  // footer column on Instagram they met. When the band cannot hold both
+  // with a gap, the chop is left out — the CTA is the row that must read.
+  const ctaW = measureTextExact(
+    d.locale === "en" ? "Visit sgtoday.sg for more" : "详情请访问 sgtoday.sg",
+    ctaPx(d) + 6,
+    { family: FONT_ZH, weight: 900 },
+  );
+  const hasChop = f.w - chop - 24 >= ctaW + 16;
+  const footer = bracketFooter(
+    d,
+    slots,
+    latinEcho(d) ?? d.kicker,
+    footerBg(slots, d),
+    hasChop ? chop + 24 : 0,
+  );
+  const chopSvg = !hasChop
+    ? ""
+    : R(chopX, f.y + 6, chop, chop, d.palette.accent, ' rx="4"') +
+      T(
+        {
+          x: chopX + chop / 2,
+          y: f.y + 6 + chop / 2 + 9 * k,
+          fs: Math.round(24 * k),
+          family: FONT_ZH,
+          weight: 900,
+          fill: fill(d, d.palette.paper, d.palette.accent),
+          anchor: "middle",
+        },
+        "SG",
+      );
   return {
     under: "",
     over:
       scrim(slots, d) +
       st.svg +
-      bodyBlock(d, slots, bodyPx(d), FONT_ZH, {
+      bodyBlock(d, bodyUntil(slots, footer.top - 24), bodyPx(d), FONT_ZH, {
         rows: metaRows(d).slice(1),
         notBefore: st.bottom + 28,
       }) +
       chopSvg +
-      bracketFooter(d, slots, d.titleLatin, footerBg(slots, d), chop + 24),
+      footer.svg,
   };
 };
 
@@ -1385,22 +1791,38 @@ export const s13IndustrialTopText: StyleExample = (slots, d) => {
   const t = slots.bands.title;
   const f = slots.bands.footer;
   const k = scale(d);
+  const echo = latinEcho(d);
+  // Bilingual when there are two languages. On an English post the second
+  // language is absent, so the letter-spaced secondary line carries the theme
+  // and index instead — and the kicker above the title goes, or the title
+  // would be framed by the same words twice.
+  const kickerText = `${d.kicker} · ${d.index}/${d.total}`;
   const st = titleStack(d, t, FONT_ZH_SERIF, Math.round(150 * k), bg, {
-    kicker: `${d.kicker} · ${d.index}/${d.total}`,
-    // Bilingual when there are two languages; on an English post the two
-    // titles are one string and "X / X…" is not a sub-line.
+    kicker: echo === null ? undefined : kickerText,
     sub:
-      d.titleZh === d.titleLatin
-        ? d.titleLatin.toUpperCase()
-        : `${d.titleZh} / ${d.titleLatin.toUpperCase()}`,
+      echo === null
+        ? `${d.kicker.toUpperCase()} · ${d.index}/${d.total}`
+        : `${d.titleZh} / ${echo.toUpperCase()}`,
     subLs: 6,
     leading: 1.2,
   });
+  // S13's kicker is an EYEBROW: the rule runs from the word to the band's
+  // edge — its own device, not the bare top-left line other styles shared.
+  const kickerW = measureTextExact(kickerText, 26, {
+    family: FONT_ZH,
+    weight: 900,
+    letterSpacing: 6,
+  });
+  const eyebrowRule =
+    echo === null
+      ? ""
+      : `<line x1="${(t.x + kickerW + 18).toFixed(1)}" y1="${(st.top + 26 * 0.55).toFixed(1)}" x2="${(t.x + t.w).toFixed(1)}" y2="${(st.top + 26 * 0.55).toFixed(1)}" stroke="${fill(d, d.palette.brand, bg, 3)}" stroke-width="2" stroke-opacity="0.7"/>`;
   return {
     under: `<rect x="0" y="0" width="${d.canvas.w}" height="${Math.round(st.bottom + 24)}" fill="${d.palette.brand}" opacity="0.12"/>`,
     over:
       scrim(slots, d) +
       st.svg +
+      eyebrowRule +
       bodyBlock(d, slots, bodyPx(d), FONT_ZH, { notBefore: st.bottom + 30 }) +
       cta(d, f.x, f.y + f.h - 26, ctaPx(d), footerBg(slots, d)),
   };
@@ -1416,14 +1838,14 @@ export const s14DualToneStack: StyleExample = (slots, d) => {
   const bg = slots.overPhoto ? d.palette.ink : d.palette.paper;
   const W = d.canvas.w;
   const H = d.canvas.h;
-  // The small bilingual tag pill anchors the top.
+  // The small bilingual tag pill anchors the top. It holds its whole text:
+  // when theme + title will not fit, it holds the theme alone.
   const pillFs = Math.round(22 * k);
-  const pillText = fitLine(`${d.kicker} · ${d.titleLatin}`, t.w - 40, pillFs, {
-    family: FONT_ZH,
-    weight: 800,
-    minFs: 16,
-  });
-  const pillW = measureTextExact(pillText.text, pillText.fs, { family: FONT_ZH, weight: 800 }) + 40;
+  const echo = latinEcho(d);
+  const full = echo === null ? d.kicker : `${d.kicker} · ${echo}`;
+  const pillText =
+    measureTextExact(full, pillFs, { family: FONT_ZH, weight: 800 }) + 40 <= t.w ? full : d.kicker;
+  const pillW = measureTextExact(pillText, pillFs, { family: FONT_ZH, weight: 800 }) + 40;
   const pillH = Math.round(pillFs * 1.9);
   const pill =
     R(
@@ -1438,87 +1860,52 @@ export const s14DualToneStack: StyleExample = (slots, d) => {
       {
         x: t.x + pillW / 2,
         y: t.y + pillH / 2 + pillFs * 0.36,
-        fs: pillText.fs,
+        fs: pillFs,
         family: FONT_ZH,
         weight: 800,
         fill: fill(d, d.palette.ink, bg, 4.5),
         anchor: "middle",
       },
-      pillText.text,
+      pillText,
     );
-  // The schedule follows the pill in the title zone; venue and bullets take
-  // the body zone; the headline takes the block.
-  const schedFs = Math.max(SCHEDULE_MIN_PX, Math.round(44 * k));
-  const schedY = t.y + pillH + 24 + schedFs * 0.84;
-  const sched = T(
-    {
-      x: t.x,
-      y: schedY,
-      fs: schedFs,
-      family: FONT_ZH,
-      weight: 800,
-      fill: fill(d, d.palette.ink, bg, 4.5),
-    },
-    d.schedule,
-  );
-  // The bullets follow the schedule up here, so a tall title zone fills with
-  // data instead of opening between the schedule and the photo.
-  const upper: Slots = {
+  // ONE flow of rows under the pill — schedule, bullets, venue·price — top-
+  // aligned in the region above the block. Two separate zones left the venue
+  // row alone 200px under the bullets on an audited slide.
+  const blockMin = Math.max(f.h, Math.round(250 * k));
+  const region: Slots = {
     ...slots,
     bands: {
       ...slots.bands,
-      body: { ...t, y: schedY + 24, h: Math.max(60, t.y + t.h - schedY - 24) },
+      body: { x: t.x, y: t.y + pillH + 24, w: t.w, h: H - blockMin - 24 - (t.y + pillH + 24) },
     },
   };
-  // With fewer than two bullets the venue·price row joins the upper zone,
-  // so a bullet-less English event does not leave 400px between the schedule
-  // and the photo; the middle zone then has nothing and the block takes it.
-  const blockMin = Math.max(f.h, Math.round(250 * k));
-  // The venue·price row takes the middle zone only when that zone has room
-  // above the block; P15 hands over a body band that starts where the block
-  // must, and the row then painted ink on the ink block.
-  const midRoom =
-    Math.min(H - blockMin, slots.bands.body.y + Math.round(200 * k)) - 24 - slots.bands.body.y;
-  const midHasRoom = d.bullets.length >= 2 && midRoom >= 100;
-  const upperRows = midHasRoom ? d.bullets.slice(0, 3) : [...d.bullets.slice(0, 3), metaRows(d)[1]];
-  const midRows = midHasRoom ? [metaRows(d)[1]] : [];
-  const bulletsUp = bodyBlock(d, upper, bodyPx(d), FONT_ZH, { rows: upperRows, bg });
-  // The block is the whole lower canvas from just under the middle rows: a
-  // fixed-height block at the foot left 380px of nothing between the venue
-  // row and its top on P06's tall middle.
-  const blockY = Math.min(
-    H - blockMin,
-    slots.bands.body.y + (midRows.length > 0 ? Math.round(200 * k) : 24),
-  );
+  const baselines: number[] = [];
+  const rows = bodyBlock(d, region, bodyPx(d), FONT_ZH, {
+    rows: [d.schedule, ...d.bullets.slice(0, 3), metaRows(d)[1]],
+    align: "top",
+    bg,
+    out: { baselines },
+  });
+  const rowsBottom = baselines.length > 0 ? baselines[baselines.length - 1] + 14 : t.y + pillH + 24;
+  // The block climbs to just under the rows and the headline sits at ITS
+  // foot, above the CTA, so the dark field opens above the headline where the
+  // eye reads it as the block's own margin.
+  const blockY = Math.min(H - blockMin, rowsBottom + Math.round(40 * k));
   const blockH = H - blockY;
   const ctaFs = ctaPx(d);
-  const headBand = { x: t.x, y: blockY + 24, w: t.w, h: blockH - 24 - lineGap(ctaFs, 1.5) - 12 };
+  const headBand = { x: t.x, y: blockY + 24, w: t.w, h: blockH - 24 - lineGap(ctaFs, 1.5) - 24 };
   const st = titleStack(d, headBand, FONT_ZH_SERIF, Math.round(100 * k), d.palette.ink, {
     fill: d.palette.paper,
-    align: "center",
+    align: "bottom",
     leading: 1.25,
   });
   const grade = R(0, blockY, W, blockH, d.palette.ink, ' opacity="0.86"');
   return {
     under: "",
-    over:
-      scrim(slots, d) +
-      pill +
-      sched +
-      bulletsUp +
-      (midRows.length > 0
-        ? bodyBlock(d, bodyUntil(slots, blockY - 24), bodyPx(d), FONT_ZH, {
-            rows: midRows,
-            notBefore: slots.bands.body.y,
-          })
-        : "") +
-      grade +
-      st.svg +
-      cta(d, t.x + t.w, H - 28, ctaFs, d.palette.ink, "end"),
+    over: pill + rows + grade + st.svg + cta(d, t.x + t.w, H - 28, ctaFs, d.palette.ink, "end"),
   };
 };
 
-/** Every style one real week used, keyed by catalog slug. */
 export const STYLES: Record<string, StyleExample> = {
   "S01-cover-classic": s01CoverClassic,
   "S02-oval-frame": s02OvalFrame,

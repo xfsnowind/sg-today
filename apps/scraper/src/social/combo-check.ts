@@ -36,6 +36,7 @@ export interface ComboVerdict {
 export function checkCombos(
   picks: readonly ComboPick[],
   sources: ReadonlyArray<{ w: number; h: number } | null>,
+  posters: ReadonlyArray<boolean> = [],
 ): ComboVerdict[] {
   const refused = incompatibleCombos();
   return picks.map((e, i) => {
@@ -55,13 +56,16 @@ export function checkCombos(
     }
     if (refused[slug] !== undefined)
       return { index, title: e.title, slug, status: "refused", reason: refused[slug] };
-    if (!treatmentSuits(p, source)) {
+    const poster = posters[i] === true;
+    if (!treatmentSuits(p, source, { poster })) {
       return {
         index,
         title: e.title,
         slug,
         status: "unsuited",
-        reason: `${p} is written for portrait sources; this one is ${source?.w}x${source?.h} (aspect ${((source?.w ?? 0) / (source?.h ?? 1)).toFixed(2)})`,
+        reason: poster
+          ? `${p} crops or bleeds, and this source is a poster with its own title (see TREATMENT_HINTS.photoOnly)`
+          : `${p} is written for portrait sources; this one is ${source?.w}x${source?.h} (aspect ${((source?.w ?? 0) / (source?.h ?? 1)).toFixed(2)})`,
       };
     }
     if (source === null && !NO_PHOTO_STYLES.has(s)) {
