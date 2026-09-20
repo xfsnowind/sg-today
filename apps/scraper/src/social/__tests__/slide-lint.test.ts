@@ -262,3 +262,16 @@ describe("lintSlide — axis A, invisible type", () => {
     expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(false);
   });
 });
+
+describe("lintSlide — the ground is the topmost full-canvas colour", () => {
+  it("reads paper type on an ink field painted over the paper as visible", async () => {
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+      `<rect x="0" y="0" width="1080" height="1440" fill="#f3ece1"/>` +
+      `<rect x="0" y="0" width="1080" height="1440" fill="#241c10"/>` +
+      HERO("#f3ece1") +
+      `<text x="72" y="1400" font-size="28" font-family='"Hiragino Sans GB"' font-weight="700" fill="#f3ece1">详情请访问 sgtoday.sg</text></svg>`;
+    const f = await lintSlide(svg);
+    expect(f.filter((x) => /invisible/.test(x.message)).map((x) => x.message)).toEqual([]);
+  });
+});

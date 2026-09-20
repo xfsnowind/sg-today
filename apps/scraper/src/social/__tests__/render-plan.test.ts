@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { parsePlan, canvasFor, slideFileFor, slideDataFor } from "../render-plan.js";
+import {
+  parsePlan,
+  canvasFor,
+  slideFileFor,
+  slideDataFor,
+  coverFileFor,
+  coverDataFor,
+} from "../render-plan.js";
 
 const good = {
   platform: "rednote",
@@ -66,5 +73,53 @@ describe("platform mapping", () => {
     expect(d.kicker).toBe("family");
     expect(d.canvas.h).toBe(1920);
     expect(d.photo).toBeNull();
+  });
+});
+
+describe("the cover block", () => {
+  const cover = {
+    template: "C06-photo-grid-stacked",
+    titleL1: "本周末看什么",
+    titleL2: "就在新加坡",
+    dateRange: "周六 24 日 — 周日 27 日",
+    tags: ["亲子", "免费"],
+    countWord: "精选",
+    issue: "№ 39",
+  };
+  it("is optional, validated when present, and names its template", () => {
+    expect(parsePlan(JSON.stringify(good)).cover).toBeUndefined();
+    expect(parsePlan(JSON.stringify({ ...good, cover })).cover?.template).toBe(
+      "C06-photo-grid-stacked",
+    );
+    expect(() =>
+      parsePlan(JSON.stringify({ ...good, cover: { ...cover, template: "C01-photo-mosaic" } })),
+    ).toThrow(/unknown cover template/);
+    expect(() => parsePlan(JSON.stringify({ ...good, cover: { ...cover, titleL2: "" } }))).toThrow(
+      /cover.titleL2 is required/,
+    );
+  });
+  it("requires 3–5 listing rows for C05 and slide indexes in photoOrder", () => {
+    expect(() =>
+      parsePlan(
+        JSON.stringify({ ...good, cover: { ...cover, template: "C05-programme-listing" } }),
+      ),
+    ).toThrow(/C05 needs 3–5 rows/);
+    expect(() =>
+      parsePlan(JSON.stringify({ ...good, cover: { ...cover, photoOrder: [1, 9] } })),
+    ).toThrow(/photoOrder: 9 is not a slide index/);
+  });
+  it("maps to CoverData with the carousel's count and the post's locale", () => {
+    const plan = parsePlan(JSON.stringify({ ...good, cover }));
+    const d = coverDataFor(plan, plan.cover!, [], {
+      paper: "#fff",
+      ink: "#000",
+      brand: "#123456",
+      accent: "#654321",
+    });
+    expect(d.count).toBe(1);
+    expect(d.locale).toBe("zh");
+    expect(d.listings).toEqual([]);
+    expect(coverFileFor("rednote")).toBe("cover.jpg");
+    expect(coverFileFor("instagram")).toBe("reel/00-cover.jpg");
   });
 });

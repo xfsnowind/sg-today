@@ -364,14 +364,13 @@ OVERWRITE it with the final shape at Step 4.
      never look one up on the web.
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
-      - Write scripts/_render-{publish_date}-{platform}-{theme}-cover.mjs (gitignored; the COVER
-     only — covers are not in the library) and render the cover using the ASSIGNED cover
-     template **{cover_template}** (read
-     `cover_template` from /tmp/{platform}-{theme}.json — Phase A chose it via the
-     signal-driven selector). Do NOT default to C02. Implement that C-template's
-     geometry per single-image-templates.md Layer 3 (scaled to fill 1920 tall on instagram),
-     with the {Chinese/English} title band.
-   - Schedule subtitle: actual dateRange from /tmp/...json (verify format)
+      - The cover is a `cover` block in the same `_slides.json` (SKILL.md Step 2.F): `template`
+     = the ASSIGNED **{cover_template}** from /tmp/{platform}-{theme}.json (Phase A chose it via
+     the signal-driven selector — do NOT default to C02), two title lines, `dateRange`,
+     3–5 `tags`, `countWord`, `issue`, `photoOrder` (hero first), and `listings` for C05.
+     `social:render-ps -- <dir> --only cover` writes `cover.jpg` / `reel/00-cover.jpg` from
+     the library's `C02–C07` through the same gate. No cover script.
+      - `cover.dateRange`: the actual dateRange from /tmp/...json, in the platform's language.
 3. **instagram only — compose the reel:** run
    `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date} --platform instagram --theme {theme}`.
    Verify `reel-{publish_date}.mp4` is 1080×1920 **and carries its audio bed** (an aac

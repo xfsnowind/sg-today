@@ -178,9 +178,13 @@ export async function lintSlide(svg: string, opts: LintSlideOptions = {}): Promi
   // paper by its opacity), else the paper; a row over an image is left to the
   // auditor. Below 1.5:1 the row is not type, it is the ground — and every
   // other axis, measuring boxes, would still count it as content.
-  const paper = elements.find((e) => e.isBackground)?.fill ?? "#ffffff";
   const isColor = (c: string | undefined): c is string =>
     c !== undefined && /^#[0-9a-f]{6}$/i.test(c);
+  // The ground is the TOPMOST full-canvas rect with a colour: a cover paints
+  // its paper and then an ink field over it, and reading the first one judged
+  // every paper-coloured row on the ink field invisible.
+  const paper =
+    [...elements].reverse().find((e) => e.isBackground && isColor(e.fill))?.fill ?? "#ffffff";
   if (isColor(paper)) {
     for (const t of texts) {
       // A clipped or transformed row's box is not where it paints (S06's

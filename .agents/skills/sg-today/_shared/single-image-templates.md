@@ -108,7 +108,7 @@ const { advisories } = await writeSlide({ svg, file, label });
 
 **In the skills you do not call `renderPS` yourself.** Phase B writes `_slides.json` next to the post — one row per event: the pairing and the copy (title, schedule, venue, price, up to three bullets) — and runs `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`, which joins each row to its raw photo by title, refuses what `incompatibleCombos` / `comboSuits` refuse, renders through `renderPS`, and writes through `writeSlide`. The row format is the platform skill's Step 2.D; the parser is `src/social/render-plan.ts`.
 
-`photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
+`photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`), `covers.ts` the six cover templates `C02–C07` (Layer 3, below). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
 
 **What is decided from the data at render time, not written down:**
 
@@ -379,6 +379,8 @@ A separate kind of slide from the per-event `P × S` slides. **A cover** is the 
 
 Cover templates do NOT follow the `P × S` two-layer model. They have their own decision space because they're solving a different problem: "tease N events at once" rather than "feature one event in depth".
 
+**`C02–C07` are code:** `src/social/ps/covers.ts` (`renderCover(slug, CoverData)`, `pickCoverTemplate(signals)`), rendered from the `cover` block of a post's `_slides.json` by `social:render-ps -- <dir> --only cover`, through the same gate as a slide, on both canvases (`covers.test.ts`). The geometry below is what that code draws; the agent supplies the template, the two title lines, the date range, the tags, the count word, the issue mark, which slides' photos, and C05's rows. `C01` is legacy and not implemented. Two departures from the text below, both forced by the gate: C03 carries the event count as a large outlined numeral in its upper field (a solid ink field that tall is the flat band both gates reject), and every template's vertical constants scale with the canvas (`H / 1440`), type with the same factor capped at 1.25.
+
 **Universal cover rules (across all C-templates):**
 
 - Photo cells use `preserveAspectRatio="xMidYMid slice"`. Cropping is acceptable on a cover — the goal is a unified mosaic look. The per-slide zero-crop rule (Axis B.1 + Pre-flight #2) does NOT apply here.
@@ -440,7 +442,7 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
 
-**Reference renderer:** expect none on disk — `scripts/_*` is gitignored wholesale, so build from this catalog. Write yours as `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implement C02 for both rednote and instagram in the same script.
+**Reference renderer:** `c02GridOverlay` in `src/social/ps/covers.ts`. With fewer than 8 photos the grid drops to 3×2 or 2×2 rather than repeating a photo.
 
 ### C03 — Duotone Type Cover (typographic-only, no photo)
 

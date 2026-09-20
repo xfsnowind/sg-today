@@ -10,6 +10,7 @@
 // agent never writes SVG, and never rasterises.
 import type { SlideData } from "./ps/slide-data.js";
 import { TREATMENTS, STYLES } from "./ps/index.js";
+import { COVERS, type CoverData, type CoverListing } from "./ps/covers.js";
 import type { Platform } from "./types.js";
 
 export interface PlanSlide {
@@ -31,11 +32,32 @@ export interface PlanSlide {
   bullets?: string[];
 }
 
+/** The cover's variable half — the template and the copy; photos come from the slides. */
+export interface PlanCover {
+  /** `C02-grid-overlay` … `C07-swiss-color-block`; Phase A's `cover_template`. */
+  template: string;
+  titleL1: string;
+  titleL2: string;
+  /** The carousel's window as the cover says it, e.g. `周六 24 日 — 周日 27 日 · 9 月 2026`. */
+  dateRange: string;
+  /** Category words for the tag row / pills, 3–5. */
+  tags: string[];
+  /** After the count: `精选` / `picks`. */
+  countWord: string;
+  /** Issue mark, e.g. `№ 39`; a stable per-post value. */
+  issue: string;
+  /** 1-based slide indexes whose photos the cover uses, hero first. Default: carousel order. */
+  photoOrder?: number[];
+  /** C05's rows, 3–5, chronological. */
+  listings?: CoverListing[];
+}
+
 export interface SlidePlan {
   platform: Platform;
   /** Theme label in the post's language, e.g. `亲子周末` / `next week`. */
   kicker: string;
   slides: PlanSlide[];
+  cover?: PlanCover;
 }
 
 const MAX_BULLETS = 3;
@@ -83,8 +105,60 @@ export function parsePlan(json: string): SlidePlan {
       }
     }
   }
+  const c = raw.cover;
+  if (c !== undefined) {
+    if (COVERS[c.template] === undefined)
+      problems.push(
+        `cover.template: unknown cover template ${JSON.stringify(c.template)} — one of ${Object.keys(COVERS).join(", ")}`,
+      );
+    for (const k of ["titleL1", "titleL2", "dateRange", "countWord", "issue"] as const) {
+      if (typeof c[k] !== "string" || c[k].trim() === "") problems.push(`cover.${k} is required`);
+    }
+    if (!Array.isArray(c.tags) || c.tags.length === 0)
+      problems.push("cover.tags must be a non-empty array");
+    if (
+      c.template === "C05-programme-listing" &&
+      (!Array.isArray(c.listings) || c.listings.length < 3 || c.listings.length > 5)
+    ) {
+      problems.push("cover.listings: C05 needs 3–5 rows of {day, title, venue}");
+    }
+    if (c.photoOrder !== undefined && Array.isArray(raw.slides)) {
+      for (const n of c.photoOrder)
+        if (!Number.isInteger(n) || n < 1 || n > raw.slides.length)
+          problems.push(`cover.photoOrder: ${n} is not a slide index (1–${raw.slides.length})`);
+    }
+  }
   if (problems.length > 0) throw new Error(`_slides.json: ${problems.join("; ")}`);
   return raw as SlidePlan;
+}
+
+/** Where the cover is written, relative to the post directory. */
+export function coverFileFor(platform: Platform): string {
+  return platform === "instagram" ? "reel/00-cover.jpg" : "cover.jpg";
+}
+
+/** The plan's cover plus the photos it uses (hero first) and the palette, as the library's input. */
+export function coverDataFor(
+  plan: SlidePlan,
+  cover: PlanCover,
+  photos: Array<{ href: string; w: number; h: number }>,
+  palette: { paper: string; ink: string; brand: string; accent: string },
+): CoverData {
+  return {
+    locale: plan.platform === "rednote" ? "zh" : "en",
+    canvas: canvasFor(plan.platform),
+    kicker: plan.kicker,
+    titleL1: cover.titleL1,
+    titleL2: cover.titleL2,
+    count: plan.slides.length,
+    countWord: cover.countWord,
+    dateRange: cover.dateRange,
+    tags: cover.tags,
+    issue: cover.issue,
+    photos,
+    listings: cover.listings ?? [],
+    palette,
+  };
 }
 
 /** Canvas by platform: rednote's 3:4 carousel, instagram's 9:16 reel frame. */

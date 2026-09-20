@@ -218,7 +218,7 @@ Every slide carries event-specific copy *beyond* hero photo + title + schedule +
 
 **The library draws; you decide.** The rules that used to govern hand-written renderers — one complete SVG per slide, no shared chrome, the litmus test of deleting the photo and the palette — are now properties the library is tested for: `ps-styles.test.ts` pins each style's catalog features and refuses any title-class node shared by three styles on one treatment. Your variety duty moved up a level — vary the pairings across the carousel, and give every slide bullets that are its own.
 
-**For event slides the library satisfies the rules below and `writeSlide` measures them.** They remain yours for the cover (Step 2.F), which is not a P×S slide and is still written by hand with `measureTextExact` / `fitFontSizeExact` / `calibrateFamily` (`src/social/text-metrics.js`), `writeSlide` / `escapeXml` / `wrapByWidth` / `containRect` / `lineGap` (`src/social/render-harness.js`), `schedulePxFor` (`src/social/render-kit.js`) and `pickReadableFill` (`src/social/contrast.js`).
+**For event slides and the cover alike the library satisfies the rules below and `writeSlide` measures them.** They stay here as the audit's vocabulary — what to look for when you read a JPG back — not as things you build.
 
 **Text overflow / clipping check** (mandatory — applies to EVERY text row, not just the title):
 
@@ -266,7 +266,7 @@ Every event poster image MUST be rendered with `preserveAspectRatio="xMidYMid me
 
 Per-slide event renderers using `slice` to fit a square poster into a tall band cut off the artist names / dates / cast strip at the top or bottom — the reader loses the source poster's burned-in metadata.
 
-Event slides come from the library, where `slice` is used only where a treatment's definition IS a bleed (P02, P07). For the cover script, grep before rendering: `grep -n 'slice' apps/scraper/scripts/_render-<date>-<theme>-cover.mjs` — a cover may crop; nothing else may.
+Event slides come from the library, where `slice` is used only where a treatment's definition IS a bleed (P02, P07); covers come from the library too and may crop. Nothing else may, and nothing is hand-written.
 
 **Schedule font-size minimums** (mandatory):
 
@@ -478,87 +478,47 @@ Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row
 
 **Always pass `derivePaletteFromImage(base)` output as `ctx.palette`** — so the fallback path inherits the same event-driven palette discipline as the P×S path. See `apps/scraper/src/social/layouts/types.ts` for the `LayoutContext` shape and `apps/scraper/src/social/layouts/palettes.ts` for the named presets if you need to override individual keys.
 
-### Step 2.F — Render a cover slide (mandatory for multi-event compilations)
+### Step 2.F — The cover (mandatory for multi-event compilations)
 
-Whenever the post is a **multi-event compilation** (= any theme with ≥ 2 event slides, which covers `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`), render an extra cover as **slide 0** of the reel, saved as `reel/00-cover.jpg`. Skip only for single-event posts.
+Whenever the post is a **multi-event compilation** (≥ 2 event slides — every cadence theme), the carousel opens with a cover. The cover is NOT a P×S composition: it teases the whole carousel at once, and it comes from its own layer of the library — `src/social/ps/covers.ts` holds `C02–C07` as code (`_shared/single-image-templates.md` § "Layer 3 — Cover Templates" is the catalog; `C01` is legacy and not implemented). You decide the template and the copy; the library draws.
 
-**The cover is 1080×1920 (9:16), same as the event slides.** The C-template catalog below still drives the cover's *style* (which visual archetype fits this week's photos), but the layout must be **re-laid-out to fill the taller 9:16 frame** — e.g. C02's photo grid becomes a full-height mosaic behind a centred title band, C04's single hero fills more vertical space, C05's listing rows get the extra room. The catalog's fixed pixel geometry (e.g. `936×670` body boxes) is 4:5-era guidance; scale it up to 1920 tall. See `apps/scraper/scripts/_render-2026-07-05-instagram-next-week-reel.mjs` `renderCover()` for a worked 9:16 cover (full-bleed 2×4 mosaic + centred ink title band).
+**Template: read `cover_template` from `/tmp/instagram-{theme}.json`** — Phase A chose it via the signal-driven selector (`pickCoverTemplate` in `covers.ts` is that selector as code: `nDistinct ≤ 1 → C03`, marquee hero with `≤ 3` distinct → C04, low photo appeal → C05, `≥ 4` distinct and `≥ 3` similar → C06, count headline → C07, `≥ 6` distinct → C02, else C06). Do NOT default to C02. Ad-hoc (outside the batch) compute the same signals yourself and apply the same rules.
 
-The cover is NOT a P×S composition. It picks ONE template from the **C-template catalog** in `../_shared/single-image-templates.md` (`Layer 3 — Cover Templates`) — geometry, font sizes, palette-token mapping, and "best for / avoid when" notes live there. This step only covers (a) how to pick a C-template, (b) the Instagram-specific language matching, and (c) the date-range rule that applies to every C-template.
+**Write the `cover` block into `_slides.json`** (Step 2.D) and render it with the same command:
 
-**Pick dynamically — there is NO default template.** Run the signal-driven selector documented at the top of `Layer 3 — Cover Templates` (`Cover selection — dynamic, signal-driven`): compute `nDistinct` / `nSimilar` / `hasMarqueeHero` / `lowPhotoAppeal` from THIS post's photos, then walk the ordered decision list. Do not fall back to C02 by habit — C02 is one branch of the test, not the default.
+```json
+{
+  "platform": "instagram", "kicker": "…", "slides": [ … ],
+  "cover": {
+    "template": "C02-grid-overlay",
+    "titleL1": "This Week",
+    "titleL2": "in Singapore",
+    "dateRange": "Mon 21 — Sat 26 Sep 2026 · Singapore",
+    "tags": ["family", "free", "libraries", "outdoors"],
+    "countWord": "picks",
+    "issue": "№ 39",
+    "photoOrder": [1, 3, 9, 14],
+    "listings": [{ "day": "TUE · PM", "title": "Silver Explorer Project", "venue": "Punggol" }]
+  }
+}
+```
 
-**C-template menu — the branch the selector lands on:**
+| field | comes from | rule |
+|---|---|---|
+| `template` | Phase A's `cover_template` | one of `C02-grid-overlay`, `C03-duotone-type`, `C04-editorial-masthead`, `C05-programme-listing`, `C06-photo-grid-stacked`, `C07-swiss-color-block` |
+| `titleL1` / `titleL2` | you | the strong line and the accent line (the italic half — `This Weekend` / `in Singapore`); C07 sets both roman |
+| `dateRange` | `dateRange` in the `/tmp` file | the carousel's window as the cover says it — the per-event slides carry per-event times |
+| `tags` | the post's categories | 3–5 words; the tag row / pills |
+| `countWord` | you | after the event count: `picks` — C07's big word, C03's numeral caption |
+| `issue` | week of year | `№ 39`, stable across the run |
+| `photoOrder` | you | 1-based slide indexes, hero first — the 4 visually strongest for C06, the hero for C04, all for C02; default carousel order |
+| `listings` | the 3–5 most calendar-actionable events | C05 only: `{day, title, venue}` rows, chronological; `day` = `SAT · AM` |
 
-| Slug | Visual signature | Best for | Avoid when |
-|---|---|---|---|
-| `C02-grid-overlay` | Full-bleed photo grid + centred title overlay | Photo-rich weeks with ≥ 6 genuinely distinct, varied hero photos (selector branch 6). | Photos visually similar (identical NLB posters → reads as a typo; use C06/C05). Photos clash with the centred-title contrast. |
-| `C03-duotone-gradient` | Dark mono field + giant serif title with italic accent, NO photo | Quiet weeks, slow-news weeks, text-driven announcements, "no good photos this week" fallbacks. | Single strong hero (use C04). 4+ photogenic events (use C06). |
-| `C04-editorial-masthead` | Newspaper masthead + serif title + ONE big feature photo (event-1) | Single marquee post — one exhibition opening, one big concert, one festival headliner. Editorial / cultural voice. | No single photo strong enough to fill 936×670. Carousel has ≥ 8 photogenic events. |
-| `C05-listing-programme` | Saturated band header + paper body + 3-5 text-ONLY listing rows | Information-dense compilations (NLB programmes, library / lecture series). Calendar-actionable but visually unarresting. | Photo-led carousels (concerts, festivals, food). Single-hero posts. Saturday weekend-guide. |
-| `C06-photo-grid-stacked` | Top 60% = 2×2 photo grid (event-1..4 only); bottom 40% = solid title panel | Photo-rich weeks where 4 hero photos beat 8 cluttered ones. C02's overlay would clash with photo content. | Fewer than 4 photogenic events. You want all 8 photos on display (use C02). |
-| `C07-swiss-color-block` | Split canvas, big Swiss-style numeral + word top, bold sans title bottom | Count-driven headlines (`9 picks`, `12 free events`). Modernist / design-conscious weeks. Mixed-source photos that look bad gridded. | No clear count headline. Photo-driven post. Brand voice needs warmth (Swiss reads cool). |
-| `C01-photo-mosaic` | Legacy 3×3 with info-badge cell — kept as fallback only | Don't pick by default. Use only when C02's grid fails on visually-identical photo sets. | Default new posts — use C02 instead. |
+```bash
+pnpm --filter @sg-today/scraper social:render-ps -- output/social/{date}/instagram/{theme} --only cover
+```
 
-**Vary across the run.** A weekly batch (week-preview + family + weekend-essentials + next-week) where every theme uses C02 produces 4 visually identical covers in the same feed. **Pick a different C-template for each theme** when the energy permits — e.g. week-preview → C03 (quiet announcement), family → C06 (4 kid-friendly photos), weekend-essentials → C02 (full grid), next-week → C05 (listing). The hard rule: no two consecutive themes in the same run use the same C-template unless the photo content genuinely demands it.
-
-**Latin sizing — applies across every C-template that carries a serif title.** Latin runs wider per character than the CJK em, so cap Latin title L1/L2 sizes at the *Latin* side of the C-template's per-line spec (C02: 140px, C03: 156px, C04: 140px, C05: 116px, C06: 116px, C07: 96px sans) and let `fitFontSizeExact` settle the final size against the actual string. Those caps are calibrated for ~12-char strings like `8 Free Picks` / `This Weekend`; jumping to the CJK side (156-172px) will overflow. Do **not** re-derive the cap from an em ratio — the 0.55 figure this line used to quote is a lowercase average and runs 30% short on bold caps.
-
-**Universal title-block contract — applies to every C-template:**
-
-- **Kicker** (small uppercase eyebrow) — letter-spaced sans in `palette.brand`. Example: `THIS WEEKEND · SG TODAY`.
-- **Title L1** — roman serif (Playfair Display) in `palette.paper` or `palette.ink` per the template's geometry. The factual head — `9 Picks` / `This Weekend` / `12 Things to Do`.
-- **Title L2** — italic serif in `palette.brand`. The emotive accent — `This Weekend` / `in Singapore` / `Worth Your Time`.
-- **Schedule subtitle** — the cover-wide date range (see "Date range" rule below). Example: `Sat 16 — Sun 17 May 2026 · Singapore`.
-- **Tags row** — 3-4 category meta words, ` · ` separated, in `palette.accent` (e.g. `FOOD · ART · MARKETS · OUTDOORS`). Title-case or upper-case, never lower-case.
-- **Bottom URL band / token** — `palette.ink` band (C02 / C06) or `palette.accent` band (C07) or no band (C03 / C04 / C05) — the URL token `sgtoday.sg` ALWAYS gets `palette.accent` colour + bolder weight + 4px larger size than the surrounding "More on" prefix per Axis E.3.
-
-Apply `paint-order="stroke fill"` on stroked title glyphs (C02 / C06 only) so the stroke draws behind the fill for cleaner glyph interiors.
-
-**Language matching — MANDATORY for Instagram:**
-
-- Kicker, title L1 & L2, schedule subtitle, tags, CTA prefix — **all in English** for Instagram covers. Example schedule: `Sat 16 — Sun 17 May 2026 · Singapore`. Example CTA prefix: `More on`.
-- This mirrors the per-slide English-language rule. Latin year + brand URL stay Latin (they already are).
-
-**Date range — MANDATORY (cover schedule must start on or after the publish date):**
-
-The schedule subtitle's range MUST start on or after the post's publish date — never before. The publish date is the `YYYY-MM-DD` folder under `apps/scraper/output/social/`: e.g. `2026-05-20/instagram/family/cover.jpg` publishes on Wed 2026-05-20, so the cover schedule cannot include Tue 2026-05-19 or anything earlier. The cover's job is to anchor the viewer on what is **ahead**, not recap a window that has already partly closed.
-
-| Folder | Publish day | ✅ Valid schedule subtitle | ❌ Invalid (starts in the past) |
-|---|---|---|---|
-| `2026-05-18/instagram/week-preview` | Mon 18 May | `Mon 18 — Fri 22 May 2026` | `Sun 17 — Fri 22 May 2026` |
-| `2026-05-20/instagram/family` | Wed 20 May | `Wed 20 — Fri 22 May 2026` | `Tue 19 — Fri 22 May 2026` |
-| `2026-05-22/instagram/weekend-guide` | Fri 22 May | `Fri 22 — Sun 24 May 2026` | `Thu 21 — Sun 24 May 2026` |
-| `2026-05-24/instagram/next-week` | Sun 24 May | `Mon 25 — Sun 31 May 2026` | `Sun 24 — Sun 31 May 2026` (next-week excludes the publish day itself) |
-
-**Why this matters.** A cover that shows yesterday's date in its schedule reads as stale at first glance — the IG feed thumbnail is the first signal, and an already-passed date in the subtitle reads as "old news" and depresses save-and-share.
-
-**How to compute the range.**
-
-1. The **start date** = the publish date (folder name). For `next-week` theme, start = publish date + 1 day (next-week is intentionally forward-looking past today).
-2. The **end date** = the latest event date in the carousel, capped at the end of the theme's window (e.g. weekend-guide caps at Sunday).
-3. If start == end (single-day post): render the single day instead of a range, e.g. `Sat 23 May 2026` rather than `Sat 23 — Sat 23 May 2026`.
-4. Individual slides DEEPER in the carousel may still include earlier sessions of recurring events (e.g. a workshop whose first run was last Saturday) — that's fine for the slide. The cover-only rule is about the *cover subtitle*, which functions as the post's headline date stamp.
-
-**Photo selection per C-template:**
-
-| C-template | Photos consumed |
-|---|---|
-| `C02-grid-overlay` | All event-N.jpg in carousel order (N = max_events, default 9). Visually strongest at index 0 (seeds palette). |
-| `C03-duotone-gradient` | None — typographic only. Still pass `event-1.jpg` to `derivePaletteFromImage` for palette seeding even though no image is rendered. |
-| `C04-editorial-masthead` | `event-1.jpg` only — the single hero. Must be the visually strongest. If it isn't, re-rank the carousel BEFORE rendering. |
-| `C05-listing-programme` | None in the body. Still seed palette from `event-1.jpg`. |
-| `C06-photo-grid-stacked` | `event-1.jpg`..`event-4.jpg` — the 4 visually strongest. Order matters: cell (0,0) seeds palette. |
-| `C07-swiss-color-block` | None — type-led. Seed palette from `event-1.jpg`. |
-| `C01-photo-mosaic` (legacy) | First 8 events + 1 info-badge cell. |
-
-The first photo always seeds `palette.ink / paper / brand / accent` via `derivePaletteFromImage`, so **put the visually strongest event at index 0 regardless of C-template** — even templates that don't render a photo need a good palette seed.
-
-**Palette is per-render, not fixed.** Every C-template's colour fields (`palette.ink`, `palette.paper`, `palette.brand`, `palette.accent`) come from `derivePaletteFromImage(event-1.jpg)` at render time — the reference thumbnails in `_shared/template-thumbs/` show ONE colour realisation each (aubergine + amber for C03, cream + brick for C04, burgundy + gold for C05, forest + cream for C06, teal + orange for C07), but the same template lands in a different palette on a different week. If a palette derived from event-1 reads too low-contrast for the chosen template (e.g. C07's split block needs strong `ink ↔ paper` contrast; C03's italic accent needs a saturated `brand` against the `ink` field), either swap to a more contrast-friendly C-template or pin the palette manually for that one cover via the renderer's `paletteOverride` param.
-
-**Persist `cover: "reel/00-cover.jpg"` on `post.json` AND `cover_template: "C0X-slug"`** to mark which template was used. The `cover_template` field lets retrospective audits compare engagement across C-templates.
-
-**Reference**: `apps/scraper/scripts/_render-<date>-...-reel.mjs` (gitignored, one-shot per post run) — renders all `reel/*.jpg` (cover + event slides) at 1080×1920 in one file. `apps/scraper/scripts/_render-2026-07-05-instagram-next-week-reel.mjs` is the worked example.
+It writes `reel/00-cover.jpg` (1080×1920) through `writeSlide` — the same gate as a slide — with the palette derived from the hero photo. Photo cells crop (`slice`); that is allowed on a cover and nowhere else. Language follows the platform: English chrome.
 
 ### Step 2.G — Compose the reel
 
@@ -766,4 +726,4 @@ Display:
 
 - **Sub-agent model: always `sonnet`.** Whenever this skill's generation work is delegated to sub-agents — parallel slide-render chunks, or the whole post as a Phase B renderer inside `/sg-today-weekly-batch` — every `Agent` call MUST set `model: "sonnet"`. Post generation is high-volume templated work; running it on the session's default Opus-class model exhausts the account session limit mid-run (2026-07-12: 4 of 10 weekly-batch renderers died on the session limit before writing any output).
 - **Bases are official source posters/photos** from `events.image_url`. The image-enricher upgrades each to its hi-res variant before composition.
-- **Event slides are rendered by the committed `social:render-ps` from `_slides.json`; only the cover script is a one-shot per post** (`apps/scraper/scripts/_render-<date>-<theme>-cover.mjs`, gitignored, regenerated per post, not committed).
+- **Event slides AND the cover are rendered by the committed `social:render-ps` from `_slides.json`.** No per-post render script exists any more; a fix is an edit to the plan and a re-run.
