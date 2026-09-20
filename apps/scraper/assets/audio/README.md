@@ -3,9 +3,10 @@
 Royalty-free tracks for the Instagram reel generator, one folder per post theme
 (the seven `ThemeKey`s in `src/social/types.ts`), allocated by each track's name
 and feel. `manifest.json` is the authority on which pool a file belongs to; the
-folder is where it lives. 24 tracks were added on 2026-08-26 and 88 on
-2026-09-20 (the 5 "Reels Sound" clips under 45 s from that download were left
-out — too short to sit under a 29 s reel).
+folder is where it lives. 24 tracks were added on 2026-08-26 and 130 on
+2026-09-20 in two batches (the 14 clips under 45 s from those downloads — the
+"Reels Sound" stings and the like — were left out: too short to sit under a
+29 s reel).
 
 ## Licence — read before using these anywhere new
 

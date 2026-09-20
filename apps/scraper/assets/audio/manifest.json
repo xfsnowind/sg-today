@@ -1,7 +1,7 @@
 {
   "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see README. NOT for RedNote or any non-Meta platform. One folder per post theme; feature-launch is an ad-hoc pool that borrows files. Rule: record every play, pick the least-played; no cap.",
   "_source": "https://www.facebook.com/sound/collection",
-  "_downloaded": "2026-08-26 (24 tracks), 2026-09-20 (88 tracks)",
+  "_downloaded": "2026-08-26 (24 tracks), 2026-09-20 (88 + 41 tracks)",
   "themes": {
     "week-preview": [
       {
@@ -129,6 +129,46 @@
         "file": "week-preview/flow-state.m4a",
         "title": "Flow State",
         "duration_sec": 67.3
+      },
+      {
+        "file": "week-preview/big-leagues.m4a",
+        "title": "Big Leagues",
+        "duration_sec": 127.9
+      },
+      {
+        "file": "week-preview/making-moves.m4a",
+        "title": "Making Moves",
+        "duration_sec": 61.1
+      },
+      {
+        "file": "week-preview/getting-strong.m4a",
+        "title": "Getting Strong",
+        "duration_sec": 66.3
+      },
+      {
+        "file": "week-preview/locked-in.m4a",
+        "title": "Locked In",
+        "duration_sec": 166.2
+      },
+      {
+        "file": "week-preview/set-a-tone.m4a",
+        "title": "Set A Tone (feat. Augustus Banks)",
+        "duration_sec": 123.8
+      },
+      {
+        "file": "week-preview/royal-heights.m4a",
+        "title": "Royal Heights",
+        "duration_sec": 64.3
+      },
+      {
+        "file": "week-preview/check-this-out.m4a",
+        "title": "Check This Out",
+        "duration_sec": 117.7
+      },
+      {
+        "file": "week-preview/wicked-courage.m4a",
+        "title": "Wicked Courage",
+        "duration_sec": 196
       }
     ],
     "tech": [
@@ -191,6 +231,36 @@
         "file": "tech/piano-trap.m4a",
         "title": "Piano Trap",
         "duration_sec": 68.6
+      },
+      {
+        "file": "tech/anxiety-dance.m4a",
+        "title": "Anxiety Dance",
+        "duration_sec": 71.1
+      },
+      {
+        "file": "tech/polychrome.m4a",
+        "title": "Polychrome",
+        "duration_sec": 167.6
+      },
+      {
+        "file": "tech/silent-knight.m4a",
+        "title": "Silent Knight",
+        "duration_sec": 61.3
+      },
+      {
+        "file": "tech/fresher-than-you.m4a",
+        "title": "Fresher Than You",
+        "duration_sec": 150.6
+      },
+      {
+        "file": "tech/i-spy.m4a",
+        "title": "I Spy",
+        "duration_sec": 129.6
+      },
+      {
+        "file": "tech/insomnia.m4a",
+        "title": "Insomnia",
+        "duration_sec": 198.3
       }
     ],
     "family": [
@@ -303,6 +373,41 @@
         "file": "family/sit.m4a",
         "title": "Sit",
         "duration_sec": 69.7
+      },
+      {
+        "file": "family/something-special.m4a",
+        "title": "Something Special",
+        "duration_sec": 148.7
+      },
+      {
+        "file": "family/something-special-instrumental.m4a",
+        "title": "Something Special (Instrumental)",
+        "duration_sec": 148.7
+      },
+      {
+        "file": "family/heart-and-soul.m4a",
+        "title": "Heart & Soul",
+        "duration_sec": 153.4
+      },
+      {
+        "file": "family/lotta-fun.m4a",
+        "title": "Lotta Fun",
+        "duration_sec": 132.9
+      },
+      {
+        "file": "family/flavor-town.m4a",
+        "title": "Flavor Town (feat. Plum Soul)",
+        "duration_sec": 66.4
+      },
+      {
+        "file": "family/time.m4a",
+        "title": "Time (feat. Plum Soul)",
+        "duration_sec": 72.8
+      },
+      {
+        "file": "family/good-day-1.m4a",
+        "title": "Good Day (1)",
+        "duration_sec": 124.5
       }
     ],
     "live-music": [
@@ -385,6 +490,56 @@
         "file": "live-music/work-it-out.m4a",
         "title": "Work It Out",
         "duration_sec": 64.2
+      },
+      {
+        "file": "live-music/bopper.m4a",
+        "title": "Bopper",
+        "duration_sec": 60.1
+      },
+      {
+        "file": "live-music/bronx.m4a",
+        "title": "Bronx",
+        "duration_sec": 69.9
+      },
+      {
+        "file": "live-music/come-at-me.m4a",
+        "title": "Come At Me",
+        "duration_sec": 64.3
+      },
+      {
+        "file": "live-music/come-on.m4a",
+        "title": "Come On (feat. Nikal Fieldz)",
+        "duration_sec": 174.4
+      },
+      {
+        "file": "live-music/come-on-instrumental.m4a",
+        "title": "Come On (Instrumental)",
+        "duration_sec": 174.4
+      },
+      {
+        "file": "live-music/this-what-we-doin.m4a",
+        "title": "This What We Doin",
+        "duration_sec": 156.4
+      },
+      {
+        "file": "live-music/this-what-we-doin-instrumental.m4a",
+        "title": "This What We Doin (Instrumental)",
+        "duration_sec": 156.1
+      },
+      {
+        "file": "live-music/bad-guy-instrumental.m4a",
+        "title": "Bad Guy (feat. SODIEBOY) (Instrumental)",
+        "duration_sec": 149
+      },
+      {
+        "file": "live-music/tell-me-bout-it.m4a",
+        "title": "Tell Me Bout It",
+        "duration_sec": 138.7
+      },
+      {
+        "file": "live-music/live-it-up.m4a",
+        "title": "Live It Up",
+        "duration_sec": 124.4
       }
     ],
     "feature-launch": [
@@ -565,6 +720,36 @@
         "file": "weekend-essentials/lefelefe-instrumental.m4a",
         "title": "Lefelefe (Excellence) (Instrumental)",
         "duration_sec": 300.6
+      },
+      {
+        "file": "weekend-essentials/citylife.m4a",
+        "title": "Citylife",
+        "duration_sec": 137.7
+      },
+      {
+        "file": "weekend-essentials/getaway.m4a",
+        "title": "Getaway",
+        "duration_sec": 156.7
+      },
+      {
+        "file": "weekend-essentials/having-my-way.m4a",
+        "title": "Having My Way",
+        "duration_sec": 137.8
+      },
+      {
+        "file": "weekend-essentials/my-vibe.m4a",
+        "title": "My Vibe",
+        "duration_sec": 139.5
+      },
+      {
+        "file": "weekend-essentials/sodalicious.m4a",
+        "title": "Sodalicious",
+        "duration_sec": 222
+      },
+      {
+        "file": "weekend-essentials/sodalicious-instrumental.m4a",
+        "title": "Sodalicious (Instrumental)",
+        "duration_sec": 222
       }
     ],
     "next-week": [
@@ -657,6 +842,16 @@
         "file": "next-week/uk.m4a",
         "title": "UK",
         "duration_sec": 64.7
+      },
+      {
+        "file": "next-week/love-or-anxiety-instrumental.m4a",
+        "title": "Love Or Anxiety (Instrumental)",
+        "duration_sec": 168.1
+      },
+      {
+        "file": "next-week/relapse-instrumental.m4a",
+        "title": "Relapse (Instrumental)",
+        "duration_sec": 143.1
       }
     ],
     "weekend-guide": [
@@ -689,6 +884,21 @@
         "file": "weekend-guide/monks-ascending-the-mountain.m4a",
         "title": "Monks Ascending The Mountain",
         "duration_sec": 359.2
+      },
+      {
+        "file": "weekend-guide/don-t-wake-me-up.m4a",
+        "title": "Don't Wake Me Up (feat. Emilio Rojas)",
+        "duration_sec": 172.6
+      },
+      {
+        "file": "weekend-guide/hold-on.m4a",
+        "title": "Hold On",
+        "duration_sec": 176
+      },
+      {
+        "file": "weekend-guide/hold-on-instrumental.m4a",
+        "title": "Hold On (Instrumental)",
+        "duration_sec": 176
       }
     ]
   }
