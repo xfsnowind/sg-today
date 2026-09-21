@@ -218,7 +218,10 @@ export async function lintSlide(svg: string, opts: LintSlideOptions = {}): Promi
       }
       const ground =
         top === undefined || !isColor(top.fill) ? paper : blend(top.fill, paper, top.opacity ?? 1);
-      const ratio = contrastRatio(t.fill, ground);
+      // The row's own alpha, not just its hex. `contrastRatio` takes it as a
+      // third argument precisely because an audit found a guarded CTA tspan
+      // shipping at 3.40:1 under a parent `opacity=".7"`.
+      const ratio = contrastRatio(t.fill, ground, t.opacity ?? 1);
       if (ratio < INVISIBLE_BELOW) {
         add(
           "A",

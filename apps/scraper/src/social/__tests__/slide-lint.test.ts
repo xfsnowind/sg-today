@@ -279,3 +279,105 @@ describe("lintSlide — the ground is the topmost full-canvas colour", () => {
     expect(f.filter((x) => /invisible/.test(x.message)).map((x) => x.message)).toEqual([]);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Axis A — the foreground's own alpha.
+//
+// `contrastRatio`'s third parameter exists because an audit caught a CTA tspan
+// on four slides that was routed through the colour guard correctly and still
+// rendered at 3.40:1: a parent `<text opacity=".7">` blended it toward the
+// page. The lint called `contrastRatio(t.fill, ground)` with two arguments, so
+// every row was priced at full opacity — a guard that cannot see alpha gives
+// false assurance. Six cover templates emit faded type (C04 goes to 0.55).
+// ─────────────────────────────────────────────────────────────────────────────
+describe("lintSlide — axis A sees the text's own opacity", () => {
+  it("fails type that is only invisible once its opacity is composited", async () => {
+    // #b9ac96 on #f5ebe0 is 1.90:1 solid — over the 1.5 floor — and 1.40:1 at
+    // opacity 0.55, under it.
+    const body =
+      `<rect x="0" y="0" width="1080" height="1440" fill="#f5ebe0"/>` +
+      HERO("#b9ac96", ' opacity="0.55"');
+    const f = await lintSlide(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+        body +
+        `</svg>`,
+    );
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(true);
+  });
+  it("still passes the same colour pair at full opacity's own verdict", async () => {
+    // Guard against fixing this by simply lowering everything: at opacity 1 the
+    // pair is judged on its solid ratio, exactly as before.
+    const solid = `<rect x="0" y="0" width="1080" height="1440" fill="#241c10"/>` + HERO("#f3ece1");
+    const f = await lintSlide(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+        solid +
+        `</svg>`,
+    );
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(false);
+  });
+  it("reports the composited ratio, not the solid one, in the message", async () => {
+    const body =
+      `<rect x="0" y="0" width="1080" height="1440" fill="#f5ebe0"/>` +
+      HERO("#b9ac96", ' opacity="0.55"');
+    const f = await lintSlide(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+        body +
+        `</svg>`,
+    );
+    const hit = f.find((x) => x.axis === "A" && /invisible/.test(x.message));
+    expect(hit?.message).toMatch(/1\.4/);
+  });
+  it("honours fill-opacity as well as opacity", async () => {
+    const body =
+      `<rect x="0" y="0" width="1080" height="1440" fill="#f5ebe0"/>` +
+      HERO("#b9ac96", ' fill-opacity="0.55"');
+    const f = await lintSlide(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+        body +
+        `</svg>`,
+    );
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(true);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Axis A — a gradient-painted ground.
+//
+// C03 paints `R(0,0,W,H,p.ink)` and then `R(0,0,W,H,"url(#c03bg)")`. `isColor`
+// rejects `url(...)`, so the ground resolved to the hex UNDER the gradient and
+// every row was judged against a colour the viewer never sees. C03's own
+// gradient is ink → 5%-darker ink, so the live error is small, but the
+// mechanism is not bounded to that: it silently mis-grounds any template that
+// paints a gradient over a differently-toned base.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("lintSlide — a gradient over the ground", () => {
+  const grad = (from: string, to: string): string =>
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>` +
+    `</linearGradient></defs>`;
+  it("does not read a gradient fill as the literal string it is", async () => {
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+      grad("#241c10", "#1d1610") +
+      `<rect x="0" y="0" width="1080" height="1440" fill="#241c10"/>` +
+      `<rect x="0" y="0" width="1080" height="1440" fill="url(#g)"/>` +
+      HERO("#f3ece1") +
+      `</svg>`;
+    // Paper type on a dark gradient is visible and must stay visible.
+    const f = await lintSlide(svg);
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(false);
+  });
+  it("judges a row against the gradient it actually sits on, not the base under it", async () => {
+    // A light gradient laid over a dark base: judged on the base, dark type
+    // reads as visible; judged on the gradient it actually covers, it is not.
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">` +
+      grad("#efe7da", "#e8dfd0") +
+      `<rect x="0" y="0" width="1080" height="1440" fill="#241c10"/>` +
+      `<rect x="0" y="0" width="1080" height="1440" fill="url(#g)"/>` +
+      HERO("#e9e1d3") +
+      `</svg>`;
+    const f = await lintSlide(svg);
+    expect(f.some((x) => x.axis === "A" && /invisible/.test(x.message))).toBe(true);
+  });
+});
