@@ -86,6 +86,56 @@ describe("parsePlacement", () => {
     expect(footer!.text).toContain("3/16");
   });
 
+  // A `<tspan>` may carry its OWN font-size and weight, and the CTA every slide
+  // ends with does exactly that: `<text font-size=35 weight=700>Visit
+  // <tspan font-size=41 weight=900>sgtoday.sg</tspan> for more</text>`. Pricing
+  // the flattened string at the PARENT's size under-reports the composed row by
+  // 35px (478 vs 513 at 1080x1920) and, under `text-anchor="middle"`, puts the
+  // box 17px off-centre each side. Axes B and C then measure a box that is not
+  // the one being painted — the estimate-in-an-unmeasured-direction failure
+  // this module exists to end.
+  it("measures a tspan at its own font-size, not the parent's", async () => {
+    const FONT = `'"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif'`;
+    const one = (body: string): string =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920">` +
+      `<text x="64" y="1800" font-family=${FONT} font-size="35" font-weight="700" fill="#241c10">` +
+      body +
+      `</text></svg>`;
+    // The same glyphs, once with the URL promoted and once without.
+    const promoted = await parsePlacement(
+      one(`Visit <tspan font-size="41" font-weight="900">sgtoday.sg</tspan> for more`),
+    );
+    const flat = await parsePlacement(one(`Visit sgtoday.sg for more`));
+    const w = (p: Awaited<ReturnType<typeof parsePlacement>>): number =>
+      p.elements.find((e) => e.kind === "text")!.w;
+    // A 6px-larger, heavier run cannot measure the same as the plain string.
+    expect(w(promoted)).toBeGreaterThan(w(flat) + 20);
+  });
+
+  it("centres a mixed-size row on its composed width", async () => {
+    const FONT = `'"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif'`;
+    const p = await parsePlacement(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920">` +
+        `<text x="540" y="1800" text-anchor="middle" font-family=${FONT} font-size="35" font-weight="700" fill="#241c10">` +
+        `Visit <tspan font-size="41" font-weight="900">sgtoday.sg</tspan> for more` +
+        `</text></svg>`,
+    );
+    const row = p.elements.find((e) => e.kind === "text")!;
+    expect(row.x + row.w / 2).toBeCloseTo(540, 0);
+  });
+
+  it("keeps a plain row's width unchanged", async () => {
+    // The tspan work must not move a row that has no tspan.
+    const FONT = `'"Hiragino Sans GB", "Heiti TC", "Noto Sans CJK SC", sans-serif'`;
+    const p = await parsePlacement(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440">` +
+        `<text x="64" y="300" font-family=${FONT} font-size="96" font-weight="900">打造吸睛短视频</text></svg>`,
+    );
+    const row = p.elements.find((e) => e.kind === "text")!;
+    expect(row.w).toBeGreaterThan(500);
+    expect(row.w).toBeLessThan(800);
+  });
+
   it("skips text elements with no visible content", async () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
       <text x="10" y="20" font-size="12"></text>
