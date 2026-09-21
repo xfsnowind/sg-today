@@ -108,6 +108,24 @@ describe("the cover block", () => {
       parsePlan(JSON.stringify({ ...good, cover: { ...cover, photoOrder: [1, 9] } })),
     ).toThrow(/photoOrder: 9 is not a slide index/);
   });
+  it("names a cover that is not an object rather than dying on it", () => {
+    // `cover: null` passes a bare `!== undefined` check and then dies on
+    // `COVERS[c.template]` with a raw TypeError, which is not the named
+    // `_slides.json: …` error the agent is promised.
+    expect(() => parsePlan(JSON.stringify({ ...good, cover: null }))).toThrow(
+      /_slides\.json: cover must be an object/,
+    );
+    expect(() => parsePlan(JSON.stringify({ ...good, cover: 42 }))).toThrow(
+      /_slides\.json: cover must be an object/,
+    );
+  });
+  it("names a photoOrder that is not an array rather than dying on it", () => {
+    // A non-array `photoOrder` reached `for (const n of c.photoOrder)` and threw
+    // "c.photoOrder is not iterable".
+    expect(() =>
+      parsePlan(JSON.stringify({ ...good, cover: { ...cover, photoOrder: 3 } })),
+    ).toThrow(/_slides\.json: cover.photoOrder must be an array of slide indexes/);
+  });
   it("maps to CoverData with the carousel's count and the post's locale", () => {
     const plan = parsePlan(JSON.stringify({ ...good, cover }));
     const d = coverDataFor(plan, plan.cover!, [], {

@@ -27,19 +27,14 @@ import {
   coverFileFor,
 } from "../src/social/render-plan.js";
 import { renderCover } from "../src/social/ps/covers.js";
+import { parseRenderArgs } from "../src/social/render-ps-args.js";
 
-const args = process.argv.slice(2).filter((a) => a !== "--");
-const onlyAt = args.indexOf("--only");
-const onlyList = onlyAt === -1 ? null : args[onlyAt + 1].split(",");
-const only =
-  onlyList === null ? null : new Set(onlyList.filter((x) => x !== "cover").map((x) => Number(x)));
-const coverOnly =
-  onlyList !== null && onlyList.includes("cover") && only !== null && only.size === 0;
-const dir = args.filter((a, i) => a !== "--only" && (onlyAt === -1 || i !== onlyAt + 1))[0];
-if (dir === undefined) {
-  console.error("usage: social:render-ps -- <post dir> [--only 3,7]");
+const parsed = parseRenderArgs(process.argv.slice(2));
+if (!parsed.ok) {
+  console.error(parsed.error);
   process.exit(2);
 }
+const { dir, only, coverOnly, wantsCover } = parsed;
 
 const planPath = join(dir, "_slides.json");
 if (!existsSync(planPath)) {
@@ -123,7 +118,7 @@ for (const [i, slide] of plan.slides.entries()) {
 }
 // The cover: the plan's template and copy, the photos of the slides it names
 // (hero first), the palette from the hero. Covers are allowed to crop.
-if (plan.cover !== undefined && (only === null || coverOnly || onlyList?.includes("cover"))) {
+if (plan.cover !== undefined && (only === null || coverOnly || wantsCover)) {
   const order = plan.cover.photoOrder ?? plan.slides.map((_, i) => i + 1);
   const shots = (await Promise.all(order.map((n) => rawPhoto(n - 1)))).filter(
     (x): x is NonNullable<typeof x> => x !== null,

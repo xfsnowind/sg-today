@@ -115,7 +115,13 @@ export function parsePlan(json: string): SlidePlan {
     }
   }
   const c = raw.cover;
-  if (c !== undefined) {
+  if (c !== undefined && (c === null || typeof c !== "object" || Array.isArray(c))) {
+    // A bare `!== undefined` let `cover: null` through to `COVERS[c.template]`,
+    // which threw a raw TypeError instead of the named error this function
+    // promises. Name the shape and stop; the per-field checks below would all
+    // read through the same bad value.
+    problems.push(`cover must be an object, got ${JSON.stringify(c)}`);
+  } else if (c !== undefined) {
     if (COVERS[c.template] === undefined)
       problems.push(
         `cover.template: unknown cover template ${JSON.stringify(c.template)} — one of ${Object.keys(COVERS).join(", ")}`,
@@ -131,7 +137,12 @@ export function parsePlan(json: string): SlidePlan {
     ) {
       problems.push("cover.listings: C05 needs 3–5 rows of {day, title, venue}");
     }
-    if (c.photoOrder !== undefined && Array.isArray(raw.slides)) {
+    if (c.photoOrder !== undefined && !Array.isArray(c.photoOrder)) {
+      // A number here reached the `for…of` and threw "not iterable".
+      problems.push(
+        `cover.photoOrder must be an array of slide indexes, got ${JSON.stringify(c.photoOrder)}`,
+      );
+    } else if (Array.isArray(c.photoOrder) && Array.isArray(raw.slides)) {
       for (const n of c.photoOrder)
         if (!Number.isInteger(n) || n < 1 || n > raw.slides.length)
           problems.push(`cover.photoOrder: ${n} is not a slide index (1–${raw.slides.length})`);
