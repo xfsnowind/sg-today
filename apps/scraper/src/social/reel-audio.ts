@@ -20,7 +20,15 @@
  * every other platform stay silent. Details: `assets/audio/README.md`.
  */
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import {
+  readFileSync,
+  writeFileSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -230,12 +238,88 @@ export function loadUsage(root = audioRoot()): UsageLedger {
   }
 }
 
+/**
+ * Run `mutate` with the ledger directory locked, and persist atomically.
+ *
+ * WHY A LOCK. Both ledgers were read-modify-write with nothing between the read
+ * and the write, while `/sg-today-weekly-batch` fans out 12 parallel sub-agents
+ * — 6 of them Instagram reels, each invoking `social:reel` as its own process.
+ * Two finishing inside the same window both read the pre-write file and the
+ * second write dropped the first's record. For `usage.json` a lost increment
+ * only loosened a count; for `assignments.json` a lost record means the next
+ * rerun re-picks a DIFFERENT bed for that reel, which is the exact defect the
+ * assignment ledger exists to prevent. Reproduced with six concurrent writers
+ * in `reel-audio-ledger.test.ts`.
+ *
+ * `mkdirSync` is the lock: it is atomic on every platform we run on, unlike an
+ * `existsSync` check followed by a create. The write itself goes to a temp file
+ * and is `renameSync`d over the target, so a concurrent READER — which takes no
+ * lock — never sees a half-written file. A stale lock older than
+ * `LOCK_STALE_MS` is broken rather than waited on, so a crashed renderer
+ * cannot wedge the batch.
+ */
+/**
+ * Block this process for `ms` without spinning the CPU.
+ *
+ * These ledger writes happen once per reel at the very end of a render, so a
+ * blocking wait costs nothing worth optimising — and six renderers busy-waiting
+ * on the same lock would compete with the ffmpeg muxes still running.
+ */
+function sleepSync(ms: number): void {
+  const shared = new SharedArrayBuffer(4);
+  Atomics.wait(new Int32Array(shared), 0, 0, ms);
+}
+
+const LOCK_STALE_MS = 30_000;
+function withLedgerLock<T>(root: string, name: string, mutate: () => T): T {
+  const lock = join(root, `${name}.lock`);
+  const deadline = Date.now() + LOCK_STALE_MS;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch {
+      // Someone holds it. Break a stale one, else spin briefly and retry.
+      try {
+        const age = Date.now() - statSync(lock).mtimeMs;
+        if (age > LOCK_STALE_MS) rmSync(lock, { recursive: true, force: true });
+      } catch {
+        // The holder released it between our failure and this check: retry.
+      }
+      if (Date.now() > deadline) {
+        // Never fail a written reel over bookkeeping: proceed unlocked rather
+        // than throw away a rendered mp4. The worst case is the pre-existing
+        // lost-update, and it is reported rather than silent.
+        console.warn(`reel-audio: ${name}.lock held for >${LOCK_STALE_MS}ms — writing unlocked`);
+        return mutate();
+      }
+      sleepSync(20);
+      continue;
+    }
+  }
+  try {
+    return mutate();
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+/** Write `text` to `file` so a reader sees either the old bytes or the new. */
+function writeAtomic(file: string, text: string): void {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, file);
+}
+
 /** Increment a track's count and persist. Call only after a reel is written. */
 export function recordUsage(root: string, file: string): UsageLedger {
-  const usage = loadUsage(root);
-  usage[file] = (usage[file] ?? 0) + 1;
-  writeFileSync(join(root, "usage.json"), `${JSON.stringify(usage, null, 2)}\n`);
-  return usage;
+  return withLedgerLock(root, "usage", () => {
+    // Re-read INSIDE the lock: a copy loaded before it would be stale.
+    const usage = loadUsage(root);
+    usage[file] = (usage[file] ?? 0) + 1;
+    writeAtomic(join(root, "usage.json"), `${JSON.stringify(usage, null, 2)}\n`);
+    return usage;
+  });
 }
 
 /**
@@ -280,10 +364,12 @@ export function recordAssignment(
   key: string,
   assignment: { file: string; offsetSec: number },
 ): AssignmentLedger {
-  const all = loadAssignments(root);
-  all[key] = assignment;
-  writeFileSync(join(root, "assignments.json"), `${JSON.stringify(all, null, 2)}\n`);
-  return all;
+  return withLedgerLock(root, "assignments", () => {
+    const all = loadAssignments(root);
+    all[key] = assignment;
+    writeAtomic(join(root, "assignments.json"), `${JSON.stringify(all, null, 2)}\n`);
+    return all;
+  });
 }
 
 /**
