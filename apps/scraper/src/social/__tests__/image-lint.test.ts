@@ -90,6 +90,34 @@ describe("maxFlatBand", () => {
     expect(maxFlatBand(rows).length).toBe(325);
   });
 
+  // The OTHER side of that regression. Raising meanDrift to 24 merged the two
+  // dead panels, but 24 is also wider than the gap a photo's own smooth
+  // gradient crosses on its way into the chrome beneath it — which is the false
+  // positive the option was introduced to prevent ("a photo's smooth gradient
+  // merges with the chrome band beneath it and reports one huge false band").
+  // So the region test stays TIGHT and adjacent sub-ceiling flat runs are
+  // merged afterwards instead, on the evidence that separates the two cases:
+  // a panel seam is a small step between two FEATURELESS runs, while a photo
+  // sliding into chrome crosses rows that still carry texture.
+  it("does not merge a photo's smooth gradient into the chrome beneath it", () => {
+    // A smooth sky drifting 200 → 212 over 120 rows, then chrome at 215.
+    const sky = Array.from({ length: 120 }, (_, i) => ({ mean: 200 + i * 0.1, sd: 6 }));
+    const chrome = Array.from({ length: 100 }, () => ({ mean: 215, sd: 3 }));
+    const band = maxFlatBand([...textured(60), ...sky, ...chrome, ...textured(60)]);
+    // The chrome band alone, not the 220-row union with the sky.
+    expect(band.length).toBe(100);
+  });
+
+  it("still merges the two dead panels the 325px regression is about", () => {
+    // Pinned again here so a future change cannot fix one side by losing the
+    // other: both of these must hold at the same time.
+    const panelA = Array.from({ length: 67 }, () => ({ mean: 238, sd: 0.2 }));
+    const panelB = Array.from({ length: 258 }, () => ({ mean: 227, sd: 5 }));
+    expect(maxFlatBand([...textured(100), ...panelA, ...panelB, ...textured(100)]).length).toBe(
+      325,
+    );
+  });
+
   // The mean travels with the result so a caller can tell chrome-blank
   // (near-paper) from photo-smooth (anything else) without re-reading pixels.
   it("reports the band's mean luminance", () => {

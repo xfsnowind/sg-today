@@ -25,11 +25,11 @@
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { RENDER_RUN_RE } from "../src/social/run-stats-render-re.js";
 
 /** Tokens a 1080x1440 slide costs to look at (Claude bills images by area). */
 const SLIDE_IMAGE_TOKENS = Math.floor((1080 * 1440) / 750);
 const IMAGE_RE = /\.(jpg|jpeg|png|webp)$/i;
-const RENDER_RUN_RE = /tsx\s+\S*scripts\/_render/;
 
 interface AgentStats {
   description: string;
