@@ -137,6 +137,38 @@ describe("isNonSingapore", () => {
       }),
     ).toBe(false);
   });
+
+  // The case the sentence-punctuation guard above does NOT cover, and the
+  // reason the fallback needs more than "the extractor returned something".
+  // `extractVenueFromDescription` treats ANY sistic first line of ≤120 chars
+  // with no sentence-ending punctuation as a venue — which a one-line marketing
+  // blurb is. So a LOCAL gig whose blurb opens "Direct from Hong Kong" had a
+  // "venue" of that blurb, matched `hong kong`, and was dropped. A venue string
+  // has to look like a place before a foreign token in it means anything.
+  it("keeps a local gig whose one-line blurb names a foreign city", () => {
+    for (const description of [
+      "Direct from Hong Kong, a one-night-only show",
+      "Straight from Tokyo - an unmissable night",
+      "Live from Seoul, for two nights only",
+    ]) {
+      expect(isNonSingapore({ venue: null, source: "sistic", description }), description).toBe(
+        false,
+      );
+    }
+  });
+
+  it("still drops a real foreign venue line, which reads as a place", () => {
+    for (const description of [
+      "Yokohama Red Brick Park – Special Outdoor Stage",
+      "Tokyo Dome City Hall",
+      "Kuala Lumpur Convention Centre",
+      "Hong Kong Coliseum",
+    ]) {
+      expect(isNonSingapore({ venue: null, source: "sistic", description }), description).toBe(
+        true,
+      );
+    }
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
