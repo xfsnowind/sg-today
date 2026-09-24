@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePlacement } from "../placement.js";
+import { calibrateFamily, measureTextExact } from "../text-metrics.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): string => readFileSync(join(HERE, "fixtures", name), "utf8");
@@ -59,12 +60,36 @@ describe("parsePlacement", () => {
     const p = await parsePlacement(P02);
     const itzy = p.elements.find((e) => e.text === "ITZY");
     expect(itzy).toBeDefined();
-    // The claim is that the width is MEASURED. The em estimate this replaced
-    // would put four caps at 104px near 0.55*4*104 = 229; a real face is
-    // wider (Hiragino ~280, DejaVu on CI ~246), so assert against the
-    // estimate rather than a pixel count one platform's face happens to give.
-    expect(itzy!.w).toBeGreaterThan(0.55 * 4 * 104);
     expect(itzy!.fontSize).toBe(104);
+    // The claim this file is responsible for is that the box comes from
+    // `measureTextExact` and not from an em ratio re-derived here, so it is
+    // asserted against that function on the row's own stack. Both sides then
+    // resolve the same face, on any font environment.
+    //
+    // WHY NOT "wider than the 0.55em estimate". That assertion read
+    // `w > 0.55*4*104 = 228.8` and CI measured 228.791 — a 0.004% miss, but
+    // the premise was wrong rather than unlucky. 0.55 is `LATIN_EM`, a
+    // LOWERCASE average; where Georgia resolves, four caps measure 265px and
+    // clear it comfortably, but a machine without Georgia falls through
+    // `Georgia, 'Playfair Display', serif` to a generic serif whose caps sit
+    // at 0.559em — 232.5px, 1.6% above the bound, i.e. the test passed on a
+    // coincidence. The case-aware estimator a caller would actually use for
+    // bold caps (`UPPER_EM` 0.72 + weightFactor) predicts 323px, ABOVE every
+    // measured value, so "measured exceeds the estimate" is not an invariant
+    // for caps at all and cannot be pinned by any fixed ratio.
+    //
+    // That the measurement beats the estimator is a claim about the
+    // measurement library, and `text-metrics.test.ts` already proves it there
+    // against `rasterInkWidth` ground truth ("beats the visualLen estimator
+    // it replaces on Latin caps": old error >15%, new <3%) instead of against
+    // a ratio whose sign flips with the resolved face.
+    const stack = "Georgia, 'Playfair Display', serif";
+    await calibrateFamily(stack, { weight: 900 });
+    expect(itzy!.w).toBeCloseTo(measureTextExact("ITZY", 104, { family: stack, weight: 900 }), 5);
+    // A real face is never as narrow as a zero-width or collapsed box, which
+    // is the failure an exact-match assertion alone could not distinguish
+    // from both sides being broken the same way.
+    expect(itzy!.w).toBeGreaterThan(104);
   });
 
   it("resolves text-anchor into the box's left edge", async () => {
