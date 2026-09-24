@@ -95,7 +95,7 @@ The `P × S` catalog promises that different combos produce **visibly different 
   - Footer form (pill CTA / typographic bottom strip / corner badge / 4-column tag bar / handwritten signature line — never one fixed shape).
   - Whether a top "SG TODAY · NN" kicker even exists. Most combos do NOT want one — the kicker is one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
   - Decoration kit (flowers + brush headline for `S09`; saturated color block + reversed type for `S04`; oversize CJK + spaced bilingual for `S13`).
-- **"Tool function" vs "shared visual skeleton" — the dividing line.** Utility helpers that compute or format are fine to share: `derivePaletteFromImage`, `weekdayZh`, `embedAsBase64`, `escapeXml`, `wrapCJK`, font-family constants. Helpers that **emit SVG node strings reused across combos** are the forbidden kind, regardless of how they're named — `renderTopKicker()`, `renderSchedulePill()`, `renderFooterStrip()`, even `renderSchedulePillAt(x,y,…)` with parameters. Parameters don't save it. If the *shape and idiom* of the node group is identical across renderers, it's a shared skeleton.
+- **"Tool function" vs "shared visual skeleton" — the dividing line.** Utility helpers that compute or format are fine to share: `derivePaletteFromImage`, `weekdayZh`, and the `render-harness` helpers (`escapeXml`, `wrapByWidth`, `containRect`, `lineGap`), plus font-family constants. Helpers that **emit SVG node strings reused across combos** are the forbidden kind, regardless of how they're named — `renderTopKicker()`, `renderSchedulePill()`, `renderFooterStrip()`, even `renderSchedulePillAt(x,y,…)` with parameters. Parameters don't save it. If the *shape and idiom* of the node group is identical across renderers, it's a shared skeleton.
 - **It is the small chrome atoms that break this rule — and you must `grep`, not eyeball.** Photo treatment and body layout can read as distinct designs while one tiny node group is copy-pasted underneath. The atoms to enumerate:
   - a schedule pill that differs only in `width`;
   - a top-left `LABEL · SUBLABEL` kicker;
@@ -177,6 +177,19 @@ Do not resolve a gap by looking the fact up on the web either. The event record 
 
 Render → read the JPG back → score each axis (A–F) → fix → re-render. Loop until every axis is ✅. The Pre-flight section above enumerates the blocking failure modes — palette, `contain` photo, source identity, lead-time, per-combo independent SVG, persona/cluster, editorial body slot. Any of those is BLOCKING and must be fixed before the axis pass even starts.
 
+**Four of these axes arrive already measured — do not re-derive them.** Every slide was written through `writeSlide` (`src/social/render-harness.ts`), which runs the placement checks and refuses to write on failure, so a slide reaching you has passed them. Where it returned a verdict, that verdict is arithmetic:
+
+| axis | already decided | still yours |
+|---|---|---|
+| **A** font size | under 20px; largest row under a hero size | the ROLE floors (hero 72 / schedule 40) — the SVG carries no roles |
+| **B** collisions | text-over-text overlap | whether text over a photo lands on a busy region |
+| **C** empty space | full-width band over `H/6` | whether a large **advisory** area is a defect or intended negative space |
+| **F** line-height | body type under 1.4x | display leading, which tightens by design |
+| **D** rhythm | — | all of it |
+| **E** salience | — | all of it |
+
+Spend the pass on D, E, traceability, persona and tag rules, and the right-hand column. **Use the axis-C advisory as a reading order** — it reports the largest area with nothing placed in it, so open the biggest ones first rather than treating seventeen slides as equally suspect.
+
 ### Axis A — Font size & legibility
 
 | Element | Min size @ 1200×1500 canvas | Notes |
@@ -216,11 +229,11 @@ Open the rendered JPG and check EVERY text row's bounding box against the canvas
 
 **Sub-lines are the most common failure** — the title gets sized and the sub-line inherits a different, often smaller-but-still-too-big font that nobody measured. A 31-char Latin sub-line at 76px runs ≈1170px wide and loses a character off each edge of a 1080 canvas while the title above it fits. **Measure sub-lines explicitly.**
 
-- **Size Latin by measured width, not by the CJK maximum.** Latin glyphs average ≈0.55 em-width against CJK's ≈1.0, so the *same* font-size that comfortably fits 4 CJK characters clips a 5-letter Latin word. **Do not hand-roll the arithmetic** — call `fitFontSize(text, maxWidthPx, startPx, minPx)` from `src/social/render-kit.ts`, which measures via `visualLen` (CJK 1.0, Latin 0.55, punctuation 0.3) and shrinks to fit rather than truncating. Leave an 80px margin on **both** sides. A self-audit that eyeballs the rendered JPG will pass a word sitting 5px from the edge, so the fit must be computed, not judged.
+- **Size Latin by measured width, not by the CJK maximum.** The *same* font-size that comfortably fits 4 CJK characters clips a 5-letter Latin word. **Do not hand-roll the arithmetic and do not use an em ratio** — the renderer calls `fitFontSizeExact` from `src/social/text-metrics.ts`, which measures against the raster rather than estimating; the older `fitFontSize`/`visualLen` in `render-kit.ts` are estimators and run up to 30% short on bold Latin caps, which is the defect this axis kept catching. Leave an 80px margin on **both** sides. A self-audit that eyeballs the rendered JPG will pass a word sitting 5px from the edge, so the fit must be computed, not judged. See `./single-image-templates.md` § "Text width, slide writing, and the shared helpers".
 - **Common failure mode:** mixed-language titles with explanatory subtitles (`日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` or `Claude Code Workshop: From Installation to Building Apps with AI Level 01`) attempted as a single line at display sizes.
-- **Fix recipes:** (a) drop font-size by 20-30% and re-render; (b) call `wrapCJK` / `wrapLatin` and stack 2-3 lines; (c) split at the colon / middle-dot — main title above (large), subtitle below (smaller); (d) Last resort: derive a shorter `titleEn` / `sublineEn` from the original (`Python beginners` instead of `Python · for absolute beginners`).
+- **Fix recipes:** (a) drop font-size by 20-30% and re-render; (b) call `wrapByWidth` and stack the lines with `lineGap(fs)`; (c) split at the colon / middle-dot — main title above (large), subtitle below (smaller); (d) Last resort: derive a shorter `titleEn` / `sublineEn` from the original (`Python beginners` instead of `Python · for absolute beginners`).
 - **Common failure (CJK):** a single-line title at ~96px rendered with a 47-char mixed-CJK-Latin string (e.g. `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!`) has a bounding box wider than the 1080px viewBox; the rasteriser silently crops both edges.
-- **Mandatory post-render verification:** after every `sharp().jpeg().toBuffer()`, read the JPG back via the `Read` tool and scan ALL rows (title, sub-line, schedule, venue, bullets, footer CTA) for edge-clipping. This is not optional — SVG width estimates are ±10% and CJK glyph widths vary per font, so the post-render visual check is the only reliable gate. Slides that ship with clipped text fail Axis A regardless of any other property.
+- **Mandatory post-render verification:** after every `sharp().jpeg().toBuffer()`, read the JPG back via the `Read` tool and scan ALL rows (title, sub-line, schedule, venue, bullets, footer CTA) for edge-clipping. This is not optional, and exact measurement does **not** retire it — `measureTextExact` removes the arithmetic error, but it cannot see a glyph the font substituted, a `tspan` that inherited the wrong size, or text drawn outside the viewBox. (The "±10%" figure this line used to quote was itself wrong: the estimator it described runs up to 30% short on bold Latin caps.) Slides that ship with clipped text fail Axis A regardless of any other property.
 
 ### Axis B — Collisions & overlap
 
@@ -243,7 +256,7 @@ The schedule line, title, sub-slogan, editorial heading, bullets, pull-quote, an
 **Concrete check procedure:**
 
 1. For each `<image>` node in the SVG, compute its rendered rectangle `(x, y, x + w, y + h)`. This is the photo bbox.
-2. For each `<text>` node carrying primary info (title / schedule / venue / price / heading / bullet / quote / CTA), compute its rendered bounding rect — for Latin text use `x` (or `x - 0.5w` if `text-anchor="middle"`, `x - w` if `text-anchor="end"`) and `y - 0.85 * fontSize` as the top-left corner, with width `chars * fontSize * 0.55` (Latin) or `chars * fontSize * 1.0` (CJK), height `fontSize * 1.2`.
+2. For each `<text>` node carrying primary info (title / schedule / venue / price / heading / bullet / quote / CTA), compute its rendered bounding rect — use `x` (or `x - 0.5w` if `text-anchor="middle"`, `x - w` if `text-anchor="end"`) and `y - 0.85 * fontSize` as the top-left corner, height `fontSize * 1.2`, and **`w = measureTextExact(text, fontSize, {family, weight, letterSpacing})`**. A collision test built on an em ratio inherits that ratio's error: the estimate runs up to 30% short on bold Latin caps, so two boxes it reports as 90px apart can be touching. This is how a rail shipped reading `…HOPSSTAY SAFE ONLINE`.
 3. **If any text bbox intersects any photo bbox, this is a BLOCKING fail.** Either (a) move the text to a non-overlapping zone, (b) shrink the photo so a clean text band opens up below/beside it, or (c) move the photo to one half of the canvas and reserve the other half for chrome.
 
 **The "decorative reverse-text overlay" exception.** Some treatments deliberately reverse a single piece of chrome on top of the photo — e.g. `P02-edge-bleed × S14-dual-tone-stack`'s top photo half with a dark gradient and the title reversed at the bottom. That works **only** when:
@@ -260,7 +273,11 @@ A schedule row at `y=180` written **directly on top of** a photo at `y=170..310`
 
 ### Axis C — Empty space (positive **and** negative)
 
-**Measure this axis, and measure the cover too.** The ceiling is a contiguous flat band of **1/6 of the canvas height** — 240px on rednote (1440), 320px on instagram (1920). Run a pixel-row scan (per-row stddev across x, plus the row's mean so you can tell chrome-blank from a photo's own smooth region); never eyeball it, and never accept a renderer's reported figure.
+**Measure this axis, and measure the cover too.** The ceiling is a contiguous flat band of **1/6 of the canvas height** — 240px on rednote (1440), 320px on instagram (1920). `lintSlide` decides the full-width band case from placement and FAILS it outright, so what remains for you is the part geometry cannot settle.
+
+**Axis C is the one axis no script finishes — the advisory half is yours.** `lintSlide` decides the full-width-band case and stops there, because neither instrument separates a dead zone from intentional negative space: a pixel flat-region scan over 207 slides flagged 63% of them at any threshold that caught the two known-bad ones, and placement — which asks the right question — puts a known-bad dead column at a 437px short side and an APPROVED slide at 440px. So **read the advisory as a ranking and then look at the slide**; do not expect a tool to hand you a verdict here, and do not tune the bands to make one go away (scaling the footer band with the canvas dropped a full re-render from 165/193 passing to 141, because moving one band moves them all).
+
+Two instruments, two questions. **Placement** answers "was anything placed here" — the defect, and it sees a dead half-column a full-width row scan structurally cannot. **Pixels** answer "is this area flat", which is not the same thing and is not usable as a verdict on its own (large flat areas are what this design language is made of). Run the pixel-row scan for the band ceiling as before (per-row stddev across x, plus the row's mean so you can tell chrome-blank from a photo's own smooth region), and read the placement advisory for everything else. Never eyeball it, and never accept a renderer's reported figure.
 
 Two habits produce almost every failure here:
 - **Pinning a content cluster to a fixed offset from the canvas bottom** (`H-130`, `H-150`, …). Any event whose body copy runs short then tears open a 250–450px band. Float schedule / venue / price / CTA off a running `y` cursor instead; only a footer bar that is pure chrome may stay pinned.

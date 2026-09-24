@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { relativeLuminance, contrastRatio, pickReadableFill } from "../contrast.js";
+import {
+  relativeLuminance,
+  contrastRatio,
+  pickReadableFill,
+  accentedReadableFill,
+  MIN_CONTRAST_BODY,
+  MIN_CONTRAST_CTA_URL,
+} from "../contrast.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WHY THIS EXISTS. `derivePaletteFromImage` picks brand/surface/text colours
@@ -186,5 +193,64 @@ describe("pickReadableFill", () => {
     expect(contrastRatio(mid, bg)).toBeGreaterThan(3);
     expect(pickReadableFill(mid, bg, [ink], 3)).toBe(mid);
     expect(pickReadableFill(mid, bg, [ink], 4.5)).toBe(ink);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// accentedReadableFill — keep the brand HUE on a CTA URL instead of falling
+// back to flat ink.
+//
+// `pickReadableFill` can only choose from the candidate list it is given. When
+// the brand colour cannot clear `MIN_CONTRAST_CTA_URL` (7:1) on a given
+// background, the best distinct candidate is usually plain ink or paper — so
+// the URL is readable and distinct, but the accent hue is gone entirely.
+//
+// Three posts in the 2026-09-21 weekly batch hit this independently: an auditor
+// measured 14 of 17 rednote URLs rendering pure #000000 "a soft miss on the
+// accent fill requirement", another post disclosed 4 URLs at 5.70-6.56:1, and a
+// third had the domain land in the verb's own colour. One renderer solved it
+// locally by blending the brand toward the readable extreme; that belongs here,
+// not in one of twelve renderer copies.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("accentedReadableFill", () => {
+  it("returns the brand colour untouched when it already clears the floor", () => {
+    // Deep brand red on cream clears 7:1 on its own.
+    const out = accentedReadableFill("#8c1a1a", "#111111", "#fdf6ec");
+    expect(out.toLowerCase()).toBe("#8c1a1a");
+  });
+
+  it("darkens a too-light brand toward the extreme until it clears the floor", () => {
+    // A mid-tone brand orange on cream cannot reach 7:1 by itself.
+    const brand = "#e0733a";
+    const bg = "#fdf6ec";
+    expect(contrastRatio(brand, bg)).toBeLessThan(MIN_CONTRAST_CTA_URL);
+
+    const out = accentedReadableFill(brand, "#111111", bg);
+    expect(contrastRatio(out, bg)).toBeGreaterThanOrEqual(MIN_CONTRAST_CTA_URL);
+    // The point of the helper: it must NOT just hand back flat ink.
+    expect(out.toLowerCase()).not.toBe("#111111");
+  });
+
+  it("keeps a recognisable amount of the brand hue rather than going neutral", () => {
+    // Red channel must still dominate blue for a warm brand, i.e. the result is
+    // a darker brand, not a grey.
+    const out = accentedReadableFill("#e0733a", "#111111", "#fdf6ec");
+    const r = parseInt(out.slice(1, 3), 16);
+    const b = parseInt(out.slice(5, 7), 16);
+    expect(r).toBeGreaterThan(b);
+  });
+
+  it("falls back to the extreme when no blend can clear the floor", () => {
+    // Brand and background are the same colour: no blend toward a paper-white
+    // extreme can ever reach 7:1, so legibility wins over hue.
+    const out = accentedReadableFill("#fdf6ec", "#fdf6ec", "#fdf6ec");
+    expect(out.toLowerCase()).toBe("#fdf6ec");
+  });
+
+  it("honours a caller-supplied floor", () => {
+    const bg = "#fdf6ec";
+    const out = accentedReadableFill("#e0733a", "#111111", bg, MIN_CONTRAST_BODY);
+    expect(contrastRatio(out, bg)).toBeGreaterThanOrEqual(MIN_CONTRAST_BODY);
   });
 });

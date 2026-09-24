@@ -247,6 +247,89 @@ describe("narrowCandidates", () => {
     expect(out.map((e) => e.id)).toEqual(["e"]);
   });
 
+  it("drops an online-format marker in the TITLE when the description is silent", () => {
+    // Observed in the 2026-09-21 week-preview / 2026-09-22 tech run: four picks
+    // announced the format ONLY in the title and had descriptions with no online
+    // signal at all ("Building Market Opportunities ... Across Southeast Asia"),
+    // so the description-reading arms never fired and webinars reached rendered
+    // slides on a "what's on in Singapore" post.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "[LIVE Webinar] Uncovering Hidden Opportunities in This Volatile Market",
+          description: "Discover how smart investors are navigating this market using ViA Atlas.",
+        }),
+        makeEvent({
+          id: "b",
+          title: "ASEAN Market Entry Masterclass (Online)",
+          description: "Building Market Opportunities and Export Success Across Southeast Asia",
+        }),
+        makeEvent({
+          id: "c",
+          title: "Rooftop Philosophy Club [Virtual]",
+          description: "Meet us on a rooftop wherever you are in the world, and we'll call.",
+        }),
+        makeEvent({
+          id: "d",
+          title: "Mid-Autumn Festival Learning Painting Workshop",
+          description: "Paint lanterns at the Visual Arts Centre.",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["d"]);
+  });
+
+  it("keeps an in-person event whose title merely mentions virtual SUBJECT matter", () => {
+    // "See a Virtual Team in Action" is a live demo ABOUT an AI team — the word
+    // describes the subject, not the format. Judging on an unbracketed keyword
+    // would drop a real in-person event, the same trap that keeps
+    // `isNonSingapore` on venues instead of titles.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "AI for Singapore Business Owners: See a Virtual Team in Action",
+          description:
+            "A free live demo of the AI team behind Multifolds, followed by Q&A with Melvin Lau.",
+        }),
+        makeEvent({
+          id: "b",
+          title: "Register online for our Chinese Garden walking tour",
+          description: "Meet at the main gate. Booking is done online.",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
+  it("drops an event whose DESCRIPTION says it is cancelled, not just its title", () => {
+    // Observed in the 2026-09-23 family run: NLB had pulled a Tamil storytelling
+    // session and recorded it only in the description — "📍 Woodlands Library —
+    // Please note that this programme is cancelled." The title was untouched, so
+    // the title-only pattern kept it and a renderer shipped a slide for a
+    // programme nobody could attend. ADD-only: every title the old pattern
+    // caught is still caught.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "Tamil Storytelling at Woodlands Library",
+          description: "Please note that this programme is cancelled. Join us for stories.",
+        }),
+        makeEvent({
+          id: "b",
+          title: "Storytime at Punggol Library",
+          description: "Bring your little ones down for a morning of stories.",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["b"]);
+  });
+
   it("drops virtual career/networking hubs, not just 'Networking Meeting'", () => {
     // Observed in a live tech run: "CyberConnect: Virtual Career & Networking
     // Hub for Cybersecurity" passed the filter because the old pattern only

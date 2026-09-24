@@ -43,6 +43,99 @@ If you find yourself copy-pasting any of the above into a second renderer, **STO
 
 Photo Treatments tell you about the photo's *frame, position, and slicing*. They do NOT say anything about title sizing, decoration density, or footer style — those come from the chosen Style Example. **Both layers must show up in the rendered slide.** If a slide could be re-skinned from S04 to S13 by only changing colour values, the Style Example wasn't honoured — it was reduced to a palette pick.
 
+### Text width, slide writing, and the shared helpers
+
+**Never estimate a width. Never rasterise a slide yourself. Never rewrite these four helpers.** All three rules exist because the alternatives shipped defects; the measurements and the incident history are in the module headers (`src/social/text-metrics.ts`, `slide-lint.ts`, `render-harness.ts`) — read those when you change one, not when you use one.
+
+```js
+import { measureTextExact, fitFontSizeExact, calibrateFamily } from "../src/social/text-metrics.js";
+import { writeSlide, escapeXml, wrapByWidth, containRect, lineGap } from "../src/social/render-harness.js";
+
+// Once per (font stack, weight) you draw Latin/digits/ASCII in, at the top.
+for (const weight of [700, 800, 900]) await calibrateFamily(TITLE_STACK, { weight });
+
+const fs = fitFontSizeExact(title, USABLE, START_PX, HERO_TITLE_MIN_PX, { family: TITLE_STACK, weight: 800 });
+const lines = wrapByWidth(title, fs, USABLE, { family: TITLE_STACK, weight: 800 });
+const photo = containRect({ x, y, w, h }, { w: meta.width, h: meta.height });   // source PIXELS, not an aspect
+const stride = lineGap(bodyFs);                                                  // baseline-to-baseline
+
+const { advisories } = await writeSlide({ svg, file: `${OUT}/event-${i + 1}.jpg`, label: `event-${i + 1}` });
+for (const f of advisories) console.log(`  advisory [${f.axis}] ${f.message}`);
+```
+
+Rules that bite if ignored:
+
+- **`family` is required on every measure call** and is never defaulted — these scripts are `.mjs`, nothing type-checks the options object, and a wrong stack measures a different face than the slide draws. Pass it exactly as the `<text>` writes it.
+- **Measuring Latin before `calibrateFamily` throws.** Pure CJK needs none. Mixed rows (`周六10:30 · $25-40`) do.
+- **Never add a safety multiplier** on top of a measured width. If you want one, the stack is not calibrated — fix that.
+- **`writeSlide` throws and writes nothing on a lint failure.** Fix the renderer and re-render; `allowFailures: true` is a deliberate human override only.
+- **`wrapByWidth` guarantees no line exceeds the budget**, including inside an unbreakable token. Do not post-process its output.
+- **`lineGap` refuses a sub-1.4x leading on body type (≤40px) only.** Display type is exempt, matching the gate.
+
+#### What `writeSlide` decides, and what it leaves to you
+
+| axis | verdict | still your call |
+|---|---|---|
+| **A** font size, visibility | `fail` under 20px, or largest row under a hero size; `fail` when a row's fill is under 1.5:1 against the rect or paper it sits on (a row over a photo is left to you) | the ROLE floors (hero 72 / schedule 40) — the SVG carries no roles; contrast over photos |
+| **B** collisions | `fail` on text-over-text | whether text over a photo lands on a busy region |
+| **F** line-height | `fail` under 1.4x, body type only | display leading |
+| **C** empty space | `fail` on a full-width band over `H/6`; else **`advisory`** | whether a large advisory is a defect or intended negative space |
+| **D** rhythm, **E** salience | not reported | all of it |
+
+Nothing inside `<defs>` is placed: a clipPath's `<rect>` once hid a 580px void from axis C, and two audits found whole zones of paper-on-paper type that every box-measuring axis counted as content — both are gate failures now.
+
+Axis C is advisory by design: a dead column and an approved slide are indistinguishable by size, so treat a large advisory as **"look here first"**, not a verdict. Reading the JPG back afterwards stays mandatory — the check removes the arithmetic, not the judgement.
+
+---
+
+### The P×S library — `src/social/ps/`
+
+The two layers exist as two layers of code, and a slide is one call:
+
+```js
+import { renderPS, allCombos, incompatibleCombos, comboSuits, treatmentSuits, NO_PHOTO_STYLES } from "../src/social/ps/index.js";
+
+const svg = renderPS("P08-triptych|S03-quiet-grid", {
+  index, total, locale,            // "zh" on rednote, "en" elsewhere — the CTA follows it
+  titleZh, titleLatin, kicker,     // kicker = theme name; on rednote a CJK one feeds S01's mark and S07's rail
+  schedule, venue, price, bullets, // bullets: up to 3 short editorial lines; they become S01's pills, S03's tags, S07's strip
+  photo: { href, w, h } | null,    // source PIXELS; null for an image-unusable event
+  palette: { paper, ink, brand, accent },
+  canvas: { w: 1080, h: 1440 | 1920 },
+});
+const { advisories } = await writeSlide({ svg, file, label });
+```
+
+**In the skills you do not call `renderPS` yourself.** Phase B writes `_slides.json` next to the post — one row per event: the pairing and the copy (title, schedule, venue, price, up to three bullets) — and runs `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`, which joins each row to its raw photo by title, refuses what `incompatibleCombos` / `comboSuits` refuse, renders through `renderPS`, and writes through `writeSlide`. The row format is the platform skill's Step 2.D; the parser is `src/social/render-plan.ts`.
+
+`photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`), `covers.ts` the six cover templates `C02–C07` (Layer 3, below). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
+
+**What is decided from the data at render time, not written down:**
+
+- **Bands follow the source.** Every treatment sizes its photo band from `width / aspect`, clamped, and the mid-canvas ones set the band's top from the body's ROW COUNT — a bullet-less event pushes the photo down and the title zone absorbs the room. This is why two events on the same `P|S` no longer render as one template: over a regenerated week, 34 repeated pairings gave 31 distinct layouts and 3 identical (same-aspect pairs).
+- **Titles wrap large before they shrink small.** A Latin title is set at the style's display size in up to three lines; the single-line shrink is the last resort. Body rows wrap to their band, grow toward 40px (50 on the 1920 canvas) and open their leading to 2.1 when the band is tall, and drop trailing bullets — never the schedule or venue·price — when it is short.
+- **Type scales with the canvas.** `scale(d) = min(1.25, H / 1440)`; the treatments scale their vertical constants the same way. A gate that passed 210/210 on 1440 had 42 real failures on 1920 before this, all of them a 400–650px void under a width-bound photo.
+- **Nothing is cut.** A bullet, venue, price, tag or slogan wraps, shrinks to the 20px readability floor, or is left out WHOLE — the library never prints `…`. S01's pills hold a whole bullet or demote it to a fact row; S03's tag columns go 4→3→2; S07/S08's strip and S13's sub-line take as many whole items as fit.
+- **A Latin line is a second language, or nothing.** The styles that carry a bracket slogan, tag or sub-line (S01, S07, S08, S09, S10, S11, S12, S13) print `titleLatin` only when it differs from `titleZh`. On Instagram the two are one string, so those rows fall back to the kicker or are left out — the headline is never stamped twice.
+- **Each style has its own kicker device.** S01 an index badge with a vertical CJK mark under it; S02 the right rail; S06 right-aligned against its rule; S10/S11 a hand-written header top-right under a dashed rule; S12 the date stamp above the title; S13 an eyebrow with a rule. No small top-left node is shared by three styles — a test pins it.
+- **A footer on a photo gets a scrim.** When a bleed treatment (P02, P07) puts the footer band on the picture, the style lays an ink scrim across it at 0.86 and sets its footer type against ink; S02's brand ribbon is painted over the scrim, not under it.
+- **Voids are split under the ceiling.** Body slack goes above and below the rows so that neither the gap under the title nor the gap over the footer passes the gate's `H/6` minus a margin; when both cannot hold, the split is even. S02 drops its title into the lower third of a tall band; S10/S11's header breaks a tall title band; S02's frame is sized to hold every row's ink, grows taller before it grows wider, and becomes a stadium when no ellipse fits the title's region.
+- **A poster source is handled as a poster.** A row may carry `poster: true`; the render script sets it from `_persist.json` when the event's `source` is in `POSTER_SOURCES` (nlb, eventbrite, meetup, luma, onepa, activesg). A poster is never cropped or bled — P02, P07, P14, P15 and P16 are refused for that row — and the title band keeps clear of the poster's top edge. `comboSuits("P|S", source, { poster })` and `pnpm social:check-combos` apply the same rule.
+
+**What the picker should ask before choosing a pairing:**
+
+| call | says |
+|---|---|
+| `incompatibleCombos()` | the 4 pairings the geometry rules out, each with a reason (`renderPS` throws on them) |
+| `treatmentSuits(P, source, { poster })` | `P11-left-right` is written for portrait sources (aspect ≤ 0.8); a landscape one leaves a 300–400px void beside the type whatever the style does. With `poster: true` the treatments that crop or bleed (P02, P07, P14, P15, P16) are refused |
+| `comboSuits("P|S", source, { poster })` | the above, plus: with `photo: null` only the type-led styles in `NO_PHOTO_STYLES` (S04, S05, S06, S13, S14) carry the slide — P01, P10 and P14 then paint their frame as a tinted block or disc, the catalog's own photo-light answer |
+
+**What an independent audit found the first cut missing, and the tests that now pin it** (`__tests__/ps-styles.test.ts`): S01's pill rail + vertical CJK mark + bracket slogan, S02's oval + paired labels + ribbon, S03's four tag columns, S04's saturated block with reversed type, S09's tilted strips, S10's notebook rules, S12's chop, S13's bilingual sub-line that never clips, S14's bottom-anchored reversed headline; and across the set, no title-class node shared by three styles on one treatment. The rail takes CJK or nothing — a Latin kicker is rotated as a word, never stacked one letter per row.
+
+**Axis C stays yours** on the advisory half — see `social-post-self-audit.md`. The library makes the full-width-band half pass; it does not judge negative space.
+
+---
+
 ### Footer URL emphasis — `sgtoday.sg` accent-colour rule
 
 Whatever P × S you pick, the footer CTA verb-phrase MUST highlight the URL token in a **different colour** from the surrounding verb. Three concurrent treatments on the `sgtoday.sg` token (none of them optional):
@@ -292,6 +385,8 @@ A separate kind of slide from the per-event `P × S` slides. **A cover** is the 
 
 Cover templates do NOT follow the `P × S` two-layer model. They have their own decision space because they're solving a different problem: "tease N events at once" rather than "feature one event in depth".
 
+**`C02–C07` are code:** `src/social/ps/covers.ts` (`renderCover(slug, CoverData)`, `pickCoverTemplate(signals)`), rendered from the `cover` block of a post's `_slides.json` by `social:render-ps -- <dir> --only cover`, through the same gate as a slide, on both canvases (`covers.test.ts`). The geometry below is what that code draws; the agent supplies the template, the two title lines, the date range, the tags, the count word, the issue mark, which slides' photos, and C05's rows. `C01` is legacy and not implemented. Two departures from the text below, both forced by the gate: C03 carries the event count as a large outlined numeral in its upper field (a solid ink field that tall is the flat band both gates reject), and every template's vertical constants scale with the canvas (`H / 1440`), type with the same factor capped at 1.25.
+
 **Universal cover rules (across all C-templates):**
 
 - Photo cells use `preserveAspectRatio="xMidYMid slice"`. Cropping is acceptable on a cover — the goal is a unified mosaic look. The per-slide zero-crop rule (Axis B.1 + Pre-flight #2) does NOT apply here.
@@ -300,7 +395,7 @@ Cover templates do NOT follow the `P × S` two-layer model. They have their own 
 - Schedule line IS present on the cover (= the date range, e.g. `周六 16 日 — 周日 17 日 · 5 月 2026` or `Sat 16 — Sun 17 May 2026 · Singapore`). Per-event slides carry the per-event time; the cover carries the carousel-wide window.
 - `sgtoday.sg` in the bottom dark CTA strip with the URL token highlighted (Axis E.3 — accent fill + bigger size + bolder weight).
 
-**Cover selection — dynamic, signal-driven (there is NO default template).**
+**Cover selection — dynamic, signal-driven (there is NO default template).** In the weekly batch `social:phase-a` runs this selector as code — `rankCoverTemplates` / `assignCoverTemplates` in `src/social/ps/covers.ts` on the proxies in `src/social/cover-signals.ts` — and de-collides consecutive themes; the agent reads the printed line and overrides only with a reason. Ad hoc, compute the signals below yourself and walk the same list.
 
 Do NOT reach for one template out of habit. Every cover picks its C-template *at generation time* by reading the post's own content signals. Compute these first:
 
@@ -345,7 +440,7 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Bottom CTA strip:** solid `palette.ink` band at `y = H − 88`, height 88px, full width. Centred `palette.paper` text with the URL `<tspan>` at brand fill, +4px size, weight 900.
 
-**Latin sizing exception:** Latin glyphs run wider per character (≈ 0.55 em-width vs CJK ≈ 1.0 em-width). 156px Latin titles overflow 1080-canvas margins; cap Latin Title L1/L2 at **140px** so 12-char strings like `8 Free Picks` / `This Weekend` fit. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas).
+**Latin sizing exception:** Latin titles overflow 1080-canvas margins at the CJK size. Cap Latin Title L1/L2 at **140px** as a starting point and let `fitFontSizeExact` settle the final size against the actual string — the 140px cap is calibrated for ~12-char strings like `8 Free Picks` / `This Weekend`, and a longer one must shrink rather than clip. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas). Do **not** re-derive this from an em ratio; see "Measuring text" above for why the 0.55 figure that used to be quoted here was 30% short on bold caps.
 
 **Best for:** Photo-rich weeks with ≥ 6 genuinely distinct, varied hero photos. The grid teases all 8 photos at once and the big centred title sells the "guide" framing. **This is one option among C03–C07, not a default — pick it only when the signal test above lands on C02.**
 
@@ -353,7 +448,7 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
 
-**Reference renderer:** expect none on disk — `scripts/_*` is gitignored wholesale, so build from this catalog. Write yours as `apps/scraper/scripts/_render-<date>-covers.mjs` (gitignored, one-shot per post run). Implement C02 for both rednote and instagram in the same script.
+**Reference renderer:** `c02GridOverlay` in `src/social/ps/covers.ts`. With fewer than 8 photos the grid drops to 3×2 or 2×2 rather than repeating a photo.
 
 ### C03 — Duotone Type Cover (typographic-only, no photo)
 

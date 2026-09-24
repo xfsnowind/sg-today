@@ -1,7 +1,6 @@
 /**
- * The usage ledger is what makes "max 3 uses, least-used first" hold ACROSS
- * runs. Without persistence every week would re-pick the same alphabetically
- * first track and the cap would never bind.
+ * The usage ledger is what makes "least-used first" hold ACROSS runs. Without
+ * persistence every week would re-pick the same alphabetically first track.
  */
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -64,6 +63,8 @@ describe("loadManifest", () => {
       "tech",
       "week-preview",
       "weekend-essentials",
+      // Ad-hoc Saturday theme: its own small pool since 2026-09-20.
+      "weekend-guide",
     ]);
     for (const tracks of Object.values(m.themes)) {
       expect(tracks.length).toBeGreaterThan(0);

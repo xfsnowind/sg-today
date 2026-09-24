@@ -5,6 +5,8 @@
 // Every function here exists because the same defect class reached the rendered
 // pixels and then cost one fix agent per renderer to undo.
 
+import { extractVenueFromDescription } from "./query.js";
+
 /** What a slide may print for price, and whether the free claim is licensed. */
 export type PriceFact = {
   kind: "free" | "paid" | "unknown";
@@ -106,6 +108,30 @@ function venueName(v: VenueLike): string {
 }
 
 /**
+ * `name` if it reads like a venue rather than a sentence about one, else null.
+ *
+ * Only the loose sistic path needs this: its extractor returns the description's
+ * whole first line, so a blurb and an address are indistinguishable by length.
+ * Two things separate them — a blurb opens with a lead-in preposition ("Direct
+ * from Hong Kong…", "Live from Seoul…") and a blurb reads as prose, while a
+ * venue line is a name. Rejecting on the lead-in keeps the real venue lines
+ * ("Yokohama Red Brick Park – Special Outdoor Stage") intact, and a rejection
+ * here means "unknown venue", which KEEPS the event — the safe direction.
+ */
+function looksLikeVenue(name: string | null): string | null {
+  if (name === null) return null;
+  const t = name.trim();
+  if (t === "") return null;
+  // A lead-in phrase: the line is describing the act's origin, not the venue.
+  if (/^(direct|straight|live|fresh|hot|back|all the way|in person)\b[^,]*\bfrom\b/i.test(t)) {
+    return null;
+  }
+  // A comma-joined clause with a verb-ish tail is prose, not a name.
+  if (/,\s*(a|an|the|for|with|plus|and)\b/i.test(t)) return null;
+  return t;
+}
+
+/**
  * True when the venue names a place outside Singapore. **Venue only** — see
  * `FOREIGN_VENUE_TOKENS` for why the title must not be consulted.
  *
@@ -118,8 +144,32 @@ function venueName(v: VenueLike): string {
  * venue is only recovered from the description later, so absence here means
  * "not known yet", not "not in Singapore".
  */
-export function isNonSingapore(e: { venue?: VenueLike; title?: string | null }): boolean {
-  const v = venueName(e.venue).toLowerCase();
+export function isNonSingapore(e: {
+  venue?: VenueLike;
+  title?: string | null;
+  source?: string | null;
+  description?: string | null;
+}): boolean {
+  // The `venues` join is null on plenty of SISTIC rows, and `toSelectedEvent`
+  // only recovers the real venue further downstream, from the description. So
+  // reading the join alone answered "no venue → keep" and shipped a
+  // Japan-domestic show (Yokohama Red Brick Park, 2026-09-24 live-music).
+  // Fall back to the same venue EXTRACTOR the downstream path uses, then
+  // require its answer to READ like a place — never a free-text scan of the
+  // description, which would drop a real Singapore gig whose blurb happens to
+  // mention Tokyo.
+  const joined = venueName(e.venue);
+  const resolved =
+    joined ||
+    // The extractor is deliberately loose for sistic — ANY first line under 120
+    // chars with no sentence-ending punctuation is taken as a venue — because
+    // downstream it only needs a display string. Here a false positive DROPS a
+    // real event, so the string must also read like a place: a one-line
+    // marketing blurb ("Direct from Hong Kong, a one-night-only show") named a
+    // foreign city and cost us a local gig.
+    (looksLikeVenue(extractVenueFromDescription(e.source, e.description)) ?? "") ||
+    "";
+  const v = resolved.toLowerCase();
   if (v.trim() === "") return false; // unknown venue: keep it, do not guess
   if (v.includes("singapore")) return false;
   return FOREIGN_VENUE_TOKENS.some((t) => v.includes(t));

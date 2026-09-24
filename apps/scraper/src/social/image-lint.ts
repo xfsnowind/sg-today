@@ -95,6 +95,19 @@ export interface FlatBandOptions {
    * merges with the chrome band beneath it and reports one huge false band.
    */
   meanDrift?: number;
+  /**
+   * Largest mean step the post-scan merge will cross to join two ADJACENT
+   * featureless runs — a panel seam. Wider than `meanDrift` because it is
+   * gated on both runs being dead (see `deadSd`), which a photo's own smooth
+   * gradient is not.
+   */
+  seamDrift?: number;
+  /**
+   * Row sd at or below which a run counts as DEAD rather than merely smooth.
+   * The seam merge only joins dead runs; a photo gradient sliding into chrome
+   * carries more texture than this and stays separate.
+   */
+  deadSd?: number;
 }
 
 /**
@@ -110,9 +123,27 @@ export function maxFlatBand(rows: RowStat[], opts: FlatBandOptions = {}): FlatBa
   // as textured and the gate passed it. See the regression test for the three
   // audit-confirmed misses and the 179-image sweep that fixed the value.
   const sdMax = opts.sdMax ?? 10;
+  // Still 6, deliberately. The region test stays TIGHT because its whole job is
+  // to stop a photo's own smooth gradient from merging with the chrome band
+  // beneath it and reporting one huge false band — and 24 is wider than the gap
+  // such a gradient crosses on its way in (a sky drifting 200 → 212 into chrome
+  // at 215 became one 220-row band instead of the chrome's 100). The adjacent-
+  // dead-panel case that 6 got wrong is fixed AFTER the scan instead, by the
+  // seam merge below, on the evidence that actually separates the two.
   const meanDrift = opts.meanDrift ?? 6;
+  // A panel seam's step, for the merge pass. Wider than `meanDrift` on purpose:
+  // it may only join runs that are featureless end to end, which a photo
+  // gradient is not. Swept over the 979 shipped slides in `output/social`: a
+  // flat 24 reported 51 over-ceiling bands, this pass reports 44, and all 7 of
+  // the difference are photo content — e.g. 2026-09-09/rednote/family/cover.jpg
+  // had 604px claimed across rows whose sd runs 4.5–6.2 and whose mean wanders
+  // 37→46, which is texture; the genuinely dead run in it is 198px. No slide
+  // that fails under 24 and passes here was a real hole, and the 325px panel
+  // seam the tight value used to miss is still reported at 325.
+  const seamDrift = opts.seamDrift ?? 24;
 
-  let best: FlatBand = { length: 0, startRow: 0, endRow: -1, mean: 0 };
+  // Every maximal flat run, in order, so the merge pass can see neighbours.
+  const runs: Array<{ start: number; end: number; mean: number; maxSd: number }> = [];
   let i = 0;
   while (i < rows.length) {
     if (rows[i].sd > sdMax) {
@@ -121,13 +152,41 @@ export function maxFlatBand(rows: RowStat[], opts: FlatBandOptions = {}): FlatBa
     }
     const anchor = rows[i].mean;
     let j = i;
+    let maxSd = 0;
     while (j < rows.length && rows[j].sd <= sdMax && Math.abs(rows[j].mean - anchor) < meanDrift) {
+      maxSd = Math.max(maxSd, rows[j].sd);
       j += 1;
     }
-    if (j - i > best.length) {
-      best = { length: j - i, startRow: i, endRow: j - 1, mean: anchor };
-    }
+    runs.push({ start: i, end: j - 1, mean: anchor, maxSd });
     i = j;
+  }
+
+  // Join runs that are ADJACENT (no textured row between them) and separated by
+  // only a panel-seam step. This recovers the 325px hole on instagram/tech
+  // reel/01.jpg — two featureless backplates at mean 238 and 227 — without
+  // loosening the region test for photos, because a photo's gradient run never
+  // qualifies: `deadSd` keeps the merge to runs with no texture at all.
+  const deadSd = opts.deadSd ?? 5.5;
+  let best: FlatBand = { length: 0, startRow: 0, endRow: -1, mean: 0 };
+  let k = 0;
+  while (k < runs.length) {
+    let end = runs[k].end;
+    let m = k;
+    while (
+      m + 1 < runs.length &&
+      runs[m + 1].start === end + 1 &&
+      runs[m].maxSd <= deadSd &&
+      runs[m + 1].maxSd <= deadSd &&
+      Math.abs(runs[m + 1].mean - runs[m].mean) < seamDrift
+    ) {
+      m += 1;
+      end = runs[m].end;
+    }
+    const length = end - runs[k].start + 1;
+    if (length > best.length) {
+      best = { length, startRow: runs[k].start, endRow: end, mean: runs[k].mean };
+    }
+    k = m + 1;
   }
   return best;
 }

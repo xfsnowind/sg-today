@@ -92,6 +92,83 @@ describe("isNonSingapore", () => {
     expect(isNonSingapore({ venue: { name: null } })).toBe(false);
     expect(isNonSingapore({ venue: {} })).toBe(false);
   });
+
+  // The venues-table join is null on plenty of SISTIC rows, and the real venue
+  // only reappears further downstream, where `toSelectedEvent` recovers it from
+  // the description. Checking the join alone therefore read "no venue → keep"
+  // and shipped a Japan-domestic show: on 2026-09-24 "Mone Kamishiraishi 10th
+  // Live《bouquet》for ALL" at "Yokohama Red Brick Park – Special Outdoor Stage"
+  // reached slide 12 of instagram/live-music with venue_id null.
+  //
+  // Still VENUE-only: the fallback runs the same venue EXTRACTOR, never a
+  // free-text scan of the description — otherwise "Tokyo Ska Paradise plays
+  // Singapore" would drop a real Singapore gig.
+  it("falls back to the description-derived venue when the join is null", () => {
+    const yokohama = {
+      venue: null,
+      source: "sistic",
+      description: "Yokohama Red Brick Park – Special Outdoor Stage",
+      title: "Mone Kamishiraishi 10th Live《bouquet》for ALL",
+    };
+    expect(isNonSingapore(yokohama)).toBe(true);
+  });
+
+  it("keeps a Singapore show whose description-derived venue is local", () => {
+    expect(
+      isNonSingapore({
+        venue: null,
+        source: "sistic",
+        description: "Singapore Indoor Stadium",
+        title: "Stray Kids World Tour <RUN IT SINGAPORE>",
+      }),
+    ).toBe(false);
+  });
+
+  it("does not scan the description as free text for a foreign city", () => {
+    // A foreign city in prose is not a foreign venue. The extractor returns
+    // null here (the first line ends a sentence), so the event is KEPT.
+    expect(
+      isNonSingapore({
+        venue: null,
+        source: "sistic",
+        description:
+          "Fresh from sold-out nights in Tokyo and Osaka, the band lands here. Doors open at 7pm.",
+        title: "WINGS Live",
+      }),
+    ).toBe(false);
+  });
+
+  // The case the sentence-punctuation guard above does NOT cover, and the
+  // reason the fallback needs more than "the extractor returned something".
+  // `extractVenueFromDescription` treats ANY sistic first line of ≤120 chars
+  // with no sentence-ending punctuation as a venue — which a one-line marketing
+  // blurb is. So a LOCAL gig whose blurb opens "Direct from Hong Kong" had a
+  // "venue" of that blurb, matched `hong kong`, and was dropped. A venue string
+  // has to look like a place before a foreign token in it means anything.
+  it("keeps a local gig whose one-line blurb names a foreign city", () => {
+    for (const description of [
+      "Direct from Hong Kong, a one-night-only show",
+      "Straight from Tokyo - an unmissable night",
+      "Live from Seoul, for two nights only",
+    ]) {
+      expect(isNonSingapore({ venue: null, source: "sistic", description }), description).toBe(
+        false,
+      );
+    }
+  });
+
+  it("still drops a real foreign venue line, which reads as a place", () => {
+    for (const description of [
+      "Yokohama Red Brick Park – Special Outdoor Stage",
+      "Tokyo Dome City Hall",
+      "Kuala Lumpur Convention Centre",
+      "Hong Kong Coliseum",
+    ]) {
+      expect(isNonSingapore({ venue: null, source: "sistic", description }), description).toBe(
+        true,
+      );
+    }
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

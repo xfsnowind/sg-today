@@ -47,7 +47,7 @@ Verify   (main thread)            Check all 24 caption files + 12 image sets exi
 **Why this split — the design rationale (DO NOT change without re-reading this).**
 
 - *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 12 sub-agents started selection in parallel, all 12 would see an empty dedup set → all 12 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
-- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write 6-17 bespoke P×S SVG renderers, render to JPG, write caption.md, audit 6 axes). 12 in parallel finishes in ~the same wall-clock as 1.
+- *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write the `_slides.json` plan, render it through `social:render-ps`, write caption.md, read back the flagged slides). 12 in parallel finishes in ~the same wall-clock as 1.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. 12 caption files of ~250 words each is light writing, faster in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
 
@@ -273,13 +273,13 @@ Both narrow the pool with `categoryFilter` before any scoring happens, so the us
 - **`tech`** (`categoryFilter: "tech"`, `dateFilter: "week"`). The pool is dominated by AI/GenAI workshops, library MakeIT sessions and meetups. Two consequences: (1) the existing `isNetworking` filter drops a real slice of it (virtual career/networking hubs), so expect the post-filter count to fall well short of what the other themes reach — that is why both its target and its floor are 6; (2) the cluster cap does almost nothing, because nearly everything lands in one or two clusters. **Prefer variety of format** (hands-on workshop vs. talk vs. hackathon vs. meetup) over strict cluster arithmetic here, and prefer events at a named venue over a generic community-centre room.
 - **`live-music`** (`categoryFilter: "music"`, `dateFilter: "weekend-lookahead"`, `valueBias: "value"`). The pool is healthy (12–18 usable most weeks), but `music` mixes marquee concerts with community-band and music-appreciation listings. `scoreEvent` applies a **+2 `LIVE_MUSIC_KEYWORDS` bonus** (festival / fest / concert / party / live / gig / tour / night) ONLY for this theme, and `valueBias: "value"` already rewards ticket price and signature venues. Do NOT hard-filter on those keywords — a marquee show often has only the artist's name in the title. If the top of the ranking still reads as community-hall recitals, that is a signal to check the week rather than to loosen the filter.
 
-**Assign a cover C-template per theme — Phase A's job, NOT the renderer's.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so if each picks its own cover they all converge on the same one. Phase A owns the assignment:
+**Assign a cover C-template per theme — Phase A's job, NOT the renderer's, and `social:phase-a` does it.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so left to them they converge on one template. The script runs the catalog's signal-driven selector as code (`rankCoverTemplates` / `assignCoverTemplates` in `src/social/ps/covers.ts`) on proxies of the signals it can compute before any photo is downloaded (`src/social/cover-signals.ts`: one poster source = one look, key art = its own look; a marquee hero is key art or a music / festival / exhibition / cinema pick at the top; low appeal is under three photos or posters dominating with ≤ 3 looks; a count headline is ≥ 8 picks on a count theme), then **de-collides in feed order** per platform — no two consecutive themes share a template — and writes `cover_template` into `/tmp/{platform}-{theme}.json` and the placeholder `post.json`. Each job prints its line:
 
-1. For each theme (per platform), run the **signal-driven selector** from `single-image-templates.md` → `Layer 3 — Cover Templates` → `Cover selection — dynamic, signal-driven`: compute `nDistinct` / `nSimilar` / `hasMarqueeHero` / `lowPhotoAppeal` from that theme's picked events and walk the ordered decision list to get its *preferred* C-template.
-2. **De-collide in feed order** (publish-date order: week-preview → tech → family → live-music → weekend-essentials → next-week). Walk the themes in order; if a theme's preferred template equals the previous theme's assigned template, bump it to the next-best template its signals allow. Hard rule: no two consecutive themes share a C-template unless content genuinely forces it.
-3. Persist the assignment: add `"cover_template": "C0X-..."` to each `/tmp/{platform}-{theme}.json` (and it's fine to keep the same template on RN and IG for a theme — the two feeds are separate).
+```
+  cover: C07-swiss-color-block  (distinct 4, similar 2, hero no, ok photo appeal, no count headline; C06-photo-grid-stacked bumped — C06-photo-grid-stacked is the previous day)
+```
 
-There is **NO default cover** — never hardcode one. Every cover coming out the same template is a Phase A miss, not an aesthetic choice: consecutive days in the same feed must not look like the same post.
+Read those lines. The proxies cannot see a photo: if one is plainly wrong for a theme (the "posters" are in fact varied key art; the "hero" is a stock image), edit `cover_template` in that theme's `/tmp` file **with the reason in your report**, keeping the no-two-consecutive rule. Never leave the field unset, never hardcode one template for the run: every cover coming out the same is a Phase A miss, not an aesthetic choice.
 
 ### Step 2 — Phase B: dispatch 12 parallel sub-agents
 
@@ -314,11 +314,10 @@ OVERWRITE it with the final shape at Step 4.
 - .agents/skills/sg-today/_shared/single-image-templates.md
 - .agents/skills/sg-today/_shared/social-post-self-audit.md
 
-## Reference template
-- Most recent matching `apps/scraper/scripts/_render-*-{platform}-*.mjs` + `_prep-*.mjs`
-  if present — but **expect them to be absent**: `scripts/_*` is gitignored wholesale, so
-  a fresh clone has none. Build from the skill + `single-image-templates.md` rather than
-  hunting for a file.
+## Reference plan
+- The `_slides.json` of any finished post under `apps/scraper/output/social/` shows the
+  plan shape (rows + `cover` block). There is no per-post render script to copy: the
+  drawing is the library's (`src/social/ps/`), and `scripts/_*` is gitignored wholesale.
 
 **Platform output format (READ FIRST):**
 - **rednote** → 1080×1440 **carousel**: render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.
@@ -328,39 +327,25 @@ OVERWRITE it with the final shape at Step 4.
 1. Write scripts/_prep-{publish_date}-{platform}-{theme}.mjs: read /tmp/{platform}-{theme}.json,
    download images to output/.../raw/event-{i}.{ext}, normalize webp→jpg, write _persist.json,
    assertEventsAreFuture(events, "{publish_date}", "_prep-...").
-2. Write scripts/_render-{publish_date}-{platform}-{theme}.mjs:
-   - Canvas + output by platform: **rednote → `W=1080 H=1440`, save `cover.jpg` + `event-{i}.jpg`;
-     instagram → `W=1080 H=1920`, save `reel/00-cover.jpg` + `reel/{NN}.jpg`** (fill the taller
-     9:16 frame — larger title block, taller photo, editorial body uses the extra room).
-     If a previous reel-format renderer is still on disk (`_render-*-instagram-*.mjs`,
-     gitignored) use it as the geometry reference; otherwise derive from
-     `single-image-templates.md`.)
-   - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C, vary combos
-   - Each renderer bespoke 80-140 LOC, no shared **chrome** — but **import the
-     shared measurement modules; never re-derive them**:
-
-     | Need | Import from | Use |
-     |---|---|---|
-     | width fitting | `src/social/render-kit.js` | `fitFontSize(text, maxW, startPx, minPx)`, `textWidth`, `visualLen` |
-     | type floors | `src/social/render-kit.js` | `HERO_TITLE_MIN_PX` (72), `HERO_TITLE_MIN_WEIGHT` (800), `schedulePxFor(titlePx)`, `MIN_LINE_HEIGHT` |
-     | colour contrast | `src/social/contrast.js` | `pickReadableFill(...)`, `MIN_CONTRAST_BODY/LARGE/CTA_URL`, `contrastRatio` |
-     | price string | `/tmp/{platform}-{theme}.json` → `price_fact` | see below |
-     | Chinese venue name | `/tmp/{platform}-{theme}.json` → `venue_zh` | see below |
-
-     Layout stays bespoke so the six days don't converge. **Measurement does
-     not.** A hand-rolled width guess or contrast pick must then be fixed in all
-     twelve renderers — twelve dispatches for what is one edit.
-   - Mandatory: editorial body slot, LH≥1.4×, B.1 (text≠photo bbox),
-     preserveAspectRatio="meet", source-photo vetoes
-   - **Type-size floors are structural, not per-slide tuning.** CJK hero title **≥72px at
-     weight ≥800** at this 1080 canvas (the table in `_shared/social-post-self-audit.md` is
-     specified at 1200 wide); Latin-caps hero ≥36px/700. Derive the schedule from the title —
-     `schedFs = Math.max(44, Math.round(titleFs * 0.62))` — so it clears 40px absolute AND
-     ≥60% of the title and cannot drift. **Then confirm the derived value actually reaches a
-     `<text font-size>`** — computing it into a variable that nothing reads leaves a
-     hardcoded size on the slide while the code reads as compliant.
-     If a shrink-to-fit would push a title under the floor, the rubric's remedy is "drop
-     chrome, not type" — wrap to 2–3 lines, never shrink below 72px.
+2. Write output/social/{publish_date}/{platform}/{theme}/_slides.json — the slide plan
+   (SKILL.md Step 2.D) — and render it:
+   `pnpm --filter @sg-today/scraper social:render-ps -- output/social/{publish_date}/{platform}/{theme}`
+   - `platform` sets the canvas and the files: rednote → 1080×1440 `event-{i}.jpg`;
+     instagram → 1080×1920 `reel/{NN}.jpg`. The library scales its type and bands to the
+     taller frame; you do not.
+   - Per event: pick P×S per SKILL.md Step 2.A+2.B+2.C — the library's mechanical vetoes
+     first (`incompatibleCombos()`, `comboSuits(slug, rawPhotoSize)`; the script refuses a
+     pairing they refuse — three Instagram slides in one week carried `P11-left-right` on a
+     landscape photo and all three failed), vary pairings across the carousel, write the row.
+   - `title` in each row is the event's title EXACTLY as `_persist.json` has it — the
+     script joins raw photo to row on it. `raw/` is in download order, `post.json` in
+     publish order; on one family post they differed on 7 of 16 slides.
+   - Mandatory content: up to three editorial bullets per slide from the event's own
+     fields (≤ 30 characters each) — the library places them; a slide with none reads as
+     a hero photo + title + schedule and stops.
+   - The script writes every slide through `writeSlide`; a `✗` line is a re-pick or a copy
+     fix in `_slides.json`, then `--only N`. Never edit a JPG by hand, never rasterise
+     yourself, never write SVG for an event slide.
    - **`price_fact` and `venue_zh` are AUTHORITATIVE — never re-derive them.**
      Phase A resolved both and wrote them into `/tmp/{platform}-{theme}.json`.
      - `price_fact` is `{kind: "free" | "paid" | "unknown", text}`. Print `text`
@@ -376,26 +361,15 @@ OVERWRITE it with the final shape at Step 4.
      is legible on the key art but absent from the event's scraped fields counts as invented —
      print 详情见官网 / "See Official Page" instead. Never lift a value off the artwork, and
      never look one up on the web.
-   - **NEVER pin the schedule / venue / price / CTA cluster to a fixed offset from the
-     bottom of the canvas** (`H-130`, `H-150`, …). That is the single biggest source of
-     rejected slides: any event whose body copy runs short tears open a 250–450px dead
-     band in the middle of the slide, and axis C fails. Instead FLOAT that cluster
-     directly below wherever the body content actually ends, clamped so it can never
-     overshoot the footer when the body runs long. Track a running `y` cursor; do not
-     hardcode bottom-anchored y-values for content blocks. (The footer CTA bar itself
-     may stay pinned to the bottom edge — it is chrome, not content.)
-   - **Latin title lines must be sized by measured width, not by the CJK maximum.**
-     Latin glyphs run ≈0.55 em-width vs CJK ≈1.0, so a size that fits 4 CJK chars
-     clips a 5-letter Latin word. Compute the rendered width and shrink until the
-     string fits inside an 80px margin on BOTH sides. A clipped word is an axis-A FAIL.
    - {Chinese/English}-localised everything
    - {No #SGToday in chrome / #SGToday OK in chrome} ← depends on platform
-   - Render the cover using the ASSIGNED cover template **{cover_template}** (read
-     `cover_template` from /tmp/{platform}-{theme}.json — Phase A chose it via the
-     signal-driven selector). Do NOT default to C02. Implement that C-template's
-     geometry per single-image-templates.md Layer 3 (scaled to fill 1920 tall on instagram),
-     with the {Chinese/English} title band.
-   - Schedule subtitle: actual dateRange from /tmp/...json (verify format)
+      - The cover is a `cover` block in the same `_slides.json` (SKILL.md Step 2.F): `template`
+     = the ASSIGNED **{cover_template}** from /tmp/{platform}-{theme}.json (Phase A chose it via
+     the signal-driven selector — do NOT default to C02), two title lines, `dateRange`,
+     3–5 `tags`, `countWord`, `issue`, `photoOrder` (hero first), and `listings` for C05.
+     `social:render-ps -- <dir> --only cover` writes `cover.jpg` / `reel/00-cover.jpg` from
+     the library's `C02–C07` through the same gate. No cover script.
+      - `cover.dateRange`: the actual dateRange from /tmp/...json, in the platform's language.
 3. **instagram only — compose the reel:** run
    `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date} --platform instagram --theme {theme}`.
    Verify `reel-{publish_date}.mp4` is 1080×1920 **and carries its audio bed** (an aac
@@ -404,10 +378,17 @@ OVERWRITE it with the final shape at Step 4.
 4. Write caption.md per skill's caption section (RN uses `## 标题`/`## 正文`, IG uses `## Caption`/`## Hashtags`)
 5. OVERWRITE post.json per PostOutput shape. source_url MANDATORY on every event.
    (instagram: `cover: "reel/00-cover.jpg"`, `images: ["reel/01.jpg", …]`.)
-6. Use Read tool to view EACH rendered JPG (rednote: cover + event-*.jpg; instagram: reel/*.jpg).
-   Verify pre-flight + six axes A-F + every slide is exactly its platform size. Fix + re-render
-   until all pass. (This self-audit is necessary but NOT the final gate — Phase D runs a
-   fresh independent auditor over your output; be honest here so Phase D finds nothing.)
+6. Read back with the Read tool ONLY the slides that need eyes: every slide the render
+   script marked with an advisory, the cover, and the slide with the longest title. Do NOT
+   view every JPG here — Phase D's independent auditor views every one, and a renderer that
+   also reads all of them doubles the run's image tokens (one measured week: 328 renderer
+   reads on top of the auditors'). On what you read, verify the axes `lintSlide` does NOT
+   decide — D (rhythm), E (salience), the role-specific font floors, whether text over a
+   photo lands on a busy region, and whether a large axis-C **advisory** is a defect or
+   intended negative space. Every slide must also be exactly its platform size
+   (`social:image-lint` checks this mechanically). Fix + re-render until all pass. (This
+   self-audit is necessary but NOT the final gate — Phase D runs a fresh independent
+   auditor over your output; be honest here so Phase D finds nothing.)
    **You do NOT have discretion to pass a measured breach.** The axis-C threshold is
    1/6 of the canvas height (240px on rednote, 320px on instagram). If you measure a
    band over it, fix it — do not report it as "borderline", "acceptable", or "reads as
@@ -518,10 +499,19 @@ Tone rules (from `overview.md` §2):
 
 **Run the two mechanical gates FIRST, fix everything they name, and only then dispatch auditors.**
 
+Phase B wrote every slide through `writeSlide`, whose `lintSlide` pass already settled
+axes A, B, F and the full-width band case from placement, so tell each auditor to spend its pass on what only eyes can judge — D, E,
+traceability, persona and tag rules — rather than re-measuring arithmetic. **Give it the
+axis-C advisory figures as a reading order**: across 23 shipped slides the two that three
+fix rounds could not close ranked #1 and #3 by largest-unplaced-area, and #2 was a real
+defect the audit had missed. Opening the biggest ones first beats treating seventeen
+slides as equally suspect.
+
 ```bash
 cd apps/scraper
 pnpm social:caption-lint -- {release_date}     # then each publish date
 pnpm social:image-lint   -- {release_date}
+pnpm social:check-combos -- {release_date}     # then each publish date
 ```
 
 Both exit non-zero and name the file, the measured value and the bound. Canvas
@@ -623,7 +613,7 @@ Specific + honest; don't invent issues.
 |---|---|
 | One slide in one post | **SendMessage** the original renderer (keeps its context) |
 | The same defect in ≥3 posts, or any change to a shared module / constant / call signature | **The main thread, directly.** One edit, then re-render the affected posts. |
-| A measurement or contrast rule | The shared module (`render-kit.ts` / `contrast.ts`) + a test — never twelve copies |
+| A measurement or contrast rule | The shared module (`text-metrics.ts` / `render-kit.ts` / `contrast.ts`) + a test — never twelve copies |
 | A data fact (price, venue name, non-SG venue) | `src/social/event-facts.ts` + a test, then re-run Phase A for the affected posts |
 
 **Never dispatch a sub-agent to change a constant or add an argument.** An agent
@@ -684,11 +674,18 @@ Two soft cross-checks (warn, don't block):
      *visual* axes and never counts a character, and hand-checking 16 caption
      files per run does not hold.
 
-  2. **Run the image linter — also a GATE, not advice.**
+    2. **Run the image linter — also a GATE, not advice.**
 
      ```bash
      pnpm --filter @sg-today/scraper social:image-lint
+     pnpm --filter @sg-today/scraper social:check-combos -- {publish_date}   # per publish date
      ```
+
+     `social:check-combos` re-checks every slide's `P|S` pick against its raw
+     photo with the library's own verdicts (`incompatibleCombos`, `comboSuits`):
+     a pairing the geometry refuses, `P11-left-right` on a landscape source, or a
+     photo-less event on a style that cannot carry it typographically. Each is a
+     re-pick for that renderer, not an audit note.
 
      Mechanically checks every rendered slide: exact canvas size, the axis-C dead
      band against the 1/6-height ceiling (**covers included**), reel size and the
@@ -788,7 +785,7 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 - Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
 - Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` — `loadRecentSelectedUrls` + the `-5` branch in `scoreEvent`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
-- Shared measurement for renderers: `apps/scraper/src/social/render-kit.ts` (width fitting, type floors) + `contrast.ts` (colour). Tests: `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
+- Shared measurement for renderers: `apps/scraper/src/social/text-metrics.ts` (exact width, per-stack calibration) + `render-kit.ts` (type floors; its `visualLen`/`textWidth` are the superseded estimators) + `contrast.ts` (colour) + `glyph-raster.ts` (the librsvg ground-truth instrument). Tests: `__tests__/text-metrics.test.ts`, `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
 - Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `__tests__/event-facts.test.ts`.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.

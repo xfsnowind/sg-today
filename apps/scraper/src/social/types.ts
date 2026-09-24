@@ -187,6 +187,22 @@ export interface GeneratedText {
   highlight_event: string;
 }
 
+/**
+ * The `post.json` written next to each rendered post.
+ *
+ * The fields below `images` are optional because the DEPRECATED `templates/`
+ * path (see `generate.ts`) does not write them, while the bespoke P×S pipeline
+ * the skills drive does. They were absent from this interface until 2026-09-19,
+ * so the type described neither writer accurately.
+ *
+ * **What actually consumes this file.** `social:image-lint` reads `cover`,
+ * `images`, `events[].source_url` and the slide count; `social:r2-push`/`-pull`
+ * move it. Publishing does NOT: `/sg-today-social-publish` and
+ * `/sg-today-ig-schedule` both read `caption.md` and refuse to run without it,
+ * so `title` / `text` / `tags` here have no production consumer and are written
+ * inconsistently across a batch. Treat `caption.md` as the caption's source of
+ * truth and this file as the render manifest.
+ */
 export interface PostOutput {
   platform: Platform;
   theme: ThemeKey;
@@ -198,6 +214,10 @@ export interface PostOutput {
   hook_style: string;
   highlight_event: string;
   images: string[];
+  /** Cover image path, e.g. `cover.jpg` or `reel/00-cover.jpg`. */
+  cover?: string;
+  /** Cover template the signal-driven selector assigned, e.g. `C07-swiss-color-block`. */
+  cover_template?: string;
   events: Array<{
     title: string;
     venue: string;
@@ -207,6 +227,18 @@ export interface PostOutput {
     source_url: string;
     image_file: string;
     has_original_image: boolean;
+    /** Chinese venue name resolved in Phase A; used verbatim on rednote. */
+    venue_zh?: string;
+    /** Phase A's price verdict — `{kind: "free" | "paid" | "unknown", text}`. */
+    price_fact?: { kind: "free" | "paid" | "unknown"; text: string };
+    /** The `P0n` photo treatment this slide used. */
+    photo_treatment?: string;
+    /** The `S0m` style example this slide used. */
+    style_example?: string;
+    /** Legacy `LAYOUTS` key; null on the bespoke P×S path. */
+    layout?: string | null;
+    palette_preset?: string;
+    palette_brand?: string;
   }>;
 }
 

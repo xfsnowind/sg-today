@@ -145,7 +145,17 @@ export function clusterOf(e: Event): string {
   return "other";
 }
 
-const isCancelled = (e: Event) => /^\[CANCELLED\]|cancelled/i.test(e.title ?? "");
+// Widened on 2026-09-19 after the family run: NLB pulled a Tamil storytelling
+// session and said so ONLY in the description ("📍 Woodlands Library — Please
+// note that this programme is cancelled."), leaving the title untouched, so the
+// title-only pattern kept it and a renderer spent a slide on a programme nobody
+// could attend. ADD-only: every title the old pattern caught is still caught.
+// The description arm requires an auxiliary verb ("is/has been/was cancelled")
+// so boilerplate like "cancellation policy" or "refunds for cancelled bookings"
+// does not drop a live event.
+const isCancelled = (e: Event) =>
+  /^\[CANCELLED\]|cancelled/i.test(e.title ?? "") ||
+  /\b(?:is|are|has been|have been|was|were)\s+cancelled\b/i.test(e.description ?? "");
 // Widened from the original `BNI|Networking Meeting|business meeting` after a
 // live tech run kept "CyberConnect: Virtual Career & Networking Hub" — the tech
 // pool carries several virtual career/networking hubs, which are neither
@@ -157,6 +167,31 @@ const isNetworking = (e: Event) =>
   );
 const isVietnameseOrOnline = (e: Event) => {
   if (/miễn phí|online.*conversation practice|🌎.*online/i.test(e.title ?? "")) return true;
+
+  // Some listings announce the format ONLY in the title, with a description
+  // that never mentions it — "ASEAN Market Entry Masterclass (Online)" reads
+  // "Building Market Opportunities ... Across Southeast Asia". Every
+  // description arm below therefore stayed silent and four webinars reached
+  // rendered slides in the 2026-09-21 run.
+  //
+  // Judge on an explicit FORMAT marker — parenthesised/bracketed, or the word
+  // "webinar" — never on a bare keyword. "AI for Singapore Business Owners:
+  // See a Virtual Team in Action" is an in-person demo ABOUT an AI team, and
+  // "Register online for our walking tour" is a booking step; an unbracketed
+  // match would drop both. Same discipline as `isNonSingapore` reading venues
+  // rather than titles.
+  //
+  // NOTE: this narrows the already-thin `tech` pool (target and floor both 6),
+  // so `tech` may report UNDER FLOOR more often. That is the intended
+  // trade-off — surface it, never pad the post to hide it.
+  const title = e.title ?? "";
+  if (
+    /\((?:online|virtual)\)/i.test(title) ||
+    /\[(?:online|virtual|live\s+webinar|webinar)\]/i.test(title) ||
+    /\bwebinar\b/i.test(title)
+  ) {
+    return true;
+  }
 
   // NLB marks an online-only programme by returning `location.venue = "N/A"`,
   // which src/sources/nlb.ts renders as a leading "📍 N/A —" in the description.
