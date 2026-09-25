@@ -96,7 +96,23 @@ const FOREIGN_VENUE_TOKENS = [
   "berlin",
   "new york",
   "los angeles",
+  "san francisco",
+  "seattle",
+  // Foreign halls whose names carry no city. "Ciputra Artpreneur Theater" is
+  // Jakarta (UNDERTALE Symphony, SISTIC, 2026-09-28 live-music).
+  "ciputra",
 ];
+
+/**
+ * A title that ENDS in a separator + foreign city — "… I Seattle", "… | Jakarta",
+ * "… - Kuala Lumpur". Consulted ONLY when the venue is unknown: there the
+ * trailing label is the listing's location, and an act name ("Tokyo Ska
+ * Paradise") never takes this shape. A known venue always wins.
+ */
+const TRAILING_FOREIGN_LABEL = new RegExp(
+  `(?:\\s(?:[|@\\-–—]|I)\\s+|\\|\\s*)(?:${FOREIGN_VENUE_TOKENS.join("|")})\\s*$`,
+  "i",
+);
 
 /** The venue as it reaches this module: a joined `venues` row, or a flat string. */
 type VenueLike = string | { name?: string | null } | null | undefined;
@@ -170,7 +186,11 @@ export function isNonSingapore(e: {
     (looksLikeVenue(extractVenueFromDescription(e.source, e.description)) ?? "") ||
     "";
   const v = resolved.toLowerCase();
-  if (v.trim() === "") return false; // unknown venue: keep it, do not guess
+  if (v.trim() === "") {
+    // Unknown venue: keep it, do not guess — unless the title itself ends in
+    // an explicit foreign-city label (see TRAILING_FOREIGN_LABEL).
+    return TRAILING_FOREIGN_LABEL.test((e.title ?? "").trim());
+  }
   if (v.includes("singapore")) return false;
   return FOREIGN_VENUE_TOKENS.some((t) => v.includes(t));
 }

@@ -76,6 +76,51 @@ describe("isNonSingapore", () => {
     ).toBe(false);
   });
 
+  // 2026-09-28 batch: "UNDERTALE: The Determination Symphony World Tour -
+  // Jakarta" reached Phase A for live-music. SISTIC carried its real venue,
+  // "Ciputra Artpreneur Theater" — a Jakarta hall whose name holds no city.
+  it("drops a foreign venue whose name carries no city token", () => {
+    expect(
+      isNonSingapore({
+        venue: "Ciputra Artpreneur Theater",
+        title: "UNDERTALE: The Determination Symphony World Tour - Jakarta",
+      }),
+    ).toBe(true);
+  });
+
+  // Same batch: "AI Startup Pitch & Investor Networking I Seattle" (Eventbrite,
+  // no venue) reached both tech posts. With the venue unknown, a title that
+  // ENDS in a separator + foreign city is a location label, not an act name.
+  // Only fires when the venue is unknown — a Tokyo act at a Singapore room
+  // still wins on the venue branch above.
+  it("drops a venue-less event whose title ends in a foreign-city label", () => {
+    for (const title of [
+      "AI Startup Pitch & Investor Networking I Seattle",
+      "Founders Mixer | Jakarta",
+      "Product Meetup - Kuala Lumpur",
+      "Dev Night @ Bangkok",
+    ]) {
+      expect(isNonSingapore({ venue: null, title }), title).toBe(true);
+    }
+  });
+
+  it("keeps a venue-less event whose foreign city is NOT a trailing label", () => {
+    for (const title of [
+      "Tokyo Ska Paradise Orchestra",
+      "Live in Yokohama — Tour Film",
+      "Seattle Coffee Tasting Night",
+      "YOASOBI Asia Tour",
+    ]) {
+      expect(isNonSingapore({ venue: null, title }), title).toBe(false);
+    }
+  });
+
+  it("keeps a Singapore-venue show even with a trailing foreign-city title", () => {
+    expect(isNonSingapore({ venue: "Esplanade Concert Hall", title: "Encore Tour - Tokyo" })).toBe(
+      false,
+    );
+  });
+
   it("keeps an event with no venue rather than guessing", () => {
     expect(isNonSingapore({ venue: "", title: "Something" })).toBe(false);
     expect(isNonSingapore({ title: "Something" })).toBe(false);
