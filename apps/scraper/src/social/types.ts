@@ -157,15 +157,18 @@ export function eventTarget(theme: ThemeKey, platform: Platform): number {
   return platform === "rednote" ? 17 : 14;
 }
 
-// Publish-date order across the week: Mon, Tue, Wed, Thu, Fri, Sun.
+// Publish-date order across one batch: Sun, then Mon, Tue, Wed, Thu, Fri of the
+// week after. The batch runs Friday evening or at the weekend, so `next-week`
+// (Sunday) goes out first. This order is also Phase A's selection order, which
+// the read-after-write dedup and the cover de-collision both depend on.
 // `weekend-guide` (Sat) is deliberately absent — ad-hoc only.
 export const BATCH_THEMES: ThemeKey[] = [
+  "next-week",
   "week-preview",
   "tech",
   "family",
   "live-music",
   "weekend-essentials",
-  "next-week",
 ];
 
 export interface SelectedEvent {

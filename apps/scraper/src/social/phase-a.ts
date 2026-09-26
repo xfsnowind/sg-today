@@ -19,16 +19,29 @@ import type { Audience } from "./query.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 import { isNonSingapore } from "./event-facts.js";
 
-/** Weekday offset from the Monday release date to each theme's publish date. */
+/**
+ * Day offset from the batch's Sunday anchor to each theme's publish date.
+ *
+ * The batch runs Friday evening or at the weekend and covers the upcoming
+ * Sunday through the Friday after it, so `next-week` publishes FIRST. It used to
+ * anchor on the next Monday and put `next-week` last — generated nine days
+ * before it went out, so everything listed in between was missing from it.
+ */
 const THEME_DAY_OFFSET: Record<ThemeKey, number> = {
-  "week-preview": 0, // Mon
-  tech: 1, // Tue
-  family: 2, // Wed
-  "live-music": 3, // Thu
-  "weekend-essentials": 4, // Fri
-  "weekend-guide": 5, // Sat — not in BATCH_THEMES; ad-hoc only
-  "next-week": 6, // Sun
+  "next-week": 0, // Sun — the week that starts tomorrow
+  "week-preview": 1, // Mon
+  tech: 2, // Tue
+  family: 3, // Wed
+  "live-music": 4, // Thu
+  "weekend-essentials": 5, // Fri
+  "weekend-guide": 6, // Sat — not in BATCH_THEMES; ad-hoc only
 };
+
+/**
+ * Latest SGT time a Sunday run can still make that day's `next-week` post:
+ * it goes out at 17:30 and a slot must be armed at least 3h ahead.
+ */
+export const SUNDAY_NEXT_WEEK_CUTOFF = "14:30";
 
 const CLUSTER_CAP = 2;
 
@@ -50,34 +63,51 @@ function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+function weekdayOf(dateIso: string): number {
+  return new Date(`${dateIso}T00:00:00Z`).getUTCDay();
+}
+
 /**
- * Is this SGT calendar date a Monday?
+ * Is this SGT calendar date a Sunday?
  *
  * Parse as UTC midnight, NOT `T00:00:00+08:00`: SGT midnight is 16:00 UTC the
  * PREVIOUS day, so the +08:00 form reports the wrong weekday and rejects every
- * valid Monday. Same off-by-one-day trap as the computeDateWindow incidents.
+ * valid anchor. Same off-by-one-day trap as the computeDateWindow incidents.
  */
-export function isMonday(dateIso: string): boolean {
-  return new Date(`${dateIso}T00:00:00Z`).getUTCDay() === 1;
+export function isSunday(dateIso: string): boolean {
+  return weekdayOf(dateIso) === 0;
 }
 
 /**
- * The next Monday strictly after `today` (SGT calendar date, YYYY-MM-DD).
+ * The batch's Sunday anchor for a run on `today` at `nowHHMM` (both SGT).
  *
- * Strictly after: generating for the Monday that has already arrived would ship
- * a post the same day it was picked, leaving no room for the human review the
- * whole pipeline is built around.
+ * - Friday / Saturday: the coming Sunday.
+ * - Sunday: today. After SUNDAY_NEXT_WEEK_CUTOFF today's `next-week` can no
+ *   longer be generated, reviewed and armed before 17:30, so it is skipped and
+ *   the batch starts at Monday — the previous run already covered today.
+ * - Monday–Thursday: refused. The batch is a Friday-to-Sunday job; run on a
+ *   weekday it would schedule posts days away from any review window. Pass an
+ *   explicit Sunday with --date to override.
  */
-export function resolveReleaseDate(today: string): string {
-  let d = addDays(today, 1);
-  while (!isMonday(d)) d = addDays(d, 1);
-  return d;
+export function resolveBatchAnchor(
+  today: string,
+  nowHHMM: string,
+): { anchor: string; skipNextWeek: boolean } {
+  const dow = weekdayOf(today);
+  if (dow === 5) return { anchor: addDays(today, 2), skipNextWeek: false };
+  if (dow === 6) return { anchor: addDays(today, 1), skipNextWeek: false };
+  if (dow === 0) return { anchor: today, skipNextWeek: nowHHMM > SUNDAY_NEXT_WEEK_CUTOFF };
+  const name = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dow];
+  throw new Error(
+    `weekly-batch runs Friday evening to Sunday; today (${today}) is a ${name}. ` +
+      `Wait for Friday, or pass --date <a Sunday> to run it anyway.`,
+  );
 }
 
-/** Each cadence theme's own publish date, derived from the Monday anchor. */
-export function computePublishDates(releaseDate: string): Record<string, string> {
+/** Each cadence theme's own publish date, derived from the Sunday anchor. */
+export function computePublishDates(anchorSunday: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const theme of BATCH_THEMES) out[theme] = addDays(releaseDate, THEME_DAY_OFFSET[theme]);
+  for (const theme of BATCH_THEMES) out[theme] = addDays(anchorSunday, THEME_DAY_OFFSET[theme]);
   return out;
 }
 

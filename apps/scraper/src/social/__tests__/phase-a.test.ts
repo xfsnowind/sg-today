@@ -3,11 +3,11 @@ import type { Event } from "@sg-today/types";
 import {
   buildJobs,
   computePublishDates,
-  resolveReleaseDate,
+  resolveBatchAnchor,
   narrowCandidates,
   activityKey,
   clusterOf,
-  isMonday,
+  isSunday,
   decodeTitleEntities,
 } from "../phase-a.js";
 
@@ -41,38 +41,73 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
   } as Event;
 }
 
-describe("resolveReleaseDate", () => {
-  it("returns the next Monday, strictly after today", () => {
-    expect(resolveReleaseDate("2026-06-07")).toBe("2026-06-08"); // Sun -> tomorrow
-    expect(resolveReleaseDate("2026-06-10")).toBe("2026-06-15"); // Wed
+// The batch runs Friday evening or at the weekend, and its window is the
+// upcoming Sunday through the Friday after it. Until 2026-09-26 it anchored on
+// the NEXT Monday, which put `next-week` last — generated nine days before it
+// published, so every event listed in the intervening week was missing from it.
+// `next-week` now publishes first, on the Sunday the batch starts.
+describe("resolveBatchAnchor", () => {
+  it("anchors a Friday or Saturday run on the coming Sunday", () => {
+    expect(resolveBatchAnchor("2026-09-25", "20:00")).toEqual({
+      anchor: "2026-09-27",
+      skipNextWeek: false,
+    }); // Fri
+    expect(resolveBatchAnchor("2026-09-26", "09:00")).toEqual({
+      anchor: "2026-09-27",
+      skipNextWeek: false,
+    }); // Sat
   });
 
-  it("skips a full week when today IS Monday", () => {
-    // Never generate for the Monday that is already here — the post would ship
-    // the same day it was picked, with no lead time for review.
-    expect(resolveReleaseDate("2026-06-08")).toBe("2026-06-15");
+  // next-week goes out at 17:30 and a slot has to be armed at least 3h ahead,
+  // so a Sunday run still makes today's post up to 14:30 and not after it.
+  it("keeps today's next-week on a Sunday run that leaves 3h before 17:30", () => {
+    expect(resolveBatchAnchor("2026-09-27", "10:00")).toEqual({
+      anchor: "2026-09-27",
+      skipNextWeek: false,
+    });
+    expect(resolveBatchAnchor("2026-09-27", "14:30")).toEqual({
+      anchor: "2026-09-27",
+      skipNextWeek: false,
+    });
+  });
+
+  it("drops today's next-week on a later Sunday run and starts at Monday", () => {
+    expect(resolveBatchAnchor("2026-09-27", "14:31")).toEqual({
+      anchor: "2026-09-27",
+      skipNextWeek: true,
+    });
+    expect(resolveBatchAnchor("2026-09-27", "21:00")).toEqual({
+      anchor: "2026-09-27",
+      skipNextWeek: true,
+    });
+  });
+
+  it("refuses a Monday-to-Thursday run and says why", () => {
+    for (const d of ["2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01"]) {
+      expect(() => resolveBatchAnchor(d, "20:00"), d).toThrow(/Friday.*Sunday|--date/);
+    }
   });
 });
 
-describe("isMonday", () => {
-  // Regression: the first CLI build tested the weekday with
-  // `new Date(`${d}T00:00:00+08:00`).getUTCDay()`, which is the PREVIOUS day in
-  // UTC — SGT midnight is 16:00 UTC the day before. That rejected every valid
-  // Monday. Same off-by-one-day class as the computeDateWindow incidents.
-  it("accepts a real Monday", () => {
-    expect(isMonday("2026-08-31")).toBe(true);
-    expect(isMonday("2026-06-08")).toBe(true);
+describe("isSunday", () => {
+  // Regression carried over from isMonday: testing the weekday with
+  // `new Date(`${d}T00:00:00+08:00`).getUTCDay()` reads the PREVIOUS day in
+  // UTC — SGT midnight is 16:00 UTC the day before — and rejects every valid
+  // anchor. Same off-by-one-day class as the computeDateWindow incidents.
+  it("accepts a real Sunday", () => {
+    expect(isSunday("2026-09-27")).toBe(true);
+    expect(isSunday("2026-06-07")).toBe(true);
   });
 
   it("rejects the neighbouring days", () => {
-    expect(isMonday("2026-08-30")).toBe(false); // Sun
-    expect(isMonday("2026-09-01")).toBe(false); // Tue
+    expect(isSunday("2026-09-26")).toBe(false); // Sat
+    expect(isSunday("2026-09-28")).toBe(false); // Mon
   });
 
-  it("agrees with resolveReleaseDate for a year of Mondays", () => {
-    let d = "2026-01-05"; // a Monday
+  it("holds for a year of Sundays", () => {
+    let d = "2026-01-04"; // a Sunday
     for (let i = 0; i < 52; i++) {
-      expect(isMonday(d)).toBe(true);
+      expect(isSunday(d)).toBe(true);
       const next = new Date(`${d}T00:00:00Z`);
       next.setUTCDate(next.getUTCDate() + 7);
       d = next.toISOString().slice(0, 10);
@@ -81,27 +116,28 @@ describe("isMonday", () => {
 });
 
 describe("computePublishDates", () => {
-  it("maps the six themes onto Mon/Tue/Wed/Thu/Fri/Sun", () => {
-    expect(computePublishDates("2026-06-08")).toEqual({
-      "week-preview": "2026-06-08",
-      tech: "2026-06-09",
-      family: "2026-06-10",
-      "live-music": "2026-06-11",
-      "weekend-essentials": "2026-06-12",
-      "next-week": "2026-06-14",
+  it("maps the six themes onto Sun, then Mon/Tue/Wed/Thu/Fri of the week after", () => {
+    expect(computePublishDates("2026-09-27")).toEqual({
+      "next-week": "2026-09-27",
+      "week-preview": "2026-09-28",
+      tech: "2026-09-29",
+      family: "2026-09-30",
+      "live-music": "2026-10-01",
+      "weekend-essentials": "2026-10-02",
     });
   });
 
   it("never assigns a Saturday", () => {
-    const dates = Object.values(computePublishDates("2026-06-08"));
+    const dates = Object.values(computePublishDates("2026-09-27"));
     for (const d of dates) {
       expect(new Date(`${d}T12:00:00+08:00`).getUTCDay()).not.toBe(6);
     }
   });
 
   it("crosses a month boundary correctly", () => {
-    const d = computePublishDates("2026-06-29");
-    expect(d["next-week"]).toBe("2026-07-05");
+    const d = computePublishDates("2026-06-28");
+    expect(d["next-week"]).toBe("2026-06-28");
+    expect(d["weekend-essentials"]).toBe("2026-07-03");
   });
 });
 
@@ -165,21 +201,21 @@ describe("buildJobs", () => {
       .filter((j) => j.platform === "rednote")
       .map((j) => j.theme);
     expect(rn).toEqual([
+      "next-week",
       "week-preview",
       "tech",
       "family",
       "live-music",
       "weekend-essentials",
-      "next-week",
     ]);
   });
 
   it("honours a theme subset while preserving cadence order", () => {
-    expect(buildJobs(["next-week", "tech"]).map((j) => j.theme)).toEqual([
-      "tech",
+    expect(buildJobs(["tech", "next-week"]).map((j) => j.theme)).toEqual([
       "next-week",
       "tech",
       "next-week",
+      "tech",
     ]);
   });
 

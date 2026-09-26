@@ -1,6 +1,6 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the entire upcoming week — all SIX cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 12 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 12 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 6 FB + 6 Threads captions in the main thread reusing IG image sets, then Phase D runs the mechanical gates (caption-lint + image-lint) and fans out 12 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + persona/tag rules — findings route by blast radius, one slide back to its renderer and anything shared to the main thread, until every post passes (renderer self-audits over-claim, so this independent pass is mandatory). Each theme is written to its own publish-date directory matching the `overview.md` §2 cadence (week-preview→Mon, tech→Tue, family→Wed, live-music→Thu, weekend-essentials→Fri, next-week→Sun) — NOT all under one folder. weekend-guide (Sat) is NOT part of the weekly cadence — ad-hoc only. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all six themes", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
+description: Batch-generate SG Today social posts for the entire upcoming week — all SIX cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 12 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 12 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 6 FB + 6 Threads captions in the main thread reusing IG image sets, then Phase D runs the mechanical gates (caption-lint + image-lint) and fans out 12 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + persona/tag rules — findings route by blast radius, one slide back to its renderer and anything shared to the main thread, until every post passes (renderer self-audits over-claim, so this independent pass is mandatory). Run it Friday evening or at the weekend: one batch covers the upcoming Sunday through the Friday after it, in feed order next-week (Sun) → week-preview (Mon) → tech (Tue) → family (Wed) → live-music (Thu) → weekend-essentials (Fri), each written to its own publish-date directory — NOT all under one folder. A Sunday run after 14:30 SGT skips that day's next-week; a Monday–Thursday run is refused with a warning. weekend-guide (Sat) is NOT part of the weekly cadence — ad-hoc only. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all six themes", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
 ---
 
 # SG Today — Weekly Four-Platform × Six-Theme Batch
@@ -10,6 +10,31 @@ One-shot wrapper that produces the entire weekly social cadence for **all four p
 **Total output per run:** 6 themes × 4 platforms = **24 caption.md files** + 6 RN image sets + 6 IG image sets (FB and Threads reuse IG images at publish time).
 
 **`weekend-guide` (Sat) is not in the weekly cadence** — Friday's `weekend-essentials` already covers the weekend. It still exists in the code for ad-hoc use via `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>`.
+
+## When to run — Friday evening or the weekend
+
+One batch covers **the upcoming Sunday through the Friday after it**, and `next-week` publishes **first**:
+
+| You run it on | The batch covers | Notes |
+|---|---|---|
+| **Friday** (evening) | Sun (+2) → Fri (+7) | the normal case |
+| **Saturday** | Sun (+1) → Fri (+6) | |
+| **Sunday, up to 14:30 SGT** | Sun (today) → Fri (+5) | today's `next-week` still makes its 17:30 slot with the 3h lead the schedulers need |
+| **Sunday, after 14:30 SGT** | Mon (+1) → Fri (+5) | today's `next-week` is **skipped** — too late to generate, review and arm for 17:30. The previous batch did not cover it either, so that Sunday simply has no post; say so in the report. |
+| **Monday – Thursday** | — | **refused.** `social:phase-a` exits with `⚠ weekly-batch runs Friday evening to Sunday…`. Relay that warning to the user and stop. Only an explicit `--date <a Sunday>` overrides it — and only when the user asked for it. |
+
+**Why `next-week` goes first.** Until 2026-09-26 the batch anchored on the next
+Monday and put `next-week` LAST — it was generated nine days before it
+published, so every event listed in that gap was missing from the post that is
+supposed to preview the coming week. Anchoring on the Sunday means `next-week`
+is picked the closest to its publish time of anything in the batch, and it
+previews exactly the Mon–Sun the rest of the batch then covers day by day.
+
+**Consequence for dedup:** `next-week` (Sun) and `week-preview` (Mon) now
+preview the SAME week, and `week-preview` is selected second. Its −5 penalty
+steers it away from what `next-week` already showed, so the two posts come out
+complementary rather than duplicated — expect `week-preview` to reach deeper
+into the pool.
 
 **Architecture — four phases (A / B / C / D) + a final verify:**
 
@@ -46,7 +71,7 @@ Verify   (main thread)            Check all 24 caption files + 12 image sets exi
 
 **Why this split — the design rationale (DO NOT change without re-reading this).**
 
-- *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the release date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 12 sub-agents started selection in parallel, all 12 would see an empty dedup set → all 12 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
+- *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the theme's publish date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 12 sub-agents started selection in parallel, all 12 would see an empty dedup set → all 12 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
 - *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write the `_slides.json` plan, render it through `social:render-ps`, write caption.md, read back the flagged slides). 12 in parallel finishes in ~the same wall-clock as 1.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. 12 caption files of ~250 words each is light writing, faster in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
@@ -57,21 +82,22 @@ Verify   (main thread)            Check all 24 caption files + 12 image sets exi
 
 **Each theme writes to its own publish-date directory, matching the `overview.md` §2 weekly cadence.** This is what `sg-today-social-publish` expects when it walks the directory tree.
 
-Given the "release date = next Monday" anchor (see "Resolving the dates" below), the six themes map to six different publish-date directories (nothing publishes Sat):
+Given the Sunday anchor (see "Resolving the dates" below), the six themes map to six different publish-date directories, in feed order (nothing publishes Sat):
 
-| Theme | Publish weekday | Publish date (e.g. release=Mon 2026-06-08) | Directory |
+| Theme | Publish weekday | Publish date (e.g. run Fri 2026-09-25 → anchor Sun 2026-09-27) | Directory |
 |---|---|---|---|
-| `week-preview` | Mon | 2026-06-08 | `apps/scraper/output/social/2026-06-08/{platform}/week-preview/` |
-| `tech` | Tue | 2026-06-09 | `apps/scraper/output/social/2026-06-09/{platform}/tech/` |
-| `family` | Wed | 2026-06-10 | `apps/scraper/output/social/2026-06-10/{platform}/family/` |
-| `live-music` | Thu | 2026-06-11 | `apps/scraper/output/social/2026-06-11/{platform}/live-music/` |
-| `weekend-essentials` | Fri | 2026-06-12 | `apps/scraper/output/social/2026-06-12/{platform}/weekend-essentials/` |
-| `next-week` | Sun | 2026-06-14 | `apps/scraper/output/social/2026-06-14/{platform}/next-week/` |
+| `next-week` | **Sun** | 2026-09-27 | `apps/scraper/output/social/2026-09-27/{platform}/next-week/` |
+| `week-preview` | Mon | 2026-09-28 | `apps/scraper/output/social/2026-09-28/{platform}/week-preview/` |
+| `tech` | Tue | 2026-09-29 | `apps/scraper/output/social/2026-09-29/{platform}/tech/` |
+| `family` | Wed | 2026-09-30 | `apps/scraper/output/social/2026-09-30/{platform}/family/` |
+| `live-music` | Thu | 2026-10-01 | `apps/scraper/output/social/2026-10-01/{platform}/live-music/` |
+| `weekend-essentials` | Fri | 2026-10-02 | `apps/scraper/output/social/2026-10-02/{platform}/weekend-essentials/` |
 
 **Common mistakes to avoid:**
 
-- ❌ Writing all 6 themes under one folder (`2026-06-08/{platform}/{theme}/`). This breaks `sg-today-social-publish`'s date-walking convention.
-- ❌ Anchoring family/weekend-essentials/etc. to today's date when running the script mid-week. Always anchor to the upcoming Monday + theme offset.
+- ❌ Writing all 6 themes under one folder (`2026-09-27/{platform}/{theme}/`). This breaks `sg-today-social-publish`'s date-walking convention.
+- ❌ Anchoring family/weekend-essentials/etc. to today's date. Always anchor to the batch's Sunday + theme offset — `social:phase-a` computes it; never by hand.
+- ❌ Putting `next-week` on the Sunday AFTER `weekend-essentials`. That was the old Monday-anchored layout; the batch's Sunday is the one BEFORE its Monday.
 - ❌ Using the file's `date_range` field as the directory. The directory IS the publish date; `date_range` is what the post talks about (a future event window).
 
 **Per-platform per-theme files written:**
@@ -89,30 +115,36 @@ Given the "release date = next Monday" anchor (see "Resolving the dates" below),
 
 Compute these once in Step 0 and pass them through every subsequent step. Use `Asia/Singapore` for all date math.
 
+`resolveBatchAnchor(today, nowHHMM)` and `computePublishDates(anchor)` in
+`src/social/phase-a.ts` do this (unit-tested); `social:phase-a` calls them.
+**Never compute these by hand.**
+
 ```
-release_date  = next Monday in SGT  (strictly after today — today == Mon → +7 days)
+anchor        = the batch's Sunday (SGT)
+                  Fri → today + 2     Sat → today + 1     Sun → today
+                  Mon–Thu → refused (warning, exit 1) unless --date <a Sunday>
+skip next-week  if today IS the anchor Sunday and it is past 14:30 SGT
 publish_dates = {
-  week-preview:        release_date            // Mon
-  tech:                release_date + 1 day    // Tue
-  family:              release_date + 2 days   // Wed
-  live-music:          release_date + 3 days   // Thu
-  weekend-essentials:  release_date + 4 days   // Fri
-  next-week:           release_date + 6 days   // Sun
+  next-week:           anchor            // Sun — previews the Mon–Sun that follows
+  week-preview:        anchor + 1 day    // Mon
+  tech:                anchor + 2 days   // Tue
+  family:              anchor + 3 days   // Wed
+  live-music:          anchor + 4 days   // Thu
+  weekend-essentials:  anchor + 5 days   // Fri
 }
 ```
 
-**Rule for `release_date`:** today + 1 day, then keep adding 1 day until `weekday === 1` (Monday). When today IS Sunday, next Monday is tomorrow. When today IS Monday, next Monday is 7 days out.
-
-| Today (SGT) | Weekday | release_date | week-preview pub | next-week pub |
+| Run on (SGT) | anchor | next-week pub | week-preview pub | weekend-essentials pub |
 |---|---|---|---|---|
-| 2026-06-07 (Sun) | Sunday | 2026-06-08 | 2026-06-08 | 2026-06-14 |
-| 2026-06-08 (Mon) | Monday | 2026-06-15 | 2026-06-15 | 2026-06-21 |
-| 2026-06-10 (Wed) | Wednesday | 2026-06-15 | 2026-06-15 | 2026-06-21 |
-| 2026-06-14 (Sun) | Sunday | 2026-06-15 | 2026-06-15 | 2026-06-21 |
+| Fri 2026-09-25 20:00 | 2026-09-27 | 2026-09-27 | 2026-09-28 | 2026-10-02 |
+| Sat 2026-09-26 | 2026-09-27 | 2026-09-27 | 2026-09-28 | 2026-10-02 |
+| Sun 2026-09-27 10:00 | 2026-09-27 | 2026-09-27 (today 17:30) | 2026-09-28 | 2026-10-02 |
+| Sun 2026-09-27 21:00 | 2026-09-27 | **skipped** | 2026-09-28 | 2026-10-02 |
+| Wed 2026-09-30 | — | refused | — | — |
 
-**Each theme's selection uses its own publish_date as the releaseDate argument to `queryEvents`** — NOT the global `release_date`. This is what keeps the dateFilter window aligned with what the reader sees ("future" relative to the day the post lands in their feed, not relative to the wrapper's Monday anchor).
+**Each theme's selection uses its own publish_date as the releaseDate argument to `queryEvents`** — NOT the anchor. This is what keeps the dateFilter window aligned with what the reader sees ("future" relative to the day the post lands in their feed).
 
-`week-preview` published Mon needs events from Mon onwards. `tech` published Tue needs the rest of the calendar week (`dateFilter: "week"`, clamped to the release date). `family` published Wed needs events from Wed onwards. `live-music` published Thu needs Thu through the weekend (`weekend-lookahead`, the same window `family` uses). `weekend-essentials` published Fri needs the upcoming weekend. `next-week` published Sun needs events from the next Mon onwards. Each theme's `queryEvents({ releaseDate: publish_dates[theme], platform })` resolves this automatically — DO NOT pass the global Monday as releaseDate for all 6 themes.
+`next-week` published Sun needs the Mon–Sun that starts the next day (`dateFilter: "next-week"` resolves the Monday after its release date — which, for a Sunday, is tomorrow). `week-preview` published Mon needs events from Mon onwards. `tech` published Tue needs the rest of the calendar week (`dateFilter: "week"`, clamped to the release date). `family` published Wed needs events from Wed onwards. `live-music` published Thu needs Thu through the weekend (`weekend-lookahead`, the same window `family` uses). `weekend-essentials` published Fri needs the upcoming weekend. Each theme's `queryEvents({ releaseDate: publish_dates[theme], platform })` resolves this automatically — DO NOT pass the anchor as releaseDate for all 6 themes.
 
 ## Cross-theme event dedup — automatic via `loadRecentSelectedUrls`
 
@@ -122,12 +154,12 @@ For weekly-batch the dedup chain works out as:
 
 | Theme | Publish | Sees post.json from |
 |---|---|---|
-| week-preview | Mon | (none from same batch — first to run; the 6-day window still catches the PREVIOUS week's Fri weekend-essentials + Sun next-week) |
-| tech | Tue | Mon ✓ |
-| family | Wed | Mon + Tue ✓ |
-| live-music | Thu | Mon + Tue + Wed ✓ |
-| weekend-essentials | Fri | Mon + Tue + Wed + Thu ✓ |
-| next-week | Sun | Mon + Tue + Wed + Thu + Fri ✓ |
+| next-week | Sun | (none from same batch — first to run; the 6-day window still catches the PREVIOUS batch's Mon–Fri) |
+| week-preview | Mon | Sun ✓ — the same week, so this is the pair the penalty matters most for |
+| tech | Tue | Sun + Mon ✓ |
+| family | Wed | Sun + Mon + Tue ✓ |
+| live-music | Thu | Sun + Mon + Tue + Wed ✓ |
+| weekend-essentials | Fri | Sun + Mon + Tue + Wed + Thu ✓ |
 
 `tech` and `live-music` are category-filtered, so in practice they overlap far
 less with the "all"-category themes than those themes do with each other — but the
@@ -136,16 +168,18 @@ kind of event `week-preview` and `weekend-essentials` also want.
 
 The 6-day window covers the whole cadence. **No same-day cluster — every theme's post.json sits in a different directory, so dedup is read-after-write across dates, not within a date.**
 
-**Phase A's serial discipline is what makes this work.** If Phase A wrote week-preview and tech in parallel, tech's `queryEvents` would scan its 6-day window before week-preview's post.json existed → dedup empty for family → same marquee picked twice. Strict serial order in Phase A guarantees each theme's placeholder post.json (containing `events[].source_url`) is on disk before the next theme's selection runs.
+**Phase A's serial discipline is what makes this work.** If Phase A wrote next-week and week-preview in parallel, week-preview's `queryEvents` would scan its 6-day window before next-week's post.json existed → dedup empty → the same marquee on Sunday and again on Monday. Strict serial order in Phase A guarantees each theme's placeholder post.json (containing `events[].source_url`) is on disk before the next theme's selection runs.
 
 ## Workflow
 
 ### Step 0 — Resolve dates and sanity checks
 
-1. **Compute `release_date` and `publish_dates`** per the table above.
-2. **Apply `--date` override if provided.** Reject if `release_date` would be a past date (must be `>= today`). Soft-reject if `--date` is not a Monday — print "release date should be a Monday for weekly-batch; got {weekday}. Use --date {next-monday} or drop the flag."
-3. **Resolve theme set.** Default = all 6 themes in canonical order (week-preview → tech → family → live-music → weekend-essentials → next-week). If `--themes a,b,c` is given, filter the canonical order. Reject invalid names (`weekend-guide` is NOT valid here — it is not in the weekly cadence; point the user at the single-theme skills instead).
-4. **Check for existing output.** For each `(platform, theme)` pair, check if `{publish_dates[theme]}/{platform}/{theme}/caption.md` already exists. If any exist, list them and ask the user:
+1. **Resolve the anchor with `pnpm social:phase-a -- --dry-run`** — it prints the Sunday anchor and every publish date. Do not compute them yourself.
+   - **Monday–Thursday:** it exits with `⚠ weekly-batch runs Friday evening to Sunday; today (…) is a …`. **Show that warning to the user and stop.** Do not add `--date` to get past it on your own — only when the user explicitly asks to run anyway.
+   - **Sunday after 14:30 SGT:** it prints `· next-week skipped: …` and plans five themes (Mon–Fri). Tell the user today's Sunday slot will have no post.
+2. **Apply `--date` override only if the user gave one.** It must be a **Sunday** (the anchor) and not in the past; the script rejects anything else.
+3. **Resolve theme set.** Default = all 6 themes in canonical feed order (next-week → week-preview → tech → family → live-music → weekend-essentials). If `--themes a,b,c` is given, filter the canonical order. Reject invalid names (`weekend-guide` is NOT valid here — it is not in the weekly cadence; point the user at the single-theme skills instead).
+4. **Check for existing output.** For each `(platform, theme)` pair, check if `{publish_dates[theme]}/{platform}/{theme}/caption.md` already exists. (The first Friday after the 2026-09-26 switch hits this for `next-week`: the old Monday-anchored batch already produced — and scheduled — that Sunday's post. Skip it; do not regenerate a post that is already queued.) If any exist, list them and ask the user:
    - **Skip existing.** Run only themes where all 4 platforms are empty for that publish date.
    - **Overwrite all.** Delete the existing target directories and regenerate.
    - **Cancel.** Don't write anything.
@@ -191,7 +225,8 @@ cd apps/scraper
 # See the plan without querying anything (dates + per-theme floors):
 pnpm social:phase-a -- --dry-run
 
-# Real run. Defaults to the next Monday; --date overrides (must be a Monday).
+# Real run. Anchors on the batch's Sunday (Fri/Sat → the coming Sunday, Sun →
+# today; Mon–Thu refused). --date overrides (must be a Sunday).
 pnpm social:phase-a
 
 # Partial retry:
@@ -200,7 +235,7 @@ pnpm social:phase-a -- --themes tech,live-music
 
 | Flag | Effect |
 |---|---|
-| `--date YYYY-MM-DD` | Override the release date. Must be a Monday and not in the past. |
+| `--date YYYY-MM-DD` | Override the batch's Sunday anchor. Must be a Sunday and not in the past. Also the only way past the Mon–Thu refusal. |
 | `--themes a,b` | Restrict to a subset; cadence order is preserved regardless of the order you type. |
 | `--dry-run` | Print the resolved plan and exit. No queries, nothing written. |
 | `--force` | Re-select even where a finished `caption.md` already exists (default is to skip those). |
@@ -227,22 +262,22 @@ pad them.**
 | `price_fact` | `{kind: "free" \| "paid" \| "unknown", text}` | print `text`; on `unknown` print `详情见官网` / "See Official Page". A free claim needs `price` AND `is_free` to agree — either alone is untrustworthy. |
 | `venue_zh` | string | use verbatim on rednote. English left in place is correct output for an unlisted name; add missing names to `VENUE_ZH` with a test rather than translating by hand. |
 
-**Outputs after Phase A (for a run with release_date = 2026-06-08):**
+**Outputs after Phase A (for a run with anchor = Sun 2026-09-27):**
 
 ```
+/tmp/{rednote,instagram}-next-week.json
 /tmp/{rednote,instagram}-week-preview.json
 /tmp/{rednote,instagram}-tech.json
 /tmp/{rednote,instagram}-family.json
 /tmp/{rednote,instagram}-live-music.json
 /tmp/{rednote,instagram}-weekend-essentials.json
-/tmp/{rednote,instagram}-next-week.json
 
-output/social/2026-06-08/{rednote,instagram}/week-preview/post.json        (placeholder)
-output/social/2026-06-09/{rednote,instagram}/tech/post.json                (placeholder)
-output/social/2026-06-10/{rednote,instagram}/family/post.json              (placeholder)
-output/social/2026-06-11/{rednote,instagram}/live-music/post.json          (placeholder)
-output/social/2026-06-12/{rednote,instagram}/weekend-essentials/post.json  (placeholder)
-output/social/2026-06-14/{rednote,instagram}/next-week/post.json           (placeholder)
+output/social/2026-09-27/{rednote,instagram}/next-week/post.json           (placeholder)
+output/social/2026-09-28/{rednote,instagram}/week-preview/post.json        (placeholder)
+output/social/2026-09-29/{rednote,instagram}/tech/post.json                (placeholder)
+output/social/2026-09-30/{rednote,instagram}/family/post.json              (placeholder)
+output/social/2026-10-01/{rednote,instagram}/live-music/post.json          (placeholder)
+output/social/2026-10-02/{rednote,instagram}/weekend-essentials/post.json  (placeholder)
 ```
 
 **Local cluster cap walk + filters that Phase A applies on top of the query.ts scoring:**
@@ -509,9 +544,9 @@ slides as equally suspect.
 
 ```bash
 cd apps/scraper
-pnpm social:caption-lint -- {release_date}     # then each publish date
-pnpm social:image-lint   -- {release_date}
-pnpm social:check-combos -- {release_date}     # then each publish date
+pnpm social:caption-lint -- {publish_date}     # once per publish date (Sun … Fri)
+pnpm social:image-lint   -- {publish_date}
+pnpm social:check-combos -- {publish_date}
 ```
 
 Both exit non-zero and name the file, the measured value and the bound. Canvas
@@ -574,7 +609,8 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    out runs of same-cluster slides so the renderer can re-order them apart.
    **Lead-time — note it, do NOT raise it as a MUST-FIX.** There is deliberately **no per-event
    lead-time filter anywhere in `src/social/`**; the only lead-time concept in code is at the
-   release-date level (`resolveReleaseDate` refuses a Monday that has already arrived). Meanwhile
+   batch level (`resolveBatchAnchor` refuses a Mon–Thu run and drops a Sunday's `next-week`
+   after 14:30). Meanwhile
    `week-preview`/`tech`/`family`/`live-music` publish at **08:00 on the day they open**, so a
    same-day pick is structural to those themes, and the count floor is hard — dropping a pick
    would ship short, which is the worse defect. Report a sub-12h pick in one line as a known
@@ -642,15 +678,15 @@ Two soft cross-checks (warn, don't block):
 **Report:**
 
 ```
-✅ Weekly batch complete — release {RELEASE_DATE} (Mon-Sun: {Mon} → {Sun})
+✅ Weekly batch complete — batch {Sun} → {Fri} (anchor Sun {ANCHOR})
 
-📁 Generated (6 themes × 4 platforms = 24 directories):
+📁 Generated (6 themes × 4 platforms = 24 directories; 5 × 4 when a late Sunday run skipped next-week):
+  next-week           ({Sun date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
   week-preview        ({Mon date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
   tech                ({Tue date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
   family              ({Wed date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
   live-music          ({Thu date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
   weekend-essentials  ({Fri date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
-  next-week           ({Sun date}):  RN {N} slides · IG {M} slides · FB caption · Threads caption
 
 🔍 Independent audit (Phase D): {X}/12 posts PASS on first pass; {Y} re-rendered after FAIL.
   Per-post verdict line + any unresolved selection-level limitation surfaced here.
@@ -724,19 +760,20 @@ Two soft cross-checks (warn, don't block):
   # 1. Push assets to R2 — REQUIRED before scheduling IG: Meta fetches the
   #    video from a public URL, so a reel that exists only on this laptop
   #    cannot be published.
+  pnpm --filter @sg-today/scraper social:r2-push -- --date {Sun}    # next-week assets — first slot, push first
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Mon}    # week-preview assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Tue}    # tech assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Wed}    # family assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Thu}    # live-music assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Fri}    # weekend-essentials assets
-  pnpm --filter @sg-today/scraper social:r2-push -- --date {Sun}    # next-week assets
 
-  # 2. Watch the four reels yourself, then schedule them. IG publishes
+  # 2. Watch the six reels yourself, then schedule them. IG publishes
   #    UNATTENDED at its slot, so this is the last human gate.
   /sg-today-ig-schedule                                             # all six IG reels
 
   # 3. The other platforms stay manual (CDP composer, stops before Share).
-  /sg-today-social-publish {Mon date} week-preview                  # RedNote only (FB / Threads: manual)
+  /sg-today-social-publish {Sun date} next-week                     # RedNote only (FB / Threads: manual)
+  /sg-today-social-publish {Mon date} week-preview
   ...etc per theme
 ```
 
@@ -744,8 +781,8 @@ Two soft cross-checks (warn, don't block):
 
 | Flag | Effect |
 |---|---|
-| `--date YYYY-MM-DD` | Override `release_date`. Must be a Monday. publish_dates derive from this. |
-| `--themes a,b,c` | Restrict to a subset of {week-preview, tech, family, live-music, weekend-essentials, next-week}. Phase A still iterates in canonical order; this flag drops names. Useful for partial retries. |
+| `--date YYYY-MM-DD` | Override the batch's Sunday anchor. Must be a Sunday, not in the past. publish_dates derive from it. The only way past the Mon–Thu refusal — use it only when the user asks. |
+| `--themes a,b,c` | Restrict to a subset of {next-week, week-preview, tech, family, live-music, weekend-essentials}. Phase A still iterates in canonical order; this flag drops names. Useful for partial retries. |
 | `--dry-run` | Print the resolved plan and exit. No queries, nothing written. |
 | `--force` | Re-select even where a finished `caption.md` already exists (default is to skip those). |
 
@@ -775,7 +812,7 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 - **Does not parallelise Phase A theme generation.** Sub-agents running selection in parallel would all see an empty dedup set → defeat the −5 penalty entirely. Phase A is mandatorily serial.
 - **Does not run a single theme.** Use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
 - **Does not generate `weekend-guide`.** Not part of the weekly cadence — Friday's weekend-essentials already covers the weekend. For an ad-hoc one, use the single-theme skills.
-- **Does not anchor to today.** Release date is always next Monday in SGT. Each theme's publish date is derived from that anchor + theme offset.
+- **Does not anchor to today, and does not run Monday–Thursday.** The anchor is the batch's Sunday in SGT (Fri/Sat → the coming Sunday, Sun → today); each theme's publish date is that anchor + theme offset. A weekday run is refused with a warning.
 - **Does not pile all 6 themes into one folder.** Each theme writes to its own publish-date directory matching the `overview.md` §2 cadence and `sg-today-social-publish`'s date-walking convention.
 - **Does not treat the renderer's Phase B self-audit as the final gate.** Phase D's independent audit is mandatory; a run with an unresolved Phase D FAIL is NOT complete, regardless of what the renderer self-reported.
 

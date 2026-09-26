@@ -59,8 +59,9 @@ Before piping an image into a layout, **prove it is the raw event image, not an 
 ### 4. Lead-time — report it, do NOT reject on it
 
 **There is no per-event lead-time filter in `src/social/`, and you must not add
-one at audit time.** The only lead-time concept in code is at the release-date
-level: `resolveReleaseDate` refuses a Monday that has already arrived.
+one at audit time.** The only lead-time concept in code is at the batch level:
+`resolveBatchAnchor` refuses a Monday–Thursday run and drops a Sunday's
+`next-week` when the run starts after 14:30 SGT.
 
 A short-notice pick is structural, not a defect. `week-preview`, `tech`, `family`
 and `live-music` all publish at **08:00 on the day they open**, so a same-day

@@ -2,7 +2,7 @@
  * Phase A of the weekly social batch — event selection for all 12 posts.
  *
  *   pnpm --filter @sg-today/scraper social:phase-a
- *   pnpm --filter @sg-today/scraper social:phase-a -- --date 2026-09-07
+ *   pnpm --filter @sg-today/scraper social:phase-a -- --date 2026-09-27   # a Sunday
  *   pnpm --filter @sg-today/scraper social:phase-a -- --themes tech,live-music
  *   pnpm --filter @sg-today/scraper social:phase-a -- --dry-run
  *
@@ -27,9 +27,10 @@ import {
   buildJobs,
   computePublishDates,
   narrowCandidates,
-  resolveReleaseDate,
+  resolveBatchAnchor,
   clusterOf,
-  isMonday,
+  isSunday,
+  SUNDAY_NEXT_WEEK_CUTOFF,
 } from "../src/social/phase-a.js";
 import { queryEvents, toSelectedEvent } from "../src/social/query.js";
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
@@ -45,23 +46,51 @@ function sgtToday(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
 }
 
+function sgtNowHHMM(): string {
+  return new Date().toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Singapore",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const force = process.argv.includes("--force");
 
   const explicitDate = arg("date");
-  const release = explicitDate ?? resolveReleaseDate(sgtToday());
-
-  if (!isMonday(release)) {
-    console.error(
-      `✗ release date ${release} is not a Monday. weekly-batch anchors on Monday;\n` +
-        `  pass --date <a Monday> or drop the flag to use the next one.`,
-    );
-    process.exit(1);
+  const today = sgtToday();
+  const now = sgtNowHHMM();
+  let anchor: string;
+  let skipNextWeek: boolean;
+  if (explicitDate) {
+    if (!isSunday(explicitDate)) {
+      console.error(
+        `✗ --date ${explicitDate} is not a Sunday. weekly-batch anchors on the Sunday its\n` +
+          `  next-week post goes out (then Mon–Fri of the week after); pass a Sunday.`,
+      );
+      process.exit(1);
+    }
+    if (explicitDate < today) {
+      console.error(`✗ --date ${explicitDate} is in the past (today is ${today} SGT).`);
+      process.exit(1);
+    }
+    anchor = explicitDate;
+    skipNextWeek = explicitDate === today && now > SUNDAY_NEXT_WEEK_CUTOFF;
+  } else {
+    try {
+      ({ anchor, skipNextWeek } = resolveBatchAnchor(today, now));
+    } catch (err) {
+      console.error(`⚠ ${err instanceof Error ? err.message : err}`);
+      process.exit(1);
+    }
   }
-  if (release < sgtToday()) {
-    console.error(`✗ release date ${release} is in the past (today is ${sgtToday()} SGT).`);
-    process.exit(1);
+  if (skipNextWeek) {
+    console.log(
+      `· next-week skipped: it is ${now} SGT on its Sunday (${anchor}), past the ` +
+        `${SUNDAY_NEXT_WEEK_CUTOFF} cutoff for a 17:30 slot. The batch starts at Monday.\n`,
+    );
   }
 
   const themesArg = arg("themes");
@@ -71,15 +100,17 @@ async function main() {
     jobs = buildJobs(
       themesArg ? themesArg.split(",").map((t) => t.trim()) : undefined,
       platformArg as never,
-    );
+    ).filter((j) => !(skipNextWeek && j.theme === "next-week"));
   } catch (err) {
     console.error(`✗ ${err instanceof Error ? err.message : err}`);
     process.exit(1);
   }
 
-  const publishDates = computePublishDates(release);
+  const publishDates = computePublishDates(anchor);
 
-  console.log(`Phase A — release ${release} (Mon), ${jobs.length} jobs\n`);
+  console.log(
+    `Phase A — batch ${anchor} (Sun) → ${publishDates["weekend-essentials"]} (Fri), ${jobs.length} jobs\n`,
+  );
   for (const j of jobs) {
     console.log(
       `  ${j.platform.padEnd(9)} ${j.theme.padEnd(19)} pub ${publishDates[j.theme]}` +
@@ -245,7 +276,7 @@ async function main() {
     console.log(`  ✓ ${outDir}/post.json (placeholder)\n`);
   }
 
-  console.log(`✓ Phase A complete — ${jobs.length} jobs, release ${release}`);
+  console.log(`✓ Phase A complete — ${jobs.length} jobs, batch ${anchor} (Sun)`);
   if (short.length > 0) {
     console.log(`\n⚠ ${short.length} post(s) under floor — report these, do NOT pad:`);
     for (const s of short) console.log(`    ${s}`);
