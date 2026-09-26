@@ -1,1 +1,26 @@
-{}
+{
+  "2026-09-29/instagram/tech": {
+    "file": "tech/anxiety-dance.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-02/instagram/weekend-essentials": {
+    "file": "weekend-essentials/aku-dan-dia.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-01/instagram/live-music": {
+    "file": "live-music/am-strong-instrumental.m4a",
+    "offsetSec": 4
+  },
+  "2026-09-28/instagram/week-preview": {
+    "file": "week-preview/ancient-history.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-04/instagram/next-week": {
+    "file": "next-week/asmr-smokey-lofi-brain-wave-concentrate.m4a",
+    "offsetSec": 4
+  },
+  "2026-09-30/instagram/family": {
+    "file": "family/be-happy-instrumental.m4a",
+    "offsetSec": 4
+  }
+}
