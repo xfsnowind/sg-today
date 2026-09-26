@@ -409,7 +409,7 @@ async function callDeepSeekCategory(
           temperature: 0.1,
           response_format: { type: "json_object" },
           max_tokens: categoryMaxTokens(events.length, withAnchor),
-          // Classification is extraction, not deliberation. `deepseek-v4-flash`
+          // Classification is extraction, not deliberation. `deepseek-flash`
           // runs thinking mode by default and IGNORES `temperature` while it is
           // on, so nothing here bounded the model's reasoning volume and the
           // `temperature: 0.1` above was inert — it starts working now.

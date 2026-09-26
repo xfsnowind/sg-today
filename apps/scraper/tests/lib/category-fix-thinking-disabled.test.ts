@@ -3,7 +3,7 @@
  * `thinking: {type: "disabled"}`, and the ceiling is sized for the answer rather
  * than for a chain of thought.
  *
- * `deepseek-v4-flash` runs thinking mode BY DEFAULT, and `temperature` is
+ * `deepseek-flash` (formerly `deepseek-v4-flash`) runs thinking mode BY DEFAULT, and `temperature` is
  * ignored while thinking is on (per DeepSeek's Thinking Mode guide). So the
  * `temperature: 0.1` this call has always sent was inert, and nothing bounded
  * the model's reasoning volume. That is what made the bill drift without any

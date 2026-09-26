@@ -373,7 +373,11 @@ describe("callDeepSeek", () => {
     await callDeepSeek("esplanade", "random date text");
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
-    expect(body.model).toBe("deepseek-v4-flash");
+    // DeepSeek renamed the model to `deepseek-flash` (DeepSeek-V4.1-Flash). The
+    // legacy `deepseek-v4-flash` is still accepted but its model is retired and
+    // served by V4.1-Flash anyway — send the current name rather than lean on an
+    // alias that can be switched off.
+    expect(body.model).toBe("deepseek-flash");
     expect(body.temperature).toBe(0.1);
     expect(body.response_format).toEqual({ type: "json_object" });
     // 🚨 An output ceiling is mandatory. There was none, and on 2026-09-04 a
