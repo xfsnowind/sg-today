@@ -167,6 +167,18 @@ describe("a poster source is handled as a poster", () => {
     }
     expect(comboSuits("P01-flat|S03-quiet-grid", land, { poster: true })).toBe(true);
   });
+  // 2026-09-28 batch audit: P12 clipped four windows through ONE poster and
+  // cut its burned-in headline mid-word on 4 slides across 3 posts ("FROM
+  // INVISIBL|E", "Ru Age ts / in producbon"); P06 laid a darkened copy of the
+  // poster under its own title band, so the title printed twice on 3 slides.
+  // Both are fine on a photograph and refused on a poster.
+  it("refuses P12's grid split and P06's ghost copy on a poster", () => {
+    const land = { w: 1200, h: 800 };
+    for (const p of ["P12-grid-split", "P06-stacked-dual-tone"]) {
+      expect(treatmentSuits(p, land, { poster: true }), p).toBe(false);
+      expect(treatmentSuits(p, land), p).toBe(true);
+    }
+  });
   it("keeps the title clear of the poster's top edge", () => {
     const plain = TREATMENTS["P01-flat"]({ w: 1080, h: 1440 }, { w: 1200, h: 800 }, zh());
     const poster = TREATMENTS["P01-flat"](

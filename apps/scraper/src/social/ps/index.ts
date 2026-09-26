@@ -119,6 +119,12 @@ export const TREATMENT_HINTS: Record<string, { portraitOnly?: boolean; photoOnly
   "P14-encircled": { photoOnly: true },
   "P15-diagonal": { photoOnly: true },
   "P16-curve": { photoOnly: true },
+  // These repeat the source: P12 clips four windows through one image and cuts
+  // a poster's headline mid-word at the seams; P06 lays a darkened copy under
+  // the title band, so a poster's burned-in title prints twice (2026-09-28
+  // batch audit, 7 slides across 4 posts).
+  "P06-stacked-dual-tone": { photoOnly: true },
+  "P12-grid-split": { photoOnly: true },
 };
 
 export interface SuitsOptions {
