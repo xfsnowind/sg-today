@@ -510,6 +510,7 @@ export function toSelectedEvent(event: Event): SelectedEvent {
     // the venue render when this is empty.
     venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
     time: formatEventTime(event.start_time),
+    start_time: event.start_time,
     price: formatEventPrice(event.is_free, event.price_min, event.price_max),
     category: event.category,
     source_url: event.source_url ?? "",

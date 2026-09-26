@@ -171,7 +171,10 @@ export const BATCH_THEMES: ThemeKey[] = [
 export interface SelectedEvent {
   title: string;
   venue: string;
+  /** Weekday + clock only ("Sat, 7:00 pm") — carries no date. */
   time: string;
+  /** ISO start instant. Print the date from this when the window spans more than a week. */
+  start_time: string;
   price: string;
   category: string[];
   source_url: string;

@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { scoreEvent, selectEvents, formatEventTime, formatEventPrice } from "../query.js";
+import {
+  scoreEvent,
+  selectEvents,
+  formatEventTime,
+  formatEventPrice,
+  toSelectedEvent,
+} from "../query.js";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -206,6 +212,19 @@ describe("formatEventTime", () => {
     const result = formatEventTime("2026-04-25T19:30:00+08:00");
     expect(result).toContain("Sat");
     expect(result).toContain("7:30");
+  });
+});
+
+// `time` is weekday + clock only ("Sat, 7:00 pm") — enough for a week-scoped
+// theme, useless for live-music, whose window runs months out: on the
+// 2026-10-01 batch every concert slide read "Sat · 7:00 pm" with no date,
+// Oct 2026 through Apr 2027. The selected event must carry the instant so a
+// renderer can print the date.
+describe("toSelectedEvent", () => {
+  it("carries the ISO start_time alongside the weekday-only time", () => {
+    const sel = toSelectedEvent(makeEvent({ start_time: "2026-10-24T19:00:00+08:00" }));
+    expect(sel.start_time).toBe("2026-10-24T19:00:00+08:00");
+    expect(sel.time).toContain("Sat");
   });
 });
 
