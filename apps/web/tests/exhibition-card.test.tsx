@@ -28,6 +28,11 @@ vi.mock("next-intl", () => ({
 }));
 
 import { ExhibitionCard } from "@/components/exhibition-card";
+import {
+  CARD_IMAGE_QUALITY,
+  CARD_IMAGE_SIZES,
+  CARD_IMAGE_SIZES_RESPONSIVE,
+} from "@/lib/image-variants";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -130,5 +135,36 @@ describe("<ExhibitionCard>", () => {
   it("hides status when showStatus=false (non-today filter)", () => {
     render(<ExhibitionCard event={makeEvent()} now={new Date("2026-05-01T02:00:00Z")} />);
     expect(screen.queryByText(/Open now/i)).toBeNull();
+  });
+});
+
+// Real next/image here (no mock), so the rendered `sizes` and the `q` in every
+// srcset candidate are what a browser would actually request (#66).
+describe("ExhibitionCard — image variant (#66)", () => {
+  function qualities(img: HTMLImageElement | null): string[] {
+    const srcset = img?.getAttribute("srcset") ?? "";
+    return [
+      ...new Set(
+        srcset
+          .split(", ")
+          .map((c) => new URL(c.split(" ")[0], "http://x").searchParams.get("q") ?? ""),
+      ),
+    ];
+  }
+
+  it.each([
+    ["grid", CARD_IMAGE_SIZES_RESPONSIVE],
+    ["rail", CARD_IMAGE_SIZES],
+  ] as const)("the %s variant uses the shared quality and sizes %j", (variant, sizes) => {
+    const { container } = render(
+      <ExhibitionCard
+        event={makeEvent({ image_url: "https://example.com/a.jpg" })}
+        now={new Date("2026-05-01T02:00:00Z")}
+        variant={variant}
+      />,
+    );
+    const img = container.querySelector("img");
+    expect(img?.getAttribute("sizes")).toBe(sizes);
+    expect(qualities(img)).toEqual([String(CARD_IMAGE_QUALITY)]);
   });
 });

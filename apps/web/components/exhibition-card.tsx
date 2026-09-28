@@ -8,6 +8,11 @@ import { getOpenStatus, type OpenStatus } from "@/lib/museum-hours";
 import { getTimeDisplay } from "@/lib/exhibition-time";
 import { prettySourceName } from "@/lib/source-utils";
 import { ExhibitionTimeLine } from "./exhibition-time-line";
+import {
+  CARD_IMAGE_QUALITY,
+  CARD_IMAGE_SIZES,
+  CARD_IMAGE_SIZES_RESPONSIVE,
+} from "@/lib/image-variants";
 
 const STATUS_TONE: Record<OpenStatus, string> = {
   open: "text-emerald-700",
@@ -78,8 +83,8 @@ export function ExhibitionCard({
               src={event.image_url}
               alt={event.title}
               fill
-              sizes="220px"
-              quality={55}
+              sizes={CARD_IMAGE_SIZES}
+              quality={CARD_IMAGE_QUALITY}
               priority={priority}
               loading={priority ? "eager" : "lazy"}
               className="object-cover group-hover:scale-[1.03] transition-transform motion-reduce:transition-none duration-500"
@@ -132,8 +137,8 @@ export function ExhibitionCard({
             src={event.image_url}
             alt={event.title}
             fill
-            sizes="(min-width: 640px) 220px, 120px"
-            quality={55}
+            sizes={CARD_IMAGE_SIZES_RESPONSIVE}
+            quality={CARD_IMAGE_QUALITY}
             priority={priority}
             loading={priority ? "eager" : "lazy"}
             className="object-cover"

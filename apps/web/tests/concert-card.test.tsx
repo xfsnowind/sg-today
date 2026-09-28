@@ -16,10 +16,13 @@ vi.mock("next-intl", () => ({
 }));
 
 vi.mock("next/image", () => ({
-  default: ({ alt }: { alt: string }) => <img alt={alt} />,
+  default: ({ alt, sizes, quality }: { alt: string; sizes?: string; quality?: number }) => (
+    <img alt={alt} data-sizes={sizes} data-quality={quality} />
+  ),
 }));
 
 import { ConcertCard } from "@/components/concert-card";
+import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES } from "@/lib/image-variants";
 
 const NOW = new Date("2026-09-03T12:00:00+08:00");
 const DAY = 86_400_000;
@@ -116,5 +119,17 @@ describe("<ConcertCard>", () => {
       <ConcertCard event={makeConcert({ image_url: "/relative.jpg" })} now={NOW} />,
     );
     expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+// One quality across every card (#66): concert-card used q=55 while EventCard
+// used q=50, so a concert shown in both the rail and a list cost two billed
+// transformations per width.
+describe("<ConcertCard> image variant (#66)", () => {
+  it("asks for the shared card quality and the fixed rail sizes", () => {
+    const { container } = render(<ConcertCard event={makeConcert()} now={NOW} />);
+    const img = container.querySelector("img");
+    expect(img?.dataset.quality).toBe(String(CARD_IMAGE_QUALITY));
+    expect(img?.dataset.sizes).toBe(CARD_IMAGE_SIZES);
   });
 });

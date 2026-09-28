@@ -27,8 +27,9 @@ describe("imageLoader", () => {
     expect(params.get("url")).toBe(src);
     expect(params.get("w")).toBe("512");
     expect(params.get("q")).toBe("60");
-    // Photon's WebP encoder is lossless-only and ignores quality, which is why
-    // this must stay jpeg — a 512w card went from 200+ KiB to ~30 KiB.
+    // One fixed output format: each distinct output is a separately billed
+    // Cloudflare Images transformation (#66). JPEG at q=50 keeps a 512w card
+    // at ~30 KiB (the old Photon WebP path was lossless-only, 200+ KiB).
     expect(params.get("output")).toBe("jpeg");
   });
 

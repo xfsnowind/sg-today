@@ -10,6 +10,7 @@ import { trackEvent } from "@sg-today/analytics";
 import { formatTime, isEventOver, isNew } from "@/lib/event-utils";
 import { BADGE_KEY, BADGE_TONE, concertBadge, type ConcertBadge } from "@/lib/concert-badge";
 import { formatSchedulePattern } from "@/lib/schedule-pattern";
+import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-variants";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
 import { httpUrlOrNull } from "@/lib/escape-html";
@@ -446,8 +447,8 @@ export const EventCard = memo(function EventCard({
             src={event.image_url}
             alt={event.title}
             fill
-            sizes="220px"
-            quality={50}
+            sizes={CARD_IMAGE_SIZES_RESPONSIVE}
+            quality={CARD_IMAGE_QUALITY}
             priority={priority}
             loading={priority ? "eager" : "lazy"}
             className={`object-cover transition-transform motion-reduce:transition-none duration-300 ${

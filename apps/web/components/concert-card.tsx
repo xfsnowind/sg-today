@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 import { prettySourceName } from "@/lib/source-utils";
 import { BADGE_KEY, BADGE_TONE, concertBadge } from "@/lib/concert-badge";
+import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES } from "@/lib/image-variants";
 
 /**
  * Vertical rail card for the concert rail (#60).
@@ -68,8 +69,8 @@ export function ConcertCard({
             src={event.image_url}
             alt={event.title}
             fill
-            sizes="220px"
-            quality={55}
+            sizes={CARD_IMAGE_SIZES}
+            quality={CARD_IMAGE_QUALITY}
             priority={priority}
             loading={priority ? "eager" : "lazy"}
             className="object-cover group-hover:scale-[1.03] transition-transform motion-reduce:transition-none duration-500"
