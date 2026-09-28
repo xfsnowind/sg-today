@@ -497,10 +497,16 @@ test.describe("/concerts — show-dates picker", () => {
       const apply = dialog.getByRole("button", { name: "Apply", exact: true });
       await expect(apply).toBeDisabled();
 
-      // Two days on the current calendar page, both inside the bound.
+      // Two days on one calendar page, both inside the bound. The picker opens
+      // on TODAY's month, so in the last days of a month today+3 is already
+      // next month's page: on 2026-09-28 the Oct 1 button did not exist yet
+      // and the click timed out — a red test every month-end that said nothing
+      // about the range. Page forward to `from` first; mid-month it is already
+      // on screen and this is a no-op.
       const from = aheadIso(3);
       const to = aheadIso(5);
       if (from.slice(0, 7) !== to.slice(0, 7)) return; // straddles a month edge
+      expect(await advanceToMonth(dialog, from, 2)).toBe(true);
       await dialog.getByRole("button", { name: dayLabel(from), exact: true }).click();
       await dialog.getByRole("button", { name: dayLabel(to), exact: true }).click();
       await expect(apply).toBeEnabled();
