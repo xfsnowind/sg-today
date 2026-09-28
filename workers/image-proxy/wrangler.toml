@@ -25,7 +25,9 @@ enabled = true
 #                Without it cf.image is silently ignored: every request serves
 #                the full-size original (logged as "cf.image not applied",
 #                never edge-cached). Billed per unique transformation per month
-#                (5,000 free) — the web app requests 2 widths × 1 quality.
+#                (5,000 free). Only the web app's 2 widths × 1 quality are ever
+#                produced — any other w/q/output in the URL is snapped to them,
+#                so a caller cannot mint extra billable variants.
 #
 # An unknown value falls back to photon. `wrangler deploy --var RESIZER:<x>`
 # works for a one-off trial, but the next plain deploy resets it to this line.

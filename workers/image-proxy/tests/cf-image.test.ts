@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { handleRequest } from "../src/index";
-import { cfImageResizer } from "../src/resizers/cf-image";
+import { CF_IMAGE_QUALITY, CF_IMAGE_WIDTHS, cfImageResizer } from "../src/resizers/cf-image";
 import { JPEG, SRC, cfOf, deps, imageResponse, proxied, resizedResponse } from "./helpers";
 
 // #66: the Worker used to decode + resize with Photon WASM in-isolate. A cold
@@ -27,19 +28,6 @@ describe("image-proxy resizes through Cloudflare Images", () => {
     });
     // Origin CDNs (*.gov.sg especially) 403 a bare fetch.
     expect(new Headers(init?.headers).get("User-Agent")).toMatch(/Mozilla\/5\.0/);
-  });
-
-  it.each([
-    ["an oversized width", { w: "99999" }, { width: 2048 }],
-    ["a missing width", {}, { width: 640 }],
-    ["a too-low quality", { q: "10" }, { quality: 40 }],
-    ["a missing quality", {}, { quality: 75 }],
-    ["jpg as an alias", { output: "jpg" }, { format: "jpeg" }],
-    ["no output flag", {}, { format: "webp" }],
-  ])("clamps/normalises %s", async (_label, params, expected) => {
-    const { d, fetchMock } = deps(cfImageResizer, resizedResponse());
-    await handleRequest(proxied({ url: SRC, ...params }), d);
-    expect(cfOf(fetchMock.mock.calls[0][1])?.image).toMatchObject(expected);
   });
 
   it("returns the transformed bytes as an edge-cacheable image and stores it", async () => {
@@ -128,5 +116,77 @@ describe("image-proxy when a transformation fails", () => {
     const res = await handleRequest(proxied({ url: SRC }), d);
     expect(res.status).toBe(502);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+});
+
+// Every distinct (image, width, quality, format) cf.image sees is one billed
+// unique transformation. The web app only ever asks for 2 variants, but
+// img.sgtoday.sg is public: before this, any caller could vary w (16-2048),
+// q (40-95) and output (3 formats) — ~340k billable variants per allowed
+// image. On the Free plan that burns the month's 5,000 in minutes and every
+// NEW transformation 9422s until the 1st; on Paid it is money. So the
+// cf-image path serves ONLY the web app's variants, whatever the URL says.
+describe("cf-image serves only the web app's variants", () => {
+  it.each([
+    ["16", 256],
+    ["255", 256],
+    ["256", 256],
+    ["257", 512],
+    ["512", 512],
+    ["750", 512],
+    ["99999", 512],
+    ["junk", 512], // no/invalid width → the 640 default → largest allowed
+  ])("snaps w=%s to %i", async (w, width) => {
+    const { d, fetchMock } = deps(cfImageResizer, resizedResponse());
+    await handleRequest(proxied({ url: SRC, w, q: "50", output: "jpeg" }), d);
+    expect(cfOf(fetchMock.mock.calls[0][1])?.image).toMatchObject({ width });
+  });
+
+  it.each([[{ q: "95" }], [{ q: "10" }], [{}], [{ output: "webp" }], [{ output: "png" }]])(
+    "pins quality and format for %j",
+    async (params) => {
+      const { d, fetchMock } = deps(cfImageResizer, resizedResponse());
+      await handleRequest(proxied({ url: SRC, w: "512", ...params }), d);
+      expect(cfOf(fetchMock.mock.calls[0][1])?.image).toMatchObject({
+        quality: CF_IMAGE_QUALITY,
+        format: "jpeg",
+      });
+    },
+  );
+
+  // Snapping alone stops the BILL; the edge cache must be keyed on the
+  // snapped params too, or every junk URL is a fresh miss that re-hits
+  // cf.image and the origin.
+  it("answers every URL that snaps to the same variant from one cache entry", async () => {
+    const { d, fetchMock, store } = deps(cfImageResizer, resizedResponse());
+    for (const [w, q, output] of [
+      ["300", "50", "jpeg"],
+      ["301", "90", "webp"],
+      ["500", "41", "png"],
+    ]) {
+      const res = await handleRequest(proxied({ url: SRC, w, q, output }), d);
+      expect(res.status).toBe(200);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(store.size).toBe(1);
+    const key = new URL([...store.keys()][0]);
+    expect(key.searchParams.get("w")).toBe("512");
+    expect(key.searchParams.get("q")).toBe(String(CF_IMAGE_QUALITY));
+    expect(key.searchParams.get("output")).toBe("jpeg");
+    expect(key.searchParams.get("__v")).toBe("cf1");
+  });
+
+  // The two packages cannot import each other, so pin the contract by source:
+  // if the web app adds a width or changes quality, this fails until the
+  // worker allows it — otherwise that width would silently snap to another.
+  it("matches apps/web/lib/image-variants.ts", () => {
+    const web = readFileSync(
+      new URL("../../../apps/web/lib/image-variants.ts", import.meta.url),
+      "utf8",
+    );
+    const widths = web.match(/CARD_IMAGE_WIDTHS = \[([^\]]+)\]/)?.[1];
+    const quality = web.match(/CARD_IMAGE_QUALITY = (\d+)/)?.[1];
+    expect(widths?.split(",").map((n) => Number(n.trim()))).toEqual([...CF_IMAGE_WIDTHS]);
+    expect(Number(quality)).toBe(CF_IMAGE_QUALITY);
   });
 });

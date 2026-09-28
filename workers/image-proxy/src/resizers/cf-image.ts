@@ -1,6 +1,16 @@
 import { FETCH_HEADERS, ORIGIN_CACHE_TTL_S, isImage, tryFetch } from "../http";
 import type { Resizer } from "./types";
 
+// The ONLY variants the cf-image path produces — must equal the web app's
+// CARD_IMAGE_WIDTHS / CARD_IMAGE_QUALITY (apps/web/lib/image-variants.ts,
+// pinned by tests/cf-image.test.ts). img.sgtoday.sg is public, and each
+// distinct (image, width, quality, format) is a billed unique transformation:
+// honouring the raw w (16-2048) × q (40-95) × 3 formats let any caller mint
+// ~340k variants per allowed image and burn the monthly quota in minutes.
+export const CF_IMAGE_WIDTHS = [256, 512] as const;
+export const CF_IMAGE_QUALITY = 50;
+const CF_IMAGE_FORMAT = "jpeg";
+
 /**
  * Resize through Cloudflare Images (`cf.image`), outside this isolate (#66).
  *
@@ -19,6 +29,13 @@ import type { Resizer } from "./types";
 export const cfImageResizer: Resizer = {
   name: "cf-image",
   cacheVersion: "cf1",
+
+  // Smallest allowed width that covers the request, else the largest: a
+  // request for more than 512 gets 512 (what the web app's DPR-3 case gets).
+  normalize(job) {
+    const width = CF_IMAGE_WIDTHS.find((w) => w >= job.width) ?? CF_IMAGE_WIDTHS.at(-1)!;
+    return { ...job, width, quality: CF_IMAGE_QUALITY, format: CF_IMAGE_FORMAT };
+  },
 
   async resize({ src, width, quality, format }, fetchImpl) {
     const hostname = new URL(src).hostname;

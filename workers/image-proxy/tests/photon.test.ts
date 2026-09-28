@@ -41,6 +41,23 @@ describe("Photon resizer (RESIZER=photon)", () => {
     expect(photon.freed).toBe(2);
   });
 
+  // Photon keeps the pre-#66 contract: any width is honoured (clamped to
+  // 16-2048) and the cache key is the raw request URL. Only the cf-image path
+  // snaps to the web app's variants — Photon is not billed per variant, and
+  // re-keying it would throw away the v3 cache production already warmed.
+  it.each([
+    ["300", [300, 150]],
+    ["99999", null], // clamped to 2048, which is wider than the 1000px source
+  ] as const)("honours w=%s rather than snapping it", async (w, resized) => {
+    const { d, store } = deps(photonResizer, imageResponse());
+    const url = proxied({ url: SRC, w, q: "80", output: "jpeg" }).url;
+    await handleRequest(new Request(url), d);
+
+    expect(photon.resizeCalls).toEqual(resized ? [[...resized, LANCZOS3]] : []);
+    expect(photon.encodeCalls).toEqual([["jpeg", 80]]);
+    expect([...store.keys()]).toEqual([`${url}&__v=v3`]);
+  });
+
   // A 436px SISTIC original is re-encoded, never blown up to 512.
   it("never upscales a source narrower than the requested width", async () => {
     photon.srcWidth = 436;

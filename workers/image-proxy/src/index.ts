@@ -1,7 +1,7 @@
 import { EDGE_CACHE_TTL_S, SHORT_TTL_S, errorResponse, imageResponse } from "./http";
 import { cfImageResizer } from "./resizers/cf-image";
 import { photonResizer } from "./resizers/photon";
-import type { OutputFormat, Resizer } from "./resizers/types";
+import type { OutputFormat, ResizeJob, Resizer } from "./resizers/types";
 
 // Whitelisted upstream hosts. Anything not on this list returns 403 so the
 // worker isn't usable as an open image proxy. Add new hostnames as new event
@@ -138,18 +138,29 @@ export async function handleRequest(request: Request, deps: ProxyDeps): Promise<
   );
   const format = outputFormat(reqUrl.searchParams.get("output"));
 
+  const requested: ResizeJob = { src: parsed.toString(), width, quality, format };
+  const job = deps.resizer.normalize?.(requested) ?? requested;
+
   // Bump a backend's cacheVersion whenever its resize/encode logic changes so
-  // stale outputs stop serving from the 30-day edge cache.
-  const cacheKey = new Request(`${request.url}&__v=${deps.resizer.cacheVersion}`, {
-    method: "GET",
-  });
+  // stale outputs stop serving from the 30-day edge cache. A normalising
+  // backend is keyed on the normalised job, so junk params cannot fan out
+  // into fresh misses; Photon keeps the raw-URL key its v3 cache was built on.
+  const cacheKey = new Request(
+    deps.resizer.normalize
+      ? `${reqUrl.origin}/?${new URLSearchParams({
+          url: job.src,
+          w: String(job.width),
+          q: String(job.quality),
+          output: job.format,
+          __v: deps.resizer.cacheVersion,
+        })}`
+      : `${request.url}&__v=${deps.resizer.cacheVersion}`,
+    { method: "GET" },
+  );
   const cached = await deps.cache.match(cacheKey);
   if (cached) return cached;
 
-  const result = await deps.resizer.resize(
-    { src: parsed.toString(), width, quality, format },
-    deps.fetch,
-  );
+  const result = await deps.resizer.resize(job, deps.fetch);
   if (result.kind === "error") {
     return errorResponse(result.message, result.status);
   }
