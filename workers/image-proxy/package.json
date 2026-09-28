@@ -7,7 +7,8 @@
     "dev": "wrangler dev",
     "deploy:cf": "wrangler deploy",
     "tail:cf": "wrangler tail",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@cf-wasm/photon": "^0.1.31"
@@ -15,6 +16,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4",
     "typescript": "^5",
+    "vitest": "^2",
     "wrangler": "^4"
   }
 }

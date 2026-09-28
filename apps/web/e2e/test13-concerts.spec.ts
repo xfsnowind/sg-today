@@ -118,6 +118,27 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
       expect(html).toContain("thekallang.com.sg");
     });
 
+    // Every (image, width, quality) the proxy serves is one billed Cloudflare
+    // Images transformation a month (#66). A px-only `sizes` makes next/image
+    // emit EVERY configured width, so the old config put 11 candidates in each
+    // srcset and browsers fetched 256/384/512/640/750 by DPR. Read the real
+    // rendered attributes: a unit test on the config cannot see a card that
+    // bypasses the shared constants.
+    await test.step("card srcsets offer only 256w/512w at one quality", async () => {
+      if (empty) return;
+      const srcsets = await page
+        .locator("main img[srcset]")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("srcset") ?? ""));
+      expect(srcsets.length).toBeGreaterThan(0);
+      const candidates = srcsets.flatMap((s) => s.split(", "));
+      const widths = new Set(candidates.map((c) => c.split(" ")[1]));
+      const qualities = new Set(
+        candidates.map((c) => new URL(c.split(" ")[0]).searchParams.get("q")),
+      );
+      expect([...widths].sort()).toEqual(["256w", "512w"]);
+      expect([...qualities]).toEqual(["50"]);
+    });
+
     // The Sports Hub block is its own labelled section above everything else,
     // so the boundary is visible rather than the cards sitting in one grid.
     await test.step("Sports Hub section leads, with its own heading", async () => {

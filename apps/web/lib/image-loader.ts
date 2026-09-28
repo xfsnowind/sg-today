@@ -2,17 +2,18 @@ import type { ImageLoaderProps } from "next/image";
 
 // Custom Next.js Image loader pointing at our self-hosted Cloudflare Worker
 // proxy (workers/image-proxy). The Worker fetches the upstream image with
-// browser-style headers (so SG .gov.sg CDNs don't 403 us), runs Photon WASM
-// resize + WebP encode, and edge-caches the output for 30 days.
+// browser-style headers (so SG .gov.sg CDNs don't 403 us), resizes it with the
+// backend selected by `RESIZER` in workers/image-proxy/wrangler.toml (Photon
+// in-Worker, or Cloudflare Images `cf.image`), and edge-caches the output.
 export default function imageLoader({ src, width, quality }: ImageLoaderProps): string {
   if (typeof src !== "string" || !/^https?:\/\//i.test(src)) {
     return src;
   }
-  // We default to JPEG, not WebP. Photon WASM's `get_bytes_webp()` only emits
-  // *lossless* WebP and silently ignores the quality knob — Lighthouse was
-  // flagging 200+ KiB card thumbnails because of this. JPEG with quality=50
-  // brings the same 512w card down to ~30 KiB, and Cloudflare's edge will
-  // transparently upgrade JPEG → AVIF for browsers that accept it via Polish.
+  // One fixed output format. Each distinct output is another edge-cache key,
+  // and on the cf-image backend a separately billed transformation (#66), so
+  // negotiating per browser would multiply both. JPEG originally won because the old Photon
+  // encoder only emitted lossless WebP and ignored quality (200+ KiB cards);
+  // JPEG at quality=50 keeps a 512w card at ~30 KiB.
   const params = new URLSearchParams({
     url: src,
     w: String(width),

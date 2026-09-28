@@ -10,13 +10,26 @@ vi.mock("next-intl", () => ({
 }));
 vi.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => {
-    const { src, alt } = props as { src?: string; alt?: string };
-    return <img src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
+    const { src, alt, sizes, quality } = props as {
+      src?: string;
+      alt?: string;
+      sizes?: string;
+      quality?: number;
+    };
+    return (
+      <img
+        src={typeof src === "string" ? src : ""}
+        alt={alt ?? ""}
+        data-sizes={sizes}
+        data-quality={quality}
+      />
+    );
   },
 }));
 vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 
 import { EventCard } from "@/components/event-card";
+import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-variants";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -252,5 +265,19 @@ describe("EventCard — ended state", () => {
       />,
     );
     expect(screen.queryByText("ended")).toBeNull();
+  });
+});
+
+// Each (image, width, quality) is one billed Cloudflare Images transformation
+// a month (#66). A card-local quality or a desktop-only `sizes` silently adds
+// variants: the row thumbnail is 120px on phones, not 220px.
+describe("EventCard — image variant (#66)", () => {
+  it("asks for the shared card quality with the phone-aware sizes value", () => {
+    const { container } = render(
+      <EventCard event={makeEvent({ image_url: "https://example.com/a.jpg" })} />,
+    );
+    const img = container.querySelector("img");
+    expect(img?.dataset.quality).toBe(String(CARD_IMAGE_QUALITY));
+    expect(img?.dataset.sizes).toBe(CARD_IMAGE_SIZES_RESPONSIVE);
   });
 });

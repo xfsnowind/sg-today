@@ -1,6 +1,7 @@
-import { PhotonImage, resize, SamplingFilter } from "@cf-wasm/photon";
-
-interface Env {}
+import { EDGE_CACHE_TTL_S, SHORT_TTL_S, errorResponse, imageResponse } from "./http";
+import { cfImageResizer } from "./resizers/cf-image";
+import { photonResizer } from "./resizers/photon";
+import type { OutputFormat, ResizeJob, Resizer } from "./resizers/types";
 
 // Whitelisted upstream hosts. Anything not on this list returns 403 so the
 // worker isn't usable as an open image proxy. Add new hostnames as new event
@@ -42,192 +43,155 @@ const ALLOWED_HOSTS = new Set([
   "www.heritage.sg",
 ]);
 
-// Browser-style headers so origin CDNs (especially *.gov.sg) accept the fetch.
-const FETCH_HEADERS: HeadersInit = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-  Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5",
-  "Accept-Language": "en-SG,en;q=0.9",
-};
-
 const MAX_WIDTH = 2048;
 const MIN_WIDTH = 16;
 const DEFAULT_WIDTH = 640;
 const DEFAULT_QUALITY = 75;
 const MIN_QUALITY = 40;
 const MAX_QUALITY = 95;
-const EDGE_CACHE_TTL_S = 60 * 60 * 24 * 30;
 
-export default {
-  async fetch(request: Request, _env: Env, _ctx: ExecutionContext): Promise<Response> {
-    // Handle CORS preflight. Without this, any cross-origin <img> request that
-    // the browser deems "non-simple" (e.g. with cache-control headers, or with
-    // certain Next.js internal fetch hints) blocks at the OPTIONS layer and
-    // surfaces as `Failed to fetch` on the page.
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-          "Access-Control-Allow-Headers": "*",
-          "Access-Control-Max-Age": "86400",
-        },
-      });
-    }
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("method not allowed", { status: 405 });
-    }
+export interface Env {
+  // Which resize backend serves cache misses: "photon" (default) or
+  // "cf-image". Set in wrangler.toml [vars]; switching is a redeploy, not a
+  // code change. See src/resizers/ for what each one trades off (#66).
+  RESIZER?: string;
+}
 
-    const reqUrl = new URL(request.url);
+const RESIZERS: Record<Resizer["name"], Resizer> = {
+  photon: photonResizer,
+  "cf-image": cfImageResizer,
+};
 
-    if (reqUrl.pathname === "/health") {
-      return new Response("ok", { status: 200, headers: { "Content-Type": "text/plain" } });
-    }
+// Photon is the default because it needs no dashboard setup: cf.image is
+// silently ignored until Images → Transformations is enabled on the zone.
+export function pickResizer(env: Env): Resizer {
+  const raw = (env.RESIZER ?? "photon").trim().toLowerCase();
+  const picked = RESIZERS[raw as Resizer["name"]];
+  if (picked) return picked;
+  // A typo must not take image serving down.
+  console.log("unknown RESIZER, falling back to photon:", env.RESIZER);
+  return photonResizer;
+}
 
-    const src = reqUrl.searchParams.get("url");
-    if (!src) {
-      return new Response("missing ?url= parameter", { status: 400 });
-    }
+export interface ProxyDeps {
+  fetch: typeof fetch;
+  cache: Pick<Cache, "match" | "put">;
+  resizer: Resizer;
+}
 
-    let parsed: URL;
-    try {
-      parsed = new URL(src);
-    } catch {
-      return new Response("invalid url", { status: 400 });
-    }
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return new Response("only http(s) urls allowed", { status: 400 });
-    }
-    if (!ALLOWED_HOSTS.has(parsed.hostname)) {
-      console.log("blocked", parsed.hostname);
-      return new Response(`host not allowed: ${parsed.hostname}`, { status: 403 });
-    }
-
-    const width = clamp(
-      parseInt(reqUrl.searchParams.get("w") ?? "", 10),
-      MIN_WIDTH,
-      MAX_WIDTH,
-      DEFAULT_WIDTH,
-    );
-    const quality = clamp(
-      parseInt(reqUrl.searchParams.get("q") ?? "", 10),
-      MIN_QUALITY,
-      MAX_QUALITY,
-      DEFAULT_QUALITY,
-    );
-    const format = (reqUrl.searchParams.get("output") ?? "webp").toLowerCase();
-
-    // Bump CACHE_VERSION whenever resize/encode logic changes so previously
-    // pass-through'd large images don't keep serving from edge cache for 30 days.
-    const CACHE_VERSION = "v3";
-    const cache = caches.default;
-    const cacheKey = new Request(`${request.url}&__v=${CACHE_VERSION}`, { method: "GET" });
-    const cached = await cache.match(cacheKey);
-    if (cached) return cached;
-
-    const upstream = await fetch(parsed.toString(), {
-      headers: FETCH_HEADERS,
-      cf: {
-        cacheTtl: 60 * 60 * 24 * 7,
-        cacheEverything: true,
+export async function handleRequest(request: Request, deps: ProxyDeps): Promise<Response> {
+  // Handle CORS preflight. Without this, any cross-origin <img> request that
+  // the browser deems "non-simple" (e.g. with cache-control headers, or with
+  // certain Next.js internal fetch hints) blocks at the OPTIONS layer and
+  // surfaces as `Failed to fetch` on the page.
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers": "*",
+        "Access-Control-Max-Age": "86400",
       },
     });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("method not allowed", { status: 405 });
+  }
 
-    if (!upstream.ok) {
-      console.log("upstream", upstream.status, parsed.hostname);
-      return new Response(`upstream ${upstream.status}`, { status: upstream.status });
-    }
+  const reqUrl = new URL(request.url);
 
-    const buf = new Uint8Array(await upstream.arrayBuffer());
-    const upstreamMime = upstream.headers.get("content-type") ?? "image/jpeg";
+  if (reqUrl.pathname === "/health") {
+    return new Response("ok", { status: 200, headers: { "Content-Type": "text/plain" } });
+  }
 
-    // Hard ceiling at ~12 MB so a pathological response can't pin the worker.
-    // Below that we always *try* Photon — the decode/resize/encode paths each
-    // have their own try/catch that falls back to pass-through, so there's no
-    // point short-circuiting on size alone (a 4 MB PNG in front of an LCP is
-    // strictly worse to pass through than to attempt to recompress).
-    const PHOTON_HARD_CEILING = 12 * 1024 * 1024;
-    if (buf.byteLength > PHOTON_HARD_CEILING) {
-      console.log(
-        "source over hard ceiling, passing through",
-        parsed.hostname,
-        upstreamMime,
-        buf.byteLength,
-      );
-      return cacheResponse(buf, upstreamMime, cache, cacheKey);
-    }
+  const src = reqUrl.searchParams.get("url");
+  if (!src) {
+    return new Response("missing ?url= parameter", { status: 400 });
+  }
 
-    let img: PhotonImage;
-    try {
-      img = PhotonImage.new_from_byteslice(buf);
-    } catch (err) {
-      console.log("decode failed, passing through", parsed.hostname, String(err));
-      return cacheResponse(buf, upstreamMime, cache, cacheKey);
-    }
+  let parsed: URL;
+  try {
+    parsed = new URL(src);
+  } catch {
+    return new Response("invalid url", { status: 400 });
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return new Response("only http(s) urls allowed", { status: 400 });
+  }
+  if (!ALLOWED_HOSTS.has(parsed.hostname)) {
+    console.log("blocked", parsed.hostname);
+    return new Response(`host not allowed: ${parsed.hostname}`, { status: 403 });
+  }
 
-    const srcW = img.get_width();
-    const srcH = img.get_height();
-    const targetW = Math.min(width, srcW);
-    const targetH = Math.max(1, Math.round((srcH * targetW) / srcW));
+  const width = clamp(
+    parseInt(reqUrl.searchParams.get("w") ?? "", 10),
+    MIN_WIDTH,
+    MAX_WIDTH,
+    DEFAULT_WIDTH,
+  );
+  const quality = clamp(
+    parseInt(reqUrl.searchParams.get("q") ?? "", 10),
+    MIN_QUALITY,
+    MAX_QUALITY,
+    DEFAULT_QUALITY,
+  );
+  const format = outputFormat(reqUrl.searchParams.get("output"));
 
-    // Resize + encode are both CPU-bound WASM calls that can blow the Worker's
-    // 10ms CPU budget on large PNG sources (decoded to RGBA). When that
-    // happens, fall back to streaming the upstream bytes through unmodified —
-    // a 200 KiB pass-through is still better than a Failed-to-fetch that
-    // breaks the <img> tag.
-    let outBytes: Uint8Array;
-    let outMime: string;
-    try {
-      let outImg = img;
-      try {
-        if (targetW < srcW) {
-          outImg = resize(img, targetW, targetH, SamplingFilter.Lanczos3);
-        }
-        if (format === "webp") {
-          outBytes = outImg.get_bytes_webp();
-          outMime = "image/webp";
-        } else if (format === "jpeg" || format === "jpg") {
-          outBytes = outImg.get_bytes_jpeg(quality);
-          outMime = "image/jpeg";
-        } else {
-          outBytes = outImg.get_bytes();
-          outMime = "image/png";
-        }
-      } finally {
-        if (outImg !== img) outImg.free();
-      }
-    } catch (err) {
-      console.log("resize/encode failed, passing through", parsed.hostname, targetW, String(err));
-      img.free();
-      return cacheResponse(buf, upstreamMime, cache, cacheKey);
-    }
-    img.free();
+  const requested: ResizeJob = { src: parsed.toString(), width, quality, format };
+  const job = deps.resizer.normalize?.(requested) ?? requested;
 
-    return cacheResponse(outBytes, outMime, cache, cacheKey);
+  // Bump a backend's cacheVersion whenever its resize/encode logic changes so
+  // stale outputs stop serving from the 30-day edge cache. A normalising
+  // backend is keyed on the normalised job, so junk params cannot fan out
+  // into fresh misses; Photon keeps the raw-URL key its v3 cache was built on.
+  const cacheKey = new Request(
+    deps.resizer.normalize
+      ? `${reqUrl.origin}/?${new URLSearchParams({
+          url: job.src,
+          w: String(job.width),
+          q: String(job.quality),
+          output: job.format,
+          __v: deps.resizer.cacheVersion,
+        })}`
+      : `${request.url}&__v=${deps.resizer.cacheVersion}`,
+    { method: "GET" },
+  );
+  const cached = await deps.cache.match(cacheKey);
+  if (cached) return cached;
+
+  const result = await deps.resizer.resize(job, deps.fetch);
+  if (result.kind === "error") {
+    return errorResponse(result.message, result.status);
+  }
+  if (!result.edgeCache) {
+    return imageResponse(result.body, result.contentType, {
+      maxAge: SHORT_TTL_S,
+      immutable: false,
+    });
+  }
+  const res = imageResponse(result.body, result.contentType, {
+    maxAge: EDGE_CACHE_TTL_S,
+    immutable: true,
+  });
+  await deps.cache.put(cacheKey, res.clone());
+  return res;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return handleRequest(request, { fetch, cache: caches.default, resizer: pickResizer(env) });
   },
 };
+
+function outputFormat(raw: string | null): OutputFormat {
+  const v = (raw ?? "webp").toLowerCase();
+  if (v === "webp") return "webp";
+  if (v === "jpeg" || v === "jpg") return "jpeg";
+  return "png";
+}
 
 function clamp(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value) || value <= 0) return fallback;
   return Math.min(max, Math.max(min, value));
-}
-
-async function cacheResponse(
-  body: Uint8Array,
-  contentType: string,
-  cache: Cache,
-  cacheKey: Request,
-): Promise<Response> {
-  const headers = new Headers({
-    "Content-Type": contentType,
-    "Cache-Control": `public, max-age=${EDGE_CACHE_TTL_S}, immutable`,
-    "Access-Control-Allow-Origin": "*",
-    "Cross-Origin-Resource-Policy": "cross-origin",
-    "Timing-Allow-Origin": "*",
-    Vary: "Accept",
-  });
-  const res = new Response(body, { headers });
-  await cache.put(cacheKey, res.clone());
-  return res;
 }
