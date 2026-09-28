@@ -10,7 +10,7 @@
  * day" and every failure signal goes in the digest. A truncation is the same
  * class of problem — the run reports success and the numbers look plausible.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/upsert.js", () => ({
@@ -43,6 +43,20 @@ function row(i: number) {
     primary_genre: "Concerts",
   };
 }
+
+// The fixture rows end "Mon, 28 Sep 2026", and the scraper drops every row
+// whose end_time has passed. From that date on, all 346 rows were filtered as
+// expired and "walks past the old 330-event ceiling" read found=0 — a red test
+// that said nothing about pagination. Freeze Date inside the fixtures' window,
+// on the day the ceiling was measured (same pattern as sistic.test.ts). Only
+// Date is faked, so the scraper's async timers still run.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-03T12:00:00+08:00") });
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   resetStructureWarnings();
