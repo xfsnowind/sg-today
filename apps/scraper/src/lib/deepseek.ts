@@ -429,9 +429,13 @@ export function sanitizeUntrusted(text: string, maxLen: number = DEFAULT_MAX_RAW
   // whitespace around the slash/tag-name and any attributes, so a scraped
   // `</untrusted_data >` / `< /untrusted_data>` / `</untrusted_data foo>` can't
   // survive to close the block early and smuggle instructions after it.
-  // Cap length BEFORE the replace (round-9 R9-L1): the two `\s*` atoms backtrack
-  // quadratically on `<` + a long whitespace run, so slice first to bound it.
-  return text.slice(0, maxLen).replace(/<\s*\/?\s*untrusted_data[^>]*>/gi, "");
+  // Linear, not just capped: `<\s*\/?\s*` let the two `\s*` atoms split one
+  // whitespace run every possible way, so `<` + spaces backtracked O(n²) —
+  // round-9 R9-L1's slice only bounded it (26 ms at 4000 chars here, 116 ms on
+  // a CI runner). `(?:\/\s*)?` gives the second `\s*` nothing to share without
+  // a slash; the matched language is unchanged. Still slice first: the cap
+  // bounds prompt size, and content past it is discarded anyway.
+  return text.slice(0, maxLen).replace(/<\s*(?:\/\s*)?untrusted_data[^>]*>/gi, "");
 }
 
 const SYSTEM_PROMPT =
