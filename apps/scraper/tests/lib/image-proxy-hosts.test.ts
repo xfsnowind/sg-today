@@ -15,10 +15,12 @@ const PROXY_SRC = join(here, "../../../../workers/image-proxy/src/index.ts");
  * (`asset.thekallang.com.sg/adobe/assets/...`) while the site host stayed
  * `www.thekallang.com.sg`, so every thekallang concert rendered a broken
  * image: origin returned 200, our proxy returned "host not allowed". It
- * shipped silently because the worker package has no test runner of its own.
+ * shipped silently because the worker package had no test runner of its own
+ * (it has since gained one, #66 — `workers/image-proxy/tests`).
  *
- * Reads the source rather than importing it — the worker depends on
- * `@cf-wasm/photon`, which needs the workers runtime.
+ * Reads the source rather than importing it, and stays in the scraper suite on
+ * purpose: this list is the contract between the scrapers that emit image hosts
+ * and the worker that allows them, so it lives next to the scrapers.
  */
 function allowedHosts(): Set<string> {
   const src = readFileSync(PROXY_SRC, "utf8");

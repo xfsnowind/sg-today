@@ -11,6 +11,23 @@ compatibility_flags = ["nodejs_compat"]
 [observability]
 enabled = true
 
-# [limits] cpu_ms requires Workers Paid ($5/mo). Free plan defaults to 10 ms /
-# request CPU; if Photon resize hits that ceiling on big originals, upgrade
-# the plan and re-add `cpu_ms = 50` here.
+# ── Resize backend switch (#66) ──────────────────────────────────────────────
+# RESIZER picks how cache misses are resized. Switching is a redeploy — edit
+# this line, then `pnpm --filter @sg-today/image-proxy deploy:cf`. No code
+# change, and each backend keeps its own edge-cache namespace, so switching
+# back to photon reuses the cache production already warmed.
+#
+#   "photon"   — in-Worker Photon WASM (the pre-#66 behaviour). No setup, but a
+#                cold burst of ~19 concurrent misses fails on the Free plan's
+#                10 ms CPU cap and the isolate's 128 MB memory limit.
+#   "cf-image" — Cloudflare Images (`cf.image`); the Worker only does I/O.
+#                🚨 Enable Images → Transformations on the sgtoday.sg zone FIRST.
+#                Without it cf.image is silently ignored: every request serves
+#                the full-size original (logged as "cf.image not applied",
+#                never edge-cached). Billed per unique transformation per month
+#                (5,000 free) — the web app requests 2 widths × 1 quality.
+#
+# An unknown value falls back to photon. `wrangler deploy --var RESIZER:<x>`
+# works for a one-off trial, but the next plain deploy resets it to this line.
+[vars]
+RESIZER = "photon"
