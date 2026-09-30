@@ -98,6 +98,9 @@ importers:
       '@vitest/ui':
         specifier: ^2.1.9
         version: 2.1.9(vitest@2.1.9)
+      playwright:
+        specifier: 1.59.1
+        version: 1.59.1
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
