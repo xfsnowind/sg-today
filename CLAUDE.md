@@ -49,6 +49,8 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 #   /sg-today-rednote weekend essentials
 #   /sg-today-instagram family
 # See docs/deployment-and-ops.md §3. Do NOT call `pnpm generate:social`.
+# Default = direct design (model writes HTML slides, social:render-html gates them).
+# The P×S code-library pipeline is kept as /sg-today-{rednote,instagram,weekly-batch}-fixed.
 ```
 
 **Pre-commit gate:** `/sg-today-precommit-checks` runs tsc + lint + unit + Playwright and reports a green/red summary.
