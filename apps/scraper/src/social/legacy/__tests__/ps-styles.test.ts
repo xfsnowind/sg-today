@@ -31,9 +31,12 @@ function slide(over: Partial<SlideData> = {}): SlideData {
   };
 }
 
+// Calibrating every PS_STACKS family takes ~2.4s alone but passed the 10s
+// default hook timeout under the full parallel suite (2026-09-30, twice in a
+// row). Same ceiling ps.test.ts has used for the identical hook since 56fd60fa.
 beforeAll(async () => {
   for (const s of PS_STACKS) await calibrateFamily(s.family, { weight: s.weight });
-});
+}, 180_000);
 
 async function texts(svg: string): Promise<PlacedElement[]> {
   return (await parsePlacement(svg)).elements.filter((e) => e.kind === "text");
