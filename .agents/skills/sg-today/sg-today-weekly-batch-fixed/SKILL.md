@@ -1,6 +1,6 @@
 ---
-name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the entire upcoming week — all SIX cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 12 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 12 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 6 FB + 6 Threads captions in the main thread reusing IG image sets, then Phase D runs the mechanical gates (caption-lint + image-lint) and fans out 12 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + persona/tag rules — findings route by blast radius, one slide back to its renderer and anything shared to the main thread, until every post passes (renderer self-audits over-claim, so this independent pass is mandatory). Run it Friday evening or at the weekend: one batch covers the upcoming Sunday through the Friday after it, in feed order next-week (Sun) → week-preview (Mon) → tech (Tue) → family (Wed) → live-music (Thu) → weekend-essentials (Fri), each written to its own publish-date directory — NOT all under one folder. A Sunday run after 14:30 SGT skips that day's next-week; a Monday–Thursday run is refused with a warning. weekend-guide (Sat) is NOT part of the weekly cadence — ad-hoc only. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all six themes", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
+name: sg-today-weekly-batch-fixed
+description: FIXED-TEMPLATE PIPELINE — kept for comparison; the default is /sg-today-weekly-batch. Use only when the user names this -fixed skill. Batch-generate SG Today social posts for the entire upcoming week — all SIX cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 12 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 12 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 6 FB + 6 Threads captions in the main thread reusing IG image sets, then Phase D runs the mechanical gates (caption-lint + image-lint) and fans out 12 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + persona/tag rules — findings route by blast radius, one slide back to its renderer and anything shared to the main thread, until every post passes (renderer self-audits over-claim, so this independent pass is mandatory). Run it Friday evening or at the weekend: one batch covers the upcoming Sunday through the Friday after it, in feed order next-week (Sun) → week-preview (Mon) → tech (Tue) → family (Wed) → live-music (Thu) → weekend-essentials (Fri), each written to its own publish-date directory — NOT all under one folder. A Sunday run after 14:30 SGT skips that day's next-week; a Monday–Thursday run is refused with a warning. weekend-guide (Sat) is NOT part of the weekly cadence — ad-hoc only. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all six themes", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
 ---
 
 # SG Today — Weekly Four-Platform × Six-Theme Batch
@@ -9,7 +9,7 @@ One-shot wrapper that produces the entire weekly social cadence for **all four p
 
 **Total output per run:** 6 themes × 4 platforms = **24 caption.md files** + 6 RN image sets + 6 IG image sets (FB and Threads reuse IG images at publish time).
 
-**`weekend-guide` (Sat) is not in the weekly cadence** — Friday's `weekend-essentials` already covers the weekend. It still exists in the code for ad-hoc use via `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>`.
+**`weekend-guide` (Sat) is not in the weekly cadence** — Friday's `weekend-essentials` already covers the weekend. It still exists in the code for ad-hoc use via `/sg-today-rednote-fixed <theme>` + `/sg-today-instagram-fixed <theme>`.
 
 ## When to run — Friday evening or the weekend
 
@@ -345,7 +345,7 @@ A placeholder post.json is already at output/social/{publish_date}/{platform}/{t
 OVERWRITE it with the final shape at Step 4.
 
 ## Read first
-- .claude/skills/sg-today-{rednote,instagram}/SKILL.md
+- .claude/skills/sg-today-{rednote,instagram}-fixed/SKILL.md
 - .agents/skills/sg-today/_shared/single-image-templates.md
 - .agents/skills/sg-today/_shared/social-post-self-audit.md
 
@@ -788,7 +788,7 @@ Two soft cross-checks (warn, don't block):
 
 These are the flags `pnpm social:phase-a` parses; there are no others.
 
-**No single-theme positional arg.** This skill is `weekly-batch` — name commits to batch semantics. For single-theme, use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
+**No single-theme positional arg.** This skill is `weekly-batch` — name commits to batch semantics. For single-theme, use `/sg-today-rednote-fixed <theme>` + `/sg-today-instagram-fixed <theme>` directly.
 
 ## Failure modes
 
@@ -810,7 +810,7 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 - **Does not push to R2.** Use `pnpm social:r2-push` or `/sg-today-social-sync` after captions are reviewed.
 - **Does not publish to any platform.** Use `/sg-today-social-publish` per theme.
 - **Does not parallelise Phase A theme generation.** Sub-agents running selection in parallel would all see an empty dedup set → defeat the −5 penalty entirely. Phase A is mandatorily serial.
-- **Does not run a single theme.** Use `/sg-today-rednote <theme>` + `/sg-today-instagram <theme>` directly.
+- **Does not run a single theme.** Use `/sg-today-rednote-fixed <theme>` + `/sg-today-instagram-fixed <theme>` directly.
 - **Does not generate `weekend-guide`.** Not part of the weekly cadence — Friday's weekend-essentials already covers the weekend. For an ad-hoc one, use the single-theme skills.
 - **Does not anchor to today, and does not run Monday–Thursday.** The anchor is the batch's Sunday in SGT (Fri/Sat → the coming Sunday, Sun → today); each theme's publish date is that anchor + theme offset. A weekday run is refused with a warning.
 - **Does not pile all 6 themes into one folder.** Each theme writes to its own publish-date directory matching the `overview.md` §2 cadence and `sg-today-social-publish`'s date-walking convention.
