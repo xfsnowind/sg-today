@@ -247,4 +247,24 @@ describe("localizeVenueZh", () => {
     expect(VENUE_ZH["Pasir Ris"]).toBe("巴西立");
     expect(VENUE_ZH["Geylang East"]).toBe("芽笼东");
   });
+
+  // The 2026-10-02 weekend-essentials slides shipped "Singapore 室内体育馆" and
+  // "National 图书馆 Building": the token pass translated the venue-type word
+  // and left the proper-name words around it. A whole-name entry is longer than
+  // any token inside it, so it wins the longest-key-first scan.
+  it("translates a whole venue name instead of half of it", () => {
+    expect(localizeVenueZh("Singapore Indoor Stadium")).toBe("新加坡室内体育馆");
+    expect(localizeVenueZh("National Library Building")).toBe("国家图书馆大厦");
+    expect(localizeVenueZh("Victoria Theatre")).toBe("维多利亚剧院");
+    expect(localizeVenueZh("Victoria Concert Hall")).toBe("维多利亚音乐厅");
+    expect(localizeVenueZh("Central Library")).toBe("中央图书馆");
+    expect(localizeVenueZh("Singapore Botanic Gardens")).toBe("新加坡植物园");
+    expect(localizeVenueZh("National Stadium")).toBe("国家体育场");
+  });
+
+  it("keeps the room after a whole-name match", () => {
+    expect(localizeVenueZh("Singapore Chinese Cultural Centre Auditorium")).toBe(
+      "新加坡华族文化中心 Auditorium",
+    );
+  });
 });

@@ -251,6 +251,18 @@ export const VENUE_ZH: Record<string, string> = {
   Kovan: "高文",
   Tanjong: "丹戎",
   Harbourfront: "港湾",
+  // Whole venue names. A venue-type token alone half-translates a proper name
+  // ("Singapore 室内体育馆", "National 图书馆 Building" shipped 2026-10-02), so a
+  // name whose Chinese form is established goes in whole — being longer than
+  // any token inside it, it wins the scan.
+  "Singapore Indoor Stadium": "新加坡室内体育馆",
+  "National Library Building": "国家图书馆大厦",
+  "Victoria Theatre": "维多利亚剧院",
+  "Victoria Concert Hall": "维多利亚音乐厅",
+  "Central Library": "中央图书馆",
+  "Singapore Botanic Gardens": "新加坡植物园",
+  "National Stadium": "国家体育场",
+  "Singapore Chinese Cultural Centre": "新加坡华族文化中心",
   // Venue-type words. Longer phrases first for the same reason.
   "Regional Library": "区域图书馆",
   "Public Library": "公共图书馆",
