@@ -1,30 +1,23 @@
 ## Threads post
 
 **Main thread:**
-This weekend in SG is basically all Saturday 🌿
+Whole weekend, zero dollars. We found 14 free things on Sat 3 and Sun 4 Oct.
 
-9am: three guided garden and rainforest tours
-11am: storytimes at Toa Payoh and Punggol libraries
-12pm: a Fan Swap Zone at Kallang Wave Mall if you're concert-bound
-1pm: the Natural History Museum's public talkshop at the National Library
+Saturday morning is the strongest: three guided garden walks at 9am, including the Healing Garden with 400+ varieties of medicinal plants. Kids get two library storytimes at 11am.
 
-All 14 → sgtoday.sg/events/weekend?utm_source=threads&utm_medium=post
+All 14 with times → sgtoday.sg/events/weekend?utm_source=threads&utm_medium=post
 
-## Reply-bait variants
+**Reply-bait variants:**
 
 **Variant A (curiosity):**
-Pick your Saturday:
-
-(A) 9am guided rainforest tour
-(B) 11am storytime with the kids
-(C) 1pm natural history talkshop at the National Library
-(D) noon fan swap at Kallang Wave Mall
-
-Or be greedy and do A then C 👇
+One free plan for Saturday, pick it:
+A) Healing Garden walk, 9am
+B) Fan Swap Zone at Kallang Wave Mall, 12pm
+C) Natural History Museum talkshop, 1pm
+D) The evening city walk, 5pm
 
 **Variant B (practical):**
-If you need a low-effort Saturday with small kids: storytime at Toa Payoh Library at 11am (ages 4–6), then lunch nearby.
+Gallop Extension Tour caps each session at 10 people, first come first served. If you want in, register at the Gallop Visitor Service Desk 15 min before (by 8:45am).
 
-Want it outdoors instead? The Healing Garden Tour starts at 9am.
-
-The rest of the weekend's 14 at sgtoday.sg 🔗
+**Variant C (personal):**
+Rainy-weekend backup: the National Library Building has four free sessions on Saturday alone — confidence, Malay film music, natural history and an AI voice workshop.

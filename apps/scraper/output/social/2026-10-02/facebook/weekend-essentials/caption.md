@@ -1,39 +1,39 @@
 ## Page post
 
 **Body (Page post):**
-Your weekend in Singapore: garden tours, storytimes and a fan swap at Kallang
-Fourteen picks for Sat 3 – Sun 4 Oct, and nearly all of them land on Saturday — so it's an easy day to stack two or three together. Every one is free to attend.
+A free weekend in Singapore: 14 picks, none of them cost a thing.
 
-🌳 Outdoor
-• Healing Garden Tour — Sat 9am, guided
-• Rain Forest Tour — Sat 9am, guided
-• Gallop Extension Tour — Sat 9am, guided
-• Our Forty-Seventh Walk — Sat 5pm from Paya Lebar MRT, dinner then a neighbourhood walk
+Saturday is packed from 9am, and Sunday closes with an inclusive tech session in Tampines. In the order of the reel:
 
-📚 With the kids
-• "I Can Be…" Storytime with Dr Terri Chiong — Punggol Library, Sat 11am
-• Storytime at Toa Payoh Library — Sat 11am, ages 4–6
-• MOLLY the Mobile Library — Eastlink I @ Canberra, Sat 9am
+🗓 Saturday 3 Oct
+• Rain Forest Tour · 9am · Visitor Centre, Nassim Gate · a one-hour tour with volunteer guides
+• MOLLY Weekend Outreach · 9am · Eastlink I @ Canberra
+• Gallop Extension Tour · 9am · Gallop Gate · through the OCBC Arboretum, up to 10 people per session
+• Healing Garden Tour · 9am · Visitor Centre, Nassim Gate · 400+ varieties of medicinal plants
+• Crushing Limiting Beliefs · 10.30am · National Library Building
+• Storytime with Dr Terri Chiong · 11am · Punggol Library
+• The Sounds of Malay Film Music · 11am · National Library Building
+• Storytime at Toa Payoh Library · 11am
+• Fan Swap Zone · 12pm · Kallang Wave Mall
+• LKCNHM Public Talkshop · 1pm · The Pod, National Library Building
+• From Broadcast to Boardroom with AI · 2pm · National Library Building
+• Learning Day · 2pm · Central Library
+• Our 47th Walk · 5pm
 
-🎤 Talks and hands-on
-• LKCNHM Public Talkshop 2026 — National Library, Sat 1pm
-• The Sounds of Malay Film Music in the 1950s — National Library, Sat 11am
-• LCS Toastmaster: From Broadcast To Boardroom With AI — National Library, Sat 2pm
-• Make Inclusive Tech Sunday — Tampines Library, Sun 12pm
+🗓 Sunday 4 Oct
+• Make Inclusive Tech Sunday · 12pm · Tampines Library
 
-Full details → https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=page&utm_campaign=weekend-essentials
+Times, venues and sign-up links → https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=page&utm_campaign=weekend-essentials
 
-Garden tour in the morning or a talk at the National Library in the afternoon — which is your Saturday? 👇
+Which one are you going to?
 
 ## Group post
 
 **Body (Group post):**
-Sharing in case it helps anyone planning Saturday — this weekend's list is unusually Saturday-heavy, and it's all free to attend.
+Sharing in case it helps anyone planning a no-spend weekend: we rounded up 14 free things on this Saturday and Sunday.
 
-Morning: three guided NParks tours all start at 9am (Healing Garden, Rain Forest, Gallop Extension), or if you've got little ones, storytime at Toa Payoh Library (ages 4–6) or the "I Can Be…" paediatrician storytime at Punggol Library, both at 11am. MOLLY the mobile library is also parked at Eastlink I @ Canberra from 9am.
+A few worth knowing about — three guided garden walks on Saturday morning (Rain Forest and Healing Garden from Nassim Gate, plus the Botanic Gardens' Gallop Extension, which caps each session at 10 people, so go early), two storytimes for young kids at Punggol and Toa Payoh libraries, and a talk on 1950s Malay film music at the National Library.
 
-Afternoon: the National Library Building has a run of talks — the Lee Kong Chian Natural History Museum's public talkshop at 1pm and a Toastmasters voice-and-presence session at 2pm. Heading to a concert? There's a Fan Swap Zone at Kallang Wave Mall from noon for trading handmade fan goods.
+The full list with times and sign-up links is here → https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=group&utm_campaign=weekend-essentials
 
-Sunday is quieter: Make Inclusive Tech Sunday at Tampines Library (assistive tech, from 12pm).
-
-Everything's here with sign-up links → https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=group&utm_campaign=weekend-essentials
+Let us know if we missed anything good.
