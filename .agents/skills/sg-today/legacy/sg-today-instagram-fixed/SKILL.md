@@ -188,7 +188,7 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 
 ### Step 2 — Render each event slide through the P×S library (at reel size)
 
-**This is the default and only rendering path for event slides.** The drawing is the library's — `src/social/ps/` holds the 15 photo treatments and 14 style examples as code, gated on both canvases; the decisions are yours. For every event:
+**This is the default and only rendering path for event slides.** The drawing is the library's — `src/social/legacy/ps/` holds the 15 photo treatments and 14 style examples as code, gated on both canvases; the decisions are yours. For every event:
 
 1. Read the source photo's pixel size (`sharp(raw).metadata()` on `raw/event-N.jpg`); the render script measures the same file for its own verdict.
 2. Pick a **Photo Treatment** `P01-P16` from Step 2.A (driven by photo signals).
@@ -349,10 +349,10 @@ Some `P × S` combos clash. Reject and reroll if any of these apply:
 - `P15-diagonal × S05-mega-letter-frame` — diagonal motion breaks the corner-glyph frame.
 - `P16-curve × S04-color-block` — saturated block fights organic flow.
 
-**Mechanical vetoes come first, and the library makes them.** Before any of the judgement calls below, two calls from `src/social/ps/index.ts` decide what the geometry itself refuses — run them per event, with the RAW photo's pixel size, before you write a line of the renderer:
+**Mechanical vetoes come first, and the library makes them.** Before any of the judgement calls below, two calls from `src/social/legacy/ps/index.ts` decide what the geometry itself refuses — run them per event, with the RAW photo's pixel size, before you write a line of the renderer:
 
 ```js
-import { comboSuits, incompatibleCombos } from "../src/social/ps/index.js";
+import { comboSuits, incompatibleCombos } from "../src/social/legacy/ps/index.js";
 const slug = `${treatment}|${style}`;
 const why = incompatibleCombos()[slug];                          // 4 pairings whose zones cannot meet
 if (why !== undefined || !comboSuits(slug, { w: meta.width, h: meta.height })) reroll();

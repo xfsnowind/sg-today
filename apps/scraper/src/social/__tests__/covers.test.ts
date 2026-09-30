@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { COVERS, renderCover, pickCoverTemplate, type CoverData } from "../ps/covers.js";
-import { PS_STACKS } from "../ps/index.js";
+import { PS_STACKS } from "../legacy/ps/index.js";
 import { calibrateFamily } from "../text-metrics.js";
 import { lintSlide } from "../slide-lint.js";
 import { parsePlacement } from "../placement.js";

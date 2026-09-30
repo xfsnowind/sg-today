@@ -194,7 +194,7 @@ Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as t
 
 ### Step 2 — Render each event slide through the P×S library
 
-**This is the default and only rendering path for event slides.** The drawing is the library's — `src/social/ps/` holds the 15 photo treatments and 14 style examples as code, gated on both canvases; the decisions are yours. For every event:
+**This is the default and only rendering path for event slides.** The drawing is the library's — `src/social/legacy/ps/` holds the 15 photo treatments and 14 style examples as code, gated on both canvases; the decisions are yours. For every event:
 
 1. Read the source photo's pixel size (`sharp(raw).metadata()` on `raw/event-N.jpg`); the render script measures the same file for its own verdict.
 2. Pick a **Photo Treatment** `P01-P16` from Step 2.A (driven by photo signals).
@@ -360,10 +360,10 @@ Some `P × S` combos clash. Reject and reroll if any of these apply:
 - **Information-dense hero poster** (text + illustration + date all baked into the source image — common for workshop / mindfulness / library-programme posters) → REJECT `S12-side-edge-photo`, `S07-edge-anchored`. Treating an info-dense poster as a side accent loses every piece of content the source already provided for free. Use `S01-cover-classic` to keep the poster intact and full-size.
 - **Square illustration / icon-style art** (aspect ≈ 1.0, no text, hero illustration) → S02-oval-frame, S03-quiet-grid, S05-mega-letter-frame all work well; this is the only case where `S02-oval-frame` is actually safe.
 
-**Mechanical vetoes come first, and the library makes them.** Before any of the judgement calls below, two calls from `src/social/ps/index.ts` decide what the geometry itself refuses — run them per event, with the RAW photo's pixel size, before you write a line of the renderer:
+**Mechanical vetoes come first, and the library makes them.** Before any of the judgement calls below, two calls from `src/social/legacy/ps/index.ts` decide what the geometry itself refuses — run them per event, with the RAW photo's pixel size, before you write a line of the renderer:
 
 ```js
-import { comboSuits, incompatibleCombos } from "../src/social/ps/index.js";
+import { comboSuits, incompatibleCombos } from "../src/social/legacy/ps/index.js";
 const slug = `${treatment}|${style}`;
 const why = incompatibleCombos()[slug];                          // 4 pairings whose zones cannot meet
 if (why !== undefined || !comboSuits(slug, { w: meta.width, h: meta.height })) reroll();

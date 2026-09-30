@@ -16,7 +16,13 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "text-summary"],
       include: ["src/**/*.ts"],
-      exclude: ["src/scripts/**", "src/index.ts", "src/audit.ts", "src/lib/supabase.ts"],
+      exclude: [
+        "src/scripts/**",
+        "src/social/legacy/scripts/**",
+        "src/index.ts",
+        "src/audit.ts",
+        "src/lib/supabase.ts",
+      ],
     },
   },
 });

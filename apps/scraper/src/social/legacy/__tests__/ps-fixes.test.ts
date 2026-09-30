@@ -8,10 +8,10 @@ import {
   comboSuits,
   type SlideData,
 } from "../ps/index.js";
-import { renderCover, type CoverData } from "../ps/covers.js";
-import { calibrateFamily } from "../text-metrics.js";
-import { parsePlacement, type PlacedElement } from "../placement.js";
-import { lintSlide } from "../slide-lint.js";
+import { renderCover, type CoverData } from "../../ps/covers.js";
+import { calibrateFamily } from "../../text-metrics.js";
+import { parsePlacement, type PlacedElement } from "../../placement.js";
+import { lintSlide } from "../../slide-lint.js";
 
 // Fixes driven by 24 independent audits of one regenerated week (12 posts
 // through this library, 12 through the hand-written baseline). Each test here

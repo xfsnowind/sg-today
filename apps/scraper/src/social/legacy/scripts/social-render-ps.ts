@@ -13,21 +13,21 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import sharp from "sharp";
-import { PS_STACKS, comboSuits, incompatibleCombos, renderPS } from "../src/social/ps/index.js";
-import { calibrateFamily } from "../src/social/text-metrics.js";
-import { writeSlide } from "../src/social/render-harness.js";
-import { derivePaletteFromImage } from "../src/social/layouts/auto-color.js";
-import { rawIndexFor } from "../src/social/combo-check.js";
-import { POSTER_SOURCES } from "../src/social/cover-signals.js";
+import { PS_STACKS, comboSuits, incompatibleCombos, renderPS } from "../ps/index.js";
+import { calibrateFamily } from "../../text-metrics.js";
+import { writeSlide } from "../../render-harness.js";
+import { derivePaletteFromImage } from "../../layouts/auto-color.js";
+import { rawIndexFor } from "../combo-check.js";
+import { POSTER_SOURCES } from "../../cover-signals.js";
 import {
   parsePlan,
   slideDataFor,
   slideFileFor,
   coverDataFor,
   coverFileFor,
-} from "../src/social/render-plan.js";
-import { renderCover } from "../src/social/ps/covers.js";
-import { parseRenderArgs } from "../src/social/render-ps-args.js";
+} from "../render-plan.js";
+import { renderCover } from "../../ps/covers.js";
+import { parseRenderArgs } from "../render-ps-args.js";
 
 const parsed = parseRenderArgs(process.argv.slice(2));
 if (!parsed.ok) {

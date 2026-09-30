@@ -88,12 +88,12 @@ Axis C is advisory by design: a dead column and an approved slide are indistingu
 
 ---
 
-### The P×S library — `src/social/ps/`
+### The P×S library — `src/social/legacy/ps/`
 
 The two layers exist as two layers of code, and a slide is one call:
 
 ```js
-import { renderPS, allCombos, incompatibleCombos, comboSuits, treatmentSuits, NO_PHOTO_STYLES } from "../src/social/ps/index.js";
+import { renderPS, allCombos, incompatibleCombos, comboSuits, treatmentSuits, NO_PHOTO_STYLES } from "../src/social/legacy/ps/index.js";
 
 const svg = renderPS("P08-triptych|S03-quiet-grid", {
   index, total, locale,            // "zh" on rednote, "en" elsewhere — the CTA follows it
@@ -106,7 +106,7 @@ const svg = renderPS("P08-triptych|S03-quiet-grid", {
 const { advisories } = await writeSlide({ svg, file, label });
 ```
 
-**In the skills you do not call `renderPS` yourself.** Phase B writes `_slides.json` next to the post — one row per event: the pairing and the copy (title, schedule, venue, price, up to three bullets) — and runs `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`, which joins each row to its raw photo by title, refuses what `incompatibleCombos` / `comboSuits` refuse, renders through `renderPS`, and writes through `writeSlide`. The row format is the platform skill's Step 2.D; the parser is `src/social/render-plan.ts`.
+**In the skills you do not call `renderPS` yourself.** Phase B writes `_slides.json` next to the post — one row per event: the pairing and the copy (title, schedule, venue, price, up to three bullets) — and runs `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`, which joins each row to its raw photo by title, refuses what `incompatibleCombos` / `comboSuits` refuse, renders through `renderPS`, and writes through `writeSlide`. The row format is the platform skill's Step 2.D; the parser is `src/social/legacy/render-plan.ts`.
 
 `photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`), `covers.ts` the six cover templates `C02–C07` (Layer 3, below). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
 

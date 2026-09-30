@@ -352,7 +352,7 @@ OVERWRITE it with the final shape at Step 4.
 ## Reference plan
 - The `_slides.json` of any finished post under `apps/scraper/output/social/` shows the
   plan shape (rows + `cover` block). There is no per-post render script to copy: the
-  drawing is the library's (`src/social/ps/`), and `scripts/_*` is gitignored wholesale.
+  drawing is the library's (`src/social/legacy/ps/`), and `scripts/_*` is gitignored wholesale.
 
 **Platform output format (READ FIRST):**
 - **rednote** → 1080×1440 **carousel**: render `cover.jpg` + `event-1.jpg` … `event-N.jpg` at 1080×1440. No reel.

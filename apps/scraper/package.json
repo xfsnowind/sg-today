@@ -29,14 +29,14 @@
     "social:reel": "tsx scripts/social-reel.ts",
     "social:caption-lint": "tsx scripts/social-caption-lint.ts",
     "social:image-lint": "tsx scripts/social-image-lint.ts",
-    "social:check-combos": "tsx scripts/social-check-combos.ts",
-    "social:render-ps": "tsx scripts/social-render-ps.ts",
+    "social:check-combos": "tsx src/social/legacy/scripts/social-check-combos.ts",
+    "social:render-ps": "tsx src/social/legacy/scripts/social-render-ps.ts",
     "social:render-html": "tsx scripts/social-render-html.ts",
     "social:prep": "tsx scripts/social-prep.ts",
     "social:select": "tsx --env-file=../../.env scripts/social-select.ts",
     "social:phase-a": "tsx --env-file=../../.env scripts/social-phase-a.ts",
     "retire:abandoned": "tsx --env-file=../../.env scripts/retire-abandoned-rows.ts",
-    "social:verify-docs": "tsx scripts/social-verify-doc-claims.ts",
+    "social:verify-docs": "tsx src/social/legacy/scripts/social-verify-doc-claims.ts",
     "social:run-stats": "tsx scripts/social-run-stats.ts"
   },
   "dependencies": {

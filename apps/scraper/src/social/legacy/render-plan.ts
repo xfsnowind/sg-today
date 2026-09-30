@@ -8,10 +8,10 @@
 // the price, up to three editorial bullets) and writes it as `_slides.json`
 // next to the post; `scripts/social-render-ps.ts` turns it into slides. The
 // agent never writes SVG, and never rasterises.
-import type { SlideData } from "./ps/slide-data.js";
+import type { SlideData } from "../ps/slide-data.js";
 import { TREATMENTS, STYLES } from "./ps/index.js";
-import { COVERS, type CoverData, type CoverListing } from "./ps/covers.js";
-import type { Platform } from "./types.js";
+import { COVERS, type CoverData, type CoverListing } from "../ps/covers.js";
+import type { Platform } from "../types.js";
 
 export interface PlanSlide {
   /** The event's title EXACTLY as `_persist.json` carries it — it is the join key to `raw/event-N.jpg`. */

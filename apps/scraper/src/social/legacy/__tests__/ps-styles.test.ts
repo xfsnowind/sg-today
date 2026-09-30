@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { PS_STACKS, STYLES, renderPS, type SlideData } from "../ps/index.js";
-import { calibrateFamily } from "../text-metrics.js";
-import { parsePlacement, type PlacedElement } from "../placement.js";
+import { calibrateFamily } from "../../text-metrics.js";
+import { parsePlacement, type PlacedElement } from "../../placement.js";
 
 // Two independent audits of a regenerated week reached the same finding on
 // layer 2: "every style catalog entry collapses to one generic skeleton" —
