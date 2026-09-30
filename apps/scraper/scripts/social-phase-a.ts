@@ -34,6 +34,7 @@ import {
 } from "../src/social/phase-a.js";
 import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
+import { liveMusicPool } from "../src/social/live-music-io.js";
 import { eventFloor } from "../src/social/types.js";
 import { THEMES } from "../src/social/types.js";
 
@@ -148,7 +149,9 @@ async function main() {
       platform: job.platform,
     });
 
-    const picked = narrowCandidates(candidates, job.max);
+    // live-music is the category narrowed to actual music; see src/social/live-music.ts.
+    const pool = job.theme === "live-music" ? await liveMusicPool(candidates) : candidates;
+    const picked = narrowCandidates(pool, job.max);
     // The range of what the post shows, not of the 3x candidate pool.
     const dateRange = dateRangeOf(picked);
     console.log(`  ${picked.length}/${job.max} selected from ${candidates.length} candidates`);

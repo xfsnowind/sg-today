@@ -136,6 +136,8 @@ interface SisticDetailResponse {
   on_sale_date?: string | null;
   /** HTML tier list ("Standard: S$128, S$88<br>Wheelchair : S$38"); read by publicPriceFloor. */
   ticket_pricing?: string | null;
+  /** SISTIC's own genre ("Concert", "Family Entertainment"); read by social/live-music. */
+  primary_genre?: string | null;
   /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
   soldout_status?: number | null;
 }
