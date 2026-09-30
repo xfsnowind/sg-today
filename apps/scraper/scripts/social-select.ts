@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { coverSignalsFor } from "../src/social/cover-signals.js";
 import { rankCoverTemplates } from "../src/social/ps/covers.js";
 import { narrowCandidates, clusterOf } from "../src/social/phase-a.js";
-import { queryEvents, toSelectedEvent } from "../src/social/query.js";
+import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
 import { THEMES, eventFloor, eventTarget, type ThemeKey } from "../src/social/types.js";
 
@@ -46,11 +46,13 @@ const themeKey = theme as ThemeKey;
 const max = Number(arg("max") ?? eventTarget(themeKey, platform));
 const audience = platform === "rednote" ? "cn" : "general";
 
-const { events: candidates, dateRange } = await queryEvents(THEMES[themeKey], max * 3, audience, {
+const { events: candidates } = await queryEvents(THEMES[themeKey], max * 3, audience, {
   releaseDate: date,
   platform,
 });
 const picked = narrowCandidates(candidates, max);
+// The range of what the post shows, not of the 3x candidate pool.
+const dateRange = dateRangeOf(picked);
 console.log(
   `${platform}/${theme} pub ${date}: ${picked.length}/${max} from ${candidates.length} candidates, ${dateRange}`,
 );

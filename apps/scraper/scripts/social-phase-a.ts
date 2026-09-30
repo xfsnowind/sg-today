@@ -32,7 +32,7 @@ import {
   isSunday,
   SUNDAY_NEXT_WEEK_CUTOFF,
 } from "../src/social/phase-a.js";
-import { queryEvents, toSelectedEvent } from "../src/social/query.js";
+import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
 import { eventFloor } from "../src/social/types.js";
 import { THEMES } from "../src/social/types.js";
@@ -143,14 +143,14 @@ async function main() {
     console.log(`=== ${label} (pub ${pub}, audience=${job.audience}, floor=${job.max}) ===`);
 
     // max * 3 candidates so the floor survives the local filters + cluster cap.
-    const { events: candidates, dateRange } = await queryEvents(
-      THEMES[job.theme],
-      job.max * 3,
-      job.audience,
-      { releaseDate: pub, platform: job.platform },
-    );
+    const { events: candidates } = await queryEvents(THEMES[job.theme], job.max * 3, job.audience, {
+      releaseDate: pub,
+      platform: job.platform,
+    });
 
     const picked = narrowCandidates(candidates, job.max);
+    // The range of what the post shows, not of the 3x candidate pool.
+    const dateRange = dateRangeOf(picked);
     console.log(`  ${picked.length}/${job.max} selected from ${candidates.length} candidates`);
     console.log(`  window: ${dateRange}`);
     picked.forEach((e, i) =>
