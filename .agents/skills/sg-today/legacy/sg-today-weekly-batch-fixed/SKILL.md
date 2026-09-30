@@ -346,8 +346,8 @@ OVERWRITE it with the final shape at Step 4.
 
 ## Read first
 - .claude/skills/sg-today-{rednote,instagram}-fixed/SKILL.md
-- .agents/skills/sg-today/_shared/single-image-templates.md
-- .agents/skills/sg-today/_shared/social-post-self-audit.md
+- .agents/skills/sg-today/legacy/_shared/single-image-templates.md
+- .agents/skills/sg-today/legacy/_shared/social-post-self-audit.md
 
 ## Reference plan
 - The `_slides.json` of any finished post under `apps/scraper/output/social/` shows the
@@ -469,7 +469,7 @@ OVERWRITE it with the final shape at Step 4.
     carry the list; the caption earns the watch. Name 2-3 marquee picks as a
     teaser. Hook + 2-3 teasers + CTA lands ~350-450 naturally. The cap is not a
     function of slide count — it does not move when the slide target does.
-  - Full table + why each number: `_shared/caption-limits.md`.
+  - Full table + why each number: `.agents/skills/sg-today/_shared/caption-limits.md`.
   - The Phase-D linter is the BACKSTOP. Overrunning it costs a whole re-render
     cycle, so count as you draft.
 - ≤ 10 tags on RN, NEVER #SGToday on RN. ≤ 20 hashtags on IG, #SGToday OK.
@@ -489,7 +489,7 @@ After ALL 12 sub-agents complete (or as IG sub-agents complete — FB/Threads on
 exactly**; Threads main post **≤ 500 chars** and **each `Variant N` ≤ 500
 independently** (Threads caps per POST, and every variant becomes its own post —
 past 500 it silently disables "Add to thread" and the publish skill cannot chain
-the replies). Full table: `_shared/caption-limits.md`.
+the replies). Full table: `.agents/skills/sg-today/_shared/caption-limits.md`.
 
 1. Read `output/social/{publish_dates[theme]}/instagram/{theme}/caption.md` + `post.json`.
 2. Write `output/social/{publish_dates[theme]}/facebook/{theme}/caption.md`:
@@ -573,7 +573,7 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
 (1080×1920 reel; NO top-level cover.jpg/event-*.jpg).
 
 ## Read first
-- .agents/skills/sg-today/_shared/social-post-self-audit.md (the 6-axis rubric A–F + pre-flight)
+- .agents/skills/sg-today/legacy/_shared/social-post-self-audit.md (the 6-axis rubric A–F + pre-flight)
 
 ## Do
 1. Read-VIEW EVERY image at full res (rednote: cover.jpg + event-*.jpg; instagram: reel/*.jpg).
@@ -704,7 +704,7 @@ Two soft cross-checks (warn, don't block):
      Exits non-zero on any violation and names the file, the measured value and
      the bound. **Any violation is a FAIL: rewrite that caption and re-run until
      clean.** Do NOT report the batch as ready while it exits non-zero. Limits and
-     the reasoning behind each number: `_shared/caption-limits.md`.
+     the reasoning behind each number: `.agents/skills/sg-today/_shared/caption-limits.md`.
 
      It is a gate rather than a checklist item because Phase D scores six
      *visual* axes and never counts a character, and hand-checking 16 caption

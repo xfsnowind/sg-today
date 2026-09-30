@@ -171,7 +171,7 @@ export function fitFontSize(
 // Type-size floors
 //
 // Specified for the 1080-wide production canvas. The table in
-// `_shared/social-post-self-audit.md` is written for a 1200-wide canvas — these
+// `legacy/_shared/social-post-self-audit.md` is written for a 1200-wide canvas — these
 // are the values that apply to what actually ships.
 // ─────────────────────────────────────────────────────────────────────────────
 

@@ -1602,7 +1602,7 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
   `/sg-today-rednote`（中文）或 `/sg-today-instagram`（英文）；
   整周 cadence 用 `/sg-today-weekly-batch`（一次跑 4 主题 × 4 平台）。
   三者都编排 P×S 定制 SVG pipeline（每张 slide 是一个独立 SVG，
-  从 `_shared/single-image-templates.md` 选 Photo Treatment × Style Example）。
+  从 `legacy/_shared/single-image-templates.md` 选 Photo Treatment × Style Example）。
 - **`/sg-today-weekly-batch` 架构** —— 三阶段：
   **Phase A** 主线程串行事件选择（8 个 job：4 主题 ×
   {rednote, instagram}，每个 job 用自己的 publish_date 写 placeholder

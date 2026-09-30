@@ -38,7 +38,7 @@ export const MIN_CONTRAST_LARGE = 3;
  * Floor for the `sgtoday.sg` URL token in a slide's CTA.
  *
  * Stricter than AA on purpose, and not a WCAG number: the slide rubric
- * (`_shared/social-post-self-audit.md`, Axis E.3) requires the URL token to be
+ * (`legacy/_shared/social-post-self-audit.md`, Axis E.3) requires the URL token to be
  * ≥20px, weight ≥700 and **≥7:1 against whatever sits behind it**, because it is
  * the one element that has to survive being seen at thumbnail size. A sweep that
  * applied the 4.5 body floor here under-enforced it on 8 of 17 slides of one

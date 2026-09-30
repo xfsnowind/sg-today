@@ -34,7 +34,7 @@
  * too, but it needs the renderers to record `title_px` / `sched_px` per event in
  * `post.json` (which already carries `photo_treatment` / `style_example`, so
  * there is precedent). Until they do, that axis stays a human/auditor check —
- * see `_shared/social-post-self-audit.md` Axis A.
+ * see `legacy/_shared/social-post-self-audit.md` Axis A.
  *
  * This module is pure: measurements in, violation strings out. All IO —
  * sharp, ffprobe, globbing — lives in `scripts/social-image-lint.ts`.

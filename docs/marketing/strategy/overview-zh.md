@@ -141,7 +141,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 - `image_url` 是高清可用（不能是 `null`、不能是占位图）。
 - `is_sold_out=false` 且 `status='active'`。
-- 仅未来活动 + 提前量缓冲（发布时刻 + 12 小时）。详见 `_shared/social-post-self-audit.md` Pre-flight #4。
+- 仅未来活动 + 提前量缓冲（发布时刻 + 12 小时）。详见 `legacy/_shared/social-post-self-audit.md` Pre-flight #4。
 - 主题集群上限：单个主活动类型（reading / 语言学习 / 寺庙 / 手作 / 食物市集 / tour / 演唱会）在 8 个 slot 里最多占 2 个。
 
 偏好决定**怎么排序**；底线决定**谁有资格**。

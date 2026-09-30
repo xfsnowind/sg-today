@@ -6,7 +6,7 @@
 // /sg-today-rednote, /sg-today-instagram, and /sg-today-weekly-batch skills
 // are the supported path — they orchestrate the bespoke P×S SVG pipeline
 // (one slide = one self-contained SVG drawing from
-// .agents/skills/sg-today/_shared/single-image-templates.md).
+// .agents/skills/sg-today/legacy/_shared/single-image-templates.md).
 //
 // This file is kept ONLY for:
 //   - legacy reference / git blame

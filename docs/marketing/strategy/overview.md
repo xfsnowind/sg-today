@@ -151,7 +151,7 @@ Per-theme bias weights (in `query.ts`):
 
 - Hi-res `image_url` available (no `null`, no placeholder).
 - `is_sold_out=false` AND `status='active'`.
-- Future-events-only + lead-time buffer (release datetime + 12h). See `_shared/social-post-self-audit.md` Pre-flight #4.
+- Future-events-only + lead-time buffer (release datetime + 12h). See `legacy/_shared/social-post-self-audit.md` Pre-flight #4.
 - Topic-cluster cap: no single primary-activity cluster (reading / language-learning / temple / craft / food-market / tour / concert) may take more than 2 of 8 slots.
 
 The bias decides *how* to rank within those floors; the floors decide *who* is eligible.

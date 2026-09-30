@@ -1793,7 +1793,7 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
   `/sg-today-weekly-batch` for the full weekly cadence (4 themes × 4
   platforms in one shot). All three orchestrate the bespoke P×S SVG
   pipeline (one slide = one self-contained SVG drawing from
-  `_shared/single-image-templates.md`).
+  `legacy/_shared/single-image-templates.md`).
 - **`/sg-today-weekly-batch` architecture** — three phases: **Phase A**
   main-thread serial event selection (8 jobs: 4 themes × {rednote,
   instagram}, each picks events for its own publish-date directory so
