@@ -69,7 +69,7 @@ Read from `apps/scraper/output/social/{DATE}/`:
 
 | Platform | Folder | Files used |
 |---|---|---|
-| RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-N.jpg` — carousel. **N is up to 17** (`eventTarget` in `src/social/types.ts`), so a full post uploads **18 images**. |
+| RedNote | `rednote/{theme}/` | `caption.md`, `post.json`, and the images **in `post.json` order**: `cover` first, then `images[]` — carousel. **Up to 17 events** (`eventTarget` in `src/social/types.ts`), so a full post uploads **18 images**. |
 
 > **Instagram is not published here.** IG reels go out automatically via
 > `/sg-today-ig-schedule` → the `sgtoday-ig-publisher` Cloudflare worker → the
@@ -88,6 +88,13 @@ Read from `apps/scraper/output/social/{DATE}/`:
 **18 images is Xiaohongshu's hard cap for a 图文 note**, and a full post sits
 exactly on it (`cover.jpg` + `event-1..17.jpg`). Two consequences:
 
+- **Upload in `post.json` order, never by file number.** Direct-design posts
+  (`/sg-today-rednote`) name files `event-{n}.jpg` by `_persist.json` number but
+  order the carousel chronologically — the `NN / TOTAL` on each slide and the
+  caption's numbered list follow `post.json.images`. Uploading `event-1..N` in
+  numeric order ships a carousel whose page numbers and caption disagree with
+  its slides (it would have on 2026-10-01). Build the file list as
+  `[post.cover, ...post.images]`.
 - **Count the files before uploading.** More than 18 means the extras are
   silently dropped or the upload errors — either way the post ships wrong.
   `eventTarget` is 17 precisely so cover + events lands on 18, and
@@ -249,7 +256,9 @@ For one invocation:
    Open `https://creator.xiaohongshu.com/new/note-manager` and look for a card
    whose time block already reads `定时发布 {date} {HH:MM}`. If the slot is taken,
    report it and stop — editing the existing card (pencil → `/publish/update`) is
-   the repair path, not a fresh compose.
+   the repair path, not a fresh compose. **Exception — the user asked to replace
+   the scheduled post:** follow "Replacing an already-scheduled note" below
+   (delete, verify, then compose), never compose first.
 
 7. **Run the RedNote flow** — mechanics in `references/xiaohongshu.md`:
    - Open a new CDP tab: `curl -X POST --data-raw '<url>' .../new`.
@@ -272,6 +281,17 @@ For one invocation:
    | Timer armed | `xhs-publish-btn[submit-text]` | `定时发布` (`发布` means it publishes IMMEDIATELY — stop) |
    | 原创声明 ticked | the card's `.d-switch-simulator` class | contains `checked --color-bg-primary` |
    | Location set | `.address-card-select .d-select-content` innerText | `新加坡` |
+
+   **Re-read the datetime input immediately before the commit** and re-drive the
+   panel if it differs from the slot: on 2026-09-30 it read `17:30` after the
+   timer step and `17:14` after 原创声明, with nothing touching it in between.
+
+   **After the click, stay on the tab.** Poll `location.href` for
+   `/publish/success` for up to ~25s. Do not navigate anywhere until it arrives
+   or you have read why not — on 2026-09-30 a commit that did not take was
+   followed by a navigation to 笔记管理, and the filled form (17 images, 8 chips,
+   location, timer) was lost and had to be redone from scratch. Before clicking,
+   hit-test the proxy point: `elementFromPoint` there must be `XHS-PUBLISH-BTN`.
 
 9. **Verify the armed state after committing — do not trust the toast.**
    `保存成功` fires for a plain draft too. Open 笔记管理 and confirm the card
@@ -318,6 +338,32 @@ Every selector, click method, popover quirk and verification probe:
 | File | Read when |
 |---|---|
 | `references/xiaohongshu.md` | Before the RedNote flow — mandatory, not optional |
+
+## Replacing an already-scheduled note
+
+Only when the user has asked for it, per post, after looking at the new slides.
+XHS has no replace; it is delete, then a fresh compose.
+
+1. In 笔记管理, find the card by **both** its title (the old `caption.md` title —
+   `git show HEAD:…/caption.md` if the file was already replaced) **and**
+   `定时发布 {date} {HH:MM}`. A scheduled card has exactly three
+   `.note-card__action-btn`; the delete one carries `--del`. Anything else — no
+   match, two matches, five buttons (a published note) — stop and report.
+2. `/click` the `--del` span. Read `.d-modal-content` before confirming: it
+   reads `删除后将无法恢复，确定要删除《{title, truncated}》这篇笔记吗`. Confirm
+   with `/click` on the single visible `确定` only if the truncated title matches.
+3. Re-read the scheduled cards: the old one gone, every other one untouched.
+4. Compose the new post as normal, into the same slot.
+
+## Never drive a tab the human is using
+
+If you hand a step to the user (see the location fallback in
+`references/xiaohongshu.md`), stop all automation on that tab until they say
+they are done. On 2026-09-30 the chip loop ran while the user was picking the
+location in the same tab: their clicks moved focus, every topic dropdown closed
+before it could be read, and seven tags failed. The same loop succeeded 8/8
+once they had left. `document.visibilityState === "visible"` or
+`document.hasFocus() === true` on a tab you opened means someone is in it.
 
 ## Safety rules — these always hold
 
