@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { extractOgImage, enrichImageFromDetailPage, resolveBestImage } from "../image-enricher.js";
+import {
+  extractOgImage,
+  enrichImageFromDetailPage,
+  resolveBestImage,
+  unescapeHtml,
+} from "../image-enricher.js";
 
 describe("extractOgImage", () => {
   it("matches og:image with property first, double quotes", () => {
@@ -140,5 +145,134 @@ describe("resolveBestImage", () => {
 
   it("returns null when both enrichment and fallback are absent", async () => {
     expect(await resolveBestImage("gbtb", "https://x", null)).toBeNull();
+  });
+});
+
+// Measured 2026-09-30 on the 2026-10-02 weekend-essentials post: meetup and
+// nparks thumbnails were 322-676px wide while a verified hi-res twin existed
+// upstream (meetup highres_{id}.jpeg 1280-1599px, nparks *-hero.jpg ~790px).
+describe("enrichImageFromDetailPage — meetup", () => {
+  let originalFetch: typeof fetch;
+  beforeEach(() => {
+    originalFetch = global.fetch;
+    global.fetch = vi.fn(() => {
+      throw new Error("should not be called");
+    });
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("rewrites the 676x380 listing thumb to the highres original without fetching", async () => {
+    expect(
+      await enrichImageFromDetailPage(
+        "meetup",
+        "https://www.meetup.com/junior-developers-singapore/events/316138139/",
+        "https://secure-content.meetupstatic.com/images/classic-events/533181223/676x380.webp",
+      ),
+    ).toBe(
+      "https://secure-content.meetupstatic.com/images/classic-events/533181223/highres_533181223.jpeg",
+    );
+  });
+
+  it("leaves an image URL it does not recognise alone", async () => {
+    expect(
+      await enrichImageFromDetailPage(
+        "meetup",
+        "https://www.meetup.com/x/events/1/",
+        "https://secure-content.meetupstatic.com/images/event/abc/600x338.jpg",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("enrichImageFromDetailPage — nparks", () => {
+  let originalFetch: typeof fetch;
+  beforeEach(() => {
+    originalFetch = global.fetch;
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+  const page = (html: string) => {
+    global.fetch = vi.fn(
+      async () => new Response(html, { status: 200 }),
+    ) as unknown as typeof fetch;
+  };
+  const BASE = "https://www.nparks.gov.sg/images/default-source/events";
+  const DETAIL =
+    "https://www.nparks.gov.sg/visit/events/event-detail/HG26_/1520_Healing-Garden-Tour";
+
+  it("picks the hero that shares the card's stem", async () => {
+    page(`<img src="/images/default-source/events/sbg/sbg-visitor-services/hgbg-hero.jpg">
+          <img src="/images/default-source/events/jlg/guided-tours/guided-tour-lg-2.jpg">`);
+    expect(
+      await enrichImageFromDetailPage(
+        "nparks",
+        DETAIL,
+        `${BASE}/sbg/sbg-visitor-services/hgbg-card.jpg`,
+      ),
+    ).toBe(`${BASE}/sbg/sbg-visitor-services/hgbg-hero.jpg`);
+  });
+
+  // sbg-visitor-services holds several tours' images, and the detail page lists
+  // related events — a same-directory match alone would hand the Rain Forest
+  // Tour the Healing Garden's picture.
+  it("does not take a sibling event's image from a shared directory", async () => {
+    page(`<img src="/images/default-source/events/sbg/sbg-visitor-services/hgbg-card.jpg">
+          <img src="/images/default-source/events/sbg/sbg-visitor-services/hgbg-hero.jpg">`);
+    expect(
+      await enrichImageFromDetailPage(
+        "nparks",
+        DETAIL,
+        `${BASE}/sbg/sbg-visitor-services/rfbg-card.jpg`,
+      ),
+    ).toBeNull();
+  });
+
+  it("takes the one non-card image in an event's own directory, HTML-unescaped", async () => {
+    page(`<img src="/images/default-source/events/nbc/big-sister&#39;s-island/big-sis-drone.png">
+          <img src="/images/default-source/events/btnr/btnr/btnr_guided-tour_card.jpg">`);
+    expect(
+      await enrichImageFromDetailPage(
+        "nparks",
+        DETAIL,
+        `${BASE}/nbc/big-sister&#39;s-island/guide-at-simp(resized).jpg`,
+      ),
+    ).toBe(`${BASE}/nbc/big-sister's-island/big-sis-drone.png`);
+  });
+
+  it("returns null when the page cannot be fetched", async () => {
+    global.fetch = vi.fn(async () => new Response("", { status: 403 })) as unknown as typeof fetch;
+    expect(
+      await enrichImageFromDetailPage(
+        "nparks",
+        DETAIL,
+        `${BASE}/sbg/sbg-visitor-services/hgbg-card.jpg`,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("resolveBestImage — passes the stored image to the enricher", () => {
+  it("upgrades a meetup thumb", async () => {
+    expect(
+      await resolveBestImage(
+        "meetup",
+        "https://www.meetup.com/x/events/1/",
+        "https://secure-content.meetupstatic.com/images/classic-events/528315954/676x380.webp",
+      ),
+    ).toBe(
+      "https://secure-content.meetupstatic.com/images/classic-events/528315954/highres_528315954.jpeg",
+    );
+  });
+});
+
+// esplanade stores image URLs HTML-escaped ("…?rev=…&amp;hash=…"); fetched
+// as-is the CDN answers 404 (found by social:prep on 2026-09-27 next-week).
+describe("unescapeHtml", () => {
+  it("decodes the entities scraped attribute values carry", () => {
+    expect(unescapeHtml("a.ashx?rev=1&amp;hash=2")).toBe("a.ashx?rev=1&hash=2");
+    expect(unescapeHtml("big-sister&#39;s-island")).toBe("big-sister's-island");
   });
 });

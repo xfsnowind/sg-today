@@ -43,6 +43,47 @@ export function extractOgImage(html: string): string | null {
   return null;
 }
 
+const MEETUP_THUMB_RE =
+  /^(https:\/\/secure-content\.meetupstatic\.com\/images\/classic-events\/(\d+))\/\d+x\d+\.webp$/;
+const NPARKS_ORIGIN = "https://www.nparks.gov.sg";
+const NPARKS_IMG_RE = /\/images\/default-source\/events\/[^"'<>\s]+?\.(?:jpe?g|png|webp)/gi;
+
+/** Decode the entities a scraped attribute value can carry into a stored URL. */
+export function unescapeHtml(s: string): string {
+  return s
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * The hero for one nparks event, from its detail page.
+ *
+ * The page also lists related events, and some directories are shared by
+ * several tours (sbg/sbg-visitor-services holds the Healing Garden AND the Rain
+ * Forest tour), so "any other image in the card's directory" would hand one
+ * tour another's picture. A "-card" image therefore only matches a file with
+ * the same stem; a card without that suffix sits in its event's own directory
+ * and matches only when that directory offers exactly one non-card image.
+ */
+function pickNparksHero(html: string, cardUrl: string): string | null {
+  const cardPath = unescapeHtml(cardUrl).replace(/^https?:\/\/[^/]+/, "");
+  const dir = cardPath.slice(0, cardPath.lastIndexOf("/") + 1);
+  const cardFile = cardPath.slice(dir.length);
+  const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+  const found = [...new Set((html.match(NPARKS_IMG_RE) ?? []).map(unescapeHtml))].filter(
+    (p) => p !== cardPath && p.startsWith(dir) && !/card/i.test(base(p)),
+  );
+  const stem = /^(.+?)[-_]card\.[a-z]+$/i.exec(cardFile)?.[1];
+  const pick = stem
+    ? (found.find((p) => base(p).startsWith(`${stem}-hero`)) ??
+      found.find((p) => base(p).startsWith(stem)))
+    : found.length === 1
+      ? found[0]
+      : undefined;
+  return pick ? `${NPARKS_ORIGIN}${pick}` : null;
+}
+
 /**
  * Per-source enrichment dispatch — returns a higher-resolution URL, or `null`
  * when no better image exists. Only add a branch after VERIFYING the source
@@ -52,8 +93,26 @@ export function extractOgImage(html: string): string | null {
 export async function enrichImageFromDetailPage(
   source: string | null | undefined,
   sourceUrl: string | null | undefined,
+  imageUrl?: string | null,
 ): Promise<string | null> {
   if (!source || !sourceUrl) return null;
+
+  // meetup: events.image_url is the 676x380 listing thumb; the same asset id
+  // serves the uploaded original as highres_{id}.jpeg (verified 2026-09-30 on
+  // three events: 1280x720, 1536x1024, 1599x898). A URL rewrite, no fetch.
+  if (source === "meetup") {
+    const m = imageUrl ? MEETUP_THUMB_RE.exec(imageUrl) : null;
+    return m ? `${m[1]}/highres_${m[2]}.jpeg` : null;
+  }
+
+  // nparks: events.image_url is a ~320px "-card" crop; the detail page carries
+  // the event's own hero (hgbg-card.jpg -> hgbg-hero.jpg, verified 2026-09-30).
+  if (source === "nparks") {
+    if (!imageUrl) return null;
+    const html = await fetchHtml(sourceUrl);
+    if (!html) return null;
+    return pickNparksHero(html, imageUrl);
+  }
 
   // sistic: detail page og:image is the "Event main image (web)" — typically
   // 1194×556 vs the 436×326 listing thumb stored in events.image_url.
@@ -89,7 +148,7 @@ export async function resolveBestImage(
   sourceUrl: string | null | undefined,
   fallbackImageUrl: string | null,
 ): Promise<string | null> {
-  const enriched = await enrichImageFromDetailPage(source, sourceUrl);
+  const enriched = await enrichImageFromDetailPage(source, sourceUrl, fallbackImageUrl);
   return enriched ?? fallbackImageUrl;
 }
 
