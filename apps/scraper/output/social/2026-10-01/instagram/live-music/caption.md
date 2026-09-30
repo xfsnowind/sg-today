@@ -1,7 +1,7 @@
 ## Caption
 
-How many big shows are hitting Singapore's stages this season? We counted 14 on sale now. Stray Kids, BOYNEXTDOOR and TWS bring the K-pop wave, Bruno Mars headlines National Stadium, and Hans Zimmer brings his film-score spectacle to town. Swipe for every date, venue and price — link in bio for the full guide.
+Hans Zimmer in the Indoor Stadium, Bruno Mars for four nights at the National Stadium, and the National Taiwan Symphony Orchestra in the Esplanade Concert Hall from $20. That's three of 14 shows between 7 Oct and 13 Apr — plus a WINGS rock night, Westlife 25 and Stray Kids. Swipe the reel, pick your nights. Link in bio.
 
 ## Hashtags
 
-#SGToday #SingaporeEvents #SGMusic #SingaporeConcerts #LiveMusicSG #ThingsToDoSG #Singapore #ExploreSingapore #ThingsToDoInSingapore #SingaporeLife #WhatToDoSG #SingaporeLocal #KpopSG #ConcertsInSingapore #SGArts
+#SGToday #SingaporeEvents #ThingsToDoSG #SGMusic #SingaporeConcerts #LiveMusicSG #SGArts #SingaporeLife #Singapore #ExploreSingapore #ThingsToDoInSingapore #WhatToDoSG #SingaporeLocal #VisitSingapore

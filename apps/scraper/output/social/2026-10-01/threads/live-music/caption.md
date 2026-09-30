@@ -1,32 +1,23 @@
 ## Threads post
 
 **Main thread:**
-The SG concert calendar just filled up through April 🎤
+Seven months of concerts in Singapore, and the Indoor Stadium is doing a lot of the work: Hans Zimmer on 7 Oct, then KUN, Doh Kyung Soo, Westlife 25 and BOYNEXTDOOR.
 
-Oct: Hans Zimmer (7 Oct), TWS (10 Oct), KUN (24 Oct)
-Jan: DOH KYUNG SOO, Westlife 25 and BOYNEXTDOOR, three Saturdays running at the Indoor Stadium
-Mar: Stray Kids (6 Mar)
-Apr: Bruno Mars at National Stadium (13 Apr)
+The one I'd grab first is quieter — the National Taiwan Symphony Orchestra at the Esplanade Concert Hall on 14 Oct, tickets from $20.
 
-All 14 → sgtoday.sg/concerts?utm_source=threads&utm_medium=post
+All 14 shows by date → sgtoday.sg/concerts?utm_source=threads&utm_medium=post
 
-## Reply-bait variants
+**Reply-bait variants:**
 
 **Variant A (curiosity):**
-One concert budget, October to April. Where does it go?
-
-(A) Bruno Mars, National Stadium
-(B) one of the January K-pop Saturdays at the Indoor Stadium
-(C) Hans Zimmer, film scores live
-(D) a theatre show under $80 — NTSO or Job Kurian
-
-D is the most slept-on option here 👇
+Pick one, no switching later:
+A) Hans Zimmer, film scores live, 7 Oct
+B) Westlife 25, Jan
+C) Stray Kids, Mar
+D) Bruno Mars at the National Stadium, Apr
 
 **Variant B (practical):**
-If arena prices aren't your thing, three cheaper live-music picks:
+If you want a big night out without a big ticket: NTSO at the Esplanade Concert Hall is $20–$80 on 14 Oct, and Job Kurian at the Singtel Waterfront Theatre is $60 on 27 Nov.
 
-NTSO's Asia tour concert, Esplanade Concert Hall, Wed 14 Oct, from $20.
-Job Kurian Live, Singtel Waterfront Theatre, Fri 27 Nov, $60.
-Aditya Gadhvi, The Star Theatre, Thu 19 Nov, from $79.
-
-Full list at sgtoday.sg 🔗
+**Variant C (personal):**
+Taking kids? DINO-A-LIVE's dinosaur show is at the Resorts World Ballroom on 3 Dec, with a family package. The Genshin Impact symphonic band night on 10 Jan works for gamer teens too.
