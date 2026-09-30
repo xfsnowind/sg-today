@@ -1,4 +1,5 @@
 import { categorizeEvent } from "../lib/categorize.js";
+import { publicPriceFloor } from "../lib/handlers/sistic-price.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
@@ -133,6 +134,8 @@ interface SisticDetailResponse {
    * an event only after its sale has started.
    */
   on_sale_date?: string | null;
+  /** HTML tier list ("Standard: S$128, S$88<br>Wheelchair : S$38"); read by publicPriceFloor. */
+  ticket_pricing?: string | null;
   /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
   soldout_status?: number | null;
 }
@@ -983,6 +986,19 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     for (const ev of inserts) {
       Object.assign(ev, mapDetailToTicketFields(detailMap.get(ev.source_id)));
     }
+  }
+
+  // The listing's min_price counts accessibility tiers sold only to wheelchair
+  // users (dino2026 printed "from $38" over a public S$52). The detail names
+  // every tier, so take the floor from the public ones. Raise-only; an event
+  // without a detail this run keeps the listing figure.
+  for (const ev of inserts) {
+    const floor = publicPriceFloor(
+      detailMap.get(ev.source_id)?.ticket_pricing,
+      ev.price_min ?? null,
+      ev.price_max ?? null,
+    );
+    if (floor != null) ev.price_min = floor;
   }
 
   // Fix A — drop events that enrichWithDetailTimes recovered a real

@@ -134,6 +134,46 @@ beforeEach(() => {
 });
 
 describe("scrapeSistic", () => {
+  // The listing's min_price counts the wheelchair tier; the detail's
+  // ticket_pricing names it (dino2026: "Wheelchair : S$38" under a public S$52).
+  it("prices from the cheapest PUBLIC tier when the detail names an accessibility tier", async () => {
+    const dino = {
+      ...sampleEvents[0],
+      id: "SIS009",
+      title: "DINO-A-LIVE PREMIUM DINOSAUR ODYSSEY",
+      alias: "dino2026",
+      min_price: "38",
+      max_price: "168",
+    };
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        return {
+          ok: true,
+          json: async () => makeListResponse(urlStr.includes("first=0") ? [dino] : [], 1),
+        };
+      }
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...makeDetailResponse({ eventDate: "Wed, 15 Apr 2026, 7.30pm" }),
+            ticket_pricing:
+              "<p>VIP Package: S$168<br>Standard: S$128, S$108, S$88, S$58<br>" +
+              "Restricted View: S$52<br>Wheelchair : S$38<sup>#</sup></p>",
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ev = inserted.find((e: Record<string, unknown>) => e.source_id === "dino2026");
+    expect(ev.price_min).toBe(52);
+    expect(ev.price_max).toBe(168);
+  });
+
   it("scrapes events successfully and calls upsertEvents with correct shape", async () => {
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
