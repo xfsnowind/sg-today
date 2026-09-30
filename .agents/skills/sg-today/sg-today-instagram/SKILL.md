@@ -1,0 +1,132 @@
+---
+name: sg-today-instagram
+description: Generate one Instagram/Facebook vertical Reel for SG Today — selects events from Supabase, then the model designs every 1080×1920 frame itself as HTML (one template thumbnail per event as the composition reference), renders them with `social:render-html` into `reel/`, composes reel-{date}.mp4 with its audio bed, writes the English IG caption plus the Facebook and Threads companion captions, and runs an independent audit + fix loop. Use for "make the IG reel", "instagram family post", "generate this week's reel", or any single-theme Instagram/Facebook/Threads post. For the whole week use /sg-today-weekly-batch. The P×S code-library pipeline is /sg-today-instagram-fixed.
+model: claude-opus-5-5
+effort: medium
+---
+
+# SG Today — Instagram / Facebook Reel (direct design)
+
+One post = `reel/00-cover.jpg` + one 1080×1920 frame per event, composed into
+`reel-{date}.mp4`, plus `caption.md` for Instagram, Facebook and Threads (FB and
+Threads reuse this reel and its frames). **The model designs every frame.** The
+contract is `../_shared/direct-design.md` — read it before Step 3.
+
+Output: `apps/scraper/output/social/{date}/instagram/{theme}/` (and
+`facebook/{theme}/`, `threads/{theme}/` for their captions). `{date}` is the PUBLISH
+date.
+
+## Themes and counts
+
+Themes as in `/sg-today-rednote` (`THEMES` in `src/social/types.ts`; default
+`weekend-essentials`). `eventTarget(theme, "instagram")` = 14 (tech 6) → 15 frames,
+a 29.0s reel; `eventFloor` = 9 (tech 6). Never pad.
+
+## Audience
+
+Local Singaporeans 18–45, Malaysian / regional commuters, long-term expats. Drawn to:
+hawker and food festivals, free outdoor / nature (NParks walks, Gardens by the Bay
+free programmes), indie and English-language live music, community / civic events,
+English workshops, family hands-on, heritage and national events, local sport and
+fitness. Less drawn to: Chinese-only events, high-priced K-pop, touristy paid
+attractions locals already know. `audience: "general"` — no Chinese-friendly bonus.
+The RedNote and Instagram posts for the same theme should come out demonstrably
+different.
+
+## Workflow
+
+### Step 1 — Select, Step 2 — Prep
+
+```bash
+cd apps/scraper
+pnpm social:select -- --date {date} --platform instagram --theme {theme}
+pnpm social:prep   -- output/social/{date}/instagram/{theme}
+```
+
+As in `/sg-today-rednote` Steps 1–2 (`/tmp/instagram-{theme}.json`, `_persist.json`,
+`raw/`).
+
+### Step 3 — Choose templates and order
+
+`selection.json` per `direct-design.md` §1–2. The frames are 9:16 — the whole frame
+must be FILLED (`social:image-lint` fails a flat band ≥ 320px), so a landscape poster
+needs a composition that gives the rest of the height real content, not a colour pad.
+
+### Step 4 — Design and render the frames
+
+File name = play position: `slides/00-cover.html`, `slides/01.html` … `slides/{NN}.html`
+→ `reel/00-cover.jpg`, `reel/01.jpg` …. Dispatch one **`sg-today-slide-designer`** per
+chunk of 4–5 frames in a single message (brief: post directory, platform
+`instagram`, the positions it owns with their `_persist.json` event numbers and
+templates, the kicker, the names used on the cover and caption). Design the cover
+yourself meanwhile.
+
+```bash
+pnpm social:render-html -- output/social/{date}/instagram/{theme}
+```
+
+Frames are English: title, `Sat 3 Oct · 7pm`, venue, price, 2–3 points,
+`SG TODAY · {kicker}`, `NN / TOTAL`, `sgtoday.sg`.
+
+### Step 5 — Compose the reel
+
+```bash
+pnpm social:reel -- --date {date} --platform instagram --theme {theme}
+```
+
+Uses `reel/*.jpg` verbatim in numeric order (2.4s per frame, 0.5s crossfade) and mixes
+a Meta Sound Collection bed (least-played track wins). It exits non-zero on
+`⚠️  AUDIO MISSING` — never ship a silent reel that should have a bed. Verify
+`reel-{date}.mp4` is 1080×1920 with an `aac` stream.
+
+### Step 6 — Captions
+
+Budgets are hard (`../_shared/caption-limits.md`, `social:caption-lint` backstops):
+
+- **Instagram** `caption.md`: `## Caption` **150–500 chars** + `## Hashtags` (≤ 20;
+  `#SGToday` allowed). Only ~125 chars show before the fold — the hook carries it.
+  **Do not list every event**: the reel does that; name 2–3 marquee picks as a teaser,
+  one CTA, "link in bio". Rotate the hook style. Pool: `#SGToday #SingaporeEvents
+  #ThingsToDoSG #SGWeekend #SingaporeLife #Singapore #ExploreSingapore #SGFree
+  #FreeEventsSG #FreeThingsToDo #BudgetSingapore #SGMusic #SingaporeConcerts
+  #LiveMusicSG #SGArts #SingaporeExhibitions #ArtSG #MuseumsSG #SGFood
+  #SingaporeFood #FoodEventsSG #SGFamily #SingaporeKids #FamilyFunSG
+  #ThingsToDoInSingapore #SingaporeTravel #VisitSingapore #WhatToDoSG
+  #SGWeekendPlans #SingaporeLocal`.
+- **Facebook** `../../facebook/{theme}/caption.md`: `## Page post` with
+  `**Body (Page post):**` — first line a **60–80 char** hook, 2–4 sentences leading
+  with free / family / marquee, grouped bullets, link
+  `https://sgtoday.sg/events/{filter}?utm_source=facebook&utm_medium=page&utm_campaign={theme}`,
+  an engagement prompt; then `## Group post` with `**Body (Group post):**` — a softer
+  "quick share" rewrite (groups enforce no-spam), `utm_medium=group`.
+- **Threads** `../../threads/{theme}/caption.md`: `## Threads post` with
+  `**Main thread:**` (conversational, not marketing, **≤ 500 chars**, link
+  `sgtoday.sg/events/{filter}?utm_source=threads&utm_medium=post`), then
+  `**Reply-bait variants:**` and 2–4 `**Variant A (curiosity):**` /
+  `**Variant B (practical):**` blocks, **each ≤ 500 chars**. No hashtags.
+
+Headings are parsed downstream — use them verbatim.
+
+### Step 7 — `post.json`
+
+As in `/sg-today-rednote` Step 6, with `platform: "instagram"`,
+`cover: "reel/00-cover.jpg"`, `images: ["reel/01.jpg", …]`,
+`source_url` on every event.
+
+### Step 8 — Gates, independent audit, modify
+
+`social:caption-lint -- {date}` and `social:image-lint -- {date}` (canvas, dead band,
+reel size + aac, counts), then one **`sg-today-slide-auditor`** over `reel/*.jpg` and
+the three captions; route MUST-FIX per `direct-design.md` §6, re-render with `--only`,
+**re-run `social:reel`** after any frame changes, re-audit what changed, until PASS.
+
+### Step 9 — Report
+
+Frame count, output path, per frame `template` + one line, `_facts.json` rows and their
+audit, the reel's audio track, the three captions, any limitation.
+
+## Does not
+
+Schedule or publish (`/sg-today-ig-schedule` — IG publishes unattended, so the human
+watches the reel first), sync to R2, call `pnpm generate:social`, use `social:render-ps`
+(that is `/sg-today-instagram-fixed`), or generate AI images.
