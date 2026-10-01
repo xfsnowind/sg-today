@@ -58,8 +58,12 @@ File name = play position: `slides/00-cover.html`, `slides/01.html` … `slides/
 → `reel/00-cover.jpg`, `reel/01.jpg` …. Dispatch one **`sg-today-slide-designer`** per
 chunk of 4–5 frames in a single message (brief: post directory, platform
 `instagram`, the positions it owns with their `_persist.json` event numbers and
-templates, the kicker, the names used on the cover and caption). Design the cover
-yourself meanwhile.
+templates, the kicker, the names used on the cover and caption). Designers sharing
+the post dir render with `--only <their frames>`. Design the cover yourself meanwhile
+(`--only 00-cover`).
+
+After every designer has returned, run ONE full render (no `--only`) before the
+audit — `_render.json` is overwritten by each run with only that run's frames.
 
 ```bash
 pnpm social:render-html -- output/social/{date}/instagram/{theme}
@@ -74,10 +78,14 @@ Frames are English: title, `Sat 3 Oct · 7pm`, venue, price, 2–3 points,
 pnpm social:reel -- --date {date} --platform instagram --theme {theme}
 ```
 
-Uses `reel/*.jpg` verbatim in numeric order (2.4s per frame, 0.5s crossfade) and mixes
-a Meta Sound Collection bed (least-played track wins). It exits non-zero on
-`⚠️  AUDIO MISSING` — never ship a silent reel that should have a bed. Verify
-`reel-{date}.mp4` is 1080×1920 with an `aac` stream.
+Uses every image in `reel/` verbatim in numeric order (2.4s per frame, 0.5s
+crossfade) and mixes a Meta Sound Collection bed (least-played track wins). It exits
+non-zero on `⚠️  AUDIO MISSING` — never ship a silent reel that should have a bed.
+Verify `reel-{date}.mp4` is 1080×1920 with an `aac` stream.
+
+A stale `reel/NN.jpg` still plays. To drop a frame: delete `slides/NN.html` AND
+`reel/NN.jpg`, renumber the rest (files and `NN / TOTAL`), re-render, then re-run
+`social:reel`.
 
 ### Step 6 — Captions
 
@@ -92,7 +100,9 @@ Budgets are hard (`../_shared/caption-limits.md`, `social:caption-lint` backstop
   #LiveMusicSG #SGArts #SingaporeExhibitions #ArtSG #MuseumsSG #SGFood
   #SingaporeFood #FoodEventsSG #SGFamily #SingaporeKids #FamilyFunSG
   #ThingsToDoInSingapore #SingaporeTravel #VisitSingapore #WhatToDoSG
-  #SGWeekendPlans #SingaporeLocal`.
+  #SGWeekendPlans #SingaporeLocal`. The hook names the theme in its
+  `instagramTitleHint` (`THEMES`) plus count / date — never a frame drawn from the
+  picks (`direct-design.md` §3).
 - **Facebook** `../../facebook/{theme}/caption.md`: `## Page post` with
   `**Body (Page post):**` — first line a **60–80 char** hook, 2–4 sentences leading
   with free / family / marquee, grouped bullets, link
@@ -103,7 +113,8 @@ Budgets are hard (`../_shared/caption-limits.md`, `social:caption-lint` backstop
   `**Main thread:**` (conversational, not marketing, **≤ 500 chars**, link
   `sgtoday.sg/events/{filter}?utm_source=threads&utm_medium=post`), then
   `**Reply-bait variants:**` and 2–4 `**Variant A (curiosity):**` /
-  `**Variant B (practical):**` blocks, **each ≤ 500 chars**. No hashtags.
+  `**Variant B (practical):**` blocks — letters are the convention, and every
+  Variant A/B/… is capped at **500 chars independently**. No hashtags.
 
 Headings are parsed downstream — use them verbatim.
 

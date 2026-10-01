@@ -25,7 +25,7 @@ measure against it).
 | `week` / `week preview` | `week-preview` | week | all | balanced |
 | `tech` | `tech` | week | tech | balanced |
 | `family` | `family` | weekend-lookahead | family | balanced |
-| `live music` / `concert` | `live-music` | weekend-lookahead | music | value |
+| `live music` / `concert` | `live-music` | next-week (+ ticket-news, `isTicketNews` in `query.ts`) | music | value |
 | `next week` | `next-week` | next-week | all | balanced |
 
 Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is a soft +1,
@@ -58,8 +58,11 @@ pnpm social:select -- --date {date} --platform rednote --theme {theme}          
 
 Same selection as a weekly Phase A job (`queryEvents` at 3× target →
 `narrowCandidates`: cancelled / networking / online / learn-language / sales-pitch /
-non-SG filters, activity collapse, ≤ 2 per cluster with backfill to the floor →
+non-SG filters, activity collapse, ≤ 2 per cluster with backfill toward the TARGET →
 `price_fact` + `venue_zh`), hi-res images already resolved by `resolveBestImage`.
+live-music first drops SISTIC events whose `primary_genre` is not music
+(`src/social/live-music.ts`); report every `⚠ genre unreadable, kept` line.
+`dateRange` is computed from the picks (`dateRangeOf`), not the candidate pool.
 Writes `/tmp/rednote-{theme}.json` and a placeholder `post.json` (the cross-post
 dedup key). `⚠ UNDER FLOOR` → tell the user; never pad.
 
@@ -72,7 +75,8 @@ pnpm social:prep -- output/social/{date}/rednote/{theme}
 Downloads every photo to `raw/event-{n}.jpg`, writes `_persist.json` (Phase A events
 + `n`, `photo {w,h}`, `image_file`), refuses past events. A `✗` line is an event
 without a usable photo: design it type-led, or swap it for the next candidate — say
-which in the report.
+which in the report. Any `✗` makes prep exit 1, but `_persist.json` is still
+written — expected; handle each `✗` and carry on.
 
 ### Step 3 — Choose templates and order
 
@@ -88,7 +92,11 @@ Split the event slides into chunks of 4–5 and dispatch one
 concurrently. Each brief: the post directory, platform `rednote`, the `_persist.json`
 numbers it owns with their chosen templates and carousel positions (`NN / TOTAL`),
 the kicker (e.g. `周末精选`), and the names already used on the cover/caption so they
-stay identical. While they work, design `slides/cover.html` yourself and render it.
+stay identical. Designers sharing the post dir render with `--only <their slides>`.
+While they work, design `slides/cover.html` yourself and render it with `--only cover`.
+
+After every designer has returned, run ONE full render (no `--only`) before the
+audit — `_render.json` is overwritten by each run with only that run's slides.
 
 ```bash
 pnpm social:render-html -- output/social/{date}/rednote/{theme}     # all slides; errors exit 1
@@ -98,7 +106,9 @@ pnpm social:render-html -- output/social/{date}/rednote/{theme}     # all slides
 
 Budgets are hard, write TO them (`../_shared/caption-limits.md`; `social:caption-lint`
 is the backstop): `## 标题` first line **≤ 20 chars**; `## 正文` **600–800 chars**
-including the tag line; **≤ 10 tags, never `#SGToday`**.
+including the tag line; **≤ 10 tags, never `#SGToday`**. The title is the theme's
+`rednoteTitleHint` (`THEMES`) plus count / date — never a frame drawn from the picks
+(`direct-design.md` §3).
 
 - Plain text only (no markdown in the body); `1️⃣ 2️⃣ …` numbered list in carousel
   order, one line per event ≈ 30 chars at 17 events (`周六14:00` compact times; keep
@@ -118,8 +128,9 @@ not from here.
 ### Step 6 — `post.json`
 
 `PostOutput` in `src/social/types.ts`: `platform`, `theme`, `generated_at`,
-`date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`,
-`cover: "cover.jpg"`, `images` (in carousel order), `events[]` in the same order,
+`date_range` (= `_persist.json` `dateRange`), `title`, `text`, `tags`, `hook_style`,
+`highlight_event`, `cover: "cover.jpg"`, `images` (event slides in chronological
+carousel order — the publish skill uploads `[cover, ...images]`), `events[]` in the same order,
 each with **`source_url` (mandatory — the dedup key)**, `title`, `image_file`,
 `template` (the slug from `selection.json`).
 
@@ -140,7 +151,8 @@ the changed slides, repeat until PASS. Do not report done with an unresolved FAI
 
 Slide count and output path; per slide `template` + one line; the `_facts.json` rows
 and what the auditor verified; audit rounds; the caption (for copy-paste); any floor
-or photo limitation. Then add passed `translation` facts to `VENUE_ZH` with a test.
+or photo limitation. Then add passed `translation` facts to `VENUE_ZH` with a test,
+keyed by the WHOLE English venue name so the longest match wins over its tokens.
 
 ## Does not
 

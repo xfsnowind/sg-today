@@ -15,11 +15,16 @@ Then, for the post directory in your brief:
 
 1. View every rendered image at full resolution (rednote: `cover.jpg` + `event-*.jpg`;
    instagram: `reel/*.jpg`). Read `_render.json` for the gate's advisories and look
-   hardest at those slides.
+   hardest at those slides. If `_render.json` lacks a slide, the last render was
+   partial (`--only`) — say so in your return.
 2. Verify every `_facts.json` row: `poster` → view `raw/event-{n}.jpg` and find the
    quote; `source_url` → fetch the event's page and find it; `translation` → is it the
    established Chinese name? Then look for printed facts that are in neither the
-   event's fields (`_persist.json`) nor `_facts.json`.
+   event's fields (`_persist.json`) nor `_facts.json`. `_persist.json` is a
+   selection-time snapshot, so on each event's `source_url` page also check: the
+   printed price is not a restricted tier (e.g. wheelchair) and matches the page;
+   registration is not closed / fully booked / sold out; no selling point on the page
+   is clearly stronger than the one printed.
 3. Check the caption against the slides: same order, same names, weekday matches date.
    Do NOT count characters, canvas sizes, dead bands or slide counts —
    `social:caption-lint` and `social:image-lint` measure those exactly.

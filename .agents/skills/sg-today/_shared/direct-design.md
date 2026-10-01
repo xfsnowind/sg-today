@@ -32,9 +32,11 @@ Choose by looking at the event photo (`raw/event-N.jpg`, pixel size in
    P07, P08, P12, S02, S03, S04, S09, S10, S12). Judge from the thumbnail, not the
    name: a template is a composition to adapt, so a poster can sit inside S10's
    card as a taped print. If you crop a poster anyway, §4 applies.
-2. **Is it sharp enough for the slot?** Shown width ÷ source width must stay ≤ 2
-   (the render gate fails past 2, advises past 1.4). A 800px photo cannot go full
-   bleed on a 1080×1440 canvas; give it a window.
+2. **Is it sharp enough for the slot?** The upscale must stay ≤ 2 (the render gate
+   fails past 2, advises past 1.4). The gate measures it per `object-fit`
+   (`imageScale` in `html-gates.ts`): `cover` → the LARGER of shown÷source width and
+   height, `contain` → the smaller. A 800px photo cannot go full bleed on a
+   1080×1440 canvas; give it a window.
 
 Then variety: never the same template on two adjacent slides, and no template more
 than twice in a post unless you can say why in `selection.json`.
@@ -92,8 +94,8 @@ thumbnail, or another if the pool plainly suits it better; say so in
 | `C07-swiss-color-block` | `sgtoday-swiss-color-block.jpg` |
 | `C02-grid-overlay` | no thumbnail — a photo mosaic with the title over it; design it from that description |
 
-A cover also carries `sgtoday.sg`, the date range and the event count, and no
-`NN / TOTAL` index.
+A cover also carries `sgtoday.sg`, the date range (`_persist.json` `dateRange`,
+computed from the picks) and the event count, and no `NN / TOTAL` index.
 
 **Headline framing — the theme's own words.** The cover headline and the caption
 title (`## 标题` on rednote, the hook on instagram) say what the THEME is, in the
@@ -118,15 +120,17 @@ Allowed sources, in order of trust:
 3. **The event's own `source_url` page** — fetched once, e.g. an NParks meeting
    point or ferry instruction. Not a search engine, not a third-party site.
 4. **An established Chinese name** for a venue `venue_zh` left in English or
-   half-translated (新加坡室内体育馆, 维多利亚剧院). Only a name you are sure is the
-   one in use; otherwise keep the English.
+   half-translated (`Capitol Theatre` → `Capitol 剧院` from the token table; the
+   name in use is 首都戏院). Only for venues `VENUE_ZH` still lacks — names it holds
+   whole (新加坡室内体育馆, 维多利亚剧院) already arrive in `venue_zh`. Only a name you
+   are sure is the one in use; otherwise keep the English.
 
 Every printed fact that is NOT from (1) goes in `{post dir}/_facts.json`:
 
 ```json
 [{ "slide": "event-9", "text": "国家图书馆大厦 16楼 The Pod", "source": "poster", "quote": "The Pod, L16, NLB Building" },
  { "slide": "event-7", "text": "Nassim Gate 游客中心集合", "source": "source_url", "quote": "Visitor Services Counter at Visitor Centre (Nearest Entrance: Nassim Gate)" },
- { "slide": "event-2", "text": "新加坡室内体育馆", "source": "translation", "quote": "Singapore Indoor Stadium" }]
+ { "slide": "event-2", "text": "首都戏院", "source": "translation", "quote": "Capitol Theatre" }]
 ```
 
 The auditor verifies every row (§6). A fact you cannot quote does not go on the
@@ -163,7 +167,7 @@ image and checks, per slide:
 
 | Axis | What fails |
 |---|---|
-| **Facts** | Any `_facts.json` row whose `quote` is not on the poster (view `raw/`) or on the `source_url` page (fetch it), or whose `text` overstates the quote. Any printed fact that is in neither the event fields nor `_facts.json`. A translation that is not the established name. |
+| **Facts** | Any `_facts.json` row whose `quote` is not on the poster (view `raw/`) or on the `source_url` page (fetch it), or whose `text` overstates the quote. Any printed fact that is in neither the event fields nor `_facts.json`. A translation that is not the established name. `_persist.json` is a snapshot from selection time, so also: a printed price that is a restricted tier (e.g. wheelchair) or differs from the `source_url` page; an event whose page now shows registration closed / fully booked / sold out; a selling point on the page clearly stronger than the one printed. |
 | **Crops** | Half a baked-in glyph at a crop edge; a visible patch over baked text; a poster's own title double-stamped next to ours. |
 | **Legibility** | Type over a busy photo region; low contrast; anything the gate advised on that actually reads badly. |
 | **Salience** | Title first, then date/time, then venue — readable at a phone-feed thumbnail. |
@@ -179,7 +183,11 @@ Its return: PASS/FAIL, one line per failing slide, and a numbered MUST-FIX list
 (`SendMessage`, keeping its context) to edit the HTML and re-render with `--only`;
 a data defect (a venue name, an image URL) → the main thread fixes the shared module
 with a test (`VENUE_ZH` in `event-facts.ts`, `image-enricher.ts`) and re-runs the
-affected step.
+affected step. A wrong price is fixed in the SOURCE price handler
+(`src/lib/handlers/sistic-price.ts` …) with a test; it lands on the next scrape, then
+re-run selection / prep — never hand-edit `price_fact`. An event whose page shows
+registration closed or sold out → the main thread drops it (if the post stays ≥ the
+floor) or reselects.
 
 **Content that does not fit the theme is a selection defect, not a title
 defect.** If the auditor finds the title and the picks disagree (a racing talk and

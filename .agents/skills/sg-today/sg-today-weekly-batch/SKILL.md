@@ -48,9 +48,11 @@ next theme's `queryEvents` — that is what makes the −5 cross-post dedup pena
 (`loadRecentSelectedUrls`, publish date + 6 prior days, per platform) fire. It writes
 `/tmp/{platform}-{theme}.json` (events with `price_fact`, `venue_zh`, enriched
 `image_url`) and a `cover_template` per post, de-collided in feed order. Targets
-17 RN / 14 IG (tech 6); floors 12 / 9 (tech 6). Surface every `⚠ UNDER FLOOR`; never
-pad. Read the `cover:` lines — if a proxy is plainly wrong, edit `cover_template` in
-that `/tmp` file and say why.
+17 RN / 14 IG (tech 6); floors 12 / 9 (tech 6). live-music first drops SISTIC events
+whose `primary_genre` is not music (`live-music.ts`) — surface every `⚠ genre
+unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
+Surface every `⚠ UNDER FLOOR`; never pad. Read the `cover:` lines — if a proxy is
+plainly wrong, edit `cover_template` in that `/tmp` file and say why.
 
 Then prep all twelve (cheap, main thread):
 
@@ -88,7 +90,8 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
    instagram: slides/00-cover.html + slides/NN.html by play position, 1080×1920,
    English}. Kicker: {kicker}. Render with
    `pnpm --filter @sg-today/scraper social:render-html -- <post dir>`; fix every error;
-   read back every slide; iterate.
+   read back every slide; iterate; finish with one full render (no --only).
+   Headline: {rednoteTitleHint|instagramTitleHint} + count — never reframe from the picks.
 3. {instagram only: `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date}
    --platform instagram --theme {theme}`; an AUDIO MISSING exit is a failure.}
 4. caption.md — {rednote: /sg-today-rednote Step 5 | instagram: /sg-today-instagram
@@ -97,7 +100,8 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
    6-slide post is correct | live-music: going-out audience, lead with who plays and
    the room, price is a feature | otherwise: the platform persona}.
 5. post.json — overwrite the placeholder (/sg-today-rednote Step 6 /
-   /sg-today-instagram Step 7); source_url on every event, `template` per event.
+   /sg-today-instagram Step 7); images[] chronological; source_url on every event,
+   `template` per event.
 Return ≤ 250 words: per slide template + one line, _facts.json rows, caption title +
 tags, anything unresolved.
 ```
@@ -133,8 +137,11 @@ broken even when every count passes.
 |---|---|
 | One slide in one post | that post's designer, via `SendMessage` (keeps its context); it re-renders with `--only` (IG: and re-runs `social:reel`) |
 | The same defect in ≥ 3 posts, or a gate rule | the main thread, once — `html-gates.ts` / `social-render-html.ts` + a test — then re-render the affected posts |
-| A data fact (venue name, image URL, non-SG venue, price) | `event-facts.ts` / `image-enricher.ts` + a test, then re-run Phase A / prep for those posts |
+| A data fact (venue name, image URL, non-SG venue) | `event-facts.ts` / `image-enricher.ts` + a test, then re-run Phase A / prep for those posts |
+| A wrong price | the SOURCE price handler (e.g. `src/lib/handlers/sistic-price.ts`) + a test; it lands on the next scrape, then re-run Phase A / prep — never hand-edit `price_fact` |
 | Selection-level (duplicate event, off-persona lead) | Phase A logic, or surface as a known limitation — never silently shipped |
+| Content off-theme | a Phase A filter like `live-music.ts`; never retitle |
+| Source page shows registration closed / sold out | the main thread drops it (if the post stays ≥ floor) or reselects |
 
 Re-audit only the posts whose pixels changed. Do not go on with an unresolved FAIL.
 

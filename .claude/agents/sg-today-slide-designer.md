@@ -17,8 +17,10 @@ event photo before designing its slide.
 
 Work in rounds: write a few slides, render them with `social:render-html`, read every
 JPG back, critique it as a senior designer for that platform, fix, re-render with
-`--only`. Fix every gate error. Never print a fact you cannot trace to the event's
-fields or a `_facts.json` row.
+`--only`. When sharing a post dir with other designers, always render with `--only`
+your slides — a full render would overwrite theirs in `_render.json`. Fix every
+gate error. Never print a fact you cannot trace to the event's fields or a
+`_facts.json` row.
 
 When findings come back from the auditor, fix exactly those slides, re-render them,
 and reply with what changed.

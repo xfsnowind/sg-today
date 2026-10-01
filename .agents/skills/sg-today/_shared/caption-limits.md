@@ -31,7 +31,7 @@ is asked to police itself against.
 | --- | --- | --- | --- | --- |
 | `instagram` | `## Caption` | **150–500** | ≤ 30 (aim ≤ 20) | — |
 | `rednote` | `## 正文` | **600–800** | ≤ 10 | `## 标题` first line **≤ 20 chars, strict**; `#SGToday` **forbidden** |
-| `threads` | `## Threads post` | section 80–2600; **each post ≤ 500** (main and every `Variant N` independently) | none (Threads convention) | — |
+| `threads` | `## Threads post` | section 80–2600; **each post ≤ 500** (main and every `Variant A`/`B`/… independently; lint also accepts `Variant 1`) | none (Threads convention) | — |
 | `facebook` | `## Page post` | 200–2500 | none | hook (first line) **60–80 chars**; `## Group post` section required |
 
 Notes on the traps behind specific numbers:
@@ -55,8 +55,10 @@ Notes on the traps behind specific numbers:
   often the hook.
 - **Threads caps PER POST, not per section.** `## Threads post` holds the main
   post *plus* its chained variants, so the section total is only a loose sanity
-  band (80–2600); what matters is that the main post and **each** `Variant N`
-  independently clear 500.
+  band (80–2600); what matters is that the main post and **each** variant independently clear
+  500. Letters are the convention (`**Variant A (curiosity):**`, `B`, …); the lint
+  matches `Variant (?:\d+|[A-Z])`, so every Variant A/B/… is capped at 500 on its
+  own.
 - **RedNote title is the FIRST LINE only.** Emoji count toward the 20 — a title
   like `📚 带娃打卡图书馆！8月第3周12场亲子活动全整理` is 26 and truncates.
 - **`#SGToday` on RedNote wastes one of only 10 tag slots** — it has no search
