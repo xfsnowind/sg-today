@@ -132,3 +132,12 @@ auditConfig:
     - "GHSA-vmh5-mc38-953g" # undici
     - "GHSA-vrm6-8vpv-qv8q" # undici
     - "GHSA-vxpw-j846-p89q" # undici
+minimumReleaseAgeExclude:
+  - '@cloudflare/workerd-darwin-64@1.20260930.2'
+  - '@cloudflare/workerd-darwin-arm64@1.20260930.2'
+  - '@cloudflare/workerd-linux-64@1.20260930.2'
+  - '@cloudflare/workerd-linux-arm64@1.20260930.2'
+  - '@cloudflare/workerd-windows-64@1.20260930.2'
+  - miniflare@5.20260930.0-alpha
+  - workerd@1.20260930.2
+  - wrangler@4.145.0
