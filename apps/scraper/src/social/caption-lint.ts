@@ -168,7 +168,8 @@ export function lintCaption(platform: string, text: string): string[] {
       errs.push(`Main thread ${main[1].trim().length} chars > 500 HARD (per-post limit)`);
     }
     for (const m of text.matchAll(
-      /\*\*(Variant \d+)[^*]*:\*\*([\s\S]*?)(?=\n\*\*|\n##|$(?![\s\S]))/g,
+      // Letters are what the skills and parse_caption.py write ("Variant A").
+      /\*\*(Variant (?:\d+|[A-Z]))[^*]*:\*\*([\s\S]*?)(?=\n\*\*|\n##|$(?![\s\S]))/g,
     )) {
       const len = m[2].trim().length;
       if (len > 500) errs.push(`${m[1]} ${len} chars > 500 HARD (per-post limit)`);

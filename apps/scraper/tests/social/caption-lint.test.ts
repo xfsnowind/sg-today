@@ -101,6 +101,16 @@ describe("lintCaption — threads", () => {
     expect(lintCaption("threads", t).some((e) => /Variant 1/.test(e))).toBe(true);
   });
 
+  // The skills and parse_caption.py label variants with letters ("Variant A
+  // (curiosity)"). The lint only matched digits, so on every real caption the
+  // per-variant 500 cap was never checked (found 2026-10-01).
+  it("caps a letter-labelled Threads variant too", () => {
+    const t = `## Threads post\n\n**Main thread:**\nshort\n\n**Reply-bait variants:**\n\n**Variant A (curiosity):**\n${"y".repeat(560)}\n\n**Variant B (practical):**\nok\n`;
+    const errs = lintCaption("threads", t);
+    expect(errs.some((e) => /Variant A 560 chars/.test(e))).toBe(true);
+    expect(errs.some((e) => /Variant B/.test(e))).toBe(false);
+  });
+
   it("matches a heading that carries a parenthetical note", () => {
     // Files written before 2026-06 use
     // `## Threads post (text-only, conversational, <=500 chars)`. An exact-match
