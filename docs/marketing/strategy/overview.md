@@ -218,6 +218,11 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 > +2 keyword bonus (festival / concert / party / live / gig / tour / night) in
 > `scoreEvent` to lift real gigs above community-band listings, with
 > `valueBias: "value"` so ticketed marquee shows outrank generic free ones.
+> Because the `music` category deliberately covers shows generally, the theme
+> additionally drops SISTIC events whose detail-API `primary_genre` is in
+> `NON_MUSIC_SISTIC_GENRES` (`apps/scraper/src/social/live-music.ts`, applied by
+> `liveMusicPool` in `social:select` / `social:phase-a`) — e.g. a dinosaur show
+> filed as "Family Entertainment".
 
 > **The table above is Xiaohongshu's.** Instagram publishes on the same days at
 > **different times** — Mon 08:00, Tue 08:00, Wed 08:00, Thu 08:00, Fri 17:30,
@@ -228,7 +233,7 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 > keep them in sync there, not here.
 
 **Post format best practices:**
-- **Cover image:** Bright, clean, with Chinese text overlay. Use Canva templates.
+- **Cover image:** Bright, clean, with Chinese text overlay. Designed by the model as HTML in `/sg-today-rednote` (no Canva).
   - Size: 1080×1440px (3:4 ratio, best for 小红书 feed)
   - Include event photo + title text + emoji
   - Avoid pure text covers — low CTR
@@ -269,11 +274,10 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 - Followers growth rate (目标: +200/month first 3 months)
 
 **Publishing workflow:**
-1. Monday AM: batch-create 5 posts for the week using sgtoday.sg event data
-2. Use Canva to design cover images (keep templates consistent)
-3. Schedule via 小红书 creator center web (draft → review → publish)
-4. URL: https://creator.xiaohongshu.com/publish/publish
-5. After publishing: share to WeChat moments for initial engagement boost
+1. Fri evening–Sun: `/sg-today-weekly-batch` generates the coming week's 6 themes (RN carousel + IG reel + FB/Threads captions), each in its own publish-date directory
+2. Human review of every slide, reel and caption
+3. `/sg-today-social-publish` arms each RedNote post with XHS's own 定时发布 at its slot (creator center: https://creator.xiaohongshu.com/publish/publish); `/sg-today-ig-schedule` queues the IG reels for auto-posting; FB / Threads are posted by hand
+4. After publishing: share to WeChat moments for initial engagement boost
 
 ### Reddit Plan
 
@@ -295,7 +299,7 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 - **Pillars:** "Today's Pick" stories, "Free This Weekend" reels, "This Week in SG" carousels, "Hidden Gem" posts
 - **Hashtags:** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree
 - **UGC:** encourage #SGToday tagging, repost user content
-- **Cross-post:** Repurpose 小红书 content for Instagram (translate to English, adjust format to 1080×1080 or 9:16 reels)
+- **Cross-post:** Same themes as 小红书, in English — reel-first (1080×1920 `reel/` frames + `reel-{date}.mp4`); no 1080×1080 carousel
 
 ### Facebook Plan
 
@@ -311,7 +315,7 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
   - **Neighbourhood groups:** Telok Blangah Mums, Tampines Families, etc. (long-tail, high engagement)
 - **Format:** Native FB link post — first paragraph is the hook (60-80 chars visible above the fold), then the OG preview card carries the visuals. Avoid plain `bit.ly` shortlinks — they downrank.
 - **UTM:** `?utm_source=facebook&utm_medium={page|group}&utm_campaign={post_theme}`
-- **Content reuse:** Instagram carousel images (1080×1080) crop perfectly for Facebook link-share thumbnails. **No new asset pipeline needed** — Facebook reuses Instagram's image set.
+- **Content reuse:** Facebook reuses the Instagram reel — the same `reel/` frames (1080×1920) and `reel-{date}.mp4`. **No new asset pipeline needed.**
 - **Metrics:** Group post reach (visible per post), referral sessions in GA4 (`source=facebook`), saves/comments on Page posts. Don't chase Page follower count — it's a vanity metric on FB.
 - **Risk:** FB groups have strict "no self-promo" rules. Lead with value (the curated weekend list **is** the value), not "check out my site". One useful list per group per week, max.
 
@@ -332,17 +336,9 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 
 ### Automated Content Generation (Weekly Hotspot Analysis)
 
-Leverage scraped event data to auto-generate weekly social media content. Every Monday morning, the system analyses the week's events to identify trending categories, popular venues, and notable highlights.
+Leverage scraped event data to generate weekly social media content: each post's selection ranks the window's events to surface trending categories, popular venues, and notable highlights.
 
-**Pipeline:**
-
-1. **Data extraction** — Query the week's events from Supabase, group by category/venue/date
-2. **Hotspot analysis** — Rank categories by event count growth vs last week; identify standout events (new venues, high-ticket shows, free festival weekends); detect time-based patterns ("5 free events this Saturday", "3 new exhibitions opening")
-3. **Content generation** — Use Claude API to generate:
-   - **Instagram (English):** 5 image-with-text posts per week. Format: event photo background + bold English title overlay + date/venue subtitle. Size: 1080×1080 (feed) or 1080×1920 (stories/reels)
-   - **Xiaohongshu (Chinese):** 5 图文 posts per week. Format: event photo + Chinese title overlay + emoji. Size: 1080×1440 (3:4). Body text: 300-500 chars with event details, personal tip, CTA
-4. **Image generation** — Canva API or sharp/canvas library to composite event images with text overlays using brand fonts (Outfit) and orange (#FF6B35) accent
-5. **Review queue** — Generated content is saved as drafts (JSON + image files) for human review before posting
+**Pipeline:** see `docs/deployment-and-ops.md` §3 (skills, selection, direct-design rendering, gates, audit, output).
 
 **Example hotspot outputs:**
 
@@ -353,7 +349,7 @@ Leverage scraped event data to auto-generate weekly social media content. Every 
 | 3 new art exhibitions | "3 New Art Exhibitions Opening This Week" | "本周新开3个艺术展！免费入场的也有 🖼️" |
 | Garden events surge | "Gardens by the Bay Has 5 Events This Week" | "滨海湾花园本周5个活动 有免费的！🌿" |
 
-**Scheduling:** Content generated Monday 6AM SGT → human review by 10AM → auto-publish via platform APIs (Instagram Graph API, 小红书 creator center)
+**Scheduling:** generated Fri–Sun via `/sg-today-weekly-batch` → human review → `/sg-today-social-publish` (XHS 定时发布) and `/sg-today-ig-schedule` (Instagram Graph API worker); FB / Threads by hand
 
 ---
 

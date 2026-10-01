@@ -1417,7 +1417,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
 | **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/?expand=ticket_availability` | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
-| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `tickets[].price` (cap `MAX_DETAIL_FETCHES=350`, `MAX_PAGES=11`) | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | API `tickets[].price` | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
+| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`) | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail page inline JSON for `"minPrice":N,"maxPrice":N` + sessions array (overrides `start_time`) (cap `MAX_DETAIL_FETCHES=500`) | `item.startDate` + `item.sessionTime` | Detail-page inline JSON (list API always returns 0) | `applyDateAutoFix` inline via per-run `needsAutoFix` Set; entry deleted by each detail-page recovery branch (sessions / explicit-date / weekday-range / "Date & Time:" prose). DeepSeek multi-day fallback cap 10/run, answers memoized to `deepseek_date_cache`. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
@@ -1490,6 +1490,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `is_recurring=true` events with no occurrences.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
   event's occurrence-write failure doesn't kill the batch.
+- **Price floor skips wheelchair-only tiers.** The listing's
+  `min_price` is the minimum over EVERY tier, including accessibility
+  tiers sold only to wheelchair users — dino2026 listed 38 (the
+  `Wheelchair : S$38` tier) over a public floor of S$52, and the site
+  printed "from $38". `publicPriceFloor`
+  (`src/lib/handlers/sistic-price.ts`) re-reads the floor from the
+  detail `ticket_pricing` with those tiers left out. Raise-only: it
+  replaces `price_min` only when the API floor IS a restricted tier's
+  price, never lowers it, never exceeds `price_max`; anything else
+  (or an event without a detail this run) keeps the listing figure.
 - **Caps:** `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`, batch=5
   parallel detail fetches. `PAGE_SIZE=30` is the API's own ceiling —
   `limit=50` and `limit=100` return an empty body. **Both caps
@@ -1788,54 +1798,22 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 
 ### 4.4 Social media post generator (related but separate)
 
-- **ALWAYS via skill** — `/sg-today-rednote` (single theme, Chinese) or
-  `/sg-today-instagram` (single theme, English) for one-off posts;
-  `/sg-today-weekly-batch` for the full weekly cadence (4 themes × 4
-  platforms in one shot). All three orchestrate the bespoke P×S SVG
-  pipeline (one slide = one self-contained SVG drawing from
-  `legacy/_shared/single-image-templates.md`).
-- **`/sg-today-weekly-batch` architecture** — three phases: **Phase A**
-  main-thread serial event selection (8 jobs: 4 themes × {rednote,
-  instagram}, each picks events for its own publish-date directory so
-  the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires
-  across themes); **Phase B** 8 parallel sub-agents (one per
-  `theme × platform`, each renders slides + writes caption + finalises
-  post.json); **Phase C** main-thread writes 4 FB + 4 Threads captions
-  reusing the IG image set. Each theme lands on its own publish-date
-  directory matching `docs/marketing/strategy/overview.md` §2 cadence
-  (week-preview→Mon, family→Wed, weekend-essentials→Fri,
-  next-week→Sun; the Sat weekend-guide slot was dropped 2026-07-25 —
-  Fri weekend-essentials already covers the weekend; week-preview was
-  briefly dropped and restored 2026-07-26) — NOT all bundled under one
-  folder. Stops at "drafts ready for review" (does not push R2, does
-  not publish).
-- **Cross-post dedup** — `loadRecentSelectedUrls` (`apps/scraper/src/
-  social/query.ts`) scans `output/social/{date}/{platform}/*/post.json`
-  across a 7-day rolling window (release date + 6 prior days,
-  per-platform isolation). `queryEvents` feeds the resulting
-  `Set<source_url>` to `scoreEvent` as a soft **−5 score penalty**.
-  This is what keeps weekly-batch from re-picking the same marquee
-  across the 4 themes — Wed family sees Mon week-preview, Fri
-  weekend-essentials sees Mon+Wed, Sun next-week sees Mon+Wed+Fri,
-  and Mon week-preview sees the previous week's Fri+Sun posts.
-- **Do NOT use `pnpm generate:social`.** The underlying
-  `apps/scraper/src/social/generate.ts` falls back to the deprecated
-  `LAYOUTS` template path, producing same-template carousels. The
-  script + LAYOUTS module are kept only for legacy reference.
-- **Output:** `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`
-  (cover.jpg, event-*.jpg, post.json, caption.md — JPG since 2026-06-03,
-  q=85 progressive mozjpeg; R2 sync supports legacy .png too). For
-  weekly-batch, `publish_date` differs per theme (4 dates × 4 platforms
-  = 16 directories per run).
-- **Deps:** `sharp` (image composition), `@napi-rs/canvas` (text).
-  Caption is hand-written by the skill, not Claude API.
+- **ALWAYS via skill** — `/sg-today-rednote`, `/sg-today-instagram`,
+  `/sg-today-weekly-batch`. Since 2026-09-30 they run **direct design**
+  (the model writes each slide as HTML; `social:render-html` renders
+  and gates it). The P×S code-library pipeline is kept as the `-fixed`
+  skills in `.agents/skills/sg-today/legacy/`. Never call
+  `pnpm generate:social`.
+- **Full detail** (themes, weekly-batch phases, cross-post dedup,
+  output layout, reels, R2 sync): `docs/deployment-and-ops.md` §3.
 - **No DB writes.** Pure read-side.
 
 ### 4.5 Related docs
 
-- `CLAUDE.md` → "Architecture" / "Code Conventions" /
-  "Date/Time Extraction (Self-Healing System)" /
-  "Local audit (shadow Supabase)"
+- `CLAUDE.md` → "Architecture in one page" / "Code Conventions"
+- `docs/data-pipeline.md` §2 — date/time extraction (self-healing
+  system)
+- `docs/deployment-and-ops.md` §2 — local audit (shadow Supabase)
 - `docs/data-quality-rules.md` — verdict definitions
 - `docs/legal-compliance-audit.md` — per-source ToS / robots.txt
   status (Reddit currently disabled per this audit)
