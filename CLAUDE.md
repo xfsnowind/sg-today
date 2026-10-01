@@ -23,6 +23,7 @@ This file is a summary and is loaded into context on every session — keep it s
 | `docs/data-quality-rules.md` | Data-quality rules |
 | `docs/e2e-test-spec.md`, `apps/web/e2e/README.md` | E2E cases + conventions (required reading before writing E2E) |
 | `docs/roadmap.md` | Roadmap |
+| `docs/project-history.md` | Every feature, improvement, bug fix and refactor since 2026-04-04, grouped by type, with commit hashes |
 
 **Bilingual rule:** editing `docs/scraper-workflow.md` REQUIRES updating `docs/scraper-workflow.zh-CN.md` in the same commit. Partial updates are forbidden.
 
