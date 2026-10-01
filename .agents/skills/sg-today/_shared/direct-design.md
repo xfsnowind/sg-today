@@ -95,6 +95,17 @@ thumbnail, or another if the pool plainly suits it better; say so in
 A cover also carries `sgtoday.sg`, the date range and the event count, and no
 `NN / TOTAL` index.
 
+**Headline framing — the theme's own words.** The cover headline and the caption
+title (`## 标题` on rednote, the hook on instagram) say what the THEME is, in the
+words `THEMES` gives it in `src/social/types.ts`: `rednoteTitleHint` /
+`instagramTitleHint` (live-music `本周演出现场` / `Live This Week`, weekend-essentials
+`周末必看` / `Weekend Essentials`, …). Add the count or a date (`｜17场`), choose the
+emphasis, but do not invent a new frame from what the picks happen to look like.
+On 2026-10-01 the live-music post shipped as `新加坡半年现场清单` because its picks
+ran Oct–Apr. That turned the weekly live-music slot into a "half-year list", and
+the post had to be edited after it went live. The span is a fact for the date line
+(`10.07 — 2027.04.13`), not a headline.
+
 ## 4. Facts — where they may come from, and how each is checked
 
 Allowed sources, in order of trust:
@@ -159,6 +170,7 @@ image and checks, per slide:
 | **Sharpness** | A soft photo the eye notices, whatever the scale figure says. |
 | **Consistency** | Index order = caption list order = cover listing; the same event name on cover, slide and caption; weekday matches the date. |
 | **Rhythm** | Adjacent slides that look alike; a run of same-cluster events that should be re-ordered apart. |
+| **Framing** | A cover headline or caption title that is not the theme's `rednoteTitleHint` / `instagramTitleHint` (plus count / date), or that frames the post by its date span or content mix instead of by the theme. |
 
 Its return: PASS/FAIL, one line per failing slide, and a numbered MUST-FIX list
 (slide + exact fix).
@@ -167,7 +179,14 @@ Its return: PASS/FAIL, one line per failing slide, and a numbered MUST-FIX list
 (`SendMessage`, keeping its context) to edit the HTML and re-render with `--only`;
 a data defect (a venue name, an image URL) → the main thread fixes the shared module
 with a test (`VENUE_ZH` in `event-facts.ts`, `image-enricher.ts`) and re-runs the
-affected step. Re-audit only the slides whose pixels changed. Repeat until PASS.
+affected step.
+
+**Content that does not fit the theme is a selection defect, not a title
+defect.** If the auditor finds the title and the picks disagree (a racing talk and
+a dinosaur show in "演唱会"), keep the theme's title and fix the picks. That is a
+Phase A filter, as `live-music.ts` now is, or a known limitation reported to the
+owner. Do not retitle around it: "演唱会清单" → "现场清单" → "半年现场清单" is how
+the 2026-10-01 headline happened. Re-audit only the slides whose pixels changed. Repeat until PASS.
 Every `translation` row that passed the audit is a `VENUE_ZH` entry to add after the
 run, with a test — so the next post gets it from the data.
 
